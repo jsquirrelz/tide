@@ -328,6 +328,9 @@ type TaskReconciler struct {
 	// StageTaskDispatchEnabled remains false in production until Stage runtime
 	// qualification passes. Completion and deletion recovery are independent.
 	StageTaskDispatchEnabled bool
+	// StageTaskCheckNow supplies the original Task check-window clock.
+	// Production uses time.Now when unset; retries retain the first receipt.
+	StageTaskCheckNow func() time.Time
 	// StageWorkspaceRoot locates immutable Stage admission artifacts.
 	StageWorkspaceRoot string
 	client.Client

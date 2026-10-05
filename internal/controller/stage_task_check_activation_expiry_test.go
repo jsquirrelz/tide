@@ -11,7 +11,6 @@ import (
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -152,7 +151,10 @@ func TestStageTaskCheckExpiryPreservesConflictingOrActivatedWork(t *testing.T) {
 			e.JobUID, e.State = string(job.UID), stageExecutionRunning
 			switch mode {
 			case "current window":
-				e.DispatchStartedAt = new(metav1.NewTime(time.Now().UTC().Truncate(time.Second)))
+				// Keep the fixture's original retained clocks. A current
+				// activation must also lie inside the first check's window.
+				now := e.DispatchStartedAt.Add(time.Second)
+				f.r.StageTaskCheckNow = func() time.Time { return now }
 			case "activated":
 				job.Spec.Suspend = new(false)
 				job.Annotations = map[string]string{stageJobActivatedAnnotation: string(job.UID)}

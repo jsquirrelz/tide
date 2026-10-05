@@ -45,6 +45,19 @@ iteration counts evaluator attempts starting at 1; effectiveMaxIterations is
 the adapter. This explicit conversion must be covered by A07.
 Task's current VerificationSpec and its locking semantics remain unchanged.
 
+Native Task integration-head rechecks are infrastructure attempts, distinct from
+quality repairs. Their shared window begins at the first independent check for
+the same settled executor. Its retained resolved `verification.maxDuration`,
+optional `verification.budgetCents` and `integration.maxInfrastructureAttempts`
+bind the entire sequence, including the first check. Paid predecessors remain
+immutable; missing, conflicting or noncontiguous history holds new work. A new
+check retains the executor candidate and checks a descendant integration base;
+it never promotes an unchecked combined tree. Its worker cap may shrink to fit
+the remaining original window, with Job grace and bounded activation headroom.
+Project headroom, original ancestry, current gates and stopped predecessor work
+remain independent requirements. This is a per-Task check constraint, not an
+all-role Stage budget or a waiver of the Stage outcome loop's own limits.
+
 Models, images and provider reference names continue to resolve from Project's
 existing SubagentConfig and operator configuration. StagePolicy introduces no
 new credential/model override map. The read model must show those actual

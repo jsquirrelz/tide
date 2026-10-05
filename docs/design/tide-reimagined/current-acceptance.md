@@ -34,11 +34,14 @@ clean Git archive with zero overlays and verified Kind CRI identities.
 [Build/runtime evidence](evidence/stage-planner-contention.json) records its
 focused, lint and unit passes; these do not qualify concurrent acceptance.
 
-A subsequent [suspended-Job contention correction and read profile](evidence/stage-task-contention-and-read-cost.json)
-passes focused regressions (3 top-level / 4 subtests), two API scenarios, lint and
-unit (2,117 top-level / 2,358 subtests, zero skips/failures; 297.999s within 300s,
-with narrow timing margin). It is not image-built or deployed and does not change
-A02's FAIL. Bounded Task rechecking and admission latency correction remain.
+Subsequent source checkpoints correct [suspended-Job contention](evidence/stage-task-contention-and-read-cost.json)
+and compose [bounded Task rechecking](evidence/stage-task-check-window.json):
+53 Task-controller tests / 244 subtests, six of 457 API specs, native acceptance,
+lint and unit PASS (2,117 / 2,358, zero skips/failures; unit 196.907s within 300s).
+The original check window, cumulative budget and attempt limit remain binding.
+This source is not image-built or deployed; A02 remains FAIL. Fresh changed-source
+runtime overlap, complete acceptance and browser correlation are the next proof.
+Admission read amplification remains a measured cost target, not a proven cause.
 
 The complete Stage tier remains FAIL at its unchanged 20-minute watchdog on the
 recorded preceding snapshot. Frontend checks passed 441 tests in 52 files at the

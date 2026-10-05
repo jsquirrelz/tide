@@ -116,6 +116,23 @@ func (r *TaskReconciler) checkStageTaskAcceptanceAuthority(ctx context.Context, 
 	if err != nil {
 		return err
 	}
+	{
+		window, err := readStageTaskCheckWindow(ctx, repo, task)
+		if err != nil {
+			return err
+		}
+		caps, err = window.retainedCaps(caps, stored, task.Status.StageCheckExecution)
+		if err != nil {
+			return err
+		}
+		finished := task.Status.StageCheckExecution.FinishedAt
+		if finished == nil || finished.After(window.deadline) || window.attempts > window.maximum || window.budget != nil && window.settled > *window.budget {
+			return fmt.Errorf("%w: completed recheck exceeds original acceptance limits", errStageTaskCheckWindowExhausted)
+		}
+		if window.settled > project.Status.Budget.CostSpentCents {
+			return fmt.Errorf("task check window charges exceed acknowledged Project usage")
+		}
+	}
 	fresh, err := stageadmission.NewTaskCheckInput(ctx, repo, task, stored.BaseCommit, provider, image, caps)
 	if err != nil {
 		return err

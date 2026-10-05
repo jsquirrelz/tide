@@ -25,8 +25,12 @@ func stageTaskCheckActivationExpired(e *tidev1.StageTaskCheckExecution, now time
 // this durable decision. An already activated Job keeps ordinary completion.
 func (r *TaskReconciler) expireStageTaskCheckActivation(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease) (bool, error) {
 	e := task.Status.StageCheckExecution
-	if e == nil || e.State != stageExecutionRunning || e.JobUID == "" || e.Settled || e.Output != nil || !stageTaskCheckActivationExpired(e, time.Now()) {
+	if e == nil || e.State != stageExecutionRunning || e.JobUID == "" || e.Settled || e.Output != nil {
 		return false, nil
+	}
+	expired, err := r.stageTaskCheckOriginalActivationExpired(ctx, repo, task)
+	if err != nil || !expired {
+		return false, err
 	}
 	var job batchv1.Job
 	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: e.JobName}, &job); err != nil {
@@ -51,7 +55,11 @@ func (r *TaskReconciler) expireStageTaskCheckActivation(ctx context.Context, rep
 		if _, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, current); err != nil {
 			return err
 		}
-		if !stageTaskCheckActivationExpired(current.Status.StageCheckExecution, time.Now()) {
+		expired, err := r.stageTaskCheckOriginalActivationExpired(ctx, repo, current)
+		if err != nil {
+			return err
+		}
+		if !expired {
 			return fmt.Errorf("task check activation window changed during expiry recovery")
 		}
 		var fresh batchv1.Job
@@ -68,7 +76,7 @@ func (r *TaskReconciler) expireStageTaskCheckActivation(ctx context.Context, rep
 	}
 	next := e.DeepCopy()
 	next.State = stageExecutionUnknown
-	finished := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
+	finished := metav1.NewTime(r.stageTaskCheckNow().UTC().Truncate(time.Second))
 	next.FinishedAt = &finished
 	terminal, err := (stageadmission.TaskCheckExecutionStore{Reader: r.Deps.CompletionReader, Status: r.Status(), Check: check}).Write(ctx, task, next)
 	if err != nil {
@@ -76,6 +84,17 @@ func (r *TaskReconciler) expireStageTaskCheckActivation(ctx context.Context, rep
 	}
 	err = r.stopStageTaskCheckUnknownWork(ctx, terminal, func(ctx context.Context) error { return lease.CheckProject(ctx, project) })
 	return true, err
+}
+
+func (r *TaskReconciler) stageTaskCheckOriginalActivationExpired(ctx context.Context, repo *gogit.Repository, task *tidev1.Task) (bool, error) {
+	if stageTaskCheckActivationExpired(task.Status.StageCheckExecution, r.stageTaskCheckNow()) {
+		return true, nil
+	}
+	window, err := readStageTaskCheckWindow(ctx, repo, task)
+	if err != nil {
+		return false, err
+	}
+	return !r.stageTaskCheckNow().Before(window.deadline), nil
 }
 
 func stageTaskCheckNeverActivated(job *batchv1.Job) bool {

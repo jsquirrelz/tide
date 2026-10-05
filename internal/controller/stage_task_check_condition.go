@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -27,6 +28,9 @@ func (r *TaskReconciler) recordStageTaskCheckCondition(ctx context.Context, expe
 	condition := metav1.Condition{Type: "StageCheckReady", Status: metav1.ConditionFalse, Reason: "StageCheckHeld", ObservedGeneration: current.Generation}
 	if workErr != nil {
 		condition.Message = workErr.Error()
+		if errors.Is(workErr, errStageTaskCheckWindowExhausted) {
+			condition.Reason = "TaskIntegrationRecheckExhausted"
+		}
 	} else {
 		condition.Status, condition.Reason = metav1.ConditionTrue, "StageCheckObserved"
 		condition.Message = "Independent check dispatch or completion was observed; Task acceptance remains pending"

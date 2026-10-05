@@ -7009,3 +7009,105 @@ coding measurement and full adoption/release acceptance remain unfinished.
 Private qualification packet: `/tmp/tide-stage-task-contention-20261004`.
 
 Bounded public evidence: [suspended-Job correction and admission read profile](evidence/stage-task-contention-and-read-cost.json).
+
+
+## 2026-10-04 — Bounded Task checking after integration advancement
+
+Continuation from `7688a251`; the full adoption goal and concurrent-acceptance
+milestone remain open. No new Kind fixture, image deployment or production
+opt-in is part of this source checkpoint. Deployed qualification remains clean
+native A01 on `1b11959f` and failed clean A02 on `a0fbf612`; their retained native
+receipts, clocks, caps and money are preserved.
+
+A new real-API scenario reproduces the missing transition before the correction:
+its paid approved check cannot publish after a synthetic sibling advances the
+Project branch. One of 455 specs executes and fails with the existing integration
+head-change error. The publication fence is preserved. The controller now writes
+an independent next check intent for a descendant base, retaining the original
+executor/candidate and paid predecessor. Ordinary reservation, suspended Job
+creation, binding and activation still execute separately under current authority.
+A lost promotion response continues through existing acceptance recovery rather
+than creating another check for an already integrated checkpoint.
+
+The schema record explicitly defines infrastructure rechecks separately from
+quality repairs. The same settled executor's first independent check establishes
+one window from retained resolved `verification.maxDuration`, optional
+`verification.budgetCents` and `integration.maxInfrastructureAttempts` (1–3 total
+checks, including the first). Sequential native paid history supplies the clock,
+policy and cumulative charges. Missing/conflicting history holds progression.
+New first intents and rechecks retain reduced worker caps where necessary; later
+validation uses their original RequestedAt, never a fresh window. Worker runtime
+and Job grace must still fit at every admission write. Final acceptance checks
+actual completed time and cumulative charged cost; an elapsed current clock does
+not revoke otherwise valid completed evidence or existing accepted work. Existing
+first-attempt transport remains verifiable without rewriting its saved input.
+These per-Task limits do not replace all-role Project headroom, ancestry/gates,
+Stage envelopes or the Stage outcome loop's separate authority.
+
+One intermediate API run exposes the shared verifier Job builder's fixed fallback:
+its deadline ignores the retained shorter cap. Passing explicit verifier caps
+corrects that deadline and retains full envelope/spec/token checks. Unstarted
+reservation expiry now remains reachable with dispatch disabled and billing held.
+It settles zero only after authoritative Job/Pod absence, keeps earlier charges,
+recovers pending accounting and archives the exact terminal receipt. Attempted
+creation/suspended work follows conservative Unknown cleanup at the earlier of
+its activation limit and original shared deadline; uncertainty is charged, never
+translated into free work or accepted output.
+
+Intermediate diagnostics are retained separately. A two-scenario API run passes,
+but its boundary table contains a 60-second/61-second fixture arithmetic error;
+the corrected equality includes the full Job grace. Lint rejects two functions
+above the existing complexity threshold and an ineffective UID/string comparison.
+Named base-selection and paid-history helpers replace the long functions; the
+comparison now checks matching types. The first complete Task tier passes 52 tests
+and fails one current-window subtest whose receipt begins in 1970 while only its
+activation time was moved to the present. The corrected component test freezes
+its read clock inside the original retained window, without altering any receipt
+or production rule. A removed import initially blocks compilation (zero tests
+executed); after removal, all seven focused expiry protections pass. No watchdog,
+limit, production clock or failed Kind cap is expanded to obtain a pass.
+
+Final qualification uses the same 1,650-entry source manifest throughout:
+`b638aaadf849dd59af1ff1ae78098309b71c3998713e3511a6f104f28dedf530`.
+The complete `make test-controller-task-protocol` target PASSes: 53 top-level /
+244 subtests / zero skips or failures, 87.957s overall. Native
+`TestTaskAcceptanceContract` PASSes: one top-level / eight subtests. `make lint-fix`
+PASSes with zero issues, 154.678s. `make test` PASSes: 2,117 top-level / 2,358
+subtests / 45 packages / zero skips or failures; 220.511s overall, unit wall
+196.907s within the unchanged 300s CI bound. Six owned API/etcd servers across
+unit and final API invocations exit naturally. All targets execute serially;
+source hashes remain exact before and after each target.
+
+The final focused real-API invocation executes six of 457 specs: normal Task
+dispatch, acceptance/recovery, advanced-base recheck, unstarted expiry, suspended
+expiry and missing acceptance contract. All six PASS; 451 specs are excluded by
+focus. Its eight boundary table cases also pass and are already included in the
+complete Task tier; counts are per invocation, not an inflated combined total.
+API receipts retain exact identities, requested/deadline times and charges:
+accepted recheck debits 13 additional fixture cents, Project total 104; unstarted
+expiry adds zero, retains Project 91; suspended uncertain creation debits its
+original 250-cent coverage, Project 341 and one Unknown. All clear pending usage
+and process-local reservations. The Unknown fault case establishes conservative
+recovery, not accepted work or complete measured provider cost. Worker output,
+sibling integration and terminal Job status remain synthetic; no running worker,
+inference or browser qualification is claimed. Native paid-history preservation
+and existing lost-promotion/acceptance-retention recovery remain exercised.
+
+After all five targets finish, the serial tier-inventory check PASSes: 2,639
+top-level tests route completely and disjointly, including 53 Task-controller
+tests. Inventory log SHA256: `c78ef5fbecfdf99f6eb64f5e0b3efc4e7f33a1f91b15144aa3c3bc595fad6540`.
+This inventory validates routing, not execution of the remaining tiers.
+
+Admission read amplification remains a measured cost target, not a demonstrated
+Kind root cause or speedup. The contention correction and this bounded-check
+composition now justify a fresh, changed-source concurrent run after clean image
+builds. Actual container overlap, accepted dependency ordering, all Task/Stage/
+Project acceptance, exact accounting and browser correlation remain mandatory.
+Full A03–A19, workbench roster ownership, release/rollback/coexistence, F-93 and
+default-parallel etcd qualification remain open. The representative coding workflow
+follows that milestone and must measure accepted output, every human intervention,
+elapsed time and complete cost. Synthetic fixture cents do not establish coding
+usefulness or provider ROI.
+
+Private packet: `/tmp/tide-stage-task-recheck-20261004`; earlier candidates and
+failures remain retained. Public bounded summary: [Task check-window qualification](evidence/stage-task-check-window.json).

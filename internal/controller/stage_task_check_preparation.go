@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"time"
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -19,14 +21,15 @@ func (r *TaskReconciler) prepareStageTaskCheckWithLease(ctx context.Context, rep
 	if task.Status.StageCheckExecution != nil {
 		return task, nil
 	}
-	input, project, err := r.stageTaskCheckPreparationInput(ctx, repo, task, lease)
+	requested := metav1.NewTime(r.stageTaskCheckNow().UTC().Truncate(time.Second))
+	input, project, err := r.stageTaskCheckPreparationInputForBase(ctx, repo, task, lease, false, requested.Time)
 	if err != nil {
 		return nil, err
 	}
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	writer := stageadmission.TaskCheckIntentWriter{Reader: r.Deps.CompletionReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email,
 		Check: func(ctx context.Context, current *tidev1.Task, expected *stageadmission.TaskCheckInput) error {
-			actual, _, err := r.stageTaskCheckPreparationInput(ctx, repo, current, lease)
+			actual, _, err := r.stageTaskCheckPreparationInputForBase(ctx, repo, current, lease, false, requested.Time)
 			if err != nil {
 				return err
 			}
@@ -36,13 +39,19 @@ func (r *TaskReconciler) prepareStageTaskCheckWithLease(ctx context.Context, rep
 			return lease.Check(ctx)
 		},
 	}
-	return writer.Ensure(ctx, task, input, 1, metav1.Now())
+	return writer.Ensure(ctx, task, input, 1, requested)
 }
 
 // Current executor admission and independent runtime are resolved afresh before
 // check intent and every later write. Executor coverage does not fund verifier
 // work; its separate reservation is checked against all-role Project headroom.
 func (r *TaskReconciler) stageTaskCheckPreparationInput(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, lease *stageadmission.AdmissionLease) (*stageadmission.TaskCheckInput, *tidev1.Project, error) {
+	return r.stageTaskCheckPreparationInputForBase(ctx, repo, task, lease, false, time.Time{})
+}
+
+// Replacement selects the observed advanced base. Its requested time pins caps
+// before retention; ordinary retries continue validating their retained base.
+func (r *TaskReconciler) stageTaskCheckPreparationInputForBase(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, lease *stageadmission.AdmissionLease, replacement bool, requested time.Time) (*stageadmission.TaskCheckInput, *tidev1.Project, error) {
 	if r.Deps.CompletionReader == nil || r.Deps.Reservations == nil || lease == nil || repo == nil || task == nil {
 		return nil, nil, fmt.Errorf("task check preparation requires authoritative recovered dependencies")
 	}
@@ -71,28 +80,33 @@ func (r *TaskReconciler) stageTaskCheckPreparationInput(ctx context.Context, rep
 	if err != nil {
 		return nil, nil, err
 	}
-	branch := plumbing.NewBranchReferenceName(project.Status.Git.BranchName)
-	if project.Status.Git.BranchName == "" || branch.Validate() != nil {
-		return nil, nil, fmt.Errorf("task check requires a valid original Project integration branch")
-	}
-	base, err := repo.Reference(branch, false)
-	if err != nil || base.Type() != plumbing.HashReference {
-		return nil, nil, fmt.Errorf("task check Project integration branch is unavailable or indirect")
-	}
-	checkBase := base.Hash().String()
-	if task.Status.StageCheckExecution != nil {
-		stored, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)
-		if err != nil {
-			return nil, nil, err
-		}
-		if err := stageadmission.VerifyTaskCheckBase(ctx, repo, stored, checkBase); err != nil {
-			return nil, nil, err
-		}
-		checkBase = stored.BaseCommit
+	checkBase, caps, err := r.stageTaskCheckBaseAndCaps(ctx, repo, task, project, caps, replacement, requested)
+	if err != nil {
+		return nil, nil, err
 	}
 	input, err := stageadmission.NewTaskCheckInput(ctx, repo, task, checkBase, provider, image, caps)
 	if err != nil {
 		return nil, nil, err
+	}
+	if task.Status.StageCheckExecution == nil {
+		if requested.IsZero() {
+			return nil, nil, fmt.Errorf("initial Task check requires its requested clock")
+		}
+		window := &stageTaskCheckWindow{started: requested, attempts: 1}
+		if err := window.applyPolicy(input); err != nil {
+			return nil, nil, err
+		}
+		input.Caps, err = window.runtimeCaps(caps, requested)
+		if err != nil {
+			return nil, nil, err
+		}
+		estimate := r.Deps.ReserveEstimateCents
+		if endpoint := input.Provider.Endpoint; endpoint != nil {
+			estimate = max(estimate, endpoint.ReserveCents)
+		}
+		if err := window.checkAdmission(r.stageTaskCheckNow(), input.Caps, estimate, false); err != nil {
+			return nil, nil, err
+		}
 	}
 	objects := []client.Object{task, project}
 	for _, scope := range ancestry.Stages {
@@ -102,6 +116,39 @@ func (r *TaskReconciler) stageTaskCheckPreparationInput(ctx context.Context, rep
 		return nil, nil, err
 	}
 	return input, project, lease.CheckProject(ctx, project)
+}
+
+func (r *TaskReconciler) stageTaskCheckBaseAndCaps(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, caps dispatch.Caps, replacement bool, requested time.Time) (string, dispatch.Caps, error) {
+	branch := plumbing.NewBranchReferenceName(project.Status.Git.BranchName)
+	if project.Status.Git.BranchName == "" || branch.Validate() != nil {
+		return "", caps, fmt.Errorf("task check requires a valid original Project integration branch")
+	}
+	base, err := repo.Reference(branch, false)
+	if err != nil || base.Type() != plumbing.HashReference {
+		return "", caps, fmt.Errorf("task check Project integration branch is unavailable or indirect")
+	}
+	checkBase := base.Hash().String()
+	if task.Status.StageCheckExecution == nil {
+		return checkBase, caps, nil
+	}
+	stored, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)
+	if err != nil {
+		return "", caps, err
+	}
+	if err := stageadmission.VerifyTaskCheckBase(ctx, repo, stored, checkBase); err != nil {
+		return "", caps, err
+	}
+	window, err := readStageTaskCheckWindow(ctx, repo, task)
+	if err != nil {
+		return "", caps, err
+	}
+	if replacement {
+		caps, err = window.runtimeCaps(caps, requested)
+	} else {
+		checkBase = stored.BaseCommit
+		caps, err = window.retainedCaps(caps, stored, task.Status.StageCheckExecution)
+	}
+	return checkBase, caps, err
 }
 
 func (r *TaskReconciler) checkStageTaskCheckPreparationGates(ctx context.Context, task *tidev1.Task, project *tidev1.Project) error {
@@ -142,6 +189,22 @@ func (r *TaskReconciler) verifyStageTaskCheckDispatchInput(ctx context.Context, 
 	}
 	if !reflect.DeepEqual(stored, fresh) || owner.UID != project.UID || owner.ResourceVersion != project.ResourceVersion {
 		return nil, fmt.Errorf("task check current input or Project differs from retained admission")
+	}
+	{
+		window, err := readStageTaskCheckWindow(ctx, repo, task)
+		if err != nil {
+			return nil, err
+		}
+		coverage := estimate
+		if receipt := task.Status.StageCheckExecution.Reservation; receipt != nil {
+			coverage = receipt.Cents
+		}
+		if window.settled > project.Status.Budget.CostSpentCents {
+			return nil, fmt.Errorf("task check window charges exceed acknowledged Project usage")
+		}
+		if err := window.checkAdmission(r.stageTaskCheckNow(), stored.Caps, coverage, false); err != nil {
+			return nil, err
+		}
 	}
 	if err := (budget.StageTaskCheckReservationAdmission{Reader: r.Deps.CompletionReader, Store: r.Deps.Reservations}).CheckProjectHeadroom(ctx, task, project, estimate); err != nil {
 		return nil, err

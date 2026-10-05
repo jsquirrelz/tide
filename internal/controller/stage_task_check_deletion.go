@@ -267,7 +267,7 @@ func (r *TaskReconciler) deletedStageTaskCheckWork(ctx context.Context, task *ti
 	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(task), &fresh); err != nil {
 		return nil, err
 	}
-	if fresh.UID != task.UID || fresh.ResourceVersion != task.ResourceVersion || fresh.DeletionTimestamp.IsZero() {
+	if fresh.UID != task.UID || fresh.ResourceVersion != task.ResourceVersion || !fresh.DeletionTimestamp.Equal(task.DeletionTimestamp) {
 		return nil, fmt.Errorf("task changed during check deletion observation")
 	}
 	if err := r.Deps.CompletionReader.Get(ctx, key, &job); !apierrors.IsNotFound(err) {

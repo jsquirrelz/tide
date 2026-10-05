@@ -1,0 +1,62 @@
+package controller
+
+import (
+	"errors"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+)
+
+func TestStageTaskCheckOriginalWindowBounds(t *testing.T) {
+	started := time.Unix(1000, 0).UTC()
+	for _, tc := range []struct {
+		name          string
+		elapsed       time.Duration
+		attempts      int32
+		cents         int64
+		wantExhausted bool
+	}{
+		{name: "cumulative equality", attempts: 1, cents: 987},
+		{name: "cumulative excess", attempts: 1, cents: 988, wantExhausted: true},
+		{name: "third total attempt", attempts: 2, cents: 1},
+		{name: "fourth total attempt", attempts: 3, cents: 1, wantExhausted: true},
+		{name: "fits complete Job grace", elapsed: 20*time.Minute - 61*time.Second, attempts: 1, cents: 1},
+		{name: "expired original clock", elapsed: 20 * time.Minute, attempts: 1, cents: 1, wantExhausted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			window := stageTaskCheckWindow{started: started, deadline: started.Add(20 * time.Minute), budget: new(int64(1000)), settled: 13, maximum: 3, attempts: tc.attempts}
+			caps := dispatch.Caps{WallClockSeconds: 1}
+			err := window.checkAdmission(started.Add(tc.elapsed), caps, tc.cents, true)
+			if errors.Is(err, errStageTaskCheckWindowExhausted) != tc.wantExhausted || !tc.wantExhausted && err != nil {
+				t.Fatalf("original window admission: %v", err)
+			}
+		})
+	}
+	t.Run("original requested time pins reduced cap", func(t *testing.T) {
+		window := stageTaskCheckWindow{started: started, deadline: started.Add(20 * time.Minute)}
+		requested := started.Add(10 * time.Minute)
+		caps, err := window.runtimeCaps(dispatch.Caps{WallClockSeconds: 900}, requested)
+		if err != nil || caps.WallClockSeconds != 390 {
+			t.Fatalf("recheck cap and grace do not fit original window: %+v %v", caps, err)
+		}
+		// Waiting for activation cannot change immutable input. It can exhaust
+		// admission for that input, without renewing either deadline or cap.
+		window.maximum, window.attempts = 3, 2
+		if err := window.checkAdmission(requested, caps, 1, false); err != nil {
+			t.Fatal(err)
+		}
+		if !errors.Is(window.checkAdmission(requested.Add(151*time.Second), caps, 1, false), errStageTaskCheckWindowExhausted) {
+			t.Fatal("waiting renewed the Job runtime window")
+		}
+	})
+	t.Run("overflow and backwards clock remain authority errors", func(t *testing.T) {
+		window := stageTaskCheckWindow{started: started, deadline: started.Add(time.Hour), settled: math.MaxInt64, maximum: 3, attempts: 1}
+		for _, err := range []error{window.checkAdmission(started, dispatch.Caps{WallClockSeconds: 1}, 1, true), window.checkAdmission(started.Add(-time.Second), dispatch.Caps{WallClockSeconds: 1}, 0, true)} {
+			if err == nil || errors.Is(err, errStageTaskCheckWindowExhausted) {
+				t.Fatalf("invalid authority hidden as ordinary exhaustion: %v", err)
+			}
+		}
+	})
+}

@@ -47,13 +47,14 @@ func (r *TaskReconciler) stageTaskCheckJobWithToken(task *tidev1.Task, project *
 	if err != nil {
 		return nil, err
 	}
-	// The shared verifier builder takes caps from TaskSpec. Use an owned copy
-	// with the already-resolved snapshot caps; never rewrite the authored Task.
+	// The shared verifier builder takes explicit caps for non-executor roles.
+	// Pass the retained snapshot without rewriting the authored Task.
 	transport := task.DeepCopy()
 	transport.Spec.Caps = &tidev1.Caps{WallClockSeconds: int32(input.Caps.WallClockSeconds), Iterations: int32(input.Caps.Iterations), InputTokens: input.Caps.InputTokens, OutputTokens: input.Caps.OutputTokens}
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	job, err := podjob.BuildJobSpecChecked(podjob.BuildOptions{
 		Kind: podjob.JobKindVerifier, Task: transport, ParentObj: transport, Level: "task", Project: project,
+		Caps:     transport.Spec.Caps,
 		ReadOnly: true, StageTaskCheck: envelope.StageTaskCheck, GateCommand: envelope.Verify.GateCommand,
 		ProjectUID: string(project.UID), Attempt: int(e.Attempt), SignedToken: token,
 		EnvelopeInJSON: raw, SubagentImage: input.Image, CredproxyImage: r.Deps.CredproxyImage,

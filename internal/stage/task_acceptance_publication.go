@@ -19,6 +19,10 @@ type TaskAcceptancePublisher struct {
 	Writer TaskAcceptanceWriter
 }
 
+// ErrTaskIntegrationHeadChanged requires a new independent check before
+// publishing a different combined tree. It never authorizes branch movement.
+var ErrTaskIntegrationHeadChanged = errors.New("project integration head changed; checkpoint requires new independent checks")
+
 // Ensure recovers a lost promotion/retention response without moving an unrelated
 // branch head. A published checkpoint alone never supplies accepted work.
 func (p TaskAcceptancePublisher) Ensure(ctx context.Context, expected *tidev1.Task, integration TaskIntegrationEvidence, verification TaskVerificationEvidence) (*tidev1.StageArtifactRef, error) {
@@ -95,7 +99,7 @@ func (p TaskAcceptancePublisher) publish(ctx context.Context, branchName string,
 		return err
 	}
 	if branch.Hash().String() != integration.BaseCommit {
-		return fmt.Errorf("project integration head changed; checkpoint requires new independent checks")
+		return ErrTaskIntegrationHeadChanged
 	}
 	if _, err := check(); err != nil {
 		return err

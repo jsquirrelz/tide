@@ -30,6 +30,9 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 	if handled, result, err := r.reconcileStageTaskCheckHistoryCleanup(ctx, &current); handled {
 		return result, err
 	}
+	if handled, result, err := r.reconcileExpiredUnstartedStageTaskCheck(ctx, &current); handled {
+		return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
+	}
 	if handled, result, err := r.reconcileStageTaskDispatch(ctx, &current); handled {
 		conditionErr := r.recordStageTaskDispatchCondition(ctx, &current, err)
 		if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors

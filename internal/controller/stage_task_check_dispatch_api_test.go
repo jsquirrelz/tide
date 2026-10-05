@@ -101,6 +101,11 @@ func assertStageTaskCheckNormalDispatch(ctx context.Context, r *TaskReconciler, 
 	Expect(task.Status.StageCheckExecution.Reservation).To(BeNil())
 	Expect(task.Status.StageCheckExecution.DispatchStartedAt).To(BeNil())
 	project.Spec.Budget.AbsoluteCapCents++
+	if project.Annotations["test.tideproject.k8s/integration-recheck"] == "true" {
+		// This separate fixture budgets its first check and rechecks. The
+		// equality refusal above still executes before the declared headroom.
+		project.Spec.Budget.AbsoluteCapCents = 10000
+	}
 	Expect(k8sClient.Update(ctx, project)).To(Succeed())
 	// A sibling can integrate after this independent check input was retained.
 	// Preserve its original base and attempt; a branch rewrite still blocks it.

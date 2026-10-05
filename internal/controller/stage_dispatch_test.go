@@ -481,8 +481,8 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 				}
 			}
 			Expect(matched).To(Equal(2))
-			if scenario == "Task dispatch" || scenario == "Task acceptance" {
-				assertStageTaskNormalDispatch(ctx, r, observed, project, scenario == "Task acceptance")
+			if scenario == "Task dispatch" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) {
+				assertStageTaskNormalDispatch(ctx, r, observed, project, scenario != "Task dispatch")
 			} else {
 				assertStageTaskAdmissionObservation(ctx, r, observed, project, scenario)
 			}

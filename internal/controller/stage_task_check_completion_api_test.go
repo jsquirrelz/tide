@@ -77,7 +77,12 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 		Expect(os.WriteFile(path, append(raw, '\n'), 0600)).To(Succeed())
 	}
 	if accept {
-		assertStageTaskAcceptedAPI(ctx, r, task, project)
+		if project.Annotations["test.tideproject.k8s/integration-recheck"] == "true" {
+			*ready = true
+			assertStageTaskIntegrationRecheckAPI(ctx, r, task, project)
+		} else {
+			assertStageTaskAcceptedAPI(ctx, r, task, project)
+		}
 	}
 }
 

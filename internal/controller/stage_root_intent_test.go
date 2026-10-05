@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -224,9 +225,9 @@ func (w *stageIntentLostResponse) Update(ctx context.Context, obj client.Object,
 }
 
 var _ = Describe("Default root materialization and seal", Label("envtest", "stage-root-admission"), func() {
-	for _, scenario := range []string{rootLostChildResponse, rootLostSealResponse, rootUnexpectedWork, "changed child", "changed policy", "terminal missing output", "terminal invalid output", "missing Task output", "unbound Task output", "recover unbound Task Job", "recover started Task Job", "recover terminal Task Job", "recover deleting Task Job", "Task dispatch", "Task acceptance", "nested stages", "unsupported planning", "no work", "invalid no-work evidence", "missing Task acceptance contract"} {
+	for _, scenario := range []string{rootLostChildResponse, rootLostSealResponse, rootUnexpectedWork, "changed child", "changed policy", "terminal missing output", "terminal invalid output", "missing Task output", "unbound Task output", "recover unbound Task Job", "recover started Task Job", "recover terminal Task Job", "recover deleting Task Job", "Task dispatch", "Task acceptance", "Task integration recheck", "Task recheck expiry", "Task suspended recheck expiry", "nested stages", "unsupported planning", "no work", "invalid no-work evidence", "missing Task acceptance contract"} {
 		failure := scenario
-		if scenario == "Task dispatch" || scenario == "Task acceptance" || scenario == "recover unbound Task Job" || scenario == "recover started Task Job" || scenario == "recover terminal Task Job" || scenario == "recover deleting Task Job" || scenario == "unbound Task output" || scenario == "missing Task output" || scenario == "terminal missing output" || scenario == "terminal invalid output" || scenario == "nested stages" || scenario == "unsupported planning" || scenario == "no work" || scenario == "invalid no-work evidence" || scenario == "missing Task acceptance contract" {
+		if scenario == "Task dispatch" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) || scenario == "recover unbound Task Job" || scenario == "recover started Task Job" || scenario == "recover terminal Task Job" || scenario == "recover deleting Task Job" || scenario == "unbound Task output" || scenario == "missing Task output" || scenario == "terminal missing output" || scenario == "terminal invalid output" || scenario == "nested stages" || scenario == "unsupported planning" || scenario == "no work" || scenario == "invalid no-work evidence" || scenario == "missing Task acceptance contract" {
 			failure = rootLostSealResponse
 		}
 		It("handles "+scenario+" through Project reconciliation", func() {
@@ -235,6 +236,16 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 			project.Spec.Subagent.Levels.Stage = &tidev1.LevelConfig{Vendor: "openai", Model: "fixture-stage", Image: "example.invalid/planner@sha256:" + strings.Repeat("a", 64)}
 			project.Spec.Subagent.Levels.Task = &tidev1.LevelConfig{Vendor: "openai", Model: "fixture-task"}
 			project.Spec.StageLimits = &tidev1.StageLimits{MaxActiveTasks: new(int32(2)), MaxActiveStages: new(int32(1))}
+			if stageTaskRecheckScenario(scenario) {
+				project.Annotations = map[string]string{"test.tideproject.k8s/integration-recheck": "true"}
+				if scenario == "Task recheck expiry" {
+					project.Annotations["test.tideproject.k8s/recheck-expiry"] = "true"
+				}
+				if scenario == "Task suspended recheck expiry" {
+					project.Annotations["test.tideproject.k8s/recheck-expiry"] = "suspended"
+				}
+				project.Spec.StageDefaults = &tidev1.StagePolicy{Verification: &tidev1.StageVerificationPolicy{MaxDuration: &metav1.Duration{Duration: 20 * time.Minute}, BudgetCents: new(int64(1000))}}
+			}
 			if scenario == "nested stages" {
 				project.Spec.StageLimits.MaxActiveStages = new(int32(3))
 			}

@@ -52,10 +52,11 @@ See [clean A01 evidence](evidence/stage-clean-a01-direct-two.json). The focused
 contention correction on `a0fbf612` now passes lint, unit and all seven clean
 repository image builds. Fresh A02 retains unchanged fixture/caps but fails
 executor overlap and acceptance after sibling integration-head advancement.
-Admission timing and bounded independent rechecking need correction before the
-next run; fresh workbench correlation remains unqualified.
+Subsequent source corrections address Lease contention and bounded independent
+rechecking; a clean changed-source build/run and fresh workbench correlation
+remain unqualified.
 
-The next source correction addresses suspended executor/verifier Lease contention
+The subsequent source correction addresses suspended executor/verifier Lease contention
 without changing admitted work. A local API profile now measures hundreds of
 repeated witness reads at individual admission boundaries; it is evidence for
 investigating read amplification, not a demonstrated Kind speedup. Qualification
@@ -95,14 +96,16 @@ An initial failure is diagnostic evidence, not permission to broaden the
 milestone into the entire remaining acceptance suite. Full A03–A19 and release
 requirements remain on the adoption goal after this bounded delivery.
 
-The shared window in criterion 4 is a requirement still to compose for native
-Task rechecks. The Task check writer supports an independently charged next
-attempt, but the controller has no automatic integration-head recheck path or
-overall Task check-loop deadline. Its existing per-Job verifier timeout is not
-that shared authority. Reuse the retained original subject and sequential paid
-history, preserve acceptance recovery after a lost Git promotion response, and
-hold on missing/conflicting history, exhausted coverage or changed authority.
-Do not enable an unbounded replacement loop while implementing the transition.
+The shared window and automatic integration-head recheck path in criterion 4 now
+have [scoped source qualification](evidence/stage-task-check-window.json). The
+controller retains the original executor/subject and sequential paid history,
+reduces Job caps to fit the original window, and holds on missing/conflicting
+history, exhausted coverage or changed authority. Existing lost-promotion
+acceptance recovery remains available after expiry. Unstarted expiry requires
+Job/Pod absence for zero settlement; attempted creation remains conservative
+Unknown. These API cases use synthetic worker output and sibling integration.
+They do not establish worker overlap or clean runtime acceptance. Build this
+changed source without overlays before a fresh fixture; preserve expired runs.
 
 ## Reconcile the six development overlays
 
@@ -123,8 +126,10 @@ Historical overlay differences are retained above. The repository now implements
 explicit namespace-scoped development opt-in; the two fixture UID/image overlays
 are retired by a fresh isolated namespace and the existing verifier image setting.
 See [development configuration](development-qualification.md) and its
-[evidence](evidence/stage-development-configuration.json). All seven clean repository image builds now pass; first fresh runtime acceptance
-fails at endpoint inventory and remains under correction. Do not
+[evidence](evidence/stage-development-configuration.json). All seven images and
+the CLI pass clean repository builds on `a0fbf612` with zero overlays. Clean native
+A01 passes on `1b11959f`; clean A02 fails on `a0fbf612`. Subsequent contention and
+bounded-check changes are source-qualified but not image-built or deployed. Do not
 merge hardcoded historical UIDs into ordinary production behavior. New acceptance
 must run without unrecorded Go overlays or dependency on an older local image's
 filesystem. Reproducible here means a documented clean-source build and captured

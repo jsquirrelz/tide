@@ -70,6 +70,11 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 		}
 		if !observed && r.StageTaskDispatchEnabled {
 			if err := r.publishStageTaskAcceptance(ctx, repo, &current, project, lease); err != nil {
+				if err == stageadmission.ErrTaskIntegrationHeadChanged { //nolint:errorlint // mixed authority failures never authorize replacement
+					_, err := r.prepareStageTaskIntegrationRecheck(ctx, repo, &current, lease)
+					result.RequeueAfter = time.Second
+					return err
+				}
 				return err
 			}
 		} else if !observed {
