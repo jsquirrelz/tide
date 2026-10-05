@@ -8995,3 +8995,61 @@ and layers, and both Kind CRI image catalogs match pre-probe state. Ordinary
 capacity remains about 622 MiB. No bulk removal/cache pruning, VM restart/settings
 change, cluster mutation, original clock/cap change or runtime acceptance claim.
 The capacity hypothesis is reassessed before a fresh canonical image build.
+
+
+## 2026-10-05 — Preserved artifact compaction and isolated build cache unblock compilation
+
+Read-only builder/capacity inspection confirms Docker's existing BuildKit v0.30.0;
+Podman reports unavailable/starting and is not changed. A disposable macOS
+compression copy inside the filesystem sandbox lacks the compressed-file flag
+and fails byte verification; it is discarded. The same copy outside the sandbox
+passes bytes and permissions, 70,815,744 allocated bytes to 34,406,400. Ordinary
+sandbox reads of the correctly compressed copy also match. No retained source is
+changed by that failing probe.
+
+Transparent compaction of 64 inactive generated TIDE Go executables preserves
+all original paths/full bytes/ownership/mode/mtime, excluding open files and
+checking embedded TIDE module paths. A separate complete SHA256 verification
+passes for all 64. File allocation falls by 2,775,429,120 bytes; host free-space
+change differs because capacity changes independently during the operation.
+Original source, image, volume and VM settings remain preserved.
+
+A digest-pinned private BuildKit container uses two CPUs, 3 GiB memory and no
+additional swap. Initial client bootstrap times out because the rootless-variant
+client socket differs from the overridden daemon's default; an explicit socket
+probe succeeds, and private socket alignment resolves the connection. Initial
+host-shared FUSE snapshots then fail the unchanged filesystem probe before RUN
+with chmod /proc permission denied. Direct host-storage chmod/chown succeeds.
+That newly created builder is stopped and its diagnostic cache retained.
+
+The alternate private cache is a newly created, exclusive zero-allocation 8 GiB
+sparse regular file. A disposable network-disabled helper formats only that file,
+exit 0 in 2.007s; no existing filesystem/device/node/volume is formatted. The new
+builder mounts it within its own namespace and uses overlayfs. The identical
+filesystem probe passes in 5.801s with exact output, including ownership, modes,
+hardlinks/symlinks and deletion/rename across layers; no test image is loaded.
+BuildKit image manifest is
+`sha256:c1d0a1bc930a427f99f72220d1b263d6986d4592b21507fbc7f8bf7ecdaed004`.
+No application source/Dockerfile overlay or current builder-selection change.
+Unsupported inspect-format and BusyBox losetup-filter diagnostics fail read-only
+before their affected action; corrected verified commands complete preflight.
+
+Prebuild preservation at 19:53:03.283 UTC retains all original 272 image IDs,
+176 default IDs, three container IDs and all 13 volume names. Only one pinned
+builder image and two private builder containers are added (first is stopped).
+The selected existing builder remains unchanged. Canonical manager build starts
+19:53:20.015 UTC from exact `8ed8dfee` archive; its log confirms the new named
+builder. Dashboard follows only after manager terminal PASS. Each original build
+watchdog is 1,800s, with host 1,250 MiB and ordinary VM 128 MiB free-space guards.
+These are image-build limits; no runtime clock, budget or worker cap is changed.
+Both source/archive manifests remain exact. Candidate image builds remain
+IN PROGRESS; no rollout or fresh A02 acceptance is claimed.
+
+Fresh read-only prebuild runtime capture contains 208 objects, including 54
+financial/execution objects and 69 retained Jobs. Native catalog captures 30
+repositories, 949 refs / 819 native refs, SHA256
+`413dfe71f12e7d065970591ab46e4cd16d3d5ec6b355ac28c3228626ec08b163`.
+It includes the previous failed A02. Recapture immediately before rollout and
+compare preservation dynamically; old pre-A02 counts cannot substitute for it.
+The unchanged fresh A02 template is copied but not applied. All acceptance and
+full adoption requirements remain open as recorded in the current matrix.

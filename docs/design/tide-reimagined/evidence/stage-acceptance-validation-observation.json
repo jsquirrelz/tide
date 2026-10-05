@@ -266,7 +266,7 @@
     "Focused fixtures are synthetic native/API component tests, not actual Jobs or inference",
     "Counted input reads exclude the separate uncached final authentication pass",
     "Complete Stage and all affected source targets pass on this candidate; prior original20m watchdog FAIL remains historical",
-    "Candidate clean archive and CLI build PASS; manager/dashboard image builds and fresh Kind/runtime/browser qualification NOT RUN",
+    "Candidate clean archive and CLI build PASS; manager image build IN PROGRESS and dashboard queued; fresh Kind/runtime/browser qualification NOT RUN",
     "Original A02 overlap23s and complete acceptance FAIL unchanged; no original clock/cap reset",
     "Representative real coding measurement NOT RUN; deterministic fixture cents do not establish economics",
     "Full delivery0\u20135/A01\u2013A19/adoption/release/F93 remain open",
@@ -569,7 +569,7 @@
       "candidateSeconds": 27.83
     }
   },
-  "lastUpdatedAt": "2026-10-05T19:22:02.568556+00:00",
+  "lastUpdatedAt": "2026-10-05T20:05:42.147315+00:00",
   "candidateBuildPreparation": {
     "source": {
       "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
@@ -624,7 +624,7 @@
       "GOWORK": "off",
       "binarySHA256": "0554dee1e5e894f622753b3a83c6075db1429a8e2c544b19de5db81cc6a993af"
     },
-    "qualification": "Clean Git archive and host CLI only; manager/dashboard image builds and new complete A02 runtime/browser not run"
+    "qualification": "Clean Git archive/host CLI PASS; canonical manager image IN PROGRESS, dashboard queued; fresh Kind/runtime/browser not run"
   },
   "buildCapacityProbe": {
     "singleImageProbe": {
@@ -666,5 +666,137 @@
     },
     "result": "Only 8192 bytes recovered; selected image restored; no bulk removal, cache prune or VM changes",
     "nextStep": "Reassess a bounded build-capacity route before fresh canonical manager/dashboard builds"
+  },
+  "isolatedBuildEnvironment": {
+    "status": "PASS isolated filesystem preflight; repository manager image IN PROGRESS, dashboard queued",
+    "artifactCompaction": {
+      "files": 64,
+      "allFullBytesExact": true,
+      "allocatedBytesSaved": 2775429120,
+      "hostAvailableBytes": 6858981376,
+      "limits": "Allocated savings differ from net host free-space change; host free space changed independently during operation; no source/image/volume/VM-setting changes"
+    },
+    "initialFUSEProbe": {
+      "command": [
+        "docker",
+        "buildx",
+        "build",
+        "--builder=tide-host-qualified-8ed8dfee",
+        "--platform=linux/amd64",
+        "--progress=plain",
+        "--output=type=local,dest=/tmp/tide-stage-acceptance-validation-observation-20261005/builder-filesystem-output",
+        "/tmp/tide-stage-acceptance-validation-observation-20261005/builder-filesystem-probe"
+      ],
+      "exit": 1,
+      "elapsedSeconds": 7.725593197159469,
+      "finishedAt": "2026-10-05T19:42:02.636392+00:00",
+      "logSHA256": "ef4a71dfa952a756bcc0ed46e1cdd015811a7d936fdd5ea060d44f7dc4f2b5ee",
+      "imageLoaded": false,
+      "scope": "New host-backed FUSE build snapshots: bytes, hardlinks, symlinks, chmod/chown, deletion and rename across layers"
+    },
+    "cacheFormat": {
+      "command": [
+        "docker",
+        "run",
+        "--rm",
+        "--name=tide-ext4-cache-format-8ed8dfee",
+        "--network=none",
+        "--read-only",
+        "--entrypoint=/usr/sbin/mkfs.ext4",
+        "--mount",
+        "type=bind,src=/tmp/tide-stage-acceptance-validation-observation-20261005/host-buildkit-cache.ext4,dst=/cache.ext4",
+        "sha256:292f54007d435c6d0ec6e62f12bf50873e58de33f652066aa609aeab00b5ae22",
+        "-F",
+        "-m",
+        "0",
+        "-E",
+        "lazy_itable_init=1,lazy_journal_init=1",
+        "/cache.ext4"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 2.006717389449477,
+      "finishedAt": "2026-10-05T19:48:42.284716+00:00",
+      "fileLogicalBytes": 8589934592,
+      "fileAllocatedBytes": 4325376,
+      "hostFreeBytes": 5141925888,
+      "newFileWasSparseAndExclusive": true,
+      "targetWasRegularFile": true,
+      "existingFilesystemFormatted": false,
+      "activeNodeUnchanged": true
+    },
+    "ext4OverlayProbe": {
+      "command": [
+        "docker",
+        "buildx",
+        "build",
+        "--builder=tide-host-ext4-qualified-8ed8dfee",
+        "--platform=linux/amd64",
+        "--progress=plain",
+        "--output=type=local,dest=/tmp/tide-stage-acceptance-validation-observation-20261005/builder-filesystem-output-ext4",
+        "/tmp/tide-stage-acceptance-validation-observation-20261005/builder-filesystem-probe"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 5.800724009983242,
+      "finishedAt": "2026-10-05T19:51:11.897331+00:00",
+      "logSHA256": "7b3d1e8026bea4ce392e3a647dc1ea8669ded2e1ccde9a3752a611f182964460",
+      "imageLoaded": false,
+      "scope": "New host-backed ext4/overlayfs build snapshots: bytes, hardlinks, symlinks, chmod/chown, deletion and rename across layers",
+      "outputBytesExact": true
+    },
+    "preservation": {
+      "recordedAt": "2026-10-05T19:53:03.283113+00:00",
+      "originalAllImagesPreserved": true,
+      "originalDefaultImagesPreserved": true,
+      "originalContainersPreserved": true,
+      "allOriginalVolumeNamesExact": true,
+      "selectedBuilderUnchanged": true,
+      "originalCounts": {
+        "allImageIDs": 272,
+        "defaultImageIDs": 176,
+        "containerIDs": 3,
+        "volumeNames": 13
+      },
+      "newCounts": {
+        "allImageIDs": 273,
+        "defaultImageIDs": 176,
+        "containerIDs": 5,
+        "volumeNames": 13
+      },
+      "ext4BuilderContainer": "tide-host-ext4-buildkit-8ed8dfee",
+      "cacheConfigSHA256": "5025911b83d22a19885aa1e791cb7f612fcca940bddfe23f3ff75c9bf773e7db",
+      "loopBacking": [
+        "/dev/loop0: 0 /cache-image.ext4"
+      ],
+      "hostFreeBytes": 5116477440,
+      "dockerVMFreeStat": "4096 985741 95553",
+      "limits": "New isolated builder/cache only; no runtime rollout, no existing image/volume eviction, no VM setting changes"
+    },
+    "builder": {
+      "name": "tide-host-ext4-qualified-8ed8dfee",
+      "container": "tide-host-ext4-buildkit-8ed8dfee",
+      "imageManifest": "sha256:c1d0a1bc930a427f99f72220d1b263d6986d4592b21507fbc7f8bf7ecdaed004",
+      "BuildKitVersion": "v0.30.0",
+      "CPUs": 2,
+      "memoryGiB": 3,
+      "additionalSwapGiB": 0,
+      "storage": "new sparse ext4 regular file, mounted only in private builder; overlayfs snapshotter",
+      "logicalCacheGiB": 8,
+      "configSHA256": "5025911b83d22a19885aa1e791cb7f612fcca940bddfe23f3ff75c9bf773e7db",
+      "repositoryDockerfileChanges": 0,
+      "sourceOverlays": 0,
+      "selectedOriginalBuilderChanged": false
+    },
+    "watchdog": {
+      "perImageOriginalBuildLimitSeconds": 1800,
+      "hostMinimumAvailableBytes": 1310720000,
+      "DockerVMMinimumOrdinaryAvailableBytes": 134217728,
+      "runtimeAcceptanceClocksOrCapsChanged": false
+    },
+    "limits": [
+      "Initial host-shared FUSE filesystem probe failed before RUN; kept as diagnostic; that builder is stopped",
+      "Only a new sparse regular cache file was formatted; no existing volume, node or VM filesystem formatted",
+      "All original 272 images, 176 default images, three containers and 13 volumes preserved at prebuild capture",
+      "Build environment/frozen source preflight only; complete image builds, rollout, fresh A02 acceptance and economics are still unqualified"
+    ]
   }
 }
