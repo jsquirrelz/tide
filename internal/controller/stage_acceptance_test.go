@@ -11,11 +11,83 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+func TestStageAcceptanceObservationDoesNotAcquireWriterLease(t *testing.T) {
+	r, p, s, _ := approvedSyntheticStageOutcome(t)
+	ctx := context.Background()
+	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+	for range 2 {
+		if _, err := r.Reconcile(ctx, request); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") {
+		t.Fatal("fixture did not reach native acceptance")
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+		t.Fatal(err)
+	}
+	originalReader := r.APIReader
+	foreign, err := (stageadmission.AdmissionLeaseStore{Reader: originalReader, Writer: r.Client}).AcquireForCleanup(ctx, p, "foreign-accepted-stage-writer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := foreign.Release(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	var leases coordinationv1.LeaseList
+	if err := r.List(ctx, &leases, client.InNamespace(s.Namespace)); err != nil || len(leases.Items) != 1 {
+		t.Fatal("fixture requires one original Project lease", err)
+	}
+	beforeLease := leases.Items[0].DeepCopy()
+	beforeScope, beforeProject := s.DeepCopy(), p.DeepCopy()
+	reader := &stageAcceptanceLeaseReadCounter{Reader: originalReader}
+	r.APIReader = reader
+	r.Deps.EndpointAdmission.ReadyForDispatch = func() bool {
+		t.Fatal("accepted observation readmitted endpoint")
+		return false
+	}
+	result, err := r.Reconcile(ctx, request)
+	if err != nil || result.RequeueAfter != 30*time.Second || reader.leaseReads != 0 {
+		t.Fatalf("accepted observation contends with writer: result=%+v leaseReads=%d error=%v", result, reader.leaseReads, err)
+	}
+	var afterLease coordinationv1.Lease
+	if err := originalReader.Get(ctx, client.ObjectKeyFromObject(beforeLease), &afterLease); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(beforeLease, &afterLease) || !reflect.DeepEqual(beforeScope, s) || !reflect.DeepEqual(beforeProject, p) || r.Deps.Reservations.TotalReservedForProject(p) != 0 {
+		t.Fatal("read-only observation changed original lease, accepted scope, accounting or reservation")
+	}
+}
+
+type stageAcceptanceLeaseReadCounter struct {
+	client.Reader
+	leaseReads int
+}
+
+func (r *stageAcceptanceLeaseReadCounter) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if _, lease := obj.(*coordinationv1.Lease); lease {
+		r.leaseReads++
+	}
+	return r.Reader.Get(ctx, key, obj, opts...)
+}
 
 func TestStageAcceptanceControllerPublishesAfterOriginalLoopExpiry(t *testing.T) {
 	r, p, s, job := approvedSyntheticStageOutcome(t)

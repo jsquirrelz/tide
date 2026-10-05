@@ -26,6 +26,13 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 		return false, ctrl.Result{}, nil
 	}
 	result := ctrl.Result{RequeueAfter: 30 * time.Second}
+	ready := meta.FindStatusCondition(scope.Status.Conditions, "Ready")
+	if ready != nil && ready.Status == metav1.ConditionTrue && ready.Reason == stageAcceptedReason && ready.ObservedGeneration == scope.Generation {
+		// An existing current observation grants no publication authority.
+		// Revalidate its original proof without taking a new writer's Lease.
+		_, err := r.observeStageAcceptedCondition(ctx, repo, scope)
+		return true, result, err
+	}
 	out, err := stageadmission.ReadOutcomeOutput(ctx, repo, scope, *e.Output)
 	if err != nil {
 		return true, result, err
@@ -77,17 +84,8 @@ func (r *StageReconciler) recordStageAcceptance(ctx context.Context, repo *gogit
 	if err != nil {
 		return err
 	}
-	if _, _, err := stageadmission.VerifyAcceptedStage(ctx, r.APIReader, repo, current); err != nil {
-		return err
-	}
-	project, err := r.stageOutcomeCompletionProject(ctx, current)
+	project, err := r.observeStageAcceptedCondition(ctx, repo, current)
 	if err != nil {
-		return err
-	}
-	if project.Status.Budget.PendingUsage != nil || !project.DeletionTimestamp.IsZero() {
-		return fmt.Errorf("stage acceptance observation requires cleared original Project accounting")
-	}
-	if err := r.checkStageOutcomeOutputStopped(ctx, current); err != nil {
 		return err
 	}
 	if err := lease.CheckProject(ctx, project); err != nil {

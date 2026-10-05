@@ -1,0 +1,104 @@
+{
+  "recordedAt": "2026-10-05T15:28:06.035360+00:00",
+  "sourceParent": "047d6954",
+  "purpose": "Observe an existing current accepted Stage without contending for the Project writer lease; preserve leased publication and restoration",
+  "observedRuntimeReceipt": "stage-accepted-observation-a02-runtime.json",
+  "red": {
+    "recordedAt": "2026-10-05T15:15:04.496025+00:00",
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=5m",
+      "./internal/controller",
+      "-run",
+      "^TestStageAcceptanceObservationDoesNotAcquireWriterLease$"
+    ],
+    "exit": 1,
+    "testElapsedSeconds": 27.23,
+    "packageElapsedSeconds": 31.199,
+    "logSHA256": "029bda75619a937e30bfc6eb672674243e8bb35fb086b27611ccb8251a0f91f8",
+    "observed": "Accepted Stage observation reads the other writer Lease and returns 1s instead of 30s",
+    "selectedTests": 1,
+    "sourceChanges": [
+      "internal/controller/stage_acceptance_test.go"
+    ],
+    "realKindFixtureModified": false
+  },
+  "focusedGreen": {
+    "startedAt": "2026-10-05T15:16:07.366067+00:00",
+    "finishedAt": "2026-10-05T15:18:34.934439+00:00",
+    "elapsedSeconds": 147.56906481739134,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=5m",
+      "./internal/controller",
+      "-run",
+      "^TestStageAcceptance(ObservationDoesNotAcquireWriterLease|ControllerPublishesAfterOriginalLoopExpiry|ControllerInvalidatesChangedChildEvidence)$"
+    ],
+    "exit": 0,
+    "sourceExact": true,
+    "logSHA256": "4b59dca38e99963f3d13d90929eb06995ad2dab175600095f4822c9fe151ddf2",
+    "topLevelTests": 3,
+    "failedTests": 0,
+    "fixtureType": "controller tests with synthetic native output and fake authoritative Kubernetes client",
+    "cases": [
+      "foreign Project writer lease untouched and zero Lease reads",
+      "original expiry and rollback retain accepted proof",
+      "changed child evidence invalidates current acceptance without changing original receipt/charge"
+    ]
+  },
+  "changedSourcePaths": [
+    "internal/controller/stage_acceptance.go",
+    "internal/controller/stage_acceptance_authority.go",
+    "internal/controller/stage_acceptance_test.go"
+  ],
+  "change": {
+    "selector": "Ready=True / StageAccepted at current generation",
+    "proof": "VerifyAcceptedStage checks exact original outcome, current sealed membership, policy/approval/child evidence and integration branch containment",
+    "additionalChecks": "Protected original Project, cleared pending usage, original stopped work and final Stage UID/resourceVersion/receipt fence",
+    "effects": "Successful selected helper has no Lease/status/reference/reservation write",
+    "newPublicationAndRestoration": "Existing leased paths retained; shared validation is reused before status publication",
+    "cleanup": "Existing accounting and stopped-work recovery still precede acceptance"
+  },
+  "sourceManifest": {
+    "entries": 1656,
+    "sha256": "68cbad3e2519aad90aa859bfbf76c1df9dfeb5f9c40b72c6115a1e94ae8dca14",
+    "exactThroughFocusedGreen": true
+  },
+  "qualification": {
+    "focusedControllerTests": "PASS 3 selected cases",
+    "requiredLintUnitStageProtocolAndTierInventory": "Lint PASS; unit/Stage protocol/tier inventory IN PROGRESS",
+    "realAPICounterCase": "NOT RUN",
+    "repositoryBuild": "NOT RUN",
+    "isolatedRuntimeRollout": "NOT RUN",
+    "freshCompleteConcurrentAcceptance": "NOT RUN; prior bounded fixture remains FAIL",
+    "fullAPISuite": "NOT RUN",
+    "fullStageSuite": "historical watchdog FAIL retained",
+    "productionQualified": false
+  },
+  "privatePacket": "/tmp/tide-stage-accepted-stage-observation-20261005",
+  "requiredChecksSoFar": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 252.1213018996641,
+      "finishedAt": "2026-10-05T15:26:26.199330+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
+  }
+}

@@ -12,6 +12,29 @@ import (
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 )
 
+// Observation validates current native acceptance and original stopped work.
+// It performs no Lease, status, reservation or native reference write. New
+// publication and restoration of a missing current condition remain leased.
+func (r *StageReconciler) observeStageAcceptedCondition(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) (*tidev1.Project, error) {
+	if _, _, err := stageadmission.VerifyAcceptedStage(ctx, r.APIReader, repo, scope); err != nil {
+		return nil, err
+	}
+	project, err := r.stageOutcomeCompletionProject(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	if project.Status.Budget.PendingUsage != nil || !project.DeletionTimestamp.IsZero() {
+		return nil, fmt.Errorf("stage acceptance observation requires cleared original Project accounting")
+	}
+	if err := r.checkStageOutcomeOutputStopped(ctx, scope); err != nil {
+		return nil, err
+	}
+	if _, err := r.stageOutcomeObservedIdentity(ctx, scope); err != nil {
+		return nil, err
+	}
+	return project, nil
+}
+
 // Completed-work authority excludes new endpoint capacity, credentials,
 // headroom and remaining wall time. It still requires current revision gates,
 // protected original owners and complete archived original-loop charges.
