@@ -9179,3 +9179,110 @@ retained host caches/configs/diagnostics. All original 272 images, three contain
 13 volumes and selected builder must remain preserved. Cold archive reload is
 explicitly NOT RUN at current capacity, rather than inferred from archive integrity.
 No existing cache cleanup or runtime mutation is performed at this checkpoint.
+
+
+## 2026-10-05 — Disposable builders retired; existing work preserved
+
+At 20:59:30.613 UTC scoped retirement passes: both new idle builder containers
+and only their new image are removed after archive/config/all-layer verification.
+Host caches/configuration/diagnostics and both inactive builder registrations are
+retained. Ordinary VM availability increases from 225,804,288 to 480,563,200
+bytes. All original 272 image IDs, 176 default IDs, three container IDs, 13 volume
+names and selected builder remain preserved. Cold builder-image reload remains
+NOT RUN, with its separate capacity need explicit. No existing cache is pruned;
+no Kind/application mutation occurs.
+
+Old dashboard output backup completes 21:04:05.736 UTC from retained config
+`70dc80ed`, clean source `2c5eed86`: 85,011,412 bytes, SHA256
+`b9b50d3b3daadcdf8d91a17c65dc80c1907d110a5bd33a9ad91f30dcd938bb59`,
+Go 1.26.4. The disposable metadata container is removed; original image remains.
+The selected rebuildable compiler record `yazcik0zntn0mcovrmchg7oga` is 85.08 MB,
+regular, unshared and reclaimable; the selected npm dependency record
+`tp8s1d0caaaor9mfz6jir1k3k` is 206.1 MB, regular, unshared and reclaimable.
+This preserves final compiler output/source/recipe/image rather than exporting
+the compiler cache snapshot directly. BuildKit record identity is not restorable
+from this artifact. Shared Go/module/npm caches remain excluded from cleanup.
+A diagnostic npm-content export is prepared from unchanged canonical dependency
+stages and refuses executing npm scripts if the cache misses. No selected existing
+cache record is removed at this capture.
+
+
+## 2026-10-05 — Cached dependency export PASS; targeted retirement stops at dependency graph
+
+Npm diagnostic export exits 0 in 80.043s at 21:07:28.634 UTC. Canonical npm
+stage is CACHED; no dependency script executes. Gzip archive is 51,071,973 bytes,
+SHA256 `410a650811f2132e68040197b9a88c1658efa9c792ab8b06aa213a1d43b0d2a6`;
+all 20,093 members are audited, preserving content hashes and mode/uid/gid/mtime/
+symlink metadata. Regular contents total 205,066,413 bytes; package/lock match
+the retained clean source. Diagnostic recipe changes no qualifying application
+Dockerfile, and no image is loaded.
+
+Exact-ID cleanup removes only new diagnostic record `sjci8fzp5q7j3det4m7d6r19k`
+and old dashboard compiler record `yazcik0zntn0mcovrmchg7oga`, each exit 0,
+with an immediate all-cache-ID comparison confirming only the selected record
+was removed. Npm record `tp8s1d0caaaor9mfz6jir1k3k` remains; its filtered prune
+exits 0 / zero bytes, and the wrapper exits 1 on the postcondition. Ordinary VM
+availability is 574,693,376 bytes. This is partial cleanup, not full PASS.
+
+Graph inspection finds exactly six unshared, reclaimable regular TIDE SPA
+descendants: two source copies, two config copies and two built-SPA snapshots,
+from retained `014c27b3`/`2c5eed86` variants. Their dependencies explain why
+the npm parent cannot yet be retired alone. Preserve both source/config/dist
+variants before any expanded exact-ID cleanup. Shared module/npm caches and all
+original images/containers/volumes remain retained; no Kind/runtime change.
+
+
+## 2026-10-05 — Disposable host cache retired; outputs and existing caches retained
+
+First SPA diagnostic backup fails before a successful export: child exit 125,
+CLI `unknown flag: --builder`, and original storage guard observed. The helper
+exits 1; no new SPA archive is qualified and no original cache is removed in
+that attempt. Its log is retained separately. Installed Buildx subsequently
+reports v0.34.0-desktop.1; the cause of the CLI refusal is not established.
+
+Both disposable builders are gone and read-only loop inventory finds no attached
+private-cache loop. The VM filesystem retains an idle descriptor for the host
+file, so the own newly-created regular file is fenced by path/type/link count,
+inode/device and original 8 GiB size, then truncated/fsynced to retire its
+rebuildable cache. At 21:24:07.754 UTC allocation falls from 5,334,237,184 to
+zero bytes. Observed host availability rises from 2,062,995,456 to 8,162,873,344
+bytes, with independent capacity changes explicitly possible.
+
+The verified application images, source/archive, source gates, binaries, build
+logs, builder image archive/configuration and all original shared caches remain.
+**This new cache content is deliberately not retained**; a future builder
+reconstruction requires fresh cache formatting/compilation and sufficient
+capacity. This supersedes the earlier interim retained-cache state rather than
+claiming exact cache restoration. No original runtime filesystem is truncated
+or changed. SPA backup retry adds a startup capacity fence while preserving all
+original watchdog/running guards and refusing uncached canonical build steps.
+
+
+## 2026-10-05 — Frontend recovery evidence and bounded cache retirement PASS
+
+Cached `014c27b3` SPA variant exports successfully, 145 members / 629,771-byte
+archive SHA256 `55b40c082dfe06304cf94364ddc5ee8298af6ebed51375d492c8771852ee864b`.
+Later `2c5eed86` and original roster-source attempts hit the npm-run-build cache
+fence and are canceled; logs retain the source/config COPY hit/miss distinctions.
+All compared roster/current source bytes and modes match, but cache reuse is not
+inferred from that. The approach changes after these unsuccessful cache-only
+exports: npm installation must stay CACHED, frontend compilation may rerun from
+preserved source. No qualifying application source or image is changed.
+
+Preserved-source `2c5eed86` export then passes in 124.460s: 146 members /
+632,121-byte archive, SHA256 `42543d2e9265f55ddcaf0ebb0dee76f85e47d634120f08a9131ce5581a096713`.
+Full source/config/dist member hashes and metadata are retained, and rebuilt
+assets match the committed embedded assets byte-for-byte. This is recovery
+evidence; it does not restore BuildKit record identities or establish browser
+acceptance. All failed backup attempts remain separate.
+
+At 21:41:54.932 UTC the bounded descendant retirement passes in 23.624s. Exactly
+12 ID-filtered generated TIDE SPA/npm/diagnostic cache records are removed in
+leaf-first order; every immediate comparison confirms only the selected ID is
+removed. Including the earlier compiler/diagnostic removals, no unselected cache
+ID is removed. Shared Go/module/npm caches, original image/default-image IDs,
+three containers, 13 volumes and selected builder remain exact. Retained source,
+compiler output, dependency and source/dist archives preserve work/rebuild inputs;
+generated cache identities are deliberately retired. Ordinary VM availability
+rises from 561,364,992 to 847,781,888 bytes, clearing the original 610,576 KiB
+Kind-import guard. Manager import starts next; rollout/A02 remain NOT RUN.

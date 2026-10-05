@@ -569,7 +569,7 @@
       "candidateSeconds": 27.83
     }
   },
-  "lastUpdatedAt": "2026-10-05T20:58:47.662950+00:00",
+  "lastUpdatedAt": "2026-10-05T21:44:34.332904+00:00",
   "candidateBuildPreparation": {
     "source": {
       "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
@@ -1142,6 +1142,273 @@
       "reload": "NOT RUN",
       "original272ImagesUntouched": true,
       "scope": "Only newly added private builder image; container configs and host caches retained for exact reconstruction"
+    },
+    "disposableBuilderRetirement": {
+      "result": "PASS scoped disposable builder retirement; reload NOT RUN",
+      "recordedAt": "2026-10-05T20:59:30.613254+00:00",
+      "elapsedSeconds": 9.714991946704686,
+      "retiredContainerIDs": [
+        "c68d5a7126e5ec13fc0afc03a74f5740f70c7dd431cc118e90d76f33115bc737",
+        "41b9a790395520a8ae653348d735875be9f0abbe553cbe0e65738bfc6ab442ff"
+      ],
+      "retiredImageID": "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+      "archiveSHA256": "487b03fd7e302ff516309389c1ee01613e6532dc86ecadbd355112997ab4d564",
+      "archiveRecoveryReloadExit": null,
+      "archiveRecoveryLimit": "Archive/config/all-layer integrity verified; cold reload NOT RUN, requires separate sufficient capacity",
+      "originalAll272ImagesPreserved": true,
+      "originalDefault176ImagesPreserved": true,
+      "original3ContainersExact": true,
+      "original13VolumesExact": true,
+      "originalBuilderSelectionExact": true,
+      "beforeVMAvailableStat": "4096 55128",
+      "afterRemovalVMAvailableStat": "4096 117325",
+      "afterVMAvailableStat": "4096 117325",
+      "hostCachesConfigsAndDiagnosticsRetained": true,
+      "newBuilderRegistrationsRetainedInactive": true,
+      "existingCachePruned": false,
+      "KindOrApplicationMutation": false
+    },
+    "oldDashboardCompilerOutputBackup": {
+      "result": "PASS retained final-image compiler output backup",
+      "recordedAt": "2026-10-05T21:04:05.736172+00:00",
+      "cacheRecord": {
+        "CreatedAt": "2026-10-05 15:47:03.676942903 +0000 UTC",
+        "Description": "mount / from exec /bin/sh -c CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -o dashboard ./cmd/dashboard",
+        "ID": "yazcik0zntn0mcovrmchg7oga",
+        "LastUsedAt": "5 hours ago",
+        "Mutable": true,
+        "Parents": [
+          "fmalha7omqaogojl83pl8jvou"
+        ],
+        "Reclaimable": true,
+        "Shared": false,
+        "Size": "85.08MB",
+        "Type": "regular",
+        "UsageCount": 1
+      },
+      "originalSourceCommit": "2c5eed86cf22d66508073dfc94cb3d7dceb5d52a",
+      "originalImageID": "sha256:70dc80ed071e74393dcb8aa0dff7e53462dffbcf02428d7f535c41643bf08453",
+      "binarySHA256": "b9b50d3b3daadcdf8d91a17c65dc80c1907d110a5bd33a9ad91f30dcd938bb59",
+      "binaryBytes": 85011412,
+      "sourceArchiveSHA256": "96ff12ab8a4187e6f5815011af08beeb4d94f67693096657b4887feb1d61f08f",
+      "sourceRecipePreserved": true,
+      "toolchain": "go1.26.4",
+      "containerRemoved": true,
+      "imageRemoved": false,
+      "cacheRemoved": false,
+      "limits": "Backed-up output and complete original source/recipe/image, not a direct cache-snapshot export; BuildKit cache record identity is not restorable by this artifact"
+    },
+    "oldNpmDependencyBackup": {
+      "command": [
+        "docker",
+        "buildx",
+        "build",
+        "--builder=desktop-linux",
+        "--platform=linux/amd64",
+        "--progress=plain",
+        "--file",
+        "/tmp/tide-stage-acceptance-validation-observation-20261005/Dockerfile.old-npm-evidence-backup",
+        "--output=type=local,dest=/tmp/tide-stage-acceptance-validation-observation-20261005/old-npm-cache-backup",
+        "/tmp/tide-stage-accepted-stage-observation-20261005/clean-source"
+      ],
+      "exit": 0,
+      "stopReason": null,
+      "elapsedSeconds": 80.0431269519031,
+      "recordedAt": "2026-10-05T21:07:28.633760+00:00",
+      "sourceCommit": "2c5eed86cf22d66508073dfc94cb3d7dceb5d52a",
+      "logSHA256": "08fd41eef74126fb26f9ba76a2a5745a3584c78c9ef8112d354974cd9d9b8236",
+      "preCapacity": {
+        "hostAvailableBytes": 1977409536,
+        "vmAvailableBytes": 478928896
+      },
+      "postCapacity": {
+        "hostAvailableBytes": 2145775616,
+        "vmAvailableBytes": 439504896
+      },
+      "diagnosticRecipeOnly": true,
+      "qualifyingApplicationDockerfilesChanged": false,
+      "imageLoaded": false,
+      "existingCachePruned": false,
+      "result": "PASS cached npm dependency export and full archive member audit",
+      "archiveBytes": 51071973,
+      "archiveSHA256": "410a650811f2132e68040197b9a88c1658efa9c792ab8b06aa213a1d43b0d2a6",
+      "archiveMembers": 20093,
+      "regularFileBytes": 205066413,
+      "packageAndLockMatchOriginalSource": true,
+      "compilerOutputBackupSeparate": true,
+      "limits": "Retained dependency contents/metadata and rebuild recipes; BuildKit record identities are not restorable by this archive"
+    },
+    "selectedCacheCleanupPartial": {
+      "result": "PARTIAL: diagnostic and compiler records removed, npm retained",
+      "removed": [
+        {
+          "id": "sjci8fzp5q7j3det4m7d6r19k",
+          "command": [
+            "docker",
+            "buildx",
+            "prune",
+            "--builder=desktop-linux",
+            "--filter=id=sjci8fzp5q7j3det4m7d6r19k",
+            "--force"
+          ],
+          "exit": 0,
+          "onlySelectedRecordRemoved": true
+        },
+        {
+          "id": "yazcik0zntn0mcovrmchg7oga",
+          "command": [
+            "docker",
+            "buildx",
+            "prune",
+            "--builder=desktop-linux",
+            "--filter=id=yazcik0zntn0mcovrmchg7oga",
+            "--force"
+          ],
+          "exit": 0,
+          "onlySelectedRecordRemoved": true
+        }
+      ],
+      "npmFilteredPruneExit": 0,
+      "npmReclaimedBytes": 0,
+      "reason": "Six retained TIDE SPA descendants depend on the npm snapshot; inspect and back them up before expanding exact-ID cleanup",
+      "allSharedGoModuleAndNpmCachesRetained": true,
+      "originalImagesContainersVolumesUnchanged": true
+    },
+    "disposableHostCacheRetirement": {
+      "recordedAt": "2026-10-05T21:24:07.753944+00:00",
+      "target": "/tmp/tide-stage-acceptance-validation-observation-20261005/host-buildkit-cache.ext4",
+      "logicalBytesBefore": 8589934592,
+      "allocatedBytesBefore": 5334237184,
+      "hostAvailableBytesBefore": 2062995456,
+      "scope": "Only disposable cache file created in this continuation; both builders removed, no private loop attached, all qualified outputs/source/logs/builder image archive/config retained",
+      "futureRebuildLimit": "Fresh formatting/cache required; this newly created cache content deliberately not retained; original shared build caches untouched",
+      "result": "PASS new disposable host cache retired",
+      "logicalBytesAfter": 0,
+      "allocatedBytesAfter": 0,
+      "hostAvailableBytesAfter": 8162873344,
+      "originalRuntimeMutation": false,
+      "sharedExistingCacheMutation": false
+    },
+    "spaBackupFirstFailure": {
+      "recordedAt": "2026-10-05T21:26:13.068560+00:00",
+      "exit": 1,
+      "childExit": 125,
+      "storageGuardTriggered": true,
+      "cliError": "unknown flag: --builder",
+      "scope": "Diagnostic export failed before successful backup; no original cache removal in this attempt"
+    },
+    "oldSPAVariantBackup": {
+      "olderCached": {
+        "results": [
+          {
+            "variant": "014c27b3",
+            "exit": 0,
+            "elapsedSeconds": 18.356515668332577,
+            "archiveBytes": 629771,
+            "archiveSHA256": "55b40c082dfe06304cf94364ddc5ee8298af6ebed51375d492c8771852ee864b",
+            "sourceFilesMatchPreservedSnapshot": true,
+            "sourceAndBuiltDistMetadataPreserved": true,
+            "archiveMembers": 145,
+            "logSHA256": "9f29ad59da078ff7b66e78b73823dae700a4e36363c29c29b0ff0a9b581bc737",
+            "imageLoaded": false
+          }
+        ],
+        "complete": false
+      },
+      "currentPreservedSourceRebuild": {
+        "results": [
+          {
+            "variant": "2c5eed86",
+            "exit": 0,
+            "elapsedSeconds": 124.45994972623885,
+            "archiveBytes": 632121,
+            "archiveSHA256": "42543d2e9265f55ddcaf0ebb0dee76f85e47d634120f08a9131ce5581a096713",
+            "sourceFilesMatchPreservedSnapshot": true,
+            "sourceAndBuiltDistMetadataPreserved": true,
+            "archiveMembers": 146,
+            "logSHA256": "6752f4d379229ae922b8e74908c46851a97a76a5d27e8daed5b9b8a95d939cd2",
+            "imageLoaded": false,
+            "freshFrontendRebuildPermitted": true,
+            "committedEmbeddedAssetBytesMatch": true
+          }
+        ],
+        "complete": true
+      },
+      "limits": "Retained source/dist recovery artifacts; later leaf cache missed, fresh frontend rebuild permitted with cached npm; rebuilt assets match committed embeds; no cache identity restoration claim"
+    },
+    "generatedNPMSnapshotCleanup": {
+      "result": "PASS exact-ID generated TIDE SPA/npm snapshot retirement",
+      "recordedAt": "2026-10-05T21:41:54.931706+00:00",
+      "elapsedSeconds": 23.624465784989297,
+      "removedRecords": [
+        {
+          "id": "83m9kku2x5y694bzkz4pumf8g",
+          "exit": 0,
+          "exactIDOnly": true
+        },
+        {
+          "id": "knztafjqm9jmp3f50gdes6dj5",
+          "exit": 0,
+          "exactIDOnly": true
+        },
+        {
+          "id": "m98ggc0fefgphwe307nybe8ai",
+          "exit": 0,
+          "exactIDOnly": true
+        },
+        {
+          "id": "osolhncg7pksz0b4uyh3hjm97",
+          "exit": 0,
+          "exactIDOnly": true
+        },
+        {
+          "id": "oz2yai8wuj8y18vzdyoow3aih",
+          "exit": 0,
+          "exactIDOnly": true
+        },
+        {
+          "id": "mter7zo5g8thn1c7uotmt06d5",
+          "exit": 0,
+          "exactIDOnly": true
+        },
+        {
+          "id": "rlt1dr0g45jw9qo5n74381m51",
+          "exit": 0,
+          "exactIDOnly": true
+        },
+        {
+          "id": "spv2aevqf5du56bh3ainh00xj",
+          "exit": 0,
+          "exactIDOnly": true
+        },
+        {
+          "id": "f0r2lprg5gqyvw1c224fpodca",
+          "exit": 0,
+          "exactIDOnly": true
+        },
+        {
+          "id": "ty7pgdvzehl4a65efb8h2cskc",
+          "exit": 0,
+          "exactIDOnly": true
+        },
+        {
+          "id": "vzu5h2ptesyg51surt5yjxcye",
+          "exit": 0,
+          "exactIDOnly": true
+        },
+        {
+          "id": "tp8s1d0caaaor9mfz6jir1k3k",
+          "exit": 0,
+          "exactIDOnly": true
+        }
+      ],
+      "selectedCount": 12,
+      "originalImagesContainersVolumesAndBuilderExact": true,
+      "unselectedCacheRecordIDsRetained": true,
+      "sharedGoModuleAndNpmCachesRetained": true,
+      "beforeVMAvailableStat": "4096 137052",
+      "afterVMAvailableStat": "4096 206978",
+      "limits": "Generated cache identities retired; original source/image outputs, dependency archive and source/dist recovery artifacts retained; no general prune, application/Kind mutation or fixture change"
     }
   }
 }
