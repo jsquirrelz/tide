@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "result": "IN PROGRESS fresh clean A02; prior qualified runtime result remains FAIL",
+  "result": "FAIL positive executor overlap and join/root/Project acceptance within original capture bound",
   "recordedAt": "2026-10-05T06:42:23.264608+00:00",
   "sourceCommit": "9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd",
   "cleanBuildReceipt": "stage-admission-reads-repository-build.json",
@@ -57,17 +57,17 @@
     "fixtureClockReset": false
   },
   "qualification": {
-    "positiveExecutorOverlap": "PENDING",
-    "independentTaskNativeAcceptance": "PENDING",
-    "joinHeldUntilAcceptedPrerequisites": "PENDING",
-    "joinRootAndProjectNativeAcceptance": "PENDING",
-    "completeAccounting": "PENDING",
+    "positiveExecutorOverlap": "FAIL",
+    "independentTaskNativeAcceptance": "NOT independently archive-verified; both current accepted conditions observed",
+    "joinHeldUntilAcceptedPrerequisites": "Join has no intent or reservation throughout capture; release after acceptance NOT observed",
+    "joinRootAndProjectNativeAcceptance": "FAIL not observed within original 40-minute bound",
+    "completeAccounting": "NOT independently archive-reconciled; API snapshot 9 settled fixture cents / 180 tokens",
     "actualBrowserCorrelation": "NOT RUN",
     "completeA02Acceptance": false
   },
   "priorRuntimeEvidence": "stage-bounded-check-a02-runtime.json",
   "limits": [
-    "A started observer and clean build do not establish concurrency or acceptance",
+    "Terminal observer exit 1 records failed acceptance within the original bound; API accepted conditions alone do not independently verify native archives",
     "Original 12-minute verification windows and budgets are retained; no fixture delay is enlarged",
     "Capture is bounded at 40 minutes with no restart; runtime timestamps retain actual creation and dispatch times",
     "Complete Stage/API qualification, fresh dashboard/browser correlation and the representative coding workflow remain open"
@@ -78,5 +78,180 @@
     "builtinDefault": 3,
     "defaultSource": "internal/stage/policy.go:ResolvePolicy",
     "scopeOverridesMustBeObserved": true
+  },
+  "updatedAt": "2026-10-05T10:53:02.812177+00:00",
+  "executorIntervals": {
+    "result": "FAIL positive executor overlap",
+    "gapSeconds": 101.0,
+    "intervals": [
+      {
+        "jobUID": "1c7a3ffc-0bc3-492a-b8c7-36e4d51d2b13",
+        "ownerTaskUID": "84559e3b-af5b-4740-8222-6046028510d9",
+        "podUID": "fd8b670c-bf5a-4ede-9e69-f2ba4c4f13fb",
+        "startedAt": "2026-10-05T06:47:14Z",
+        "finishedAt": "2026-10-05T06:47:59Z",
+        "exitCode": 0
+      },
+      {
+        "jobUID": "4bc21a54-9e49-40bc-adac-63f93d685c02",
+        "ownerTaskUID": "eca4f7a5-6f1f-4c37-ab34-215f137eb447",
+        "podUID": "2f22790a-b5b7-454f-ac69-1aea2c7efd31",
+        "startedAt": "2026-10-05T06:49:40Z",
+        "finishedAt": "2026-10-05T06:50:22Z",
+        "exitCode": 0
+      }
+    ],
+    "fixtureClockOrDelayChanged": false,
+    "completeA02Acceptance": false
+  },
+  "observedIndependentMembership": {
+    "containingStageUID": "751af7b6-0d33-41a4-b283-30703f30486b",
+    "firstTaskUID": "84559e3b-af5b-4740-8222-6046028510d9",
+    "thirdTaskUID": "eca4f7a5-6f1f-4c37-ab34-215f137eb447",
+    "joinTaskUID": "2ae3373d-3e7f-40d7-997a-0cde0edf5211",
+    "sameRevisionAndPlanDigest": true
+  },
+  "observerTerminal": {
+    "exit": 1,
+    "startedAt": "2026-10-05T06:41:19.405174+00:00",
+    "finishedAt": "2026-10-05T07:21:20.118705+00:00",
+    "elapsedSeconds": 2400.631049916148,
+    "logSHA256": "7ce15224dc0f36082702180d53a317f3394a9fae39d0d979abac6b23ab23b238",
+    "nativeProjectAcceptanceObserved": false,
+    "completeA02Acceptance": false,
+    "note": "Observer collects runtime state; positive executor overlap, native acceptance/accounting verification and browser correlation remain separate exit criteria"
+  },
+  "finalCapture": {
+    "file": "/tmp/tide-stage-admission-reads-build-20261005/a02-parallel/capture-1192-private.json",
+    "sha256": "4a7cd682c54488aedfc26b636be7a1222168b56da97a1ca5040393bf894dc743",
+    "observedAt": "2026-10-05T07:21:17.242704+00:00"
+  },
+  "terminalObservedState": {
+    "projectBudget": {
+      "costSpentCents": 9,
+      "tokensSpent": 180,
+      "windowStart": "2026-10-05T06:42:06Z"
+    },
+    "settledAttempts": [
+      {
+        "kind": "Stage",
+        "ownerUID": "8c1f94cf-008a-4618-8d08-fc52eed28143",
+        "field": "plannerExecution",
+        "id": "tide-stage-plan-e9f8fe449d7439b688cd7b3a4e7c0d3eabc6b552",
+        "jobUID": "a5455bc9-ac40-41ca-b931-cb6a6a966328",
+        "state": "Completed",
+        "settledCostCents": 1
+      },
+      {
+        "kind": "Stage",
+        "ownerUID": "751af7b6-0d33-41a4-b283-30703f30486b",
+        "field": "plannerExecution",
+        "id": "tide-stage-plan-3fdf8312e8ddd4460a169d56dca9ae1706dda94d",
+        "jobUID": "ea7b7078-6113-4470-9e88-e9bfe0be0762",
+        "state": "Completed",
+        "settledCostCents": 1
+      },
+      {
+        "kind": "Stage",
+        "ownerUID": "751af7b6-0d33-41a4-b283-30703f30486b",
+        "field": "verificationExecution",
+        "id": "tide-stage-outcome-ee7e51ea940eab073b28eb7c9ec1db15a0f4954c",
+        "jobUID": "6438325b-f332-49cb-b754-c8abd00d65a4",
+        "state": "Completed",
+        "settledCostCents": 1
+      },
+      {
+        "kind": "Stage",
+        "ownerUID": "8a19adc0-1d73-475e-a448-c507380f8e8b",
+        "field": "plannerExecution",
+        "id": "tide-stage-plan-97bbf6d4b6128cb40878fb8bb7438c5dbbe3b443",
+        "jobUID": "1a6967f7-41d6-496c-bf99-bcd9438f8c99",
+        "state": "Completed",
+        "settledCostCents": 1
+      },
+      {
+        "kind": "Stage",
+        "ownerUID": "6fef86ef-3aa8-4c8f-88d8-69f4a55e99be",
+        "field": "plannerExecution",
+        "id": "tide-stage-plan-a85d02dc00f66b70951d631a28e18e7870e0cac1",
+        "jobUID": "4aa35ae0-b126-4c3d-a029-da7f4472d778",
+        "state": "Completed",
+        "settledCostCents": 1
+      },
+      {
+        "kind": "Task",
+        "ownerUID": "84559e3b-af5b-4740-8222-6046028510d9",
+        "field": "stageCheckExecution",
+        "id": "tide-stage-check-088953de35911999f5929ebc08624d5dfe4d0251",
+        "jobUID": "b22c3574-1a15-4179-86d5-a156288b5fc7",
+        "state": "Completed",
+        "settledCostCents": 1
+      },
+      {
+        "kind": "Task",
+        "ownerUID": "84559e3b-af5b-4740-8222-6046028510d9",
+        "field": "stageExecution",
+        "id": "tide-stage-task-04c2e62a0a77bf988d7ad67b6a4db7068e95b3c6",
+        "jobUID": "1c7a3ffc-0bc3-492a-b8c7-36e4d51d2b13",
+        "state": "Completed",
+        "settledCostCents": 1
+      },
+      {
+        "kind": "Task",
+        "ownerUID": "eca4f7a5-6f1f-4c37-ab34-215f137eb447",
+        "field": "stageCheckExecution",
+        "id": "tide-stage-check-9b1a76e06ceed4e88c1002b7c9e77c0103add932",
+        "jobUID": "66585555-bb05-4764-9acc-a7962d8defc9",
+        "state": "Completed",
+        "settledCostCents": 1
+      },
+      {
+        "kind": "Task",
+        "ownerUID": "eca4f7a5-6f1f-4c37-ab34-215f137eb447",
+        "field": "stageExecution",
+        "id": "tide-stage-task-ff3216df0c89bb547ee3c8f2cb045c96d1c50bb8",
+        "jobUID": "4bc21a54-9e49-40bc-adac-63f93d685c02",
+        "state": "Completed",
+        "settledCostCents": 1
+      }
+    ],
+    "acceptedConditions": [
+      {
+        "kind": "Stage",
+        "uid": "751af7b6-0d33-41a4-b283-30703f30486b",
+        "type": "Ready",
+        "reason": "StageAccepted",
+        "observedGeneration": 2,
+        "generation": 2
+      },
+      {
+        "kind": "Task",
+        "uid": "84559e3b-af5b-4740-8222-6046028510d9",
+        "type": "StageReady",
+        "reason": "TaskAccepted",
+        "observedGeneration": 1,
+        "generation": 1
+      },
+      {
+        "kind": "Task",
+        "uid": "eca4f7a5-6f1f-4c37-ab34-215f137eb447",
+        "type": "StageReady",
+        "reason": "TaskAccepted",
+        "observedGeneration": 1,
+        "generation": 1
+      }
+    ],
+    "unstartedParentOutcome": {
+      "stageUID": "8a19adc0-1d73-475e-a448-c507380f8e8b",
+      "id": "tide-stage-outcome-878e5e15bf62165ee15123598eafd01ab86d5683",
+      "requestedAt": "2026-10-05T06:59:19Z",
+      "originalDeadline": "2026-10-05T07:11:19Z",
+      "jobUID": null,
+      "reservation": null,
+      "dispatchStartedAt": null,
+      "settled": false
+    },
+    "activeWorkerPods": 0,
+    "nativeArchiveVerification": "NOT RUN for this fresh Project"
   }
 }

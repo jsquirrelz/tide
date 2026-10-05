@@ -7656,3 +7656,53 @@ qualification and original native/object/accounting preservation precede creatio
 Positive executor overlap, branch/join/root/Project native acceptance, final exact
 settlement and actual browser correlation are not yet established. Prior failed
 A02 results and paid archives remain separate and retained. Full goal stays open.
+
+
+### 2026-10-05 — Fresh admission-read A02 positive-overlap FAIL
+
+Retained real container timestamps establish a 101-second gap. First executor
+Job `1c7a3ffc-0bc3-492a-b8c7-36e4d51d2b13`, Task
+`84559e3b-af5b-4740-8222-6046028510d9`, runs 06:47:14–06:47:59Z;
+third executor Job `4bc21a54-9e49-40bc-adac-63f93d685c02`, Task
+`eca4f7a5-6f1f-4c37-ab34-215f137eb447`, runs 06:49:40–06:50:22Z.
+Both exit 0 and belong to the same grandchild Stage UID
+`751af7b6-0d33-41a4-b283-30703f30486b`, revision 1 and matching plan digest.
+No Task prerequisites are authored on either independent executor. Join Task
+`2ae3373d-3e7f-40d7-997a-0cde0edf5211` remains without intent at this capture.
+
+Intent requests are 63 seconds apart. The second executor Job is created
+06:48:06Z but does not start until 06:49:35Z, then its subagent starts at
+06:49:40Z. The component admission-read reduction does not demonstrate a Kind
+speedup; this runtime fails overlap. No enlarged inference delay, clock, window
+or cap is used, and no run is restarted. The original owned observer remains
+live to collect immutable acceptance, recovery and accounting through its bound.
+
+[Current run receipt](evidence/stage-admission-reads-a02-runtime.json) records
+the failed overlap separately from pending complete acceptance/accounting.
+Next investigate the remaining preparation/dispatch validations and activation
+lag using actual phase evidence before another runtime attempt. Repeated
+unchanged-fixture retries are not a qualification strategy.
+
+
+### 2026-10-05 — Original admission-read A02 capture terminal, acceptance FAIL
+
+The original observer exits 1 at 07:21:20.118705Z after 2,400.631s, without
+restart or clock changes. Log SHA256 `7ce15224dc0f36082702180d53a317f3394a9fae39d0d979abac6b23ab23b238`.
+Final capture at 07:21:17Z retains the 101s executor gap, current accepted
+conditions for both independent Tasks and their grandchild Stage, and no join
+execution intent/reservation. Root and Project acceptance are not observed.
+
+Parent outcome `tide-stage-outcome-878e5e15bf62165ee15123598eafd01ab86d5683`
+remains Requested, without reservation, dispatch start or Job UID, beyond its
+original 07:11:19Z deadline. No zero-cost settlement or recovery is inferred.
+API spend is 9 fixture cents / 180 tokens across nine settled attempts and no
+active worker Pods in the final scoped inventory. Fresh immutable acceptance
+archives and complete charge reconciliation are NOT independently verified.
+[Terminal receipt](evidence/stage-admission-reads-a02-runtime.json) preserves
+that distinction. Browser correlation and representative coding workflow remain
+NOT RUN; complete A02 and the full adoption goal remain open.
+
+Manager logs identify repeated expected prerequisite waits returned as errors,
+so controller-runtime ignores their accompanying requeue delay. A focused
+source correction is in progress; it is not part of the deployed `9f1f5fb0`
+build and does not change this failed runtime result.
