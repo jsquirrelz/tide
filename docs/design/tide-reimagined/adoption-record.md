@@ -9335,3 +9335,39 @@ budgets and 200-cent Project cap remain unchanged. A separate process group
 observes under the original 2,400-second capture watchdog; complete acceptance
 is IN PROGRESS and no overlap, latency, native acceptance or economics result
 is inferred from creation. Older failed runs are not restarted or edited.
+
+
+## 2026-10-05 — Fresh executor overlap FAIL; original acceptance observation continues
+
+Current `8ed8dfee` fixture completes both independent executor containers,
+exit 0: first 22:10:26–22:11:06 UTC (40s), third 22:11:30–22:12:08 UTC (38s).
+Signed overlap is -24s; a 24-second gap is **FAIL**, not concurrent execution.
+Requests are 63s apart. Each request-to-container start is 63/64s, with
+Pod creation-to-container start 5/6s. Both immutable attempt/Job/Pod identities
+and queue/reservation/dispatch timestamps are retained in the current receipt.
+The earlier 23-second overlap remains historical, not current qualification.
+
+Original bounded acceptance observer remains live. First Task reaches accepted
+completion; third Task enters an independent integration-head recheck within
+its original window. Join remains held without executor intent. These interim
+states do not establish complete current native/browser/accounting acceptance.
+No fixture delay, cap, verification clock, manager argument or source is changed.
+
+Read-only manager log capture exits 0, 353,035 bytes, SHA256
+`e855475952f83ed6889c6beb7991e2b8f76fc0d8e3d0f6f2083271ed923f8c8d`;
+no client-throttling message is observed. Lack of a log message does not exclude
+other latency sources. The existing 15-second CPU diagnostic is prepared for
+this exact manager but retains its prerequisite that the original observer
+be terminal; no profiling runs inside this measurement.
+
+A read-only native authority harness compiles terminal exit 0 against the exact
+clean `8ed8dfee` source, binary SHA256
+`ab07c12e19ac97c8f463de5f98a4d752be04a3f1bb6b469465356655f7507050`.
+Its build elapsed timer was not instrumented and is explicitly unavailable.
+It checks all three Tasks, four Stages and the Project through production
+acceptance readers after a fenced export. Browser procedures now require all
+eight current accepted scope conditions and rendered artifact correlation,
+besides exact roster/log/accounting and actual screenshots. These procedures
+are prepared, not executed. Complete A02 remains FAIL regardless of any later
+acceptance progress in this run; the real coding workflow still follows a
+passing concurrent milestone.

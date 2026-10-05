@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Historical overlap PASS; complete FAIL | [`2c5eed86` run](evidence/stage-accepted-stage-observation-a02-runtime.json): 23s executor overlap and two accepted Tasks; join/root/Project absent at the original 40-minute exit 1. Scoped native/browser evidence passes; final 13 settlements reconcile 12 paid plus 10 Unknown fixture cents / 240 tokens. Fresh `8ed8dfee` run **IN PROGRESS**, with unchanged clocks/caps; no acceptance claim. |
+| A02 | Historical overlap PASS; complete FAIL | [`2c5eed86` run](evidence/stage-accepted-stage-observation-a02-runtime.json): 23s executor overlap and two accepted Tasks; join/root/Project absent at the original 40-minute exit 1. Scoped native/browser evidence passes; final 13 settlements reconcile 12 paid plus 10 Unknown fixture cents / 240 tokens. Fresh `8ed8dfee` overlap **FAIL** (24s gap); original acceptance observer **IN PROGRESS**, unchanged clocks/caps. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |

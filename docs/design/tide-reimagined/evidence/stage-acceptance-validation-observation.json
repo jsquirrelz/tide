@@ -569,7 +569,7 @@
       "candidateSeconds": 27.83
     }
   },
-  "lastUpdatedAt": "2026-10-05T21:58:08.938255+00:00",
+  "lastUpdatedAt": "2026-10-05T22:16:45.417648+00:00",
   "candidateBuildPreparation": {
     "source": {
       "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
@@ -1588,7 +1588,7 @@
       "logSHA256": "a15f036ddf2dd52fcd9a754016ce12e9fbaa716b31aa3500366ef3f898782936"
     },
     "freshA02": {
-      "result": "IN PROGRESS; no acceptance claim",
+      "result": "FAIL executor overlap; original acceptance observer still IN PROGRESS",
       "projectIdentity": {
         "name": "repository-a02-stage-observation-1791237413",
         "uid": "7e9638d0-6072-458e-8515-f47b5b55a893",
@@ -1624,7 +1624,84 @@
       "verificationBudgetCents": 20,
       "projectCapCents": 200,
       "fixtureClocksOrCapsReset": false,
-      "completeA02Acceptance": false
+      "completeA02Acceptance": false,
+      "executorTiming": {
+        "recordedAt": "2026-10-05T22:12:32.700937+00:00",
+        "lastObservedAt": "2026-10-05T22:12:30.961130+00:00",
+        "projectUID": "7e9638d0-6072-458e-8515-f47b5b55a893",
+        "workerContainers": [
+          {
+            "podUID": "78738195-ff0c-45ef-b4f9-426fd28c3e2b",
+            "jobUID": "03a63044-655d-469a-9507-ff4d14f12071",
+            "jobCreatedAt": "2026-10-05T22:09:54Z",
+            "podCreatedAt": "2026-10-05T22:10:21Z",
+            "owner": {
+              "name": "task-bae63ab4165241290b2966f5863cb9f6dc9ff3ac516ae7fc5763",
+              "childKey": "first",
+              "stageUID": "6bf2913b-dc12-49f1-97ca-dc584c3d0bdf",
+              "revision": 1,
+              "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+            },
+            "ownerUID": "a5f4cade-3656-446a-9dff-3537dc42ad17",
+            "attemptID": "tide-stage-task-757a6fe8a1be6d9ea1bfc6a295f47616063db580",
+            "requestedAt": "2026-10-05T22:09:23Z",
+            "reservedAt": "2026-10-05T22:09:35Z",
+            "dispatchStartedAt": "2026-10-05T22:09:44Z",
+            "startedAt": "2026-10-05T22:10:26Z",
+            "finishedAt": "2026-10-05T22:11:06Z",
+            "exitCode": 0,
+            "requestToContainerStartSeconds": 63.0,
+            "podCreationToContainerStartSeconds": 5.0,
+            "containerElapsedSeconds": 40.0
+          },
+          {
+            "podUID": "ff91a0e2-c96b-4c4b-afe2-fdba8002b619",
+            "jobUID": "ecb2c85d-98e7-4eab-9a85-4fd11442064a",
+            "jobCreatedAt": "2026-10-05T22:11:03Z",
+            "podCreatedAt": "2026-10-05T22:11:24Z",
+            "owner": {
+              "name": "task-d8a1aee9cc66054803bdfe199c683132392c66da65fe458211d2",
+              "childKey": "third",
+              "stageUID": "6bf2913b-dc12-49f1-97ca-dc584c3d0bdf",
+              "revision": 1,
+              "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+            },
+            "ownerUID": "993c5ef2-d75d-4674-8153-7d125afc71ee",
+            "attemptID": "tide-stage-task-c940c251e4a653823fecd52c584ff8af9f1975ea",
+            "requestedAt": "2026-10-05T22:10:26Z",
+            "reservedAt": "2026-10-05T22:10:41Z",
+            "dispatchStartedAt": "2026-10-05T22:10:50Z",
+            "startedAt": "2026-10-05T22:11:30Z",
+            "finishedAt": "2026-10-05T22:12:08Z",
+            "exitCode": 0,
+            "requestToContainerStartSeconds": 64.0,
+            "podCreationToContainerStartSeconds": 6.0,
+            "containerElapsedSeconds": 38.0
+          }
+        ],
+        "completeTiming": true,
+        "completeA02Acceptance": false,
+        "signedOverlapSeconds": -24.0,
+        "positiveExecutorOverlap": false
+      },
+      "nativeAuthorityAuditBuild": {
+        "recordedAt": "2026-10-05T22:01:26.578549+00:00",
+        "exit": 0,
+        "binarySHA256": "ab07c12e19ac97c8f463de5f98a4d752be04a3f1bb6b469465356655f7507050",
+        "binaryBytes": 42908992,
+        "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
+        "goVersion": "go version go1.26.3 darwin/amd64",
+        "elapsedSeconds": null,
+        "elapsedLimit": "Build terminal exit captured; elapsed timer not instrumented",
+        "authorityExecution": "NOT RUN; original bounded observer terminal and export required",
+        "productionSourceEdits": false
+      },
+      "preparedAcceptanceChecks": {
+        "nativeAudit": "Compiled against exact clean source; not executed",
+        "browser": "Prepared all eight scope conditions and accepted artifact correlation; not executed",
+        "joinTiming": "UID-derived original fixture analysis; not executed",
+        "accounting": "Requires all current acceptances, unique paid settlements, exact tokens/cost, no Unknown/pending/unsettled reservation/active owned Pod"
+      }
     }
   }
 }
