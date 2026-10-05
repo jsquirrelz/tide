@@ -50,7 +50,7 @@
     "actualPositiveExecutorOverlap": "PASS 23s actual container overlap; both original executor containers exit 0",
     "completeEveryBranchJoinRootProjectAcceptance": "NOT YET OBSERVED",
     "nativeSettlementsAndArtifacts": "NOT YET RECONCILED",
-    "completeLiveBrowserCorrelation": "NOT RUN",
+    "completeLiveBrowserCorrelation": "Scoped same-build accepted-Task roster/log/accounting PASS; complete artifact/join/root/Project correlation NOT RUN",
     "representativeRealCodingWorkflow": "NOT RUN; follows complete concurrency milestone",
     "productionQualified": false
   },
@@ -147,5 +147,134 @@
     "independentChecks": "Requested",
     "joinIntent": "absent",
     "completeAcceptance": false
-  }
+  },
+  "scopedBrowser": {
+    "browser": "Chrome/154.0.8037.93",
+    "sourceCommit": "2c5eed86cf22d66508073dfc94cb3d7dceb5d52a",
+    "projectUID": "feea40fc-a2dd-4cec-a6ed-66ed710ffa8c",
+    "taskUID": "dd181a01-605f-4fcd-8b6d-6d01acd04e4a",
+    "apiInterception": false,
+    "backendMutations": false,
+    "checks": {
+      "projectInventoryCount": true,
+      "stageDescendantsExcludeAncestorPeers": true,
+      "oneClickTaskScope": true,
+      "emptyEndedStreamMatchesDirectSource": true,
+      "nonemptyContainerStreamMatchesDirectSource": true,
+      "exactPodLogBinding": true,
+      "accountingMatchesEndpoint": true,
+      "mobileAgentsPaneAccess": true
+    },
+    "projectRows": 9,
+    "stageRows": 6,
+    "expectedTaskRows": 2,
+    "taskRows": 2,
+    "foreignTaskRows": 0,
+    "selectedJobUID": "ec2e80f5-f18b-4fb1-b85c-4fb854621bc9",
+    "selectedPodUID": "870af1fd-5d32-4de7-a9d0-b59b1fda4dc9",
+    "accounting": {
+      "recordedCents": 9,
+      "tokens": 180,
+      "unknownCostDispatches": 0,
+      "reservationCount": 0
+    },
+    "screenshots": [
+      {
+        "width": 1440,
+        "height": 960,
+        "viewport": 1440,
+        "pageWidth": 1440,
+        "rows": 2,
+        "visiblePanes": [
+          "explorer",
+          "workflow",
+          "agents",
+          "logs",
+          "activity",
+          "budget"
+        ],
+        "sha256": "dd50360fbb808a49a94654e6d3e55299cb5c325d01502d97b99d9ffc787742e3"
+      },
+      {
+        "width": 1280,
+        "height": 800,
+        "viewport": 1280,
+        "pageWidth": 1280,
+        "rows": 2,
+        "visiblePanes": [
+          "explorer",
+          "workflow",
+          "agents",
+          "logs",
+          "activity",
+          "budget"
+        ],
+        "sha256": "22ae03484631280f2ec1c707be5a687894da3e551b2972fa387369c069ebc189"
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "viewport": 390,
+        "pageWidth": 390,
+        "rows": 2,
+        "visiblePanes": [
+          "agents"
+        ],
+        "sha256": "a9f60fa150e73de35e014ed35a643d575676ab85e1b2bdd47d020c854cf69010"
+      }
+    ],
+    "runtimeExceptions": 0,
+    "httpFailures": [],
+    "result": "PASS scoped real browser roster, selection, exact logs and accounting",
+    "recordedAt": "2026-10-05T16:11:14.957488+00:00",
+    "dashboardPodUID": "95f7e9ed-6e48-47c6-9319-bbe50d71287b",
+    "dashboardImageID": "docker.io/library/tide-stage-workbench-dashboard@sha256:ae401b530ae31c2cfca42c2a0122d139bf7b50e59e23e1e7395991e64322d813",
+    "dashboardIdentityBeforeAfterExact": true,
+    "selectedAcceptedTask": {
+      "taskUID": "dd181a01-605f-4fcd-8b6d-6d01acd04e4a",
+      "executorJobUID": "ec2e80f5-f18b-4fb1-b85c-4fb854621bc9",
+      "projectUID": "feea40fc-a2dd-4cec-a6ed-66ed710ffa8c",
+      "selectedAcceptedCondition": {
+        "lastTransitionTime": "2026-10-05T16:06:47Z",
+        "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+        "observedGeneration": 1,
+        "reason": "TaskAccepted",
+        "status": "True",
+        "type": "StageReady"
+      }
+    },
+    "directTimestampedLogSHA256": "d6e41ddd52e4e8d33b32209ec56addbb4ff608dd25d59406c0e6657d4183a1a3",
+    "visualInspection": "1440x960 / 1280x800 six panes; 390x844 Agents pane; actual screenshots inspected; no page overflow",
+    "limits": [
+      "Scoped roster/Task selection/log/accounting observation; full A11-A17 procedures not executed",
+      "Graph panning/clipping and full layout/keyboard procedures not qualified",
+      "Accounting is running snapshot 9 fixture cents / 180 tokens, not final reconciled complete ledger",
+      "Complete accepted artifact/join/root/Project browser correlation remains NOT RUN"
+    ],
+    "ownedChromeExited": true,
+    "ownedLoopbackPortForwardStopped": true
+  },
+  "joinAdmissionProgress": {
+    "recordedAt": "2026-10-05T16:10:09.116252+00:00",
+    "lastObservedAt": "2026-10-05T16:09:08.473625+00:00",
+    "projectUID": "feea40fc-a2dd-4cec-a6ed-66ed710ffa8c",
+    "requiredAcceptedScopes": {
+      "dd181a01-605f-4fcd-8b6d-6d01acd04e4a": {
+        "conditionTime": "2026-10-05T16:06:47Z",
+        "firstObservedAt": "2026-10-05T16:06:49.657479+00:00",
+        "captureSHA256": "e2ac192e7800a6ff1d4a8bc76daa890a2909168d81ca54aa1ccfdc82dff2623f"
+      },
+      "d3a3cb31-8a9b-4898-a4e8-9964bd5ca22b": {
+        "conditionTime": "2026-10-05T16:08:58Z",
+        "firstObservedAt": "2026-10-05T16:09:02.575308+00:00",
+        "captureSHA256": "583c3931ef7babfc67789d668f1b3769dd0e208a74e56d6815b58c7562151621"
+      }
+    },
+    "joinIntent": null,
+    "joinJobUIDs": {},
+    "prematureIntentObservations": [],
+    "joinAdmissionAfterAllAccepted": false,
+    "completeA02Acceptance": false
+  },
+  "evidenceDriverCorrection": "Copied join analyzer initially retained prior fixture UIDs and matched zero current prerequisites; original non-qualification result retained, current complete UID map corrected and rerun, no runtime change"
 }

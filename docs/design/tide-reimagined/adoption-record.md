@@ -8409,3 +8409,38 @@ remain pending. Original failed runs remain unchanged. This scopes concurrency
 PASS without claiming complete A02 acceptance or general throughput gain.
 [Fresh runtime evidence](evidence/stage-accepted-stage-observation-a02-runtime.json)
 and [current matrix](current-acceptance.md) retain that distinction.
+
+
+## 2026-10-05 — Both fresh Tasks accept; same-build browser observes exact scope/log/accounting
+
+Third Task current acceptance transitions True at 16:06:47 UTC, first observed
+16:06:49.657; first Task at 16:08:58, first observed 16:09:02.575. The additional
+first-Task integration check is retained in the original window/budget; executor
+and earlier paid check are not discarded. Recorded running snapshot is nine
+fixture cents / 180 tokens, zero Unknown-cost dispatches/reservations.
+
+Actual Chrome 154/Node 22.22.1 browser against same-checkpoint `2c5eed86`
+dashboard passes scoped checks: Project roster 9 → grandchild 6 → accepted third
+Task 2, no foreign Task owner; exact executor Job UID
+`ec2e80f5-f18b-4fb1-b85c-4fb854621bc9` and Pod UID
+`870af1fd-5d32-4de7-a9d0-b59b1fda4dc9` selected in one action. Empty ended
+subagent log and emitted worktree-checkout line match direct Kubernetes logs
+with timestamps (258 bytes, SHA256
+`d6e41ddd52e4e8d33b32209ec56addbb4ff608dd25d59406c0e6657d4183a1a3`).
+Accounting matches real endpoint. Screenshots at 1440×960 and 1280×800 show
+six panes; 390×844 reaches Agents with two rows. All three are actually viewed;
+no page overflow, runtime exceptions or HTTP failures. Graph panning/clipping,
+full layout/keyboard procedures and accepted artifact/root/Project browser
+correlation are not qualified by this scope. Dashboard Pod UID/image/status
+remain exact before/after; owned Chrome exits and loopback port-forward stops.
+No API interception or backend mutation. Running accounting is not the final
+complete cost/archive reconciliation.
+
+Copied join analysis initially retained prior fixture UID literals, matching
+zero current prerequisites. Retain that zero-match result as non-qualification,
+replace only the evidence driver's UID mapping after validating Task/Stage
+containment, and rerun all original captures. Both current Task acceptance
+observations now match. Grandchild/first Stage acceptance and join intent remain
+pending; no fixture clock/cap/runtime edit.
+[Current runtime/browser receipt](evidence/stage-accepted-stage-observation-a02-runtime.json)
+retains screenshot hashes, exact identities and qualification limits.
