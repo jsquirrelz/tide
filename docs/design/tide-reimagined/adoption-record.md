@@ -8362,3 +8362,22 @@ NOT RUN, following that complete milestone.
 [Build/preservation receipt](evidence/stage-accepted-stage-observation.json),
 [fresh runtime receipt](evidence/stage-accepted-stage-observation-a02-runtime.json)
 and [current matrix](current-acceptance.md) record current scope and exclusions.
+
+
+## 2026-10-05 — Build/start evidence checkpoint and compact current matrix
+
+Normal-hook documentation checkpoint `0b240be6e9b9749b177e31d83c6de69e024a0c8d`
+records qualified matching builds, all current-state preservation and fresh
+Project identity. Source inputs, protected planning hashes and the index remain
+exact after hooks. The original observer starts 2026-10-05T15:54:07.917151+00:00 (PID
+33591, PGID 33591), retaining its 2,400-second bound; original
+deadline is 16:34:07.917151 UTC. No observer restart or cap change.
+
+Keep the current matrix compact: current isolated source/build scope and the
+19 acceptance rows remain; superseded diagnostic/build narratives stay in this
+historical record and their receipts. Prepare a separate read-only native audit
+module that imports the exact clean source, uses uncached live API Get/List and
+checks exactly three Tasks, four Stages and the Project against a fenced Git
+export. This harness is NOT RUN; it introduces no production source or build
+overlay. Live Git references must be recaptured unchanged after validation.
+Fresh acceptance and representative coding economics remain unqualified.

@@ -55,5 +55,29 @@
     "productionQualified": false
   },
   "privatePacket": "/tmp/tide-stage-accepted-stage-observation-20261005/a02-parallel",
-  "priorOriginalBoundFailure": "stage-accepted-observation-a02-runtime.json"
+  "priorOriginalBoundFailure": "stage-accepted-observation-a02-runtime.json",
+  "observer": {
+    "pid": 33591,
+    "pgid": 33591,
+    "command": [
+      "python3",
+      "/tmp/tide-stage-accepted-stage-observation-20261005/a02-parallel/observe.py"
+    ],
+    "startedAt": "2026-10-05T15:54:07.917151+00:00",
+    "captureWallBoundSeconds": 2400,
+    "fixtureClockReset": false,
+    "originalDeadlineUTC": "2026-10-05T16:34:07.917151+00:00"
+  },
+  "nativeAuthorityAuditPrepared": {
+    "sourceSHA256": "00e725ada0dd58fb6853d1e19607c9662bf4787342c7f1de27dad887848c99a1",
+    "execution": "NOT RUN; after terminal observer and fenced export",
+    "liveAPI": "uncached Get/List calls only",
+    "nativeScope": "fenced exported original repository with live reference recapture required",
+    "expectedScopeCounts": {
+      "Task": 3,
+      "Stage": 4,
+      "Project": 1
+    },
+    "zeroBuildOverlaysPreserved": true
+  }
 }
