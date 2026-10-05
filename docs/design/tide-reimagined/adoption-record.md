@@ -9053,3 +9053,42 @@ It includes the previous failed A02. Recapture immediately before rollout and
 compare preservation dynamically; old pre-A02 counts cannot substitute for it.
 The unchanged fresh A02 template is copied but not applied. All acceptance and
 full adoption requirements remain open as recorded in the current matrix.
+
+
+## 2026-10-05 — Canonical manager PASS; dashboard capacity stop retained
+
+Canonical `make docker-build IMG=tide-stage-qualified-manager:8ed8dfee` exits 0
+in 912.473s from the exact clean archive, zero overlays. Image config ID is
+`sha256:1d0d934159de8ec29d4de5c9a3ba03eb5e8ccf1360675b037144b9509397877b`;
+log SHA256 `9b5fcca199c74a0a4d14b53dc1da9972820c7dc83dd1812106c9ddf952dd49c5`.
+This proves the manager build, not fresh runtime acceptance.
+
+Dashboard attempt 1 starts at 20:08:37.289 UTC and ends at 20:09:31.414 UTC,
+54.124s, runner exit -15 / enclosing exit 1. The unchanged 1,250 MiB host
+free-space guard triggers during `npm ci`; the Docker log ends with canceled
+context. No dashboard source failure is established. BuildKit records are
+reclaimable and no npm/compiler process remains after cancellation. The stale
+active marker is corrected to terminal. This failed attempt remains separate
+from any retry; the 1,800s image watchdog and original runtime bounds remain.
+
+Trimming unused extents only in the new loop-mounted private cache exits 0
+in 7.620s at 20:10:10.797 UTC. File allocation falls from 4,848,476,160 to
+3,931,414,528 bytes; observed host availability rises from 1,172,787,200 to
+1,957,122,048 bytes. Existing VM/node/volume filesystems are not trimmed.
+No rollout, new Project, current-image acceptance or economics is claimed.
+
+A fresh native-archive inventory corrects a capacity lead: the old A02 final
+repository archive is **573,440 bytes**, holding 308 regular files / 85,682
+content bytes. The previously transcribed 614,573,440-byte lead is wrong and
+is not used to estimate the next Project's storage needs.
+
+Fourteen inactive private source TAR archives are transparently compressed at
+their original paths. Full contents, ownership, mode and mtime remain exact;
+a separate SHA256 audit passes for all fourteen. Allocated space saved is
+1,028,726,784 bytes. This does not imply equal net host free-space gain.
+
+Dashboard retry preflight exits 1 **before launching Docker**: host available
+1,483,362,304 bytes is below the unchanged 1,500 MiB startup guard; VM ordinary
+available is 319,221,760 bytes. No second image build has started. The refusal
+is retained separately from the first canceled build, and capacity is reassessed.
+All three protected planning-file hashes remain exact.

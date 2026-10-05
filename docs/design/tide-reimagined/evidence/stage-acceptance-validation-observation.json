@@ -569,7 +569,7 @@
       "candidateSeconds": 27.83
     }
   },
-  "lastUpdatedAt": "2026-10-05T20:05:42.147315+00:00",
+  "lastUpdatedAt": "2026-10-05T20:24:08.023383+00:00",
   "candidateBuildPreparation": {
     "source": {
       "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
@@ -624,7 +624,66 @@
       "GOWORK": "off",
       "binarySHA256": "0554dee1e5e894f622753b3a83c6075db1429a8e2c544b19de5db81cc6a993af"
     },
-    "qualification": "Clean Git archive/host CLI PASS; canonical manager image IN PROGRESS, dashboard queued; fresh Kind/runtime/browser not run"
+    "qualification": "Clean archive/CLI/manager image PASS; dashboard attempt1 guard FAIL, retry preflight guard FAIL before build; fresh runtime/browser NOT RUN",
+    "manager": {
+      "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
+      "sourceArchiveSHA256": "617ab4277efdfa0e9d1334f3cf9df2e6c1b3795a18be7ad537c310731e754965",
+      "qualifiedManifestSHA256": "dc22d4275f7c44a29a65c949405bf4f4019b9b7892c78a36cdb308e1601eb394",
+      "matchingArchiveEntries": 1653,
+      "ignoredFrontendBuildOutputs": [
+        "dashboard/web/dist/assets/index-B67T-2eA.css",
+        "dashboard/web/dist/assets/index-CF4sq44k.js",
+        "dashboard/web/dist/index.html"
+      ],
+      "committedEmbeddedOutputsMatch": true,
+      "cleanSource": "/tmp/tide-stage-acceptance-validation-observation-20261005/clean-source",
+      "developmentOverlayCount": 0,
+      "normalCommitHooks": "normal hooks, no explicit override",
+      "chartSourceUnchangedFromQualified014c": true,
+      "productionQualified": false,
+      "command": [
+        "make",
+        "docker-build",
+        "IMG=tide-stage-qualified-manager:8ed8dfee"
+      ],
+      "DOCKER_DEFAULT_PLATFORM": "linux/amd64",
+      "BUILDX_BUILDER": "tide-host-ext4-qualified-8ed8dfee",
+      "builderStorage": "private host-backed ext4 file; overlayfs snapshotter",
+      "tag": "tide-stage-qualified-manager:8ed8dfee",
+      "startedAt": "2026-10-05T19:53:20.150235+00:00",
+      "finishedAt": "2026-10-05T20:08:32.641281+00:00",
+      "elapsedSeconds": 912.4727424383163,
+      "exit": 0,
+      "logSHA256": "9b5fcca199c74a0a4d14b53dc1da9972820c7dc83dd1812106c9ddf952dd49c5",
+      "imageID": "sha256:1d0d934159de8ec29d4de5c9a3ba03eb5e8ccf1360675b037144b9509397877b"
+    },
+    "dashboardAttempt1": {
+      "role": "dashboard",
+      "exit": -15,
+      "elapsedSeconds": 54.12435005791485,
+      "startedAt": "2026-10-05T20:08:37.288596+00:00",
+      "finishedAt": "2026-10-05T20:09:31.414486+00:00",
+      "stopReason": "host free-space guard reached",
+      "sourceExact": true,
+      "postCapacity": {
+        "hostAvailableBytes": 1185910784,
+        "dockerVMOrdinaryAvailableBytes": 313708544,
+        "cacheFileAllocatedBytes": 4842520576
+      },
+      "logSHA256": "ba29dbfee3cc04e6df1b130f2a4c602a9f5cf690c20a508627e53fd6dc0bfc1a",
+      "stage": "npm ci; BuildKit context canceled after capacity guard",
+      "result": "FAIL capacity guard; source failure not established"
+    },
+    "dashboardAttempt2Preflight": {
+      "result": "FAIL preflight; no dashboard build started",
+      "runnerExit": 1,
+      "hostAvailableBytes": 1483362304,
+      "dockerVMOrdinaryAvailableBytes": 319221760,
+      "hostStartGuardBytes": 1572864000,
+      "hostRunningGuardBytes": 1310720000,
+      "sourceExact": true,
+      "recordedAt": "2026-10-05T20:23:50.069543+00:00"
+    }
   },
   "buildCapacityProbe": {
     "singleImageProbe": {
@@ -668,7 +727,7 @@
     "nextStep": "Reassess a bounded build-capacity route before fresh canonical manager/dashboard builds"
   },
   "isolatedBuildEnvironment": {
-    "status": "PASS isolated filesystem preflight; repository manager image IN PROGRESS, dashboard queued",
+    "status": "Manager image PASS; dashboard first attempt capacity guard FAIL; no rollout",
     "artifactCompaction": {
       "files": 64,
       "allFullBytesExact": true,
@@ -797,6 +856,74 @@
       "Only a new sparse regular cache file was formatted; no existing volume, node or VM filesystem formatted",
       "All original 272 images, 176 default images, three containers and 13 volumes preserved at prebuild capture",
       "Build environment/frozen source preflight only; complete image builds, rollout, fresh A02 acceptance and economics are still unqualified"
-    ]
+    ],
+    "boundedBuildAttempt1": {
+      "results": [
+        {
+          "role": "manager",
+          "exit": 0,
+          "elapsedSeconds": 915.8917360752821,
+          "startedAt": "2026-10-05T19:53:20.015104+00:00",
+          "finishedAt": "2026-10-05T20:08:35.926544+00:00",
+          "stopReason": null,
+          "sourceExact": true,
+          "postCapacity": {
+            "hostAvailableBytes": 2600099840,
+            "dockerVMOrdinaryAvailableBytes": 314269696,
+            "cacheFileAllocatedBytes": 4624068608
+          }
+        },
+        {
+          "role": "dashboard",
+          "exit": -15,
+          "elapsedSeconds": 54.12435005791485,
+          "startedAt": "2026-10-05T20:08:37.288596+00:00",
+          "finishedAt": "2026-10-05T20:09:31.414486+00:00",
+          "stopReason": "host free-space guard reached",
+          "sourceExact": true,
+          "postCapacity": {
+            "hostAvailableBytes": 1185910784,
+            "dockerVMOrdinaryAvailableBytes": 313708544,
+            "cacheFileAllocatedBytes": 4842520576
+          }
+        }
+      ],
+      "terminal": true,
+      "exit": 1,
+      "limits": "Manager PASS; dashboard attempt stopped by unchanged host free-space guard; no source failure or fresh runtime qualification"
+    },
+    "privateCacheTrim": {
+      "command": [
+        "docker",
+        "exec",
+        "tide-host-ext4-buildkit-8ed8dfee",
+        "fstrim",
+        "-v",
+        "/home/user/.local/share/buildkit"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 7.620255276560783,
+      "recordedAt": "2026-10-05T20:10:10.797036+00:00",
+      "before": {
+        "fileAllocatedBytes": 4848476160,
+        "hostAvailableBytes": 1172787200
+      },
+      "after": {
+        "fileAllocatedBytes": 3931414528,
+        "hostAvailableBytes": 1957122048
+      },
+      "loopBacking": [
+        "/dev/loop0: 0 /cache-image.ext4"
+      ],
+      "scope": "Only unused extents in the newly created cache filesystem; kernel protects allocated extents, no existing disk/volume/node filesystem target",
+      "existingFilesystemTrimmed": false
+    },
+    "privateArchiveCompaction": {
+      "files": 14,
+      "allBytesExact": true,
+      "allocatedBytesSaved": 1028726784,
+      "scope": "14 inactive retained private source TAR files; paths/full bytes/ownership/mode/mtime preserved",
+      "hostFreeSpaceIndependent": true
+    }
   }
 }

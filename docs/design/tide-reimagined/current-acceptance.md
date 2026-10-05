@@ -46,9 +46,12 @@ The 2,652-test inventory is complete/disjoint, not full integration coverage.
 Independent historical validations reduce repeated parent/grandchild input reads
 5/17 → 1/1 while retaining fresh authentication and callback rejection.
 Checkpoint `8ed8dfee`: clean Git archive and CLI build **PASS**, zero overlays.
-Canonical manager image build **IN PROGRESS**, dashboard queued, on a separate
-host-backed ext4 builder whose filesystem probe passes. Original images/volumes
-remain preserved; no application source overlays. Complete fresh runtime/browser
+Canonical manager image build **PASS** (912.473s), config ID `1d0d9341`.
+Dashboard attempt 1 **FAIL: capacity guard** after 54.124s during `npm ci`;
+no source defect established. The unchanged host/VM guards remain in force.
+Trimming unused extents only in the new private build cache and lossless
+private-archive compaction pass; retry preflight **FAIL** before build startup.
+Original images/volumes remain preserved; no application source overlays. Complete fresh runtime/browser
 **NOT RUN**; the isolated installation still uses `2c5eed86`. Prior failures and
 the reversed 8 KiB image-removal probe remain in history.
 
