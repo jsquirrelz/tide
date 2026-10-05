@@ -27,6 +27,13 @@ are recorded separately; A02 remains FAIL. Normal hooks run without overrides
 for these continuation checkpoints. `main`, the original preservation branch,
 unrelated planning edits and excluded private artifacts remain preserved.
 
+The `8b54b51b` checkpoint records the bounded Task input observation correction
+and its source qualification limits. It preserves the latest failed concurrent
+run and its final conservative Unknown reconciliation. Current acceptance stays
+in the short matrix; a passing focused diagnostic cannot supersede a complete
+suite failure. No candidate runtime improvement is claimed before a clean build
+and fresh bounded run.
+
 The first commit attempt failed the chart reproducibility hook: five chart files
 differed after `make helm`. The hook-modified bytes were backed up privately, and
 all original source/chart bytes restored from the captured snapshot/index. The
@@ -176,6 +183,13 @@ Choose a small repository issue with a meaningful failing case, code change and
 reviewable accepted commit; deterministic orchestration fixtures cannot establish
 coding usefulness. Preserve initial repository/issue identity and final accepted
 diff, tests and artifact. Do not count executor exit zero as accepted output.
+
+Default to a small TIDE issue unless the user selects another repository. Freeze
+the exact issue, regression and acceptance rubric before dispatch; issue selection
+is not yet a qualified coding run. Record assistant/operator recovery separately
+from direct human actions, and include any externally assisted coding calls in
+the cost reconciliation. Preserve setup and operational work rather than making
+the accepted result appear fully autonomous by excluding them.
 
 Record one run receipt with:
 

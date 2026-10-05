@@ -302,5 +302,199 @@
     "filesystemStatBlockSizeFreeAvailable": "4096 1053963 163775",
     "ordinaryAvailableMiB": 639.75,
     "mutationPerformed": false
+  },
+  "cohortWatchdogDiagnostic": {
+    "startedAt": "2026-10-05T17:56:56.093571+00:00",
+    "finishedAt": "2026-10-05T17:57:20.152294+00:00",
+    "elapsedSeconds": 24.05709786619991,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=20m",
+      "-mod=readonly",
+      "-buildvcs=false",
+      "-o",
+      "/tmp/tide-task-input-observation-20261005/stage-cohort-profile.test",
+      "-cpuprofile",
+      "/tmp/tide-task-input-observation-20261005/stage-cohort-cpu-private.pprof",
+      "./internal/stage",
+      "-run",
+      "^TestVerificationLoopReadBoundsRepeatedObjects$"
+    ],
+    "exit": 0,
+    "sourceExact": true,
+    "logSHA256": "84a57c2f078d7bcfcdfdb7872bb275c15467f1362dfcee72e4ab6bd88fea0c90",
+    "classification": "scoped single-test diagnostic PASS; complete Stage watchdog FAIL unchanged",
+    "checkpoint": "8b54b51ba86a0f1a4a085ee8a89a43674954561c",
+    "sourceManifestSHA256": "788e5a90779f121967343defa0777589a05cd4641f24eea11e656bdce43e61ec",
+    "topLevelPasses": 1,
+    "testWallSeconds": 8.21,
+    "packageWallSeconds": 10.823,
+    "observations": [
+      {
+        "uniqueObjects": 74,
+        "validationRequests": 74,
+        "maximumRepeatedRequests": 1
+      },
+      {
+        "uniqueObjects": 74,
+        "validationRequests": 74,
+        "maximumRepeatedRequests": 1
+      }
+    ],
+    "profileSHA256": "87405abb3329596e94d2d457df468c741a7ca2220ff32ef760a2637a0862affc",
+    "cpuProfile": {
+      "durationSeconds": 8.34,
+      "sampledCPUSeconds": 7.26,
+      "retainedRepairCohortFixtureCumulativePercent": 72.31,
+      "verificationLoopWriterAppendCumulativePercent": 31.68,
+      "nativeObservationReferencesCumulativePercent": 23.55,
+      "jsonDecoderCumulativePercent": 16.12,
+      "percentagesOverlap": true
+    },
+    "limitations": [
+      "Not a complete Stage suite pass",
+      "Single-test diagnostic is not deployed Kind latency evidence",
+      "No change to original watchdog or A02 run bound",
+      "Reference traversal and fixture costs are diagnostic targets, not proof of a safe cache optimization"
+    ]
+  },
+  "stageSuiteDurationAnalysis": {
+    "completed": 271,
+    "sumCompletedTestSeconds": 1194.91,
+    "slowest20": [
+      {
+        "test": "TestProjectAcceptanceRejectsChangedRootMembership",
+        "seconds": 200.94
+      },
+      {
+        "test": "TestNestedOutcomeFencesGrandchildAndIndependentJob",
+        "seconds": 91.35
+      },
+      {
+        "test": "TestNativeObservationOutcomeReadsShareReceiptInventory",
+        "seconds": 78.51
+      },
+      {
+        "test": "TestVerificationLoopRejectsLateRepairMembership",
+        "seconds": 70.16
+      },
+      {
+        "test": "TestNestedOutcomeRejectsUnauthenticatedChildren",
+        "seconds": 48.79
+      },
+      {
+        "test": "TestTaskContainingAdmission",
+        "seconds": 41.1
+      },
+      {
+        "test": "TestStageAcceptanceHoldsChangedAuthority",
+        "seconds": 40.59
+      },
+      {
+        "test": "TestVerificationLoopRepairCohortHoldsEachMissingCharge",
+        "seconds": 38.74
+      },
+      {
+        "test": "TestNestedOutcomeRequiresIndependentStageAcceptance",
+        "seconds": 38.35
+      },
+      {
+        "test": "TestOutcomeSettlementRejectsMalformedRetainedArchive",
+        "seconds": 34.0
+      },
+      {
+        "test": "TestProjectAcceptanceRequiresIndependentRootEvidence",
+        "seconds": 28.61
+      },
+      {
+        "test": "TestStageAcceptanceHonorsOriginalLoopAndVerdict",
+        "seconds": 27.88
+      },
+      {
+        "test": "TestOutcomeOutputRejectsChangedObligations",
+        "seconds": 27.04
+      },
+      {
+        "test": "TestNativeObservationAcceptanceReusePreservesValidationContext",
+        "seconds": 21.66
+      },
+      {
+        "test": "TestNestedOutcomeWireFixture",
+        "seconds": 21.26
+      },
+      {
+        "test": "TestNestedOutcomeLimitsRepeatedNativeInputReads",
+        "seconds": 20.54
+      },
+      {
+        "test": "TestTaskInputLimitsRepeatedNativeInputReads",
+        "seconds": 19.62
+      },
+      {
+        "test": "TestTaskInputFencesNativeReferenceAfterBaseSelection",
+        "seconds": 19.0
+      },
+      {
+        "test": "TestNativeObservationInputReusePreservesValidationContext",
+        "seconds": 18.97
+      },
+      {
+        "test": "TestNativeObservationAcceptanceReuseLimitsTraversal",
+        "seconds": 18.83
+      }
+    ],
+    "testGreaterThan20Seconds": 16
+  },
+  "projectAcceptanceDurationDiagnostic": {
+    "startedAt": "2026-10-05T17:58:28.078079+00:00",
+    "finishedAt": "2026-10-05T18:02:00.686567+00:00",
+    "elapsedSeconds": 212.55086054559797,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=20m",
+      "-mod=readonly",
+      "-buildvcs=false",
+      "-o",
+      "/tmp/tide-task-input-observation-20261005/stage-project-profile.test",
+      "-cpuprofile",
+      "/tmp/tide-task-input-observation-20261005/stage-project-cpu-private.pprof",
+      "./internal/stage",
+      "-run",
+      "^TestProjectAcceptanceRejectsChangedRootMembership$"
+    ],
+    "exit": 0,
+    "sourceExact": true,
+    "logSHA256": "840e696f9859411132b7ae84033ebd53bf88ada47fa055304d2911a7c876df4e",
+    "classification": "scoped slowest-test diagnostic PASS; complete Stage watchdog FAIL unchanged",
+    "checkpoint": "8b54b51ba86a0f1a4a085ee8a89a43674954561c",
+    "sourceManifestSHA256": "788e5a90779f121967343defa0777589a05cd4641f24eea11e656bdce43e61ec",
+    "topLevelPasses": 1,
+    "subtestPasses": 7,
+    "testWallSeconds": 198.04,
+    "packageWallSeconds": 200.876,
+    "profileSHA256": "6a9117e1d54932540b543d461ecdedc3fa9f8598ba05a43aceeac4ab55287f6f",
+    "cpuProfile": {
+      "durationSeconds": 198.22,
+      "sampledCPUSeconds": 187.69,
+      "acceptSyntheticNestedStageCumulativePercent": 86.3,
+      "stageAcceptanceWriterPersistCumulativePercent": 70.09,
+      "nativeObservationReferencesCumulativePercent": 38.65,
+      "nativeObservationBoundaryCheckCumulativePercent": 30.0,
+      "syscallFlatPercent": 61.65,
+      "percentagesOverlap": true
+    },
+    "interpretation": "Repeated nested validation/publication and reference traversal dominate synthetic fixture construction; investigate bounded read sharing within individual read-only authority checks, retaining fresh checks on both sides of mutation callbacks. This is a hypothesis, not a validated source correction.",
+    "limitations": [
+      "Not a complete Stage suite PASS",
+      "No deployed Kind speedup demonstrated",
+      "No deadline, cap or validation rule changed",
+      "No native/API authority fence removed"
+    ]
   }
 }

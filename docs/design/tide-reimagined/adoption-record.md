@@ -8697,3 +8697,62 @@ qualified runtime or release. No unchanged full rerun. Profile the interrupted
 verification-loop cohort construction before choosing another correction.
 Candidate build/runtime and full controller API qualification remain NOT RUN;
 original A02 FAIL/Unknown and full A01–A19/adoption/release/F-93 remain open.
+
+
+## 2026-10-05 — Source checkpoint preserved; watchdog diagnostic changes hypothesis
+
+Checkpoint `8b54b51ba86a0f1a4a085ee8a89a43674954561c` preserves the Task input
+correction, meaningful RED/GREEN and all terminal source gate outcomes. Normal
+commit hooks run; chart/version hooks skip because these paths do not match their
+selectors, which is not a chart PASS. Index is empty afterward. `main` remains
+`cf773f385afe5e05bf0f27724937d89cfba806bf`; preservation branch remains
+`ee6b67a8b920d87986b44ff9183a7da067d8fcee`. All 1,656 source hashes and three
+unrelated planning hashes remain exact. Excluded private artifacts stay in place.
+
+Diagnostic runs only `TestVerificationLoopReadBoundsRepeatedObjects`, retaining
+the 20m watchdog and frozen source. It exits 0, 17:56:56.094–17:57:20.152 UTC,
+command 24.057s, test 8.21s, package 10.823s. Each independent observation reads
+74 unique objects once; maximum repeated original fetch is one. CPU profile:
+8.34s duration / 7.26s sampled CPU; fixture construction 72.31% cumulative,
+reference catalog traversal 23.55%, JSON decoding 16.12%. Percentages overlap.
+Profile SHA256 `87405abb3329596e94d2d457df468c741a7ca2220ff32ef760a2637a0862affc`.
+Exact command, log hash and limits are retained in the source receipt.
+
+The interrupted test is not individually stuck. Full-suite duration analysis
+finds 271 completed tests totaling 1,194.91s before the 1,200s watchdog, with
+16 tests over 20s. Slowest is `TestProjectAcceptanceRejectsChangedRootMembership`
+(200.94s across seven fault cases). This supports investigating cumulative
+validation/fixture cost rather than changing temporal cohort validation or
+extending the watchdog. A separate diagnostic profiles that slowest completed
+case. No source change or new complete-suite PASS is inferred from these checks.
+
+The bounded delivery and representative coding measurement remain in the existing
+checkpoint/delivery document. Required candidate clean build, complete runtime
+acceptance and final workbench correlation remain NOT RUN. Original A02 failure,
+Unknown accounting and full adoption/release requirements remain open.
+
+
+## 2026-10-05 — Slowest Project acceptance case confirms validation cost
+
+`TestProjectAcceptanceRejectsChangedRootMembership` passes alone: one top-level /
+seven fault cases, 17:58:28.078–18:02:00.687 UTC, command 212.551s, test 198.04s,
+package 200.876s. All frozen source hashes remain exact. CPU profile lasts
+198.22s with 187.69s sampled CPU; synthetic Stage acceptance construction is
+86.30% cumulative, acceptance publication 70.09%, native reference traversal
+38.65%, and native boundary checking 30.00%. These nested percentages overlap.
+Profile SHA256 `6a9117e1d54932540b543d461ecdedc3fa9f8598ba05a43aceeac4ab55287f6f`.
+
+The evidence points to repeated nested validation/publication and reference
+traversal, rather than a stalled cohort or assertion failure. Next focused
+hypothesis: share bounded native reads within an individual read-only acceptance
+authority check while keeping separate fresh checks before/after callbacks and
+writes. Observe a discriminating failing read-count case before any correction;
+retain mutation, context/depth and accounting rejection tests. No whole-writer
+cache or shared temporal cohort inventory is justified by this profile.
+
+Both diagnostic processes are terminal. No Go edits, deadline/cap changes or
+unchanged complete-suite rerun. Complete Stage remains FAIL; candidate clean
+build/runtime, complete concurrent acceptance and representative coding are NOT
+RUN. The existing milestone/measurement contract now explicitly includes
+assistant/operator recovery and externally assisted coding costs separately
+from human actions, without excluding setup or failed attempts.

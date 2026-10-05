@@ -36,10 +36,14 @@ Both digest-pinned rollouts preserve 46 financial/execution objects and all
 889 refs across 29 repositories. All 19 original accepted conditions remain exact
 for 61.149s / 10 captures. Fresh complete runtime/browser qualification remains.
 
-Working [Task input observation correction](evidence/task-native-input-observation.json):
+Latest source checkpoint `8b54b51b`, [Task input observation correction](evidence/task-native-input-observation.json):
 focused, lint and unit PASS; complete Stage protocol **FAIL at 20m** (271 top-level /
 1,310 subtests passed; 16 top-level cases uncompleted). Affected Task/Stage
 protocols and 2,650-test inventory PASS; candidate build/runtime NOT RUN.
+The interrupted cohort case passes alone (8.21s, two fresh 74-object observations);
+the slowest Project acceptance case also passes alone (198.04s / seven faults).
+Profiles identify repeated nested validation/reference traversal; these scoped
+diagnostics do not replace the complete-suite FAIL.
 
 Complete Stage suite retains a historical 20-minute watchdog FAIL; full API and
 new real-API counter-case are NOT RUN. F-93/default-parallel etcd, adoption and
