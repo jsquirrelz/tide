@@ -1,0 +1,161 @@
+{
+  "recordedAt": "2026-10-05T13:05:00.723913+00:00",
+  "purpose": "Diagnose original suspended-Job admission/activation latency before another A02 run",
+  "sourceParent": "1840d42d24200746281a8b9043cedfb0d1a8eb8d",
+  "sourceChange": {
+    "path": "cmd/manager/main.go",
+    "flag": "--pprof-bind-address",
+    "default": "",
+    "defaultProfilingDisabled": true,
+    "runtimeWiring": "controller-runtime manager.Options.PprofBindAddress",
+    "developmentPlannedBindAddress": "127.0.0.1:6060"
+  },
+  "red": {
+    "command": [
+      "kubectl",
+      "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+      "--context=kind-tide-stage-check-20261001",
+      "-n",
+      "stage-qualified-014c27b3",
+      "exec",
+      "stage-manager-6bb9f88d64-blhfk",
+      "-c",
+      "manager",
+      "--",
+      "/manager",
+      "--pprof-bind-address=127.0.0.1:6060",
+      "--help"
+    ],
+    "exit": 2,
+    "recordedAt": "2026-10-05T12:54:27.115930+00:00",
+    "logSHA256": "275a02a4794555a005b103b22892bb84ae49458835d42774b6d167c070c19055",
+    "unknownFlagObserved": true,
+    "managerProcessStopped": false,
+    "originalPodUID": "a9f272e3-811f-4e63-bea3-41f743c674e7"
+  },
+  "checks": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 69.72784573584795,
+      "finishedAt": "2026-10-05T13:01:55.030105+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 143.8573674587533,
+      "finishedAt": "2026-10-05T13:04:20.516434+00:00",
+      "topLevelPasses": 2118,
+      "subtestPasses": 2375,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 12.463 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 8.392 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "ab732a1d64dfd11de7da5b2d07a194003dc0fb0f61bfbf77a92c7c6d5518df3c",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 130.00661087129265,
+      "ci300sWallPassed": true
+    }
+  },
+  "sourceManifest": {
+    "entries": 1656,
+    "sha256": "31ebee4fc1c721e3db5376bfc3ff20bcae8174ee587a3eb72ffad477b7f20de0",
+    "workingFilesExact": true
+  },
+  "priorCPUObservation": {
+    "podUID": "a9f272e3-811f-4e63-bea3-41f743c674e7",
+    "containerID": "0b1cb763e04a119c2108983b3a6a7028baae1b68a7592e5598d085b8aad6fc9b",
+    "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:9c1106d76cd4123d3c8dc372c57730d60bb1812c3fc71a2a1753bc98c080c511",
+    "resources": {
+      "limits": {
+        "memory": "512Mi"
+      },
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      }
+    },
+    "cpuMax": "max 100000",
+    "samples": [
+      {
+        "at": "2026-10-05T12:51:35.787208+00:00",
+        "values": {
+          "usage_usec": 4634840281,
+          "user_usec": 4019208970,
+          "system_usec": 615631310,
+          "nice_usec": 0,
+          "nr_periods": 0,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      },
+      {
+        "at": "2026-10-05T12:51:41.063305+00:00",
+        "values": {
+          "usage_usec": 4639934501,
+          "user_usec": 4023595207,
+          "system_usec": 616339293,
+          "nice_usec": 0,
+          "nr_periods": 0,
+          "nr_throttled": 0,
+          "throttled_usec": 0,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        }
+      }
+    ],
+    "elapsedSeconds": 5.275570949539542,
+    "delta": {
+      "usage_usec": 5094220,
+      "user_usec": 4386237,
+      "system_usec": 707983,
+      "nice_usec": 0,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "throttled_usec": 0,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    },
+    "averageCPUCores": 0.9656243937814217,
+    "throttledPeriodRatio": null,
+    "readOnly": true
+  },
+  "qualification": {
+    "managerImageBuild": "NOT RUN at source checkpoint",
+    "profilingRuntime": "NOT RUN at source checkpoint",
+    "concurrentExecutionAcceptance": "FAIL, unchanged",
+    "representativeCodingWorkflow": "NOT RUN",
+    "productionQualified": false,
+    "fullControllerAPIAndStageSuites": "NOT RUN for this flag change",
+    "scope": "Required source checks; diagnostic flag plumbing only"
+  },
+  "privatePacket": "/tmp/tide-stage-admission-latency-20261005",
+  "preservation": {
+    "protectedPlanningFilesExact": true,
+    "mainAndPreservationBranchExact": true,
+    "explicitPathCommit": true,
+    "normalHooksRequired": true,
+    "noProductionDeployment": true
+  }
+}

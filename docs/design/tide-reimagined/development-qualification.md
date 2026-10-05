@@ -17,6 +17,14 @@ The development configuration replaces the six retained Go source overlays:
   validates the pinned image, provider/model, policy and bounded caps. No
   historical Project UID allowlist or image replacement source overlay is needed.
 
+The optional manager flag `--pprof-bind-address` defaults to an empty address,
+which disables runtime profiling. For an isolated development manager, use
+`--pprof-bind-address=127.0.0.1:6060` and a temporary port-forward to that exact
+Pod. Keep CPU profiles and raw diagnostic output private; they can contain
+runtime details. Record the extra argument, source/image identity and observation
+window with qualification evidence. Profiling does not establish acceptance or
+change admission gates, leases, reservations, worker caps or expiry windows.
+
 Use a fresh namespace in a dedicated Kind cluster for the next fixture. The
 existing development manager watches `stage-first`; preserve that namespace and
 its failed/Unknown attempts. Configure the new manager's cache, reservation

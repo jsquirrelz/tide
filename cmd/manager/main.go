@@ -144,6 +144,7 @@ func main() {
 	var watchNamespace string
 	var developmentStageRuntime bool
 	var metricsAddr string
+	var pprofAddr string
 	var webhookCertPath string
 	// Phase 2 flags (Plan 12 wiring).
 	var subagentImage string
@@ -176,6 +177,8 @@ func main() {
 			"for isolated development qualification")
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8443",
 		"Bind address for the metrics endpoint (controllerManager.manager.args in values.yaml)")
+	flag.StringVar(&pprofAddr, "pprof-bind-address", "",
+		"Bind address for runtime profiling (empty disables profiling; use loopback for development)")
 	flag.StringVar(&webhookCertPath, "webhook-cert-path", "/tmp/k8s-webhook-server/serving-certs",
 		"Path to the webhook serving cert directory "+
 			"(controller-runtime CertDir; controllerManager.manager.args in values.yaml)")
@@ -506,6 +509,7 @@ func main() {
 		HealthProbeBindAddress: ":8081",
 		Cache:                  managerCacheOptions(watchNamespace),
 		Metrics:                managerMetricsOptions(metricsAddr),
+		PprofBindAddress:       pprofAddr,
 		WebhookServer:          webhook.NewServer(webhook.Options{Port: 9443, CertDir: webhookCertPath}),
 	})
 	if err != nil {
