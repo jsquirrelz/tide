@@ -8559,10 +8559,32 @@ The original 40-minute FAIL is unchanged. Automatic restoration of two current
 Stage conditions is later diagnostic evidence, not completion within the bound.
 Later Project accounting records 22 cents / 240 tokens and one Unknown; this
 includes conservative exposure and must not be conflated with the original
-12 paid settlements / 12 fixture cents. Join-check expiry/recovery and final
+12 paid settlements / 12 fixture cents. Join-check dispatch/recovery and final
 settlement reconciliation remain required. No source, cap or clock intervention.
 
 Auditor binary SHA256 `85f0b7ac83124ea6c7db2f93b2fa62b118981940b00384d0b20efed74c446548`;
 result log SHA256 `0fa66ef2fbd42b1b40c556f872e5b4bcbdbcc9b9f6e9a0d392c9216d32c681a8`.
 [Runtime receipt](evidence/stage-accepted-stage-observation-a02-runtime.json)
 preserves both the earlier export mismatch and this exact-match result.
+
+
+## 2026-10-05 — Join dispatch exhausts retained duration headroom; Unknown remains
+
+Read-only live capture at 16:52:26.872 UTC confirms original join executor
+Completed/settled at one fixture cent, but check
+`tide-stage-check-d99e0fad8591cd0ae6a61456dd2bc65ed1dfec3e` is settled Unknown,
+10 cents, without a bound Job UID. Requested 16:32:48, reserved 16:34:40,
+dispatch-start intent 16:35:13, terminal 16:35:59. Project totals 22 cents /
+240 tokens / one Unknown; no pending usage field or active owned worker Pods
+is observed. Twelve owned Jobs remain. Final Unknown native archive is not
+yet independently reconciled; absence of a bound UID does not prove Create
+was never attempted.
+
+Exact manager error at 16:35:56: `task integration check window exhausted:
+original duration cannot contain worker and Job grace`. Retained input has
+480s worker cap and original 12-minute policy. Window deadline is 16:44:48;
+480s plus 60s Job grace requires admission by 16:35:48. The observed failure
+is eight seconds later. This is loss of duration headroom through admission
+latency, not expiry of the whole original policy window. No cap/clock extension
+or original-attempt revival. Profiled repeated validation and this dispatch
+boundary now give the next focused regression a concrete timing target.

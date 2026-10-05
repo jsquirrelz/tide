@@ -1065,5 +1065,76 @@
       "roots": []
     },
     "qualification": "Exact export/live reference content across read-only audit: two Tasks and grandchild/containing Stage PASS; join Task, second/root Stage and Project FAIL. Post-bound diagnostic does not revise original 40-minute FAIL. Later Project budget 22 cents includes conservative Unknown exposure and is distinct from the original 12 paid settlements."
+  },
+  "postBoundJoinFailure": {
+    "observedAt": "2026-10-05T16:52:26.871706+00:00",
+    "apiCaptureSHA256": "35e62d5596ed788bdc8214ce35b344adbb58bd613af4fe64a5a8e1fcb68286b8",
+    "originalBoundFailureUnchanged": true,
+    "budget": {
+      "costSpentCents": 22,
+      "tokensSpent": 240,
+      "unknownCostDispatches": 1,
+      "windowStart": "2026-10-05T15:54:47Z"
+    },
+    "joinCheck": {
+      "attempt": 1,
+      "dispatchStartedAt": "2026-10-05T16:35:13Z",
+      "executorID": "tide-stage-task-6ef4d339f1050f9fe91bf0ac6c28cbb969f1d19b",
+      "executorInput": {
+        "commit": "94260cb0d62bbf09b8b320890c8b946ed3acf82f",
+        "path": "task-input.json",
+        "sha256": "dd7c857b13a6b0f1bbd2d9f0203fb1d0ef7914d97e3c8123424b1ec581a3d8e4",
+        "sourceUID": "5b31029f-465d-4aaf-992b-fe22ad27e923"
+      },
+      "executorJobUID": "7c8362eb-74d3-41d8-9ce2-f90b7f34e555",
+      "finishedAt": "2026-10-05T16:35:59Z",
+      "id": "tide-stage-check-d99e0fad8591cd0ae6a61456dd2bc65ed1dfec3e",
+      "input": {
+        "commit": "848c20c21931ccf7ff6a3986d7e1c58241e6eccc",
+        "path": "task-check-input.json",
+        "sha256": "ff7754f3f62866888f5b5218383123768143ffc8267e719ac59f1c7142f28302",
+        "sourceUID": "5b31029f-465d-4aaf-992b-fe22ad27e923"
+      },
+      "jobName": "tide-stage-check-d99e0fad8591cd0ae6a61456dd2bc65ed1dfec3e",
+      "ownerUID": "5b31029f-465d-4aaf-992b-fe22ad27e923",
+      "parent": {
+        "childKey": "second",
+        "name": "stage-f13fe14fdc8bb79df4ef2709846815188ac762c67584897c899f",
+        "planDigest": "b4db7eb690fca90010b8f884d69b9d9493efe010814ec5ddab5eb42be01fb979",
+        "revision": 1,
+        "uid": "97efbf91-b09f-42d6-bb1a-b882dbabf56c"
+      },
+      "requestedAt": "2026-10-05T16:32:48Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-10-05T16:34:40Z"
+      },
+      "settled": true,
+      "settledCostCents": 10,
+      "state": "Unknown"
+    },
+    "activeOwnedWorkerPods": 0,
+    "retainedOwnedJobs": 12,
+    "failure": {
+      "ts": "2026-10-05T16:35:56Z",
+      "msg": "Reconciler error",
+      "controller": "task",
+      "controllerKind": "Task",
+      "namespace": "stage-qualified-014c27b3",
+      "name": "task-86433fe34f5d4fb0b04ab361121d14dca3c85874320e7fc56f78",
+      "error": "task integration check window exhausted: original duration cannot contain worker and Job grace"
+    },
+    "pinnedWindowAnalysis": {
+      "originalRequestedAt": "2026-10-05T16:32:48Z",
+      "policyDurationSeconds": 720,
+      "originalDeadlineUTC": "2026-10-05T16:44:48Z",
+      "pinnedWorkerCapSeconds": 480,
+      "jobGraceSeconds": 60,
+      "latestAdmissionThatContainsPinnedCapUTC": "2026-10-05T16:35:48Z",
+      "observedAdmissionErrorUTC": "2026-10-05T16:35:56Z",
+      "errorDelayBeyondLatestAdmissionSeconds": 8,
+      "interpretation": "Original policy deadline is not elapsed; delayed admission cannot contain the retained worker cap plus Job grace. The 10-cent Unknown charge is conservative after dispatch-start intent, without bound Job UID. This does not prove whether Create was called. Native final Unknown archive has not yet been independently reconciled."
+    },
+    "completeAcceptance": false
   }
 }
