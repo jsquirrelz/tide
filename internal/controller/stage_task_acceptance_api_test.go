@@ -118,6 +118,7 @@ func assertStageTaskAcceptedAPI(ctx context.Context, r *TaskReconciler, task *ti
 	Expect(err).NotTo(HaveOccurred(), "complete independent evidence must be published through Task reconciliation")
 	Expect(record.Verification.ID).To(Equal(task.Status.StageCheckExecution.ID))
 	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeTrue())
+	assertStageTaskAcceptedConditionsAPI(ctx, r, task)
 	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: tidev1.ConditionBillingHalt, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold future work after acceptance"})
 	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
 	r.Deps.VerifyDefaults.Model = "future-check-model"
@@ -149,6 +150,63 @@ func assertStageTaskAcceptedAPI(ctx context.Context, r *TaskReconciler, task *ti
 		Expect(err).NotTo(HaveOccurred())
 		Expect(os.WriteFile(path, append(raw, '\n'), 0600)).To(Succeed())
 	}
+}
+
+// Cleanup observations must not revoke current accepted evidence merely because
+// another operation holds the Lease. The retained condition is only a hint:
+// missing proof and current execution holds must still invalidate observation.
+func assertStageTaskAcceptedConditionsAPI(ctx context.Context, r *TaskReconciler, task *tidev1.Task) {
+	accepted := *meta.FindStatusCondition(task.Status.Conditions, "StageReady")
+	for _, record := range []func(context.Context, *tidev1.Task, error) error{
+		r.recordStageTaskDispatchCondition,
+		r.recordStageTaskCheckCondition,
+	} {
+		for _, workErr := range []error{nil, stageadmission.ErrAdmissionLeaseBusy} {
+			Expect(record(ctx, task, workErr)).To(Succeed())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+			Expect(meta.FindStatusCondition(task.Status.Conditions, "StageReady")).To(Equal(&accepted), "cleanup observations must retain verified current acceptance without a Ready transition")
+		}
+	}
+	restoreAccepted := func() {
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+		Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeTrue())
+	}
+	// A second authoritative Task read fails at the native observation fence,
+	// after the initial condition writer read. Blindly retaining True misses it.
+	reads := 0
+	lost := errors.New("accepted proof observation unavailable")
+	r.Deps.CompletionReader = &stageTaskAcceptanceReadFault{Reader: k8sClient, get: func(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+		if _, ok := obj.(*tidev1.Task); ok && key == client.ObjectKeyFromObject(task) {
+			reads++
+			if reads == 2 {
+				return lost
+			}
+		}
+		return k8sClient.Get(ctx, key, obj, opts...)
+	}}
+	Expect(r.recordStageTaskCheckCondition(ctx, task, stageadmission.ErrAdmissionLeaseBusy)).To(Succeed())
+	r.Deps.CompletionReader = k8sClient
+	Expect(reads).To(Equal(2), "current native proof must be observed before preserving an accepted condition")
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	Expect(meta.IsStatusConditionFalse(task.Status.Conditions, "StageReady")).To(BeTrue())
+	restoreAccepted()
+	root := r.StageWorkspaceRoot
+	r.StageWorkspaceRoot = root + "/unavailable-native-proof"
+	Expect(r.recordStageTaskDispatchCondition(ctx, task, nil)).To(Succeed())
+	r.StageWorkspaceRoot = root
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	Expect(meta.IsStatusConditionFalse(task.Status.Conditions, "StageReady")).To(BeTrue(), "a prior accepted condition cannot replace readable native proof")
+	restoreAccepted()
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold current accepted observation"})
+	Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
+	Expect(r.recordStageTaskCheckCondition(ctx, task, nil)).To(Succeed())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	Expect(meta.IsStatusConditionFalse(task.Status.Conditions, "StageReady")).To(BeTrue(), "immutable acceptance cannot waive a current Task verification hold")
+	meta.RemoveStatusCondition(&task.Status.Conditions, tidev1.ConditionVerifyHalt)
+	Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
+	restoreAccepted()
 }
 
 // Only the observed read boundary is interrupted; all writes remain real API writes.

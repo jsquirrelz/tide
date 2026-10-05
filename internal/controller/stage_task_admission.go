@@ -81,7 +81,7 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 	if current.Status.StageExecution != nil {
 		ready.Reason, ready.Message = "TaskAcceptancePending", "Executor dispatch and exit status do not establish accepted Task work"
 	}
-	meta.SetStatusCondition(&current.Status.Conditions, ready)
+	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskReadyObservation(ctx, &current, ready))
 	if !reflect.DeepEqual(before.Status, current.Status) {
 		if err := r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
 			return ctrl.Result{}, err
@@ -111,7 +111,8 @@ func (r *TaskReconciler) recordStageTaskDispatchCondition(ctx context.Context, e
 		condition.Message = "Executor dispatch or completion was observed; integration and acceptance remain independent"
 	}
 	meta.SetStatusCondition(&current.Status.Conditions, condition)
-	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", Message: "Executor dispatch and exit status do not establish accepted Task work", ObservedGeneration: current.Generation})
+	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", Message: "Executor dispatch and exit status do not establish accepted Task work", ObservedGeneration: current.Generation}
+	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskReadyObservation(ctx, &current, ready))
 	if reflect.DeepEqual(before.Status, current.Status) {
 		return nil
 	}

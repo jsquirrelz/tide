@@ -33,10 +33,11 @@ func (r *TaskReconciler) recordStageTaskCheckCondition(ctx context.Context, expe
 		}
 	} else {
 		condition.Status, condition.Reason = metav1.ConditionTrue, "StageCheckObserved"
-		condition.Message = "Independent check dispatch or completion was observed; Task acceptance remains pending"
+		condition.Message = "Independent check dispatch or completion was observed; Task acceptance requires its own retained evidence"
 	}
 	meta.SetStatusCondition(&current.Status.Conditions, condition)
-	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", Message: "Independent check output and verdict do not establish accepted Task work", ObservedGeneration: current.Generation})
+	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", Message: "Independent check output and verdict do not establish accepted Task work", ObservedGeneration: current.Generation}
+	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskReadyObservation(ctx, &current, ready))
 	if reflect.DeepEqual(before.Status, current.Status) {
 		return nil
 	}

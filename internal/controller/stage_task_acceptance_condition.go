@@ -37,3 +37,23 @@ func (r *TaskReconciler) recordStageTaskAcceptance(ctx context.Context, expected
 	}
 	return r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 }
+
+// Cleanup and dispatch conditions observe their own operation, not acceptance.
+// A prior accepted condition only selects the read path: current native proof
+// must still validate membership, approvals, holds and integration. This read
+// grants no admission or acceptance-publication authority; the caller's status
+// patch fences the original Task version with an optimistic lock.
+func (r *TaskReconciler) stageTaskReadyObservation(ctx context.Context, current *tidev1.Task, pending metav1.Condition) metav1.Condition {
+	accepted := meta.FindStatusCondition(current.Status.Conditions, "StageReady")
+	if accepted == nil || accepted.Status != metav1.ConditionTrue || accepted.Reason != "TaskAccepted" || accepted.ObservedGeneration != current.Generation || r.Deps.CompletionReader == nil || current.Spec.ProjectRef == nil {
+		return pending
+	}
+	repo, err := openStageRepository(r.StageWorkspaceRoot, current.Spec.ProjectRef.UID)
+	if err != nil {
+		return pending
+	}
+	if _, _, err := stageadmission.ObserveAcceptedTask(ctx, r.Deps.CompletionReader, repo, current); err != nil {
+		return pending
+	}
+	return *accepted
+}
