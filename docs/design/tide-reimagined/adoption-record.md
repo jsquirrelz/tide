@@ -8464,3 +8464,22 @@ native/archive and final artifact/root/Project browser correlation remain pendin
 no acceptance claim is inferred from a completed Job or this partial progress.
 [Fresh receipt](evidence/stage-accepted-stage-observation-a02-runtime.json)
 retains exact original attempt, timestamps and current acceptance scope.
+
+
+## 2026-10-05 — Fresh containing Stage accepts and join intent follows all prerequisites
+
+Containing first Stage UID `8055ef6b-3ba6-4e90-8f09-7d991e894411` current Ready=True / StageAccepted
+transitions 2026-10-05T16:26:55Z, first captured 2026-10-05T16:26:56.734155+00:00.
+Original outcome Job UID `77fe01ea-f6ae-4692-b79f-a1bce84e66c2` worker
+container runs 16:20:28–16:20:46 UTC, exit 0, Job Complete at 16:20:51.
+Worker completion precedes later accounting/acceptance; elapsed time is not
+reduced to container runtime. Recorded Project spend is 11 fixture cents /
+220 tokens. Both Tasks and grandchild acceptance remain current.
+
+Join UID `5b31029f-465d-4aaf-992b-fe22ad27e923` now has its first execution
+intent. Analysis replays original captures using validated current identities,
+requires all four prerequisites (two Tasks, grandchild and containing Stage),
+and compares their acceptance transitions with intent/reservation/Job creation.
+The full result stays in the runtime receipt; join/root/Project acceptance and
+final native/browser audit remain pending. Original deadline is unchanged
+at 16:34:07.917151 UTC. This is partial fresh progress, not complete A02.

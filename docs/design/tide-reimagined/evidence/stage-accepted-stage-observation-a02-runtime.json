@@ -140,11 +140,20 @@
     "positiveExecutorOverlap": true
   },
   "progress": {
-    "observedAt": "2026-10-05T16:18:59.882874+00:00",
-    "fixtureCostCents": 10,
-    "tokens": 200,
-    "accepted": "Both independent Tasks and grandchild Stage",
-    "joinIntent": null,
+    "observedAt": "2026-10-05T16:28:51.419423+00:00",
+    "fixtureCostCents": 11,
+    "tokens": 220,
+    "accepted": "Both independent Tasks, grandchild and containing first Stage",
+    "joinIntent": {
+      "firstObservedAt": "2026-10-05T16:28:13.384815+00:00",
+      "id": "tide-stage-task-6ef4d339f1050f9fe91bf0ac6c28cbb969f1d19b",
+      "requestedAt": "2026-10-05T16:27:07Z",
+      "firstReservation": {
+        "cents": 10,
+        "reservedAt": "2026-10-05T16:28:48Z"
+      },
+      "firstJobUID": null
+    },
     "completeAcceptance": false
   },
   "scopedBrowser": {
@@ -254,8 +263,8 @@
     "ownedLoopbackPortForwardStopped": true
   },
   "joinAdmissionProgress": {
-    "recordedAt": "2026-10-05T16:19:01.049968+00:00",
-    "lastObservedAt": "2026-10-05T16:18:09.450783+00:00",
+    "recordedAt": "2026-10-05T16:29:51.256472+00:00",
+    "lastObservedAt": "2026-10-05T16:28:51.419423+00:00",
     "projectUID": "feea40fc-a2dd-4cec-a6ed-66ed710ffa8c",
     "requiredAcceptedScopes": {
       "dd181a01-605f-4fcd-8b6d-6d01acd04e4a": {
@@ -272,12 +281,27 @@
         "conditionTime": "2026-10-05T16:16:19Z",
         "firstObservedAt": "2026-10-05T16:16:23.077216+00:00",
         "captureSHA256": "3399c47443cb6f3ae5ac8c1d29a65db772e214822e073d9048fd9a7cce38c027"
+      },
+      "8055ef6b-3ba6-4e90-8f09-7d991e894411": {
+        "conditionTime": "2026-10-05T16:26:55Z",
+        "firstObservedAt": "2026-10-05T16:26:56.734155+00:00",
+        "captureSHA256": "13688b43fa85fa4fdb86a2cfed0f0621bf7c56960ea534ddcdc9d56716f3dcc4"
       }
     },
-    "joinIntent": null,
+    "joinIntent": {
+      "firstObservedAt": "2026-10-05T16:28:13.384815+00:00",
+      "id": "tide-stage-task-6ef4d339f1050f9fe91bf0ac6c28cbb969f1d19b",
+      "requestedAt": "2026-10-05T16:27:07Z",
+      "firstReservation": {
+        "cents": 10,
+        "reservedAt": "2026-10-05T16:28:48Z"
+      },
+      "firstJobUID": null
+    },
     "joinJobUIDs": {},
     "prematureIntentObservations": [],
-    "joinAdmissionAfterAllAccepted": false,
+    "joinAdmissionAfterAllAccepted": true,
+    "lastPrerequisiteAcceptedAt": "2026-10-05T16:26:55+00:00",
     "completeA02Acceptance": false
   },
   "evidenceDriverCorrection": "Copied join analyzer initially retained prior fixture UIDs and matched zero current prerequisites; original non-qualification result retained, current complete UID map corrected and rerun, no runtime change",
@@ -314,5 +338,34 @@
       "state": "Completed"
     },
     "qualification": "Current acceptance observed through actual manager; independent native archive/authority audit pending"
+  },
+  "containingStageAcceptance": {
+    "uid": "8055ef6b-3ba6-4e90-8f09-7d991e894411",
+    "condition": {
+      "lastTransitionTime": "2026-10-05T16:26:55Z",
+      "message": "Current sealed revision, accepted children, integration, independent outcome and exact charge are accepted",
+      "observedGeneration": 2,
+      "reason": "StageAccepted",
+      "status": "True",
+      "type": "Ready"
+    },
+    "firstObserved": {
+      "at": "2026-10-05T16:26:56.734155+00:00",
+      "sha256": "13688b43fa85fa4fdb86a2cfed0f0621bf7c56960ea534ddcdc9d56716f3dcc4"
+    },
+    "outcome": {
+      "dispatchStartedAt": "2026-10-05T16:19:17Z",
+      "finishedAt": "2026-10-05T16:20:45Z",
+      "id": "tide-stage-outcome-2cec99a4629486a2bf83ac6205bfa7de45e6b991",
+      "jobUID": "77fe01ea-f6ae-4692-b79f-a1bce84e66c2",
+      "requestedAt": "2026-10-05T16:17:36Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-10-05T16:18:57Z"
+      },
+      "settled": true,
+      "settledCostCents": 1,
+      "state": "Completed"
+    }
   }
 }
