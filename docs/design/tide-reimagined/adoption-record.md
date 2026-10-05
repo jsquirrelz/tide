@@ -8381,3 +8381,31 @@ checks exactly three Tasks, four Stages and the Project against a fenced Git
 export. This harness is NOT RUN; it introduces no production source or build
 overlay. Live Git references must be recaptured unchanged after validation.
 Fresh acceptance and representative coding economics remain unqualified.
+
+
+## 2026-10-05 — Fresh same-build A02 proves 23 seconds of actual executor overlap
+
+Fresh Project UID `feea40fc-a2dd-4cec-a6ed-66ed710ffa8c` retains the original
+observer/deadline and all fixture caps. Native Stage UID
+`27e7a2cb-a54a-4a78-8e05-8f86a0daa944`, revision 1, manifest digest
+`73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6`
+owns both independent executors. Third Task UID
+`dd181a01-605f-4fcd-8b6d-6d01acd04e4a`, Job UID
+`ec2e80f5-f18b-4fb1-b85c-4fb854621bc9`, Pod UID
+`870af1fd-5d32-4de7-a9d0-b59b1fda4dc9` runs 16:03:12–16:03:50 UTC
+(38s), exit 0. First Task UID `d3a3cb31-8a9b-4898-a4e8-9964bd5ca22b`,
+Job UID `54d59b04-c0a7-4199-ac50-49330b15243f`, Pod UID
+`73c392c1-f205-4b2c-857f-ab9e8e14937a` runs 16:03:27–16:04:09 (42s),
+exit 0. Intersection is exactly 23 seconds; configured capacity is not used
+as a substitute. Request-to-container-start is 52s / 103s; Pod creation to
+container start is 5s / 6s, respectively. The runtime receipt retains intent,
+reservation, dispatch-start, Job and Pod timestamps and identities.
+
+At 16:05:39 UTC both executor receipts are Completed/settled; four planners
+and both executors account for six fixture cents / 120 tokens. Independent
+checks are Requested; join has no executor intent. Acceptance is not yet
+observed, native cost/archive reconciliation and actual current-build browser
+remain pending. Original failed runs remain unchanged. This scopes concurrency
+PASS without claiming complete A02 acceptance or general throughput gain.
+[Fresh runtime evidence](evidence/stage-accepted-stage-observation-a02-runtime.json)
+and [current matrix](current-acceptance.md) retain that distinction.

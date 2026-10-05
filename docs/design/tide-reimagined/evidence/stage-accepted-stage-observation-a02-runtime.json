@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-10-05T15:54:08.202297+00:00",
+  "recordedAt": "2026-10-05T16:06:39.018308+00:00",
   "result": "IN PROGRESS original bounded fresh A02 observer",
   "sourceCommit": "2c5eed86cf22d66508073dfc94cb3d7dceb5d52a",
   "project": {
@@ -47,7 +47,7 @@
   "managerAndDashboardBuildReceipt": "stage-accepted-stage-observation.json",
   "runtimePreservation": "29 repositories / 889 refs / 765 native refs exact; 46 financial/execution objects exact; all 19 original accepted conditions stable 61.149s",
   "qualification": {
-    "actualPositiveExecutorOverlap": "NOT YET OBSERVED",
+    "actualPositiveExecutorOverlap": "PASS 23s actual container overlap; both original executor containers exit 0",
     "completeEveryBranchJoinRootProjectAcceptance": "NOT YET OBSERVED",
     "nativeSettlementsAndArtifacts": "NOT YET RECONCILED",
     "completeLiveBrowserCorrelation": "NOT RUN",
@@ -79,5 +79,73 @@
       "Project": 1
     },
     "zeroBuildOverlaysPreserved": true
+  },
+  "executorTiming": {
+    "recordedAt": "2026-10-05T16:05:40.643299+00:00",
+    "lastObservedAt": "2026-10-05T16:05:34.878082+00:00",
+    "projectUID": "feea40fc-a2dd-4cec-a6ed-66ed710ffa8c",
+    "workerContainers": [
+      {
+        "podUID": "870af1fd-5d32-4de7-a9d0-b59b1fda4dc9",
+        "jobUID": "ec2e80f5-f18b-4fb1-b85c-4fb854621bc9",
+        "jobCreatedAt": "2026-10-05T16:02:50Z",
+        "podCreatedAt": "2026-10-05T16:03:07Z",
+        "owner": {
+          "name": "task-a332e1e4e4c7e3165d2761d89a5c87a599a86959976cfd9c2a13",
+          "childKey": "third",
+          "stageUID": "27e7a2cb-a54a-4a78-8e05-8f86a0daa944",
+          "revision": 1,
+          "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+        },
+        "ownerUID": "dd181a01-605f-4fcd-8b6d-6d01acd04e4a",
+        "attemptID": "tide-stage-task-05ef90eeee3fee916008a3a20c469e5ac563012e",
+        "requestedAt": "2026-10-05T16:02:20Z",
+        "reservedAt": "2026-10-05T16:02:30Z",
+        "dispatchStartedAt": "2026-10-05T16:02:40Z",
+        "startedAt": "2026-10-05T16:03:12Z",
+        "finishedAt": "2026-10-05T16:03:50Z",
+        "exitCode": 0,
+        "requestToContainerStartSeconds": 52.0,
+        "podCreationToContainerStartSeconds": 5.0,
+        "containerElapsedSeconds": 38.0
+      },
+      {
+        "podUID": "73c392c1-f205-4b2c-857f-ab9e8e14937a",
+        "jobUID": "54d59b04-c0a7-4199-ac50-49330b15243f",
+        "jobCreatedAt": "2026-10-05T16:02:14Z",
+        "podCreatedAt": "2026-10-05T16:03:21Z",
+        "owner": {
+          "name": "task-e3db0e6985098eb274b90ccd28ca5acda49f996c81ff3d07c178",
+          "childKey": "first",
+          "stageUID": "27e7a2cb-a54a-4a78-8e05-8f86a0daa944",
+          "revision": 1,
+          "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+        },
+        "ownerUID": "d3a3cb31-8a9b-4898-a4e8-9964bd5ca22b",
+        "attemptID": "tide-stage-task-4b110e0a5c9e59675b3497721b0c87002f31825d",
+        "requestedAt": "2026-10-05T16:01:44Z",
+        "reservedAt": "2026-10-05T16:01:53Z",
+        "dispatchStartedAt": "2026-10-05T16:02:00Z",
+        "startedAt": "2026-10-05T16:03:27Z",
+        "finishedAt": "2026-10-05T16:04:09Z",
+        "exitCode": 0,
+        "requestToContainerStartSeconds": 103.0,
+        "podCreationToContainerStartSeconds": 6.0,
+        "containerElapsedSeconds": 42.0
+      }
+    ],
+    "completeTiming": true,
+    "completeA02Acceptance": false,
+    "signedOverlapSeconds": 23.0,
+    "positiveExecutorOverlap": true
+  },
+  "progress": {
+    "observedAt": "2026-10-05T16:06:37.149604+00:00",
+    "fixtureCostCents": 7,
+    "tokens": 140,
+    "bothIndependentExecutors": "Completed/settled",
+    "independentChecks": "Requested",
+    "joinIntent": "absent",
+    "completeAcceptance": false
   }
 }
