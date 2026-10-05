@@ -38,7 +38,9 @@ The subsequent [outcome expiry correction](evidence/stage-outcome-activation-exp
 is checkpointed at `afc2fdfb`: lint, unit (2,117 / 2,373 at all depths; 204.103s),
 complete outcome completion (21 / 57) and disjoint test routing. Native paid archives
 confirm original live expiry cleanup; this does not close A02 or complete A07.
-Admission latency and stable condition publication remain bounded delivery targets.
+Accepted-condition correction `7f712273` passes: lint/unit, 53 Task protocols, native contract,
+focused API (1/457) and complete routing; clean build/live stability NOT RUN.
+Admission latency, fresh concurrent acceptance and browser remain unqualified.
 
 The complete Stage tier remains FAIL at its unchanged 20-minute watchdog on its
 recorded snapshot. Frontend checks passed 441 tests / 52 files at unchanged source;

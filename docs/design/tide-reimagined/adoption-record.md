@@ -7380,3 +7380,78 @@ Admission latency and stable accepted-condition publication are next bounded
 corrections. Fresh changed-source concurrent acceptance and browser correlation,
 complete A03–A19, representative coding measurement, F-93/default-parallel etcd,
 coexistence, rollback and release remain open; production Stage dispatch stays gated.
+
+
+### Accepted Task condition publication — observed RED and focused API GREEN
+
+The clean-build/original-expiry evidence checkpoint is
+`d9cbe49d36c90d5aa0e69c3e4371b1e535c96bb4`, seven explicitly staged documentation
+paths with normal hooks/no overrides. All 1,652 qualified source bytes and three
+protected planning files remain exact; index empty, main/preservation unchanged.
+
+The next observed A02 defect is generic cleanup/check condition publication
+resetting StageReady to TaskAcceptancePending after immutable native acceptance.
+The existing actual API acceptance scenario now directly exercises both writers.
+Before implementation change it fails on the exact True-to-False transition
+(1 of 457 specs, 81.585s; command total 135.542s, exit 1). Its two observed owned
+API/etcd servers ended naturally. The correction reuses `ObserveAcceptedTask`,
+with existing Task-version and ancestry fences, before preserving a prior accepted
+condition. The prior condition only selects the read path; no Lease/admission,
+integration, settlement or native acceptance-publication authority is granted.
+Dispatch, check and fallback observation paths retain their original optimistic
+Task-version status patch. Independent-check message now describes retained
+acceptance evidence without incorrectly asserting acceptance is still pending.
+
+The identical focused API command then passes (1 of 457, 87.564s; total 137.952s,
+exit 0). Four observation cases preserve accepted state and transition time across
+both writers and normal/Lease-busy observations. A failed proof-fence read,
+unreadable native repository and current Task verification hold clear Ready;
+ordinary acceptance restores it afterward. Original executor/check identity,
+Project charge and native acceptance remain exact in the existing fixture.
+This uses real envtest API/Lease/native Git with synthetic worker output and Job
+terminal status. The 456 excluded API specs are not a broad API gate.
+
+The captured 1,652-file source manifest is
+`014df0309e4cf157a24f3a1cb76cc910a887fb4161c26bdf28658fcab4084d7d`.
+Lint/unit, complete affected Task protocol tier, native acceptance contract,
+focused API and complete test routing are running serially. No source checkpoint,
+new image/deployment, live Ready stability, read-amplification improvement or
+concurrency pass is claimed yet. Current isolated manager remains `afc2fdfb`.
+The trade-off is an extra fresh proof read before retaining an accepted observation;
+fewer false Ready transitions/events are intended, with latency still unmeasured.
+See [focused receipt](evidence/stage-task-accepted-condition.json). Private evidence
+is `/tmp/tide-stage-accepted-condition-20261005`. Full goal and A02 remain open.
+
+
+### Accepted-condition final source qualification
+
+All six serial required targets pass on manifest
+`014df0309e4cf157a24f3a1cb76cc910a887fb4161c26bdf28658fcab4084d7d`:
+lint zero issues / 283.323s; unit 2,117 top-level / 45 packages, 2,358 immediate
+plus 15 deeper subtests (2,373 total), unit wall 197.095s <= 300s CI / target
+220.359s; complete Task protocols 53 / 244 in 76.292s; native acceptance contract
+1 / 8 in 13.920s; real API 1 of 457 specs in 84.900s / target 105.875s, 456
+excluded; complete/disjoint routing of 2,644 tests in 130.699s. No source changes,
+failures or test skips outside the explicit API filter. Observed owned API/etcd
+servers end naturally and are absent after each target (unit two, focused API two).
+Commands, counts, exclusions, process audits and log hashes are in
+[the source receipt](evidence/stage-task-accepted-condition.json). The correction
+is ready for a local source checkpoint, without a changed-source clean-build,
+live stability, throughput, browser, complete A02 or production claim.
+
+A separate read-only deployment audit confirms the two deployed managers watch
+`stage-first` and `stage-qualified-014c27b3` respectively. The qualification
+manager has no CPU limit (100m request / 512Mi memory limit). This does not support
+a manager CPU-throttling or cross-deployment watch hypothesis. Current admission
+still holds one Project Lease through preparation, reservation, suspended Job
+creation, binding and activation, with repeated fresh authority reads. Earlier
+component read profiles and the observed 67-second independent-intent separation
+remain diagnostic evidence; they do not establish a Kind speedup or exact cause.
+
+
+The accepted-observation source checkpoint is `7f712273c619e12b7305b2fb736d2d7674a2e851`
+(`fix(stage): preserve verified accepted Task observations`): four source paths
+plus the scoped receipt. Normal hooks pass without overrides and restore all
+unstaged history/planning edits. All 1,652 qualified source bytes and protected
+planning hashes are exact, and the index is empty. Clean build and live stability
+remain separate qualification steps; no remote publication occurs.
