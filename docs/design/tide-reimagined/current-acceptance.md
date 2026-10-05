@@ -35,6 +35,8 @@ retained execution/accounting remain exact. This does not establish concurrency.
 
 Diagnostic manager `a32b0bc2`: [source checks, clean manager/CLI builds, loopback profile](evidence/stage-admission-latency-profile.json) PASS within scope. The rollout preserves 38 financial/execution objects and 28 repositories / 829 refs (711 native); accepted conditions remain stable for 61.7s / 11 captures. Prior process lost its leader lease during shared-node build load. Profile points to repeated Task acceptance validation; no latency or concurrency improvement is claimed. Other component builds retain their original qualified sources.
 
+Accepted-Task observation candidate `9c2328b6`: [required checks/protocols and clean manager/CLI builds](evidence/stage-accepted-observation.json) PASS within scope. Extended API gate remains FAIL: 4/5 selected cases pass; one negative test attempted an immutable receipt write. Test-only correction and affected gates are IN PROGRESS. Candidate is not installed; A02 remains FAIL.
+
 Dashboard `3a1d3c0d`: [source, clean image, namespace-only startup and browser](evidence/workbench-roster-scope.json)
 PASS within scope. Frontend: 449 tests / 53 files; lint and unit: 2,118 top-level /
 2,375 subtests / 45 packages. Real roster: Project 12 → subtree 7 → Task 2;

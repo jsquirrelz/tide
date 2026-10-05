@@ -8052,3 +8052,54 @@ investigation; no optimizer, improvement or fresh acceptance is qualified yet.
 Port-forward closes. Raw profiles/logs/runtime captures remain private;
 [bounded receipt](evidence/stage-admission-latency-profile.json) records commands,
 source/image identities, executed counts, resource actions and qualification limits.
+
+
+### 2026-10-05 — Accepted-Task observation candidate checkpoint; extended gate held
+
+Runtime profile points to repeated accepted-Task validation under the Project
+Lease. New actual API regression holds that Lease for another writer: existing
+reconciliation returns one-second contention polling instead of ordinary
+30-second accepted observation. RED exits 1, one of two selected specs fails;
+log SHA256 `4275c29ff7d1fc783f79e890dc301ca8ee7a307f0b5c94c2c9820423e98eb518`.
+Read-only path selects only an existing current-generation accepted condition,
+then validates native acceptance, current exact independent checker evidence
+and final Task UID/RV. It grants no admission/publication authority and performs
+no Lease, status or reference write. Missing/stale conditions retain leased
+publication; completion/accounting recovery remain earlier in reconciliation.
+Initial GREEN exits 0, two of 457 specs execute, log SHA256
+`fc337de6580869feee12a75a245a9b6cbb5d7864fec1a0c970f2e7f8e0f61c01`;
+zero Lease reads, original lease/conditions/executions/budget exact.
+
+Broader negative cases add a current hold and inconsistent checker output.
+First lint fails goconst on the third acceptance-reason literal; shared constant
+preserves the exact string. Corrected lint exits 0 / zero issues (218.289s),
+required unit exits 0 (185.202s), 2,118 top-level / 2,375 subtests / 45 packages,
+unit wall 166.990s within 300 seconds. Task protocol 54/248 passes (69.138s);
+Stage protocol 60/176 passes (348.322s); focused Stage 14/419 passes (174.857s).
+Full suites remain separately unqualified.
+
+Checkpoint `9c2328b6` contains four Go paths plus bounded receipt (294 additions,
+two deletions), with extended API/build/runtime limits explicit. Normal hooks
+run without overrides, chart hooks have no applicable files. Planning/main/
+preservation checkpoint remain exact. Git archive SHA256
+`405e5950aec0a39f817970aac132db1f6d93dd25436d5a5d118dcf38941371a2`
+matches 1,653 committed source inputs and three ignored frontend outputs through
+committed embeds. Repository manager build exits 0 in 382.276s, config image
+`sha256:b4c4bd3899f24fac0f44131e6b9cbbb32c99d79b293f820ef1a7297a93331a97`.
+CLI launch initially races archive preparation and exits before compilation;
+retry after source receipt exists exits 0 in 90.175s and matches original CLI
+SHA256 `013e277264e05a6885524d1b7fb5a8f9433a27ce7d10cbbfb64e2e737da238ab`.
+Zero overlays. These are changed-manager/CLI builds, not seven new component builds.
+
+Extended API run executes five of 457 specs: four pass, one fails in 437.158s,
+log SHA256 `cab738b4474b489f86fc2752eba805d5478ebf0c59c985696f1afb033e0f1096`.
+Kubernetes correctly rejects the negative fixture's attempted terminal receipt
+change with 422 / immutable receipt. Do not weaken the webhook. Correct only
+the test: live verification hold remains writable; checker mismatch is supplied
+in an observation snapshot and must fail against the retained receipt. Only
+`stage_task_acceptance_api_test.go` differs from the built candidate; production
+source is exact. Corrected required lint/unit, affected API case and tier routing
+are IN PROGRESS. Candidate import/rollout and fresh concurrency remain NOT RUN.
+Original diagnostic `a32b0bc2` manager remains deployed; original A02 is FAIL.
+[Receipt](evidence/stage-accepted-observation.json) and the single current matrix
+keep the partial source/build qualifications separate from runtime acceptance.

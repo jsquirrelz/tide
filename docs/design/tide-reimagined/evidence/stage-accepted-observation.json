@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-10-05T13:53:26.665974+00:00",
+  "recordedAt": "2026-10-05T14:05:25.968504+00:00",
   "sourceParent": "d6a5dfb7b92fedd449baca7c018940500ff75af7",
   "purpose": "Reduce accepted-Task reconciliation contention without granting unleased publication or admission authority",
   "observation": {
@@ -172,9 +172,9 @@
   "qualification": {
     "requiredLintAndUnit": "PASS",
     "TaskAndStageProtocols": "PASS",
-    "extendedAPIAndFocusedStage": "IN PROGRESS at source checkpoint",
-    "repositoryBuild": "NOT RUN at source checkpoint",
-    "runtimeOptimization": "NOT RUN",
+    "extendedAPIAndFocusedStage": "Focused Stage PASS 14/419; extended API FAIL 4 of 5 selected passed; test-only correction IN PROGRESS",
+    "repositoryBuild": "PASS exact 9c2328b6 manager and CLI, zero overlays; not installed",
+    "runtimeOptimization": "NOT RUN; candidate held at source gate",
     "concurrentAcceptance": "FAIL, unchanged",
     "representativeCodingWorkflow": "NOT RUN",
     "fullControllerAPISuite": "NOT RUN",
@@ -186,5 +186,224 @@
     "explicitPathsOnly": true,
     "normalHooksNoOverrideRequired": true
   },
-  "privatePacket": "/tmp/tide-stage-accepted-observation-20261005"
+  "privatePacket": "/tmp/tide-stage-accepted-observation-20261005",
+  "sourceCheckpoint": {
+    "sourceCheckpoint": "9c2328b62e7b01839296e0055794171b788ad50c",
+    "sourceParent": "d6a5dfb7b92fedd449baca7c018940500ff75af7",
+    "normalHooksNoOverride": true,
+    "chartHooks": "no applicable files; skipped, not an executed qualification",
+    "protectedPlanningExact": true,
+    "mainAndPreservationBranchExact": true,
+    "indexEmpty": true,
+    "remainingSourceGateAtCheckpoint": "extended API and tier routing pending"
+  },
+  "qualificationBeforeFixtureCorrection": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 218.28939545154572,
+      "finishedAt": "2026-10-05T13:40:38.165438+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 185.20191700663418,
+      "finishedAt": "2026-10-05T13:43:44.840703+00:00",
+      "topLevelPasses": 2118,
+      "subtestPasses": 2375,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 12.254 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 9.047 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "3ba593ed79088cd06f7b118f7a2723218181690c23c866b5ccf9e212351b2f2c",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 166.98993648961186,
+      "ci300sWallPassed": true
+    },
+    "test-controller-task-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 69.1379796070978,
+      "finishedAt": "2026-10-05T13:44:55.758052+00:00",
+      "topLevelPasses": 54,
+      "subtestPasses": 248,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "9866ca934f682a9c863b5f3986ff0b76073ec8e161b4700f01838c76212c191c",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 348.3215005584061,
+      "finishedAt": "2026-10-05T13:50:45.849539+00:00",
+      "topLevelPasses": 60,
+      "subtestPasses": 176,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "65fbde0659ad793366a225844c784cc92e52d1fd4b49a083ba8066c54026a060",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "stage-focused": {
+      "exit": 0,
+      "elapsedSeconds": 174.85650386009365,
+      "finishedAt": "2026-10-05T13:53:42.313735+00:00",
+      "topLevelPasses": 14,
+      "subtestPasses": 419,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "a63297a5038939969bfe298a422e183516b38e52a4380a006e0847bbaa7ac417",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "api-final": {
+      "exit": 1,
+      "elapsedSeconds": 437.15833650622517,
+      "finishedAt": "2026-10-05T14:01:01.613593+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [
+        "--- FAIL: TestControllers (411.18s)",
+        "FAIL\nFAIL\tgithub.com/jsquirrelz/tide/internal/controller\t415.725s"
+      ],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 5 of 457 Specs in 411.147 seconds\u001b[0m",
+        "4 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m1 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m452 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "cab738b4474b489f86fc2752eba805d5478ebf0c59c985696f1afb033e0f1096",
+      "ownedServers": 2,
+      "ownedServersAbsent": true
+    }
+  },
+  "repositoryBuild": {
+    "manager": {
+      "sourceCommit": "9c2328b62e7b01839296e0055794171b788ad50c",
+      "sourceArchiveSHA256": "405e5950aec0a39f817970aac132db1f6d93dd25436d5a5d118dcf38941371a2",
+      "qualifiedManifestSHA256": "aaf8d06f0b34fb80dbf1bc9416b0deab5591639b56de67fcc87dc335d5e1eb7a",
+      "matchingArchiveEntries": 1653,
+      "ignoredFrontendBuildOutputs": [
+        "dashboard/web/dist/assets/index-B67T-2eA.css",
+        "dashboard/web/dist/assets/index-CF4sq44k.js",
+        "dashboard/web/dist/index.html"
+      ],
+      "committedEmbeddedOutputsMatch": true,
+      "cleanSource": "/tmp/tide-stage-accepted-observation-20261005/clean-source",
+      "developmentOverlayCount": 0,
+      "normalCommitHooks": "normal hooks, no explicit override",
+      "chartSourceUnchangedFromQualified014c": true,
+      "productionQualified": false,
+      "command": [
+        "make",
+        "docker-build",
+        "IMG=tide-stage-qualified-manager:9c2328b6"
+      ],
+      "DOCKER_DEFAULT_PLATFORM": "linux/amd64",
+      "tag": "tide-stage-qualified-manager:9c2328b6",
+      "startedAt": "2026-10-05T13:55:10.039447+00:00",
+      "finishedAt": "2026-10-05T14:01:32.242167+00:00",
+      "elapsedSeconds": 382.27565524633974,
+      "exit": 0,
+      "logSHA256": "6392e08e662da72afc54348f67e90763389a25bafc96e5dd1dcd7dcddd9259e4",
+      "imageID": "sha256:b4c4bd3899f24fac0f44131e6b9cbbb32c99d79b293f820ef1a7297a93331a97"
+    },
+    "cli": {
+      "sourceCommit": "9c2328b62e7b01839296e0055794171b788ad50c",
+      "sourceArchiveSHA256": "405e5950aec0a39f817970aac132db1f6d93dd25436d5a5d118dcf38941371a2",
+      "qualifiedManifestSHA256": "aaf8d06f0b34fb80dbf1bc9416b0deab5591639b56de67fcc87dc335d5e1eb7a",
+      "matchingArchiveEntries": 1653,
+      "ignoredFrontendBuildOutputs": [
+        "dashboard/web/dist/assets/index-B67T-2eA.css",
+        "dashboard/web/dist/assets/index-CF4sq44k.js",
+        "dashboard/web/dist/index.html"
+      ],
+      "committedEmbeddedOutputsMatch": true,
+      "cleanSource": "/tmp/tide-stage-accepted-observation-20261005/clean-source",
+      "developmentOverlayCount": 0,
+      "normalCommitHooks": "normal hooks, no explicit override",
+      "chartSourceUnchangedFromQualified014c": true,
+      "productionQualified": false,
+      "command": [
+        "go",
+        "build",
+        "-mod=readonly",
+        "-trimpath",
+        "-buildvcs=false",
+        "-o",
+        "/tmp/tide-stage-accepted-observation-20261005/tide",
+        "./cmd/tide"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 90.17527278326452,
+      "startedAt": "2026-10-05T13:55:40.394953+00:00",
+      "finishedAt": "2026-10-05T13:57:10.573044+00:00",
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "toolchain": "go version go1.26.3 darwin/amd64",
+      "zeroGoOverlays": true,
+      "GOWORK": "off",
+      "binarySHA256": "013e277264e05a6885524d1b7fb5a8f9433a27ce7d10cbbfb64e2e737da238ab"
+    },
+    "cliEarlyLaunchFailure": {
+      "recordedAt": "2026-10-05T13:55:11.983384+00:00",
+      "command": [
+        "python3",
+        "/tmp/tide-stage-accepted-observation-20261005/build_cli.py"
+      ],
+      "exit": 1,
+      "classification": "CLI launch before clean archive preparation completed",
+      "compilationStarted": false,
+      "sourceMutation": false,
+      "resolution": "Retry only after repository-build-source.json exists"
+    },
+    "runtimeInstall": "NOT RUN; extended API gate prevents candidate rollout",
+    "otherComponents": "Not rebuilt for this candidate; previous original qualification sources retained"
+  },
+  "fixtureCorrection": {
+    "changedPaths": [
+      "internal/controller/stage_task_acceptance_api_test.go"
+    ],
+    "productionSourcesExactToBuilt9c2328b6": true,
+    "observedFailure": "Live API correctly rejected change to immutable terminal receipt (422)",
+    "correction": "Current verification hold remains a live status change; checker mismatch is presented only in an observed snapshot and rejected against retained proof",
+    "correctedRequiredLintUnitAndFocusedAPI": "IN PROGRESS",
+    "currentManifestSHA256": "7331f4f3a61072ba1542f26131b8945cf8273bbec49df122cd0471a9ed441285"
+  }
 }

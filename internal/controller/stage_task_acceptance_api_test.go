@@ -200,13 +200,21 @@ func assertStageTaskAcceptedObservationWithoutLeaseAPI(ctx context.Context, r *T
 	} {
 		saved := task.DeepCopy()
 		change()
-		Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
+		// Holds are live, mutable conditions. Terminal receipts are immutable:
+		// present inconsistent checker data only in the observed snapshot and
+		// require the read path to reject it against the retained proof.
+		persisted := scenario == "current verification hold"
+		if persisted {
+			Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
+		}
 		handled, _, err := r.reconcileStageTaskAcceptance(ctx, task)
 		Expect(handled).To(BeTrue())
 		Expect(err).To(HaveOccurred(), scenario+" must invalidate observation despite a prior accepted condition")
 		Expect(leaseReads).To(BeZero(), "failed observation must not acquire publication authority")
 		task.Status = saved.Status
-		Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
+		if persisted {
+			Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
+		}
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 	}
 	Expect(lease.Check(ctx)).To(Succeed())
