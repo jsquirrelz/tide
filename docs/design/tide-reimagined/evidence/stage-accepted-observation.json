@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-10-05T14:48:34.973502+00:00",
+  "recordedAt": "2026-10-05T15:08:45.424912+00:00",
   "sourceParent": "d6a5dfb7b92fedd449baca7c018940500ff75af7",
   "purpose": "Reduce accepted-Task reconciliation contention without granting unleased publication or admission authority",
   "observation": {
@@ -174,8 +174,8 @@
     "TaskAndStageProtocols": "PASS",
     "extendedAPIAndFocusedStage": "PASS scoped; prior focused Stage and unchanged-production API cases retained; corrected Task acceptance 2/457 PASS",
     "repositoryBuild": "PASS clean manager and CLI; other components retain original qualified sources",
-    "runtimeOptimization": "IN PROGRESS fresh A02; scoped preservation/stability PASS",
-    "concurrentAcceptance": "IN PROGRESS; four prior bounded A02 observations remain FAIL",
+    "runtimeOptimization": "Scoped accepted-Task behavior and positive executor overlap demonstrated; complete delivery latency/acceptance not qualified",
+    "concurrentAcceptance": "FAIL complete A02; actual 17s executor overlap and scoped browser PASS",
     "representativeCodingWorkflow": "NOT RUN; follows concurrent acceptance",
     "fullControllerAPISuite": "NOT RUN",
     "fullStageSuite": "Historical watchdog FAIL retained; not rerun",
@@ -719,7 +719,7 @@
     }
   },
   "freshA02": {
-    "status": "IN PROGRESS; 17s executor overlap, two Task accepted conditions and scoped real browser PASS; join/root/Project and full ledger pending",
+    "status": "FAIL complete bounded A02; positive executor overlap and scoped accepted Task browser PASS",
     "project": {
       "name": "repository-a02-observation-1791210201",
       "uid": "18f74a3a-1611-4a9b-8333-efa3a9f0131e",
@@ -922,7 +922,19 @@
         "Dashboard retains its clean 3a1d3c0d build; changed controller dependency compiled closure is not rebuilt for 9c2328b6",
         "Final complete ledger and artifact/root/Project browser correlation remain required"
       ]
-    }
+    },
+    "runtimeReceipt": "stage-accepted-observation-a02-runtime.json",
+    "observerTerminal": {
+      "exit": 1,
+      "startedAt": "2026-10-05T14:23:27.105141+00:00",
+      "finishedAt": "2026-10-05T15:03:27.750498+00:00",
+      "elapsedSeconds": 2400.69339023903,
+      "logSHA256": "595fa5a2f135e1e101ae7d6a70ff53a8ee1cfc681fb945ccc4261a8de232124f",
+      "nativeProjectAcceptanceObserved": false,
+      "completeA02Acceptance": false,
+      "note": "Observer collects runtime state; positive executor overlap, native acceptance/accounting verification and browser correlation remain separate exit criteria"
+    },
+    "completeA02Acceptance": false
   },
   "retainedComponentSourceReconciliation": {
     "recordedAt": "2026-10-05T14:36:55.332392+00:00",

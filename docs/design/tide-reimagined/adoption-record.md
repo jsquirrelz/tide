@@ -8207,3 +8207,39 @@ Task-owned Chrome closes and dashboard loopback port-forward stops. Raw artifact
 remain private. Complete accepted artifacts/root/Project browser correlation and
 candidate dashboard compiled-closure qualification remain outstanding.
 See [receipt](evidence/stage-accepted-observation.json).
+
+
+## 2026-10-05 — Original fresh A02 bound ends FAIL; overlap and retained ledger qualify within scope
+
+Same Project UID `18f74a3a-1611-4a9b-8333-efa3a9f0131e`. Original observer
+exits 1 at 15:03:27.750 UTC after 2,400.693s; log SHA256
+`595fa5a2f135e1e101ae7d6a70ff53a8ee1cfc681fb945ccc4261a8de232124f`.
+No restart or clock/cap edit. Independent executor overlap remains 17s. Both
+Tasks and grandchild have current accepted conditions; containing first Stage
+accepts at 14:52:41, then its current Ready becomes `StageAcceptanceUnverified`
+at 14:58:27 after `native retained references changed during observation`.
+Original native receipt remains retained. First join intent 14:52:53, reservation
+14:54:33 and Job creation 14:56:14 all follow required accepted prerequisites;
+zero premature intent observations. Join executor completes and settles, but
+its check remains Requested without Job UID at the original bound. Join/root/
+Project acceptance is absent. This is a complete A02 FAIL despite positive
+concurrency and scoped real-browser evidence.
+
+Post-observer export 15:04:16 API capture fences native refs before/after, with
+59 references and 563,200 archive bytes. Twelve unique native settlements match
+API exactly, including one superseded verifier matched to its original retained
+API capture; 12 fixture cents / 240 tokens, zero Unknowns or pending usage.
+Four native acceptance records verify retained artifacts/checks and branch
+containment. Original terminal capture has three current accepted conditions;
+retained native acceptance count is not current accepted Project success.
+Independent current-authority Go validation is not rerun by this archive audit.
+The join's unresolved check and original failed bound stay explicit.
+
+Current scope is source-qualified read-only accepted Task observation, clean
+manager/CLI builds, preserved original state, positive worker overlap and one
+accepted Task's actual browser correlation. Full concurrent acceptance, final
+browser/artifact evidence and current dashboard compiled-closure rebuild remain
+open. Next correction must address remaining Stage acceptance observation/recovery
+and delivery contention; unchanged reruns or expanded clocks would not qualify it.
+[Runtime receipt](evidence/stage-accepted-observation-a02-runtime.json) and
+[current matrix](current-acceptance.md) retain the failure and partial successes.
