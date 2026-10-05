@@ -266,7 +266,7 @@
     "Focused fixtures are synthetic native/API component tests, not actual Jobs or inference",
     "Counted input reads exclude the separate uncached final authentication pass",
     "Complete Stage and all affected source targets pass on this candidate; prior original20m watchdog FAIL remains historical",
-    "Candidate clean archive and CLI build PASS; manager image build IN PROGRESS and dashboard queued; fresh Kind/runtime/browser qualification NOT RUN",
+    "Candidate clean archive, CLI and canonical manager/dashboard builds PASS with zero overlays; fresh Kind/runtime/browser qualification NOT RUN",
     "Original A02 overlap23s and complete acceptance FAIL unchanged; no original clock/cap reset",
     "Representative real coding measurement NOT RUN; deterministic fixture cents do not establish economics",
     "Full delivery0\u20135/A01\u2013A19/adoption/release/F93 remain open",
@@ -569,7 +569,7 @@
       "candidateSeconds": 27.83
     }
   },
-  "lastUpdatedAt": "2026-10-05T20:41:18.911476+00:00",
+  "lastUpdatedAt": "2026-10-05T20:58:47.662950+00:00",
   "candidateBuildPreparation": {
     "source": {
       "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
@@ -624,7 +624,7 @@
       "GOWORK": "off",
       "binarySHA256": "0554dee1e5e894f622753b3a83c6075db1429a8e2c544b19de5db81cc6a993af"
     },
-    "qualification": "Archive/CLI/manager PASS; dashboard two build attempts FAIL capacity guards, one retry startup refused; serialize future Docker storage operations; no Kind/runtime/browser acceptance",
+    "qualification": "Clean archive/CLI/canonical manager/dashboard builds PASS; zero overlays; prior dashboard capacity failures retained; Kind/runtime/browser NOT RUN",
     "manager": {
       "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
       "sourceArchiveSHA256": "617ab4277efdfa0e9d1334f3cf9df2e6c1b3795a18be7ad537c310731e754965",
@@ -728,12 +728,95 @@
       "qualification": "FAIL VM free-space guard during SPA build, no source failure established"
     },
     "dashboardAttempt3": {
-      "status": "IN PROGRESS",
-      "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
-      "startedAt": "2026-10-05T20:39:48.097753+00:00",
+      "results": [
+        {
+          "role": "dashboard",
+          "exit": 0,
+          "elapsedSeconds": 801.8621725346893,
+          "startedAt": "2026-10-05T20:39:48.097753+00:00",
+          "finishedAt": "2026-10-05T20:53:09.918655+00:00",
+          "stopReason": null,
+          "sourceExact": true,
+          "postCapacity": {
+            "hostAvailableBytes": 5018591232,
+            "dockerVMOrdinaryAvailableBytes": 227520512,
+            "cacheFileAllocatedBytes": 5334224896
+          }
+        }
+      ],
+      "terminal": true,
+      "exit": 0,
+      "status": "PASS",
       "timeoutSeconds": 1800,
       "DockerStorageOperationsSerialized": true,
       "guardsUnchanged": true
+    },
+    "dashboard": {
+      "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
+      "sourceArchiveSHA256": "617ab4277efdfa0e9d1334f3cf9df2e6c1b3795a18be7ad537c310731e754965",
+      "qualifiedManifestSHA256": "dc22d4275f7c44a29a65c949405bf4f4019b9b7892c78a36cdb308e1601eb394",
+      "matchingArchiveEntries": 1653,
+      "ignoredFrontendBuildOutputs": [
+        "dashboard/web/dist/assets/index-B67T-2eA.css",
+        "dashboard/web/dist/assets/index-CF4sq44k.js",
+        "dashboard/web/dist/index.html"
+      ],
+      "committedEmbeddedOutputsMatch": true,
+      "cleanSource": "/tmp/tide-stage-acceptance-validation-observation-20261005/clean-source",
+      "developmentOverlayCount": 0,
+      "normalCommitHooks": "normal hooks, no explicit override",
+      "chartSourceUnchangedFromQualified014c": true,
+      "productionQualified": false,
+      "command": [
+        "docker",
+        "build",
+        "-t",
+        "tide-stage-workbench-dashboard:8ed8dfee",
+        "-f",
+        "Dockerfile.dashboard",
+        "."
+      ],
+      "tag": "tide-stage-workbench-dashboard:8ed8dfee",
+      "startedAt": "2026-10-05T20:39:48.246122+00:00",
+      "finishedAt": "2026-10-05T20:53:05.655059+00:00",
+      "elapsedSeconds": 797.4506361158565,
+      "exit": 0,
+      "logSHA256": "ef383731f1ade20850b10ee8b0598ecf7fe773f886401b689efb8a7ff4b75593",
+      "freshSPARebuiltByDockerfile": true,
+      "DOCKER_DEFAULT_PLATFORM": "linux/amd64",
+      "BUILDX_BUILDER": "tide-host-ext4-qualified-8ed8dfee",
+      "builderStorage": "private host-backed ext4 file; overlayfs snapshotter",
+      "imageID": "sha256:559be1f65582b6f242b61124c0075ca168b9797baff7994673271b403c95f7c6"
+    },
+    "dashboardIdentity": {
+      "recordedAt": "2026-10-05T20:57:51.400323+00:00",
+      "sourceCommit": "8ed8dfee8760728031740ffe623559c2432e15d6",
+      "configImageID": "sha256:559be1f65582b6f242b61124c0075ca168b9797baff7994673271b403c95f7c6",
+      "runtimeLayers": [
+        "sha256:92cb9c37b7d3957ac56645a979418f65e6c5bdba00eb99622affae5fc124ac07",
+        "sha256:621c35e751a51a9a9dc3e80aa0b7fe8be2a93402ea6ccd307d30852cd7776cda",
+        "sha256:c8b007d0206e4b10ed4d3b3d99dfeab47c2648e82011989fd78a5731baf33fc3",
+        "sha256:bec7e6bb35e05d1284f28b10d2150c259717d91c658c4c10c08424bb9466caba",
+        "sha256:275a30dd8ce958b21daa9ad962c6fbc09f98306ee2f486b65c9075dc257b1412",
+        "sha256:4d049f83d9cf21d1f5cc0e11deaf36df02790d0e60c1a3829538fb4b61685368",
+        "sha256:af5aa97ebe6ce1604747ec1e21af7136ded391bcabe4acef882e718a87c86bcc",
+        "sha256:6f1cdceb6a3146f0ccb986521156bef8a422cdbb0863396f7f751f575ba308f4",
+        "sha256:bd3cdfae1d3fdd83a2231d608969b38b82349777c2fff9a7c12d54f8ac5c9b38",
+        "sha256:4cde6b0bb6f50a5f255eef7b2a42162c661cf776b803225dcac9a659e396bb6b",
+        "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
+        "sha256:187cfc6d1e3e8a40a5e64653bcd3239c140807dcf1c09e48021178705a5a6139",
+        "sha256:5fd2536c39c0700be8b7b4344e375196da2f126842fd8ede66996a18860a3890",
+        "sha256:533f1d94f6642f96c457533d3b632e0beea65ee7bc32b601f06469bd8ea8c481"
+      ],
+      "imageBytes": 88358396,
+      "binaryBytes": 85011086,
+      "binarySHA256": "b2994085e7479496f679ad59d621ee407f96b9ec4683e57333ae4985451a60b4",
+      "toolchain": "go1.26.4",
+      "modulePath": "github.com/jsquirrelz/tide/cmd/dashboard",
+      "sourceArchiveSHA256": "617ab4277efdfa0e9d1334f3cf9df2e6c1b3795a18be7ad537c310731e754965",
+      "sourceOverlayCount": 0,
+      "metadataContainerRemoved": true,
+      "KindLoad": "NOT RUN"
     }
   },
   "buildCapacityProbe": {
@@ -778,7 +861,7 @@
     "nextStep": "Reassess a bounded build-capacity route before fresh canonical manager/dashboard builds"
   },
   "isolatedBuildEnvironment": {
-    "status": "Manager image PASS; dashboard first attempt capacity guard FAIL; no rollout",
+    "status": "Canonical manager/dashboard builds PASS; isolated builder preflight PASS; no rollout",
     "artifactCompaction": {
       "files": 64,
       "allFullBytesExact": true,
@@ -906,7 +989,7 @@
       "Initial host-shared FUSE filesystem probe failed before RUN; kept as diagnostic; that builder is stopped",
       "Only a new sparse regular cache file was formatted; no existing volume, node or VM filesystem formatted",
       "All original 272 images, 176 default images, three containers and 13 volumes preserved at prebuild capture",
-      "Build environment/frozen source preflight only; complete image builds, rollout, fresh A02 acceptance and economics are still unqualified"
+      "Canonical image builds complete; Kind/rollout/fresh A02 acceptance and economics still unqualified"
     ],
     "boundedBuildAttempt1": {
       "results": [

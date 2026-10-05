@@ -9150,3 +9150,32 @@ with the same 1,800s watchdog and original host/VM guards. No concurrent Docker
 storage mutation is performed. Isolated rollout scripts are prepared with
 current `2c5eed86` prior images and original UID/RV/image/args fences, but are
 not executed; fresh before-rollout captures remain prerequisites.
+
+
+## 2026-10-05 — Both canonical application images PASS from the qualified archive
+
+Serialized dashboard attempt 3 completes terminal exit 0 at 20:53:09.919 UTC,
+801.862s runner / 797.451s Docker build, inside the unchanged 1,800s watchdog.
+Fresh `npm ci`, TypeScript/Vite and Go builds complete. Original host/VM guards
+remain in force; source pre/post manifests remain exact. The chunk-size warning
+is retained and does not fail this build. Log SHA256 is
+`ef383731f1ade20850b10ee8b0598ecf7fe773f886401b689efb8a7ff4b75593`;
+image config ID `sha256:559be1f65582b6f242b61124c0075ca168b9797baff7994673271b403c95f7c6`.
+A disposable metadata container is removed after inspection: dashboard binary
+85,011,086 bytes, SHA256 `b2994085e7479496f679ad59d621ee407f96b9ec4683e57333ae4985451a60b4`,
+Go 1.26.4, expected `github.com/jsquirrelz/tide/cmd/dashboard` package.
+
+Clean archive, CLI and both application images now PASS from `8ed8dfee`, zero
+Go/application Dockerfile overlays. All five retained support-image recipe and
+copied-input prefixes are rechecked against their original build source and
+remain unchanged; these are input audits rather than five fresh rebuilds.
+Earlier dashboard guard failures/refusal remain separate, not replaced by this
+PASS. Kind import, rollout, fresh complete A02/native/browser and real coding
+measurement remain NOT RUN. Ordinary VM availability is about 227 MB after build.
+
+Prepared scoped retirement targets only the two newly added disposable builders
+and their one new image, with full archive/config/all-layer integrity proof and
+retained host caches/configs/diagnostics. All original 272 images, three containers,
+13 volumes and selected builder must remain preserved. Cold archive reload is
+explicitly NOT RUN at current capacity, rather than inferred from archive integrity.
+No existing cache cleanup or runtime mutation is performed at this checkpoint.
