@@ -8243,3 +8243,76 @@ open. Next correction must address remaining Stage acceptance observation/recove
 and delivery contention; unchanged reruns or expanded clocks would not qualify it.
 [Runtime receipt](evidence/stage-accepted-observation-a02-runtime.json) and
 [current matrix](current-acceptance.md) retain the failure and partial successes.
+
+
+## 2026-10-05 — Original failed check cleans up; accepted Stage writer contention reproduces and corrects in source
+
+Original failed A02 UID remains unchanged. Its unstarted join check expires
+naturally: Requested 14:58:35 → Failed/settled at 15:10:47 UTC with zero cents,
+no Job UID or output. Post-bound observation finds no active Project Pods and
+unchanged 12 fixture cents / 240 tokens, zero Unknown/pending usage. A separate
+15:22:47 API/native export retains the original export and fences 60 refs /
+573,440 archive bytes. Reconciliation matches 13 unique settlements (12 paid,
+one failed unstarted zero settlement), four retained acceptances and original
+ancestry/artifacts exactly. This recovery does not accept the failed join or
+change the original 40-minute FAIL.
+
+Checkpoint `047d6954` records that bounded failure and its scoped successes.
+Observe the next contention target in source: already accepted Stage observation
+still acquires the same Project writer lease. Add one discriminating controller
+regression holding that lease with another writer. RED exits 1: one Lease GET
+and 1s retry instead of 30s; original accepted condition alone never supplies
+publication authority. Focused correction selects only existing current-generation
+Ready=True/StageAccepted, verifies current native proof, original Project protection,
+cleared pending usage, stopped original work and final Stage UID/RV/receipt, and
+performs no Lease/status/reference/reservation write on successful observation.
+Missing/currently false conditions retain leased restoration/publication. Existing
+accounting recovery remains before this read. Shared read validation also strengthens
+the leased condition publication's final Stage fence.
+
+GREEN exits 0 in 147.569s (package 99.434s): three selected controller cases pass.
+New foreign-writer case verifies zero Lease reads and unchanged whole Stage,
+Project, lease and reservations; original expiry/rollback and changed-child
+invalidation remain passing. Log SHA256
+`4b59dca38e99963f3d13d90929eb06995ad2dab175600095f4822c9fe151ddf2`.
+These use synthetic native output and a fake authoritative Kubernetes client;
+they are source evidence, not a real API counter case or runtime qualification.
+Freeze 1,656 source inputs and start required lint/unit, affected Stage protocols
+and complete/disjoint tier inventory. These gates are IN PROGRESS. Candidate
+build/rollout/fresh complete acceptance are NOT RUN. Runtime remains qualified
+`9c2328b6`; no clocks, caps, original receipts or installed config are changed.
+[Focused source receipt](evidence/stage-accepted-stage-observation.json) and
+[current matrix](current-acceptance.md) retain all exclusions.
+
+
+## 2026-10-05 — Accepted Stage source checkpoint and required gates pass; clean build begins
+
+Normal-hook checkpoint `2c5eed86cf22d66508073dfc94cb3d7dceb5d52a` contains
+two production Go paths, one discriminating test path and the scoped receipt.
+Protected planning hashes, main and the preservation branch remain exact;
+the index is empty after the commit. Hook chart checks are skipped for these
+paths, not claimed as executed passes. All 1,656 frozen source inputs remain
+exact through lint (252.121s), unit (206.597s; measured unit wall 186.580s
+below the 300s CI bound), Stage protocols (397.403s), and inventory (141.568s),
+all exit 0. Unit executes 2,118 top-level tests / 2,375 subtests / 45 packages;
+Stage protocols execute 61 top-level / 176 subtests. Inventory partitions
+2,648 top-level tests completely and without overlap; it is not 2,648 executed
+tests. Owned API-server/etcd descendants are absent after their checks.
+Real API counter-case and complete API/Stage suites remain unqualified.
+
+Clean source archive SHA256
+`96ff12ab8a4187e6f5815011af08beeb4d94f67693096657b4887feb1d61f08f`
+contains 1,653 matching tracked source entries; three ignored frontend build
+outputs match their committed embedded counterparts. Development overlay
+count is zero. Five retained dependency-image recipes/copied source prefixes
+remain unchanged; this is input inspection, not five new builds. Dashboard
+imports changed controller production code, so it requires its own clean rebuild.
+
+Before building, reclaim only five verified unshared/reclaimable compiler
+output cache IDs (manager x2, reporter, push, credproxy). Original 174 image IDs,
+three containers and 13 volumes remain exact; no engine restart. Available
+Kind-node disk rises to 1,218,908 KiB. Manager build is IN PROGRESS; CLI and
+dashboard builds, isolated rollout/preservation and fresh complete A02 acceptance
+remain pending. Original failed fixture clocks/caps/results are unchanged.
+[Source/build receipt](evidence/stage-accepted-stage-observation.json) and
+[current acceptance](current-acceptance.md) retain qualification limits.

@@ -72,9 +72,9 @@
   },
   "qualification": {
     "focusedControllerTests": "PASS 3 selected cases",
-    "requiredLintUnitStageProtocolAndTierInventory": "Lint PASS; unit/Stage protocol/tier inventory IN PROGRESS",
+    "requiredLintUnitStageProtocolAndTierInventory": "PASS lint, 2118 unit top-level / 2375 subtests / 45 packages, 61 Stage protocol top-level / 176 subtests, complete/disjoint 2648-test inventory",
     "realAPICounterCase": "NOT RUN",
-    "repositoryBuild": "NOT RUN",
+    "repositoryBuild": "IN PROGRESS clean checkpoint 2c5eed86; manager building; CLI/dashboard pending",
     "isolatedRuntimeRollout": "NOT RUN",
     "freshCompleteConcurrentAcceptance": "NOT RUN; prior bounded fixture remains FAIL",
     "fullAPISuite": "NOT RUN",
@@ -82,7 +82,8 @@
     "productionQualified": false
   },
   "privatePacket": "/tmp/tide-stage-accepted-stage-observation-20261005",
-  "requiredChecksSoFar": {
+  "sourceCheckpoint": "2c5eed86cf22d66508073dfc94cb3d7dceb5d52a",
+  "requiredChecks": {
     "lint-fix": {
       "exit": 0,
       "elapsedSeconds": 252.1213018996641,
@@ -99,6 +100,197 @@
       "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
       "ownedServers": 0,
       "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 206.59654515236616,
+      "finishedAt": "2026-10-05T15:29:54.500294+00:00",
+      "topLevelPasses": 2118,
+      "subtestPasses": 2375,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 13.598 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 8.886 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "68780ee2c4b74a8c99598f7c64f3c82788c8e727527f2ab3739d55d18e6b2c25",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 186.57953540049493,
+      "ci300sWallPassed": true
+    },
+    "test-controller-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 397.4026337424293,
+      "finishedAt": "2026-10-05T15:36:33.719601+00:00",
+      "topLevelPasses": 61,
+      "subtestPasses": 176,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "849729c9e4009f03197f6f96d3d45157bbbb9a0ae91835e223fd01facf50ca9f",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "verify-test-tiers": {
+      "exit": 0,
+      "elapsedSeconds": 141.5677173640579,
+      "finishedAt": "2026-10-05T15:38:57.091071+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "894eb07fdd47155d2a9f761d6868caa3de6411cc1dd82fe535683cba22dc98e9",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
     }
+  },
+  "repositorySource": {
+    "sourceCommit": "2c5eed86cf22d66508073dfc94cb3d7dceb5d52a",
+    "sourceArchiveSHA256": "96ff12ab8a4187e6f5815011af08beeb4d94f67693096657b4887feb1d61f08f",
+    "qualifiedManifestSHA256": "68cbad3e2519aad90aa859bfbf76c1df9dfeb5f9c40b72c6115a1e94ae8dca14",
+    "matchingArchiveEntries": 1653,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-CF4sq44k.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "cleanSource": "/tmp/tide-stage-accepted-stage-observation-20261005/clean-source",
+    "developmentOverlayCount": 0,
+    "normalCommitHooks": "normal hooks, no explicit override",
+    "chartSourceUnchangedFromQualified014c": true,
+    "productionQualified": false
+  },
+  "capacityReconciliation": {
+    "recordedAt": "2026-10-05T15:37:29.816811+00:00",
+    "elapsedSeconds": 8.062746086157858,
+    "selectedCaches": [
+      {
+        "ID": "v06qewi1hpccxwcd38x7pvkr1",
+        "Description": "mount / from exec /bin/sh -c CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -o manager ./cmd/manager",
+        "Size": "78.86MB",
+        "Reclaimable": true,
+        "Shared": false,
+        "Type": "regular"
+      },
+      {
+        "ID": "5suicrzlhe81wagjycewp08cc",
+        "Description": "mount / from exec /bin/sh -c CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -o manager ./cmd/manager",
+        "Size": "78.87MB",
+        "Reclaimable": true,
+        "Shared": false,
+        "Type": "regular"
+      },
+      {
+        "ID": "ngdndv76g49uu33lou2em3hoy",
+        "Description": "mount / from exec /bin/sh -c CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build       -ldflags=\"-s -w\"       -o /out/tide-reporter       ./cmd/tide-reporter",
+        "Size": "39.34MB",
+        "Reclaimable": true,
+        "Shared": false,
+        "Type": "regular"
+      },
+      {
+        "ID": "onns2c9rv18rfgzvvhg1j8zrl",
+        "Description": "mount / from exec /bin/sh -c CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build       -ldflags=\"-s -w\"       -o /out/tide-push       ./cmd/tide-push",
+        "Size": "13.42MB",
+        "Reclaimable": true,
+        "Shared": false,
+        "Type": "regular"
+      },
+      {
+        "ID": "pes7s50v4c7r3mdhqag4vjohx",
+        "Description": "mount / from exec /bin/sh -c CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build       -ldflags=\"-s -w\"       -o /out/credproxy       ./cmd/credproxy",
+        "Size": "9.257MB",
+        "Reclaimable": true,
+        "Shared": false,
+        "Type": "regular"
+      }
+    ],
+    "results": [
+      {
+        "id": "v06qewi1hpccxwcd38x7pvkr1",
+        "command": [
+          "docker",
+          "buildx",
+          "prune",
+          "--force",
+          "--filter",
+          "id=v06qewi1hpccxwcd38x7pvkr1"
+        ],
+        "exit": 0,
+        "output": "ID\t\t\t\t\t\tRECLAIMABLE\tSIZE\t\tLAST ACCESSED\nv06qewi1hpccxwcd38x7pvkr1*              \ttrue \t\t78.86MB   \t2 hours ago\nTotal:\t78.86MB\n"
+      },
+      {
+        "id": "5suicrzlhe81wagjycewp08cc",
+        "command": [
+          "docker",
+          "buildx",
+          "prune",
+          "--force",
+          "--filter",
+          "id=5suicrzlhe81wagjycewp08cc"
+        ],
+        "exit": 0,
+        "output": "ID\t\t\t\t\t\tRECLAIMABLE\tSIZE\t\tLAST ACCESSED\n5suicrzlhe81wagjycewp08cc*              \ttrue \t\t78.87MB   \t2 hours ago\nTotal:\t78.87MB\n"
+      },
+      {
+        "id": "ngdndv76g49uu33lou2em3hoy",
+        "command": [
+          "docker",
+          "buildx",
+          "prune",
+          "--force",
+          "--filter",
+          "id=ngdndv76g49uu33lou2em3hoy"
+        ],
+        "exit": 0,
+        "output": "ID\t\t\t\t\t\tRECLAIMABLE\tSIZE\t\tLAST ACCESSED\nngdndv76g49uu33lou2em3hoy*              \ttrue \t\t39.34MB   \t18 hours ago\nTotal:\t39.34MB\n"
+      },
+      {
+        "id": "onns2c9rv18rfgzvvhg1j8zrl",
+        "command": [
+          "docker",
+          "buildx",
+          "prune",
+          "--force",
+          "--filter",
+          "id=onns2c9rv18rfgzvvhg1j8zrl"
+        ],
+        "exit": 0,
+        "output": "ID\t\t\t\t\t\tRECLAIMABLE\tSIZE\t\tLAST ACCESSED\nonns2c9rv18rfgzvvhg1j8zrl*              \ttrue \t\t13.42MB   \t18 hours ago\nTotal:\t13.42MB\n"
+      },
+      {
+        "id": "pes7s50v4c7r3mdhqag4vjohx",
+        "command": [
+          "docker",
+          "buildx",
+          "prune",
+          "--force",
+          "--filter",
+          "id=pes7s50v4c7r3mdhqag4vjohx"
+        ],
+        "exit": 0,
+        "output": "ID\t\t\t\t\t\tRECLAIMABLE\tSIZE\t\tLAST ACCESSED\npes7s50v4c7r3mdhqag4vjohx*              \ttrue \t\t9.257MB   \t18 hours ago\nTotal:\t9.257MB\n"
+      }
+    ],
+    "allOriginalImagesContainersVolumesExact": true,
+    "engineRestart": false,
+    "availableKiB": 1218908
   }
 }
