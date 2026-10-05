@@ -8483,3 +8483,30 @@ and compares their acceptance transitions with intent/reservation/Job creation.
 The full result stays in the runtime receipt; join/root/Project acceptance and
 final native/browser audit remain pending. Original deadline is unchanged
 at 16:34:07.917151 UTC. This is partial fresh progress, not complete A02.
+
+
+## 2026-10-05 — Same-checkpoint fresh A02 ends FAIL at original bound; current Stage acceptance invalidates
+
+Original observer exits 1 after 2400.907s, ending
+2026-10-05T16:34:09.006190+00:00; log SHA256 `9370c46b783a4d555a1c08c110ba88d119f2c908290d322c9c94ca2b597466d6`. No restart,
+clock reset or cap enlargement. Full join/root/Project acceptance is absent.
+The 23s executor overlap, both independent Task acceptances and scoped same-build
+browser PASS remain scoped successes. Four native acceptances were observed
+earlier; grandchild becomes Ready=False/StageAcceptanceUnverified at 16:32:47
+UTC, first Stage at 16:32:48 during join advancement. Exact manager errors are
+`accepted evidence changed during observation`, `native retained references
+changed during observation`, and `project identity or resourceVersion changed`.
+Original-bound current acceptance therefore covers only the two Tasks. Join
+executor is Completed/settled; its independent check is absent at the bound.
+Recorded spend is 12 fixture cents / 240 tokens, zero Unknowns.
+
+This correction has not qualified complete concurrent acceptance. Preserve
+original receipts and failure; independent fenced native export/reconciliation
+and current-authority read audit are now underway. Post-bound work or recovery
+will be dated separately and cannot revise this result. A 15s diagnostic profile
+is captured only after the observer ends, from the same ready zero-restart manager;
+loopback forward stops afterward. It is shared-node diagnostic evidence, not a
+comparative throughput benchmark. Representative coding measurement remains
+NOT RUN behind complete concurrency.
+[Failed original-bound receipt](evidence/stage-accepted-stage-observation-a02-runtime.json)
+and [current matrix](current-acceptance.md) retain exact qualification limits.

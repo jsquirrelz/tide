@@ -76,7 +76,7 @@
     "realAPICounterCase": "NOT RUN",
     "repositoryBuild": "PASS clean checkpoint archive manager/dashboard/CLI; zero overlays; retained dependencies explicitly reconciled",
     "isolatedRuntimeRollout": "PASS digest-pinned manager/dashboard, complete current preservation and 19 original accepted conditions/accounting stable for 61.149s / 10 captures",
-    "freshCompleteConcurrentAcceptance": "IN PROGRESS original fresh 40-minute observer; earlier completed fixtures remain FAIL",
+    "freshCompleteConcurrentAcceptance": "FAIL fresh unchanged 40-minute observer; 23s overlap and partial accepted-Task browser PASS do not close milestone",
     "fullAPISuite": "NOT RUN",
     "fullStageSuite": "historical watchdog FAIL retained",
     "productionQualified": false
@@ -929,7 +929,7 @@
     ]
   },
   "freshFixture": {
-    "result": "IN PROGRESS",
+    "result": "FAIL complete acceptance at original bound; scoped overlap/browser PASS",
     "project": {
       "name": "repository-a02-stage-observation-1791215569",
       "uid": "feea40fc-a2dd-4cec-a6ed-66ed710ffa8c",

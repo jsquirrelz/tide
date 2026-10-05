@@ -1,6 +1,6 @@
 {
   "recordedAt": "2026-10-05T16:06:39.018308+00:00",
-  "result": "IN PROGRESS original bounded fresh A02 observer",
+  "result": "FAIL complete concurrent acceptance at original 40-minute bound; scoped executor overlap/browser PASS",
   "sourceCommit": "2c5eed86cf22d66508073dfc94cb3d7dceb5d52a",
   "project": {
     "name": "repository-a02-stage-observation-1791215569",
@@ -48,8 +48,8 @@
   "runtimePreservation": "29 repositories / 889 refs / 765 native refs exact; 46 financial/execution objects exact; all 19 original accepted conditions stable 61.149s",
   "qualification": {
     "actualPositiveExecutorOverlap": "PASS 23s actual container overlap; both original executor containers exit 0",
-    "completeEveryBranchJoinRootProjectAcceptance": "NOT YET OBSERVED",
-    "nativeSettlementsAndArtifacts": "NOT YET RECONCILED",
+    "completeEveryBranchJoinRootProjectAcceptance": "FAIL at original bound; grandchild/containing Stage current acceptance invalidated, join/root/Project acceptance absent",
+    "nativeSettlementsAndArtifacts": "IN PROGRESS independent fenced export and native audit",
     "completeLiveBrowserCorrelation": "Scoped same-build accepted-Task roster/log/accounting PASS; complete artifact/join/root/Project correlation NOT RUN",
     "representativeRealCodingWorkflow": "NOT RUN; follows complete concurrency milestone",
     "productionQualified": false
@@ -154,7 +154,8 @@
       },
       "firstJobUID": null
     },
-    "completeAcceptance": false
+    "completeAcceptance": false,
+    "note": "Historical partial acceptance; original-bound current conditions and terminal result take precedence"
   },
   "scopedBrowser": {
     "browser": "Chrome/154.0.8037.93",
@@ -367,5 +368,112 @@
       "settledCostCents": 1,
       "state": "Completed"
     }
+  },
+  "observerTerminal": {
+    "exit": 1,
+    "startedAt": "2026-10-05T15:54:07.917151+00:00",
+    "finishedAt": "2026-10-05T16:34:09.006190+00:00",
+    "elapsedSeconds": 2400.9070931719616,
+    "logSHA256": "9370c46b783a4d555a1c08c110ba88d119f2c908290d322c9c94ca2b597466d6",
+    "nativeProjectAcceptanceObserved": false,
+    "completeA02Acceptance": false,
+    "note": "Observer collects runtime state; positive executor overlap, native acceptance/accounting verification and browser correlation remain separate exit criteria"
+  },
+  "lastStoredCapture": {
+    "observedAt": "2026-10-05T16:32:51.758112+00:00",
+    "sha256": "2411b45c9efcbcd4645eb04ef6687386efe5f86b063ce7e4ea44db80acfe0b19"
+  },
+  "originalBoundOutcome": {
+    "fixtureCostCents": 12,
+    "tokens": 240,
+    "unknowns": 0,
+    "currentAcceptedScopes": [
+      "dd181a01-605f-4fcd-8b6d-6d01acd04e4a",
+      "d3a3cb31-8a9b-4898-a4e8-9964bd5ca22b"
+    ],
+    "previouslyAcceptedStagesInvalidated": [
+      {
+        "uid": "27e7a2cb-a54a-4a78-8e05-8f86a0daa944",
+        "condition": {
+          "lastTransitionTime": "2026-10-05T16:32:47Z",
+          "message": "Current accepted membership and retained evidence could not be verified; original outcome and charge remain retained",
+          "observedGeneration": 2,
+          "reason": "StageAcceptanceUnverified",
+          "status": "False",
+          "type": "Ready"
+        }
+      },
+      {
+        "uid": "8055ef6b-3ba6-4e90-8f09-7d991e894411",
+        "condition": {
+          "lastTransitionTime": "2026-10-05T16:32:48Z",
+          "message": "Current accepted membership and retained evidence could not be verified; original outcome and charge remain retained",
+          "observedGeneration": 2,
+          "reason": "StageAcceptanceUnverified",
+          "status": "False",
+          "type": "Ready"
+        }
+      }
+    ],
+    "joinExecutor": "Completed/settled",
+    "joinCheck": "absent at original bound",
+    "joinRootProjectAccepted": false,
+    "invalidationErrors": [
+      "accepted evidence changed during observation",
+      "native retained references changed during observation",
+      "project identity or resourceVersion changed"
+    ],
+    "originalLimitsUnchanged": true
+  },
+  "diagnosticProfile": {
+    "startedAt": "2026-10-05T16:35:13.993805+00:00",
+    "finishedAt": "2026-10-05T16:35:29.450036+00:00",
+    "elapsedSeconds": 17.202138401567936,
+    "requestedProfileSeconds": 15,
+    "profileBytes": 170148,
+    "profileSHA256": "5b21a46f764456d9bac681363ae485adbfeeb559716b686d8ab601c23a4320fc",
+    "managerPod": {
+      "name": "stage-manager-8467dfcc6b-784fh",
+      "uid": "23582319-9566-4cef-9d7a-acf981ab808e",
+      "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:604c910a10fdbc17fae13d6b7acbad190ef3cc02499b05c87a6a67fa84c0aa89",
+      "restartCount": 0,
+      "ready": true
+    },
+    "podFencedBeforeAndAfter": true,
+    "loopbackOnly": true,
+    "productionDeployment": false,
+    "profilePrivate": true,
+    "outputs": {
+      "top": {
+        "command": [
+          "go",
+          "tool",
+          "pprof",
+          "-top",
+          "-nodecount=30",
+          "/tmp/tide-stage-accepted-stage-observation-20261005/manager-cpu-15s-private.pb.gz"
+        ],
+        "exit": 0,
+        "outputSHA256": "605e60fcfb94ea051e643161a2d1c950ab8a9f0681ceb73721581eba3bac803e"
+      },
+      "cumulative": {
+        "command": [
+          "go",
+          "tool",
+          "pprof",
+          "-top",
+          "-cum",
+          "-nodecount=30",
+          "/tmp/tide-stage-accepted-stage-observation-20261005/manager-cpu-15s-private.pb.gz"
+        ],
+        "exit": 0,
+        "outputSHA256": "12b21881bbe3f06a00c31409a6fae0276212d8e5e3788480774b8cc0497886fd"
+      }
+    },
+    "concurrentAcceptanceClaim": false,
+    "limitations": [
+      "Profile is diagnostic on a shared node, not an isolated comparative throughput benchmark",
+      "Original bounded observer terminal must be recorded separately; late cleanup/work is not original-bound acceptance"
+    ]
   }
 }
