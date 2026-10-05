@@ -1,0 +1,275 @@
+{
+  "classification": "Scoped source candidate; deployed concurrent milestone remains FAIL",
+  "recordedAt": "2026-10-05T22:49:24.189200+00:00",
+  "baseCheckpoint": "a4775ff2",
+  "deployedSource": "8ed8dfee8760728031740ffe623559c2432e15d6",
+  "candidateSourceCheckpoint": null,
+  "sourceManifestSHA256": "6fc16887e8d7dbfc69159a61cf5f9ed8f4b87f8d6ec4a08a975fcad154d686dd",
+  "sourcePaths": 1657,
+  "changedSourcePaths": [
+    "internal/stage/task_check_input_artifact.go",
+    "internal/stage/task_check_read_amplification_test.go",
+    "internal/stage/task_check_settlement_artifact.go"
+  ],
+  "motivation": "Post-observer CPU profile identifies repeated Task check-input history validation; focused regressions also show reference removal can escape a direct historical read",
+  "implementation": "One bounded native observation for historical Task check inputs; complete validated history memoized only within its active scope, keyed by exact owner/artifact and caller inventory/path. Fresh strict decode returns an independent copy. Final uncached object/reference authentication retained. No gates, caps, clocks or dispatch semantics changed Complete historical check-settlement validation also retains one bounded observation across its repeated input/output proofs.",
+  "red": {
+    "baseCheckpoint": "a4775ff2",
+    "commands": [
+      "go test -count=1 -v -timeout=5m ./internal/stage -run ^TestTaskCheckInput(LimitsRepeatedNativeInputReads|FencesReferenceDuringExecutorValidation)$",
+      "go test -count=1 -v -timeout=5m ./internal/stage -run ^TestTaskCheckInputReusesProofWithinObservation$"
+    ],
+    "exits": [
+      1,
+      1
+    ],
+    "sourceManifestSHA256": "b4b19b1577a9f43c4e65e7add91811529de2c6e6de8e936c8118af391b4c6aea",
+    "logSHA256": {
+      "red.log": "77f79484641c4a3a514b09c59cf8c816b60587abb0a7d2646c6b78b5cd0adaed",
+      "reuse-red.log": "be402225543edf54c159af3e055a3f6437ab70d3512706cf9fc54385634fc6e9"
+    },
+    "elapsedSeconds": null,
+    "elapsedLimit": "Runner timer not instrumented; package reports 3.287s and 3.420s",
+    "executorInputReadsPerCall": 2,
+    "repeatTraversalReads": 24,
+    "referenceRemovalEscapedProof": true
+  },
+  "green": {
+    "startedAt": "2026-10-05T22:56:08.688343+00:00",
+    "finishedAt": "2026-10-05T22:58:14.003229+00:00",
+    "elapsedSeconds": 125.31257178261876,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=20m",
+      "./internal/stage",
+      "-run",
+      "^Test(TaskCheck(Input|Settlement)|NativeObservation|StageAcceptanceLimitsRepeatedNativeInputReads|TaskInput(LimitsRepeatedNativeInputReads|FencesNativeReferenceAfterBaseSelection|FencesStagePrerequisiteAfterBaseSelection)|NestedOutcomeLimitsRepeatedNativeInputReads)"
+    ],
+    "exit": 0,
+    "sourceExact": true,
+    "logSHA256": "cdc3cf277445033707e08ef184476f2ef80b3e2068d00003406ef442c0f098d3",
+    "topLevelPasses": 22,
+    "subtestPasses": 50
+  },
+  "environmentFailure": {
+    "startedAt": "2026-10-05T22:45:13.408025+00:00",
+    "finishedAt": "2026-10-05T22:45:14.010001+00:00",
+    "elapsedSeconds": 0.6006769053637981,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=20m",
+      "./internal/stage",
+      "-run",
+      "^Test(TaskCheckInput|NativeObservation|StageAcceptanceLimitsRepeatedNativeInputReads|TaskInput(LimitsRepeatedNativeInputReads|FencesNativeReferenceAfterBaseSelection|FencesStagePrerequisiteAfterBaseSelection)|NestedOutcomeLimitsRepeatedNativeInputReads)"
+    ],
+    "exit": 1,
+    "sourceExact": true,
+    "logSHA256": "ea6611e97e6dafdcb0d8415356f812fb0233140df36daa0d9d83ce7b3bdf3674"
+  },
+  "requiredRepositoryGates": {
+    "completed": {
+      "lint-fix": {
+        "exit": 0,
+        "elapsedSeconds": 305.0124972946942,
+        "finishedAt": "2026-10-05T23:04:10.620264+00:00",
+        "topLevelPasses": 0,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 0,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test": {
+        "exit": 0,
+        "elapsedSeconds": 202.87974980659783,
+        "finishedAt": "2026-10-05T23:07:35.140740+00:00",
+        "topLevelPasses": 2118,
+        "subtestPasses": 2375,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 45,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 42 of 42 Specs in 13.409 seconds\u001b[0m",
+          "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+          "Ran 9 of 9 Specs in 8.789 seconds\u001b[0m",
+          "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+        ],
+        "sourceExact": true,
+        "logSHA256": "00f761814cedf03210653cfd442be387f25a47d4c87c7800bd263e14fe6c26e7",
+        "ownedServers": 4,
+        "ownedServersAbsent": true,
+        "unitWallSeconds": 178.824351163581,
+        "ci300sWallPassed": true
+      }
+    },
+    "inProgress": "test-stage-protocol",
+    "notRun": [
+      "test-controller-task-protocol",
+      "test-controller-stage-protocol",
+      "verify-test-tiers",
+      "test-financial-protocol",
+      "test-controller-outcome-protocol",
+      "test-controller-outcome-completion"
+    ]
+  },
+  "canonicalBuild": "NOT RUN on new candidate",
+  "freshRuntime": "NOT RUN on new candidate",
+  "completeConcurrentAcceptance": false,
+  "completeBrowser": "NOT RUN",
+  "representativeCodingWorkflow": "NOT RUN; follows passing concurrent milestone",
+  "qualificationLimits": [
+    "Measured component object traversal, excluding independent final uncached filesystem authentication; not total I/O or wall-time improvement",
+    "Full controller API and new real-API counter-case NOT RUN in this candidate pipeline",
+    "Current manager/dashboard remain exact canonical 8ed8dfee builds, zero overlays; original fresh fixture terminal FAIL",
+    "Fixture ledger is not complete real coding/provider/infrastructure/human cost",
+    "Full A01-A19, F-93/default-parallel etcd, adoption and release remain open"
+  ],
+  "greenBeforeSettlement": {
+    "startedAt": "2026-10-05T22:45:43.043715+00:00",
+    "finishedAt": "2026-10-05T22:47:45.591364+00:00",
+    "elapsedSeconds": 122.5439536953345,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=20m",
+      "./internal/stage",
+      "-run",
+      "^Test(TaskCheckInput|NativeObservation|StageAcceptanceLimitsRepeatedNativeInputReads|TaskInput(LimitsRepeatedNativeInputReads|FencesNativeReferenceAfterBaseSelection|FencesStagePrerequisiteAfterBaseSelection)|NestedOutcomeLimitsRepeatedNativeInputReads)"
+    ],
+    "exit": 0,
+    "sourceExact": true,
+    "logSHA256": "2ef303d1403e54586669d8450c27ac073521f9fa76b393665042f1a01750423e",
+    "topLevelPasses": 19,
+    "subtestPasses": 20
+  },
+  "qualificationSourceFreezeFailure": {
+    "recordedAt": "2026-10-05T22:55:13.526142+00:00",
+    "lintCommandExit": 0,
+    "lintIssues": 0,
+    "qualificationRunnerExit": 1,
+    "unitAndFollowingGatesStarted": false,
+    "cause": "lint autofix changed embedded Storer method selector in regression; freeze stopped before further gates",
+    "changedSourcePaths": [
+      "internal/stage/task_check_read_amplification_test.go"
+    ]
+  },
+  "settlementRed": {
+    "exit": 1,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=5m",
+      "./internal/stage",
+      "-run",
+      "^TestTaskCheckSettlementLimitsRepeatedNativeInputReads$"
+    ],
+    "checkInputReadsPerCall": 3,
+    "executorInputReadsPerCall": 3,
+    "logSHA256": "92bea748752c1173e8991b8098be241d094450beaf5f26d43ecad432f0a9962b",
+    "sourceManifestSHA256": "26113d12cd630b5b0434276ece4767244c14083f1cea47e36f31078895b247f0",
+    "elapsedSeconds": null,
+    "elapsedLimit": "Runner timer not instrumented; package reports 4.099s"
+  },
+  "lastUpdatedAt": "2026-10-05T23:09:05.482117+00:00",
+  "retainedComponentInputAudit": {
+    "recordedAt": "2026-10-05T23:05:41.581153+00:00",
+    "result": "PASS unchanged tracked support-image recipes/copied inputs against original build sources",
+    "candidateManifestSHA256": "6fc16887e8d7dbfc69159a61cf5f9ed8f4b87f8d6ec4a08a975fcad154d686dd",
+    "components": {
+      "worker": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "cmd/tide-langgraph-verifier/",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 79,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "credproxy": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/credproxy/",
+          "cmd/credproxy/",
+          "internal/credproxy/",
+          "pkg/dispatch/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 75,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "push": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-push/",
+          "cmd/tide-push/",
+          "pkg/git/",
+          "internal/gitleaks/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 50,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "reporter": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-reporter/",
+          "api/",
+          "internal/reporter/",
+          "internal/owner/",
+          "internal/otelinit/",
+          "internal/harness/redact/",
+          "internal/subagent/common/",
+          "pkg/dispatch/",
+          "pkg/otelai/",
+          "cmd/tide-reporter/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 121,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "gitHTTP": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-git-http-server/",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 4,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      }
+    },
+    "managerDashboardCLIRequireCandidateBuild": true,
+    "limits": [
+      "Five input audits, not fresh or byte-identical rebuilds",
+      "Final required source gates and new canonical app builds remain separate prerequisites"
+    ]
+  }
+}

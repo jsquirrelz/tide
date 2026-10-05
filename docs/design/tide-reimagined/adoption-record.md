@@ -9423,3 +9423,54 @@ preserve fresh authority fences, pass affected gates, and qualify a fresh
 original fixture from a new canonical repository build. Full A01–A19,
 F-93/default-parallel etcd, adoption and release remain open.
 [evidence](evidence/stage-acceptance-validation-observation.json)
+
+## 2026-10-05 — Task check-input and complete settlement observation candidate
+
+The terminal runtime profile directs a focused historical Task check-input
+regression. Before production edits, two independent reads each fetch the
+executor input twice. A check-input private reference removed during executor
+validation escapes the original reader. Repeated reads inside one native
+observation repeat all 24 object-traversal calls. All three regressions fail.
+Runner timers were not instrumented for RED; package durations and log hashes
+are retained instead of an invented wall time.
+
+The candidate retains the original validation body and adds the existing
+bounded native observation around it. Validated history is reused only in that
+active observation, keyed by exact owner/artifact and caller inventory/path.
+Strict decoding returns independent mutable values; fresh observations repeat
+authentication and final uncached object/reference checks remain. No admission
+gate, cap, clock, Job activation rule or money transaction is changed.
+
+An initial focused suite passes 19 top-level tests / 20 subtests in 122.544s.
+Its first sandboxed attempt fails before tests on Go-cache access and is retained
+separately. Lint reports zero issues but autofixes an embedded Storer selector
+in the regression; the source-freeze check deliberately stops before unit tests.
+The corrected test is retained and refrozen, rather than silently counting the
+earlier source as the final candidate.
+
+Call-path inspection then observes the complete production settlement reader:
+two independent reads each fetch both check and executor inputs three times.
+That additional regression fails on the initial candidate. The final correction
+retains one native observation across the complete historical settlement
+validation; both inputs fall to one read. The final focused suite passes
+22 top-level tests / 50 subtests in 125.313s. Returned-value mutation,
+cancellation, reference removal, fresh independent reads and existing native
+bound/fallback/descendant tests retain their checks. These counters exclude
+independent final uncached filesystem authentication and do not measure total
+I/O or deployed latency.
+
+On the final frozen 1,657-file candidate, lint-fix exits 0 with zero issues in
+305.012s; make test exits 0 in 202.880s. Unit results are 2,118 top-level tests /
+2,375 subtests across 45 packages, no skips or failures. The 178.824s unit phase
+passes the existing 300s CI wall; all four owned test servers are absent.
+The complete Stage protocol suite is IN PROGRESS under its original 20-minute
+watchdog; remaining affected Task/Stage/outcome/financial gates follow.
+
+Five support-image tracked recipe/copied-input audits pass against their
+original build sources (worker 79, credproxy 75, push 50, reporter 121 and
+Git HTTP 4 inputs). They establish unchanged-input reuse, not fresh rebuilds.
+The final candidate manager/dashboard/CLI builds and fresh runtime/browser are
+NOT RUN. The deployed `8ed8dfee` concurrent run remains terminal FAIL; complete
+coding measurement, full A01–A19, F-93/default-parallel etcd and adoption/release
+remain open.
+[candidate evidence](evidence/stage-task-check-input-observation.json)

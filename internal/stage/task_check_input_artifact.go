@@ -146,6 +146,47 @@ func (w TaskCheckInputWriter) persist(ctx context.Context, input *TaskCheckInput
 // ReadTaskCheckInputArtifact verifies retained bytes, exact original executor
 // input/output/settlement and lineage. It does not consult current new-work gates.
 func ReadTaskCheckInputArtifact(ctx context.Context, repo *gogit.Repository, task tidev1.ScopeRef, ref tidev1.StageArtifactRef) (*TaskCheckInput, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return observeNativeRead(ctx, repo, func(observed *gogit.Repository) (*TaskCheckInput, error) {
+		var state *nativeObservation
+		if observed != nil {
+			if scoped, ok := observed.Storer.(interface{ nativeObjectObservation() *nativeObservation }); ok {
+				state = scoped.nativeObjectObservation()
+			}
+		}
+		reads, _ := ctx.Value(acceptanceReadsKey{}).(*acceptanceReads)
+		historicalPath, _ := ctx.Value(acceptancePathKey{}).([]string)
+		currentPath, _ := ctx.Value(currentAcceptancePathKey{}).([]string)
+		key := nativeInputObservationKey{owner: task, artifact: ref, reads: reads, historicalPath: fmt.Sprintf("%q", historicalPath), currentPath: fmt.Sprintf("%q", currentPath)}
+		// This reader validates executor history, not accepted descendants. Keep
+		// any caller inventory/path in the key without creating a new inventory
+		// on every recursive read. Never reuse across observation boundaries.
+		if state != nil && !state.exhausted {
+			if cached, ok := state.inputs[key]; ok {
+				return DecodeTaskCheckInput(cached)
+			}
+		}
+		input, err := readObservedTaskCheckInputArtifact(ctx, observed, task, ref)
+		if err != nil {
+			return nil, err
+		}
+		if state != nil && !state.exhausted {
+			raw, err := canonicalJSON(input)
+			if err != nil {
+				return nil, err
+			}
+			if len(state.inputs)+len(state.acceptances) < nativeObservationObjectLimit && state.bytes+int64(len(raw)) <= nativeObservationByteLimit {
+				state.inputs[key] = raw
+				state.bytes += int64(len(raw))
+			}
+		}
+		return input, nil
+	})
+}
+
+func readObservedTaskCheckInputArtifact(ctx context.Context, repo *gogit.Repository, task tidev1.ScopeRef, ref tidev1.StageArtifactRef) (*TaskCheckInput, error) {
 	if repo == nil || task.Kind != kindTask || ref.SourceUID != task.UID || ref.Path != taskCheckInputPath || ref.ExecutionID != "" {
 		return nil, fmt.Errorf("invalid Task check input artifact binding")
 	}

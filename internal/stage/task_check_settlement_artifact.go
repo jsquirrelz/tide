@@ -230,6 +230,14 @@ func readTaskCheckSettlementReference(ctx context.Context, repo *gogit.Repositor
 }
 
 func validateTaskCheckSettlement(ctx context.Context, repo *gogit.Repository, record *TaskCheckSettlement) error {
+	_, err := observeNativeRead(ctx, repo, func(observed *gogit.Repository) (bool, error) {
+		err := validateObservedTaskCheckSettlement(ctx, observed, record)
+		return err == nil, err
+	})
+	return err
+}
+
+func validateObservedTaskCheckSettlement(ctx context.Context, repo *gogit.Repository, record *TaskCheckSettlement) error {
 	e := &record.Execution
 	if record.Version != 1 || !e.Settled || e.SettledCostCents == nil || *e.SettledCostCents < 0 || e.Reservation == nil {
 		return fmt.Errorf("task settlement requires acknowledged exact charge")

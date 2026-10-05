@@ -32,13 +32,17 @@ canonical repository-built manager/dashboard, zero overlays. Kind identity,
 rollout and preservation **PASS**; 23 retained accepted conditions stay exact
 for 62.479s / ten captures. Fresh complete A02/browser remain unqualified.
 
-Current source candidate: [`8ed8dfee`](evidence/stage-acceptance-validation-observation.json).
+Latest qualified source candidate: [`8ed8dfee`](evidence/stage-acceptance-validation-observation.json).
 All nine required/affected source gates **PASS**, including complete Stage
 (289 top-level / 1,412 subtests, 908.119s within the original 20-minute limit)
 and unit (2,118 / 2,375 across 45 packages). Full controller API and the new
 real-API counter-case are **NOT RUN**; inventory is not executed full coverage.
 Historical input reads fall 5/17 → 1/1 with fresh authentication/callback rejection.
 No deployed latency gain is claimed.
+
+Pending [Task check-input/settlement candidate](evidence/stage-task-check-input-observation.json):
+focused/lint/unit **PASS**; affected protocols **IN PROGRESS**.
+New canonical builds and fresh runtime/browser **NOT RUN**.
 
 Clean archive, CLI and canonical manager/dashboard images **PASS**; zero overlays.
 Five retained support-image recipe/copied-input audits **PASS**, not fresh rebuilds.
