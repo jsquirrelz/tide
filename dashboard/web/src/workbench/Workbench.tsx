@@ -53,7 +53,7 @@ export default function Workbench() {
     const model = ownSnapshot?.data;
     const scopes = model?.scopes ?? [];
     if (!model) return <p>{ownSnapshot?.error ?? "Loading Project snapshot…"}</p>;
-    if (pane.type === "agents") return <AgentRoster project={current.resource.project} selection={current} onSelect={select} />;
+    if (pane.type === "agents") return <AgentRoster project={current.resource.project} selection={current} scopes={scopes} onSelect={select} />;
     if (pane.type === "logs") return <LogConsole selection={current} onSelect={next => pane.pin ? setPin(next) : select(next)} />;
     if (pane.type === "activity") return <ActivityPane selection={current} onSelect={select} />;
     if (pane.type === "settings") {

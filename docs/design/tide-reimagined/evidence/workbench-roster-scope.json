@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-05T12:17:21.959218+00:00",
+  "result": "PASS focused source regression, canonical frontend, lint and unit; clean image/browser NOT RUN",
+  "basedOnCommit": "454d7e79accec9f2222a8b5dbf57ce78068c72e1",
+  "sourceHashes": {
+    "cmd/dashboard/main.go": "700f4aa84ecf9cefc5471214127807b7285baca5b5ce21e1bd76c7cdb33ac20e",
+    "cmd/dashboard/main_test.go": "bc396524060cb228547d3729c23207ae8807a0986cecb8fc4919df958d9fbee1",
+    "dashboard/web/src/workbench/AgentRoster.tsx": "8edcc4f1231511aa3a2d3ad78940bce4fb330123dca39a496742153ab6bae68f",
+    "dashboard/web/src/workbench/AgentRoster.test.tsx": "9e5de7b3756d0afe094903b68910f36d821623607d5fc63c66b7af474ab36068",
+    "dashboard/web/src/workbench/Workbench.tsx": "f54f23fe043755d0e3184e0ea047a277d80da38b1dc2dc4dbefbc00799ad666b"
+  },
+  "sourceManifest": {
+    "files": 1656,
+    "sha256": "c30bccc0f614a53dc439e29605896c69b7f9a206ee8c576b64fb61f2adf6d78d",
+    "privatePacket": "/tmp/tide-workbench-roster-scope-20261005",
+    "exactThroughRequiredChecks": true
+  },
+  "observedBrowserFailure": {
+    "projectUID": "fe17924f-73a7-4118-b76f-77e16c9925f8",
+    "selectedTaskUID": "519c32d0-313d-41c5-ba77-91261123aaf5",
+    "projectRows": 7,
+    "expectedTaskRows": 2,
+    "renderedRows": 7,
+    "screenshotSHA256": "fee7e11d6fadcf15aa48b5a0e5e5f56f24cab43c13822f071a0c529a07339506",
+    "apiInterception": false
+  },
+  "rosterRegression": {
+    "red": {
+      "command": [
+        "npm",
+        "run",
+        "test",
+        "--",
+        "src/workbench/AgentRoster.test.tsx"
+      ],
+      "exit": 1,
+      "startedAt": "2026-10-05T12:06:39.178499+00:00",
+      "elapsedSeconds": 7.287455198355019,
+      "logSHA256": "cb06a4b841b9691be36f2cebe09ba8202e1f341f1c2278fd2aeeee6fa70d63b5"
+    },
+    "green": {
+      "command": [
+        "npm",
+        "run",
+        "test",
+        "--",
+        "src/workbench/AgentRoster.test.tsx"
+      ],
+      "exit": 0,
+      "startedAt": "2026-10-05T12:08:50.140276+00:00",
+      "elapsedSeconds": 6.191766832023859,
+      "logSHA256": "88227e660476f715dfc20e072830bffd88d84cb7abdfa94ddb041e16f4d66984"
+    },
+    "redExecutedTests": 1,
+    "greenExecutedTests": 8,
+    "cases": [
+      "Task exact UID despite same-name peer",
+      "Stage nested descendants exclude ancestors and peers",
+      "Legacy descendants use same containment",
+      "Duplicate Jobs and invalid namespace/kind/UID/orphan membership excluded",
+      "Missing/foreign selected scope never falls back to Project",
+      "Exact Job/Pod/container selection",
+      "Foreign Project inventory rejected",
+      "Obsolete reads aborted and late response ignored"
+    ]
+  },
+  "namespaceStartup": {
+    "observedResult": "FAIL forbidden cluster-scope Project cache reads under namespace-only read role",
+    "dashboardPodUID": "b19caf61-c367-4e40-a671-126d602e5d11",
+    "redLogSHA256": "aa1c40fbe6597a88bd97a2f4aca5d954ecff455502b2801d5376ce29da1fb6ff",
+    "failedTaskDeploymentScaledToZero": true,
+    "focusedCorrectedGreen": {
+      "command": [
+        "go",
+        "test",
+        "-count=1",
+        "-v",
+        "-timeout=90s",
+        "./cmd/dashboard",
+        "-run",
+        "^TestDashboardNamespaceCacheReadBoundary$"
+      ],
+      "exit": 0,
+      "startedAt": "2026-10-05T11:57:59.610885+00:00",
+      "finishedAt": "2026-10-05T11:58:27.007141+00:00",
+      "elapsedSeconds": 27.39599310234189,
+      "logSHA256": "0adcde8f28913f7ed844e70c2ea26c793774d15f093543896bc786e97448323f",
+      "sourceHashes": {
+        "cmd/dashboard/main.go": "700f4aa84ecf9cefc5471214127807b7285baca5b5ce21e1bd76c7cdb33ac20e",
+        "cmd/dashboard/main_test.go": "bc396524060cb228547d3729c23207ae8807a0986cecb8fc4919df958d9fbee1"
+      }
+    },
+    "topLevelPasses": 1,
+    "subtestPasses": 2,
+    "productionDefault": "Empty watch namespace retains all-namespace cache"
+  },
+  "canonicalFrontend": {
+    "command": [
+      "make",
+      "dashboard-frontend"
+    ],
+    "exit": 0,
+    "startedAt": "2026-10-05T12:11:59.807061+00:00",
+    "finishedAt": "2026-10-05T12:14:02.131748+00:00",
+    "elapsedSeconds": 122.3225825317204,
+    "logSHA256": "b49e0b9ea6fa74b16141d4421f5a343a1d2cc9ff6b3a34d8a3f7b2427b0be9dd",
+    "topLevelPasses": 0,
+    "subtestPasses": 0,
+    "packagePasses": 0,
+    "failureLines": [],
+    "frontendSummaries": [
+      "Test Files",
+      "Tests"
+    ],
+    "testFiles": 53,
+    "tests": 449,
+    "testDurationSeconds": 36.36,
+    "embeddedAssetsRegenerated": true
+  },
+  "initialFrontendBuildFailure": {
+    "command": [
+      "make",
+      "dashboard-frontend"
+    ],
+    "exit": 2,
+    "startedAt": "2026-10-05T12:09:30.840432+00:00",
+    "finishedAt": "2026-10-05T12:11:05.398180+00:00",
+    "elapsedSeconds": 94.55627241358161,
+    "logSHA256": "6fa363073f8ac65df4625aa26405718c340fe3b6c90148b6d3a0dcfe8fccdf59",
+    "topLevelPasses": 0,
+    "subtestPasses": 0,
+    "packagePasses": 0,
+    "failureLines": [],
+    "frontendSummaries": []
+  },
+  "frontendBuildCorrection": "Test beforeEach must return void; Vitest stubGlobal returns VitestUtils",
+  "lint": {
+    "command": [
+      "make",
+      "lint-fix"
+    ],
+    "exit": 0,
+    "startedAt": "2026-10-05T12:14:02.138370+00:00",
+    "finishedAt": "2026-10-05T12:15:27.458738+00:00",
+    "elapsedSeconds": 85.36715044174343,
+    "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+    "topLevelPasses": 0,
+    "subtestPasses": 0,
+    "packagePasses": 0,
+    "failureLines": [],
+    "frontendSummaries": []
+  },
+  "unit": {
+    "command": [
+      "make",
+      "test"
+    ],
+    "exit": 0,
+    "startedAt": "2026-10-05T12:15:27.461661+00:00",
+    "finishedAt": "2026-10-05T12:17:56.996779+00:00",
+    "elapsedSeconds": 149.53450679499656,
+    "logSHA256": "1be35383e1595e499f578dc97c8ba0003173737cafb01b1e3df14244a82b817d",
+    "topLevelPasses": 2118,
+    "subtestPasses": 2375,
+    "packagePasses": 45,
+    "failureLines": [],
+    "frontendSummaries": []
+  },
+  "cleanRepositoryImage": "NOT RUN",
+  "actualBrowserCorrection": "NOT RUN",
+  "fullA13A15Acceptance": false,
+  "runtimeSourceModified": false,
+  "limits": [
+    "Focused source/frontend success does not close observed browser failure",
+    "New dashboard source is not deployed; runtime remains clean 4750e2fd",
+    "Complete A13/A15 and workbench remain unqualified",
+    "No production or remote publication"
+  ],
+  "updatedAt": "2026-10-05T12:18:49.894864+00:00"
+}

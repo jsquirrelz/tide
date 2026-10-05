@@ -56,6 +56,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	ctrlmgr "sigs.k8s.io/controller-runtime/pkg/manager"
@@ -79,9 +80,12 @@ func main() {
 	var apiAddr string
 	var probeAddr string
 	var metricsAddr string
+	var watchNamespace string
 	var defaultAbsolute, defaultRolling int64
 
 	flag.StringVar(&apiAddr, "api-bind-address", ":8080", "Bind address for the dashboard HTTP API (browser-facing)")
+	flag.StringVar(&watchNamespace, "watch-namespace", "",
+		"Namespace to read through the dashboard cache (empty reads all namespaces)")
 	var stageWorkspaceRoot string
 	flag.StringVar(&stageWorkspaceRoot, "stage-workspace-root", "/workspaces",
 		"Read-only shared Project workspace mount for pinned Stage artifacts")
@@ -139,6 +143,7 @@ func main() {
 	restCfg := ctrl.GetConfigOrDie()
 	mgr, err := ctrl.NewManager(restCfg, ctrl.Options{
 		Scheme:                 scheme,
+		Cache:                  dashboardCacheOptions(watchNamespace),
 		LeaderElection:         false,
 		HealthProbeBindAddress: probeAddr,
 		Metrics:                metricsserver.Options{BindAddress: metricsAddr},
@@ -273,6 +278,13 @@ func main() {
 		setupLog.Error(err, "problem running manager")
 		os.Exit(1)
 	}
+}
+
+func dashboardCacheOptions(namespace string) cache.Options {
+	if namespace == "" {
+		return cache.Options{}
+	}
+	return cache.Options{DefaultNamespaces: map[string]cache.Config{namespace: {}}}
 }
 
 // telemetryEnabledFromEnv resolves the Telemetry view's disabled-by-config
