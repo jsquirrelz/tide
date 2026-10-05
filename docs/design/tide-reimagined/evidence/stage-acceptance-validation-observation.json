@@ -1,0 +1,572 @@
+{
+  "classification": "Source correction qualifies focused/lint/unit/complete Stage and all affected controller/financial targets; complete/disjoint inventory PASS; candidate build/runtime NOT RUN",
+  "recordedAt": "2026-10-05T19:12:23.810583+00:00",
+  "baseCheckpoint": "b5f76920f7cfbbd811a2019e51c34b34df958380",
+  "candidateSourceCheckpoint": "Commit containing this receipt; exact tested source identified by sourceManifestSHA256",
+  "sourceManifestSHA256": "dc22d4275f7c44a29a65c949405bf4f4019b9b7892c78a36cdb308e1601eb394",
+  "sourcePaths": 1656,
+  "changedSourcePaths": [
+    "internal/stage/outcome_read_amplification_test.go",
+    "internal/stage/stage_acceptance.go",
+    "internal/stage/stage_acceptance_test.go"
+  ],
+  "implementation": "One synchronous historical Stage acceptance proof shares existing bounded native reads and receipt inventory; final original object/reference authentication remains. Fresh current checks and publication callbacks are outside this observation. No write-side callback or temporal cohort inventory is cached.",
+  "motivation": "Prior full Stage watchdog FAIL with 271/287 tests completed; slowest Project acceptance diagnostic attributes 70.09% cumulative CPU to publication and 38.65% to native reference traversal. Prior source/runtime limits remain unchanged.",
+  "red": {
+    "startedAt": "2026-10-05T18:06:21.481939+00:00",
+    "finishedAt": "2026-10-05T18:07:01.032419+00:00",
+    "elapsedSeconds": 39.54726550541818,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=5m",
+      "./internal/stage",
+      "-run",
+      "^TestStageAcceptanceLimitsRepeatedNativeInputReads$"
+    ],
+    "exit": 1,
+    "sourceExact": true,
+    "logSHA256": "90404d2d8762b4f12bf90f288cb0faf0cfc062dc757caa2e2453c0bf46e23017",
+    "readCounts": {
+      "parent": 5,
+      "grandchild": 17,
+      "independentObservations": 2
+    },
+    "testWallSeconds": 22.43,
+    "classification": "meaningful RED: original production validator repeated native input reads"
+  },
+  "green": {
+    "startedAt": "2026-10-05T18:07:49.836816+00:00",
+    "finishedAt": "2026-10-05T18:11:09.225587+00:00",
+    "elapsedSeconds": 199.3837609430775,
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=20m",
+      "./internal/stage",
+      "-run",
+      "^Test(StageAcceptance|NativeObservation|TaskInput(LimitsRepeatedNativeInputReads|FencesNativeReferenceAfterBaseSelection|FencesStagePrerequisiteAfterBaseSelection)|NestedOutcomeLimitsRepeatedNativeInputReads)"
+    ],
+    "exit": 0,
+    "sourceExact": true,
+    "logSHA256": "cd9e6b35a6c3e14094b97ca9e78a930fe5c6befd085916942e0c5daf4bab2674",
+    "topLevelPasses": 23,
+    "subtestPasses": 48,
+    "failures": [],
+    "skips": [],
+    "readCounts": {
+      "parent": 1,
+      "grandchild": 1,
+      "independentObservations": 2,
+      "finalUncachedAuthenticationExcluded": true
+    },
+    "regressionTestSeconds": 9.79,
+    "callbackFenceSeconds": 3.3
+  },
+  "requiredRepositoryGates": {
+    "status": "PASS all nine required/affected targets on exact frozen source",
+    "session": null,
+    "active": null,
+    "targets": [
+      "lint-fix",
+      "test",
+      "test-stage-protocol",
+      "test-controller-task-protocol",
+      "test-controller-stage-protocol",
+      "verify-test-tiers"
+    ],
+    "additionalAffectedTargets": [
+      "test-financial-protocol",
+      "test-controller-outcome-protocol",
+      "test-controller-outcome-completion"
+    ],
+    "additionalTargetsStatus": "PASS financial, outcome admission and outcome completion",
+    "results": {
+      "lint-fix": {
+        "exit": 0,
+        "elapsedSeconds": 299.8288714075461,
+        "finishedAt": "2026-10-05T18:16:27.301803+00:00",
+        "topLevelPasses": 0,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 0,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test": {
+        "exit": 0,
+        "elapsedSeconds": 218.352645508945,
+        "finishedAt": "2026-10-05T18:20:07.209564+00:00",
+        "topLevelPasses": 2118,
+        "subtestPasses": 2375,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 45,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 42 of 42 Specs in 15.104 seconds\u001b[0m",
+          "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+          "Ran 9 of 9 Specs in 10.273 seconds\u001b[0m",
+          "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+        ],
+        "sourceExact": true,
+        "logSHA256": "fe9e28132d2031112d4b5b8b145d29b40872ef186859e34c5005bf675458ac39",
+        "ownedServers": 4,
+        "ownedServersAbsent": true,
+        "unitWallSeconds": 197.00144506432116,
+        "ci300sWallPassed": true
+      },
+      "test-stage-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 908.1191557152197,
+        "finishedAt": "2026-10-05T18:35:17.448439+00:00",
+        "topLevelPasses": 289,
+        "subtestPasses": 1412,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "d05309c1f2af969da90d5f6e04138abbef031bc4b1dd24d38deb1a1d7ed9fdb4",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-task-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 85.98722262587398,
+        "finishedAt": "2026-10-05T18:36:45.117068+00:00",
+        "topLevelPasses": 54,
+        "subtestPasses": 248,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "33506ccf47d2254fcead82a4e87f33dfc4c738c178683ae0f5eff031c429ed5e",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-stage-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 309.34522335324436,
+        "finishedAt": "2026-10-05T18:41:56.422992+00:00",
+        "topLevelPasses": 61,
+        "subtestPasses": 176,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "fa3280133a8425b52e3b425d11e404c96c10aa618f5edde00cb555689e76f207",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "verify-test-tiers": {
+        "exit": 0,
+        "elapsedSeconds": 130.0920341676101,
+        "finishedAt": "2026-10-05T18:44:08.301110+00:00",
+        "topLevelPasses": 0,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 0,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "3d50246e3ed8cd2414db33a8d970f86615353e2412a9e222f09d0f9edfd026f4",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-financial-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 54.70684457663447,
+        "finishedAt": "2026-10-05T18:46:25.472134+00:00",
+        "topLevelPasses": 9,
+        "subtestPasses": 33,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "54b8b3f0f835f105907b2b77062a2452fd89af7550716bb50c87fa4c39ee8d17",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-outcome-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 470.741625810042,
+        "finishedAt": "2026-10-05T18:54:18.180963+00:00",
+        "topLevelPasses": 22,
+        "subtestPasses": 76,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "50b0f2993a45a6061a8a259435c35ebaa1ef934ebe076f28990a76d1903736f7",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-outcome-completion": {
+        "exit": 0,
+        "elapsedSeconds": 902.0442653018981,
+        "finishedAt": "2026-10-05T19:09:22.161029+00:00",
+        "topLevelPasses": 21,
+        "subtestPasses": 57,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "15da024c420f0101b2c9f318b40ac68befc492b08cb82978fa596fdba05692a9",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      }
+    },
+    "inventory": {
+      "total": 2652,
+      "completeAndDisjoint": true,
+      "limits": "Complete/disjoint routing inventory, not executed full API/integration coverage"
+    },
+    "processesTerminal": true,
+    "originalPipeline": {
+      "session": 81257,
+      "exit": 0
+    },
+    "additionalPipeline": {
+      "session": 64716,
+      "exit": 0
+    }
+  },
+  "qualificationLimits": [
+    "Focused fixtures are synthetic native/API component tests, not actual Jobs or inference",
+    "Counted input reads exclude the separate uncached final authentication pass",
+    "Complete Stage and all affected source targets pass on this candidate; prior original20m watchdog FAIL remains historical",
+    "Candidate clean repository build and Kind/runtime/browser qualification NOT RUN",
+    "Original A02 overlap23s and complete acceptance FAIL unchanged; no original clock/cap reset",
+    "Representative real coding measurement NOT RUN; deterministic fixture cents do not establish economics",
+    "Full delivery0\u20135/A01\u2013A19/adoption/release/F93 remain open",
+    "Full controller API suite and unchanged native Git/envtest tiers are not part of these nine executed targets; inventory completeness does not imply those ran"
+  ],
+  "retainedComponentInputAudit": {
+    "recordedAt": "2026-10-05T18:17:18.351279+00:00",
+    "result": "PASS unchanged tracked recipes/copied prefixes in frozen candidate source",
+    "candidateManifestSHA256": "dc22d4275f7c44a29a65c949405bf4f4019b9b7892c78a36cdb308e1601eb394",
+    "components": {
+      "worker": {
+        "originalBuildSource": "4750e2fd",
+        "recipeAndCopiedSourcePrefixes": [
+          "cmd/tide-langgraph-verifier/",
+          ".dockerignore"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "credproxy": {
+        "originalBuildSource": "4750e2fd",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/credproxy/",
+          "cmd/credproxy/",
+          "internal/credproxy/",
+          "pkg/dispatch/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "push": {
+        "originalBuildSource": "4750e2fd",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-push/",
+          "cmd/tide-push/",
+          "pkg/git/",
+          "internal/gitleaks/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "reporter": {
+        "originalBuildSource": "4750e2fd",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-reporter/",
+          "api/",
+          "internal/reporter/",
+          "internal/owner/",
+          "internal/otelinit/",
+          "internal/harness/redact/",
+          "internal/subagent/common/",
+          "pkg/dispatch/",
+          "pkg/otelai/",
+          "cmd/tide-reporter/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      },
+      "gitHTTP": {
+        "originalBuildSource": "4750e2fd",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-git-http-server/",
+          ".dockerignore"
+        ],
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false
+      }
+    },
+    "managerDashboardCLIRequireCandidateBuild": true,
+    "productionQualification": false,
+    "limits": [
+      "Retained image input identity audit, not five fresh or byte-identical rebuilds",
+      "Candidate source gates remain running; clean committed-source archive and image identities are not yet qualified"
+    ]
+  },
+  "candidateSourcePatchSHA256": "0281c525aa661c8db3ee09df273850a376e89069e34662da06a976ba807529b1",
+  "readonlyBuildCapacityInventory": {
+    "catalog": {
+      "recordedAt": "2026-10-05T18:22:43.903837+00:00",
+      "defaultCatalogDistinctIDs": 176,
+      "allCatalogDistinctIDs": 272,
+      "intermediateIDsAbsentFromDefault": 96,
+      "priorPreservedImageIDsStillPresent": true,
+      "mutations": false
+    },
+    "buildCacheUsage": "14.35GB",
+    "mutations": false,
+    "limits": "Intermediate/default catalog distinction is not a deletion plan; runtime usage and preservation must be checked before any reclaim",
+    "currentCacheAndFilesystem": {
+      "recordedAt": "2026-10-05T18:24:07.910334+00:00",
+      "cacheRows": 452,
+      "knownRetainedCacheMetadata": {
+        "6gwcfwaqan82jot05g54el5v0": {
+          "ID": "6gwcfwaqan82jot05g54el5v0",
+          "Size": "54.94MB",
+          "Mutable": true,
+          "Shared": false,
+          "Reclaimable": true,
+          "Type": "exec.cachemount",
+          "InUse": null
+        },
+        "yazcik0zntn0mcovrmchg7oga": {
+          "ID": "yazcik0zntn0mcovrmchg7oga",
+          "Size": "85.08MB",
+          "Mutable": true,
+          "Shared": false,
+          "Reclaimable": true,
+          "Type": "regular",
+          "InUse": null
+        },
+        "tp8s1d0caaaor9mfz6jir1k3k": {
+          "ID": "tp8s1d0caaaor9mfz6jir1k3k",
+          "Size": "206.1MB",
+          "Mutable": false,
+          "Shared": false,
+          "Reclaimable": true,
+          "Type": "regular",
+          "InUse": null
+        },
+        "gltzseecuvifluuyu0thrkoco": {
+          "ID": "gltzseecuvifluuyu0thrkoco",
+          "Size": "823MB",
+          "Mutable": true,
+          "Shared": false,
+          "Reclaimable": true,
+          "Type": "exec.cachemount",
+          "InUse": null
+        }
+      },
+      "filesystem": {
+        "blockSize": 4096,
+        "freeBlocks": 1051558,
+        "availableBlocks": 161370,
+        "ordinaryAvailableKiB": 645480
+      },
+      "mutations": false,
+      "limitations": [
+        "No removal selected or performed",
+        "Preserve dependency caches and all named images/runtime/Git state",
+        "Ordinary available capacity is below expected cold Go compilation needs; raw free blocks include reserved capacity"
+      ]
+    },
+    "layerAndCRIInventory": {
+      "recordedAt": "2026-10-05T18:28:41.939395+00:00",
+      "inspectedEngineImages": 272,
+      "directContainers": 3,
+      "untaggedEngineImages": 96,
+      "criImageCounts": {
+        "tide-stage-check-20261001-control-plane": 55,
+        "tide-workbench-read-control-plane": 11
+      },
+      "parentMetadataAvailable": false,
+      "priorInspectionAttempt": "Read-only template failed because Docker29.5.2 omits Parent; narrowed to inspected Id/RepoTags/RootFS.Layers fields",
+      "mutations": false,
+      "limits": [
+        "Untagged/direct-container absence is insufficient for removal",
+        "Layer lists do not establish historical parent-image relationships",
+        "No removal selected; exact runtime/retained workload identity and recovery proof still needed"
+      ]
+    },
+    "singleColdImageArchive": {
+      "save": {
+        "startedAt": "2026-10-05T18:52:59.541040+00:00",
+        "finishedAt": "2026-10-05T18:53:12.010673+00:00",
+        "command": [
+          "docker",
+          "image",
+          "save",
+          "--output",
+          "/tmp/tide-stage-acceptance-validation-observation-20261005/cold-image-archive/0195392f4a9592f3f49d18036d5d5b91f934644ad54786d0d8b84c3f17d37bc3-image.tar",
+          "sha256:0195392f4a9592f3f49d18036d5d5b91f934644ad54786d0d8b84c3f17d37bc3"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 12.470010528340936,
+        "imageID": "sha256:0195392f4a9592f3f49d18036d5d5b91f934644ad54786d0d8b84c3f17d37bc3",
+        "entrypointClass": "manager",
+        "archivePath": "/tmp/tide-stage-acceptance-validation-observation-20261005/cold-image-archive/0195392f4a9592f3f49d18036d5d5b91f934644ad54786d0d8b84c3f17d37bc3-image.tar",
+        "archiveBytes": 74096640,
+        "archiveSHA256": "a4e927a846090b9ba2d6b048f31dc93203b0486bbeb6be5c86c116e7d18a46a3",
+        "engineImageRemoved": false,
+        "archiveValidated": true,
+        "limits": "Private reversible backup only; module/config/layer and recovery proof still pending",
+        "moduleProvenance": "github.com/jsquirrelz/tide/cmd/manager"
+      },
+      "integrityAndProvenance": {
+        "recordedAt": "2026-10-05T18:57:06.770589+00:00",
+        "imageID": "sha256:0195392f4a9592f3f49d18036d5d5b91f934644ad54786d0d8b84c3f17d37bc3",
+        "archiveBytes": 74096640,
+        "archiveSHA256": "a4e927a846090b9ba2d6b048f31dc93203b0486bbeb6be5c86c116e7d18a46a3",
+        "configDigestExact": true,
+        "layerCount": 14,
+        "allLayerDiffIDsExact": true,
+        "layers": [
+          {
+            "diffID": "sha256:92cb9c37b7d3957ac56645a979418f65e6c5bdba00eb99622affae5fc124ac07",
+            "bytes": 337920
+          },
+          {
+            "diffID": "sha256:621c35e751a51a9a9dc3e80aa0b7fe8be2a93402ea6ccd307d30852cd7776cda",
+            "bytes": 40960
+          },
+          {
+            "diffID": "sha256:c8b007d0206e4b10ed4d3b3d99dfeab47c2648e82011989fd78a5731baf33fc3",
+            "bytes": 1167360
+          },
+          {
+            "diffID": "sha256:bec7e6bb35e05d1284f28b10d2150c259717d91c658c4c10c08424bb9466caba",
+            "bytes": 1331200
+          },
+          {
+            "diffID": "sha256:275a30dd8ce958b21daa9ad962c6fbc09f98306ee2f486b65c9075dc257b1412",
+            "bytes": 102400
+          },
+          {
+            "diffID": "sha256:4d049f83d9cf21d1f5cc0e11deaf36df02790d0e60c1a3829538fb4b61685368",
+            "bytes": 1536
+          },
+          {
+            "diffID": "sha256:af5aa97ebe6ce1604747ec1e21af7136ded391bcabe4acef882e718a87c86bcc",
+            "bytes": 2560
+          },
+          {
+            "diffID": "sha256:6f1cdceb6a3146f0ccb986521156bef8a422cdbb0863396f7f751f575ba308f4",
+            "bytes": 2560
+          },
+          {
+            "diffID": "sha256:bd3cdfae1d3fdd83a2231d608969b38b82349777c2fff9a7c12d54f8ac5c9b38",
+            "bytes": 2560
+          },
+          {
+            "diffID": "sha256:4cde6b0bb6f50a5f255eef7b2a42162c661cf776b803225dcac9a659e396bb6b",
+            "bytes": 1536
+          },
+          {
+            "diffID": "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
+            "bytes": 2048
+          },
+          {
+            "diffID": "sha256:187cfc6d1e3e8a40a5e64653bcd3239c140807dcf1c09e48021178705a5a6139",
+            "bytes": 3072
+          },
+          {
+            "diffID": "sha256:5fd2536c39c0700be8b7b4344e375196da2f126842fd8ede66996a18860a3890",
+            "bytes": 249344
+          },
+          {
+            "diffID": "sha256:8fd206f32f4d583aa47158e44aeb2d00736707a837e166e9d0f89dba94d13c1f",
+            "bytes": 70813696
+          }
+        ],
+        "binarySHA256": "45ecb0e87b8446dadf97166d80d2f1c655d00c6ec655457b85ddfda6c1994544",
+        "binaryBytes": 70812090,
+        "embeddedGoPackage": "github.com/jsquirrelz/tide/cmd/manager",
+        "metadataOnlyInspection": true,
+        "binaryExecuted": false,
+        "archiveReloadTest": "NOT RUN",
+        "engineImageRemoved": false,
+        "limits": [
+          "Archive/config/layer/module proof only; reload and current-state preservation check are still required before removal",
+          "No image/cache/container/cluster mutation"
+        ]
+      },
+      "reloadAndPreservation": {
+        "startedAt": "2026-10-05T19:00:10.859906+00:00",
+        "finishedAt": "2026-10-05T19:00:17.100790+00:00",
+        "elapsedSeconds": 6.241144808009267,
+        "exit": 0,
+        "imageID": "sha256:0195392f4a9592f3f49d18036d5d5b91f934644ad54786d0d8b84c3f17d37bc3",
+        "archiveSHA256": "a4e927a846090b9ba2d6b048f31dc93203b0486bbeb6be5c86c116e7d18a46a3",
+        "allImageIDsExact": true,
+        "defaultImageIDsExact": true,
+        "defaultImageIDsAdded": [],
+        "containerIDsExact": true,
+        "volumeNamesExact": true,
+        "selectedIDTagsLayersExact": true,
+        "engineImagesRemoved": false,
+        "clusterChanges": false,
+        "logSHA256": "cc782d0b444486864ffe5fe49af34e6e4e35e85e8c8a2f20958a99245a1ff5fe"
+      },
+      "limits": "One verified private backup/reload, no image removed; not a completed build-capacity action or proof for other candidates"
+    }
+  },
+  "partialSuiteDurationObservations": {
+    "scope": "Completed matched cases in now-passing full Stage suite; local host test observation, not a deployed Kind latency claim",
+    "ProjectAcceptanceRejectsChangedRootMembership": {
+      "priorSeconds": 200.94,
+      "candidateSeconds": 90.35
+    },
+    "NativeObservationOutcomeReadsShareReceiptInventory": {
+      "priorSeconds": 78.51,
+      "candidateSeconds": 27.83
+    }
+  }
+}

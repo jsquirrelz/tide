@@ -9,6 +9,7 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/storage"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -128,6 +129,75 @@ func (s *nestedInputReadCounter) EncodedObject(kind plumbing.ObjectType, hash pl
 		s.counts[uid]++
 	}
 	return s.Storer.EncodedObject(kind, hash)
+}
+
+// Historical validation of one acceptance is a read-only observation. Its
+// repeated settlement, output and loop proofs must share bounded object reads;
+// each separate validation must authenticate the original evidence again.
+func TestStageAcceptanceLimitsRepeatedNativeInputReads(t *testing.T) {
+	_, repo, _, scopes := nestedOutcomeFixture(t, true)
+	scope := scopes[1]
+	ctx, _ := withAcceptanceReads(context.Background())
+	owner := tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}
+	_, record, err := ReadStageAcceptance(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, owner, scope.Status.VerificationExecution.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counter := &nestedInputReadCounter{Storer: repo.Storer, fs: repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem(), inputs: make(map[plumbing.Hash]string)}
+	for _, child := range []*tidev1.Stage{scope, scopes[3]} {
+		input := child.Status.VerificationExecution.Input
+		commit, err := repo.CommitObject(plumbing.NewHash(input.Commit))
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, err := commit.File(input.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		counter.inputs[file.Hash] = string(child.UID)
+	}
+	grandchild := scopes[3]
+	inputRef := grandchild.Status.VerificationExecution.Input
+	repo.Storer = counter
+	var baseline map[string]int
+	for n := range 2 {
+		counter.counts = make(map[string]int)
+		if _, err := validateStageAcceptance(ctx, repo, record); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("observation %d retained input reads: %v", n, counter.counts)
+		if len(counter.counts) != 2 {
+			t.Fatal("accepted parent and grandchild input proofs were not exercised")
+		}
+		for uid, count := range counter.counts {
+			if count != 1 {
+				t.Errorf("one Stage acceptance validation reread native input %s: %d times", uid, count)
+			}
+		}
+		if n == 0 {
+			baseline = counter.counts
+		} else if !reflect.DeepEqual(counter.counts, baseline) {
+			t.Fatal("independent validation reused previous proof")
+		}
+	}
+	name := outcomeCheckInputReference(string(grandchild.UID), inputRef.SHA256)
+	retained, err := repo.Reference(name, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Storer.RemoveReference(name); err != nil {
+		t.Fatal(err)
+	}
+	if input, err := validateStageAcceptance(ctx, repo, record); err == nil || input != nil {
+		t.Fatal("previous validation concealed missing grandchild input")
+	}
+	if err := repo.Storer.SetReference(retained); err != nil {
+		t.Fatal(err)
+	}
+	counter.counts = make(map[string]int)
+	if _, err := validateStageAcceptance(ctx, repo, record); err != nil || !reflect.DeepEqual(counter.counts, baseline) {
+		t.Fatal("restored evidence skipped fresh validation", err)
+	}
 }
 
 // A small three-level fixture must not amplify one grandchild's input beyond

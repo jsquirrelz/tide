@@ -36,18 +36,20 @@ Both digest-pinned rollouts preserve 46 financial/execution objects and all
 889 refs across 29 repositories. All 19 original accepted conditions remain exact
 for 61.149s / 10 captures. Fresh complete runtime/browser qualification remains.
 
-Latest source checkpoint `8b54b51b`, [Task input observation correction](evidence/task-native-input-observation.json):
-focused, lint and unit PASS; complete Stage protocol **FAIL at 20m** (271 top-level /
-1,310 subtests passed; 16 top-level cases uncompleted). Affected Task/Stage
-protocols and 2,650-test inventory PASS; candidate build/runtime NOT RUN.
-The interrupted cohort case passes alone (8.21s, two fresh 74-object observations);
-the slowest Project acceptance case also passes alone (198.04s / seven faults).
-Profiles identify repeated nested validation/reference traversal; these scoped
-diagnostics do not replace the complete-suite FAIL.
+Current source candidate: [historical Stage acceptance observation correction](evidence/stage-acceptance-validation-observation.json).
+All nine required/affected targets PASS on one frozen 1,656-path manifest:
+focused 23 top-level / 48 subtests; lint; unit 2,118 / 2,375 across 45 packages;
+**complete Stage 289 / 1,412 in 908.119s under the original 20-minute limit**;
+Task controller 54 / 248; Stage controller 61 / 176; financial 9 / 33;
+outcome admission 22 / 76; outcome completion 21 / 57.
+The 2,652-test inventory is complete/disjoint, not full integration coverage.
+Independent historical validations reduce repeated parent/grandchild input reads
+5/17 → 1/1 while retaining fresh authentication and callback rejection.
+Candidate clean build/runtime/browser **NOT RUN**; the isolated installation above
+still uses `2c5eed86`. Prior complete-suite failures remain in history.
 
-Complete Stage suite retains a historical 20-minute watchdog FAIL; full API and
-new real-API counter-case are NOT RUN. F-93/default-parallel etcd, adoption and
-release qualification remain open. Historical build/browser scopes stay in history.
+Full controller API and new real-API counter-case are NOT RUN on this candidate.
+F-93/default-parallel etcd, adoption and release qualification remain open.
 
 [Delivery order](checkpoint-and-next-deliveries.md): preserved checkpoints →
 complete concurrent execution/acceptance/browser → representative coding workflow

@@ -8756,3 +8756,207 @@ build/runtime, complete concurrent acceptance and representative coding are NOT
 RUN. The existing milestone/measurement contract now explicitly includes
 assistant/operator recovery and externally assisted coding costs separately
 from human actions, without excluding setup or failed attempts.
+
+
+## 2026-10-05 — Historical Stage acceptance read proof RED/GREEN
+
+Profile-guided regression validates one accepted three-level Stage twice, then
+removes/restores the grandchild input reference. Original production validator
+fails 18:06:21.482–18:07:01.032 UTC, exit 1, command 39.547s / test 22.43s:
+each observation fetches parent input five times and grandchild input 17 times.
+This is the discriminating RED, without changing caps or original deadlines.
+
+Nine-line wrapper scopes only synchronous `validateStageAcceptance` historical
+proof to the existing bounded native observation and receipt inventory. Original
+validation body remains intact in its helper. No buffer crosses publication
+callbacks or separate calls. Current API checks, native authentication, original
+ancestry, settlements, loop membership and finite acceptance rules remain.
+New callback regression removes native input after the first authority check;
+fresh validation rejects publication and no acceptance reference is retained.
+
+Focused GREEN exits 0, 18:07:49.837–18:11:09.226 UTC, command 199.384s:
+23 top-level / 48 subtests, no skips. Both observations fetch each input once;
+missing/reference-restoration and callback mutation rejection pass. Existing
+native tamper, cancellation, context/cycle/depth/conflict/bound-fallback and
+Stage acceptance deadline/budget/verdict/hold/lost-response cases pass. Read
+counts exclude final uncached authentication; no deployed latency gain is claimed.
+
+Frozen 1,656-path manifest SHA256
+`dc22d4275f7c44a29a65c949405bf4f4019b9b7892c78a36cdb308e1601eb394`.
+Serial repository pipeline starts `make lint-fix` at 18:11:26.623 UTC,
+PID/PGID 53715: unit, complete Stage original20m watchdog, affected Task/Stage
+controller protocols and complete/disjoint inventory follow. Financial and
+outcome admission/completion protocols follow after that pipeline terminates.
+Gates IN PROGRESS, source uncommitted; no source edits or checkpoint hooks while
+frozen runs are live. Prior complete Stage/A02 FAIL remain; candidate build,
+runtime/browser and representative coding NOT RUN.
+[Focused evidence](evidence/stage-acceptance-validation-observation.json).
+
+
+## 2026-10-05 — Historical acceptance correction lint passes; unit starts
+
+Same frozen candidate passes `make lint-fix`, exit 0, zero issues, 299.829s,
+finished 18:16:27.302 UTC. Source hashes remain exact; no owned API/etcd servers.
+`make test` starts 18:16:27.696 UTC, PID/PGID 55398, in the same serial pipeline.
+Complete Stage/affected controllers/inventory remain queued; financial and
+outcome admission/completion follow. Original Stage/A02 FAIL are retained.
+A private binary-capable patch backs up the three uncommitted candidate Go paths;
+normal-hook checkpoint waits for source gates to terminate. No candidate
+build/runtime qualification or full goal completion is claimed.
+
+
+## 2026-10-05 — Candidate unit gate passes; complete Stage watchdog starts
+
+Same frozen source passes `make test`, exit 0, command 218.353s, finished
+18:20:07.210 UTC: 2,118 top-level / 2,375 subtests / 45 packages, no skips.
+Unit phase 197.001s passes unchanged 300s CI limit. Four observed owned API/etcd
+servers are absent afterward; all source hashes remain exact. Complete
+`make test-stage-protocol` starts 18:20:07.920 UTC, PID/PGID 57294, unchanged
+20m watchdog, same serial pipeline. It is IN PROGRESS; prior FAIL retained.
+
+Read-only Docker usage/catalog audit reconciles 176 default image IDs and 272
+all-image IDs: the additional 96 are intermediate images. All prior preserved
+image IDs remain present. Build cache reports 14.35GB. Engine container count
+zero is not proof of no Kind/retained-Job use. No image/cache/container/volume
+mutation, restart or settings change; no removal selection. Five retained image
+recipes/copied input sets still match their original build source; manager,
+dashboard and CLI require this candidate's clean-source build after qualification.
+No runtime improvement or complete concurrent acceptance is claimed.
+
+
+## 2026-10-05 — Read-only build capacity audit refreshes exact limits
+
+Fresh BuildKit inventory has 452 rows. Known unshared/reclaimable entries:
+54.94MB npm cache, 85.08MB dashboard compilation output, 206.1MB frontend
+installation layer and 823MB Go module cache. These metadata flags do not prove
+safe/useful reclaim, and dependency caches remain retained. Fresh filesystem
+stat records 4,096-byte blocks, 1,051,558 free and 161,370 ordinarily available:
+645,480KiB available. Reserved free blocks are not ordinary build headroom.
+
+Default image catalog remains 176 IDs; `--all` reports 272, with 96 intermediate
+images excluded by the default catalog. All prior preserved default IDs remain
+present. No image/cache/container/volume deletion, engine restart or settings
+change; no removal selection. Source qualification remains running. Clean
+candidate build requires a capacity action with exact recovery/preservation
+proof; this read-only inventory does not establish build readiness.
+
+
+## 2026-10-05 — Complete Stage protocols pass at the unchanged watchdog
+
+Same frozen candidate passes `make test-stage-protocol`, exit 0, command 908.119s,
+finished 18:35:17.448 UTC: all 289 top-level / 1,412 subtests, one package, no
+skips, assertion failures or timeouts. No owned API/etcd servers; all 1,656 source
+hashes remain exact. Original 20m watchdog and validation rules are unchanged.
+Log SHA256 `d05309c1f2af969da90d5f6e04138abbef031bc4b1dd24d38deb1a1d7ed9fdb4`.
+Prior complete Stage watchdog failures remain historical evidence, not erased.
+
+Matched local test observations: Project acceptance rejection seven-case test
+90.35s versus prior 200.94s; native receipt inventory case 27.83s versus prior
+78.51s. These are local test durations, not a deployed Kind latency or economic
+claim. New read-count/callback rejection tests pass within the complete suite.
+
+Same pipeline starts affected `make test-controller-task-protocol` at
+18:35:17.931 UTC, PID/PGID 61957. Stage controller protocols and inventory audit
+follow; financial/outcome admission/completion remain queued afterward. Source
+stays frozen; normal-hook checkpoint waits for all source gates to terminate.
+Candidate clean build/runtime/browser and complete A02 remain unqualified.
+
+Read-only image audit verifies Docker29 metadata fields before the corrected
+bulk query: 272 engine image/layer identities, three direct containers, 55 and
+11 CRI images in the dedicated Stage/workbench nodes. Initial Parent-field query
+fails read-only because that field is unavailable. No historical parent lineage
+is inferred from layer arrays, and no removal selection or state mutation occurs.
+
+
+## 2026-10-05 — Affected Task controller protocols pass; Stage group starts
+
+Same frozen candidate passes `make test-controller-task-protocol`, exit 0,
+command 85.987s / package 61.143s, finished 18:36:45.117 UTC: 54 top-level /
+248 subtests, no skips, failures or owned API/etcd servers. Source hashes remain
+exact. Log SHA256 `33506ccf47d2254fcead82a4e87f33dfc4c738c178683ae0f5eff031c429ed5e`.
+Stage controller group starts 18:36:45.609 UTC, PID/PGID 62117, same serial
+pipeline; inventory follows. Additional financial/outcome groups remain NOT RUN,
+queued after pipeline terminal. No source checkpoint hooks, candidate image
+build or runtime qualification while these frozen-source checks are live.
+
+
+## 2026-10-05 — Affected Stage controller group passes; inventory starts
+
+Same frozen source passes `make test-controller-stage-protocol`, exit 0, command
+309.345s / package 295.722s, finished 18:41:56.423 UTC: 61 top-level /
+176 subtests, no skips/failures or owned API/etcd servers. All source hashes
+remain exact. Log SHA256 `fa3280133a8425b52e3b425d11e404c96c10aa618f5edde00cb555689e76f207`.
+Complete/disjoint inventory audit starts 18:41:56.791 UTC, PID/PGID 62975.
+Additional financial/outcome groups wait for this pipeline to terminate; no
+source edits or checkpoint hooks while qualification remains live.
+
+
+## 2026-10-05 — Initial source pipeline completes; additional affected groups start
+
+Complete/disjoint inventory audit exits 0, 130.092s, finished 18:44:08.301 UTC:
+2,652 top-level entries, including 289 Stage protocols and 2,118 unit entries.
+Inventory is routing completeness, not proof of executed full API/integration
+coverage. Initial serial runner is terminal exit 0; all six targets pass and
+unit phase remains below unchanged 300s CI limit. Source hashes remain exact.
+
+A separate runner loads those terminal results without rerunning them and starts
+financial protocols, followed by outcome admission and outcome completion,
+serially on the same frozen source. Those gates remain IN PROGRESS; normal-hook
+source checkpoint still waits for terminal results. Candidate build/runtime and
+full controller API qualification remain NOT RUN; adoption and A02 remain open.
+
+
+## 2026-10-05 — Financial/outcome admission pass; completion group remains
+
+Same frozen source passes `make test-financial-protocol`, exit 0, 54.707s,
+finished 18:46:25.472 UTC: 9 top-level / 33 subtests. Outcome admission protocols
+pass exit 0, command 470.742s / package 453.451s, finished 18:54:18.181 UTC:
+22 top-level / 76 subtests. Both have no skips/failures or owned API/etcd servers;
+all source hashes remain exact. Outcome completion starts 18:54:18.568 UTC,
+PID/PGID 64433, in the same additional runner; it remains IN PROGRESS.
+Checkpoint waits for this final source group. Build/runtime and full API NOT RUN.
+
+## 2026-10-05 — One cold manager image archive and reload verify preservation
+
+Private export of inactive untagged manager image
+`sha256:0195392f4a9592f3f49d18036d5d5b91f934644ad54786d0d8b84c3f17d37bc3`
+passes in 12.470s: 74,096,640-byte archive SHA256
+`a4e927a846090b9ba2d6b048f31dc93203b0486bbeb6be5c86c116e7d18a46a3`.
+Configuration digest and all 14 layer diff IDs match. Static Go metadata identifies
+`github.com/jsquirrelz/tide/cmd/manager`; the binary is not executed.
+Reloading this already-present image exits 0 in 6.241s, 19:00:10.860–19:00:17.101
+UTC. Default/all image IDs, container IDs, volumes, selected tags and layer
+identities remain exact. No image/cache removal or cluster changes. Raw archive,
+configuration and binary remain private with restricted permissions.
+
+Role-only metadata identifies 46 inactive manager/dashboard archive candidates,
+but the one-image proof does not qualify those other artifacts for removal.
+Some optional Docker fields are absent; queries use verified optional lookups.
+Further capacity action requires per-image provenance/recovery and preservation
+checks. This is a reversible backup/recovery proof, not a completed candidate
+build or a change to any failed runtime clock, cap, accounting or acceptance.
+
+
+## 2026-10-05 — All nine source targets terminate PASS; reviewable checkpoint
+
+Outcome completion exits 0 at 19:09:22.161 UTC, command 902.044s / package
+881.343s: 21 top-level / 57 subtests, no skips, failures, timeouts or remaining
+owned API/etcd servers. Log SHA256
+`15da024c420f0101b2c9f318b40ac68befc492b08cb82978fa596fdba05692a9`.
+The initial and additional serial runners are terminal exit 0. All nine
+required/affected targets pass on the same frozen 1,656-path source manifest
+`dc22d4275f7c44a29a65c949405bf4f4019b9b7892c78a36cdb308e1601eb394`.
+The complete Stage suite passes 289 top-level / 1,412 subtests in 908.119s under
+its unchanged 20-minute watchdog; unit phase is 197.001s under the unchanged
+300s CI limit. Routing inventory is 2,652 complete/disjoint entries. The public
+receipt records commands, durations, counts, log digests and qualification limits.
+
+The checkpoint includes only the three changed Go files, that receipt, this
+history and the short current matrix. Original main/preservation refs and the
+three pre-existing planning edits are checked separately and preserved. Normal
+repository commit hooks apply. This is source qualification: candidate clean
+manager/dashboard/CLI builds, full controller API and complete fresh concurrent
+runtime/browser acceptance remain NOT RUN. The installed source remains
+`2c5eed86`; the previous A02 original 40-minute bound remains FAIL. No extension
+of deadlines, relaxation of accounting, production deployment or overall adoption
+acceptance follows from this checkpoint.

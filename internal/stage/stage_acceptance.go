@@ -32,6 +32,15 @@ type StageAcceptance struct {
 }
 
 func validateStageAcceptance(ctx context.Context, repo *gogit.Repository, record *StageAcceptance) (*OutcomeCheckInput, error) {
+	return observeNativeRead(ctx, repo, func(observed *gogit.Repository) (*OutcomeCheckInput, error) {
+		ctx, _ := withAcceptanceReads(ctx)
+		return validateObservedStageAcceptance(ctx, observed, record)
+	})
+}
+
+// Only this synchronous historical proof shares reads. Publication callbacks
+// and current API checks retain their separate authority boundaries.
+func validateObservedStageAcceptance(ctx context.Context, repo *gogit.Repository, record *StageAcceptance) (*OutcomeCheckInput, error) {
 	if record == nil || record.Version != 1 || !validOutcomeSettlementProject(record.Project) || !validBoundScope(record.Stage) || record.Stage.Kind != kindStage {
 		return nil, fmt.Errorf("invalid Stage acceptance identity")
 	}

@@ -169,6 +169,24 @@ func TestStageAcceptanceLostPublicationResponse(t *testing.T) {
 	}
 }
 
+func TestStageAcceptanceFencesNativeInputAfterCallback(t *testing.T) {
+	ctx := context.Background()
+	_, repo, scope, writer := stageAcceptanceFixture(t)
+	input := scope.Status.VerificationExecution.Input
+	name := outcomeCheckInputReference(string(scope.UID), input.SHA256)
+	calls := 0
+	writer.Check = func(context.Context, *tidev1.Stage, *StageAcceptance) error {
+		calls++
+		return repo.Storer.RemoveReference(name)
+	}
+	if ref, err := writer.Persist(ctx, scope); err == nil || ref != nil || calls != 1 {
+		t.Fatal("callback removed native input but stale acceptance escaped", err, calls)
+	}
+	if _, err := repo.Reference(stageAcceptanceReference(string(scope.UID), scope.Status.VerificationExecution.ID), false); !errors.Is(err, plumbing.ErrReferenceNotFound) {
+		t.Fatal("changed native evidence retained an acceptance reference", err)
+	}
+}
+
 func TestStageAcceptanceHoldsChangedAuthority(t *testing.T) {
 	for _, fault := range []string{"nil callback", "lost lease", "stale version", "changed policy", "missing settlement", "missing loop", "missing child", "branch rollback", "Stage hold", "unsettled", "failed"} {
 		t.Run(fault, func(t *testing.T) {
