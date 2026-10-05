@@ -27,11 +27,13 @@ Full adoption and production deployment remain unqualified.
 | A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation remain. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with admitted settlement/continuing legacy work remain. |
 
-Qualified deployed source `4750e2fd`: [affected source checks](evidence/stage-prerequisite-holds.json)
+Runtime behavior source `4750e2fd`: [affected source checks](evidence/stage-prerequisite-holds.json)
 and [seven clean repository images plus CLI](evidence/stage-prerequisite-holds-repository-build.json)
 PASS with zero overlays and verified Kind identities. Original accepted conditions
 remain stable for 65s / 12 captures; 27 repositories / 769 refs (657 native) and
 retained execution/accounting remain exact. This does not establish concurrency.
+
+Diagnostic manager `a32b0bc2`: [source checks, clean manager/CLI builds, loopback profile](evidence/stage-admission-latency-profile.json) PASS within scope. The rollout preserves 38 financial/execution objects and 28 repositories / 829 refs (711 native); accepted conditions remain stable for 61.7s / 11 captures. Prior process lost its leader lease during shared-node build load. Profile points to repeated Task acceptance validation; no latency or concurrency improvement is claimed. Other component builds retain their original qualified sources.
 
 Dashboard `3a1d3c0d`: [source, clean image, namespace-only startup and browser](evidence/workbench-roster-scope.json)
 PASS within scope. Frontend: 449 tests / 53 files; lint and unit: 2,118 top-level /

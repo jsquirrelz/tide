@@ -7987,3 +7987,68 @@ complete criteria remain NOT RUN. Browser observations occur after the original
 A02 bound and cannot turn its runtime FAIL into PASS. Role/model attribution,
 full workbench/recovery/coexistence/import/rollback/release and the representative
 coding workflow remain open. Production remains gated.
+
+
+### 2026-10-05 — Reproducible loopback profiling identifies repeated accepted-Task work
+
+Four original parallel fixtures retain positive-overlap FAIL; no unchanged rerun,
+fixture delay/cap/window change, attempt revival or production deployment occurs.
+Original independent Jobs spend 20/22 seconds suspended before activation and
+6/7 seconds from Pod creation to executor start. The prior manager has no CPU
+quota/throttling, but consumes roughly one core while qualification Jobs are idle.
+Pinned controller-runtime disables default client QPS throttling; guessed QPS and
+CPU-limit changes are rejected without evidence.
+
+Checkpoint `a32b0bc2` adds only the optional `--pprof-bind-address` flag and
+controller-runtime wiring, disabled by default, plus development documentation
+and bounded receipt. Existing binary help rejects it with exit 2; qualified
+clean image help accepts it with exit 0. Required lint has zero issues (69.728s);
+`make test` exits 0 (143.857s), 2,118 top-level / 2,375 subtests / 45 packages,
+unit wall 130.007s within unchanged 300-second CI bound. All 1,656 manifest
+entries remain exact. Normal hooks run; chart hooks have no applicable files.
+Protected planning edits, `main` and the preservation checkpoint remain exact.
+
+Exact Git archive SHA256
+`ef8a2359709cb6509eb1bf2bc1f8ace92a14eb6a11a0351a248cd9d88d68d59a`
+matches 1,653 committed build inputs and three ignored frontend outputs through
+committed embeds. Repository manager Dockerfile exits 0 in 328.753s, CLI in
+98.286s; zero overlays. CLI SHA256 matches the prior qualified binary. This is
+a changed-manager/CLI diagnostic build, not seven newly rebuilt components.
+Dashboard remains `3a1d3c0d`; other component qualification retains `4750e2fd`.
+
+Unchanged 610,576-KiB import guard refuses 515,296 KiB free before import.
+Reclaiming exact disposable npm output cache `tp8s1d0caaaor9mfz6jir1k3k`
+(206.1 MB logical) does not recover physical headroom; second guard refusal is
+retained. Reclaim completed-build Go compiler cache `jouo7ctgv0awf7s4pieroo17x`
+(1.041 GB logical), preserving module/npm download caches, all original images,
+three containers and 13 volumes. Free 1,553,156 KiB exceeds unchanged guard;
+Kind import exits 0 in 22.428s. Future Docker Go builds recompile. No engine restart.
+
+The original qualification manager restarts during shared-node build load,
+exit 1, previous logs contain failed lease renewal / leader election lost.
+The older preserved development manager also runs on this node. Do not attribute
+the entire original dispatch gap to manager CPU, or treat this as an isolated
+throughput benchmark. Original bounded fixture acceptance remains FAIL.
+
+UID/RV/image/original-argument-fenced rollout changes only isolated manager image,
+source annotation and explicit `--pprof-bind-address=127.0.0.1:6060`. Ready in
+3.044s; new Pod UID `1b943a03-bd5a-4021-b117-e6213d487e85`, zero restarts,
+manifest digest `sha256:fa022dcff430a32727cbcef8e2c60a9b216059c948d9a1c33548d2f63cdbfaad`
+resolves to built config `sha256:6a585efaa57e7f0e9a5646dc19c0a6651459a7925c2e2a25ba55c5577ab94dce`.
+Preserve 95 non-Pod UIDs/configuration, 48 non-manager Pod UIDs, 38 original
+financial/execution snapshots and 28 repositories / 829 refs (711 native),
+catalog SHA256 `9b7fba04a56b682771f9e002f82c8c33f1017261958743e87749639f608bdd86`.
+Original accepted conditions stay stable 61.727s / 11 captures, conservative
+20-cent / 200-token / one-Unknown retained settlement exact.
+
+Temporary exact-Pod loopback port-forward obtains a private 15-second CPU profile
+with Pod UID/image/restart fences before and after. Profile SHA256
+`d6bfee9d0e2c4a27532ba181bf8b7ce5ded27b0e9eaad849c1e8904e658b0ad5`;
+28.79 CPU sample seconds. Cumulative Task reconciliation is 56.76%, acceptance
+40.47%, checker input read 29.70%, new checker input validation 25.56%, canonical
+JSON 21.47%. These nested percentages are not additive. Read-only acceptance
+observation and redundant independent-evidence validation warrant focused
+investigation; no optimizer, improvement or fresh acceptance is qualified yet.
+Port-forward closes. Raw profiles/logs/runtime captures remain private;
+[bounded receipt](evidence/stage-admission-latency-profile.json) records commands,
+source/image identities, executed counts, resource actions and qualification limits.

@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-10-05T13:05:00.723913+00:00",
+  "recordedAt": "2026-10-05T13:22:39.474718+00:00",
   "purpose": "Diagnose original suspended-Job admission/activation latency before another A02 run",
   "sourceParent": "1840d42d24200746281a8b9043cedfb0d1a8eb8d",
   "sourceChange": {
@@ -142,20 +142,438 @@
     "readOnly": true
   },
   "qualification": {
-    "managerImageBuild": "NOT RUN at source checkpoint",
-    "profilingRuntime": "NOT RUN at source checkpoint",
+    "managerImageBuild": "PASS scoped exact archive, zero overlays",
+    "profilingRuntime": "PASS scoped loopback CPU capture",
     "concurrentExecutionAcceptance": "FAIL, unchanged",
     "representativeCodingWorkflow": "NOT RUN",
     "productionQualified": false,
     "fullControllerAPIAndStageSuites": "NOT RUN for this flag change",
-    "scope": "Required source checks; diagnostic flag plumbing only"
+    "scope": "Required source checks, changed manager/CLI archive builds, fenced diagnostic rollout, retained evidence preservation and private CPU profile"
   },
   "privatePacket": "/tmp/tide-stage-admission-latency-20261005",
   "preservation": {
-    "protectedPlanningFilesExact": true,
+    "recordedAt": "2026-10-05T13:16:43.932992+00:00",
+    "deploymentUIDExact": true,
+    "onlyImageSourceAnnotationAndLoopbackProfilingArgumentDiffer": true,
+    "extraArgument": "--pprof-bind-address=127.0.0.1:6060",
+    "nonPodObjectCount": 95,
+    "allNonPodUIDsAndDeclaredConfigurationExact": true,
+    "nonManagerPodCount": 48,
+    "nonManagerPodUIDsExact": true,
+    "financialObjectCount": 38,
+    "originalFinancialExecutionFieldsExact": true,
+    "managerPod": {
+      "name": "stage-manager-5d95b5f498-xds47",
+      "uid": "1b943a03-bd5a-4021-b117-e6213d487e85",
+      "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:fa022dcff430a32727cbcef8e2c60a9b216059c948d9a1c33548d2f63cdbfaad",
+      "restartCount": 0,
+      "ready": true
+    },
+    "nativeReferencesExact": {
+      "repositories": 28,
+      "references": 829,
+      "nativeReferences": 711,
+      "beforeAndAfterSHA256": "9b7fba04a56b682771f9e002f82c8c33f1017261958743e87749639f608bdd86"
+    },
+    "sourceExact": {
+      "workingFiles": 1656,
+      "archivedFiles": 1653
+    },
+    "allOriginalDockerImageIDsPreserved": true,
+    "beforeImages": 172,
+    "afterImages": 173,
+    "containers": 3,
+    "volumes": 13,
+    "availableKiB": 1399580,
+    "buildPhasePrune": false,
+    "engineRestart": false,
+    "productionDeployment": false,
+    "postBuildDerivedCachePrune": {
+      "npmOutputRecord": "tp8s1d0caaaor9mfz6jir1k3k",
+      "GoCompilerCacheRecord": "jouo7ctgv0awf7s4pieroo17x",
+      "GoModuleAndNpmDownloadCachesRetained": true,
+      "imagesAndVolumesNotPruned": true
+    }
+  },
+  "sourceCheckpoint": {
+    "sourceCheckpoint": "a32b0bc2a400e28cdba7dbaac49604643acc2db8",
+    "sourceParent": "1840d42d24200746281a8b9043cedfb0d1a8eb8d",
+    "normalHooksNoOverride": true,
+    "chartHooks": "no applicable files; skipped, not an executed qualification",
+    "protectedPlanningExact": true,
     "mainAndPreservationBranchExact": true,
-    "explicitPathCommit": true,
-    "normalHooksRequired": true,
-    "noProductionDeployment": true
-  }
+    "indexEmpty": true
+  },
+  "repositoryBuild": {
+    "manager": {
+      "sourceCommit": "a32b0bc2a400e28cdba7dbaac49604643acc2db8",
+      "sourceArchiveSHA256": "ef8a2359709cb6509eb1bf2bc1f8ace92a14eb6a11a0351a248cd9d88d68d59a",
+      "qualifiedManifestSHA256": "31ebee4fc1c721e3db5376bfc3ff20bcae8174ee587a3eb72ffad477b7f20de0",
+      "matchingArchiveEntries": 1653,
+      "ignoredFrontendBuildOutputs": [
+        "dashboard/web/dist/assets/index-B67T-2eA.css",
+        "dashboard/web/dist/assets/index-CF4sq44k.js",
+        "dashboard/web/dist/index.html"
+      ],
+      "committedEmbeddedOutputsMatch": true,
+      "cleanSource": "/tmp/tide-stage-admission-latency-20261005/clean-source",
+      "developmentOverlayCount": 0,
+      "normalCommitHooks": "normal hooks, no explicit override",
+      "chartSourceUnchangedFromQualified014c": true,
+      "productionQualified": false,
+      "command": [
+        "make",
+        "docker-build",
+        "IMG=tide-stage-qualified-manager:a32b0bc2"
+      ],
+      "DOCKER_DEFAULT_PLATFORM": "linux/amd64",
+      "tag": "tide-stage-qualified-manager:a32b0bc2",
+      "startedAt": "2026-10-05T13:06:01.564089+00:00",
+      "finishedAt": "2026-10-05T13:11:30.326510+00:00",
+      "elapsedSeconds": 328.7529796017334,
+      "exit": 0,
+      "logSHA256": "e5bfbba5f497b953d79e2ee055bdbef827d69858d5ca4f5173118beaa5205cde",
+      "imageID": "sha256:6a585efaa57e7f0e9a5646dc19c0a6651459a7925c2e2a25ba55c5577ab94dce"
+    },
+    "cli": {
+      "sourceCommit": "a32b0bc2a400e28cdba7dbaac49604643acc2db8",
+      "sourceArchiveSHA256": "ef8a2359709cb6509eb1bf2bc1f8ace92a14eb6a11a0351a248cd9d88d68d59a",
+      "qualifiedManifestSHA256": "31ebee4fc1c721e3db5376bfc3ff20bcae8174ee587a3eb72ffad477b7f20de0",
+      "matchingArchiveEntries": 1653,
+      "ignoredFrontendBuildOutputs": [
+        "dashboard/web/dist/assets/index-B67T-2eA.css",
+        "dashboard/web/dist/assets/index-CF4sq44k.js",
+        "dashboard/web/dist/index.html"
+      ],
+      "committedEmbeddedOutputsMatch": true,
+      "cleanSource": "/tmp/tide-stage-admission-latency-20261005/clean-source",
+      "developmentOverlayCount": 0,
+      "normalCommitHooks": "normal hooks, no explicit override",
+      "chartSourceUnchangedFromQualified014c": true,
+      "productionQualified": false,
+      "command": [
+        "go",
+        "build",
+        "-mod=readonly",
+        "-trimpath",
+        "-buildvcs=false",
+        "-o",
+        "/tmp/tide-stage-admission-latency-20261005/tide",
+        "./cmd/tide"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 98.28644700720906,
+      "startedAt": "2026-10-05T13:06:57.938921+00:00",
+      "finishedAt": "2026-10-05T13:08:36.228464+00:00",
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "toolchain": "go version go1.26.3 darwin/amd64",
+      "zeroGoOverlays": true,
+      "GOWORK": "off",
+      "binarySHA256": "013e277264e05a6885524d1b7fb5a8f9433a27ce7d10cbbfb64e2e737da238ab"
+    },
+    "scope": "Changed manager and CLI built from exact a32b0bc2 archive; remaining component image qualification retains its original 4750e2fd source and dashboard 3a1d3c0d source; seven images were not rebuilt for this diagnostic flag"
+  },
+  "greenHelp": {
+    "command": [
+      "docker",
+      "run",
+      "--rm",
+      "tide-stage-qualified-manager:a32b0bc2",
+      "--pprof-bind-address=127.0.0.1:6060",
+      "--help"
+    ],
+    "exit": 0,
+    "logSHA256": "ae31c1a675f2e35291a203d5bf11f3728403f40f5d1c49f4b5f142bdcc704057",
+    "flagHelpPresent": true,
+    "defaultDisabledDocumented": true,
+    "sourceCommit": "a32b0bc2a400e28cdba7dbaac49604643acc2db8",
+    "imageID": "sha256:6a585efaa57e7f0e9a5646dc19c0a6651459a7925c2e2a25ba55c5577ab94dce",
+    "recordedAt": "2026-10-05T13:12:13.736409+00:00",
+    "managerProcessStarted": false
+  },
+  "initialCapacityRefusal": {
+    "availableKiB": 515296,
+    "guardKiB": 610576,
+    "df": "Filesystem     1024-blocks     Used Available Capacity Mounted on\n/dev/vda1         69459268 65383220    515296     100% /var\n",
+    "recordedAt": "2026-10-05T13:12:08.439148+00:00"
+  },
+  "secondCapacityRefusal": {
+    "availableKiB": 515052,
+    "guardKiB": 610576,
+    "df": "Filesystem     1024-blocks     Used Available Capacity Mounted on\n/dev/vda1         69459268 65383464    515052     100% /var\n",
+    "recordedAt": "2026-10-05T13:13:44.883749+00:00"
+  },
+  "npmOutputCacheRemoval": {
+    "recordedAt": "2026-10-05T13:13:44.503690+00:00",
+    "selectedCache": {
+      "CreatedAt": "2026-10-04 21:22:21.388239768 +0000 UTC",
+      "Description": "mount / from exec /bin/sh -c npm ci",
+      "ID": "tp8s1d0caaaor9mfz6jir1k3k",
+      "LastUsedAt": "48 minutes ago",
+      "Mutable": false,
+      "Parents": [
+        "zesy4fvwww0n6y1ur1vvyqr3c"
+      ],
+      "Reclaimable": true,
+      "Shared": false,
+      "Size": "206.1MB",
+      "Type": "regular",
+      "UsageCount": 2
+    },
+    "command": [
+      "docker",
+      "buildx",
+      "prune",
+      "--filter",
+      "id=tp8s1d0caaaor9mfz6jir1k3k",
+      "--force"
+    ],
+    "exit": 0,
+    "logSHA256": "56b5a5b39938f72af43817fb7c96dbdc435dd7065d28db564dcb357f06febf2c",
+    "availableKiB": 515052,
+    "guardKiB": 610576,
+    "allOriginalImageIDsPreserved": true,
+    "allOriginalContainersAndVolumesExact": true,
+    "GoCompilerAndModuleCacheRetained": true,
+    "npmCacheMountRetained": true,
+    "engineRestart": false,
+    "limit": "Future dashboard builds rerun npm ci; cached package downloads remain"
+  },
+  "compilerCacheRemoval": {
+    "recordedAt": "2026-10-05T13:15:27.238588+00:00",
+    "selectedCache": {
+      "CreatedAt": "2026-10-05 13:06:11.119464545 +0000 UTC",
+      "Description": "cached mount /root/.cache/go-build from exec /bin/sh -c CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -o manager ./cmd/manager with id \"//root/.cache/go-build\"",
+      "ID": "jouo7ctgv0awf7s4pieroo17x",
+      "LastUsedAt": "About a minute ago",
+      "Mutable": true,
+      "Parents": null,
+      "Reclaimable": true,
+      "Shared": false,
+      "Size": "1.041GB",
+      "Type": "exec.cachemount",
+      "UsageCount": 2
+    },
+    "command": [
+      "docker",
+      "buildx",
+      "prune",
+      "--filter",
+      "id=jouo7ctgv0awf7s4pieroo17x",
+      "--force"
+    ],
+    "exit": 0,
+    "logSHA256": "69a74792705516f0048df82bd007afd8dfe1b4057a464cc49e16e9d610e44aa3",
+    "availableKiB": 1553156,
+    "guardKiB": 610576,
+    "allOriginalImageIDsPreserved": true,
+    "allOriginalContainersAndVolumesExact": true,
+    "GoModuleAndNpmDownloadCachesRetained": true,
+    "engineRestart": false,
+    "limit": "Future Docker Go builds recompile; module downloads retained",
+    "priorNpmOutputPruneDidNotRestoreObservedPhysicalHeadroom": true
+  },
+  "kindImport": {
+    "command": [
+      "kind",
+      "load",
+      "docker-image",
+      "tide-stage-qualified-manager:a32b0bc2",
+      "--name",
+      "tide-stage-check-20261001"
+    ],
+    "exit": 0,
+    "elapsedSeconds": 22.427625968120992,
+    "sourceCommit": "a32b0bc2a400e28cdba7dbaac49604643acc2db8",
+    "logSHA256": "ba9c4890c6b9d16f36e46998828a224fa5461e85c154615ad5fb387e026cfec3"
+  },
+  "runtimeIdentity": {
+    "manager": {
+      "sourceCommit": "a32b0bc2a400e28cdba7dbaac49604643acc2db8",
+      "buildTag": "tide-stage-qualified-manager:a32b0bc2",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-manager@sha256:fa022dcff430a32727cbcef8e2c60a9b216059c948d9a1c33548d2f63cdbfaad",
+      "manifestDigest": "sha256:fa022dcff430a32727cbcef8e2c60a9b216059c948d9a1c33548d2f63cdbfaad",
+      "configImageID": "sha256:6a585efaa57e7f0e9a5646dc19c0a6651459a7925c2e2a25ba55c5577ab94dce",
+      "builtConfigImageIDMatches": true,
+      "digestReferenceResolvableByCRI": true
+    }
+  },
+  "rollout": {
+    "exit": 0,
+    "elapsedSeconds": 3.044268964789808,
+    "recordedAt": "2026-10-05T13:16:30.338250+00:00",
+    "deploymentUID": "06067e0c-8e39-4351-aeff-ac3cdd84fbef",
+    "previousImage": "docker.io/library/tide-stage-qualified-manager@sha256:9c1106d76cd4123d3c8dc372c57730d60bb1812c3fc71a2a1753bc98c080c511",
+    "image": "docker.io/library/tide-stage-qualified-manager@sha256:fa022dcff430a32727cbcef8e2c60a9b216059c948d9a1c33548d2f63cdbfaad",
+    "namespace": "stage-qualified-014c27b3",
+    "onlyImageSourceAnnotationAndLoopbackProfilingArgumentChanged": true,
+    "extraArgument": "--pprof-bind-address=127.0.0.1:6060",
+    "fences": [
+      "deployment UID",
+      "resourceVersion",
+      "previous image",
+      "original argument list"
+    ],
+    "dashboardDeployed": false,
+    "productionDeployment": false
+  },
+  "originalManagerRestart": {
+    "recordedAt": "2026-10-05T13:15:25.824362+00:00",
+    "podUID": "a9f272e3-811f-4e63-bea3-41f743c674e7",
+    "containers": [
+      {
+        "name": "manager",
+        "restartCount": 2,
+        "ready": true,
+        "currentStartedAt": "2026-10-05T13:07:51Z",
+        "lastReason": "Error",
+        "lastExitCode": 1,
+        "lastStartedAt": "2026-10-05T12:10:03Z",
+        "lastFinishedAt": "2026-10-05T13:07:45Z"
+      }
+    ]
+  },
+  "previousManagerLog": {
+    "observedAt": "2026-10-05T13:16:10.561752+00:00",
+    "command": [
+      "kubectl",
+      "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+      "--context=kind-tide-stage-check-20261001",
+      "-n",
+      "stage-qualified-014c27b3",
+      "logs",
+      "stage-manager-6bb9f88d64-blhfk",
+      "-c",
+      "manager",
+      "--previous"
+    ],
+    "exit": 0,
+    "logSHA256": "3251a2226026de7379729ace51be7fc49b1957be22b15f66793aa6f13972075f",
+    "logBytes": 570046,
+    "markerCounts": {
+      "leader election lost": 1,
+      "failed to renew lease": 1,
+      "error starting manager": 0,
+      "context deadline exceeded": 4,
+      "OOM": 0,
+      "panic:": 0
+    },
+    "rawPrivate": true
+  },
+  "profile": {
+    "startedAt": "2026-10-05T13:17:55.071932+00:00",
+    "finishedAt": "2026-10-05T13:18:10.451504+00:00",
+    "elapsedSeconds": 16.773179094307125,
+    "requestedProfileSeconds": 15,
+    "profileBytes": 141618,
+    "profileSHA256": "d6bfee9d0e2c4a27532ba181bf8b7ce5ded27b0e9eaad849c1e8904e658b0ad5",
+    "managerPod": {
+      "name": "stage-manager-5d95b5f498-xds47",
+      "uid": "1b943a03-bd5a-4021-b117-e6213d487e85",
+      "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:fa022dcff430a32727cbcef8e2c60a9b216059c948d9a1c33548d2f63cdbfaad",
+      "restartCount": 0,
+      "ready": true
+    },
+    "podFencedBeforeAndAfter": true,
+    "loopbackOnly": true,
+    "productionDeployment": false,
+    "profilePrivate": true,
+    "outputs": {
+      "top": {
+        "command": [
+          "go",
+          "tool",
+          "pprof",
+          "-top",
+          "-nodecount=30",
+          "/tmp/tide-stage-admission-latency-20261005/manager-cpu-15s-private.pb.gz"
+        ],
+        "exit": 0,
+        "outputSHA256": "efa1d8a3d107cef1c42c01118fe9cf70909d82b76801ac0b5e55fa39c076f551"
+      },
+      "cumulative": {
+        "command": [
+          "go",
+          "tool",
+          "pprof",
+          "-top",
+          "-cum",
+          "-nodecount=30",
+          "/tmp/tide-stage-admission-latency-20261005/manager-cpu-15s-private.pb.gz"
+        ],
+        "exit": 0,
+        "outputSHA256": "12eb560754a6eb8a60ca9e29270fac1d7fcc57e26d132fd6b9f9f5ab78c845dd"
+      }
+    },
+    "concurrentAcceptanceClaim": false,
+    "limitations": [
+      "Retained failed/completed fixture state; no fresh concurrent dispatch",
+      "Observation after manager restart; not an isolated comparative throughput benchmark"
+    ]
+  },
+  "acceptedConditionStability": {
+    "exit": 0,
+    "result": "PASS scoped accepted-condition stability on retained original failed A02",
+    "elapsedSeconds": 62.97013468667865,
+    "observationCount": 11,
+    "last": {
+      "index": 10,
+      "observedAt": "2026-10-05T13:18:32.452611+00:00",
+      "elapsedSeconds": 62.86888472083956,
+      "exit": 0,
+      "taskUIDs": [
+        "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+        "52189643-6e2a-46fe-b714-48a8b987e736"
+      ],
+      "readyAccepted": [
+        true,
+        true
+      ],
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-10-05T04:26:19Z",
+          "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+          "observedGeneration": 1,
+          "reason": "TaskAccepted",
+          "status": "True",
+          "type": "StageReady"
+        },
+        {
+          "lastTransitionTime": "2026-10-05T05:06:57Z",
+          "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+          "observedGeneration": 1,
+          "reason": "TaskAccepted",
+          "status": "True",
+          "type": "StageReady"
+        }
+      ],
+      "originalExecutorChecksOutcomeAndProjectBudgetExact": true,
+      "specsAndJobUIDsExact": true,
+      "activeProjectPods": 0,
+      "spentFixtureCents": 20,
+      "tokens": 200,
+      "Unknowns": 1,
+      "pendingUsage": false,
+      "stableSeconds": 61.72728532925248
+    },
+    "freshConcurrencyClaim": false,
+    "completeA02Acceptance": false,
+    "fixtureRestart": false,
+    "clockOrCapEdit": false
+  },
+  "diagnosticSummary": {
+    "totalCPUSampleSeconds": 28.79,
+    "requestedWallSeconds": 15,
+    "cumulativeCPUPercent": {
+      "TaskReconciler.Reconcile": 56.76,
+      "reconcileStageTaskAcceptance": 40.47,
+      "ReadTaskCheckInputArtifact": 29.7,
+      "NewTaskCheckInput": 25.56,
+      "canonicalJSON": 21.47
+    },
+    "nestedPercentagesNotAdditive": true,
+    "supportedNextInvestigation": "Repeated acceptance observation of already accepted Tasks acquires the Project Lease and rereads independent checker evidence; inspect a read-only observation path that preserves current proof and exact independent evidence",
+    "notYetProven": "This retained-state profile does not identify every cause of original dispatch latency, demonstrate throughput improvement or qualify concurrency"
+  },
+  "temporaryPortForwardClosed": true
 }
