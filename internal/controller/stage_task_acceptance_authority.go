@@ -11,7 +11,35 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+// Observation has no external effect. Native proof still validates live sealed
+// membership, approvals, policy, holds and branch containment; current checker
+// evidence must exactly match the retained receipt. A final Task version fence
+// covers the independent evidence reads. Admission and condition publication
+// retain their separate Project Lease requirements.
+func (r *TaskReconciler) observeStageTaskAcceptedCondition(ctx context.Context, repo *gogit.Repository, task *tidev1.Task) error {
+	_, record, err := stageadmission.ObserveAcceptedTask(ctx, r.Deps.CompletionReader, repo, task)
+	if err != nil {
+		return err
+	}
+	integration, verification, err := r.stageTaskAcceptanceEvidence(ctx, repo, task)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(integration, record.Integration) || !reflect.DeepEqual(verification, record.Verification) {
+		return fmt.Errorf("retained task acceptance differs from independent settled check")
+	}
+	var current tidev1.Task
+	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
+		return err
+	}
+	if current.UID != task.UID || current.ResourceVersion != task.ResourceVersion {
+		return fmt.Errorf("task changed during accepted condition observation")
+	}
+	return nil
+}
 
 func (r *TaskReconciler) observeStageTaskAcceptance(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease) (bool, error) {
 	if err := lease.CheckProject(ctx, project); err != nil {

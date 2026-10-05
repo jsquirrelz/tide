@@ -9,6 +9,8 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/uuid"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -32,6 +34,14 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 	repo, err := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
 	if err != nil {
 		return true, result, err
+	}
+	// An already published condition selects a read, never publication
+	// authority. Revalidate native proof and the exact independent check without
+	// contending with new work for its Project Lease. Missing/stale conditions
+	// still require the leased publication path below.
+	accepted := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
+	if accepted != nil && accepted.Status == metav1.ConditionTrue && accepted.Reason == stageTaskAcceptedReason && accepted.ObservedGeneration == task.Generation {
+		return true, result, r.observeStageTaskAcceptedCondition(ctx, repo, task)
 	}
 	out, err := stageadmission.ReadTaskCheckOutput(ctx, repo, task, *e.Output)
 	if err != nil {

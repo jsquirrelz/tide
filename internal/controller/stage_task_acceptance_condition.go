@@ -12,6 +12,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+const stageTaskAcceptedReason = "TaskAccepted"
+
 func (r *TaskReconciler) recordStageTaskAcceptance(ctx context.Context, expected *tidev1.Task, lease *stageadmission.AdmissionLease) error {
 	var current tidev1.Task
 	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
@@ -31,7 +33,7 @@ func (r *TaskReconciler) recordStageTaskAcceptance(ctx context.Context, expected
 		return err
 	}
 	before := current.DeepCopy()
-	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue, Reason: "TaskAccepted", Message: "Current Task integration, complete independent checks, artifacts and exact settlement are accepted", ObservedGeneration: current.Generation})
+	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue, Reason: stageTaskAcceptedReason, Message: "Current Task integration, complete independent checks, artifacts and exact settlement are accepted", ObservedGeneration: current.Generation})
 	if reflect.DeepEqual(before.Status, current.Status) {
 		return nil
 	}
@@ -45,7 +47,7 @@ func (r *TaskReconciler) recordStageTaskAcceptance(ctx context.Context, expected
 // patch fences the original Task version with an optimistic lock.
 func (r *TaskReconciler) stageTaskReadyObservation(ctx context.Context, current *tidev1.Task, pending metav1.Condition) metav1.Condition {
 	accepted := meta.FindStatusCondition(current.Status.Conditions, "StageReady")
-	if accepted == nil || accepted.Status != metav1.ConditionTrue || accepted.Reason != "TaskAccepted" || accepted.ObservedGeneration != current.Generation || r.Deps.CompletionReader == nil || current.Spec.ProjectRef == nil {
+	if accepted == nil || accepted.Status != metav1.ConditionTrue || accepted.Reason != stageTaskAcceptedReason || accepted.ObservedGeneration != current.Generation || r.Deps.CompletionReader == nil || current.Spec.ProjectRef == nil {
 		return pending
 	}
 	repo, err := openStageRepository(r.StageWorkspaceRoot, current.Spec.ProjectRef.UID)

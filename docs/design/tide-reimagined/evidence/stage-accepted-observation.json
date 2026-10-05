@@ -1,0 +1,190 @@
+{
+  "recordedAt": "2026-10-05T13:53:26.665974+00:00",
+  "sourceParent": "d6a5dfb7b92fedd449baca7c018940500ff75af7",
+  "purpose": "Reduce accepted-Task reconciliation contention without granting unleased publication or admission authority",
+  "observation": {
+    "profileSource": "a32b0bc2",
+    "profileReceipt": "stage-admission-latency-profile.json",
+    "cumulativeCPUInTaskAcceptancePercent": 40.47,
+    "nestedPercentageNotBenchmarkGain": true
+  },
+  "change": {
+    "selector": "Existing StageReady=True / TaskAccepted at current generation selects a read only",
+    "currentNativeProof": "ObserveAcceptedTask verifies exact retained acceptance, live membership, policy, approvals, holds and branch containment with Task version fences",
+    "independentCheck": "Current settled checker integration/verification must exactly match retained receipt",
+    "finalFence": "Task UID/resourceVersion after independent evidence reads",
+    "effects": "No Lease access, status write, native reference write, reservation or dispatch for a successful observation",
+    "publicationAndRecovery": "Existing leased paths retained; cleanup remains before observation",
+    "polling": "Ordinary 30s for verified observation; original clocks and caps unchanged"
+  },
+  "red": {
+    "api-red": {
+      "exit": 1,
+      "elapsedSeconds": 120.22609587851912,
+      "finishedAt": "2026-10-05T13:26:53.343511+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [
+        "--- FAIL: TestControllers (74.50s)",
+        "FAIL\nFAIL\tgithub.com/jsquirrelz/tide/internal/controller\t77.984s"
+      ],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 2 of 457 Specs in 74.481 seconds\u001b[0m",
+        "1 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m1 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m455 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "4275c29ff7d1fc783f79e890dc301ca8ee7a307f0b5c94c2c9820423e98eb518",
+      "ownedServers": 2,
+      "ownedServersAbsent": true
+    }
+  },
+  "initialGreen": {
+    "api-green": {
+      "exit": 0,
+      "elapsedSeconds": 118.4533622842282,
+      "finishedAt": "2026-10-05T13:29:47.243729+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 2 of 457 Specs in 77.216 seconds\u001b[0m",
+        "2 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m455 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "fc337de6580869feee12a75a245a9b6cbb5d7864fec1a0c970f2e7f8e0f61c01",
+      "ownedServers": 2,
+      "ownedServersAbsent": true
+    }
+  },
+  "lintFailure": {
+    "lint-fix": {
+      "exit": 2,
+      "elapsedSeconds": 221.5863061239943,
+      "finishedAt": "2026-10-05T13:35:16.087812+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "edd141cf882a7646d8ba7cea54705161901a228f624bd45818cec380897c5c6f",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
+  },
+  "checksAtSourceCheckpoint": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 218.28939545154572,
+      "finishedAt": "2026-10-05T13:40:38.165438+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 185.20191700663418,
+      "finishedAt": "2026-10-05T13:43:44.840703+00:00",
+      "topLevelPasses": 2118,
+      "subtestPasses": 2375,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 12.254 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 9.047 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "3ba593ed79088cd06f7b118f7a2723218181690c23c866b5ccf9e212351b2f2c",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 166.98993648961186,
+      "ci300sWallPassed": true
+    },
+    "test-controller-task-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 69.1379796070978,
+      "finishedAt": "2026-10-05T13:44:55.758052+00:00",
+      "topLevelPasses": 54,
+      "subtestPasses": 248,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "9866ca934f682a9c863b5f3986ff0b76073ec8e161b4700f01838c76212c191c",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 348.3215005584061,
+      "finishedAt": "2026-10-05T13:50:45.849539+00:00",
+      "topLevelPasses": 60,
+      "subtestPasses": 176,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "65fbde0659ad793366a225844c784cc92e52d1fd4b49a083ba8066c54026a060",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
+  },
+  "extendedAPINegativeCases": [
+    "current verification hold rejects a prior accepted condition",
+    "independent checker output mismatch rejects a prior accepted condition"
+  ],
+  "sourceManifest": {
+    "entries": 1656,
+    "sha256": "aaf8d06f0b34fb80dbf1bc9416b0deab5591639b56de67fcc87dc335d5e1eb7a",
+    "exactAtCheckpoint": true
+  },
+  "qualification": {
+    "requiredLintAndUnit": "PASS",
+    "TaskAndStageProtocols": "PASS",
+    "extendedAPIAndFocusedStage": "IN PROGRESS at source checkpoint",
+    "repositoryBuild": "NOT RUN at source checkpoint",
+    "runtimeOptimization": "NOT RUN",
+    "concurrentAcceptance": "FAIL, unchanged",
+    "representativeCodingWorkflow": "NOT RUN",
+    "fullControllerAPISuite": "NOT RUN",
+    "fullStageSuite": "Historical watchdog FAIL retained; not rerun",
+    "productionQualified": false
+  },
+  "preservation": {
+    "protectedPlanningAndMainAndPreservationBranchExact": true,
+    "explicitPathsOnly": true,
+    "normalHooksNoOverrideRequired": true
+  },
+  "privatePacket": "/tmp/tide-stage-accepted-observation-20261005"
+}

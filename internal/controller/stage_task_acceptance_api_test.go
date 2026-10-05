@@ -6,12 +6,14 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"time"
 
 	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -118,6 +120,7 @@ func assertStageTaskAcceptedAPI(ctx context.Context, r *TaskReconciler, task *ti
 	Expect(err).NotTo(HaveOccurred(), "complete independent evidence must be published through Task reconciliation")
 	Expect(record.Verification.ID).To(Equal(task.Status.StageCheckExecution.ID))
 	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeTrue())
+	assertStageTaskAcceptedObservationWithoutLeaseAPI(ctx, r, task, project)
 	assertStageTaskAcceptedConditionsAPI(ctx, r, task)
 	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: tidev1.ConditionBillingHalt, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold future work after acceptance"})
 	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
@@ -150,6 +153,65 @@ func assertStageTaskAcceptedAPI(ctx context.Context, r *TaskReconciler, task *ti
 		Expect(err).NotTo(HaveOccurred())
 		Expect(os.WriteFile(path, append(raw, '\n'), 0600)).To(Succeed())
 	}
+}
+
+// Completed accepted work is an observation. Another writer's Project Lease
+// must not turn that observation into one-second admission contention retries.
+func assertStageTaskAcceptedObservationWithoutLeaseAPI(ctx context.Context, r *TaskReconciler, task *tidev1.Task, project *tidev1.Project) {
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).AcquireForCleanup(ctx, project, "accepted-observation-fixture")
+	Expect(err).NotTo(HaveOccurred())
+	defer func() { Expect(lease.Release(ctx)).To(Succeed()) }()
+	var before coordinationv1.LeaseList
+	Expect(k8sClient.List(ctx, &before, client.InNamespace(task.Namespace))).To(Succeed())
+	conditions := append([]metav1.Condition(nil), task.Status.Conditions...)
+	executor, check := task.Status.StageExecution.DeepCopy(), task.Status.StageCheckExecution.DeepCopy()
+	budget := project.Status.Budget.DeepCopy()
+	reader := r.Deps.CompletionReader
+	leaseReads := 0
+	r.Deps.CompletionReader = &stageTaskAcceptanceReadFault{Reader: reader, get: func(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+		if _, ok := obj.(*coordinationv1.Lease); ok {
+			leaseReads++
+		}
+		return reader.Get(ctx, key, obj, opts...)
+	}}
+	defer func() { r.Deps.CompletionReader = reader }()
+	result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(result.RequeueAfter).To(Equal(30*time.Second), "verified accepted observation must retain ordinary polling while another writer owns the Project Lease")
+	Expect(leaseReads).To(BeZero(), "observation must not acquire or renew the Project Lease")
+	Expect(lease.Check(ctx)).To(Succeed())
+	var after coordinationv1.LeaseList
+	Expect(k8sClient.List(ctx, &after, client.InNamespace(task.Namespace))).To(Succeed())
+	Expect(after.Items).To(Equal(before.Items))
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	Expect(task.Status.Conditions).To(Equal(conditions))
+	Expect(task.Status.StageExecution).To(Equal(executor))
+	Expect(task.Status.StageCheckExecution).To(Equal(check))
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	Expect(&project.Status.Budget).To(Equal(budget))
+	for scenario, change := range map[string]func(){
+		"current verification hold": func() {
+			meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold accepted observation"})
+		},
+		"independent checker output mismatch": func() {
+			task.Status.StageCheckExecution.Output.SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
+		},
+	} {
+		saved := task.DeepCopy()
+		change()
+		Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
+		handled, _, err := r.reconcileStageTaskAcceptance(ctx, task)
+		Expect(handled).To(BeTrue())
+		Expect(err).To(HaveOccurred(), scenario+" must invalidate observation despite a prior accepted condition")
+		Expect(leaseReads).To(BeZero(), "failed observation must not acquire publication authority")
+		task.Status = saved.Status
+		Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+	}
+	Expect(lease.Check(ctx)).To(Succeed())
+	Expect(k8sClient.List(ctx, &after, client.InNamespace(task.Namespace))).To(Succeed())
+	Expect(after.Items).To(Equal(before.Items))
 }
 
 // Cleanup observations must not revoke current accepted evidence merely because
