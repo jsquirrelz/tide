@@ -8510,3 +8510,59 @@ comparative throughput benchmark. Representative coding measurement remains
 NOT RUN behind complete concurrency.
 [Failed original-bound receipt](evidence/stage-accepted-stage-observation-a02-runtime.json)
 and [current matrix](current-acceptance.md) retain exact qualification limits.
+
+
+## 2026-10-05 — Failed-run native ledger reconciles; live audit retains export mismatch
+
+Normal-hook checkpoint `b2a4ff59` preserves the original-bound FAIL before
+subsequent diagnostics. Fenced native export observes API at 16:35:11.936 UTC,
+563,200 archive bytes and 59 refs, with exact before/after reference content.
+Independent archive comparison reconciles 12 unique paid settlements / 12 fixture
+cents / 240 tokens and four retained acceptances, with exact input/output hashes,
+original ancestry, verifier artifacts and terminal/original historical execution
+receipts. Earlier paid first-Task check remains retained; no duplicate attempt
+or accepted owner. This does not restore original-bound current acceptance.
+
+Separate auditor module compiles against clean `2c5eed86` in 11.930s, exit 0,
+no production source changes or build overlays. Uncached live Get/List plus
+exported native verification executes 16:38:55–16:39:35 (39.532s), exit 1: two
+Tasks and both formerly accepted Stages pass at that later API observation;
+join Task, second Stage, root Stage and Project remain unaccepted/pending.
+Live reference content is stable across the audit but differs from the older
+export (later join-check reference); result is not exact current-state
+qualification. Preserve that mismatch and take a separate fresh export before
+rerunning. Later condition restoration does not change the original failure.
+
+Fenced 15s post-bound CPU profile covers 16:35:13.994–16:35:29.450 UTC,
+170,148 bytes, SHA256
+`5b21a46f764456d9bac681363ae485adbfeeb559716b686d8ab601c23a4320fc`.
+Same manager UID/digest, ready/zero restarts before and after; loopback forward
+stops. CPU samples total 45.13s (300.84%); cumulative Task reconciliation is
+50.01%, leased work 44.56%, Stage acceptance verification 21.05%, Task check
+preparation 22.27%, Task acceptance 23.16%, JSON decode 20.10%. These nested
+values are not additive. This shared-node post-bound profile is diagnostic, not
+an isolated comparison or demonstrated speedup. Repeated semantic validation
+and observation invalidation/recovery remain the next investigation targets.
+
+
+## 2026-10-05 — Matching export/live audit confirms four accepted scopes, four pending
+
+Separate fresh native export captures API at 16:42:10.406 UTC, 573,440 bytes
+and 60 refs. Same clean-source read-only auditor runs 16:43:06.450–16:43:40.874
+UTC (34.424s), exit 1. Reference content matches the export and remains exact
+before/after the audit. Uncached live Get/List plus native acceptance validators
+pass both independent Tasks and grandchild/containing Stage. Join Task lacks
+an acceptance receipt; second/root Stages lack authoritative outcome execution;
+Project waits for independently accepted root. All eight scopes are checked.
+
+The original 40-minute FAIL is unchanged. Automatic restoration of two current
+Stage conditions is later diagnostic evidence, not completion within the bound.
+Later Project accounting records 22 cents / 240 tokens and one Unknown; this
+includes conservative exposure and must not be conflated with the original
+12 paid settlements / 12 fixture cents. Join-check expiry/recovery and final
+settlement reconciliation remain required. No source, cap or clock intervention.
+
+Auditor binary SHA256 `85f0b7ac83124ea6c7db2f93b2fa62b118981940b00384d0b20efed74c446548`;
+result log SHA256 `0fa66ef2fbd42b1b40c556f872e5b4bcbdbcc9b9f6e9a0d392c9216d32c681a8`.
+[Runtime receipt](evidence/stage-accepted-stage-observation-a02-runtime.json)
+preserves both the earlier export mismatch and this exact-match result.
