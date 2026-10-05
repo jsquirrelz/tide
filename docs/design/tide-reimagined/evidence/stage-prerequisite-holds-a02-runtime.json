@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "result": "IN PROGRESS; no concurrency or complete acceptance claim",
+  "recordedAt": "2026-10-05T11:41:40.240263+00:00",
+  "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+  "cleanBuildReceipt": "stage-prerequisite-holds-repository-build.json",
+  "project": {
+    "name": "repository-a02-holds-1791200303",
+    "uid": "fe601e3a-d664-4d76-86d6-c5641598aa07",
+    "namespace": "stage-qualified-014c27b3",
+    "createdAt": "2026-10-05T11:38:27Z",
+    "resourceVersion": "1708412",
+    "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3"
+  },
+  "cliApply": {
+    "command": [
+      "/tmp/tide-stage-prerequisite-holds-build-20261005/tide",
+      "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+      "--context=kind-tide-stage-check-20261001",
+      "-n",
+      "stage-qualified-014c27b3",
+      "apply",
+      "-f",
+      "/tmp/tide-stage-prerequisite-holds-build-20261005/a02-parallel/project.json"
+    ],
+    "exit": 0,
+    "startedAt": "2026-10-05T11:38:23.176072+00:00",
+    "finishedAt": "2026-10-05T11:38:27.344034+00:00",
+    "elapsedSeconds": 4.168013582006097,
+    "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+    "developmentOverlayCount": 0,
+    "managerUIDPatchPerformed": false,
+    "fixtureSpecUnchanged": true,
+    "inferenceFixtureUID": "c7a3d230-a612-4948-abbd-c73ac3f85334",
+    "inferenceFixtureSHA256": "f8714592871e1fa85f5211c613a3ee1e4950a7547001856e2381d0fbeef6fbe4"
+  },
+  "fixtureTemplateSHA256": "e6c40b7804e79e07ed2b15438c8611e55586885fe1077cc5d0fc66d6a20536a7",
+  "effectiveVerificationPolicy": {
+    "enabled": true,
+    "commands": [
+      "test \"$(cat first.txt)\" = \"fixture first\"",
+      "test \"$(cat third.txt)\" = \"fixture third\"",
+      "test \"$(cat second.txt)\" = \"fixture second\""
+    ],
+    "requiredArtifacts": [
+      "first.txt",
+      "third.txt",
+      "second.txt"
+    ],
+    "budgetCents": 20,
+    "maxDuration": "12m",
+    "maxRepairAttempts": 0
+  },
+  "projectCapCents": 200,
+  "deterministicInferenceDelaySeconds": 12,
+  "fixtureSpecUnchanged": true,
+  "clockOrCapReset": false,
+  "oldProjectOrAttemptRevived": false,
+  "observerProcess": {
+    "pid": 95841,
+    "pgid": 95841,
+    "command": [
+      "python3",
+      "/tmp/tide-stage-prerequisite-holds-build-20261005/a02-parallel/observe.py"
+    ],
+    "startedAt": "2026-10-05T11:38:27.742321+00:00",
+    "captureWallBoundSeconds": 2400,
+    "fixtureClockReset": false
+  },
+  "integrationInfrastructureAttempts": {
+    "authoredProjectOverride": null,
+    "builtinDefault": 3,
+    "defaultSource": "internal/stage/policy.go:ResolvePolicy",
+    "scopeOverridesMustBeObserved": true
+  },
+  "qualification": {
+    "positiveExecutorOverlap": "PENDING",
+    "independentTaskNativeAcceptance": "PENDING",
+    "joinHeldUntilAcceptedPrerequisites": "PENDING",
+    "joinRootAndProjectNativeAcceptance": "PENDING",
+    "completeAccounting": "PENDING",
+    "actualBrowserCorrelation": "NOT RUN",
+    "completeA02Acceptance": false
+  },
+  "priorRuntimeEvidence": "stage-admission-reads-a02-runtime.json",
+  "limits": [
+    "Capture begins immediately after actual Project creation and never changes runtime clocks",
+    "Original 12-minute verification windows, 20-cent verification budgets, maxRepairAttempts zero and 200-cent Project cap are retained",
+    "Observer is bounded at 40 minutes with no restart; native acceptance/accounting and positive container overlap require separate evidence",
+    "Dashboard is built/loaded but not deployed; real browser correlation remains unqualified",
+    "Source/build/preservation PASS does not establish concurrent acceptance or coding usefulness"
+  ],
+  "privatePacket": "/tmp/tide-stage-prerequisite-holds-build-20261005/a02-parallel"
+}

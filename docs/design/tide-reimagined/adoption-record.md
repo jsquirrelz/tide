@@ -7779,3 +7779,68 @@ Read-only pre-build baseline retains 169 image IDs, three containers, 13
 volumes, 109 namespace objects and 27 repositories / 769 refs (657 native).
 No speedup, concurrency, complete Stage/API, browser or production claim follows
 from source PASS. Full adoption and representative coding workflow remain open.
+
+
+### 2026-10-05 — Clean prerequisite-hold build and isolated preservation PASS
+
+Exact `4750e2fd` archive and 1,655-file frozen source pass all seven repository
+image builds plus CLI with zero overlays. Manager takes 162.251s, dashboard
+31.889s; five dependencies take 0.832–2.177s and retain their prior image IDs.
+CLI takes 108.264s with Go 1.26.3 darwin/amd64, SHA256
+`013e277264e05a6885524d1b7fb5a8f9433a27ce7d10cbbfb64e2e737da238ab`. Docker client/server 29.5.2; Kind 0.31.0;
+kubectl client 1.34.1. All seven config identities and digest references verify
+through CRI. Changed manager/dashboard images load in 36.704s.
+
+After builds, available VM disk is 539,296 KiB. Four exact unshared, reclaimable
+regular binary-build cache outputs from the successful `9f1f5fb0`/`4750e2fd`
+manager/dashboard windows are reclaimed by ID. Module/compiler cache mounts
+are not selected. All 171 current images, three containers and 13 volumes remain
+exact; 858,908 KiB exceeds the recorded 707,543 KiB import guard. No engine
+restart or image/volume deletion. This pre-load capacity step is separate from
+the build-phase no-prune statement.
+
+Manager-only rollout passes in 5.931s, with original Deployment UID/RV/image
+fences. Ready Pod `a9f272e3-811f-4e63-bea3-41f743c674e7`
+has zero restarts and digest
+`sha256:9c1106d76cd4123d3c8dc372c57730d60bb1812c3fc71a2a1753bc98c080c511`.
+All 73 non-Pod identities/configs, 35 non-manager Pods and 30 original financial/
+execution fields remain exact. All 27 repositories / 769 refs (657 native)
+retain SHA256 `40f2395b5610ddefe69f0921e4091fc471ed13808f5d2202c1c3fecef4c5c0a4`.
+All 169 pre-build image IDs remain among 171 images; available disk after load/
+rollout is 549,200 KiB. No TLS/seed/config/cap/window changes or new CRB.
+
+Original accepted conditions remain stable for 65.454s / 12 captures; observer
+exits 0 in 66.522s, retaining exact execution/check/outcome identities, Job UIDs,
+specifications and original 20 fixture cents / 200 tokens / one Unknown, with
+no pending usage or active Pods for that original failed Project.
+
+Captured new-manager logs from 11:29:59–11:32:42Z contain zero occurrences of
+the two targeted pending/missing Stage acceptance error messages. Thirty-five
+remaining error retries are 32 exhausted Task check windows and three Lease
+errors. One interval is control-flow evidence, not a throughput comparison.
+[Build/live receipt](evidence/stage-prerequisite-holds-repository-build.json)
+retains exact identities, commands, hashes, capacity operations and limits.
+Fresh unchanged-fixture A02 is next; complete browser, Stage/API, A03–A19,
+F-93/default-parallel etcd, coexistence/import/rollback/release and the real
+coding-cost workflow remain open. Production remains gated.
+
+
+### 2026-10-05 — Fresh prerequisite-hold A02 starts under unchanged bounds
+
+Clean `4750e2fd` CLI applies `repository-a02-holds-1791200303` in 4.168s,
+exit 0; Project UID `fe601e3a-d664-4d76-86d6-c5641598aa07`, created 11:38:27Z.
+Template bytes retain SHA256 `e6c40b7804e79e07ed2b15438c8611e55586885fe1077cc5d0fc66d6a20536a7`;
+specification, inference ConfigMap UID/content, 12-second delay, 12-minute
+verification windows / 20-cent budgets / zero repairs and 200-cent Project cap
+remain exact. No historical Project/attempt revival or UID allowlist patch.
+
+Original observer PID/PGID `95841` begins
+`2026-10-05T11:38:27.742321+00:00`, immediately after creation, with a
+40-minute wall bound. It captures actual transitions and per-container log
+command exits/hashes, and does not redefine runtime clock origins.
+[Fresh run receipt](evidence/stage-prerequisite-holds-a02-runtime.json) is
+IN PROGRESS. Positive executor overlap, native branch/join/root/Project
+acceptance, final reconciliation and actual browser correlation remain unproven.
+All prior failed attempts and their settled/Unknown evidence remain separate.
+The representative coding workflow follows concurrent acceptance; the full
+adoption goal remains open.

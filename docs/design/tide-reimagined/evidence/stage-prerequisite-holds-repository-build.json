@@ -1,0 +1,630 @@
+{
+  "schemaVersion": 1,
+  "result": "PASS seven clean repository images, CLI, exact CRI identities, isolated manager rollout, original state preservation and scoped accepted-condition stability; fresh A02 NOT RUN",
+  "recordedAt": "2026-10-05T11:36:53.832776+00:00",
+  "sourceQualification": "stage-prerequisite-holds.json",
+  "source": {
+    "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+    "sourceArchiveSHA256": "2869ee72d98208bf0effe54bd4526ff03dbd5aafe06a55d15f1644b78b344b98",
+    "qualifiedManifestSHA256": "9a361976dc526fb37abb18d650270e5fa8f5a248865f56680a00738140600b94",
+    "matchingArchiveEntries": 1652,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-C6G9lojv.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "cleanSource": "/tmp/tide-stage-prerequisite-holds-build-20261005/clean-source",
+    "developmentOverlayCount": 0,
+    "normalCommitHooks": "normal hooks, no explicit override",
+    "chartSourceUnchangedFromQualified014c": true,
+    "productionQualified": false
+  },
+  "toolchain": {
+    "go": "go version go1.26.3 darwin/amd64",
+    "docker": "29.5.2/29.5.2",
+    "kind": "kind v0.31.0 go1.25.5 darwin/amd64",
+    "kubectlClient": "v1.34.1"
+  },
+  "images": {
+    "manager": {
+      "command": [
+        "make",
+        "docker-build",
+        "IMG=tide-stage-qualified-manager:4750e2fd"
+      ],
+      "dockerfile": null,
+      "tag": "tide-stage-qualified-manager:4750e2fd",
+      "startedAt": "2026-10-05T11:19:11.467914+00:00",
+      "finishedAt": "2026-10-05T11:21:53.695853+00:00",
+      "elapsedSeconds": 162.25090732984245,
+      "exit": 0,
+      "logSHA256": "41047c2f38e5c7fc7497ad939fe4728189aefb224a04c6b7287f5d415f0f0720",
+      "configImageID": "sha256:073fbfc2260950ae326e847e5b2965582d3a31e2642d1cb883be2e681742c399",
+      "platform": "linux/amd64"
+    },
+    "dashboard": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "Dockerfile.dashboard",
+        "-t",
+        "tide-stage-qualified-dashboard:4750e2fd",
+        "."
+      ],
+      "dockerfile": "Dockerfile.dashboard",
+      "tag": "tide-stage-qualified-dashboard:4750e2fd",
+      "startedAt": "2026-10-05T11:21:54.329009+00:00",
+      "finishedAt": "2026-10-05T11:22:26.218709+00:00",
+      "elapsedSeconds": 31.889055791310966,
+      "exit": 0,
+      "logSHA256": "dd53bc9196157decd18c29bc40fc63597b6179e06bfdc3b90fc6a68ad0d93029",
+      "configImageID": "sha256:f58d5ac9e04aa155a279248ab18d8408296388982fbf25bf7430b1b5b7edd6db",
+      "platform": "linux/amd64"
+    },
+    "worker": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "cmd/tide-langgraph-verifier/Dockerfile",
+        "-t",
+        "tide-stage-qualified-worker:4750e2fd",
+        "."
+      ],
+      "dockerfile": "cmd/tide-langgraph-verifier/Dockerfile",
+      "tag": "tide-stage-qualified-worker:4750e2fd",
+      "startedAt": "2026-10-05T11:22:26.696230+00:00",
+      "finishedAt": "2026-10-05T11:22:28.874035+00:00",
+      "elapsedSeconds": 2.177285797894001,
+      "exit": 0,
+      "logSHA256": "53b4787fdca2a6b77f5acccdc697e65dfb1db2cd864c97ba846edab534758cd1",
+      "configImageID": "sha256:2f554232ffc010f5964a9a2236c8c73fe683d55534043143e2fea5bd9d01dff8",
+      "platform": "linux/amd64"
+    },
+    "credproxy": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "images/credproxy/Dockerfile",
+        "-t",
+        "tide-stage-qualified-credproxy:4750e2fd",
+        "."
+      ],
+      "dockerfile": "images/credproxy/Dockerfile",
+      "tag": "tide-stage-qualified-credproxy:4750e2fd",
+      "startedAt": "2026-10-05T11:22:29.308166+00:00",
+      "finishedAt": "2026-10-05T11:22:30.789817+00:00",
+      "elapsedSeconds": 1.4811731176450849,
+      "exit": 0,
+      "logSHA256": "7b9221318f41d99b1593144921be299ae9773d240b644a9d81b3217534c80f58",
+      "configImageID": "sha256:7598ff8406af4a4dcda067cf83b3a3a25ffd880e5df767a9b23112e9a0dab741",
+      "platform": "linux/amd64"
+    },
+    "push": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "images/tide-push/Dockerfile",
+        "-t",
+        "tide-stage-qualified-push:4750e2fd",
+        "."
+      ],
+      "dockerfile": "images/tide-push/Dockerfile",
+      "tag": "tide-stage-qualified-push:4750e2fd",
+      "startedAt": "2026-10-05T11:22:31.226944+00:00",
+      "finishedAt": "2026-10-05T11:22:32.562437+00:00",
+      "elapsedSeconds": 1.3350471705198288,
+      "exit": 0,
+      "logSHA256": "e43e58759fa5853415b02106a9dede73b93963e4a6570199312a9faacf39eddd",
+      "configImageID": "sha256:95ba2b7ed199d430ce57eb2a138da82394de171e7c11bb22a9c10253f99c12ed",
+      "platform": "linux/amd64"
+    },
+    "reporter": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "images/tide-reporter/Dockerfile",
+        "-t",
+        "tide-stage-qualified-reporter:4750e2fd",
+        "."
+      ],
+      "dockerfile": "images/tide-reporter/Dockerfile",
+      "tag": "tide-stage-qualified-reporter:4750e2fd",
+      "startedAt": "2026-10-05T11:22:32.962949+00:00",
+      "finishedAt": "2026-10-05T11:22:34.964041+00:00",
+      "elapsedSeconds": 2.0007578311488032,
+      "exit": 0,
+      "logSHA256": "637720bdfef2f2a8fd38f9dba352d753714d78e6bfaef75f254ba1774747fa71",
+      "configImageID": "sha256:6ef1b75b8e873072d8d7585b4e67a80f62e3ea2417d376c31b835b838c1b3b88",
+      "platform": "linux/amd64"
+    },
+    "git-http": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "images/tide-git-http-server/Dockerfile",
+        "-t",
+        "tide-stage-qualified-git-http:4750e2fd",
+        "."
+      ],
+      "dockerfile": "images/tide-git-http-server/Dockerfile",
+      "tag": "tide-stage-qualified-git-http:4750e2fd",
+      "startedAt": "2026-10-05T11:22:35.403145+00:00",
+      "finishedAt": "2026-10-05T11:22:36.235548+00:00",
+      "elapsedSeconds": 0.8319187052547932,
+      "exit": 0,
+      "logSHA256": "a7888e6c4dec680a8dabad5121ef841a9b19649d7b204226bdbe980991ac9d72",
+      "configImageID": "sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625",
+      "platform": "linux/amd64"
+    }
+  },
+  "cli": {
+    "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+    "sourceArchiveSHA256": "2869ee72d98208bf0effe54bd4526ff03dbd5aafe06a55d15f1644b78b344b98",
+    "qualifiedManifestSHA256": "9a361976dc526fb37abb18d650270e5fa8f5a248865f56680a00738140600b94",
+    "matchingArchiveEntries": 1652,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-C6G9lojv.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "cleanSource": "/tmp/tide-stage-prerequisite-holds-build-20261005/clean-source",
+    "developmentOverlayCount": 0,
+    "normalCommitHooks": "normal hooks, no explicit override",
+    "chartSourceUnchangedFromQualified014c": true,
+    "productionQualified": false,
+    "command": [
+      "go",
+      "build",
+      "-mod=readonly",
+      "-trimpath",
+      "-buildvcs=false",
+      "-o",
+      "/tmp/tide-stage-prerequisite-holds-build-20261005/tide",
+      "./cmd/tide"
+    ],
+    "exit": 0,
+    "elapsedSeconds": 108.2639916697517,
+    "startedAt": "2026-10-05T11:20:15.530596+00:00",
+    "finishedAt": "2026-10-05T11:22:03.795291+00:00",
+    "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "toolchain": "go version go1.26.3 darwin/amd64",
+    "zeroGoOverlays": true,
+    "GOWORK": "off",
+    "binarySHA256": "013e277264e05a6885524d1b7fb5a8f9433a27ce7d10cbbfb64e2e737da238ab"
+  },
+  "imageComparison": {
+    "manager": {
+      "tag": "tide-stage-qualified-manager:4750e2fd",
+      "expectedImageID": "sha256:073fbfc2260950ae326e847e5b2965582d3a31e2642d1cb883be2e681742c399",
+      "previousImageID": "sha256:34cc5871b8c39fee1b523a0b9b7d9cfccf4f3d876f054ceb6bdd838fb761a51f",
+      "imageUnchanged": false
+    },
+    "dashboard": {
+      "tag": "tide-stage-qualified-dashboard:4750e2fd",
+      "expectedImageID": "sha256:f58d5ac9e04aa155a279248ab18d8408296388982fbf25bf7430b1b5b7edd6db",
+      "previousImageID": "sha256:6570c3e04486e15dff530f8c9774ee3306d87b17d2af8fb5178bdc24735d1aeb",
+      "imageUnchanged": false
+    },
+    "worker": {
+      "tag": "tide-stage-qualified-worker:4750e2fd",
+      "expectedImageID": "sha256:2f554232ffc010f5964a9a2236c8c73fe683d55534043143e2fea5bd9d01dff8",
+      "previousImageID": "sha256:2f554232ffc010f5964a9a2236c8c73fe683d55534043143e2fea5bd9d01dff8",
+      "imageUnchanged": true
+    },
+    "credproxy": {
+      "tag": "tide-stage-qualified-credproxy:4750e2fd",
+      "expectedImageID": "sha256:7598ff8406af4a4dcda067cf83b3a3a25ffd880e5df767a9b23112e9a0dab741",
+      "previousImageID": "sha256:7598ff8406af4a4dcda067cf83b3a3a25ffd880e5df767a9b23112e9a0dab741",
+      "imageUnchanged": true
+    },
+    "push": {
+      "tag": "tide-stage-qualified-push:4750e2fd",
+      "expectedImageID": "sha256:95ba2b7ed199d430ce57eb2a138da82394de171e7c11bb22a9c10253f99c12ed",
+      "previousImageID": "sha256:95ba2b7ed199d430ce57eb2a138da82394de171e7c11bb22a9c10253f99c12ed",
+      "imageUnchanged": true
+    },
+    "reporter": {
+      "tag": "tide-stage-qualified-reporter:4750e2fd",
+      "expectedImageID": "sha256:6ef1b75b8e873072d8d7585b4e67a80f62e3ea2417d376c31b835b838c1b3b88",
+      "previousImageID": "sha256:6ef1b75b8e873072d8d7585b4e67a80f62e3ea2417d376c31b835b838c1b3b88",
+      "imageUnchanged": true
+    },
+    "git-http": {
+      "tag": "tide-stage-qualified-git-http:4750e2fd",
+      "expectedImageID": "sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625",
+      "previousImageID": "sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625",
+      "imageUnchanged": true
+    }
+  },
+  "kindLoad": {
+    "command": [
+      "kind",
+      "load",
+      "docker-image",
+      "tide-stage-qualified-manager:4750e2fd",
+      "tide-stage-qualified-dashboard:4750e2fd",
+      "--name",
+      "tide-stage-check-20261001"
+    ],
+    "exit": 0,
+    "startedAt": "2026-10-05T11:27:58.382692+00:00",
+    "finishedAt": "2026-10-05T11:28:35.087671+00:00",
+    "elapsedSeconds": 36.70413065422326,
+    "changedRoles": [
+      "manager",
+      "dashboard"
+    ],
+    "logSHA256": "a8e002e4d8819c0168f20078b54b1fa465e73c35e796d7438abb74764372e439"
+  },
+  "runtimeImageIdentities": {
+    "credproxy": {
+      "buildTag": "tide-stage-qualified-credproxy:4750e2fd",
+      "builtConfigImageIDMatches": true,
+      "configImageID": "sha256:7598ff8406af4a4dcda067cf83b3a3a25ffd880e5df767a9b23112e9a0dab741",
+      "digestReferenceResolvableByCRI": true,
+      "manifestDigest": "sha256:c7356002ed7e64bed930c006bc31d5eb6d15df365783b013609a3b2b65673aa7",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-credproxy@sha256:c7356002ed7e64bed930c006bc31d5eb6d15df365783b013609a3b2b65673aa7",
+      "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+      "unchangedImageAlreadyLoaded": true
+    },
+    "dashboard": {
+      "buildTag": "tide-stage-qualified-dashboard:4750e2fd",
+      "builtConfigImageIDMatches": true,
+      "configImageID": "sha256:f58d5ac9e04aa155a279248ab18d8408296388982fbf25bf7430b1b5b7edd6db",
+      "digestReferenceResolvableByCRI": true,
+      "manifestDigest": "sha256:37ee69785aef46b5dd7440b46eafdaf44c82f76aec08d480cd2ce62ce9fe4b68",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-dashboard@sha256:37ee69785aef46b5dd7440b46eafdaf44c82f76aec08d480cd2ce62ce9fe4b68",
+      "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+      "unchangedImageAlreadyLoaded": false
+    },
+    "git-http": {
+      "buildTag": "tide-stage-qualified-git-http:4750e2fd",
+      "builtConfigImageIDMatches": true,
+      "configImageID": "sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625",
+      "digestReferenceResolvableByCRI": true,
+      "manifestDigest": "sha256:ff003933ed887742837d6651c273ebf7011d8c73db9223773236f8517daa0e2d",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-git-http@sha256:ff003933ed887742837d6651c273ebf7011d8c73db9223773236f8517daa0e2d",
+      "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+      "unchangedImageAlreadyLoaded": true
+    },
+    "manager": {
+      "buildTag": "tide-stage-qualified-manager:4750e2fd",
+      "builtConfigImageIDMatches": true,
+      "configImageID": "sha256:073fbfc2260950ae326e847e5b2965582d3a31e2642d1cb883be2e681742c399",
+      "digestReferenceResolvableByCRI": true,
+      "manifestDigest": "sha256:9c1106d76cd4123d3c8dc372c57730d60bb1812c3fc71a2a1753bc98c080c511",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-manager@sha256:9c1106d76cd4123d3c8dc372c57730d60bb1812c3fc71a2a1753bc98c080c511",
+      "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+      "unchangedImageAlreadyLoaded": false
+    },
+    "push": {
+      "buildTag": "tide-stage-qualified-push:4750e2fd",
+      "builtConfigImageIDMatches": true,
+      "configImageID": "sha256:95ba2b7ed199d430ce57eb2a138da82394de171e7c11bb22a9c10253f99c12ed",
+      "digestReferenceResolvableByCRI": true,
+      "manifestDigest": "sha256:26a5653c1e43c50bb1eb816119f7e88a69534e7281ae9bc1f5b9575e2a4a5ec0",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-push@sha256:26a5653c1e43c50bb1eb816119f7e88a69534e7281ae9bc1f5b9575e2a4a5ec0",
+      "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+      "unchangedImageAlreadyLoaded": true
+    },
+    "reporter": {
+      "buildTag": "tide-stage-qualified-reporter:4750e2fd",
+      "builtConfigImageIDMatches": true,
+      "configImageID": "sha256:6ef1b75b8e873072d8d7585b4e67a80f62e3ea2417d376c31b835b838c1b3b88",
+      "digestReferenceResolvableByCRI": true,
+      "manifestDigest": "sha256:a7a6c5ccbdf09c1d238c2602fc78b602fa26eef521eb4003abf54a510b42c9fa",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-reporter@sha256:a7a6c5ccbdf09c1d238c2602fc78b602fa26eef521eb4003abf54a510b42c9fa",
+      "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+      "unchangedImageAlreadyLoaded": true
+    },
+    "worker": {
+      "buildTag": "tide-stage-qualified-worker:4750e2fd",
+      "builtConfigImageIDMatches": true,
+      "configImageID": "sha256:2f554232ffc010f5964a9a2236c8c73fe683d55534043143e2fea5bd9d01dff8",
+      "digestReferenceResolvableByCRI": true,
+      "manifestDigest": "sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+      "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+      "unchangedImageAlreadyLoaded": true
+    }
+  },
+  "managerRollout": {
+    "exit": 0,
+    "elapsedSeconds": 5.931334310211241,
+    "recordedAt": "2026-10-05T11:29:59.412832+00:00",
+    "deploymentUID": "06067e0c-8e39-4351-aeff-ac3cdd84fbef",
+    "previousImage": "docker.io/library/tide-stage-qualified-manager@sha256:d939aab621c2c126e1c008cd9dc9ca27c03bceebf5485d9f9decf8fad0b4abe2",
+    "image": "docker.io/library/tide-stage-qualified-manager@sha256:9c1106d76cd4123d3c8dc372c57730d60bb1812c3fc71a2a1753bc98c080c511",
+    "namespace": "stage-qualified-014c27b3",
+    "onlyImageAndSourceAnnotationChanged": true,
+    "fences": [
+      "deployment UID",
+      "resourceVersion",
+      "previous image"
+    ],
+    "dashboardDeployed": false,
+    "productionDeployment": false
+  },
+  "runtimeConfiguration": {
+    "watchNamespace": "stage-qualified-014c27b3",
+    "developmentStageRuntimeOptIn": true,
+    "productionDefaultsRemainGated": true,
+    "managerConfigAndFixtureDataExact": true,
+    "newClusterRoleBinding": false,
+    "TLSOrSeedRotation": false,
+    "deterministicInferenceDelaySeconds": 12,
+    "capsAndWindowsChanged": false,
+    "dashboardDeployed": false
+  },
+  "preservation": {
+    "recordedAt": "2026-10-05T11:31:00.953613+00:00",
+    "deploymentUIDExact": true,
+    "onlyImageAndSourceAnnotationDiffer": true,
+    "nonPodObjectCount": 73,
+    "allNonPodUIDsAndDeclaredConfigurationExact": true,
+    "nonManagerPodCount": 35,
+    "nonManagerPodUIDsExact": true,
+    "financialObjectCount": 30,
+    "originalFinancialExecutionFieldsExact": true,
+    "managerPod": {
+      "name": "stage-manager-6bb9f88d64-blhfk",
+      "uid": "a9f272e3-811f-4e63-bea3-41f743c674e7",
+      "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:9c1106d76cd4123d3c8dc372c57730d60bb1812c3fc71a2a1753bc98c080c511",
+      "restartCount": 0,
+      "ready": true
+    },
+    "nativeReferencesExact": {
+      "repositories": 27,
+      "references": 769,
+      "nativeReferences": 657,
+      "beforeAndAfterSHA256": "40f2395b5610ddefe69f0921e4091fc471ed13808f5d2202c1c3fecef4c5c0a4"
+    },
+    "sourceExact": {
+      "workingFiles": 1655,
+      "archivedFiles": 1652
+    },
+    "allOriginalDockerImageIDsPreserved": true,
+    "beforeImages": 169,
+    "afterImages": 171,
+    "containers": 3,
+    "volumes": 13,
+    "availableKiB": 549200,
+    "buildPhasePrune": false,
+    "engineRestart": false,
+    "productionDeployment": false
+  },
+  "acceptedStability": {
+    "exit": 0,
+    "result": "PASS scoped accepted-condition stability on retained original failed A02",
+    "elapsedSeconds": 66.52195521909744,
+    "observationCount": 12,
+    "last": {
+      "index": 11,
+      "observedAt": "2026-10-05T11:33:44.597055+00:00",
+      "elapsedSeconds": 66.4507571393624,
+      "exit": 0,
+      "taskUIDs": [
+        "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+        "52189643-6e2a-46fe-b714-48a8b987e736"
+      ],
+      "readyAccepted": [
+        true,
+        true
+      ],
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-10-05T04:26:19Z",
+          "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+          "observedGeneration": 1,
+          "reason": "TaskAccepted",
+          "status": "True",
+          "type": "StageReady"
+        },
+        {
+          "lastTransitionTime": "2026-10-05T05:06:57Z",
+          "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+          "observedGeneration": 1,
+          "reason": "TaskAccepted",
+          "status": "True",
+          "type": "StageReady"
+        }
+      ],
+      "originalExecutorChecksOutcomeAndProjectBudgetExact": true,
+      "specsAndJobUIDsExact": true,
+      "activeProjectPods": 0,
+      "spentFixtureCents": 20,
+      "tokens": 200,
+      "Unknowns": 1,
+      "pendingUsage": false,
+      "stableSeconds": 65.45438500028104
+    },
+    "freshConcurrencyClaim": false,
+    "completeA02Acceptance": false,
+    "fixtureRestart": false,
+    "clockOrCapEdit": false
+  },
+  "postRolloutDiagnostic": {
+    "command": [
+      "kubectl",
+      "--kubeconfig=/tmp/tide-stage-check-kind-20261001/kubeconfig",
+      "--context=kind-tide-stage-check-20261001",
+      "-n",
+      "stage-qualified-014c27b3",
+      "logs",
+      "pod/stage-manager-6bb9f88d64-blhfk",
+      "-c",
+      "manager",
+      "--since-time=2026-10-05T11:29:59Z",
+      "--timestamps"
+    ],
+    "exit": 0,
+    "capturedAt": "2026-10-05T11:32:42.261304+00:00",
+    "logSHA256": "c014d8819004e1f9eb11a978618180196402ccfb999d7e03760e7588890de34d",
+    "logBytes": 79455,
+    "reconcilerErrorCount": 35,
+    "ignoredRequeueWarningCount": 35,
+    "pendingStageAcceptanceTextCount": 0,
+    "missingStageAcceptanceTextCount": 0,
+    "limit": "One post-rollout captured interval, not a live throughput comparison",
+    "remainingErrorClasses": {
+      "task integration check window exhausted": 32,
+      "lease": 3
+    }
+  },
+  "preLoadCapacity": {
+    "recordedAt": "2026-10-05T11:27:09.765183+00:00",
+    "selectedCacheCount": 4,
+    "availableKiB": 858908,
+    "requiredHeadroomKiB": 707543,
+    "headroomPass": true,
+    "allCurrentImageIDsContainersAndVolumesExact": true,
+    "all169OriginalImageIDsPreserved": true,
+    "imageCount": 171,
+    "containers": 3,
+    "volumes": 13,
+    "compilerAndModuleCacheMountsNotSelected": true,
+    "engineRestart": false
+  },
+  "exactDerivedCacheSelection": [
+    {
+      "ID": "smi4na03u57iobfo2mradvqae",
+      "Size": "78.86MB",
+      "CreatedAt": "2026-10-05 06:27:23.084326594 +0000 UTC",
+      "Type": "regular",
+      "Reclaimable": true,
+      "Shared": false,
+      "descriptionSHA256": "eb44b894c57b3451d70de08748ee1708a050a6a271d402ddf1c6820b549796be",
+      "role": "manager",
+      "successfulRepositoryBuildSource": "9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd",
+      "successfulRepositoryBuildResult": "/tmp/tide-stage-admission-reads-build-20261005/repository-manager-image-result.json"
+    },
+    {
+      "ID": "pdlae587yniyrjgm6l224jeza",
+      "Size": "85.07MB",
+      "CreatedAt": "2026-10-05 06:29:53.226716152 +0000 UTC",
+      "Type": "regular",
+      "Reclaimable": true,
+      "Shared": false,
+      "descriptionSHA256": "e5806d5494d31a77ca5551886e7fe70963df372a64e2d7aa483a24e8c1530dda",
+      "role": "dashboard",
+      "successfulRepositoryBuildSource": "9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd",
+      "successfulRepositoryBuildResult": "/tmp/tide-stage-admission-reads-build-20261005/repository-dashboard-image-result.json"
+    },
+    {
+      "ID": "nzqekbz2qauscyo9ofy80kndt",
+      "Size": "78.86MB",
+      "CreatedAt": "2026-10-05 11:19:20.894449115 +0000 UTC",
+      "Type": "regular",
+      "Reclaimable": true,
+      "Shared": false,
+      "descriptionSHA256": "eb44b894c57b3451d70de08748ee1708a050a6a271d402ddf1c6820b549796be",
+      "role": "manager",
+      "successfulRepositoryBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+      "successfulRepositoryBuildResult": "/tmp/tide-stage-prerequisite-holds-build-20261005/repository-manager-image-result.json"
+    },
+    {
+      "ID": "aqo71socv1572jc2oebwijb66",
+      "Size": "85.07MB",
+      "CreatedAt": "2026-10-05 11:21:59.512113401 +0000 UTC",
+      "Type": "regular",
+      "Reclaimable": true,
+      "Shared": false,
+      "descriptionSHA256": "e5806d5494d31a77ca5551886e7fe70963df372a64e2d7aa483a24e8c1530dda",
+      "role": "dashboard",
+      "successfulRepositoryBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+      "successfulRepositoryBuildResult": "/tmp/tide-stage-prerequisite-holds-build-20261005/repository-dashboard-image-result.json"
+    }
+  ],
+  "exactDerivedCacheOperations": [
+    {
+      "id": "smi4na03u57iobfo2mradvqae",
+      "command": [
+        "docker",
+        "buildx",
+        "prune",
+        "--force",
+        "--filter=id=smi4na03u57iobfo2mradvqae",
+        "--timeout=20s"
+      ],
+      "exit": 0,
+      "logSHA256": "37ad9d3c78ba74e856863045100f5e4e78214bac2d818827b15897c1a42285bc",
+      "role": "manager",
+      "sourceCommit": "9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd"
+    },
+    {
+      "id": "pdlae587yniyrjgm6l224jeza",
+      "command": [
+        "docker",
+        "buildx",
+        "prune",
+        "--force",
+        "--filter=id=pdlae587yniyrjgm6l224jeza",
+        "--timeout=20s"
+      ],
+      "exit": 0,
+      "logSHA256": "65a454073f82748483e81be9dad778811e561b565403d0fba95b4498b7513c6f",
+      "role": "dashboard",
+      "sourceCommit": "9f1f5fb09130e2c441df3ee5c5b9d6df903f85dd"
+    },
+    {
+      "id": "nzqekbz2qauscyo9ofy80kndt",
+      "command": [
+        "docker",
+        "buildx",
+        "prune",
+        "--force",
+        "--filter=id=nzqekbz2qauscyo9ofy80kndt",
+        "--timeout=20s"
+      ],
+      "exit": 0,
+      "logSHA256": "a7ac065453dd77a095e8d1b17ba84a0909a47d7970f897aae3b7862c8fcef3d1",
+      "role": "manager",
+      "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3"
+    },
+    {
+      "id": "aqo71socv1572jc2oebwijb66",
+      "command": [
+        "docker",
+        "buildx",
+        "prune",
+        "--force",
+        "--filter=id=aqo71socv1572jc2oebwijb66",
+        "--timeout=20s"
+      ],
+      "exit": 0,
+      "logSHA256": "a858cb22e17387d4baa90cd23c36238fd6ce9d08b79efb5d3c6728c9e9474805",
+      "role": "dashboard",
+      "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3"
+    }
+  ],
+  "limits": [
+    "Expected prerequisite error messages absent in one captured post-rollout interval; no measured Kind latency/overlap improvement claimed",
+    "Remaining captured errors include 32 exhausted Task check windows and three Lease errors; these are not classified away",
+    "Scope is original state preservation and retained accepted conditions; fresh join/root/Project acceptance and actual browser qualification remain unproven",
+    "Original failed A02 retains 20 fixture cents / 200 tokens / one conservative Unknown; no failed clock, cap or attempt reset",
+    "Complete Stage suite retains historical 20-minute FAIL; full API, outcome completion and complete A03\u2013A19 are not qualified by these focused checks",
+    "Reproducible means captured clean source, commands, toolchain and image identities with cache reuse; byte-identical builds and snapshot-pinned OS package repositories are not established",
+    "No production deployment or release; workbench, F-93/default-parallel etcd, coexistence/import/rollback and representative coding-cost workflow remain open"
+  ],
+  "privatePacket": "/tmp/tide-stage-prerequisite-holds-build-20261005"
+}

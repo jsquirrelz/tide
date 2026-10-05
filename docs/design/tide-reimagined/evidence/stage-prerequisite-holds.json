@@ -355,10 +355,6 @@
       "No remote publication or production deployment"
     ]
   },
-  "cleanBuildFollowUp": {
-    "sourceCommit": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
-    "packet": "/tmp/tide-stage-prerequisite-holds-build-20261005",
-    "result": "IN PROGRESS; no image load, manager rollout or fresh runtime qualification yet",
-    "developmentOverlayCount": 0
-  }
+  "cleanBuildFollowUp": "stage-prerequisite-holds-repository-build.json",
+  "followUpNote": "Initial NOT RUN / IN PROGRESS build statements describe source qualification/checkpoint time; the linked subsequent clean build, rollout, preservation and scoped live diagnostics are PASS, without new concurrency acceptance"
 }
