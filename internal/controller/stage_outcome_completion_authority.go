@@ -26,7 +26,16 @@ func (r *StageReconciler) stageOutcomeAwaitingActivation(ctx context.Context, sc
 	if err != nil {
 		return false, err
 	}
-	return job.DeletionTimestamp.IsZero() && job.Spec.Suspend != nil && *job.Spec.Suspend && job.Annotations[stageJobActivatedAnnotation] == "" && job.Status.Active == 0 && !isJobTerminal(&job), nil
+	awaiting := job.DeletionTimestamp.IsZero() && job.Spec.Suspend != nil && *job.Spec.Suspend && job.Annotations[stageJobActivatedAnnotation] == "" && job.Status.Active == 0 && !isJobTerminal(&job)
+	if !awaiting || !stageOutcomeNeverActivated(&job) {
+		return awaiting, nil
+	}
+	repo, err := r.stageRepository(scope)
+	if err != nil {
+		return false, err
+	}
+	expired, err := r.stageOutcomeOriginalActivationExpired(ctx, repo, scope)
+	return !expired, err
 }
 
 func (r *StageReconciler) readStageOutcomeCompletionIdentity(ctx context.Context, repo *gogit.Repository, expected *tidev1.Stage) (*tidev1.Stage, error) {
@@ -79,6 +88,9 @@ func (r *StageReconciler) finishStageOutcomeCompletion(ctx context.Context, repo
 		return r.archiveStageOutcomeSettlement(ctx, repo, current, project, lease)
 	}
 	if found, err := r.recoverStageOutcomeJobIdentity(ctx, repo, current, lease); found || err != nil {
+		return err
+	}
+	if expired, err := r.expireStageOutcomeActivation(ctx, repo, current, project, lease); expired || err != nil {
 		return err
 	}
 	return r.completeStageOutcomeOutput(ctx, repo, current, project, lease)
