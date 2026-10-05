@@ -44,7 +44,9 @@ func (r *TaskReconciler) reconcileStageTaskCheckDispatch(ctx context.Context, ta
 	_, _, err := r.dispatchStageTaskCheck(ctx, task)
 	if err != nil && e != nil && e.DispatchStartedAt != nil {
 		_, _, cleanupErr := r.reconcileStageTaskCheckCompletion(ctx, task)
-		err = errors.Join(err, cleanupErr)
+		if cleanupErr != nil {
+			err = errors.Join(err, cleanupErr)
+		}
 	}
 	return true, ctrl.Result{RequeueAfter: time.Second}, err
 }

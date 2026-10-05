@@ -180,8 +180,11 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 			EndpointAdmission:    &podjob.EndpointAdmission{Reader: k8sClient, ExecutorCapacity: initialOccupancy + 1, ReadyForDispatch: func() bool { return ready }},
 		},
 	}
+	probe := stageTaskAdmissionReadProbe(tr)
 	reconcile := func(task *tidev1.Task) error {
+		finishProbe := probe(task)
 		_, err := tr.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		finishProbe(err)
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 		return err
 	}

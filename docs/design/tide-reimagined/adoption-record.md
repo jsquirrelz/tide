@@ -6920,3 +6920,92 @@ windows/budgets, prior paid check archives and independent acceptance.
 Fresh browser correlation, the representative coding workflow and the rest of
 A01–A19/full adoption remain open. No additional source correction has been
 applied to the failed A02 run.
+
+
+## 2026-10-04 — Suspended-Job contention correction and measured admission reads
+
+Continuation from `110b18c5`; full adoption and the next concurrent-acceptance
+milestone remain open. No new paid Kind fixture was rerun. The deployed manager
+remains the clean `a0fbf612` image, and its failed A02 resources, original checks,
+Git history, accounting and caps remain unchanged.
+
+A focused regression reproduces an additional bounded-retry defect for both
+suspended executor and independent verifier Jobs. Dispatch receives the original
+Project Lease-busy sentinel, then calls completion to protect accounting for
+possibly created work. `errors.Join(err, nil)` wraps that sentinel, preventing
+the existing exact executor comparison from recognizing cooperative contention.
+The verifier dispatch observation also lacked equivalent bounded handling. The
+corrected fixture fails both pure-busy cases before the production change;
+both joined-authoritative-failure cases already pass. Two earlier verifier
+fixture attempts incorrectly changed historical executor timing/reservation
+relationships; their logs are retained but are not product failure evidence.
+The authoritative fixture preserves the original valid settled executor.
+
+The correction preserves error identity when cleanup returns no failure and
+handles only the exact verifier Lease-busy sentinel as a one-second held retry.
+Non-nil cleanup errors remain joined, condition write errors remain visible,
+and admission/settlement/Job/Lease authority is unchanged. Three production
+files contain 11 added and 3 removed lines. New regression cases preserve
+executor/check evidence and create no reservation while held. The first broader
+sandbox run passes all four new subtests but hits the existing shared Git
+permission fence in planner recovery. The same native selector passes outside
+that restriction: three top-level tests / four subtests. Production shared
+permission checks are preserved.
+
+An optional test-only read probe instruments the existing API acceptance fixture.
+It records object type, operation, count and duration without recording request
+keys, arguments, object contents or credentials. Every original read executes;
+CompletionReader and endpoint admission retain their respective transports.
+The first exact Ginkgo focus selects zero API specs, so its passing harness is
+excluded from API qualification. Corrected focus executes two of 454 specs:
+Task acceptance and missing Task acceptance contract, both PASS; 452 specs are
+excluded by focus. This is real envtest API/Git/Lease behavior with synthetic
+worker outcomes, not Kind worker, inference or browser qualification.
+
+Thirteen executor-reconciliation observations measure the following interrupted
+boundaries: intent 457 reads / 2.273s, reservation 252 / 1.229s, creation 941 /
+4.449s, binding 483 / 2.177s and activation 488 / 2.208s. Creation includes 261
+Project Gets, 163 Stage Gets, 144 Task Gets, 98 Stage Lists and 98 Task Lists,
+plus the other retained categories. The profile excludes direct Client.Get,
+mutations, background work and worker/inference time. Envtest retains its
+existing controller-runtime v0.24.1 defaults of QPS 1000 / Burst 2000; the
+ordinary deployed manager client disables QPS throttling. These measurements
+justify investigating repeated witnesses, but do not prove the cause of Kind's
+five-second executor gap or establish a speedup. Preserve final fresh authority
+checks when reducing read amplification.
+
+Source review finds a separate missing composition: the Task check writer can
+replace an exactly archived settled predecessor with the next independent
+attempt, but the controller does not schedule a new check after the Project
+integration head advances. Native Task checks have a 900-second verifier worker
+cap plus 60-second Job grace; the Stage outcome loop's original first-outcome
+clock does not establish an overall Task recheck clock. Therefore merely adding
+a next-attempt call would not qualify bounded rechecking. The next correction
+must compose finite deadline and coverage from retained original subject and
+sequential paid history, preserve lost-promotion acceptance recovery, and hold
+on missing/conflicting history, exhausted coverage or changed authority. No
+unchecked combination is promoted and no unbounded replacement loop is enabled.
+
+The final 1,645-entry qualification manifest SHA256 is
+`722bfb0019c71c70890e02d8eea3137b66441814d59998bcfad24e25a7914121`.
+`make lint-fix` PASS / zero issues / 255.877s. `make test` PASS / 2,117 top-level /
+2,358 subtests / 45 packages / zero skips or failures, overall 322.027s including
+preparation; unit wall 297.999s passes the unchanged 300s CI bound with only
+2.001s headroom. Four owned API/etcd servers exited naturally. Source hashes
+remain exact before/after checks. A separately launched test-inventory
+compilation briefly overlaps the unit run, encounters a sandbox module-cache
+permission error, and is stopped with its exact owned process/descendants
+verified. That log and stop record are retained; routing verification is rerun
+separately after unit completion and PASSes: 2,638 top-level tests
+assigned completely and disjointly; the new test belongs to
+`test-controller-task-protocol`. This timing is not stable performance margin.
+
+The current acceptance matrix is shortened to 53 lines, retaining all A01–A19
+statuses while moving historical detail into this record and linked evidence.
+No new repository image build or deployment is claimed for this subsequent
+source. Clean A01 remains a scoped native PASS; A02 remains FAIL. Browser
+correlation, bounded native Task rechecking, efficient admission, representative
+coding measurement and full adoption/release acceptance remain unfinished.
+Private qualification packet: `/tmp/tide-stage-task-contention-20261004`.
+
+Bounded public evidence: [suspended-Job correction and admission read profile](evidence/stage-task-contention-and-read-cost.json).

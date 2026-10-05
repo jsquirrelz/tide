@@ -45,7 +45,9 @@ func (r *TaskReconciler) reconcileStageTaskDispatch(ctx context.Context, task *t
 		// A new-admission hold cannot strand the accounting identity of a
 		// suspended Job whose creation response was lost.
 		_, _, cleanupErr := r.reconcileStageTaskCompletion(ctx, task)
-		err = errors.Join(err, cleanupErr)
+		if cleanupErr != nil {
+			err = errors.Join(err, cleanupErr)
+		}
 	}
 	return true, ctrl.Result{RequeueAfter: time.Second}, err
 }

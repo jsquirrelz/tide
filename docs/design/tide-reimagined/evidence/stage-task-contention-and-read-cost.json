@@ -1,0 +1,312 @@
+{
+  "recordedAt": "2026-10-04",
+  "baseCommit": "110b18c5",
+  "scope": "focused suspended executor/verifier Lease contention correction and existing envtest admission read profile; no new Kind runtime acceptance",
+  "source": {
+    "manifestEntries": 1645,
+    "manifestSHA256": "722bfb0019c71c70890e02d8eea3137b66441814d59998bcfad24e25a7914121",
+    "productionChange": "Preserve the exact Lease-busy sentinel when suspended-Job cleanup has no error; treat only exact sentinel as a bounded one-second held verifier dispatch observation. Preserve joined cleanup and condition failures.",
+    "changedProductionFiles": [
+      "internal/controller/stage_task_admission.go",
+      "internal/controller/stage_task_dispatch_reconcile.go",
+      "internal/controller/stage_task_check_dispatch_reconcile.go"
+    ],
+    "newTestFiles": [
+      "internal/controller/stage_task_contention_test.go",
+      "internal/controller/stage_task_read_probe_test.go"
+    ],
+    "existingFixtureInstrumentation": "internal/controller/stage_task_dispatch_api_test.go; optional TIDE_STAGE_TASK_ADMISSION_READ_EVIDENCE"
+  },
+  "regression": {
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-json",
+      "./internal/controller",
+      "-run",
+      "^TestStageTaskAdmissionRetriesSuspendedLeaseContention$"
+    ],
+    "beforeCorrection": {
+      "exit": 1,
+      "logSHA256": "38ca9ce6b3ddaaca632ad2331d2814571fe209397bc664060a4ec929595a1c9a",
+      "topLevelPasses": 0,
+      "subtestPasses": 2,
+      "failedTests": [
+        "TestStageTaskAdmissionRetriesSuspendedLeaseContention/executor/busy",
+        "TestStageTaskAdmissionRetriesSuspendedLeaseContention/verifier/busy",
+        "TestStageTaskAdmissionRetriesSuspendedLeaseContention"
+      ],
+      "skippedTests": []
+    },
+    "initialFixtureFailuresRetained": [
+      "focused-red.jsonl",
+      "focused-red-corrected.jsonl"
+    ],
+    "initialFixtureFailureLimit": "The verifier fixtures changed historical executor timing incorrectly. They are not product failure evidence; the subsequent authoritative predecessor fixture reproduces both intended failures.",
+    "afterCorrectionCommand": [
+      "go",
+      "test",
+      "-count=1",
+      "-json",
+      "./internal/controller",
+      "-run",
+      "^Test(Controllers|StageTaskAdmissionRetriesSuspendedLeaseContention|StagePlannerRecovery(RetriesLeaseContention|PreservesJoinedContentionFailure))$",
+      "-ginkgo.focus=^Default root materialization and seal handles Task acceptance through Project reconciliation$"
+    ],
+    "afterCorrection": {
+      "exit": 0,
+      "logSHA256": "788022e0eb1c650a8d1fc6294eae9f2887821bd4de9776b47cb6b0f310a0d233",
+      "topLevelPasses": 3,
+      "subtestPasses": 4,
+      "failedTests": [],
+      "skippedTests": [],
+      "emptyGinkgoHarnessPassExcluded": true
+    },
+    "afterCorrectionLimit": "Three native top-level tests and four subtests passed on the final source. TestControllers selected zero Ginkgo specs and is excluded from API qualification.",
+    "sandboxAttempt": {
+      "exit": 1,
+      "logSHA256": "2965606b7ac8b91575e199d5206e8daca3979a9382742f46cdefde8eb539398e",
+      "topLevelPasses": 2,
+      "subtestPasses": 4,
+      "failedTests": [
+        "TestStagePlannerRecoveryRetriesLeaseContention"
+      ],
+      "skippedTests": []
+    },
+    "sandboxLimit": "All four new subtests passed; existing planner recovery hit the documented shared Git permission fence. Identical native selector passed without that sandbox permission restriction. Production permission checks were preserved.",
+    "unsandboxedNative": {
+      "exit": 0,
+      "logSHA256": "d8d1383b5fc9eb07e54803793533cad983bd8a31d5ae7043f291d916481ae7c7",
+      "topLevelPasses": 3,
+      "subtestPasses": 4,
+      "failedTests": [],
+      "skippedTests": []
+    }
+  },
+  "apiReadProfile": {
+    "scope": "existing envtest executor fixture: preparation, admission interruptions and completion; two explicit reader surfaces only; not Kind latency or worker concurrency",
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-json",
+      "./internal/controller",
+      "-run",
+      "^TestControllers$",
+      "-ginkgo.focus=Task acceptance",
+      "-ginkgo.v"
+    ],
+    "exit": 0,
+    "ginkgo": {
+      "executed": 2,
+      "total": 454,
+      "passed": 2,
+      "failed": 0,
+      "excludedByFocus": 452
+    },
+    "readerConfiguration": {
+      "envtestDefaultQPS": 1000,
+      "envtestDefaultBurst": 2000,
+      "source": "controller-runtime v0.24.1 pkg/envtest/server.go:311-312; suite_test.go passes cfg unchanged to client.New"
+    },
+    "rawSHA256": "015879f3a195642985a7a65f0188655f15c66f6d3c44d71eaf4dace9220264bc",
+    "testLogSHA256": "282da3e20fec847f2315438eed2de10cd406e63b69d95b1b70bb5a327a8fe680"
+  },
+  "admissionBoundaries": [
+    {
+      "phase": "production gate disabled",
+      "elapsedSeconds": 0.284849415,
+      "failedAsExpected": false,
+      "readCount": 51,
+      "readSeconds": 0.258977873
+    },
+    {
+      "phase": "accounting recovery unavailable",
+      "elapsedSeconds": 0.025782308,
+      "failedAsExpected": true,
+      "readCount": 2,
+      "readSeconds": 0.008680252999999999
+    },
+    {
+      "phase": "dependent prerequisite not accepted",
+      "elapsedSeconds": 0.265022804,
+      "failedAsExpected": true,
+      "readCount": 48,
+      "readSeconds": 0.217965663
+    },
+    {
+      "phase": "intent write response interrupted",
+      "elapsedSeconds": 2.27316289,
+      "failedAsExpected": true,
+      "readCount": 457,
+      "readSeconds": 2.100741861
+    },
+    {
+      "phase": "reservation write response interrupted",
+      "elapsedSeconds": 1.228725136,
+      "failedAsExpected": true,
+      "readCount": 252,
+      "readSeconds": 1.1391984819999998
+    },
+    {
+      "phase": "capacity held first observation",
+      "elapsedSeconds": 2.047178116,
+      "failedAsExpected": true,
+      "readCount": 400,
+      "readSeconds": 1.84210953
+    },
+    {
+      "phase": "capacity held second observation",
+      "elapsedSeconds": 2.015781786,
+      "failedAsExpected": true,
+      "readCount": 397,
+      "readSeconds": 1.8600333000000002
+    },
+    {
+      "phase": "creation response interrupted",
+      "elapsedSeconds": 4.448831499,
+      "failedAsExpected": true,
+      "readCount": 941,
+      "readSeconds": 4.062273745
+    },
+    {
+      "phase": "binding response interrupted",
+      "elapsedSeconds": 2.177136342,
+      "failedAsExpected": true,
+      "readCount": 483,
+      "readSeconds": 1.9852256730000002
+    },
+    {
+      "phase": "activation response interrupted",
+      "elapsedSeconds": 2.207596674,
+      "failedAsExpected": true,
+      "readCount": 488,
+      "readSeconds": 2.0189274960000003
+    },
+    {
+      "phase": "activated executor observed",
+      "elapsedSeconds": 0.08338108,
+      "failedAsExpected": false,
+      "readCount": 15,
+      "readSeconds": 0.048173980000000005
+    },
+    {
+      "phase": "completion under billing hold",
+      "elapsedSeconds": 0.687174135,
+      "failedAsExpected": false,
+      "readCount": 112,
+      "readSeconds": 0.414884148
+    },
+    {
+      "phase": "settled completion observed",
+      "elapsedSeconds": 0.264501043,
+      "failedAsExpected": false,
+      "readCount": 49,
+      "readSeconds": 0.22747758999999998
+    }
+  ],
+  "maximalBoundaryReadCounts": {
+    "Get *v1.Job": 2,
+    "Get *v1.Lease": 24,
+    "Get *v1.PersistentVolumeClaim": 11,
+    "Get *v1.Secret": 102,
+    "Get *v1alpha3.Project": 261,
+    "Get *v1alpha3.Stage": 163,
+    "Get *v1alpha3.Task": 144,
+    "List *v1.JobList": 36,
+    "List *v1.PodList": 1,
+    "List *v1alpha3.ProjectList": 1,
+    "List *v1alpha3.StageList": 98,
+    "List *v1alpha3.TaskList": 98
+  },
+  "qualification": {
+    "lint": {
+      "exit": 0,
+      "elapsedSeconds": 255.87748597655445,
+      "finishedAt": "2026-10-05T00:04:14.473349+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "unit": {
+      "exit": 0,
+      "elapsedSeconds": 322.0274083679542,
+      "finishedAt": "2026-10-05T00:09:40.847095+00:00",
+      "topLevelPasses": 2117,
+      "subtestPasses": 2358,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 13.452 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 9.215 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "f8df97a5edb5a04efeacc65b6da87ff39b02d30d57bbadf62112fb85a3e68fd7",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 297.9993280181661,
+      "ci300sWallPassed": true
+    },
+    "repositoryImageBuilds": "NOT RUN for this subsequent source; latest seven clean builds remain a0fbf612",
+    "deployment": "UNCHANGED a0fbf612",
+    "A02": "FAIL retained; no unchanged fresh paid fixture rerun",
+    "automaticTaskRecheck": "NOT IMPLEMENTED",
+    "timingLimit": "Unit wall time 297.999s passes the unchanged 300s CI bound with only 2.001s headroom. A separately launched inventory compilation overlapped part of the unit run, then was stopped. These results do not establish stable performance margin or runtime speedup.",
+    "tierRouting": {
+      "command": [
+        "python3",
+        "hack/scripts/check_test_tiers.py"
+      ],
+      "exit": 0,
+      "total": 2638,
+      "counts": {
+        "test-controller-api": 1,
+        "test-controller-outcome-completion": 16,
+        "test-controller-outcome-protocol": 22,
+        "test-controller-stage-protocol": 60,
+        "test-controller-task-protocol": 52,
+        "test-envtest": 1,
+        "test-financial-protocol": 9,
+        "test-native-git-protocol": 76,
+        "test-stage-protocol": 284,
+        "unit": 2117
+      },
+      "completeAndDisjoint": true,
+      "newTestAssignment": "test-controller-task-protocol",
+      "logSHA256": "d0e0a24e2f8fdc528cfb5b501072553d8030d25f0df24d63442a750cd4a9e042",
+      "initialSandboxAttempt": {
+        "exit": 143,
+        "stopReason": "Owned inventory process and descendants deliberately stopped after cache permission error and to avoid overlapping compilation with unit qualification",
+        "logSHA256": "47d9f5ff1a8c92bd3133b86ca3b104d997f6763087f20ac05b1be021cb648a8d"
+      }
+    }
+  },
+  "findings": [
+    "The shared Project Lease serializes admission, while Job execution is intended to overlap. Hundreds of repeated witness reads are measured in the existing local API fixture. Their contribution to Kind latency still requires live correlation.",
+    "Task check intent storage supports settled predecessor replacement with next attempt, and immutable check history is retained. The controller does not compose automatic integration-head rechecking.",
+    "Native Task checks use the independent verifier default 900-second worker cap plus 60-second Job grace. Stage outcome verification-loop accounting starts at its original first outcome intent and does not establish an overall Task recheck window. A replacement must retain original paid history and compose finite shared deadline/budget authority; per-Job timeout alone is insufficient."
+  ],
+  "limits": [
+    "No revised production admission read reuse or performance claim. Do not increase QPS or remove authoritative write fences as an inferred fix.",
+    "Profiling preserves every read on two explicit reader surfaces; it excludes direct Client.Get, mutations, background work and worker/inference time.",
+    "Envtest uses its existing QPS 1000/Burst 2000; deployed controller-runtime ordinary client QPS is disabled. This local timing is not a Kind latency measurement.",
+    "Two API specs executed and passed; 452 were excluded by focus. This is not full controller API qualification.",
+    "No original runtime attempt, cost, cap, clock, Git reference, image or resource was reset.",
+    "Full browser correlation, representative coding measurement and full Stage/adoption qualification remain open."
+  ]
+}
