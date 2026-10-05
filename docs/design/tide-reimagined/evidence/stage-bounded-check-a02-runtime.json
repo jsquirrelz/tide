@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "result": "FAIL: positive executor overlap; PASS scoped native advanced-base recheck acceptance; parent/join/Project observation still in progress",
-  "observedAt": "2026-10-05T02:27:03.969507+00:00",
+  "result": "FAIL: no positive executor overlap and containing Stage outcome activation expired; PASS scoped native advanced-base Task recheck acceptance",
+  "observedAt": "2026-10-05T02:47:20.294140+00:00",
   "sourceCommit": "cd96149487d168b104c402ef3fd6ee8927769bc2",
   "sourceManifestSHA256": "b638aaadf849dd59af1ff1ae78098309b71c3998713e3511a6f104f28dedf530",
   "developmentOverlays": 0,
@@ -307,16 +307,177 @@
       "python3",
       "/tmp/tide-stage-bounded-check-build-20261005/a02-parallel/observe.py"
     ],
-    "startedAt": "2026-10-05T02:07:11.412702+00:00"
+    "startedAt": "2026-10-05T02:07:11.412702+00:00",
+    "terminal": true,
+    "exitCode": 1,
+    "lastObservedAt": "2026-10-05T02:47:20.294140+00:00",
+    "observationCount": 1200
   },
   "limits": [
-    "Observation continues on the same owned observer/session 75125; no fixture restart or status/cap/clock/money mutation",
+    "Same owned observer/session 75125 ended exit 1 at its unchanged 1200-observation bound; no fixture restart, deadline reset, cap extension or API status/accounting edit",
+    "10 roles settled for 10 fixture cents / 200 tokens; original containing-Stage outcome reservation 10 cents remains pending on deployed cd961494; final Project accounting is not reconciled",
+    "Bound execution state Running denotes retained Job identity; this outcome Job remains suspended with no worker Pod",
     "Two independent native Tasks accepted; no parent/root/Project acceptance claim at this observation",
-    "Ledger totals are partial while parent workflow continues",
     "Original paid receipt compared exactly against pre-replacement native status and current immutable Git archive",
     "Read-amplification and manager errors are diagnostic evidence; no measured Kind latency cause or speedup is established",
     "Fresh dashboard/browser qualification and complete affected-tier/adoption qualification remain open",
-    "Fixture costs and synthetic inference do not qualify representative real coding usefulness or complete provider cost"
+    "Fixture costs and synthetic inference do not qualify representative real coding usefulness or complete provider cost",
+    "Immutable Task acceptances were recorded, but latest current Ready publication for the third Task returned to pending; condition stability is unqualified"
   ],
-  "privatePacket": "/tmp/tide-stage-bounded-check-build-20261005/a02-parallel"
+  "privatePacket": "/tmp/tide-stage-bounded-check-build-20261005/a02-parallel",
+  "observerTerminal": {
+    "recordedAt": "2026-10-05T02:49:19.714149+00:00",
+    "toolSession": 75125,
+    "pid": 36404,
+    "terminal": true,
+    "exitCode": 1,
+    "reason": "direct Stage and Project acceptance not observed within bounded capture",
+    "lastObservedAt": "2026-10-05T02:47:20.294140+00:00",
+    "lastIndex": 1199,
+    "fixtureRestarted": false,
+    "deadlineReset": false,
+    "finalProjectAcceptance": false,
+    "accountingReconciled": false
+  },
+  "projectBudgetAtFinalObservation": {
+    "costSpentCents": 10,
+    "tokensSpent": 200,
+    "windowStart": "2026-10-05T02:08:33Z"
+  },
+  "accountingReconciled": false,
+  "containingStageOutcome": {
+    "stageUID": "5a522358-27d8-4f4f-9267-f11c36aeb52d",
+    "executionID": "tide-stage-outcome-e02031efe744fd4f7c046a29382f06909157bf4c",
+    "jobUID": "2c877df1-36ae-4638-9057-7ddf8bb4d34f",
+    "state": "Running",
+    "requestedAt": "2026-10-05T02:27:10Z",
+    "dispatchStartedAt": "2026-10-05T02:29:05Z",
+    "activationDeadline": "2026-10-05T02:34:05Z",
+    "originalVerificationDeadline": "2026-10-05T02:39:10Z",
+    "workerSeconds": 480,
+    "jobGraceSeconds": 60,
+    "jobActiveDeadlineSeconds": 540,
+    "suspended": true,
+    "jobStartTime": null,
+    "activated": false,
+    "settled": false,
+    "reservationCents": 10,
+    "condition": "verification loop remaining duration cannot contain original worker and Job grace",
+    "originalInput": {
+      "commit": "fd08b5f75a3d5acdc9931b7ac9b1af331cc6ea65",
+      "path": "stage-outcome-input.json",
+      "sha256": "82f7b01c03b2bcae8729b1e4360cd7a62760fb88c7fbddb0597778329a415573",
+      "sourceUID": "5a522358-27d8-4f4f-9267-f11c36aeb52d"
+    },
+    "inputAuthenticated": true,
+    "loopAuthenticated": true,
+    "nativeLoopSHA256": "a86cc1cbf032b51f7c71838e086d3ae5829ab2cc679454e53f8844e5bfa2b3b4"
+  },
+  "finalScopeReadyConditions": [
+    {
+      "kind": "Stage",
+      "uid": "7ce01266-b9ed-467a-a64e-6317571f199d",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:26:38Z",
+        "message": "Current sealed revision, accepted children, integration, independent outcome and exact charge are accepted",
+        "observedGeneration": 2,
+        "reason": "StageAccepted",
+        "status": "True",
+        "type": "Ready"
+      }
+    },
+    {
+      "kind": "Stage",
+      "uid": "5a522358-27d8-4f4f-9267-f11c36aeb52d",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:08:48Z",
+        "message": "Independent Stage outcome execution and acceptance await runtime qualification",
+        "observedGeneration": 2,
+        "reason": "StageRuntimeUnavailable",
+        "status": "False",
+        "type": "Ready"
+      }
+    },
+    {
+      "kind": "Stage",
+      "uid": "bc0f1c3a-8bc1-4b23-8cfd-96ae65afb4a7",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:07:26Z",
+        "message": "Independent Stage outcome execution and acceptance await runtime qualification",
+        "observedGeneration": 2,
+        "reason": "StageRuntimeUnavailable",
+        "status": "False",
+        "type": "Ready"
+      }
+    },
+    {
+      "kind": "Stage",
+      "uid": "88eb612f-e55d-4011-8146-db5e89f7e309",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:08:48Z",
+        "message": "Independent Stage outcome execution and acceptance await runtime qualification",
+        "observedGeneration": 3,
+        "reason": "StageRuntimeUnavailable",
+        "status": "False",
+        "type": "Ready"
+      }
+    },
+    {
+      "kind": "Task",
+      "uid": "52189643-6e2a-46fe-b714-48a8b987e736",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:46:53Z",
+        "message": "Independent check output and verdict do not establish accepted Task work",
+        "observedGeneration": 1,
+        "reason": "TaskAcceptancePending",
+        "status": "False",
+        "type": "StageReady"
+      }
+    },
+    {
+      "kind": "Task",
+      "uid": "b0de1ea7-69de-4b98-b7ed-0f554657d0d2",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:09:57Z",
+        "message": "Executor dispatch and exit status do not establish accepted Task work",
+        "observedGeneration": 1,
+        "reason": "TaskAcceptancePending",
+        "status": "False",
+        "type": "StageReady"
+      }
+    },
+    {
+      "kind": "Task",
+      "uid": "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:37:32Z",
+        "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+        "observedGeneration": 1,
+        "reason": "TaskAccepted",
+        "status": "True",
+        "type": "StageReady"
+      }
+    }
+  ],
+  "independentAdmissionObservations": [
+    {
+      "childKey": "third",
+      "taskUID": "52189643-6e2a-46fe-b714-48a8b987e736",
+      "createdAt": "2026-10-05T02:12:36Z",
+      "parentStageUID": "7ce01266-b9ed-467a-a64e-6317571f199d",
+      "executionDependencies": [],
+      "requestedAt": "2026-10-05T02:13:57Z",
+      "dispatchStartedAt": "2026-10-05T02:14:24Z"
+    },
+    {
+      "childKey": "first",
+      "taskUID": "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+      "createdAt": "2026-10-05T02:12:35Z",
+      "parentStageUID": "7ce01266-b9ed-467a-a64e-6317571f199d",
+      "executionDependencies": [],
+      "requestedAt": "2026-10-05T02:12:50Z",
+      "dispatchStartedAt": "2026-10-05T02:13:09Z"
+    }
+  ],
+  "independentAdmissionInterpretation": "Independent Tasks existed within one second in the same admitted Stage; their intents were recorded 67 seconds apart. This locates the visible delay after Task materialization, without proving which admission read or scheduling cause dominates."
 }

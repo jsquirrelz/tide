@@ -97,6 +97,10 @@ Clean native A01 subsequently accepts on `1b11959f`; clean A02 on `a0fbf612`
 fails positive executor overlap and advancement-bound check replacement. The
 contention/bounded-check composition now builds all seven images and the CLI
 from clean `cd961494`, with exact CRI identities and no overlays. Its isolated
-manager is Ready; a fresh unchanged parallel fixture is in progress. Dashboard
+manager is Ready; the fresh unchanged parallel fixture ended FAIL at its bounded
+capture: no executor overlap, and a containing outcome remained suspended past
+its original windows. Bounded Task replacement acceptance passed independently.
+Expiry recovery is under source qualification; no changed-source runtime pass is
+claimed. Dashboard
 is built/loaded, but fresh workbench deployment and browser correlation remain
 pending. See [current build evidence](evidence/stage-bounded-check-repository-build.json).

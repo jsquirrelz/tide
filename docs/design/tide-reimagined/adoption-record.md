@@ -7213,3 +7213,106 @@ and browser, complete affected tiers and the full adoption goal remain open.
 Bounded inspected summary: [fresh bounded-check runtime](evidence/stage-bounded-check-a02-runtime.json).
 Raw logs, captures and authenticated native artifacts remain under
 `/tmp/tide-stage-bounded-check-build-20261005/a02-parallel`.
+
+
+## 2026-10-04 continuation: bounded clean A02 capture terminates with Stage expiry held
+
+The same `cd961494` fixture and observer (PID 36404, tool session 75125) completed
+its unchanged 1,200-observation bound at `2026-10-05T02:47:20Z`; the owning command
+ended exit 1. It was not restarted. Executor intervals retain their 20-second
+gap. Immutable native acceptance exists for both independent Tasks, including
+the first Task's bounded second check on the advanced integration base. The
+nested grandchild Stage accepted. The containing branch, dependent Task, root
+Stage and Project did not complete acceptance. Complete browser qualification
+was not run. The [bounded runtime receipt](evidence/stage-bounded-check-a02-runtime.json)
+now records the terminal capture and exact scope limits.
+
+The containing branch Stage `5a522358-27d8-4f4f-9267-f11c36aeb52d` retained outcome
+`tide-stage-outcome-e02031efe744fd4f7c046a29382f06909157bf4c`, requested at
+`02:27:10Z` and bound at `02:29:05Z` to original Job
+`2c877df1-36ae-4638-9057-7ddf8bb4d34f`. Direct native Git reads authenticated its
+input SHA and original loop membership: twelve-minute policy, 480-second worker,
+60-second Job grace, and a five-minute activation window. At `02:46:46Z` the
+Job remained suspended without activation, StartTime or a worker Pod, beyond
+both original deadlines (`02:34:05Z` activation / `02:39:10Z` verification).
+The native execution state `Running` denotes the bound Job, not worker activity.
+The condition reported that the remaining duration cannot fit the original
+worker plus Job grace. No deadline, cap, fixture delay, receipt, UID or money was
+edited to turn this failure into acceptance.
+
+At the terminal observation, ten roles had settled for ten fixture cents / 200
+tokens; the containing outcome retained its original ten-cent reservation.
+Final Project accounting is not reconciled on the deployed source. The latest
+third-Task Ready condition also returned to `TaskAcceptancePending` after its
+immutable acceptance was recorded; current condition stability remains
+unqualified. Both independent Tasks were created one second apart, in the same
+admitted Stage with no execution dependencies. Long admission and condition
+churn are diagnostic targets, not an established Kind latency cause or speedup.
+
+Source inspection confirmed that `stageOutcomeAwaitingActivation` yielded to
+activation indefinitely for suspended original Jobs without checking expiry.
+A new component regression first failed on a sandbox shared-Git permission
+restriction; the authorized rerun failed on the actual open-reservation bug.
+A focused expiry correction then passed the original case, current activation,
+and completed-work recovery after expiry. Interruption, UID/owner/cost and Pod
+inventory checks passed four top-level tests / eleven subtests in 222.837s.
+These fixtures have synthetic API identities and output, and are not Kind or
+production qualification.
+
+Review then identified usable-output preservation as an additional accounting
+case. The initial source passed lint (zero issues / 276.108s), but its owned unit
+process group was deliberately stopped before final qualification; exit -15,
+37 top-level / 15 subtest partial passes, no observed owned API/etcd servers.
+Those partial results are not a unit gate. A meaningful new regression failed
+both usable-runtime-output and already-retained-native-output cases. The refined
+correction stops expired original transport and routes usable output through
+normal exact settlement; only missing/invalid runtime output takes conservative
+Unknown. Both cases and the original missing-output regression then passed
+(two top-level / two subtests, 64.087s).
+
+The final captured source has 1,652 qualified files, manifest SHA-256
+`8c82fc77842fc52037bf30ac8925a82b762e79901c2503fcacdf5c61d33856bf`.
+Required lint, unit, complete outcome completion tier and test-routing checks
+are running serially against that snapshot. No new source checkpoint, clean
+image build or deployed recovery pass is claimed at this record. Private raw
+logs, snapshots, interrupted process identities and native evidence remain in
+`/tmp/tide-stage-outcome-expiry-20261005` and the original clean-build packet.
+The three unrelated planning edits retain their original hashes. A02 remains
+FAIL; concurrent execution through stable acceptance and complete accounting
+remains the next bounded delivery. The representative coding workflow has not run.
+
+
+### Final source qualification for suspended outcome expiry
+
+All four serial targets finished exit 0 on the same 1,652-file source manifest
+`8c82fc77842fc52037bf30ac8925a82b762e79901c2503fcacdf5c61d33856bf`:
+
+- `make lint-fix`: zero issues, 261.769s.
+- `make test`: 2,117 top-level passes / 45 packages, no skips/failures;
+  2,358 immediate subtests plus 15 deeper subtests = 2,373 at all depths.
+  Unit wall 204.103s satisfies the 300s CI limit; target total 225.952s.
+  Four owned API/etcd processes ended naturally and are absent.
+- `make test-controller-outcome-completion`: complete 21 top-level / 57 subtests,
+  no skips/failures, Go package 1,008.048s / target 1,020.978s, within the unchanged
+  20-minute watchdog. This includes all missing/deleting, late-Unknown, write-cut,
+  current-activation and completed-after-expiry cases alongside the new regression.
+- `make verify-test-tiers`: 2,644 inventoried tests, complete and disjoint routing;
+  all 21 affected completion tests are assigned to the required tier, 122.196s.
+
+Source bytes match before/after every target. Exact commands, log hashes, scopes
+and interrupted diagnostic results are retained in the
+[outcome expiry source receipt](evidence/stage-outcome-activation-expiry.json).
+This qualifies the focused source correction, with synthetic API/Job identities
+and worker output backed by real local Git proofs. Clean image/CLI rebuild,
+Kind expiry cleanup of the original failed attempt, browser observation and
+concurrency acceptance are separate checks and have not run for this source.
+The original three planning edits still match their protected hashes. No original
+runtime status, deadline, cap, fixture delay or accounting was edited. Full goal open.
+
+The focused source checkpoint is `afc2fdfbd6ed241c90b7640645f8b58b51bb9014`
+(`fix(stage): recover expired suspended outcome Jobs`), four explicitly staged
+paths including the bounded source receipt. Normal hooks ran without overrides
+(the two path-scoped chart hooks naturally had no files); pre-commit restored
+all unstaged source/history/planning edits. All 1,652 qualified source bytes and
+the three protected planning hashes remain exact. `main` and the preservation
+branch are unchanged. No remote publication or new runtime pass is claimed.

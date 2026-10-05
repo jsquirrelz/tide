@@ -107,7 +107,12 @@ Job/Pod absence for zero settlement; attempted creation remains conservative
 Unknown. These API cases use synthetic worker output and sibling integration.
 They do not establish worker overlap or clean runtime acceptance. The clean
 `cd961494` build and fresh fixture now establish the next runtime
-observation; preserve expired runs and retain the prior FAIL until new evidence.
+observation: it ended exit 1 at the unchanged capture bound, with a 20-second
+executor gap and a containing outcome Job suspended past both original windows.
+Both independent immutable Task acceptances and grandchild Stage acceptance are
+retained, but parent/join/Project acceptance and final accounting fail. Expiry
+cleanup and stable accepted-condition publication are next correction targets;
+preserve expired runs and retain FAIL until changed-source evidence passes.
 
 ## Reconcile the six development overlays
 

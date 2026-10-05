@@ -3,7 +3,7 @@
   "result": "PASS scoped source qualification: lint/unit/complete outcome completion tier/routing; clean build and live expiry recovery NOT RUN",
   "recordedAt": "2026-10-05T03:37:38.139388+00:00",
   "sourceBaseCommit": "cd96149487d168b104c402ef3fd6ee8927769bc2",
-  "sourceCheckpoint": null,
+  "sourceCheckpoint": "afc2fdfbd6ed241c90b7640645f8b58b51bb9014",
   "sourceManifestSHA256": "8c82fc77842fc52037bf30ac8925a82b762e79901c2503fcacdf5c61d33856bf",
   "qualifiedSourceFileCount": 1652,
   "changedSourceFiles": {
@@ -215,5 +215,6 @@
     "No deadline extension, cap increase, fixture delay change, original receipt mutation or financial edit",
     "Representative actual coding workflow and complete provider/human/infrastructure cost measurement remain NOT RUN"
   ],
-  "privatePacket": "/tmp/tide-stage-outcome-expiry-20261005"
+  "privatePacket": "/tmp/tide-stage-outcome-expiry-20261005",
+  "checkpointLimits": "Local source checkpoint afc2fdfb qualifies scoped source recovery only; no remote publication, clean build or live recovery claim"
 }
