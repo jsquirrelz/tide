@@ -46,6 +46,11 @@ proven resource cause. Scoped recovery/stability does not establish full
 concurrency or production readiness. Repeated preparation is measured only on
 three isolated synthetic fixtures; no live latency improvement is claimed.
 
+Single-Lease follow-up is source-only: focused **PASS** (7 tests / 20 subtests);
+lint/unit **PASS** (2,118 unit tests; 166s < 300s), broader controller gates running;
+new build/rollout/fresh A02 **NOT RUN**. Installed
+`7d0bd839` remains the qualified recovery runtime. No live speedup is claimed.
+
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting and real
 browser correlation from a clean repository build. Then one representative

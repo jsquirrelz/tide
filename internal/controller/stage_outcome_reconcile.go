@@ -48,6 +48,26 @@ func (r *StageReconciler) reconcileStageOutcomeIntent(ctx context.Context, scope
 	if !r.OutcomeDispatchEnabled {
 		condition.Reason = "OutcomeDispatchDisabled"
 		condition.Message = "Independent Stage outcome dispatch awaits runtime qualification"
+	} else if r.stageOutcomeDispatchConfigured() {
+		prepared, bound, _, err := r.prepareAndDispatchStageOutcome(ctx, scope)
+		if prepared == nil {
+			condition.Message = err.Error()
+		} else {
+			condition.Status = metav1.ConditionTrue
+			condition.Reason = "OutcomeIntentRecorded"
+			condition.Message = "Immutable accepted-child input and independent outcome attempt are recorded"
+			observed = prepared
+			if err != nil {
+				dispatchCondition.Reason = "OutcomeDispatchHeld"
+				dispatchCondition.Message = err.Error()
+				strictFence = false
+			} else {
+				observed = bound
+				dispatchCondition.Status = metav1.ConditionTrue
+				dispatchCondition.Reason = "OutcomeJobStarted"
+				dispatchCondition.Message = "Independent read-only Stage outcome Job is bound and activated; acceptance remains pending"
+			}
+		}
 	} else if prepared, err := r.prepareStageOutcomeIntent(ctx, scope); err != nil {
 		condition.Message = err.Error()
 	} else {

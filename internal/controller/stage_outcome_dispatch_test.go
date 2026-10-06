@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -311,6 +313,141 @@ func TestStageOutcomeReconcileStartsOwnJob(t *testing.T) {
 	}
 	if s.Status.VerificationExecution == nil || s.Status.VerificationExecution.State != stageExecutionRunning || api.creates != 1 || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") || !meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeDispatchReady") {
 		t.Fatal("normal outcome reconciliation did not start independent work while remaining unaccepted")
+	}
+}
+
+type outcomeReconcileLeaseAPI struct {
+	client.Client
+	mu      sync.Mutex
+	holders map[string]struct{}
+}
+
+func (a *outcomeReconcileLeaseAPI) observe(obj client.Object) {
+	lease, ok := obj.(*coordinationv1.Lease)
+	if !ok || lease.Spec.HolderIdentity == nil || *lease.Spec.HolderIdentity == "" {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.holders[*lease.Spec.HolderIdentity] = struct{}{}
+}
+
+func (a *outcomeReconcileLeaseAPI) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	if err := a.Client.Create(ctx, obj, opts...); err != nil {
+		return err
+	}
+	a.observe(obj)
+	return nil
+}
+
+func (a *outcomeReconcileLeaseAPI) Update(ctx context.Context, obj client.Object, opts ...client.UpdateOption) error {
+	if err := a.Client.Update(ctx, obj, opts...); err != nil {
+		return err
+	}
+	a.observe(obj)
+	return nil
+}
+
+func TestStageOutcomeReconcileUsesOneProjectLease(t *testing.T) {
+	r, p, s, original := configuredSyntheticOutcomeDispatch(t)
+	ctx := context.Background()
+	api := &outcomeReconcileLeaseAPI{Client: original, holders: make(map[string]struct{})}
+	r.Client, r.APIReader = api, api
+	r.Deps.EndpointAdmission.Reader = api
+	if _, err := r.reconcileStageOutcomeIntent(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.Get(ctx, client.ObjectKeyFromObject(s), s); err != nil {
+		t.Fatal(err)
+	}
+	e := s.Status.VerificationExecution
+	if e == nil || e.State != stageExecutionRunning || e.Reservation == nil || e.Reservation.Cents != 10 || e.JobUID == "" || e.DispatchStartedAt == nil || original.creates != 1 || r.Deps.Reservations.TotalReservedForProject(p) != 10 {
+		t.Fatal("normal outcome reconciliation lost protected original work")
+	}
+	if !meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeIntentReady") || !meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeDispatchReady") || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") {
+		t.Fatal("normal dispatch lost its conditions or conferred acceptance")
+	}
+	api.mu.Lock()
+	acquisitions := len(api.holders)
+	api.mu.Unlock()
+	if acquisitions != 1 {
+		t.Fatalf("normal outcome preparation and dispatch acquired %d separate Project Leases; require one original acquisition", acquisitions)
+	}
+}
+
+func TestStageOutcomeReconcileSingleLease(t *testing.T) {
+	for _, step := range []string{"preparation only", "requested", "reservation", "creation intent", "create", "activation"} {
+		t.Run(step, func(t *testing.T) {
+			r, p, s, original := configuredSyntheticOutcomeDispatch(t)
+			ctx := context.Background()
+			api := &outcomeReconcileLeaseAPI{Client: original, holders: make(map[string]struct{})}
+			r.Client, r.APIReader = api, api
+			r.Deps.EndpointAdmission.Reader = api
+			planner := s.Status.PlannerExecution.DeepCopy()
+			var fault *outcomeDispatchFaultAPI
+			if step == "preparation only" {
+				r.Deps.TidePushImage = ""
+			} else {
+				fault = &outcomeDispatchFaultAPI{Client: api, step: step, after: true, failure: errors.New("lost normal outcome admission acknowledgement")}
+				r.Client = fault
+			}
+			if _, err := r.reconcileStageOutcomeIntent(ctx, s); err != nil {
+				t.Fatal(err)
+			}
+			if err := api.Get(ctx, client.ObjectKeyFromObject(s), s); err != nil {
+				t.Fatal(err)
+			}
+			api.mu.Lock()
+			acquisitions := len(api.holders)
+			api.mu.Unlock()
+			if acquisitions != 1 || s.Status.VerificationExecution == nil || !reflect.DeepEqual(s.Status.PlannerExecution, planner) || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") {
+				t.Fatal("normal admission lost original protection or used multiple Leases", acquisitions)
+			}
+			if step == "preparation only" {
+				if !meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeIntentReady") || meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeDispatchReady") || s.Status.VerificationExecution.Reservation != nil || original.creates != 0 || r.Deps.Reservations.TotalReservedForProject(p) != 0 {
+					t.Fatal("preparation-only configuration created worker or financial authority")
+				}
+				return
+			}
+			if !fault.fired {
+				t.Fatal("normal reconciliation missed the interruption boundary")
+			}
+			if step == "requested" {
+				if meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeIntentReady") {
+					t.Fatal("lost preparation acknowledgement advertised a complete intent")
+				}
+			} else if !meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeIntentReady") || meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeDispatchReady") {
+				t.Fatal("held dispatch lost its recorded intent or advertised activation")
+			}
+			recorded := s.Status.VerificationExecution.DeepCopy()
+			r.Client = api
+			api.mu.Lock()
+			api.holders = make(map[string]struct{})
+			api.mu.Unlock()
+			if _, err := r.reconcileStageOutcomeIntent(ctx, s); err != nil {
+				t.Fatal(err)
+			}
+			if err := api.Get(ctx, client.ObjectKeyFromObject(s), s); err != nil {
+				t.Fatal(err)
+			}
+			e := s.Status.VerificationExecution
+			if e.ID != recorded.ID || e.Input != recorded.Input || !e.RequestedAt.Equal(&recorded.RequestedAt) || !reflect.DeepEqual(s.Status.PlannerExecution, planner) || r.Deps.Reservations.TotalReservedForProject(p) != 10 || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") {
+				t.Fatal("normal recovery changed original authority or coverage")
+			}
+			if step == "creation intent" {
+				if original.creates != 0 || e.JobUID != "" || meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeDispatchReady") {
+					t.Fatal("durable creation intent recreated an absent unbound Job")
+				}
+			} else if original.creates != 1 || e.State != stageExecutionRunning || e.JobUID == "" || !meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeDispatchReady") {
+				t.Fatal("normal recovery duplicated or failed to activate original work")
+			}
+			api.mu.Lock()
+			acquisitions = len(api.holders)
+			api.mu.Unlock()
+			if acquisitions != 1 {
+				t.Fatal("normal recovery reacquired Lease during its own preparation", acquisitions)
+			}
+		})
 	}
 }
 

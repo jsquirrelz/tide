@@ -3206,5 +3206,136 @@
       "measurementReceiptSHA256": "27da65af066ab5798b179b7ef93baf775fac4d794974135423a788023a60182d",
       "nextCorrectionCandidate": "Compose normal preparation and dispatch under one original Project Lease; preserve preparation-only and idempotent recovery paths and every independent financial/Job mutation fence; qualify changed source and fresh unchanged A02 before speedup claim"
     }
+  },
+  "followupSingleLeaseCandidate": {
+    "recordedAt": "2026-10-06T11:12:51.596509+00:00",
+    "baseSource": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+    "installed": false,
+    "sourceCheckpoint": "Normal source/docs checkpoint after focused, lint and ordinary unit PASS; source identity recorded in checkpoint receipt; remaining qualification not asserted",
+    "changedPaths": [
+      "internal/controller/stage_outcome_dispatch.go",
+      "internal/controller/stage_outcome_reconcile.go",
+      "internal/controller/stage_outcome_dispatch_test.go"
+    ],
+    "observedBeforeFix": {
+      "startedAt": "2026-10-06T10:53:51.750784+00:00",
+      "command": [
+        "go",
+        "test",
+        "-mod=readonly",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcomeReconcileUsesOneProjectLease$"
+      ],
+      "originalGoPackageBoundSeconds": 1200,
+      "qualification": "Focused synthetic controller composition; not runtime acceptance",
+      "sourceBase": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+      "exit": 1,
+      "finishedAt": "2026-10-06T10:54:49.996792+00:00",
+      "elapsedSeconds": 58.24770947638899,
+      "sourceExact": true,
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "failures": [
+        "--- FAIL: TestStageOutcomeReconcileUsesOneProjectLease (12.89s)",
+        "FAIL",
+        "FAIL\tgithub.com/jsquirrelz/tide/internal/controller\t16.411s",
+        "FAIL"
+      ],
+      "skips": [],
+      "logSHA256": "27e193b1690faeebc0efbb256f99ba0f2a50eb91e8315d3b3a8d92f5c2323f38"
+    },
+    "observedFailure": "normal outcome preparation and dispatch acquired2 original Project Leases",
+    "focusedAfterFix": {
+      "startedAt": "2026-10-06T10:57:04.450236+00:00",
+      "command": [
+        "go",
+        "test",
+        "-mod=readonly",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcome(ReconcileUsesOneProjectLease|ReconcileSingleLease|ReconcileStartsOwnJob|ReconcileContinuesAfterSettledPlannerRecovery|DispatchComposesOriginalAuthority|DispatchInputSharesOnlyReadOnlyObservation|DispatchLostResponses)$"
+      ],
+      "originalGoPackageBoundSeconds": 1200,
+      "qualification": "Focused synthetic controller composition; not runtime acceptance",
+      "sourceBase": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+      "exit": 0,
+      "finishedAt": "2026-10-06T11:02:42.997367+00:00",
+      "elapsedSeconds": 338.5563074396923,
+      "sourceExact": true,
+      "topLevelPasses": 7,
+      "subtestPasses": 20,
+      "failures": [],
+      "skips": [],
+      "logSHA256": "e5c8a19ae340d3fd0effea5c7b1d717c96a5bb51ca655b863744227fba297850"
+    },
+    "protectedFinancialReadBodies": {
+      "recordedAt": "2026-10-06T11:05:04.488152+00:00",
+      "exit": 0,
+      "independentFinancialAndReadOnlyObservationBodiesByteExact": true,
+      "protectedBodySHA256": "9d7711a75d8f5e729d20f82fe4d55520af9a1a2658bd4849274534b37066bce4",
+      "scope": "Only dispatch wrapper/return preparation receipt and normal reconciliation orchestration change; financial/read-only authority bodies retain identical bytes; runtime qualification still required"
+    },
+    "changes": [
+      "Normal fully configured outcome reconciliation prepares and dispatches under one original Project Lease",
+      "Expose successfully recorded preparation across later held/interrupted dispatch without rolling back durable work",
+      "Preserve preparation-only mode, every financial/Job mutation fence, original clocks/caps and idempotent lost-write recovery"
+    ],
+    "tradeOff": "One continuous Lease hold removes duplicate preparation and reacquisition; fairness and live timing must be qualified in fresh bounded concurrent workflow",
+    "requiredSourceQualification": "Lint and ordinary unit PASS; four broader controller tiers RUNNING/NOT RUN, not complete source qualification",
+    "canonicalChangedSourceBuild": "NOT RUN",
+    "freshConcurrentAcceptance": "NOT RUN; original A02 FAIL retained",
+    "codingWorkflow": "NOT RUN",
+    "qualificationLimit": "Focused synthetic controller composition PASS only; installed source7d original expiry recovery remains qualified, new source not installed",
+    "requiredResults": {
+      "lint-fix": {
+        "exit": 0,
+        "elapsedSeconds": 211.07779054995626,
+        "finishedAt": "2026-10-06T11:06:55.918106+00:00",
+        "command": [
+          "make",
+          "lint-fix"
+        ],
+        "changedSourcePaths": [
+          "internal/controller/stage_outcome_dispatch.go",
+          "internal/controller/stage_outcome_dispatch_test.go",
+          "internal/controller/stage_outcome_reconcile.go"
+        ],
+        "unrelatedSourceExact": true,
+        "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+        "sourceManifestSHA256": "08c0190e40ef79c2c077532ccd23723af098a958233f51e672b714f21132bfc0"
+      },
+      "test": {
+        "exit": 0,
+        "elapsedSeconds": 184.09575993102044,
+        "finishedAt": "2026-10-06T11:11:13.142307+00:00",
+        "topLevelPasses": 2118,
+        "subtestPasses": 2375,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 45,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 42 of 42 Specs in 14.032 seconds\u001b[0m",
+          "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+          "Ran 9 of 9 Specs in 10.248 seconds\u001b[0m",
+          "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+        ],
+        "sourceExact": true,
+        "logSHA256": "78fae92d1ae5f02b852166076ceeaecae05b66d73dd81fbc7f21c945c4d651e0",
+        "ownedServers": 4,
+        "ownedServersAbsent": true,
+        "unitWallSeconds": 165.6318556861952,
+        "ci300sWallPassed": true
+      }
+    },
+    "sourceManifestSHA256": "08c0190e40ef79c2c077532ccd23723af098a958233f51e672b714f21132bfc0"
   }
 }

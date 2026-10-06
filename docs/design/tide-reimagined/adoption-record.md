@@ -11205,3 +11205,58 @@ original clocks/caps/identity, durable held-status/recovery and all independent
 financial and Job mutation observations. No source correction or deployed
 speedup is claimed yet. Fresh bounded A02 through root/Project acceptance and
 browser correlation remains required before the representative coding run.
+
+
+## 2026-10-06 — Single-Lease normal admission correction, focused qualification only
+
+The measured duplicate-preparation lead becomes a focused controller regression.
+Before production editing, the new normal reconciliation test fails exactly on
+two distinct Project Lease acquisitions. Original protected Job/reservation/
+activation and unaccepted-state assertions pass before that failure. Before-fix
+runner exit 1 in 58.248s, package 16.411s; log SHA-256
+`27e193b1690faeebc0efbb256f99ba0f2a50eb91e8315d3b3a8d92f5c2323f38`.
+
+Three Go paths change: dispatch orchestration, outcome intent reconciliation and
+its focused tests. Fully configured normal reconciliation calls preparation and
+dispatch once under the original Project Lease. Successfully recorded preparation
+remains available when a later reservation/creation/binding/activation response
+is lost; fresh status observation publishes held conditions without undoing
+protected work. Preparation-only configuration remains available. Original
+financial/read-only observation function bodies are byte-exact; all other 1,654
+frozen source inputs are unchanged. No clock, worker/grace cap, attempt identity,
+reservation estimate, acceptance rule or namespace configuration changes.
+
+Focused after-fix runner exits 0 in 338.556s, package 300.423s within its original
+20-minute bound: seven top-level tests / 20 subtests, no skips/failures, frozen
+source exact. This covers normal one-Lease protected activation; preparation-only;
+lost initial intent, reservation, creation intent, Job creation and activation
+acknowledgements; original fourteen lost-response cases; normal reconciliation;
+and three independent original input reads in financial validation. Missing
+unbound work after creation intent stays held, never recreated. Log SHA-256
+`e5c8a19ae340d3fd0effea5c7b1d717c96a5bb51ca655b863744227fba297850`.
+
+The source-only correction removes a repeated preparation block and intervening
+Lease gap, while holding the Lease continuously for longer. Fresh runtime timing
+and contention/fairness must be observed rather than inferred from synthetic
+counts. Lint RUNNING; ordinary unit and broader controller tiers, clean candidate
+build/rollout and fresh unchanged 40-minute A02 are NOT RUN. Installed `7d0bd839`
+remains unchanged. A read-only 11:00:12 capture confirms all 86 financial scopes/
+specs and both Deployment specs exact, installed Pod UIDs/pins Ready, restart 0.
+Original A02/root/Project acceptance FAIL, coding NOT RUN and full goal remain open.
+
+
+The same frozen single-Lease source then passes `make lint-fix`: exit 0 in
+211.078s, zero issues, exactly three intended source paths changed and all other
+source exact. Source manifest SHA-256
+`08c0190e40ef79c2c077532ccd23723af098a958233f51e672b714f21132bfc0`.
+Focused after-fix source bytes remain exact after lint. `make test` exits 0 in
+184.096s: 2,118 top-level / 2,375 subtest passes across 45 packages, no skips,
+failures or timeouts; original TEST-01 wall 165.632s < 300s; all four owned
+API/etcd servers absent afterwards. Unit log SHA-256
+`78fae92d1ae5f02b852166076ceeaecae05b66d73dd81fbc7f21c945c4d651e0`.
+The remaining four controller tiers now proceed sequentially on the same frozen
+source with their original bounds. A normal source/documentation checkpoint
+records this limited qualification, not complete source/runtime acceptance.
+Changed-source canonical builds, isolated rollout, fresh complete A02/browser
+and representative coding remain NOT RUN. Original branch refs and unrelated
+planning edits are preserved; no remote publication is performed.

@@ -19,24 +19,33 @@ import (
 // Normal production dispatch remains disabled. Completion, missing/deleting Job
 // recovery, replacements and acceptance have separate qualification boundaries.
 func (r *StageReconciler) dispatchStageOutcome(ctx context.Context, expected *tidev1.Stage) (*tidev1.Stage, *batchv1.Job, error) {
+	_, scope, job, err := r.prepareAndDispatchStageOutcome(ctx, expected)
+	return scope, job, err
+}
+
+// Normal reconciliation keeps initial preparation and dispatch under one Lease.
+// The prepared result remains available after a later dispatch interruption;
+// callers must observe durable status without undoing protected work.
+func (r *StageReconciler) prepareAndDispatchStageOutcome(ctx context.Context, expected *tidev1.Stage) (*tidev1.Stage, *tidev1.Stage, *batchv1.Job, error) {
 	if !r.stageOutcomeDispatchConfigured() || expected == nil || expected.UID == "" {
-		return nil, nil, fmt.Errorf("stage outcome dispatch requires recovered accounting and configured worker admission")
+		return nil, nil, nil, fmt.Errorf("stage outcome dispatch requires recovered accounting and configured worker admission")
 	}
 	var current tidev1.Stage
 	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if current.UID != expected.UID || !current.DeletionTimestamp.IsZero() || !sameStageOutcomeAttempt(expected, &current) {
-		return nil, nil, fmt.Errorf("stage outcome dispatch identity changed")
+		return nil, nil, nil, fmt.Errorf("stage outcome dispatch identity changed")
 	}
 	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &current)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, ancestry.Project, string(uuid.NewUUID()))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
+	var prepared *tidev1.Stage
 	var scope *tidev1.Stage
 	var job *batchv1.Job
 	err = lease.Run(ctx, func(ctx context.Context) error {
@@ -44,10 +53,10 @@ func (r *StageReconciler) dispatchStageOutcome(ctx context.Context, expected *ti
 		if err != nil {
 			return err
 		}
-		scope, job, err = r.dispatchStageOutcomeWithLease(ctx, repo, &current, lease)
+		prepared, scope, job, err = r.dispatchStageOutcomeWithLease(ctx, repo, &current, lease)
 		return err
 	})
-	return scope, job, err
+	return prepared, scope, job, err
 }
 func (r *StageReconciler) stageOutcomeDispatchConfigured() bool {
 	return r.OutcomeDispatchEnabled && r.Client != nil && r.APIReader != nil && r.Scheme != nil && r.SharedPVCName != "" && r.Deps.CredproxyImage != "" && r.Deps.TidePushImage != "" && r.Deps.Reservations != nil && r.Deps.Reservations.RecoveryReady() && r.Deps.ReserveEstimateCents > 0 && r.Deps.EndpointAdmission != nil && r.Deps.EndpointAdmission.Reader != nil && r.Deps.EndpointAdmission.ReadyForDispatch != nil && r.Deps.EndpointAdmission.ReadyForDispatch()
@@ -59,14 +68,14 @@ func sameStageOutcomeAttempt(expected, current *tidev1.Stage) bool {
 	return current.Status.VerificationExecution != nil && current.Status.VerificationExecution.ID == expected.Status.VerificationExecution.ID
 }
 
-func (r *StageReconciler) dispatchStageOutcomeWithLease(ctx context.Context, repo *gogit.Repository, current *tidev1.Stage, lease *stageadmission.AdmissionLease) (*tidev1.Stage, *batchv1.Job, error) {
+func (r *StageReconciler) dispatchStageOutcomeWithLease(ctx context.Context, repo *gogit.Repository, current *tidev1.Stage, lease *stageadmission.AdmissionLease) (*tidev1.Stage, *tidev1.Stage, *batchv1.Job, error) {
 	prepared, err := r.prepareStageOutcomeWithLease(ctx, repo, current, lease)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, prepared)
 	if err != nil {
-		return nil, nil, err
+		return prepared, nil, nil, err
 	}
 	estimate := r.Deps.ReserveEstimateCents
 	if endpoint := input.Provider.Endpoint; endpoint != nil {
@@ -78,11 +87,11 @@ func (r *StageReconciler) dispatchStageOutcomeWithLease(ctx context.Context, rep
 	}}
 	reserved, err := admission.Reserve(ctx, prepared, estimate)
 	if err != nil {
-		return nil, nil, err
+		return prepared, nil, nil, err
 	}
 	if e := reserved.Status.VerificationExecution; e.State == stageExecutionRequested && e.DispatchStartedAt == nil {
 		if _, err := admission.ClaimBypass(ctx, reserved); err != nil {
-			return nil, nil, err
+			return prepared, nil, nil, err
 		}
 	}
 	check := func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project, j *batchv1.Job) error {
@@ -112,10 +121,10 @@ func (r *StageReconciler) dispatchStageOutcomeWithLease(ctx context.Context, rep
 		}}
 	bound, job, err := binder.Ensure(ctx, reserved)
 	if err != nil {
-		return nil, nil, err
+		return prepared, nil, nil, err
 	}
 	started, err := (stageOutcomeJobStarter{Reader: r.APIReader, Writer: r.Client, Check: check}).Start(ctx, bound, job)
-	return bound, started, err
+	return prepared, bound, started, err
 }
 
 // Financial admission owns Reserve/ClaimBypass. All subsequent mutation checks
