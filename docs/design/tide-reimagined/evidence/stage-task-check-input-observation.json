@@ -1,5 +1,5 @@
 {
-  "classification": "Scoped source qualification PASS; deployed concurrent milestone remains FAIL",
+  "classification": "Scoped source/build/preservation PASS; fresh complete concurrent acceptance FAIL",
   "recordedAt": "2026-10-05T22:49:24.189200+00:00",
   "baseCheckpoint": "a4775ff2",
   "deployedSource": "4b32e5ca77188f424a5e9e9ae78baabc7b6d8425",
@@ -241,17 +241,21 @@
     "unitCIWallPass": true
   },
   "canonicalBuild": "PASS clean archive/CLI/canonical manager and dashboard OCI exports and static identity audits; original default Docker-loading manager FAIL and original dashboard interruption retained",
-  "freshRuntime": "IN PROGRESS under original 2400s observer; same fresh Project recovers workspace and creates Stages after one recorded listener-only operational intervention",
-  "completeConcurrentAcceptance": "NOT YET QUALIFIED; fresh A02 observer active; retained 8ed8dfee full FAIL unchanged",
-  "completeBrowser": "NOT RUN on fresh candidate A02",
+  "freshRuntime": "FAIL: original observer exit 1 after 1772.825s on settled Unknown; first Task accepted only in separate post-observer evidence; original fixture and clocks preserved",
+  "completeConcurrentAcceptance": "FAIL on fresh canonical 4b32e5ca run; no positive two-executor overlap and no join/Stage/root/Project acceptance",
+  "completeBrowser": "NOT RUN on fresh failed candidate A02; prepared acceptance browser procedure requires successful native prerequisites",
   "representativeCodingWorkflow": "NOT RUN; follows passing concurrent milestone",
   "qualificationLimits": [
     "Measured component object traversal, excluding independent final uncached filesystem authentication; not total I/O or wall-time improvement",
     "Full controller API and new real-API counter-case NOT RUN in this candidate pipeline",
-    "Current manager/dashboard remain exact canonical 8ed8dfee builds, zero overlays; original fresh fixture terminal FAIL",
     "Fixture ledger is not complete real coding/provider/infrastructure/human cost",
     "Full A01-A19, F-93/default-parallel etcd, adoption and release remain open",
-    "Private compaction receipt startedAt was assigned during its loop; elapsed time and finishedAt are valid, but exact start timestamp is not established"
+    "Private compaction receipt startedAt was assigned during its loop; elapsed time and finishedAt are valid, but exact start timestamp is not established",
+    "Current manager/dashboard are canonical 4b32e5ca builds with zero Go overlays; five support images reuse recipe/input-audited prior builds",
+    "Original observer FAIL remains immutable; later first-Task acceptance and exact ledger reconciliation are separate scoped results",
+    "Second independent executor has no observed bound Job/container; positive overlap is unproven",
+    "Listener-only fixture recovery required operational intervention; durable restart-safe fixture bootstrap and dependency health preflight remain open",
+    "Four inactive historical manager images are authenticated archive-only and four exact leaf COPY caches retired; no all-original-images-loaded claim"
   ],
   "greenBeforeSettlement": {
     "startedAt": "2026-10-05T22:45:43.043715+00:00",
@@ -303,7 +307,7 @@
     "elapsedSeconds": null,
     "elapsedLimit": "Runner timer not instrumented; package reports 4.099s"
   },
-  "lastUpdatedAt": "2026-10-06T02:03:14.908927+00:00",
+  "lastUpdatedAt": "2026-10-06T02:23:57.100875+00:00",
   "retainedComponentInputAudit": {
     "recordedAt": "2026-10-05T23:05:41.581153+00:00",
     "result": "PASS unchanged tracked support-image recipes/copied inputs against original build sources",
@@ -2898,30 +2902,17 @@
     "originalMainCommitAdvertisedExact": true
   },
   "freshConcurrentCurrentObservation": {
-    "observedAt": "2026-10-06T02:03:12.021260+00:00",
+    "observedAt": "2026-10-06T02:20:29.394775Z",
     "projectUID": "a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e",
-    "projectConditions": [
-      {
-        "type": "StageReady",
-        "status": "False",
-        "reason": "RootStagesPending"
-      },
-      {
-        "type": "WorkspaceReady",
-        "status": "True",
-        "reason": "WorkspaceInitialized"
-      },
-      {
-        "type": "CloneFailed",
-        "status": "False",
-        "reason": "CloneSucceeded"
-      }
-    ],
     "stageCount": 4,
-    "taskCount": 0,
-    "jobCount": 2,
-    "podCount": 2,
-    "nativeAcceptanceClaim": false
+    "taskCount": 3,
+    "acceptedTaskCount": 1,
+    "acceptedStageCount": 0,
+    "acceptedProject": false,
+    "unknownSettlementCount": 1,
+    "joinExecutorIntentAbsent": true,
+    "completeA02Acceptance": false,
+    "scope": "separate post-observer authority check; cannot change original observer FAIL"
   },
   "freshCloneInfrastructureFailure": {
     "classification": "Repository Service connection refused before Stage/Task execution",
@@ -2934,5 +2925,496 @@
     "failedCloneContainerExitCode": 13,
     "priorFailedCloneJobsAndPodsRetainedInPrivateObserverCaptures": true,
     "qualificationLimit": "Runtime preservation proves identity/config/accounting/native scopes; it did not prove readiness of every supporting fixture endpoint before dispatch. Clone retry was automatic, not a manual fixture recreation."
+  },
+  "freshConcurrentObserverTerminal": {
+    "exit": 1,
+    "childExit": 1,
+    "stopReason": null,
+    "startedAt": "2026-10-06T01:41:36.917213+00:00",
+    "finishedAt": "2026-10-06T02:11:09.722154+00:00",
+    "elapsedSeconds": 1772.8245507050306,
+    "logSHA256": "98c2f884af9012c3fa3c2efd88b1d4704f75f99ba215eb4290ba0c2b3cdff0db",
+    "nativeProjectAcceptanceObserved": false,
+    "completeA02Acceptance": false,
+    "note": "Original capture bound; overlap, native acceptance/accounting and browser correlation remain separate exit criteria"
+  },
+  "freshConcurrentFailureReason": "settled Unknown prevents complete concurrent acceptance; terminal wrapper stopReason is null, reason established by retained failure capture and observer branch",
+  "freshConcurrentExecutorTiming": {
+    "recordedAt": "2026-10-06T02:19:22.733497+00:00",
+    "lastObservedAt": "2026-10-06T02:11:09.542015+00:00",
+    "projectUID": "a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e",
+    "workerContainers": [
+      {
+        "podUID": "74e4ce26-2ea7-4bca-a497-725d1a3aef3f",
+        "jobUID": "c3182c15-e8aa-4574-a0b5-04428c1c339a",
+        "jobCreatedAt": "2026-10-06T02:09:42Z",
+        "podCreatedAt": "2026-10-06T02:10:11Z",
+        "owner": {
+          "name": "task-af01b3f29ec97ddc93761bf0798241867c8231f85ab4c523ebec",
+          "childKey": "first",
+          "stageUID": "3d8e9340-6fd1-4646-8a76-75e8c44fbd21",
+          "revision": 1,
+          "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+        },
+        "ownerUID": "589e73f3-5079-4f41-a402-a0d8bc63c314",
+        "attemptID": "tide-stage-task-b127364dd13fbeb11d09c680343e07c844ee84ad",
+        "requestedAt": "2026-10-06T02:08:59Z",
+        "reservedAt": "2026-10-06T02:09:17Z",
+        "dispatchStartedAt": "2026-10-06T02:09:29Z",
+        "startedAt": "2026-10-06T02:10:18Z",
+        "finishedAt": "2026-10-06T02:11:05Z",
+        "exitCode": 0
+      }
+    ],
+    "completeTiming": false,
+    "completeA02Acceptance": false
+  },
+  "freshConcurrentJoinAdmission": {
+    "recordedAt": "2026-10-06T02:19:22.732698+00:00",
+    "lastObservedAt": "2026-10-06T02:11:09.542015+00:00",
+    "projectUID": "a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e",
+    "requiredAcceptedScopes": {},
+    "joinIntent": null,
+    "joinJobUIDs": {},
+    "prematureIntentObservations": [],
+    "joinAdmissionAfterAllAccepted": false,
+    "completeA02Acceptance": false
+  },
+  "postObserverNativeExport": {
+    "startedAt": "2026-10-06T02:19:37.968064+00:00",
+    "finishedAt": "2026-10-06T02:19:38.847380+00:00",
+    "command": [
+      "docker",
+      "exec",
+      "tide-stage-check-20261001-control-plane",
+      "tar",
+      "--create",
+      "--file=-",
+      "--directory=/var/local-path-provisioner/pvc-2851d849-ce7a-447b-98e5-6c3c505a2fa8_stage-qualified-014c27b3_tide-projects/a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e/workspace/repo.git",
+      "."
+    ],
+    "exit": 0,
+    "archiveSHA256": "aeaa489ac4757cf459085d3427b8d29bda8ab5796506caa5f29ab609c3db39c7",
+    "archiveBytes": 327680,
+    "beforeAfterReferenceContentExact": true,
+    "exportMatchesFencedReferenceContent": true,
+    "referenceFileCount": 31,
+    "observer": {
+      "exit": 1,
+      "childExit": 1,
+      "stopReason": null,
+      "startedAt": "2026-10-06T01:41:36.917213+00:00",
+      "finishedAt": "2026-10-06T02:11:09.722154+00:00",
+      "elapsedSeconds": 1772.8245507050306,
+      "logSHA256": "98c2f884af9012c3fa3c2efd88b1d4704f75f99ba215eb4290ba0c2b3cdff0db",
+      "nativeProjectAcceptanceObserved": false,
+      "completeA02Acceptance": false,
+      "note": "Original capture bound; overlap, native acceptance/accounting and browser correlation remain separate exit criteria"
+    },
+    "captureAfterOriginalObserver": true,
+    "freshRuntimeAcceptanceClaim": false,
+    "apiObservedAt": "2026-10-06T02:19:37.739518+00:00",
+    "completeA02Claim": false
+  },
+  "postObserverAuthorityAudit": {
+    "startedAt": "2026-10-06T02:20:24.118517+00:00",
+    "sourceCommit": "4b32e5ca77188f424a5e9e9ae78baabc7b6d8425",
+    "projectUID": "a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e",
+    "command": [
+      "/tmp/tide-task-check-input-observation-20261005/native-authority-audit-binary",
+      "/tmp/tide-task-check-input-observation-20261005/a02-parallel/native-export-after-observer/repo.git",
+      "repository-a02-check-input-1791250834",
+      "/tmp/tide-task-check-input-observation-20261005/a02-parallel/native-export-after-observer/authority-observations-private.json",
+      "a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e"
+    ],
+    "goContextBoundSeconds": 180,
+    "runnerBoundSeconds": 240,
+    "backendMutationCalls": 0,
+    "originalObserverExit": 1,
+    "auditScope": "post-observer current native/API validation; complete milestone requires separate original timing, accounting and browser evidence",
+    "completeA02Acceptance": false,
+    "exit": 1,
+    "finishedAt": "2026-10-06T02:20:29.595148+00:00",
+    "elapsedSeconds": 5.476710603572428,
+    "liveRefsEqualBeforeExportAndAfterAudit": true,
+    "referenceSHA256": "4164ea77c49813221780e0e24779e95057f9a06acc4010a5a28cb5f2197c1648",
+    "logSHA256": "2f5c11cae30472031df5a27f4904e9ef75b7345a04801a120e0ce25f225877ae"
+  },
+  "postObserverAuthoritySummary": {
+    "result": "FAIL",
+    "passCount": 1,
+    "failCount": 7,
+    "backendMutationCalls": 0,
+    "observations": [
+      {
+        "kind": "Task",
+        "uid": "9e0c81bb-53fa-4bfc-9094-fc61b4df5fbe",
+        "name": "task-4472f670b06eac0086c194914a58f70ed534c62115a6b22c1b19",
+        "result": "FAIL",
+        "error": "accepted Task requires authoritative observed execution"
+      },
+      {
+        "kind": "Task",
+        "uid": "589e73f3-5079-4f41-a402-a0d8bc63c314",
+        "name": "task-af01b3f29ec97ddc93761bf0798241867c8231f85ab4c523ebec",
+        "result": "PASS",
+        "reference": {
+          "path": "acceptance.json",
+          "commit": "100650aa1e47c3358e50ff4978ec752d3cfc3484",
+          "sha256": "6c435c6d17d13cadc67f7e1f6d5bc16a518d441f743b27fc68f04c73bb4fb6ae",
+          "sourceUID": "589e73f3-5079-4f41-a402-a0d8bc63c314",
+          "executionID": "tide-stage-task-b127364dd13fbeb11d09c680343e07c844ee84ad"
+        }
+      },
+      {
+        "kind": "Task",
+        "uid": "bad905b6-ed5a-453b-aa11-fefd082f20ae",
+        "name": "task-be662a76bb6830e0c228556de9cb6244367091d57d43bb5e0e7b",
+        "result": "FAIL",
+        "error": "task acceptance receipt absent"
+      },
+      {
+        "kind": "Stage",
+        "uid": "3d8e9340-6fd1-4646-8a76-75e8c44fbd21",
+        "name": "stage-47d3535d623610ff920bd373c2a6e9360ef4e32d236d1286d21e",
+        "result": "FAIL",
+        "error": "stage acceptance requires authoritative observed execution"
+      },
+      {
+        "kind": "Stage",
+        "uid": "0a45786f-f9f9-45c7-b1aa-1791d500b97f",
+        "name": "stage-922566b23f14a8919025d6d67b9eea55807a3b19a491308c0052",
+        "result": "FAIL",
+        "error": "stage acceptance requires authoritative observed execution"
+      },
+      {
+        "kind": "Stage",
+        "uid": "6be827fc-5c1a-4af7-9c23-a673591f9e80",
+        "name": "stage-ac1b7482e385b98c2285a621f6eb7789d501c20a6ce4812f92ac",
+        "result": "FAIL",
+        "error": "stage acceptance requires authoritative observed execution"
+      },
+      {
+        "kind": "Stage",
+        "uid": "24846970-b7ae-48c3-a82a-a8f79ae87dc6",
+        "name": "stage-b387be4a1d540d32449511f5c4173576e7390d75080aa65c0e50",
+        "result": "FAIL",
+        "error": "stage acceptance requires authoritative observed execution"
+      },
+      {
+        "kind": "Project",
+        "uid": "a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e",
+        "name": "repository-a02-check-input-1791250834",
+        "result": "FAIL",
+        "error": "root Stage independent acceptance is pending"
+      }
+    ],
+    "projectBudget": {
+      "unknownCostDispatches": 1,
+      "tokensSpent": 120,
+      "costSpentCents": 16,
+      "windowStart": "2026-10-06T01:59:50Z"
+    },
+    "completeA02Acceptance": false
+  },
+  "postObserverNativeReconciliation": {
+    "recordedAt": "2026-10-06T02:22:20.639977+00:00",
+    "result": "PASS scoped retained native archive reconciliation against terminal and historical original API captures",
+    "captureObservedAt": "2026-10-06T02:19:37.739518+00:00",
+    "lastObserverAt": "2026-10-06T02:11:09.542015+00:00",
+    "historicalExecutionMatches": 0,
+    "captureSHA256": "df1612fc04aaebfadc7e2f0d56b0a39ca3245d8ccfca4a65a8e75dd62da8ef73",
+    "export": {
+      "startedAt": "2026-10-06T02:19:37.968064+00:00",
+      "finishedAt": "2026-10-06T02:19:38.847380+00:00",
+      "command": [
+        "docker",
+        "exec",
+        "tide-stage-check-20261001-control-plane",
+        "tar",
+        "--create",
+        "--file=-",
+        "--directory=/var/local-path-provisioner/pvc-2851d849-ce7a-447b-98e5-6c3c505a2fa8_stage-qualified-014c27b3_tide-projects/a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e/workspace/repo.git",
+        "."
+      ],
+      "exit": 0,
+      "archiveSHA256": "aeaa489ac4757cf459085d3427b8d29bda8ab5796506caa5f29ab609c3db39c7",
+      "archiveBytes": 327680,
+      "beforeAfterReferenceContentExact": true,
+      "exportMatchesFencedReferenceContent": true,
+      "referenceFileCount": 31,
+      "observer": {
+        "exit": 1,
+        "childExit": 1,
+        "stopReason": null,
+        "startedAt": "2026-10-06T01:41:36.917213+00:00",
+        "finishedAt": "2026-10-06T02:11:09.722154+00:00",
+        "elapsedSeconds": 1772.8245507050306,
+        "logSHA256": "98c2f884af9012c3fa3c2efd88b1d4704f75f99ba215eb4290ba0c2b3cdff0db",
+        "nativeProjectAcceptanceObserved": false,
+        "completeA02Acceptance": false,
+        "note": "Original capture bound; overlap, native acceptance/accounting and browser correlation remain separate exit criteria"
+      },
+      "captureAfterOriginalObserver": true,
+      "freshRuntimeAcceptanceClaim": false,
+      "apiObservedAt": "2026-10-06T02:19:37.739518+00:00",
+      "completeA02Claim": false
+    },
+    "settlements": [
+      {
+        "reference": "refs/tide/stage-planner-settlements/09469bea4a843917d2c3ab2fc11289395163dfc1a7b1669ce6e9cbcb5fa4f0e9/8b256a5fde8afc4d1bf7ed881ee84c3d54ae286170eab53c30fca61efd9acd08",
+        "commit": "9e71268cfde389636d24cb1012f588db5e596c48",
+        "path": "planner-settlement.json",
+        "recordSHA256": "2782e0102fc3f4c88207e4073c5360b1337c063b312e9ee017cd86bbd7938242",
+        "ownerUID": "0a45786f-f9f9-45c7-b1aa-1791d500b97f",
+        "attemptID": "tide-stage-plan-f6ebd64fcf1562bd6d75524f2c3ed5ec6d7bab18",
+        "jobUID": "73ffb9cf-04c8-4a84-aabe-d06c2e4c283d",
+        "executionMatchesTerminalAPIExactly": true,
+        "executionMatchesOriginalRetainedAPIExactly": true,
+        "unknownConservativeCharge": false,
+        "costCents": 1,
+        "inputTokens": 16,
+        "outputTokens": 4,
+        "originalAncestryMatchesTerminalAPI": true,
+        "inputAndOutputSHA256Verified": true,
+        "inputSHA256Verified": true
+      },
+      {
+        "reference": "refs/tide/stage-planner-settlements/11faa3cfd2100e12b87d5a3c0c8b6f40c50cad03a1a5cb7fcaf902fa2bfe417e/54247a5c9f0aa934220c3336c8efa40de3deb3c641d9573a9e18d111348955a7",
+        "commit": "42a4d158aaf077c9371ebc5b978498b209fe33cc",
+        "path": "planner-settlement.json",
+        "recordSHA256": "0f3164d718c9767b2a535a027d81172a4569476b301afdfec3e58b4a79fdfcf0",
+        "ownerUID": "3d8e9340-6fd1-4646-8a76-75e8c44fbd21",
+        "attemptID": "tide-stage-plan-2d6b333be8e5870dba7f4cdb6797454107092a66",
+        "jobUID": "86ff9864-1f8e-4c3a-bd58-9ac64333c96a",
+        "executionMatchesTerminalAPIExactly": true,
+        "executionMatchesOriginalRetainedAPIExactly": true,
+        "unknownConservativeCharge": false,
+        "costCents": 1,
+        "inputTokens": 16,
+        "outputTokens": 4,
+        "originalAncestryMatchesTerminalAPI": true,
+        "inputAndOutputSHA256Verified": true,
+        "inputSHA256Verified": true
+      },
+      {
+        "reference": "refs/tide/stage-planner-settlements/88691607eb6ffd24296dd337869fda3790dae5d4e269d468af0e72ba291e227a/30594593807bb0ec11f7d425f96700a969aaf7a4eb33d01a700860b666fd2024",
+        "commit": "51ac112e12c46be562fed830ecb9d51a8308271c",
+        "path": "planner-settlement.json",
+        "recordSHA256": "2d6d98940a01e68a560d41cc026c6bf9c441316aa6c115ef2d807407672fcdfd",
+        "ownerUID": "24846970-b7ae-48c3-a82a-a8f79ae87dc6",
+        "attemptID": "tide-stage-plan-2c05e8109e6c8f9e392f293524556421e3d7695a",
+        "jobUID": "736b27c4-f962-48bf-b38e-4909b7076133",
+        "executionMatchesTerminalAPIExactly": true,
+        "executionMatchesOriginalRetainedAPIExactly": true,
+        "unknownConservativeCharge": false,
+        "costCents": 1,
+        "inputTokens": 16,
+        "outputTokens": 4,
+        "originalAncestryMatchesTerminalAPI": true,
+        "inputAndOutputSHA256Verified": true,
+        "inputSHA256Verified": true
+      },
+      {
+        "reference": "refs/tide/stage-planner-settlements/a52f1e9be9f2c654977845bfb50c603332605e5cf47c05e0a931e59a0748d98e/f7dcf0440e0d40a9fb1832c86781f76be1b61e1a8c48a35ecbf3b26a7c3fef1f",
+        "commit": "e2391b464e56a030e1a163816f9ad62fbd9c535e",
+        "path": "planner-settlement.json",
+        "recordSHA256": "1ee1895f9e82fe3b2759c9cf6738e8c6b206fcef2f01e777598b6684e308df13",
+        "ownerUID": "6be827fc-5c1a-4af7-9c23-a673591f9e80",
+        "attemptID": "tide-stage-plan-e9fbcdbf9cf63d800974d7613f157f4ba86932c7",
+        "jobUID": "87e45f00-cca4-4e3a-982a-fc7841c2d0ec",
+        "executionMatchesTerminalAPIExactly": true,
+        "executionMatchesOriginalRetainedAPIExactly": true,
+        "unknownConservativeCharge": false,
+        "costCents": 1,
+        "inputTokens": 16,
+        "outputTokens": 4,
+        "originalAncestryMatchesTerminalAPI": true,
+        "inputAndOutputSHA256Verified": true,
+        "inputSHA256Verified": true
+      },
+      {
+        "reference": "refs/tide/task-check-settlements/19e9db807c93e69ac25e9254e6f969728299a7300066ebf31e2d24f3ed9e1e4f/f5b41cd40d8762a9b25dcb976d959993383d94aa986d0f9db719c974394dd312",
+        "commit": "bbaab9eed92d276ade0bfb2be84ccc07f2ca922b",
+        "path": "check-settlement.json",
+        "recordSHA256": "e8efdb2e915536d58e13951c015df648e6e379fbdfe58c7115c5053bd3f0c9a8",
+        "ownerUID": "589e73f3-5079-4f41-a402-a0d8bc63c314",
+        "attemptID": "tide-stage-check-e1e1bbca36b15cee413730f83f8151d91df3b31e",
+        "jobUID": "0b9a9675-b022-472a-8378-e430587b6223",
+        "executionMatchesTerminalAPIExactly": true,
+        "executionMatchesOriginalRetainedAPIExactly": true,
+        "unknownConservativeCharge": false,
+        "costCents": 1,
+        "inputTokens": 16,
+        "outputTokens": 4,
+        "originalAncestryMatchesTerminalAPI": true,
+        "inputAndOutputSHA256Verified": true,
+        "inputSHA256Verified": true
+      },
+      {
+        "reference": "refs/tide/task-settlements/00e98bcd43ce8bef2a3e842a1de05f68dfe1ee4959d59f3d205fed3a72985d7b/66bc8a30d94c3e620388b7d32be40176f523360abc05de73a41e1b3174e4517e",
+        "commit": "4318fa044f8502fb5e486a65cb737d7a1eac6156",
+        "path": "settlement.json",
+        "recordSHA256": "62a557046b704aaeb647832a977879da61a2524ba815f89f2b0711f9ea96a4f8",
+        "ownerUID": "bad905b6-ed5a-453b-aa11-fefd082f20ae",
+        "attemptID": "tide-stage-task-bd8ffcf7b53179437045baa76b343278b8ed6072",
+        "jobUID": "",
+        "executionMatchesTerminalAPIExactly": true,
+        "executionMatchesOriginalRetainedAPIExactly": true,
+        "unboundAbsenceProof": {
+          "result": "PASS scoped unbound original Job/Pod absence",
+          "observedAt": "2026-10-06T02:21:48.607210+00:00",
+          "inventorySHA256": "4ad65233a4c976919b440690b5136142dddd34596a2d4286679a46058363d76e",
+          "inventoryObjects": 245,
+          "projectUID": "a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e",
+          "taskUID": "bad905b6-ed5a-453b-aa11-fefd082f20ae",
+          "attemptID": "tide-stage-task-bd8ffcf7b53179437045baa76b343278b8ed6072",
+          "jobUIDAbsentInImmutableReceipt": true,
+          "matchingJobOrPodCandidates": [],
+          "exportExecutionsAndBudgetExact": true,
+          "nativeRefsEqualExport": true,
+          "backendMutationCalls": 0,
+          "completeA02Acceptance": false
+        },
+        "unknownConservativeCharge": true,
+        "costCents": 10,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "originalAncestryMatchesTerminalAPI": true,
+        "inputAndOutputSHA256Verified": false,
+        "inputSHA256Verified": true
+      },
+      {
+        "reference": "refs/tide/task-settlements/19e9db807c93e69ac25e9254e6f969728299a7300066ebf31e2d24f3ed9e1e4f/4203ef861659feba25b407fa5789d407b244ac236d88458fdfd725db7f1dab27",
+        "commit": "c1ea3819ff6154ec1ef9f293dcfb651f16a0f7ca",
+        "path": "settlement.json",
+        "recordSHA256": "a622bea067b6edcef800017ab8c49ea19b08f3e32e7c9fa910b422e2387a3770",
+        "ownerUID": "589e73f3-5079-4f41-a402-a0d8bc63c314",
+        "attemptID": "tide-stage-task-b127364dd13fbeb11d09c680343e07c844ee84ad",
+        "jobUID": "c3182c15-e8aa-4574-a0b5-04428c1c339a",
+        "executionMatchesTerminalAPIExactly": true,
+        "executionMatchesOriginalRetainedAPIExactly": true,
+        "unknownConservativeCharge": false,
+        "costCents": 1,
+        "inputTokens": 16,
+        "outputTokens": 4,
+        "originalAncestryMatchesTerminalAPI": true,
+        "inputAndOutputSHA256Verified": true,
+        "inputSHA256Verified": true
+      }
+    ],
+    "acceptances": [
+      {
+        "reference": "refs/tide/task-acceptances/19e9db807c93e69ac25e9254e6f969728299a7300066ebf31e2d24f3ed9e1e4f/4203ef861659feba25b407fa5789d407b244ac236d88458fdfd725db7f1dab27",
+        "commit": "100650aa1e47c3358e50ff4978ec752d3cfc3484",
+        "path": "acceptance.json",
+        "recordSHA256": "6c435c6d17d13cadc67f7e1f6d5bc16a518d441f743b27fc68f04c73bb4fb6ae",
+        "ownerUID": "589e73f3-5079-4f41-a402-a0d8bc63c314",
+        "attemptID": "tide-stage-task-b127364dd13fbeb11d09c680343e07c844ee84ad",
+        "jobUID": "c3182c15-e8aa-4574-a0b5-04428c1c339a",
+        "executionMatchesTerminalAPIExactly": true,
+        "executionMatchesOriginalRetainedAPIExactly": true,
+        "verificationAttemptID": "tide-stage-check-e1e1bbca36b15cee413730f83f8151d91df3b31e",
+        "verifierJobUID": "0b9a9675-b022-472a-8378-e430587b6223",
+        "verdict": "APPROVED",
+        "integratedCommit": "91221c3e911cb6e50208db6c34ee5f2be5cdfdb6",
+        "artifactCount": 1,
+        "artifactsSHA256Verified": true,
+        "integrationContainedInExportedProjectBranch": true
+      }
+    ],
+    "settledAttemptCount": 7,
+    "settledFixtureCostCents": 16,
+    "tokens": 120,
+    "unknownSettlementCount": 1,
+    "paidAttemptCount": 6,
+    "paidFixtureCostCents": 6,
+    "conservativeUnknownCostCents": 10,
+    "nativeCurrentAuthorityValidatorRerun": false,
+    "projectPendingUsageAbsent": true,
+    "noActiveOwnedPods": true,
+    "noUnsettledExecutionReservations": true,
+    "joinRootProjectAccepted": false,
+    "acceptanceEvidenceScope": "Native archive reconciliation only; the production Go audit establishes current acceptance authority",
+    "completeA02Acceptance": false,
+    "limits": [
+      "Export is after original bounded observer; native records are matched against export-time API and retained original historical API captures",
+      "Current-authority Go acceptance validators are not independently rerun by this archive comparison",
+      "Any Unknown charge must match its original immutable attempt and reservation; actual provider usage is not proven; an Unknown prevents complete milestone acceptance",
+      "Fixture charges exclude infrastructure and human work; no real coding ROI claim"
+    ]
+  },
+  "unboundAttemptAbsenceProof": {
+    "result": "PASS scoped unbound original Job/Pod absence",
+    "observedAt": "2026-10-06T02:21:48.607210+00:00",
+    "inventorySHA256": "4ad65233a4c976919b440690b5136142dddd34596a2d4286679a46058363d76e",
+    "inventoryObjects": 245,
+    "projectUID": "a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e",
+    "taskUID": "bad905b6-ed5a-453b-aa11-fefd082f20ae",
+    "attemptID": "tide-stage-task-bd8ffcf7b53179437045baa76b343278b8ed6072",
+    "jobUIDAbsentInImmutableReceipt": true,
+    "matchingJobOrPodCandidates": [],
+    "exportExecutionsAndBudgetExact": true,
+    "nativeRefsEqualExport": true,
+    "backendMutationCalls": 0,
+    "completeA02Acceptance": false
+  },
+  "qualificationProcedureCorrections": {
+    "oldHelpersPreserved": true,
+    "currentExportProjectUIDAndSourceFenced": true,
+    "currentJoinAcceptanceRequired": {
+      "result": "PASS discriminating qualification-procedure countercase",
+      "scenario": "Prerequisites previously accepted then false before join intent; original helper incorrectly passed, current helper rejects",
+      "results": {
+        "original": {
+          "exit": 0,
+          "joinAdmissionAfterAllAccepted": true,
+          "prematureIntentObservations": 0
+        },
+        "current": {
+          "exit": 0,
+          "joinAdmissionAfterAllAccepted": false,
+          "prematureIntentObservations": 1
+        }
+      },
+      "synthetic": true,
+      "backendMutationCalls": 0,
+      "runtimeAcceptanceClaim": false
+    },
+    "firstReconciliationAttempt": {
+      "exit": 1,
+      "reason": "helper assumed Unknown always has JobUID; observed unbound Unknown is valid under production recovery contract",
+      "productionMutationCalls": 0
+    },
+    "correctedReconciliation": {
+      "exit": 0,
+      "procedure": "/tmp/tide-task-check-input-observation-20261005/a02-parallel/reconcile_native_current_v2.py",
+      "requiresFullNamespaceAbsenceProofForUnboundUnknown": true
+    },
+    "runtimeAcceptanceClaim": false
+  },
+  "currentFailureDiagnostic": {
+    "managerLogExit": 0,
+    "managerLogSHA256": "51d04096c0805f1a576ed74ed4eed4cbeba1c4755bdab69b6887e1e0836bfeb3",
+    "thirdTaskUID": "bad905b6-ed5a-453b-aa11-fefd082f20ae",
+    "attemptID": "tide-stage-task-bd8ffcf7b53179437045baa76b343278b8ed6072",
+    "reservedAt": "2026-10-06T02:10:33Z",
+    "dispatchStartedAt": "2026-10-06T02:10:57Z",
+    "finishedAt": "2026-10-06T02:11:05Z",
+    "jobUIDAbsent": true,
+    "observedErrors": [
+      {
+        "at": "2026-10-06T02:10:43Z",
+        "error": "acknowledged Task cost membership or versions changed"
+      },
+      {
+        "at": "2026-10-06T02:11:04Z",
+        "error": "native retained references changed during observation"
+      }
+    ],
+    "hypothesis": "Dispatch-start publication followed by pre-create authority failure leaves no Job; completion routes the absent unbound attempt to immutable Unknown",
+    "hypothesisConfirmedByDiscriminatingTest": false,
+    "productionSourceChangedAfterCandidate": false,
+    "nextCheck": "Reproduce interruption between dispatch-start publication and suspended Job creation, then distinguish safe retry from genuinely uncertain creation without weakening late-Job recovery"
   }
 }

@@ -9896,3 +9896,70 @@ identity, spec, TLS, seed, check/Project cap or original 2,400-second capture
 bound changes. All failed clone history remains retained. Executor overlap,
 accepted completion, final ledger and browser correlation remain unqualified.
 [candidate evidence](evidence/stage-task-check-input-observation.json)
+
+
+## 2026-10-05 — Clean candidate A02 fails on unbound executor; exact evidence checkpoints
+
+Source remains `4b32e5ca77188f424a5e9e9ae78baabc7b6d8425`; no production
+source, flags, caps, fixture identity or original clocks change. Project UID
+`a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e` remains the same fresh run. The original
+observer terminates exit 1 at 2026-10-06 02:11:09.722 UTC, after 1,772.825s,
+when its capture records settled Unknown. It does not consume or extend the
+original 2,400s maximum. Wrapper stopReason is null; the retained failure capture
+and observer Unknown branch establish the reason. Complete A02 is FAIL.
+
+Only the first independent executor container is observed: Pod UID
+`74e4ce26-2ea7-4bca-a497-725d1a3aef3f`, Job UID
+`c3182c15-e8aa-4574-a0b5-04428c1c339a`, start 02:10:18 UTC, finish 02:11:05 UTC,
+exit 0. The other independent Task UID `bad905b6-ed5a-453b-aa11-fefd082f20ae`
+records reservation at 02:10:33, dispatch start at 02:10:57, terminal Unknown at
+02:11:05 and conservative settlement of 10 fixture cents; no Job UID or output
+is bound. No positive two-executor overlap is demonstrated. Join Task UID
+`9e0c81bb-53fa-4bfc-9094-fc61b4df5fbe` has no executor intent, reservation or Job.
+This observed dependency hold does not qualify successful join admission.
+
+Bounded manager logs are retained privately (capture exit 0). At 02:10:43 the
+second Task reports `acknowledged Task cost membership or versions changed`;
+at 02:11:04 it reports `native retained references changed during observation`.
+Source inspection shows a dispatch-started, unbound, absent Job can route through
+completion into immutable Unknown. A pre-create authority failure is the next
+specific hypothesis, not an established cause. Reproduce that boundary with a
+discriminating test before another production change; preserve genuinely
+uncertain create recovery, late-Job cleanup and original accounting invariants.
+
+Separate post-observer export at 02:19:37 UTC passes reference fencing: 327,680
+archive bytes, 31 refs, exact before/export/after reference content. All original
+captures remain retained. Clean-source production Go authority audit executes
+all eight current readers in 5.477s, exit 1, unchanged refs before/after: first
+Task PASS; other two Tasks, four Stages and Project FAIL. First-Task acceptance
+is post-observer progress and cannot overwrite the original failed run.
+
+Read-only full-namespace inventory at 02:21:48 UTC checks 245 objects and finds
+no Job/Pod matching the unbound original name, Task UID/attempt or ownership.
+Export-time executions/budget and native refs stay exact. The immutable receipt
+retains no Job UID; none is fabricated from a Pod or guessed Job. Seven settlement
+archives then reconcile exactly: six paid fixture cents plus ten conservative
+Unknown cents, 120 tokens, one accepted Task artifact, no Project pending usage,
+no active owned Pods or unsettled execution reservations. Reconciliation command
+exits 0. This is scoped archive/accounting PASS with Unknown; complete acceptance
+and provider-cost certainty remain FAIL/unproven. Browser correlation is NOT RUN.
+
+Qualification helpers are corrected without changing runtime behavior. The
+export helper now fences the actual fresh Project UID and build source rather
+than a historical failed UID. Join analysis requires prerequisite acceptance in
+the current capture. A synthetic previously-accepted-then-false countercase
+shows the original helper wrongly passes while the correction rejects (both
+commands exit 0; old zero premature observations, current one). This tests the
+procedure only and makes no runtime acceptance claim. The first reconciliation
+helper exits 1 because it assumes every Unknown has a Job UID; that failure is
+retained. A separate corrected helper requires the authenticated full-namespace
+absence proof for the observed unbound Unknown and passes. Original helpers
+remain available; no backend writes or production changes occur.
+
+The short matrix and candidate receipt now record this current FAIL, separate
+source/build/preservation PASS, scoped post-observer results and explicit limits.
+Next delivery remains concurrent execution through accepted join/root/Project,
+exact no-Unknown accounting and real browser correlation. Durable fixture
+restart/preflight remains necessary for reliable repetitions. Representative
+coding measurement, all remaining A01–A19 and adoption/release are still open.
+[Candidate evidence](evidence/stage-task-check-input-observation.json)

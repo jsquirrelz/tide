@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Complete FAIL retained; fresh run IN PROGRESS | [`2c5eed86` run](evidence/stage-accepted-stage-observation-a02-runtime.json): 23s executor overlap and two accepted Tasks; join/root/Project absent at the original 40-minute exit 1. Scoped native/browser evidence passes; final 13 settlements reconcile 12 paid plus 10 Unknown fixture cents / 240 tokens. Fresh `8ed8dfee` overlap **FAIL** (24s gap); complete acceptance **FAIL** (observer exit 1 after 1,942.071s): two Tasks/nested Stage accepted, join/root/Project absent. Eleven settlements reconcile 10 paid + 10 Unknown fixture cents / 200 tokens; no pending usage. Unchanged clocks/caps. Fresh `4b32e5ca` observer is active under the same 40-minute bound; no new overlap/acceptance claim. |
+| A02 | Complete FAIL on current clean build | [`4b32e5ca` fresh run](evidence/stage-task-check-input-observation.json): observer exit 1 / 1,772.825s on unbound Unknown; only one executor container observed, so positive overlap unproven. Separate post-observer native audit: one Task accepted; join/four Stages/Project unaccepted. Seven settlements reconcile 6 paid + 10 Unknown fixture cents / 120 tokens, pending/reservations absent. Browser NOT RUN. Prior failures remain in history. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -32,7 +32,7 @@ canonical clean-source CLI and manager/dashboard OCI builds, zero overlays.
 Kind manifest/config/CRI identities, fenced rollouts and preservation **PASS**.
 All 26 original accepted conditions stay exact for 61.969s / ten captures;
 62 financial scopes and all 31 repositories / 1,000 refs remain exact.
-Both new Pods are Ready with zero restarts. Fresh complete A02 is **IN PROGRESS**;
+Both new Pods were Ready with zero restarts at rollout. Fresh complete A02 is **FAIL**;
 browser correlation remains **NOT RUN**. Previous `8ed8dfee` full A02 **FAIL** remains.
 
 Latest qualified source candidate: [`4b32e5ca`](evidence/stage-task-check-input-observation.json).
@@ -58,7 +58,10 @@ Five support-image recipe/copied-input audits **PASS**, not fresh rebuilds.
 Fresh original-spec Project `repository-a02-check-input-1791250834` is observed;
 no historical failed fixture is restarted, and no cap/window is enlarged.
 Its clone initially fails on the unready Git fixture. Listener-only recovery
-**PASS** preserves the seed; the same Project progresses under its original bound.
+**PASS** preserves the seed; subsequent unbound executor settlement is **Unknown**.
+Original observer stops without acceptance; clocks/caps stay unchanged.
+A separate eight-scope authority audit passes one Task and rejects seven scopes;
+ledger reconciliation passes with conservative Unknown, not milestone acceptance.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): concurrent execution
 through join/Stage/root/Project acceptance, exact accounting and real browser
