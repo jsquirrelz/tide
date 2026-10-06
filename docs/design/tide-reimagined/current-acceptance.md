@@ -46,6 +46,12 @@ remain in history; neither accepts the original root/Project. Earlier stability
 failures remain; the cfdb Lease restart's resource cause is unproven.
 No live latency improvement or byte-identical rebuild is claimed.
 
+[`47073f19` accepted-observation candidate](evidence/stage-task-accepted-observation.json)
+reduces initial checker-input traversals from three to one per synchronous read.
+One focused API scenario and lint PASS, including fresh subsequent proof and a
+mid-read catalog-change rejection. Remaining source checks RUNNING; candidate clean build
+and runtime NOT RUN. Installed `fd50bfe2` qualification is unchanged.
+
 Fresh A02 `repository-a02-single-lease-1791290141-2c377941` on `fd50bfe2` is
 admitted through the real CLI. Original 40m capture / 12m window / 20-cent
 verification / 200-cent Project cap / three workers remain unchanged. Both

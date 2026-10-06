@@ -11651,3 +11651,74 @@ FAIL; safe incomplete join and unavailable accepted-fixture browser stay NOT RUN
 Source/build, exact fixture specification and final preservation PASS. Overall
 readiness remains NOT QUALIFIED / exit 2. No acceptance gate is relaxed and no
 complete milestone receipt is created.
+
+## 2026-10-06 — Current measurements bound an accepted Task read correction
+
+The prior goal turn makes concrete progress: original fresh A02 terminal,
+current acceptance, immutable accounting and final preservation are audited and
+retained in normal-hook checkpoint `ce91a6f2`. Complete concurrent adoption stays
+FAIL. No fixture or original attempt is restarted for this investigation.
+
+A read-only post-observer CPU/goroutine capture on exact `fd50bfe2` manager Pod
+`c395014b-d678-48bc-a3cd-fab307acf0b1` exits 0 after 17.531s. Ready, image and
+restart-zero fences pass; its loopback port-forward closes. Fifteen seconds of
+wall time yield 38.10 CPU sample seconds. Cumulative Task reconciliation is
+48.53%, Task acceptance 33.54%, client List processing 20.92%, Project inventory
+14.86% and canonical JSON 11.65%. Nested samples overlap and are not additive.
+This retained-state observation identifies current work, not the original
+executor-gap cause or an isolated throughput benchmark. Installed primary
+controller-runtime configuration disables API-reader client throttling by
+default (QPS -1); separate financial-ledger client QPS 10 / Burst 32 remains.
+Actual server queuing and host-resource attribution remain unproven.
+
+The existing optional envtest read probe runs the exact Task dispatch and Task
+acceptance scenarios on unchanged application source: two of 458 API specs PASS
+in 128.044s, whole invocation 144.091s; 26 reconciliation observations retained.
+One interrupted creation pass makes 637 Gets and 220 Lists through the measured
+CompletionReader/EndpointAdmission readers. These counts exclude Client.Get,
+writes and background work. Injected lost responses and holds intentionally
+produce failed probe calls while both scenarios pass. Local timings do not prove
+Kind admission speed or cause. The initial anchored selector omitted Ginkgo's
+suite-description prefix and ran zero specs; exit 0 is explicitly NOT RUN.
+The corrected runner requires exactly two executed specs and nonempty probe data.
+
+A new regression extends the existing real-API accepted Task fixture. Before
+changing application code, the single Task-acceptance scenario exits 1: one
+accepted observation initially traverses the same checker-input commit three
+times. The candidate wraps that existing synchronous read in the established
+bounded native observation. The original current-membership, exact checker
+evidence and final Task API-fence body remain byte-for-byte identical. Every
+buffered native object and the reference catalog are authenticated independently
+before return. All 77 protected financial/dispatch source paths stay exact;
+no reservation, Job, Lease or publication path is changed.
+
+After correction, the exact single API scenario PASSes in 75.187s, whole
+invocation 123.556s. The regression requires one initial input-commit traversal
+in each of two independent observations, rejects a catalog mutation injected
+after the input proof, and recovers with a fresh observation after the test
+catalog is restored. Existing hold/output mismatch, independent-check,
+lease-contention and accepted-condition cases remain in that scenario. This is
+a focused correctness/read-count PASS, not a before/after latency comparison.
+
+Curated evidence is `evidence/stage-task-accepted-observation.json`. The private
+focused runner's fd50 sourceCommit header denotes its base; separate manifests
+authenticate the three-path uncommitted candidate. Raw original records are
+retained with this explicit lineage clarification. The profile helper's absent
+owned parent-directory and obsolete historical identity-key preflight failures
+occurred before any profiling request or backend mutation; both are retained.
+Current receipts use the verified post-rollout identity schema.
+
+Required make lint-fix and broader source qualification are in progress. The
+candidate is not installed and has no canonical build or fresh concurrent
+acceptance evidence. Installed fd50 A02, Unknown settlement, full browser and
+representative coding results remain unchanged. No Kind speedup is claimed.
+
+The candidate is now preserved in normal-hook source checkpoint `47073f19`,
+exactly three Go paths. Lint exits 0 after 211.406s; all unrelated source inputs,
+original branch refs and protected planning edits remain exact. The original
+observation body is unchanged under the new bounded read wrapper. Remaining
+source qualification has started on that frozen checkpoint: repository unit,
+Stage, affected native Task, outcome admission/completion and full 458-spec API
+checks retain their original bounds; the unit CI wall gate remains 300s.
+Focused one-spec success does not replace the complete API gate. Clean candidate
+archive/image builds, installation and fresh runtime acceptance remain NOT RUN.

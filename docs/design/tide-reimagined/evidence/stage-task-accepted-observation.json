@@ -1,0 +1,168 @@
+{
+  "recordedAt": "2026-10-06T13:42:18.679288+00:00",
+  "result": "Focused candidate PASS; complete source/build/runtime qualification pending",
+  "sourceBase": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+  "sourceCheckpoint": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+  "changedPaths": [
+    "internal/controller/stage_task_acceptance_authority.go",
+    "internal/controller/stage_task_acceptance_api_test.go",
+    "internal/controller/stage_task_acceptance_observation_test.go"
+  ],
+  "change": "One independent bounded native observation encompasses existing current accepted Task proof, exact independent checker evidence and final API fence; copied evidence does not survive return",
+  "originalObservationBodyByteExact": true,
+  "originalObservationBodySHA256": "8718d0d8fae53e5b48209a2979d19614542c37ef1a9f32d8aadb0e1feef41dfe",
+  "financialAndDispatchSourcesExact": 77,
+  "focusedBefore": {
+    "exit": 1,
+    "executedScenarios": 1,
+    "observedInitialInputCommitTraversals": 3,
+    "manifestSHA256": "4f326f7dd71485f4857e6e4692b1dac2601c774a4d14abf62b91b88d41359865",
+    "receiptSHA256": "f51e9c7cd6970130beef808aacde7ed416b9e87050824b810d31fe121f87b2f1"
+  },
+  "focusedAfter": {
+    "exit": 0,
+    "executedScenarios": 1,
+    "expectedInitialInputCommitTraversalsPerFreshObservation": 1,
+    "freshObservationCount": 2,
+    "catalogChangeInjectedAndRejected": true,
+    "manifestSHA256": "ebc144781fc26fd9fca92c0f3e3cc3b279b802c925c4cd560ced5017974342c2",
+    "receiptSHA256": "69f4552523469102136bd75d28e9e6787962a78716e21509fd52f0bf747f05f3"
+  },
+  "diagnosticMeasurements": {
+    "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+    "executedEnvtestScenarios": 2,
+    "readProbeObservations": 26,
+    "maxGets": 637,
+    "maxLists": 220,
+    "envtestWholeElapsedSeconds": 144.0906289368868,
+    "postObserverCPUProfile": {
+      "startedAt": "2026-10-06T13:25:15.561101+00:00",
+      "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "managerPod": {
+        "name": "stage-manager-5c8fc8d899-zm6m8",
+        "uid": "c395014b-d678-48bc-a3cd-fab307acf0b1",
+        "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:6245aaed0fb1e434d1bd1680dc33f0a42f3c3688b03cf5ce2eb466525abf9044",
+        "restartCount": 0
+      },
+      "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
+      "backendWrites": 0,
+      "observedPhase": "post-observer-verified",
+      "triggeredFromOriginalLocalCapture": false,
+      "originalObserverTerminalRequired": true,
+      "requestedCPUProfileSeconds": 15,
+      "result": "PASS read-only fenced CPU/goroutine capture",
+      "limitation": "Post-observer retained-state read-only CPU/goroutine diagnostic; not original live admission profiling, throughput evidence or acceptance",
+      "goroutinesBefore": {
+        "bytes": 282080,
+        "SHA256": "b8937f4029b259617f5ce88fc1e384b72226c13e3fa5403703c57879d1c0ca07"
+      },
+      "CPU": {
+        "bytes": 146584,
+        "SHA256": "4ff95d48ce676fe4427785c6977b8accf6300829c4a3619c0305c5ef6c114f0c"
+      },
+      "goroutinesAfter": {
+        "bytes": 277472,
+        "SHA256": "5e9f771f5ee52a338a2ed848167b813579ea707b50fc770e804a784c1ecad881"
+      },
+      "podFencedBeforeAfter": true,
+      "exit": 0,
+      "outputs": {
+        "top": {
+          "exit": 0,
+          "outputSHA256": "cd52340b4c115a58cb47a52244ad04086e1db6dcb4d20ba5a15a8c59bf086f24"
+        },
+        "cumulative": {
+          "exit": 0,
+          "outputSHA256": "a6f49ead154460d1c983c372022ecf38ded86d141643bc711984df30fe6863fb"
+        }
+      },
+      "finishedAt": "2026-10-06T13:25:33.093389+00:00",
+      "elapsedSeconds": 17.53135400917381,
+      "ownedPortForwardTerminal": true
+    },
+    "profileCPUSeconds": 38.1,
+    "profileWallSeconds": 15,
+    "cumulativePercentages": {
+      "TaskReconciliation": 48.53,
+      "TaskAcceptance": 33.54,
+      "ClientList": 20.92,
+      "ReadProjectInventory": 14.86,
+      "CanonicalJSON": 11.65
+    },
+    "nestedPercentagesNotAdditive": true
+  },
+  "managerAPIReaderConfigFinding": {
+    "source": "Installed controller-runtime v0.24.1/pkg/client/config/config.go GetConfigWithContext, manager ctrl.GetConfigOrDie wiring",
+    "defaultQPS": -1,
+    "clientThrottleDisabledByDefault": true,
+    "ledgerClientSeparateQPS": 10,
+    "ledgerClientSeparateBurst": 32,
+    "configuredRuntimeValuesNotInstrumented": true,
+    "notProven": "API/server-side queuing and host resource attribution"
+  },
+  "privateHarnessLimits": {
+    "zeroMatchRun": "Original anchored Ginkgo focus omitted suite prefix; exit0 ran0 scenarios and was dispositioned NOT RUN; corrected probe requires exact nonzero executed count",
+    "profilePreflightFailures": "Absent owned output parent and obsolete historical identity key; both occurred before a profiling request or backend mutation; helper bytes and failures retained",
+    "focusedSourceMetadata": "fd50 in private focused runner headers is the base; manifests authenticate the uncommitted candidate, not an fd50 qualification claim"
+  },
+  "requiredSourceQualification": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 211.40617443155497,
+      "finishedAt": "2026-10-06T13:42:50.773278+00:00",
+      "command": [
+        "make",
+        "lint-fix"
+      ],
+      "changedSourcePaths": [
+        "internal/controller/stage_task_acceptance_api_test.go",
+        "internal/controller/stage_task_acceptance_authority.go",
+        "internal/controller/stage_task_acceptance_observation_test.go"
+      ],
+      "unrelatedSourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "sourceManifestSHA256": "ebc144781fc26fd9fca92c0f3e3cc3b279b802c925c4cd560ced5017974342c2"
+    },
+    "remaining": "RUNNING original repository unit/Stage/Task/outcome/API checks; no timeout extension"
+  },
+  "canonicalCandidateBuild": "NOT RUN",
+  "freshCandidateRuntime": "NOT RUN",
+  "installedRuntime": "fd50bfe2; complete A02 FAIL retained in stage-outcome-pod-inventory-fence.json",
+  "fullBrowser": "NOT RUN",
+  "representativeCoding": "NOT RUN",
+  "fullAdoptionGoalComplete": false,
+  "limits": [
+    "Native traversal count is a focused regression, not a measured Kind speedup",
+    "Original independent API checks and financial admission sources stay exact",
+    "No native proof survives return or grants publication/dispatch authority",
+    "Only two scenarios execute; full458-spec suite is not rerun by diagnostic",
+    "Injected lost responses and holds intentionally set probe failed=true; these are not scenario test failures",
+    "Reader surfaces exclude Client.Get, writes and background manager work",
+    "Envtest timings do not establish Kind admission gap cause",
+    "Post-observer retained-state profile does not establish original live admission timing or speedup",
+    "Initial zero-match selection and private profiling preflight failures are retained separately"
+  ],
+  "privateEvidenceHashes": {
+    "diagnostic-summary.json": "95e269f16c510bf0884ab9feeffb5e958cb341d63fa68987ca7f2d6a14adf843",
+    "candidate-focused-qualification.json": "1b5405241005ff943defe583050969878eadf1ab41de7147689dd2a2f2498a36",
+    "before-fix-focused-result.json": "f51e9c7cd6970130beef808aacde7ed416b9e87050824b810d31fe121f87b2f1",
+    "after-fix-focused-result.json": "69f4552523469102136bd75d28e9e6787962a78716e21509fd52f0bf747f05f3"
+  },
+  "sourceCheckpointVerification": {
+    "recordedAt": "2026-10-06T13:44:57.508754+00:00",
+    "exit": 0,
+    "sourceCheckpoint": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+    "sourceBase": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+    "paths": [
+      "internal/controller/stage_task_acceptance_authority.go",
+      "internal/controller/stage_task_acceptance_api_test.go",
+      "internal/controller/stage_task_acceptance_observation_test.go"
+    ],
+    "sourceExact": true,
+    "protectedPlanningAndRefsExact": true,
+    "indexEmpty": true,
+    "normalHooks": true,
+    "explicitHookOverrides": false,
+    "qualification": "Focused real-API regression beforeFAIL3traversals/afterPASS1perfreshobservation pluscatalog-change rejection; lint-fixPASS. Broader required source checks, canonical archive builds and fresh concurrent acceptance pending. Installed fd50 complete A02 FAIL unchanged; no Kind latency improvement claimed."
+  }
+}
