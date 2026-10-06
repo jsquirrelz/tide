@@ -38,9 +38,12 @@ These passes do not supersede its complete runtime **FAIL**.
 
 New [`f614e81e` check-input copy candidate](evidence/stage-task-check-copy-reuse.json):
 focused proofs **PASS** (22 / 50), lint **PASS** (zero issues), unit **PASS**
-(2,118 / 2,375; 168.855s within 300s). Complete Stage protocol **PASS** (293 / 1,412); full controller API
-**IN PROGRESS**. Cache-hit copy only; first validation
-and final native fences remain. Clean archive/CLI **PASS** (zero overlays); canonical images/runtime **NOT RUN**.
+(2,118 / 2,375; 168.855s within 300s). Complete Stage protocol **PASS** (293 / 1,412);
+full controller API **PASS** (458/458, no skips/failures; 968.787s within 20m).
+Cache-hit copy only; first validation and final native fences remain.
+Clean archive/CLI **PASS** (zero overlays); canonical images **IN PROGRESS**,
+candidate runtime **NOT RUN**. Five retained support recipes/copied inputs independently
+match their original build source; these are retained dependencies, not fresh rebuilds.
 Local decode
 measurements do not prove admission or end-to-end improvement.
 

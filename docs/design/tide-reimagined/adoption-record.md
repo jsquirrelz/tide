@@ -10527,3 +10527,27 @@ remote context. All steps exit 0, default builder unchanged. Original setup
 helper/results remain separate. This is an operational preparation correction,
 not a TIDE source change or runtime qualification. Heavy app builds wait for
 source checks; installed manager/dashboard remain c2.
+
+## 2026-10-06 — f614 complete source qualification; canonical builds started
+
+Original required runner 86960 terminates exit 0 at 05:59:12 UTC. Complete
+controller API exits 0 in 968.787s: 458/458 specs, zero failed/pending/skipped,
+inside the original 20m deadline, exact 1,657 source hashes, both owned envtest
+servers absent. Its log SHA is
+e262a13f7c5e1bafb54a48bffa07205fcc2747ca3d5285c79d0515cfe0fe1189.
+Focused, repository lint/unit, complete Stage protocol and complete API checks
+are now terminal PASS on f614; older ten-suite c2 results retain their own scope.
+
+Read-only clean-archive audits independently match all tracked recipes/copied
+inputs of retained worker, credential proxy, push, reporter and Git HTTP images
+against their original 4750e2fd build source (79/75/50/121/4 inputs). This proves
+unchanged input scope, not five fresh builds.
+
+Canonical repository OCI runner 11333 starts manager compilation at 05:59:37
+UTC, after source qualification. Manager and dashboard each retain the original
+1,800s deadline, clean committed archive f614, zero overlays, private owned
+builder, capacity guards and exact before/after source fences. Pre-build Docker
+VM ordinary free space is 316,719,104 bytes; the separate 625,229,824-byte import
+guard remains unmet. Image audits/import/rollout, fresh concurrent acceptance,
+actual browser and representative coding have not run on this candidate.
+Installed c2 and its complete A02 FAIL remain unchanged.

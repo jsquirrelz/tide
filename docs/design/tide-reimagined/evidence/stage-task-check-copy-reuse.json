@@ -1,6 +1,6 @@
 {
-  "recordedAt": "2026-10-06T05:44:15.871907+00:00",
-  "classification": "Focused/lint/unit/full Stage protocol and clean archive/CLI PASS; full controller API IN PROGRESS; canonical images/runtime NOT RUN",
+  "recordedAt": "2026-10-06T06:00:16.395935+00:00",
+  "classification": "Focused/lint/unit/full Stage protocol/full 458-spec controller API and clean archive/CLI PASS; canonical images IN PROGRESS; runtime NOT RUN",
   "baseSource": "c2a51b2903363292c783c1c4bc8d7bd164164025",
   "failedRunDocumentationCheckpoint": "8dd38bede663f947e8dc1d049a977bd5376778c0",
   "candidateSourceCheckpoint": "f614e81e66686ce5730b159ae3a555ac91b37676",
@@ -72,10 +72,10 @@
       "failures": [],
       "timeouts": [],
       "ginkgoSummaries": [
-        "Ran 42 of 42 Specs in 12.426 seconds",
-        "42 Passed | 0 Failed | 0 Pending | 0 Skipped",
-        "Ran 9 of 9 Specs in 8.409 seconds",
-        "9 Passed | 0 Failed | 0 Pending | 0 Skipped"
+        "Ran 42 of 42 Specs in 12.426 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 8.409 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
       ],
       "sourceExact": true,
       "logSHA256": "5c1bd4ade5c6b9d0a61470ac9eb79f6697e9e1019e8e971fb3edeaf8dd3fa88c",
@@ -100,6 +100,26 @@
       "logSHA256": "e2bb89ef9df4fbe2297379013e232c8b8ee8a8d196ec5ff1697d6ff0ef5227c7",
       "ownedServers": 0,
       "ownedServersAbsent": true
+    },
+    "test-controller-api": {
+      "exit": 0,
+      "elapsedSeconds": 968.7868181383237,
+      "finishedAt": "2026-10-06T05:59:12.610345+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 458 of 458 Specs in 941.171 seconds\u001b[0m",
+        "458 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "e262a13f7c5e1bafb54a48bffa07205fcc2747ca3d5285c79d0515cfe0fe1189",
+      "ownedServers": 2,
+      "ownedServersAbsent": true
     }
   },
   "runtime": "NOT RUN; c2 remains installed",
@@ -108,7 +128,7 @@
   "completeA02Acceptance": false,
   "limits": [
     "Latest c2 A02 remains FAIL: -30s executor overlap and a suspended outcome Unknown",
-    "Focused tests do not establish full source qualification or runtime acceptance",
+    "Source checks and clean CLI PASS do not establish canonical image or runtime acceptance",
     "Local pure-copy elapsed improvement does not establish end-to-end or admission speedup",
     "Profile during verification does not prove initial executor admission-gap causality",
     "A new source checkpoint, clean archive/build/image audit and fresh bounded fixture are required before runtime claims",
@@ -400,5 +420,98 @@
     "environmentVariable": "TIDE_IMPORT_OUTCOME_OUTPUT",
     "sourceBuildUsesFixture": false,
     "candidateRuntimeUsesFixture": false
+  },
+  "requiredRunnerTerminalExit": 0,
+  "retainedSupportComponentInputAudit": {
+    "recordedAt": "2026-10-06T05:53:21.176294+00:00",
+    "result": "PASS unchanged tracked support-image recipes/copied inputs against original build sources",
+    "sourceCommit": "f614e81e66686ce5730b159ae3a555ac91b37676",
+    "candidateManifestSHA256": "4c54e36ce53ecedcb2a71960fbfb3683a1a8bfc248d05835f9f667020bfb32d0",
+    "components": {
+      "worker": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "cmd/tide-langgraph-verifier/",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 79,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "7a51bd49455869af438e30e9dc4333e7f37244ea5a144e25ae317a9eca82e917"
+      },
+      "credproxy": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/credproxy/",
+          "cmd/credproxy/",
+          "internal/credproxy/",
+          "pkg/dispatch/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 75,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "7f0989f81021976ca6fecd49311afdc542be7e6d60214d499b0bb52b42100501"
+      },
+      "push": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-push/",
+          "cmd/tide-push/",
+          "pkg/git/",
+          "internal/gitleaks/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 50,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "9c9bafc886e91277354959adf449e0697e388b9ea5f5858e1aaf07b6d8e30fbb"
+      },
+      "reporter": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-reporter/",
+          "api/",
+          "internal/reporter/",
+          "internal/owner/",
+          "internal/otelinit/",
+          "internal/harness/redact/",
+          "internal/subagent/common/",
+          "pkg/dispatch/",
+          "pkg/otelai/",
+          "cmd/tide-reporter/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 121,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "64043e67914c74eecd7022ac35a0039f82ca21e5dc7f63e899ebea9ae37aae5b"
+      },
+      "gitHTTP": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-git-http-server/",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 4,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "3d291d96587bab0fad769f684ba67c07a71ae91e7d9facb80155da8105bc6504"
+      }
+    },
+    "qualificationLimit": "Five retained dependencies, not fresh rebuilds; manager/dashboard canonical candidate builds remain separate"
+  },
+  "canonicalImageBuild": {
+    "status": "IN PROGRESS",
+    "runnerSessionID": 11333,
+    "originalPerRoleTimeoutSeconds": 1800,
+    "sourceCommit": "f614e81e66686ce5730b159ae3a555ac91b37676",
+    "developmentOverlayCount": 0
   }
 }
