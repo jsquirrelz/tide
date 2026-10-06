@@ -388,22 +388,46 @@
       "ownedServers": 0,
       "ownedServersAbsent": true
     },
-    "remaining": "Original nine-gate runner RUNNING full458 API; no watchdog extension"
+    "test-controller-api": {
+      "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+      "exit": 0,
+      "elapsedSeconds": 970.6320297047496,
+      "finishedAt": "2026-10-06T16:16:00.893150+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 458 of 458 Specs in 944.473 seconds\u001b[0m",
+        "458 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "d68dc63829a6c7d924b2716ffc4d78d2f9c492062a279cc2c1d1a298b5786459",
+      "ownedServers": 2,
+      "ownedServersAbsent": true
+    }
   },
-  "canonicalCandidateBuild": "NOT RUN",
+  "canonicalCandidateBuild": "Clean-source CLI PASS; canonical manager/dashboard images NOT RUN",
   "candidateRuntime": "NOT RUN",
   "installedRuntime": "fd50 complete A02 FAIL unchanged",
   "fullBrowser": "NOT RUN",
   "representativeCoding": "NOT RUN",
   "fullAdoptionGoalComplete": false,
-  "storageChanges": 1,
+  "storageChanges": 31,
   "qualificationLimits": [
+    "All nine source gates and clean CLI PASS on c141; canonical application images, fresh Kind acceptance and complete browser correlation NOT RUN",
     "Focused counters and fault cases do not establish runtime speedup or complete acceptance",
-    "Original source package timeout remains FAIL; no watchdog raised or aggregate failure waived",
-    "Original nested receipt-inventory failure is retained; application composition corrected, test unchanged",
+    "Original470 completion timeout remains FAIL; no watchdog raised or aggregate failure waived",
+    "Original nested receipt-inventory failure retained; application composition corrected, test unchanged",
+    "Guard initially miscounted a blank line as an indented PASS; corrected to original runner classifier, with original guard failure retained and source unchanged",
     "No API cache, financial headroom reuse, Lease/dispatch/publication change or source overlay",
-    "Same-size dashboard binaries differ; storage investigation only, no coalescing/compression/deletion performed",
-    "Completion now passes under original bound; full API, new application build and Kind acceptance still pending. Allocated archive size reduction does not qualify available build/import capacity."
+    "Five unchanged support source closures audited; zero fresh support builds",
+    "Installedfd50 completeA02 remains FAIL; candidate source passes do not supersede it",
+    "Compression preserves original bytes and selected metadata, changes inode/flag; no coalescing or fixture deletion; host capacity fluctuations cannot be attributed solely to this action",
+    "Clean reproducible source/commands/identity qualification does not assert byte-identical images or complete provider coding economics"
   ],
   "privateEvidenceHashes": {
     "initial-diagnosis.json": "1d06ef4d92f27b9e1fe460c7733daebf1ebca9b1298036d546fc828104af4cc1",
@@ -430,9 +454,18 @@
     "source-archive-compression-unsandboxed-probe-result.json": "2902b0cf13a647062ee49914dbb0cd567ec4d9d1dbea75b696018d6c6c18ca6f",
     "source-archive-compression-action-journal.json": "b115c126e0dca4dd6548bd5e8b6dc4bafa566c3435952651166c11407065d006",
     "compressed-archive-normal-read-verification.json": "e28d75b0cb1aaa77c656365978a2d579478dde72e7f13f929c7bb264fa682053",
-    "completion-common-test-timing-live.json": "5ce821d62c422c563d621637026c8b125a62b8b210c4a4316edbc823cad3d448"
+    "completion-common-test-timing-live.json": "5ce821d62c422c563d621637026c8b125a62b8b210c4a4316edbc823cad3d448",
+    "required-settlement-observation-tier-results.json": "a9770086f0d4011f4286e34bd4e876244290aeaa56d570045fd16833b0d78dc4",
+    "source-guard-first-failure.json": "d687f449d95b1934f15dcdc05b842db869cd492fe752609519d87b7f3920d5f1",
+    "source-qualification-guard-result.json": "41a2ff3b77c161363cb284fbf497fe7abc5eef6f786ea8dbd5920e18067123c2",
+    "source-and-cli-qualification-guard-result.json": "819a05247bcb2dfe651fbba0d2261b73c31d4e9418a72dc9f50fecefa5d6d081",
+    "repository-cli-build-result.json": "c133039aa7efd466a0a8e073daf7d39101d02f5ca9d36ef83ed7a946c6c5ac27",
+    "prebuild-qualified-preservation.json": "43d92451d61f6517f73cb6268c5ead221aa6cc245d9e9fe7bf50d2a0e824b27a",
+    "closed-build-artifact-compaction-result.json": "f8b0be9abfa3a14c2048b733357280a4d7106a917b627665369b98d02e63f009",
+    "source_qualification_guard.py": "d546e32f1fb6888cc5036e91a833ad1e09553af71db6b71594aebd6ab6b606b6",
+    "closed-build-artifact-normal-read-verification.json": "04017407a405362f51130bddac42fb9c30c19172415fcf090c65c3400c0ca34b"
   },
-  "updatedAt": "2026-10-06T16:03:47.595055+00:00",
+  "updatedAt": "2026-10-06T16:46:41.869726+00:00",
   "sourceCheckpointVerification": {
     "recordedAt": "2026-10-06T15:05:46.853784+00:00",
     "exit": 0,
@@ -682,11 +715,11 @@
     "scope": "Live guard rejects incomplete required gates; not complete guard-path qualification"
   },
   "currentReadOnlyPreservation": {
-    "recordedAt": "2026-10-06T15:30:03.927796+00:00",
+    "recordedAt": "2026-10-06T16:22:24.591349+00:00",
     "exit": 0,
     "candidateSource": "c1415df8fef1267dec1496fb8f74d12faad3b068",
     "installedSource": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
-    "runtimeObservedAt": "2026-10-06T15:29:17.619763+00:00",
+    "runtimeObservedAt": "2026-10-06T16:19:47.938768+00:00",
     "financialScopesExact": 94,
     "acceptedConditionsExact": 39,
     "nonPodDeclarationsExact": 225,
@@ -699,8 +732,8 @@
     "engineContainers": 3,
     "engineVolumes": 13,
     "originalEngineInventoryAndSelectedBuilderExact": true,
-    "dockerVMOrdinaryAvailableBytes": 700944384,
-    "hostAvailableBytes": 4199514112,
+    "dockerVMOrdinaryAvailableBytes": 698286080,
+    "hostAvailableBytes": 4155449344,
     "unchangedImportGuardBytes": 625229824,
     "capacityAboveImportGuard": true,
     "versions": {
@@ -715,8 +748,8 @@
     "candidateRuntime": "NOT RUN",
     "scope": "Read-only prebuild preservation including last failed Project; source gates and preimport/rollout rechecks required separately",
     "privateCaptureHashes": {
-      "build-preparation-runtime-private.json": "64a6da8e4b363a467e7c4031ffc5199cd05e5338dc79a6520697ff4f58ebbf9b",
-      "build-preparation-native-reference-catalog-private.json": "859b6e3238b01cca2fbdf3351a73d30c6c07c4a7becf73d0a9ac3603caedf4cf",
+      "prebuild-qualified-runtime-private.json": "14387e8dcb7d00450694b80b6b6d51b8445ffa8949bde9080ab87bc867e85f3a",
+      "prebuild-qualified-native-reference-catalog-private.json": "859b6e3238b01cca2fbdf3351a73d30c6c07c4a7becf73d0a9ac3603caedf4cf",
       "installed-fd50-baseline-a02-final-runtime-private.json": "15c24f2daf40afb88d98af14113f930360fd4c312d1e8f42f70ef8fb85590214",
       "installed-fd50-baseline-a02-final-native-reference-catalog-private.json": "859b6e3238b01cca2fbdf3351a73d30c6c07c4a7becf73d0a9ac3603caedf4cf"
     }
@@ -849,5 +882,103 @@
     "sourceArchiveBytesExact": true,
     "scope": "Ordinary file reads transparently authenticate the compressed representation; no new archive/build/source qualification claim"
   },
-  "storageChangesScope": "One closed candidate-owned archive replaced by verified compressed filesystem representation; original bytes/path/owner/mode/mtime exact. Compression flag/inode change. Source/runtime/backend mutations: zero."
+  "storageChangesScope": "One candidate-owned source archive and 30 closed retained archives/Go binaries replaced with verified compressed representations; original bytes/path/owner/mode/mtime exact; inode/filesystem flag change. No source/runtime/native repository/fixture/shared Docker mutations. Allocated reduction does not itself establish available capacity.",
+  "requiredSourceQualificationSummary": {
+    "allNine": "PASS",
+    "fullAPIExecuted": 458,
+    "noSkippedFailedTimedOutCases": true,
+    "originalBoundsUnchanged": true
+  },
+  "sourceQualificationGuard": {
+    "recordedAt": "2026-10-06T16:19:09.298128+00:00",
+    "exit": 0,
+    "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "allNineOriginalSourceGatesPass": true,
+    "actualAPIExecuted": 458,
+    "compiledGateInventoryExact": true,
+    "sourceAndArchiveByteExact": true,
+    "protectedBudgetDispatchInputsExact": 83,
+    "focusedSourceLineageExact": true,
+    "sourceGuardSHA256": "d546e32f1fb6888cc5036e91a833ad1e09553af71db6b71594aebd6ab6b606b6",
+    "CLIRequiredForBuilder": true,
+    "CLI": "NOT RUN",
+    "applicationImages": "NOT RUN",
+    "runtime": "NOT RUN"
+  },
+  "sourceAndCLIQualificationGuard": {
+    "recordedAt": "2026-10-06T16:22:23.723164+00:00",
+    "exit": 0,
+    "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "allNineSourceGatesAndCleanCLI": "PASS",
+    "actualAPIExecuted": 458,
+    "sourceAndArchiveByteExact": true,
+    "compiledGateInventoryExact": true,
+    "CLIResultSHA256": "c133039aa7efd466a0a8e073daf7d39101d02f5ca9d36ef83ed7a946c6c5ac27",
+    "binarySHA256": "507a31cdd6fa582b2e338101fab6ead1cbd2325b053c36672ef5d2d4dbcaa278",
+    "sourceGuardSHA256": "d546e32f1fb6888cc5036e91a833ad1e09553af71db6b71594aebd6ab6b606b6",
+    "applicationImages": "NOT RUN",
+    "runtime": "NOT RUN"
+  },
+  "sourceGuardInitialFailure": {
+    "recordedAt": "2026-10-06T16:19:02.058757+00:00",
+    "guardFailure": "Whitespace classifier consumed blank lines before top-level PASS records",
+    "sourceTarget": "test",
+    "recordedSubtestPasses": 2375,
+    "buggySubtestClassifierCount": 2376,
+    "runnerSubtestClassifierCount": 2375,
+    "allNineSourceGatesRemainPass": true,
+    "sourceChanges": 0,
+    "applicationCompilation": "NOT RUN"
+  },
+  "cleanSourceCLI": {
+    "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "sourceArchiveSHA256": "82fcc2922e0eb0846fe675fb5c44c27b0f2ad443bceedbd41601bca2b0417577",
+    "inputManifestSHA256": "b4fcf339b50bc3666c0fb3315fc75de8a0da4c3a931c8d14b0c9383e95293310",
+    "command": [
+      "go",
+      "build",
+      "-mod=readonly",
+      "-trimpath",
+      "-buildvcs=false",
+      "-o",
+      "/tmp/tide-stage-settlement-observation-20261006/tide",
+      "./cmd/tide"
+    ],
+    "exit": 0,
+    "elapsedSeconds": 51.239911165088415,
+    "startedAt": "2026-10-06T16:19:51.686428+00:00",
+    "finishedAt": "2026-10-06T16:20:42.926736+00:00",
+    "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "toolchain": "go version go1.26.3 darwin/amd64",
+    "zeroGoOverlays": true,
+    "GOWORK": "off",
+    "binarySHA256": "507a31cdd6fa582b2e338101fab6ead1cbd2325b053c36672ef5d2d4dbcaa278",
+    "sourceExactBeforeAndAfter": true,
+    "runnerBoundSeconds": 300,
+    "preparationSnapshotRetained": "Original archive-preparation qualification snapshot is historical; full source guard PASS before compilation is recorded separately"
+  },
+  "closedBuildArtifactCompression": {
+    "startedAt": "2026-10-06T16:28:43.057075+00:00",
+    "updatedAt": "2026-10-06T16:31:05.226161+00:00",
+    "terminal": true,
+    "exit": 0,
+    "elapsedSeconds": 142.1273472988978,
+    "candidateCount": 42,
+    "allocatedBytesReduction": 1231982592,
+    "initialHostAvailableBytes": 3362082816,
+    "currentHostAvailableBytes": 4287418368,
+    "sourceRuntimeDockerChanges": 0,
+    "scope": "Inspected closed single-link retained build archives/Go binaries only; original bytes/paths/owner/mode/mtime preserved; filesystem flag/inode change; no browser profiles, linked tools, source, live workloads or shared resources changed",
+    "compressedFileCount": 30,
+    "skippedFileCount": 12
+  },
+  "closedArtifactOrdinaryReadVerification": {
+    "recordedAt": "2026-10-06T16:46:05.178318+00:00",
+    "exit": 0,
+    "filesIndependentlyVerified": 30,
+    "originalBytesPathOwnerModeMtimeExact": true,
+    "allocatedBytesReductionFromActionReceipt": 1231982592,
+    "sourceRuntimeDockerChanges": 0,
+    "hostAvailableBytesNow": 5838929920
+  }
 }

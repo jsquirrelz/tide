@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Snapshot 2026-10-06 at 16:03 UTC. PASS applies only to the stated source and scope.
+Snapshot 2026-10-06 at 16:46 UTC. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -37,20 +37,22 @@ Eleven settlements reconcile to 20 fixture cents / 200 tokens, including 10
 conservative Unknown cents; no pending usage, unsettled reservations or active
 owned work remains. Full accepted-fixture browser NOT RUN.
 
-Source [`47073f19`](evidence/stage-task-accepted-observation.json): focused,
-lint/unit/Stage/Task/outcome admission PASS; **completion FAIL** at original 20m
-package timeout, 25 / 84 passes. Original runner stopped; full 458-spec API NOT RUN.
-Clean archive/support-input preparation PASS; candidate build/runtime NOT RUN.
-[`c1415df8` native-read correction](evidence/stage-settlement-observation.json):
-focused observation/settlement, lint/unit, all Stage contracts, financial and
-controller Stage/Task/outcome admission/completion protocols PASS; completion
-27 / 92 finishes within original 20m package bound. Full 458-spec API RUNNING. Clean archive reconciles 1,660 inputs with zero
-overlays; five retained support closures match original sources (zero fresh
-support builds). Canonical application build/runtime NOT RUN. No Kind speedup
-claim. Fresh read-only preservation PASS: 94 financial / 39 accepted scopes,
-35 repositories / 1,205 references and installed pins/restarts unchanged.
-Build guard rejects pending source gates. Build/import capacity requires a fresh
-check after required suites.
+Latest candidate [`c1415df8`](evidence/stage-settlement-observation.json): all
+nine required source gates **PASS**, including 458 / 458 controller API specs;
+outcome completion 27 / 92 passes within its original 20m package bound. Focused
+native-read and settlement fault/recovery checks PASS. Clean archive reconciles
+1,660 inputs with **zero development overlays**; clean CLI build PASS. Five
+retained support closures match original sources; they have not been rebuilt.
+Canonical candidate manager/dashboard images and candidate runtime **NOT RUN**.
+The earlier `47073f19` completion timeout remains FAIL in the historical record.
+No deployed speedup or complete concurrency improvement is claimed.
+
+Read-only preservation at 16:22 UTC PASS: 94 financial scopes, 39 accepted
+conditions, 35 repositories / 1,205 references and installed UIDs/pins/restarts
+unchanged. Byte-preserving filesystem compression of closed owned archives and
+binaries recovers nominal allocation; original source/runtime/fixtures stay
+preserved. Host capacity subsequently rises above the unchanged builder setup
+threshold; fresh capacity checks remain mandatory before build/import.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting without

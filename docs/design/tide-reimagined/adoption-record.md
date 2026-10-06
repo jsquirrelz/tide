@@ -11994,3 +11994,66 @@ The short matrix and curated evidence now distinguish eight source-gate passes,
 full API RUNNING, archive representation preservation, application build/runtime
 NOT RUN and installed fd50 A02 FAIL. Full adoption and representative coding remain
 open and NOT RUN respectively.
+
+
+### 2026-10-06 — all nine source gates and clean CLI; live milestone remains open
+
+The original c141 source runner finishes full controller API exit 0 at 16:16:00
+UTC: all 458 / 458 specs pass in 944.473s (970.632s whole phase), zero skipped,
+pending, failed or timed-out cases. Both owned API servers are absent at terminal
+capture. Together with the previous eight results, all nine required source
+gates now pass on the same frozen source. Original bounds remain unchanged;
+470's prior completion timeout remains FAIL. No unchanged source suite is rerun.
+
+The qualification guard first rejects an erroneous subtest count: its whitespace
+classifier consumes a blank line before a top-level PASS, giving 2,376 rather
+than the runner's actual 2,375 unit subtests. That guard failure is retained.
+Changing the private parser to the original runner's horizontal-whitespace rule
+restores exact counts without source/test changes or an acceptance exception.
+The full guard exits 0 at 16:19:09 UTC; actual compiled inventories, full458,
+read counters, focused faults, original reader/object authentication, all 1,660
+source/archive inputs and 83 protected budget/dispatch inputs authenticate.
+
+The clean repository CLI build then exits 0 in 51.240s at 16:20:42 UTC, within
+its original 300s bound: Go 1.26.3 darwin/amd64, readonly modules, trimpath,
+GOWORK off and zero overlays. Binary SHA256 is
+`507a31cdd6fa582b2e338101fab6ead1cbd2325b053c36672ef5d2d4dbcaa278`.
+The combined source-and-CLI guard exits 0 at 16:22:23 UTC. Archive preparation
+and prepared-harness receipts retain their historical qualification snapshots;
+the current corrected guard hash/result is separate. Canonical manager/dashboard
+images, candidate import/rollout and fresh runtime/browser acceptance are NOT RUN.
+Five unchanged support closures remain scoped reuse audits, not fresh builds.
+
+Read-only preservation exits 0 at 16:22:24 UTC against the final installed fd50
+failed-run baseline: 94 financial scopes, 39 accepted conditions, 225 non-Pod
+declarations and 122 non-runtime Pod specs exact; 35 repositories / 1,205 refs
+(1,050 native) exact. Original UIDs/pins, Ready/zero restarts, all 263 images /
+3 containers / 13 volumes and selected builder remain exact. Node ordinary free
+space is 698,286,080 bytes, above the unchanged 625,229,824-byte import guard;
+host capacity at that capture is 4,155,449,344 bytes, below builder setup.
+
+After all source processes close, a bounded compression action exits 0 at
+16:31:05 UTC in 142.127s: 30 inspected owned single-link retained archives/Go
+binaries gain filesystem compression; 12 candidates are skipped for no allocated
+saving. SHA256, complete readable bytes, original path, owner, mode and mtime
+are checked before replacement and preserved. Filesystem flag/inode change.
+Nominal allocated reduction is 1,231,982,592 bytes in addition to the earlier
+74,514,432-byte candidate-archive reduction. Original source, runtime, native
+repositories, browser profiles, linked tools, fixture clocks/budgets and shared
+Docker resources stay unchanged. No coalescing, shared prune or fixture deletion.
+Host space varies independently: 3,362,082,816 bytes at action start and
+4,287,418,368 at finish; later 5,842,182,144 at 16:45:20 UTC. These available-space
+changes are not attributed solely to compression. Setup/build/import guards and
+original per-role bounds remain unchanged and require actual fresh measurements.
+
+The current matrix now says all nine source gates and clean CLI PASS, canonical
+candidate application images/runtime NOT RUN, installed fd50 complete A02 FAIL,
+and full accepted-fixture browser/coding NOT RUN. Positive worker overlap, all
+native acceptances including join/root/Project, exact all-role accounting without
+Unknown and real browser correlation remain the next bounded delivery. The
+representative coding receipt follows only after that delivery passes; full
+A01–A19, coexistence/import/rollback and release qualification remain open.
+
+Independent ordinary reads authenticate all 30 compressed artifacts and original
+owner/mode/mtime at 16:46:05 UTC, exit 0. Host capacity at that verification is
+5,838,929,920 bytes; no additional candidate transformation is performed.
