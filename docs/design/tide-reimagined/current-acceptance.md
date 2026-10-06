@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Snapshot 2026-10-06 at 15:22 UTC. PASS applies only to the stated source and scope.
+Snapshot 2026-10-06 at 15:34 UTC. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -41,16 +41,16 @@ Source [`47073f19`](evidence/stage-task-accepted-observation.json): focused,
 lint/unit/Stage/Task/outcome admission PASS; **completion FAIL** at original 20m
 package timeout, 25 / 84 passes. Original runner stopped; full 458-spec API NOT RUN.
 Clean archive/support-input preparation PASS; candidate build/runtime NOT RUN.
-[`c1415df8` native-read correction](evidence/stage-settlement-observation.json)
-now passes focused 12 / 24 observation checks plus 2 / 8 settlement/recovery checks:
-plain filesystem catalog 3→2 traversals, historical settlement input 2→1 per fresh
-read; catalog/object/wrapper and recursive proof checks retained. Lint/unit PASS:
-2,118 top-level / 2,375 subtest passes, 45 packages, unit wall 182.369s within 300s. All Stage contracts RUNNING; remaining financial/controller/API
-gates NOT RUN. Clean archive reconciles 1,660 inputs with zero overlays; five retained
-support closures match original sources (zero fresh support builds). Canonical
-application build/runtime NOT RUN. No Kind speedup claim. Current preservation remains scoped to the
-94 financial / 39 accepted scopes and 35 repositories / 1,205 references snapshot.
-Build/import capacity must be rechecked after required suites.
+[`c1415df8` native-read correction](evidence/stage-settlement-observation.json):
+focused observation/settlement, lint/unit, all Stage contracts, financial and
+controller Stage/Task protocols PASS. Outcome admission RUNNING; completion and
+full 458-spec API NOT RUN. Clean archive reconciles 1,660 inputs with zero
+overlays; five retained support closures match original sources (zero fresh
+support builds). Canonical application build/runtime NOT RUN. No Kind speedup
+claim. Fresh read-only preservation PASS: 94 financial / 39 accepted scopes,
+35 repositories / 1,205 references and installed pins/restarts unchanged.
+Build guard rejects pending source gates. Build/import capacity requires a fresh
+check after required suites.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting without

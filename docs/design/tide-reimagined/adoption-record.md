@@ -11904,3 +11904,46 @@ representative coding NOT RUN. No runtime, fixture clocks, budgets, source flags
 shared storage or installed image is changed in this update. The next bounded
 delivery remains concurrent execution through complete acceptance and browser
 correlation, followed by one measured coding workflow.
+
+The same original c141 runner completes all Stage contracts exit 0 at 15:25:11
+UTC: 294 top-level / 1,416 subtests, whole 842.792s, package 837.474s within the
+original 20m bound. No skips/failures/timeouts and source fence exact. Financial
+protocols exit 0 at 15:26:05 UTC, 9 / 33 in 53.363s whole. Controller Stage
+protocols exit 0 at 15:30:53 UTC, 61 / 176 in 286.259s whole. Controller Task
+protocols exit 0 at 15:32:13 UTC, 56 / 256 in 78.522s whole. All retain exact
+source and have no skips/failures/timeouts or owned remaining test servers.
+Outcome admission starts at 15:32:13 UTC and remains RUNNING; completion and
+full458 API remain NOT RUN. These are protocol results, not runtime speedup
+or complete acceptance. Original completion FAIL remains retained.
+
+A compiled top-level inventory for internal Stage/controller/budget exits 0
+after listing tests without starting fixtures. Using the repository's selector
+parser, it routes exact build-gate counts: Stage294, financial9, controller
+Stage61, Task56, outcome admission24, completion27 and API TestControllers1.
+The full API gate separately requires 458/458 specs. This supplies a durable
+compiled inventory for the new build guard; it does not replace the earlier
+full routing check with lost output or claim any listed test executed.
+
+Prepared new-source CLI/manager/dashboard tooling passes syntax checks. The
+source guard requires all nine terminal gates, exact executed inventory, full458
+API and read counters, focused raw hashes, all 1,660 source/archive inputs,
+83 protected financial/dispatch sources, original historical reader/object
+authentication body, and five unchanged support closures. CLI qualification is
+also required before builder/images. The live pending-gate check correctly
+rejects premature compilation. Unique candidate builder name is
+`tide-host-ext4-settlement-proof-20261006`; no builder is created. Original
+1,800s per-role build bounds and canonical recipes remain unchanged.
+
+Fresh read-only preservation verification exits 0 at 15:30:03 UTC against the
+latest fd50 final failed-run baseline: 94 financial scopes, 39 accepted
+conditions, 225 non-Pod declarations and 122 non-runtime Pod specs exact;
+35 repositories / 1,205 references (1,050 native) exact. Installed original
+manager/dashboard UIDs, image pins, Ready and zero restarts remain exact. Engine
+inventory stays 263 images / 3 containers / 13 volumes and selected builder
+unchanged. Raw captures remain private 0600. Current host available capacity
+is 4,199,514,112 bytes; Docker VM ordinary capacity 700,944,384 bytes exceeds the
+unchanged 625,229,824-byte import guard with limited margin. Actual setup/build/
+import capacity must be rechecked after source qualification. No shared prune,
+artifact coalescing/compression/deletion, fixture reset, deadline change or
+backend mutation is performed. Candidate application compilation/live acceptance
+and representative coding remain NOT RUN; full adoption remains open.
