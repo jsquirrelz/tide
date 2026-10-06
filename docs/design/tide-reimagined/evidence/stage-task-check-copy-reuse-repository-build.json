@@ -1,6 +1,6 @@
 {
-  "recordedAt": "2026-10-06T06:24:40.140845+00:00",
-  "classification": "Clean repository CLI/canonical builds/static audits, bounded capacity recovery and both CRI imports PASS; isolated rollouts/runtime/browser/coding NOT RUN",
+  "recordedAt": "2026-10-06T06:40:41.556518+00:00",
+  "classification": "Clean source/CLI/canonical builds/static audits/CRI imports/isolated rollouts and scoped financial/native preservation PASS; original accepted-condition stability FAIL; fresh A02/browser/coding NOT RUN",
   "source": {
     "sourceCommit": "f614e81e66686ce5730b159ae3a555ac91b37676",
     "sourceArchiveSHA256": "8a7341dce13058b19a2ad4c1d0d04f0bff8d42375f956207f15ac17e29a18c75",
@@ -802,14 +802,15 @@
     "oversizedChunkWarning": true
   },
   "limits": [
-    "Installed manager/dashboard remain c2; latest complete A02 FAIL is preserved",
+    "Candidate f614 is installed in the isolated development namespace; latest complete c2 A02 FAIL remains preserved; no f614 A02 Project created",
     "Five retained support dependencies have current unchanged-input audits, not five fresh rebuilds",
     "Build reproduces a documented clean-source recipe and captured identities; byte-identical images are not established",
     "Strict zero-FD private cache retirement FAIL remains recorded; separate no-loop/only-read-only-virtualization-FD check PASS",
     "First actual image import guard FAIL before import:580124672B available against625229824B; no deployment mutation",
     "Three historical canonical images now preserve exact restored configs/tags/layers in an authenticated cold archive; their engine/cache record IDs are deliberately retired; all unselected images/cache IDs remain live",
-    "Fresh concurrent executor overlap, full native authority/join/accounting and actual browser remain required",
-    "Representative coding and complete measured cost follow milestone PASS; production adoption/full A01-A19/F93/release remain open"
+    "Accepted-condition stability FAIL after82captures/604.302s original600s loop bound plus final polling delay; one pre-rollout timestamp drift, one observed StageAcceptanceUnverified after outcome Pod inventory error",
+    "Representative coding and complete measured cost follow milestone PASS; production adoption/full A01-A19/F93/release remain open",
+    "Pod snapshots bracket the error, not its internal list pair; exactly one unrelated repo-fixture init-status Pod changed across the bracket; correction remains unimplemented/unqualified"
   ],
   "coldCapacityRecovery": {
     "startedAt": "2026-10-06T06:21:41.040639+00:00",
@@ -1121,5 +1122,220 @@
     ],
     "backendMutations": 0,
     "coldRestoreScope": "First four: one actual cold restore plus all identity/layer audits; subsequent four and current three: full exact restore rehearsal; unchanged historical scope not relabeled"
+  },
+  "rollouts": {
+    "manager": {
+      "exit": 0,
+      "elapsedSeconds": 3.6599901216104627,
+      "recordedAt": "2026-10-06T06:26:46.939845+00:00",
+      "deploymentUID": "06067e0c-8e39-4351-aeff-ac3cdd84fbef",
+      "previousImage": "docker.io/library/tide-stage-qualified-manager@sha256:81c1aae2dfb531a8fbdb9234543a51f88d51865655594b4a678fcd03671530aa",
+      "image": "docker.io/library/tide-stage-qualified-manager@sha256:7bba6f2c6a61346eee2783c04358ccf1938011acff735960a8931e80beec5742",
+      "namespace": "stage-qualified-014c27b3",
+      "onlyImageAndSourceAnnotationChanged": true,
+      "existingLoopbackProfilingArgumentPreserved": true,
+      "fences": [
+        "deployment UID",
+        "resourceVersion",
+        "previous image",
+        "original argument list"
+      ],
+      "dashboardDeployed": false,
+      "productionDeployment": false
+    },
+    "dashboard": {
+      "exit": 0,
+      "elapsedSeconds": 13.300196415744722,
+      "recordedAt": "2026-10-06T06:27:33.069088+00:00",
+      "deploymentUID": "1ca116a6-876c-4d55-a313-9b5c83fe687f",
+      "previousImage": "docker.io/library/tide-stage-workbench-dashboard@sha256:89d508efb0eb112df7373b8b23432aab13629973f0ca4cb6573aa9a2f2c82879",
+      "image": "docker.io/library/tide-stage-workbench-dashboard@sha256:2bb968d57f7c4a2a6f2690add31a075ab30d4ef7905aeb41ed965dab03268061",
+      "sourceCommit": "f614e81e66686ce5730b159ae3a555ac91b37676",
+      "onlyImageAndSourceAnnotationChanged": true,
+      "namespaceScopedReadOnlySettingsPreserved": true,
+      "productionDeployment": false
+    }
+  },
+  "runtimePreservation": {
+    "recordedAt": "2026-10-06T06:28:51.406635+00:00",
+    "deploymentUIDExact": true,
+    "onlyImageAndSourceAnnotationDiffer": true,
+    "existingLoopbackProfilingArgumentPreserved": true,
+    "nonPodObjectCount": 185,
+    "allNonPodUIDsAndDeclaredConfigurationExact": true,
+    "nonRuntimePodCount": 98,
+    "nonRuntimePodUIDsExact": true,
+    "qualifiedPodRotations": [
+      "manager",
+      "dashboard"
+    ],
+    "financialObjectCount": 78,
+    "originalFinancialExecutionFieldsExact": true,
+    "dashboardPod": {
+      "name": "stage-dashboard-qualification-767c596db6-hhpr9",
+      "uid": "48316172-c971-4078-abf6-9dfc26fceaad",
+      "imageID": "docker.io/library/tide-stage-workbench-dashboard@sha256:2bb968d57f7c4a2a6f2690add31a075ab30d4ef7905aeb41ed965dab03268061",
+      "restartCount": 0,
+      "ready": true
+    },
+    "dashboardDeploymentUIDExact": true,
+    "dashboardOnlyImageAndSourceAnnotationDiffer": true,
+    "managerPod": {
+      "name": "stage-manager-7dff4b86bb-xtgjx",
+      "uid": "a0f10410-106e-47c1-806e-01140047514d",
+      "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:7bba6f2c6a61346eee2783c04358ccf1938011acff735960a8931e80beec5742",
+      "restartCount": 0,
+      "ready": true
+    },
+    "nativeReferencesExact": {
+      "repositories": 33,
+      "references": 1082,
+      "nativeReferences": 938,
+      "beforeAndAfterSHA256": "f3c404ef57fe414f034b307fbb552e0cc8aa80ea7abc39d332bcd934f646165d"
+    },
+    "sourceExact": {
+      "workingFiles": 1657,
+      "archivedFiles": 1654,
+      "archiveDifferences": [],
+      "productionAndEmbeddedInputsExact": true
+    },
+    "allOriginalDockerImageIDsLive": false,
+    "allOriginalUnselectedDockerImageIDsPreserved": true,
+    "selectedHistoricalImagesAuthenticatedAndRestoreQualified": true,
+    "coldRetainedImageCount": 3,
+    "coldArchiveSHA256": "62feef78f34f18c7fbcbd18df5e2ad9be29f8d328ec0058eefb9cacc92cbd114",
+    "beforeImages": 266,
+    "afterImages": 263,
+    "containers": 3,
+    "volumes": 13,
+    "availableKiB": 547048,
+    "buildPhasePrune": "private owned builder/cache retired after terminal builds; exact historical cold image leaf capacity recovery separately qualified",
+    "postBuildCachePruning": "record separately if required",
+    "engineRestart": false,
+    "productionDeployment": false
+  },
+  "runtimeGitVersion": {
+    "recordedAt": "2026-10-06T06:29:39.726999+00:00",
+    "exit": 0,
+    "runtimeGitVersion": "git version 2.47.3",
+    "sourceCommit": "f614e81e66686ce5730b159ae3a555ac91b37676",
+    "managerPodUID": "a0f10410-106e-47c1-806e-01140047514d",
+    "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:7bba6f2c6a61346eee2783c04358ccf1938011acff735960a8931e80beec5742",
+    "podFencedBeforeAfter": true,
+    "backendMutationCalls": 0
+  },
+  "acceptedConditionStability": {
+    "exit": 1,
+    "result": "FAIL scoped original accepted-condition and accounting stability",
+    "elapsedSeconds": 604.3018344743177,
+    "observationCount": 82,
+    "last": {
+      "index": 81,
+      "observedAt": "2026-10-06T06:39:18.372735+00:00",
+      "elapsedSeconds": 599.0476985443383,
+      "exit": 0,
+      "acceptedTargetCount": 30,
+      "allOriginalAcceptedConditionsExact": false,
+      "allOriginalFinancialExecutionFieldsExact": true,
+      "allSpecsAndJobUIDsExact": true,
+      "stableSeconds": 0
+    },
+    "freshConcurrencyClaim": false,
+    "completeA02Acceptance": false,
+    "fixtureRestart": false,
+    "clockOrCapEdit": false
+  },
+  "acceptedConditionDiagnostic": {
+    "differences": {
+      "recordedAt": "2026-10-06T06:30:44.291714+00:00",
+      "capture": "capture-011-private.json",
+      "differences": [
+        {
+          "kind": "Stage",
+          "UID": "3738caf2-ac22-4250-b8f2-7033007825d8",
+          "conditionType": "Ready",
+          "before": {
+            "status": "True",
+            "reason": "StageAccepted",
+            "observedGeneration": 2,
+            "lastTransitionTime": "2026-10-06T04:56:54Z"
+          },
+          "after": {
+            "status": "True",
+            "reason": "StageAccepted",
+            "observedGeneration": 2,
+            "lastTransitionTime": "2026-10-06T05:59:53Z"
+          },
+          "changedFields": [
+            "lastTransitionTime"
+          ],
+          "currentMessageSHA256": "b74f3ee4281f422c67373201fd40d766a152536e421fc619e32e331bc475a89a",
+          "currentMessageLength": 106
+        },
+        {
+          "kind": "Stage",
+          "UID": "e3b3661c-fec8-4d6b-b7a6-ed71771c2750",
+          "conditionType": "Ready",
+          "before": {
+            "status": "True",
+            "reason": "StageAccepted",
+            "observedGeneration": 2,
+            "lastTransitionTime": "2026-10-06T01:56:37Z"
+          },
+          "after": {
+            "status": "True",
+            "reason": "StageAccepted",
+            "observedGeneration": 2,
+            "lastTransitionTime": "2026-10-06T06:30:15Z"
+          },
+          "changedFields": [
+            "lastTransitionTime"
+          ],
+          "currentMessageSHA256": "b74f3ee4281f422c67373201fd40d766a152536e421fc619e32e331bc475a89a",
+          "currentMessageLength": 106
+        }
+      ]
+    },
+    "podVersionCorrelation": {
+      "recordedAt": "2026-10-06T06:37:28.397628+00:00",
+      "beforeCapture": "capture-006-private.json",
+      "afterCapture": "capture-007-private.json",
+      "stageUID": "e3b3661c-fec8-4d6b-b7a6-ed71771c2750",
+      "outcomeJobUID": "ee34f970-d1e4-4b94-bea5-1ec036e1a47b",
+      "changedPods": [
+        {
+          "podUID": "5b110144-e454-4251-880a-52e4c637adc6",
+          "beforeRV": "2543325",
+          "afterRV": "2543463",
+          "ownerKinds": [],
+          "sameAsOutcomeJobOwner": false,
+          "nameMatchesOutcomeJobPrefix": false,
+          "isQualifiedManager": false,
+          "isQualifiedDashboard": false,
+          "changedStatusFields": [
+            "initContainerStatuses"
+          ]
+        }
+      ],
+      "limit": "Captured intervals bracket controller error; not the exact internal API list pair; no authority rule relaxed"
+    },
+    "correlatedErrors": {
+      "recordedAt": "2026-10-06T06:34:13.190913+00:00",
+      "managerPodUID": "a0f10410-106e-47c1-806e-01140047514d",
+      "rows": [
+        {
+          "ts": "2026-10-06T06:30:08Z",
+          "stageUID": "e3b3661c-fec8-4d6b-b7a6-ed71771c2750",
+          "message": "Warning: Reconciler returned both a result with either RequeueAfter or Requeue set and a non-nil error. RequeueAfter and Requeue will always be ignored if the error is non-nil. For more details, see: https://pkg.go.dev/sigs.k8s.io/controller-runtime/pkg/reconcile#Reconciler",
+          "error": ""
+        },
+        {
+          "ts": "2026-10-06T06:30:08Z",
+          "stageUID": "e3b3661c-fec8-4d6b-b7a6-ed71771c2750",
+          "message": "Reconciler error",
+          "error": "outcome Pod inventory changed during observation"
+        }
+      ]
+    }
   }
 }

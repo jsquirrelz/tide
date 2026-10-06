@@ -1,6 +1,6 @@
 {
-  "recordedAt": "2026-10-06T06:24:40.140845+00:00",
-  "classification": "Source checks, clean CLI/canonical builds/static audits and CRI imports PASS; isolated rollout/runtime NOT RUN",
+  "recordedAt": "2026-10-06T06:40:41.556518+00:00",
+  "classification": "Source checks/clean builds/static audits/CRI pins/isolated rollouts and scoped preservation PASS; accepted-condition stability FAIL; fresh A02 NOT RUN",
   "baseSource": "c2a51b2903363292c783c1c4bc8d7bd164164025",
   "failedRunDocumentationCheckpoint": "8dd38bede663f947e8dc1d049a977bd5376778c0",
   "candidateSourceCheckpoint": "f614e81e66686ce5730b159ae3a555ac91b37676",
@@ -122,7 +122,7 @@
       "ownedServersAbsent": true
     }
   },
-  "runtime": "NOT RUN; c2 remains installed",
+  "runtime": "Isolated f614 installed; financial/native preservation PASS; accepted-condition stability FAIL; fresh concurrent fixture NOT RUN",
   "browser": "NOT RUN",
   "representativeCoding": "NOT RUN",
   "completeA02Acceptance": false,
@@ -552,5 +552,26 @@
       "importFormat": "OCI archive",
       "DockerEngineLoad": false
     }
+  },
+  "acceptedConditionStability": {
+    "exit": 1,
+    "result": "FAIL scoped original accepted-condition and accounting stability",
+    "elapsedSeconds": 604.3018344743177,
+    "observationCount": 82,
+    "last": {
+      "index": 81,
+      "observedAt": "2026-10-06T06:39:18.372735+00:00",
+      "elapsedSeconds": 599.0476985443383,
+      "exit": 0,
+      "acceptedTargetCount": 30,
+      "allOriginalAcceptedConditionsExact": false,
+      "allOriginalFinancialExecutionFieldsExact": true,
+      "allSpecsAndJobUIDsExact": true,
+      "stableSeconds": 0
+    },
+    "freshConcurrencyClaim": false,
+    "completeA02Acceptance": false,
+    "fixtureRestart": false,
+    "clockOrCapEdit": false
   }
 }

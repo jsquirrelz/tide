@@ -44,7 +44,11 @@ Cache-hit copy only; first validation and final native fences remain.
 Clean archive/CLI and [canonical manager/dashboard builds plus static audits](evidence/stage-task-check-copy-reuse-repository-build.json)
 **PASS** (zero overlays). Both CRI imports **PASS** after exact archived-image
 restore and bounded leaf capacity recovery; the first capacity guard FAIL remains
-recorded. Candidate isolated rollout/runtime **NOT RUN**.
+recorded. Isolated rollouts and scoped preservation **PASS** (78 financial scopes;
+33 repositories / 1,082 refs). Accepted-condition stability **FAIL**: two transition
+timestamps differ, one captured Stage temporarily unverified after a namespace
+Pod inventory error. An unrelated retained seed Pod changes status across that
+error's capture interval. Fresh f614 A02/browser **NOT RUN**; focused fence correction next.
 Five retained support recipes/copied inputs independently
 match their original build source; these are retained dependencies, not fresh rebuilds.
 Local decode

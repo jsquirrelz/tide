@@ -10613,3 +10613,40 @@ Original failed manager guard receipt remains unchanged. No Deployment or fresh
 Project has been mutated by these import/capacity operations. Review checkpoint
 will preserve build/source qualification and explicit runtime/browser/coding
 NOT RUN limits before isolated rollouts.
+
+## 2026-10-06 — f614 isolated rollouts preserve evidence; stability FAIL
+
+Review checkpoint 4368ad7e preserves source/build/CRI/capacity results and limits
+with normal hooks. Both isolated rollouts exit 0 (manager 3.660s, dashboard
+13.300s); only images/source annotations differ. Original configuration and
+Deployment UIDs remain exact. Actual manager Git version 2.47.3 is fenced by
+Pod UID/image/readiness before/after. Preservation exits 0: 185 non-Pod objects,
+98 non-runtime Pods, 78 financial scopes, 33 repositories / 1,082 refs (938
+native), all original declared configuration and financial execution fields
+exact. New manager/dashboard are ready at zero restarts on audited pins. Three
+additional cold image IDs are explicitly archive-only, not live preservation;
+all eleven historical archive hashes are rechecked exact.
+
+Original accepted-condition observer 32450 terminates exit 1 after 82 captures /
+604.302s (unchanged 600s loop bound plus final polling delay). All financial,
+spec and Job UID checks pass; original accepted-condition equality never passes.
+Two Stage Ready transition times differ. Grandchild 3738caf2 changes at 05:59:53
+UTC under c2, before f614 rollout. Stage e3b3661c briefly becomes
+StageAcceptanceUnverified in capture 007 and restores at 06:30:15 UTC. Its
+06:30:08 controller error is "outcome Pod inventory changed during observation".
+Captures 006/007 show exactly one changed Pod: retained repo-fixture UID
+5b110144-e454-4251-880a-52e4c637adc6, no controller owner, no original outcome
+Job name/UID match, seed init status moves terminated -> CrashLoopBackOff at
+restart count 72. Original outcome Pod is unchanged across the bracket.
+This brackets, rather than records, the exact internal list pair.
+
+The stopped-work fence currently compares every namespace Pod UID/RV. The next
+focused correction will re-list the full bounded namespace and compare relevant
+original outcome candidates using existing strict identity classification,
+rejecting appearing/changed/reclassified/ambiguous candidates while permitting
+unrelated status updates. No source correction or new fixture is executed yet.
+The original failed observer, timestamp drift and transient unverified condition
+remain evidence; they will not be relabeled as a passing stability run. A future
+candidate must capture a fresh immediate pre-rollout condition baseline while
+retaining original financial/native evidence. f614 source/build/installation
+passes do not establish concurrent runtime acceptance or end-to-end speedup.
