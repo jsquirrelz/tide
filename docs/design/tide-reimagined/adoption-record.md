@@ -12230,3 +12230,97 @@ All nine source gates, clean CLI and compiled native auditor remain PASS. Source
 qualification authenticates again without rerunning completed suites. Canonical
 candidate images, concurrent acceptance, complete browser and representative
 coding remain unqualified. Full A01–A19/adoption/release goal stays open.
+
+
+## 2026-10-06 — Verified duplicate sharing; new installed runtime restart fence
+
+Continue from documentation checkpoint `9425d079` with source `c1415df8` unchanged.
+All nine source gates, canonical clean CLI and compiled native auditor remain PASS;
+source archive/1,660 inputs and zero development overlays remain exact. The original
+807.187s canonical manager host-space failure, dashboard NOT RUN, failed installed
+A02 and strict original zero-restart FAIL remain authoritative.
+
+Closed retained CLI inventory identifies twelve copies in four byte/metadata
+identical groups. The first `clonefile` attempt stops before any original replacement
+because the temporary clone's group is 0 rather than original 20. The failed clone
+and ownership mismatch are observed; explicit same-user owner/group restoration
+reconciles protected metadata, and only that temporary failed clone is removed.
+Session 32372 then exits 0 in 45.051s: eight replacements through filesystem copy-on-
+write cloning, all twelve original paths retained. Independent verification session
+44787 exits 0. SHA, mode, uid/gid, mtime, flags, hidden compression xattrs, ACL and
+independent single-link semantics remain exact; replaced inode/creation identity
+can change. Nominal duplicate allocation shared: 324,763,648 bytes. A separate clone
+probe confirms independent later writes/mode changes; these are not hardlinks.
+
+Dense post-CLI preflight session 8444 exits 1 after 76.408s at the unchanged extra
+>7GiB starting margin. No setup runs. Fresh capture/catalog/verification sessions
+89920, 25774 and 95125 pass scoped data and recovered Ready 2/0 preservation at
+18:13–18:14 UTC: 94 financial scopes, 39 accepted conditions, 35 repositories /
+1,205 refs and original 263 images / 3 containers / 13 volumes remain exact.
+Capacity fluctuation is retained as a failure rather than replayed on a high sample.
+
+Reassessment inventories 21 closed historical clean-source contexts, excluding the
+working repository and current c141 clean context. Largest 8,192 owned single-link
+files at least 16KiB are bounded candidates. Qualification session 85434 exits 0 in
+143.820s, grouping duplicate full bytes, flags, hidden xattrs and ACL. Read-only
+mount exclusion proves none of the selected contexts is bound into an original
+Docker container. This is preservation of the historical contexts' current bytes,
+not fresh source qualification of their original manifests or builds.
+
+Coalescing session 3088 exits 0 at 18:42:09 UTC in 955.805s: 7,529 replacements.
+Each batch checks original/basis/clone closure through `lsof`, authenticates bytes
+and protected metadata, fsyncs replacements and journals atomic replacement.
+Independent normal-read verification session 36543 exits 0 at 19:03:27 UTC in
+219.784s: all 8,163 paths across 634 duplicate groups verify, with no temporary
+replacement files remaining. Full owner/group/mode/mtime/flags/xattrs/ACL and
+separate single-link semantics remain exact. Nominal duplicate allocation shared:
+1,563,799,552 bytes; journal SHA256
+`7c892bf9da3fce6b7dc297487292e6957c55f9226bb81ffb7c889a4ee268f0b1`.
+Original archive/example bytes are retained; native runtime repositories, source
+candidate context, browser evidence and shared Docker state are untouched.
+Exclusive filesystem extents are not measured; inode/creation identity can change.
+
+Only three owned closed current-packet binaries (original failed controller test,
+qualified CLI and native acceptance auditor) are then losslessly compressed.
+Session 57022 exits 0 at 19:04:03 UTC in 23.608s, nominal allocated reduction
+113,201,152 bytes. Session 72873 independently verifies normal reads, exact hashes,
+owner/group/mode/mtime/ACL and non-compression xattrs, exit 0 in 4.248s. Qualified
+CLI/auditor hashes still match their immutable build receipts. Inode/compression
+representation changes explicitly; original failed test binary content is retained.
+
+Fresh runtime/capacity preflight session 4736 exits 1 at 19:04:40 UTC in 1.096s,
+before its first capacity sample: recovered manager2/dashboard0 assertion fails.
+Capture session 94933 retains 349 original objects. The same manager Pod UID
+`c395014b-d678-48bc-a3cd-fab307acf0b1` and original image pin show restart count 3,
+last termination Error/exit1 at 19:01:33 UTC, running again at 19:01:38 and Ready.
+Dashboard UID/pin stay exact, Ready/zero restarts. Session 55316 independently fails
+that original recovered2/0 assertion; neither failure is replaced or waived.
+No retry setup, cache, builder, application image, import, rollout or fixture starts.
+
+Read-only previous-container tail session 63795 exits 0: last 3,000 lines, 2,055,456
+bytes privately retained, SHA256
+`054ad0a0c84c9030db1d0cbc425ce01967248083db0517597ded80981bc8cd86`.
+It records a deadline at 19:01:30 UTC and lost leadership in the manager termination
+message; no matched OOM/panic marker in this retained tail. Cause is not established,
+and absence in a bounded tail does not prove absence in all logs. This restart
+predates any distinct retry builder or compilation. It occurs during independent
+historical-file reads; temporal coincidence does not establish causation.
+
+Separate data-only verification session 27860 exits 0 at 19:06:28 UTC. Capture at
+19:04:43 preserves all 94 financial scopes, 39 accepted conditions, 225 non-Pod
+declarations, 122 non-runtime Pod specs, 35 repositories / 1,205 refs (1,050 native),
+original engine 263/3/13 and selected builder. Catalog capture session 9280 exits 0,
+SHA remains `859b6e3238b01cca2fbdf3351a73d30c6c07c4a7becf73d0a9ac3603caedf4cf`.
+Recovered Ready3/0 is explicitly only the captured data audit, not a passing build
+preflight or a redefinition of the earlier strict0/recovered2 requirements. Host
+free sample 8,555,892,736 bytes; node ordinary 695,369,728. These samples neither
+prove sustained capacity nor explain the restart.
+
+Retry scripts are syntax-qualified only. Source-guard import path is now removed
+before local runtime-monitor resolution; build role watchdog remains 1,800s and
+all original recipes/floors/fixture windows/caps stay unchanged. Existing retry
+runtime helpers still require 2/0 and remain fenced after the newly observed
+restart; fresh stability/explicit baseline reconciliation must precede execution.
+Alternate build-runner availability remains requested, without publication or CI
+dispatch. Complete concurrent acceptance, all browser correlation, representative
+coding, remaining A01–A19, adoption/release and full goal remain open.

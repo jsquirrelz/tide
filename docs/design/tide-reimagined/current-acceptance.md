@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Snapshot 2026-10-06 at 17:57 UTC. PASS applies only to the stated source and scope.
+Snapshot 2026-10-06 at 19:08 UTC. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -48,10 +48,10 @@ after 807.187s; dashboard image and candidate runtime **NOT RUN**.
 The earlier `47073f19` completion timeout remains FAIL in the historical record.
 No deployed speedup or complete concurrency improvement is claimed.
 
-Post-build data audit PASS: 94 financial scopes, 39 accepted conditions,
+Latest separate data audit PASS: 94 financial scopes, 39 accepted conditions,
 35 repositories / 1,205 references and declarations remain exact. Strict original
-runtime preservation **FAIL**: installed manager has two restarts; its UID/image
-pin remain unchanged and it is observed Ready. Dashboard stays Ready / zero
+runtime preservation **FAIL**: installed manager has three observed restarts;
+its UID/image pin remain unchanged and it is observed Ready. Dashboard stays Ready / zero
 restarts. Previous manager log records lost leadership after request deadlines;
 causal attribution remains open. Failed owned builder/cache retirement restores
 all original 263 images / 3 containers / 13 volumes and selected builder.
@@ -60,8 +60,18 @@ verification after compression. Nine verified expired TIDE test API/etcd
 processes retire gracefully with data/certificates retained. Fresh data and
 Git/TLS dependency audits PASS. A 63.439s capacity/runtime preflight PASS is
 followed by immediate setup-capacity FAIL; no retry builder/cache is created.
-No new image is qualified, imported or rolled out. Stable local capacity or an
-alternate build runner remains needed; original recipes/bounds stay unchanged.
+Eight duplicate CLI replacements retain all twelve original paths; 7,529
+historical-context replacements pass independent verification of all 8,163 paths
+in duplicate groups. Three closed qualification binaries pass byte/metadata
+verification after lossless compression. Current repository/candidate context,
+native repositories and runtime declarations remain untouched.
+Fresh preflight **FAIL** before setup: manager restarts rise from two to three
+at 19:01:33 UTC, same UID/pin, subsequently observed Ready; dashboard stays 0.
+Previous-container tail records lost leadership after a request deadline; cause
+is unproven. Separate 94-scope / 39-acceptance / 35-repository / 1,205-reference
+data audit PASS, with original engine inventory exact. No retry builder/cache,
+new image, import, rollout or fixture is created. Runtime stability and usable
+build capacity remain unqualified; original recipes/bounds stay unchanged.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting without

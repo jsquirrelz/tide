@@ -1597,5 +1597,230 @@
       "retry-input-byte-reconciliation.json": "d6717bc87e7090921b1ed3a101523dc5be5856607f22ce19e7f57ba1a4e2312d"
     },
     "qualificationLimit": "All earlier canonical build/strictpreservation/concurrency failures retained; no reduction of guards, extension of clocks or deployed improvement claim"
+  },
+  "storageRecoveryAndRuntimeFence": {
+    "recordedAt": "2026-10-06T19:08:05.161145+00:00",
+    "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "allNineSourceGates": "PASS unchanged",
+    "developmentOverlays": 0,
+    "retainedCLISharing": {
+      "filesReplaced": 8,
+      "allPathsVerified": 12,
+      "nominalDuplicateAllocationBytes": 324763648,
+      "independentNormalRead": "PASS",
+      "initialOwnerGroupMismatchFailureRetained": true,
+      "ownerGroupReconciledBeforeReplacement": true
+    },
+    "historicalContextSharing": {
+      "recordedAt": "2026-10-06T19:03:27.654522+00:00",
+      "exit": 0,
+      "independentNormalReads": "PASS",
+      "duplicateGroups": 634,
+      "originalPathsAndBytesVerified": 8163,
+      "filesReplaced": 7529,
+      "protectedMetadataIncludingXattrsAndACLExact": true,
+      "allOriginalIndependentSingleLinkFilesRetained": true,
+      "noTemporaryReplacementFilesRemain": true,
+      "currentRepositoryAndC141ContextExcluded": true,
+      "inodeAndCreationIdentityMayChange": true,
+      "eventFileSHA256": "7c892bf9da3fce6b7dc297487292e6957c55f9226bb81ffb7c889a4ee268f0b1",
+      "nominalDuplicateAllocationsSharedBytes": 1563799552,
+      "exclusiveExtentsMeasured": false,
+      "elapsedSeconds": 219.7843346297741,
+      "sourceContentAndRuntimeMutationCalls": 0,
+      "hostAvailableBytes": 10627657728
+    },
+    "closedCompiledBinaryCompression": {
+      "recordedAt": "2026-10-06T19:04:11.976379+00:00",
+      "exit": 0,
+      "independentNormalRead": "PASS",
+      "filesIndependentlyVerified": 3,
+      "skippedFiles": 0,
+      "bytesOwnerGroupModeMtimeACLAndNonCompressionXattrsExact": true,
+      "inodeAndCompressionRepresentationChanged": true,
+      "nominalAllocatedBytesReduction": 113201152,
+      "exclusiveExtentsMeasured": false,
+      "sourceNativeRuntimeChanges": 0,
+      "elapsedSeconds": 4.248256110586226,
+      "hostAvailableBytes": 10721902592
+    },
+    "densePreflightAfterCLI": {
+      "exit": 1,
+      "reason": "additional starting margin or original node floor not maintained",
+      "elapsedSeconds": 76.40812361892313,
+      "requiredHostBytes": 7516192768,
+      "requiredNodeBytes": 134217728
+    },
+    "freshRuntimePreflight": {
+      "recordedAt": "2026-10-06T19:04:40.282258+00:00",
+      "exit": 1,
+      "reason": "read-only observation failed: AssertionError",
+      "elapsedSeconds": 1.0963719598948956,
+      "samples": [],
+      "requiredHostBytes": 7516192768,
+      "requiredNodeBytes": 134217728,
+      "originalBuildAndStrictRestartFailuresRetained": true,
+      "builderMutations": 0,
+      "buildWatchdogUnchanged": 1800
+    },
+    "runtimeFailure": {
+      "recordedAt": "2026-10-06T19:05:14.730083+00:00",
+      "readOnly": true,
+      "runtime": [
+        {
+          "role": "manager",
+          "observedAt": "2026-10-06T19:04:43.198000+00:00",
+          "expectedUID": "c395014b-d678-48bc-a3cd-fab307acf0b1",
+          "UID": "c395014b-d678-48bc-a3cd-fab307acf0b1",
+          "deletionTimestamp": null,
+          "containers": [
+            {
+              "ready": true,
+              "restartCount": 3,
+              "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:6245aaed0fb1e434d1bd1680dc33f0a42f3c3688b03cf5ce2eb466525abf9044",
+              "state": {
+                "running": {
+                  "startedAt": "2026-10-06T19:01:38Z"
+                }
+              },
+              "lastState": {
+                "terminated": {
+                  "containerID": "containerd://b3d8325ce07fa34efc287e522c990b4b43b3d4b38f31f3c69358481630b100b2",
+                  "exitCode": 1,
+                  "finishedAt": "2026-10-06T19:01:33Z",
+                  "reason": "Error",
+                  "startedAt": "2026-10-06T16:56:14Z"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "dashboard",
+          "observedAt": "2026-10-06T19:04:43.198000+00:00",
+          "expectedUID": "ca201494-4765-4617-a8fe-52210712fbb0",
+          "UID": "ca201494-4765-4617-a8fe-52210712fbb0",
+          "deletionTimestamp": null,
+          "containers": [
+            {
+              "ready": true,
+              "restartCount": 0,
+              "imageID": "docker.io/library/tide-stage-workbench-dashboard@sha256:e17bc1cf1fc8cdd441f9bde4421ca4ed50acfb61be12772b6366348f4cac7d90",
+              "state": {
+                "running": {
+                  "startedAt": "2026-10-06T12:31:40Z"
+                }
+              },
+              "lastState": {}
+            }
+          ]
+        }
+      ],
+      "sourceChanges": 0,
+      "buildsStarted": 0
+    },
+    "restartLogDiagnosis": {
+      "recordedAt": "2026-10-06T19:05:56.490765+00:00",
+      "exit": 0,
+      "readOnly": true,
+      "previousContainerTailLines": 3000,
+      "retainedLogBytes": 2055456,
+      "retainedLogSHA256": "054ad0a0c84c9030db1d0cbc425ce01967248083db0517597ded80981bc8cd86",
+      "selectedMessages": [
+        {
+          "timestamp": "2026-10-06T19:01:30.507177896Z",
+          "message": "matched retained plain-text diagnostic; raw details private",
+          "matchedDeadline": true,
+          "matchedLostLeadership": false,
+          "matchedOOM": false,
+          "matchedPanic": false
+        },
+        {
+          "timestamp": "2026-10-06T19:01:30.897437639Z",
+          "message": "problem running manager",
+          "matchedDeadline": false,
+          "matchedLostLeadership": true,
+          "matchedOOM": false,
+          "matchedPanic": false
+        }
+      ],
+      "sourceAndDeploymentChanges": 0,
+      "newApplicationBuildStarted": false,
+      "causalAttribution": "Not established; new restart predates any retry builder/build and occurs while independently reading retained contexts"
+    },
+    "separateDataOnlyPreservation": {
+      "recordedAt": "2026-10-06T19:06:28.568296+00:00",
+      "exit": 0,
+      "candidateSource": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+      "installedSource": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "runtimeObservedAt": "2026-10-06T19:04:43.198000+00:00",
+      "financialScopesExact": 94,
+      "acceptedConditionsExact": 39,
+      "nonPodDeclarationsExact": 225,
+      "nonRuntimePodSpecificationsExact": 122,
+      "nativeRepositoriesExact": 35,
+      "nativeReferencesExact": 1205,
+      "lastFailedA02Included": true,
+      "runtimeUIDsAndPinsExact": true,
+      "runtimeCurrentlyReady": true,
+      "originalZeroRestartAudit": "FAIL",
+      "runtimeUIDsPinsAndZeroRestartsExact": false,
+      "observedManagerRestartCount": 3,
+      "dashboardRestartCount": 0,
+      "engineImages": 263,
+      "engineContainers": 3,
+      "engineVolumes": 13,
+      "originalEngineInventoryAndSelectedBuilderExact": true,
+      "dockerVMOrdinaryAvailableBytes": 695369728,
+      "hostAvailableBytes": 8555892736,
+      "unchangedImportGuardBytes": 625229824,
+      "capacityAboveImportGuard": true,
+      "versions": {
+        "dockerClient": "29.5.2",
+        "buildx": "github.com/docker/buildx v0.34.0-desktop.1 e655a179805a207c4e98cfbd36e978cd0edfb8f9",
+        "kubectlClient": "v1.34.1",
+        "go": "go version go1.26.3 darwin/amd64"
+      },
+      "sourceExact": true,
+      "backendMutationCalls": 0,
+      "applicationBuild": "Original manager FAIL host guard retained; distinct retry NOT RUN; preflight failed recovered2/0 runtime guard beforebuilder",
+      "candidateRuntime": "NOT RUN",
+      "scope": "Scoped original data/declaration/financial/accepted/native preservation and currentReady UID/pin audit; strict original zeroRestart audit remains FAIL, installedmanager has3restarts; prior recovered2/0 preflight failed and is retained; oldimage still installed; no new app image qualified or runtime rolled out",
+      "privateCaptureHashes": {
+        "retry-prebuild-after-context-recovery-runtime-private.json": "b9c8656e8c5e8d63c5f504b284fd266266b6346b1e1ce855613fd666863c42dc",
+        "retry-prebuild-after-context-recovery-native-reference-catalog-private.json": "859b6e3238b01cca2fbdf3351a73d30c6c07c4a7becf73d0a9ac3603caedf4cf",
+        "installed-fd50-baseline-a02-final-runtime-private.json": "15c24f2daf40afb88d98af14113f930360fd4c312d1e8f42f70ef8fb85590214",
+        "installed-fd50-baseline-a02-final-native-reference-catalog-private.json": "859b6e3238b01cca2fbdf3351a73d30c6c07c4a7becf73d0a9ac3603caedf4cf"
+      }
+    },
+    "retryBuilderCreated": false,
+    "retryCacheCreated": false,
+    "candidateImageQualified": false,
+    "candidateRuntime": "NOT RUN",
+    "completeConcurrentMilestone": "FAIL retained; candidate NOT RUN",
+    "representativeCoding": "NOT RUN",
+    "existingRetryRuntimeGuard": "Recovered2/0 requirement fails; helpers not executed or silently rebased",
+    "qualificationLimit": "Current source/CLI/auditor PASS only; original canonical build and strict0 restart failures plus new recovered2/0 preflight failure retained; no deployed speedup, sustainedcapacity or hostcausalclaim; fullgoalopen",
+    "privateEvidenceHashes": {
+      "clone-independence-probe-result.json": "787067b5a33f0ddf3ea594d00556b07f4abe42e756a6d96c675938e97ad228f8",
+      "retained-cli-clone-failure-diagnosis.json": "fdf060a527adde62d27c7c3a68bd342563507aa2d4a6f63e7f28edc0234bad66",
+      "retained-cli-clone-ownership-reconciliation.json": "9bbb2bcd557159884c32fb69a563d887881c5cbc1e9962117f98a365913e1ecf",
+      "retained-cli-clone-owner-reconciled-result.json": "1c9bbdd21102984d94b6ad8ab81cde9dac02ce21292ee649d04697bda487e3d8",
+      "retained-cli-clone-independent-verification.json": "dcb1e2e554323cafe0cc7d7cbc1013f9c42420782be0346e5c0cb531b154f4d2",
+      "retry-start-after-cli-clone-preflight-result.json": "1e4604b27e3ea09b350bdb5d771b1f79e1bf65596031e0a8e0a74873341e5ac9",
+      "retry-prebuild-after-cli-clone-data-preservation.json": "454ac484622bc57bf0ae409f76841b3de231d81c7a44a42b0d9727bc8b6c15e5",
+      "old-clean-context-clone-qualified-candidates-private.json": "1773a5e640c804e2980442707eee40908e53147db494992c8e542b4e4a2fe637",
+      "old-clean-context-mount-exclusion-proof.json": "4e10d88600c695196d146b0e91aa359a9eae9e7a16ba44480167008806d8abbb",
+      "old-clean-context-clone-result.json": "ab97059c36cae877ce7a01612a739aa40acd314441750ecfa588d5879e81868e",
+      "old-clean-context-clone-independent-verification.json": "1d1718f0eca84dce36d814c416d1407ac9697b4aedd37863863ad3a6bbe469cd",
+      "current-closed-binary-compression-result.json": "dc5d242d0f8e2b764f32e5a7506898864d568f9e973adcf368d04b3197f5b830",
+      "current-closed-binary-compression-independent-verification.json": "c9775e1cf3324e4923d01ebda167ee47e9465fd513d0a440b55ba68effc5fa33",
+      "context-recovery-retry-preparation.json": "54f8e27bbcc1de44136d68de0d60f8139acaf77c792b452847aa0e0f3354a328",
+      "retry-start-after-context-recovery-preflight-result.json": "7eb2f04757b0d5da3e2f658d0c3203a4ed0e0550269f47b0a19d96ac442ccd6b",
+      "retry-prebuild-after-context-recovery-preservation-failure.json": "34cbaaa0d6c025122e3b1c8f18513056d561716a6746cd883d4bd4763e1256f1",
+      "context-recovery-preflight-runtime-failure-diagnosis.json": "f083549af73068642cdf4515dcbca873301c7a1e2f49ca47cada537e0a28df9f",
+      "context-recovery-manager-restart-diagnosis.json": "8e646a98c14a25383439bcf4bbbd4e689a986853390727bc758c980ebb765639",
+      "post-context-recovery-data-only-preservation.json": "2452e11b12b9f625a08fd38e9f2ee2788c4bcf533b0ca7f552d8badc973503e0"
+    }
   }
 }
