@@ -480,7 +480,7 @@
     "runtime-harness-preparation.json": "63a2aa0cb9610d3453edaa3d5781103dac48c9f84712cf784bbe8289625472bc",
     "fresh-a02-harness-preparation.json": "7eb25d7f0aa5ab55d6032713a72f2372e21592bee869abda900143ea441ec056"
   },
-  "updatedAt": "2026-10-06T17:24:37.776850+00:00",
+  "updatedAt": "2026-10-06T17:57:32.492665+00:00",
   "sourceCheckpointVerification": {
     "recordedAt": "2026-10-06T15:05:46.853784+00:00",
     "exit": 0,
@@ -1497,5 +1497,105 @@
       "originalCaptureBoundSeconds": 600,
       "executed": false
     }
+  },
+  "distinctBuildRetry": {
+    "packet": "/tmp/tide-stage-settlement-observation-build-retry-20261006",
+    "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "qualifiedInputsByteExact": true,
+    "developmentOverlayCount": 0,
+    "preparedCPUQuota": 1,
+    "originalCPUQuota": 2,
+    "preparedMemoryBytes": 3221225472,
+    "originalRoleWatchdogSeconds": 1800,
+    "additionalStartingHostMarginBytes": 7516192768,
+    "initialSetupPrecondition": {
+      "session": 97171,
+      "exit": 1,
+      "builderMutations": 0
+    },
+    "initialCapacityPreflight": {
+      "session": 58602,
+      "exit": 1
+    },
+    "closedObservationCompaction": {
+      "session": 5192,
+      "exit": 0,
+      "files": 512,
+      "elapsedSeconds": 530.3312055785209,
+      "allocatedBytesReduction": 196358144,
+      "independentOrdinaryRead": "PASS",
+      "bytesPathsOwnerModeMtimeExact": true,
+      "inodeAndCompressionFlagChanged": true
+    },
+    "expiredOwnedEnvtestRetirement": {
+      "session": 85501,
+      "exit": 0,
+      "apiServers": 5,
+      "etcd": 4,
+      "signal": "SIGTERM",
+      "signalEscalation": false,
+      "testDataAndCertificatesRetained": true,
+      "otherWorktreePairRetained": true,
+      "dedicatedRuntimeBaselineExact": true
+    },
+    "installedDependencyPreflight": {
+      "session": 88356,
+      "exit": 0,
+      "backendMutations": 0,
+      "inferenceRequests": 0,
+      "projectsCreated": 0,
+      "scope": "UID/payload/endpoints/Git/TLS transport only"
+    },
+    "postRetirementCapacityPreflight": {
+      "session": 2265,
+      "exit": 0,
+      "elapsedSeconds": 63.439444517716765,
+      "samples": 5,
+      "scope": "Sampled recovered runtime and capacity; does not guarantee subsequent starting margin"
+    },
+    "freshPrebuildPreservation": {
+      "session": 34196,
+      "exit": 0,
+      "financialScopesExact": 94,
+      "acceptedConditionsExact": 39,
+      "nativeRepositoriesExact": 35,
+      "nativeReferencesExact": 1205,
+      "originalEngineInventoryExact": true,
+      "originalStrictZeroRestartAudit": "FAIL retained",
+      "recoveredRuntimeRestartCounts": {
+        "manager": 2,
+        "dashboard": 0
+      }
+    },
+    "immediateSetupPrecondition": {
+      "session": 22531,
+      "exit": 1,
+      "builderMutations": 0,
+      "cacheCreated": false,
+      "startingCapacityFailedAfterObservedWindowPass": true
+    },
+    "runtimeHarnessPreparation": "Python syntax PASS; distinct current2/0 audit and freshcandidate0 requirements; helpers not executed",
+    "applicationBuild": "NOT RUN for distinct retry",
+    "candidateRuntime": "NOT RUN",
+    "fullConcurrentMilestone": "FAIL retained on installedfd50; changedsource milestone NOT RUN",
+    "representativeCoding": "NOT RUN",
+    "runnerDecision": "Requested asynchronously; no remote publication/dispatch",
+    "privateEvidenceHashes": {
+      "attempt-preparation.json": "aeec8ffb897378805213a655b1da5a7776996c08faf8b433e6318f16d0428ebf",
+      "setup-precondition-terminal-observation.json": "2b8e1207caba9bdd45e0c399b318b2d8b4ebdaba78d5c457325b3d9b53d36e47",
+      "retry-start-preflight-result.json": "5c50937095226a9bdb80f9bd8ecd7425527788e6e0aa47846134df0c44ea2102",
+      "closed-observation-normal-read-verification.json": "25b1008f828763189762492bd9bb27858814edf43d4f506e5f364978af24b8d2",
+      "expired-envtest-retirement-ownership-proof.json": "a411c060b982bc8145170d1949594e1fac835f5dfd1c66257c94fa74e61d5d77",
+      "expired-envtest-retirement-result.json": "16144c080712261490180a0a27dcf5924f8df800557dafa1dd4e2b04e0994b69",
+      "dependency-preflight-installed-recovered-baseline/result.json": "cfdae5329485eb3e25413bcd6e220074e4b704cbcbe03a87ca591a98428addee",
+      "retry-start-after-expired-envtest-preflight-result.json": "ec0ebf38331dbdbdf460161debe96641dabcb1d2bc572b4a93f025f55d3c757a",
+      "retry-prebuild-data-preservation.json": "7eccec802cb87dc683a8c8be25d1db5bc361f617ab137405080859c506564cdc",
+      "setup-after-expired-envtest-terminal-observation.json": "1c2bdb19c61e50868b5eddc241a52b1f4da4c25f0f4bfa0eec9ea0b097881f31",
+      "runtime-harness-reconciliation-preparation.json": "6f5b0156e2d7cecc92f487fee63e54ac336997925133dfb1d371d3640b9a924b",
+      "runtime-harness-additional-input-reconciliation.json": "0900b4f58b06bf303467c73426a7dcf6d77d67e80e7a4cabd9503b79f0d8e077",
+      "retry-boundary-guard-preparation.json": "02e8aa9991c012eccc53f150473d930e03ccca4dbe660eff2b22823cb9b08683",
+      "retry-input-byte-reconciliation.json": "d6717bc87e7090921b1ed3a101523dc5be5856607f22ce19e7f57ba1a4e2312d"
+    },
+    "qualificationLimit": "All earlier canonical build/strictpreservation/concurrency failures retained; no reduction of guards, extension of clocks or deployed improvement claim"
   }
 }

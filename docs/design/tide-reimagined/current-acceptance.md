@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Snapshot 2026-10-06 at 17:24 UTC. PASS applies only to the stated source and scope.
+Snapshot 2026-10-06 at 17:57 UTC. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -55,10 +55,13 @@ pin remain unchanged and it is observed Ready. Dashboard stays Ready / zero
 restarts. Previous manager log records lost leadership after request deadlines;
 causal attribution remains open. Failed owned builder/cache retirement restores
 all original 263 images / 3 containers / 13 volumes and selected builder.
-512 closed observations pass independent byte/metadata verification after
-compression. No new image is qualified, imported or rolled out. Host capacity
-and runtime stability require requalification before a distinct build attempt;
-canonical recipes and original build/import guards remain unchanged.
+Two batches of 512 closed observations pass independent byte/metadata
+verification after compression. Nine verified expired TIDE test API/etcd
+processes retire gracefully with data/certificates retained. Fresh data and
+Git/TLS dependency audits PASS. A 63.439s capacity/runtime preflight PASS is
+followed by immediate setup-capacity FAIL; no retry builder/cache is created.
+No new image is qualified, imported or rolled out. Stable local capacity or an
+alternate build runner remains needed; original recipes/bounds stay unchanged.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting without

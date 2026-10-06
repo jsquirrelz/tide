@@ -12147,3 +12147,86 @@ Canonical images, fresh candidate runtime/browser and representative coding rema
 unqualified. A distinct build attempt needs measured capacity and current runtime
 stability, exact source/recipe/tool identities and unchanged original bounds.
 Full adoption and A01–A19 remain open.
+
+
+## 2026-10-06 — Distinct retry preconditions, verified process retirement and harness reconciliation
+
+A separate private packet, `/tmp/tide-stage-settlement-observation-build-retry-20261006`,
+prepares attempt two on exact qualified source c141. Its source archive, 1,660-input
+manifest, clean context, all nine source results and CLI bytes match the original
+packet. Inputs are authenticated links/copies; source/overlays/recipes are unchanged.
+The prepared private builder CPU quota is one instead of two, memory/swap 3GiB and
+single build parallelism remain. Neither this proposed quota nor a new application
+build executes in this continuation. Original role watchdogs remain 1,800s; original
+build/import capacity floors remain. An additional retry starting margin above 7GiB
+is introduced after the observed capacity failure, rather than lowering a guard.
+
+Initial setup session 97171 exits 1 at that added starting-capacity assertion,
+before image restoration, cache formatting or builder creation. A separate read-only
+preflight session 58602 also exits 1 at its first capacity sample (5,231,562,752
+host bytes, 705,110,016 node bytes), with original runtime UID/pins Ready and current
+manager/dashboard restart counts 2/0. These are retained failed preconditions,
+not application-build failures or successful retry qualification.
+
+The second bounded 512-file compaction session 5192 exits 0 at 17:50:24 UTC in
+530.331s. It selects closed, owned, single-link private JSON/JSONL/log/text
+observations from older packets, excluding both current packets and browser
+profiles. Original full bytes/SHA, paths, owner, mode and mtime are retained;
+inode/compression flags change. Nominal allocated reduction is 196,358,144 bytes.
+Independent ordinary-read verification exits 0 at 17:51:01 UTC for all 512.
+The original first512 and prior archive/build-artifact receipts remain distinct.
+Host-space fluctuations are not attributed solely to representation changes.
+
+Read-only memory/process inspection finds five orphan test API servers and four
+matching etcd processes from October 1/3. Ownership proof verifies same user,
+exact TIDE executable/cwd/start identity, init parents, no active `.test` binaries
+and no outside established connections to those ports. A separate August worktree
+pair is excluded. Session 85501 gracefully retires only those nine expired test
+processes with SIGTERM, exit 0 at 17:50:24 UTC in 5.470s; no signal escalation.
+Original test databases/certificate directories remain. Dedicated Kind runtime
+UIDs/pins/Ready/current restart counts stay exact. No VM setting/reset, shared
+Docker cleanup, unrelated application kill or backend fixture mutation occurs.
+This corrects expired test-process lifecycle; it does not explain the earlier
+manager restart or prove an application performance improvement.
+
+The installed-runtime dependency preflight session 88356 exits 0 at 17:44:33 UTC
+in 7.035s: expected object UID/payload/endpoint identities, Git seed commit and
+TLS1.3 leaf/hostname transport match. No inference request or Project is created.
+Durable repository seed-init/listener recovery still requires its own qualification.
+This evidence must be obtained anew after candidate rollout and immediately
+before fresh admission; it is not transferable acceptance for an unbuilt image.
+
+After expired-process retirement, distinct capacity preflight session 2265 exits
+0 at 17:53:44 UTC in 63.439s, five samples. All meet >7GiB host / >128MiB node
+and the current recovered Ready 2/0 restart baseline; host samples span
+7,777,316,864–8,850,440,192 bytes. Fresh capture/verification sessions 24385,
+44332 and 34196 exit 0: 94 financial scopes, 39 accepted conditions, 225 non-Pod
+declarations, 122 non-runtime Pod specs, 35 repositories / 1,205 refs (1,050 native)
+and original 263 images / 3 containers / 13 volumes / selected builder exact.
+Financial capture is at 17:53:23 UTC; its catalog SHA remains
+`859b6e3238b01cca2fbdf3351a73d30c6c07c4a7becf73d0a9ac3603caedf4cf`.
+Strict original zero-restart audit remains FAIL; the scoped fresh data PASS does
+not erase that finding.
+
+Immediate setup session 22531 nevertheless exits 1 at the same >7GiB assertion
+before any builder/cache creation; the fresh preservation receipt at 17:54:31
+has host free bytes 5,626,355,712 and node 703,672,320. A passing observation window
+did not guarantee the subsequent starting margin. Do not replay the setup on a
+transient capacity sample, lower the threshold to obtain green, or substitute a
+modified recipe. A resource/runner decision is requested asynchronously; no remote
+source publication, CI dispatch, image push, import or rollout occurs.
+
+The separate retry runtime harness reconciles authenticated original baselines,
+exact source/CLI/auditor dependencies and the unchanged parallel template. It
+keeps original strict zero-restart FAIL distinct from a pre-import/pre-rollout
+scoped recovered 2/0 baseline; candidate rollout still requires fresh Pod UIDs,
+exact pins, Ready and zero restarts. Temporary source-guard import paths are
+removed before local runtime helper resolution. Terminal role-failure receipts
+and exact-owned failure cleanup are prepared without replacing original failed
+logs. Python syntax checks pass; runtime/import/rollout/fixture/browser helpers
+are not executed. Preparation is not acceptance evidence.
+
+All nine source gates, clean CLI and compiled native auditor remain PASS. Source
+qualification authenticates again without rerunning completed suites. Canonical
+candidate images, concurrent acceptance, complete browser and representative
+coding remain unqualified. Full A01–A19/adoption/release goal stays open.
