@@ -10726,3 +10726,91 @@ builder image/container/volume is added. Canonical manager compilation is runnin
 with original 1,800s per-role bound, private OCI export and unchanged host/VM
 space guards. Dashboard is queued. No source qualification, image build or
 rollout/concurrency gain is inferred from setup. Candidate runtime remains NOT RUN.
+
+
+## 2026-10-06 — Pod inventory fence: complete source/build and isolated runtime checkpoint
+
+The `cfdbf4e2` correction now passes every selected source gate on the same frozen
+1,657-path manifest: lint 0 issues; unit 2,118 top-level / 2,375 subtests in 45
+packages (unit wall 173.895s, original 300s bound); Stage controller 61 / 176;
+outcome admission 22 / 76; outcome completion 23 / 81; full controller API all
+458 specs, no skips/pending/failures. Completion includes all three affected
+fence tests and all 17 reclassification cases. Its Go package elapsed 1,166.514s,
+within the original 20m test watchdog; total compilation/linking/command time was
+1,279.232s. The full API command took 1,015.344s (Ginkgo 977.036s). All commands
+exit 0, source remains exact, and owned envtest servers are absent. Earlier
+regression/build/fixture failures remain unchanged; no timeout was enlarged.
+
+The clean `cfdbf4e2` repository archive, CLI and both canonical image recipes now
+pass. Manager export takes 925.044s (wrapper 931.257s), dashboard 247.040s,
+under the original 1,800s per-role watchdog. All OCI compressed blobs, decoded
+layer identities, image configs, entrypoints, nonroot users and compiled binary
+module/toolchain identities authenticate. Canonical image binaries use Go 1.26.4
+Linux/amd64, the host CLI uses Go 1.26.3 Darwin/amd64; zero overlays. Both
+manifest/config identities resolve through CRI and the manager actually supplies
+Git 2.47.3. Five unchanged support-image recipes/copied inputs were audited
+against their original build source, rather than represented as five new builds.
+Captured inputs/commands establish clean-source reproducibility; byte-identical
+image output has not been demonstrated. Existing frontend dependency/bundle
+findings remain open.
+
+The terminal private builder is fully retired: only its context, already-stopped
+container, sole volume, backed-up builder image and disposable compile-cache
+allocation are removed. Original 263 Docker images, three containers, 13 volumes
+and selected builder remain exact; no attached Linux loops. One idle read-only
+host virtualization descriptor was verified before truncating the owned cache.
+Canonical archives/configs/logs and authenticated builder backup remain retained.
+Future private cache reuse requires formatting.
+
+VM capacity initially remained below the unchanged 625,229,824-byte import guard.
+Three exact unused qualification-node images (manager 014c/1b and dashboard 7f)
+were exported with authenticated complete blobs and original manifest/config
+identities. Consumer checks include all CRI containers and all 507 Kubernetes
+workload templates, including inactive templates, with normalized references.
+The first helper's final alias assertion fails because it omitted containerd
+config-ID aliases; that exit 1 and its successful removals stay recorded. A
+separate continuation restores all three images after actual absence, verifies
+exact identities/aliases, then retires only those unused images again. Other CRI
+image IDs/repo aliases, every workload UID/spec and original engine inventory
+remain exact. Initial full containerd alias list was not saved: the continuation
+compares against the saved CRI baseline and independently resolves all remaining
+containerd aliases. Capacity then exceeds the original guard. These three node
+archives are separate from the existing eleven historical engine cold archives;
+historical node reuse requires explicit restoration. No broad prune/reset/restart.
+
+A read-only observation also finds the prior installed f614 manager restarted
+once at 07:23 UTC after leader-lease renewal/election failure (exit 1). The same
+Pod UID recovers Ready. Its retained previous-container log has no observed
+panic/OOM; overlap with compilation alone does not prove causality. This result
+is preserved separately from the original failed condition observer and from the
+new candidate's zero-restart Pod receipt. No lease/deadline/resource policy was
+changed to conceal that restart.
+
+Both qualified candidate images import and roll out only in the isolated
+namespace; Deployment UID/resourceVersion/entire-original-spec tests fence each
+patch. Only the image and source annotation differ. Both Deployments retain
+identity and all other configuration. Post-rollout preservation passes for 185
+non-Pod objects, 98 other Pods, all 78 original financial execution scopes and
+33 Git repositories / 1,082 refs (938 native). Native catalog SHA-256 remains
+`f3c404ef57fe414f034b307fbb552e0cc8aa80ea7abc39d332bcd934f646165d`.
+Both candidate Pods are Ready with exact pinned image identities and zero restarts.
+
+Fresh scoped stability passes against 30 immediate pre-rollout accepted-condition
+receipts for the original 60-second criterion. The original financial/native
+baseline is retained, and the old f614 observer's timestamp drift/transient
+Stage invalidation remains FAIL. This is a new candidate observation with an
+explicit current-condition baseline, not retroactive repair of the old receipt.
+No fixture identity, window, budget, clock or settlement was revived or reset.
+The fresh harness now points explicitly to cfdb, six current gates and current
+images; the native auditor rebuilds against that exact clean archive. Fresh A02,
+real browser correlation and representative coding remain NOT RUN at this
+checkpoint. Full adoption/release and F-93/default-parallel etcd stay open.
+
+Trade-offs remain deliberate: fail closed on original authority, ownership and
+accounting; avoid coupling acceptance to unrelated Pod status; keep failed runs
+immutable; accept bounded retained support-image inputs and cold restoration
+requirements to stay within local capacity. The next delivery still requires
+positive executor overlap, accepted join/Stages/root/Project, exact complete-role
+accounting and actual browser evidence. The representative coding case follows
+only after that milestone passes, measuring accepted output, direct human and
+assistant recovery intervention, elapsed time and complete cost.

@@ -27,24 +27,22 @@ Full adoption and production deployment remain unqualified.
 | A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Installed [`f614e81e`](evidence/stage-task-check-copy-reuse.json): required source
-checks and full 458-spec API suite **PASS**. [Clean CLI/canonical manager/dashboard
-builds, image audits, CRI pins and isolated rollouts](evidence/stage-task-check-copy-reuse-repository-build.json)
-**PASS**, zero overlays. Five support images have unchanged-input audits, not
-fresh rebuilds. Preservation **PASS**: 78 financial scopes, 33 repositories /
-1,082 refs. Accepted-condition stability **FAIL**: timestamp drift and one
-temporary unverified Stage after an inventory error correlated with unrelated
-seed Pod status churn. Fresh f614 A02/browser **NOT RUN**; local copy timings
-do not establish end-to-end improvement.
+Installed [`cfdbf4e2` Pod fence correction](evidence/stage-outcome-pod-inventory-fence.json):
+all six required source gates **PASS**, including 2,118 ordinary unit tests,
+23 completion tests / 81 subtests and all 458 API specs, no skips/failures.
+Clean CLI/canonical manager/dashboard builds, image audits, CRI pins, isolated
+rollouts and preservation **PASS**, zero overlays. Five support dependencies
+have unchanged-input audits, not fresh rebuilds. Thirty accepted conditions
+remain exact for the scoped 60-second observation, with zero candidate restarts;
+78 original financial scopes and 33 repositories / 1,082 refs remain exact.
+Fresh concurrent A02/browser **NOT RUN**; complete A02 remains the prior FAIL.
 
-[`cfdbf4e2` Pod fence correction](evidence/stage-outcome-pod-inventory-fence.json):
-incident reproduced **FAIL** in four original proofs. Current focused checks
-**PASS** (2 / 10); the earlier whole **FAIL** retains its planner fixture error
-and 17 passing ownership-change cases. Lint/unit/Stage-controller/outcome-admission
-**PASS**; completion/full API **RUNNING**. Clean archive/CLI **PASS**, zero overlays;
-canonical images **RUNNING**. Five retained dependency input audits **PASS**.
-Correction rollout, fresh stability/A02/browser **NOT RUN**. Installed f614's
-stability failure remains unchanged.
+Original f614 stability **FAIL** stays recorded: timestamp drift and temporary
+Stage invalidation during unrelated seed Pod status churn. The incident's source
+regression initially **FAILS**; current completion qualification covers unrelated
+churn and all 17 ownership-change cases. A later f614 leader-lease failure caused
+one restart; compilation overlap is not causal proof. Canonical build/rollout and
+scoped stability do not establish end-to-end concurrency or production readiness.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting and real
@@ -57,4 +55,6 @@ F-93/default-parallel etcd, remaining A01–A19, coexistence/import/rollback and
 release qualification remain open. Eleven historical images are preserved in
 authenticated cold archives; [capacity recovery](evidence/stage-reference-retry-capacity.json)
 and [installed build recovery](evidence/stage-task-check-copy-reuse-repository-build.json)
-have scoped recorded limits.
+have scoped recorded limits. Three additional unused node images are separately
+authenticated, restored after absence and cold-retained; other CRI identities and
+the original Docker engine inventory stay exact. Historical reuse requires restoration.
