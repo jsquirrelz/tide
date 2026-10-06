@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -61,24 +63,8 @@ func (b stageTaskJobBinder) Ensure(ctx context.Context, expected *tidev1.Task) (
 		return nil, nil, err
 	}
 	intent := func(ctx context.Context) error {
-		next := scope.Status.StageExecution.DeepCopy()
-		if next.DispatchStartedAt == nil {
-			stamp := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
-			for _, lower := range []*metav1.Time{&next.RequestedAt, &next.Reservation.ReservedAt} {
-				if stamp.Before(lower) {
-					stamp = *lower
-				}
-			}
-			next.DispatchStartedAt = &stamp
-		}
-		scope, err = b.executionStore(project, candidate).Write(ctx, scope, next)
-		if err != nil {
-			return err
-		}
-		if err := b.check(ctx, scope, project, candidate); err != nil {
-			return err
-		}
-		return (stagePlannerJobStarter{Reader: b.Reader}).fence(ctx, scope, project)
+		scope, err = b.publishCreationIntent(ctx, scope, project, candidate)
+		return err
 	}
 	if b.CreateWithIntent != nil {
 		err = b.CreateWithIntent(ctx, candidate.DeepCopy(), intent)
@@ -92,6 +78,65 @@ func (b stageTaskJobBinder) Ensure(ctx context.Context, expected *tidev1.Task) (
 		return nil, nil, err
 	}
 	return b.bind(ctx, scope, project, &job)
+}
+
+// Retry one transient native observation inside the original callback, before
+// Create can be invoked. Read back the same receipt and rerun all authority;
+// never clear intent, renew clocks or retry a create response.
+func (b stageTaskJobBinder) publishCreationIntent(ctx context.Context, scope *tidev1.Task, project *tidev1.Project, candidate *batchv1.Job) (*tidev1.Task, error) {
+	original := scope.Status.StageExecution.DeepCopy()
+	next := scope.Status.StageExecution.DeepCopy()
+	if next.DispatchStartedAt == nil {
+		stamp := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
+		for _, lower := range []*metav1.Time{&next.RequestedAt, &next.Reservation.ReservedAt} {
+			if stamp.Before(lower) {
+				stamp = *lower
+			}
+		}
+		next.DispatchStartedAt = &stamp
+	}
+	for attempt := 0; ; attempt++ {
+		observed, checkErr := b.executionStore(project, candidate).Write(ctx, scope, next)
+		if checkErr == nil {
+			scope = observed
+			checkErr = b.check(ctx, scope, project, candidate)
+			if checkErr == nil {
+				return scope, (stagePlannerJobStarter{Reader: b.Reader}).fence(ctx, scope, project)
+			}
+		}
+		if attempt != 0 || ctx.Err() != nil || !stageTaskCreationReferenceChanged(checkErr) {
+			return nil, checkErr
+		}
+		fresh, owner, readErr := b.readScope(ctx, scope)
+		if readErr != nil {
+			return nil, errors.Join(checkErr, readErr)
+		}
+		if owner.ResourceVersion != project.ResourceVersion || !apiequality.Semantic.DeepEqual(fresh.Spec, scope.Spec) ||
+			!apiequality.Semantic.DeepEqual(fresh.Status.StageExecution, original) && !apiequality.Semantic.DeepEqual(fresh.Status.StageExecution, next) {
+			return nil, errors.Join(checkErr, fmt.Errorf("task creation authority changed before native read retry"))
+		}
+		scope = fresh
+	}
+}
+
+// A combined failure must retain every cause; a transient reference change
+// cannot hide an independent API, accounting or authority failure.
+func stageTaskCreationReferenceChanged(err error) bool {
+	for err != nil {
+		if joined, ok := err.(interface{ Unwrap() []error }); ok {
+			causes := joined.Unwrap()
+			if len(causes) != 1 {
+				return false
+			}
+			err = causes[0]
+			continue
+		}
+		if err == stageadmission.ErrNativeReferencesChanged {
+			return true
+		}
+		err = errors.Unwrap(err)
+	}
+	return false
 }
 
 func (b stageTaskJobBinder) readScope(ctx context.Context, expected *tidev1.Task) (*tidev1.Task, *tidev1.Project, error) {

@@ -9963,3 +9963,243 @@ exact no-Unknown accounting and real browser correlation. Durable fixture
 restart/preflight remains necessary for reliable repetitions. Representative
 coding measurement, all remaining A01–A19 and adoption/release are still open.
 [Candidate evidence](evidence/stage-task-check-input-observation.json)
+
+
+## 2026-10-05 — Bounded original-callback reference retry reproduces and corrects failure class
+
+Continuation from checkpoint `e8d774b3` makes concrete source progress; the
+previous turn preserved fresh A02 FAIL and reconciled accounting. No runtime
+attempt is revived. Deployed source remains canonical `4b32e5ca`; its Unknown
+receipt and all original clocks/caps/history remain unchanged.
+
+A filesystem reference mutation during post-publication native observation
+reproduces the failure class: original Task binding leaves dispatch-start intent
+but invokes no Job create. Focused command exits 1 in 44.434s. The correction
+exposes the same exact log-compatible reference-change error as a sentinel and
+permits only one full validation retry inside the original synchronous creation
+callback, before Create has been invoked. That callback continues under the
+original Project Lease and endpoint list/create lock. Recovery re-fetches and
+requires exact original Project version, Task spec and original-or-next receipt,
+then repeats full native/current authority and final fences. Attempt, input,
+reservation, dispatch/request timestamps and candidate credentials remain fixed.
+No callback error clears intent; no API-create failure is retried. Later missing
+unbound work retains conservative recovery and cannot be recreated.
+
+The first candidate fails because ordinary reflection treats serialized timestamp
+locations as different; Kubernetes semantic equality corrects this while still
+rejecting material receipt changes. A separate sandbox-cache setup failure is
+retained and rerun with approved existing-cache access. An added combined-error
+countercase then detects a real defect in that first candidate: a reference
+change joined with an independent API failure could be hidden by retry. It exits
+1; correction requires a single reference-change cause and retains combined
+failures. Project changes, Task-spec changes, receipt changes, cancellation,
+permanent validation errors and continuing churn all reject creation.
+
+Frozen candidate manifest has 1,657 paths, SHA256
+`d8d9d4115f676328b9fe405d1ebd113c227d250af9e0e01d63540d730abda8eb`.
+Four source paths change; no API types/markers or generated files change.
+Focused binding passes 8 top-level / 23 subtests in 43.145s. Native observation
+passes 11 / 20 in 70.651s, preserving object tamper/removal, reference change,
+cache-boundary and inventory-limit fences. Real envtest binding passes 2 of 458
+registered specs in 25.791s (456 explicitly skipped by selection): transient
+churn binds one suspended Job with the same receipt; continuing churn terminates
+after one retry, creates no Job, and later Ensure does not call creation again.
+Both cases use actual API storage, Project Lease and endpoint admission callback;
+fixture Check/Build callbacks do not qualify complete normal execution. All
+commands exit 0, source hashes stay exact, and both owned API-server processes
+are absent after completion.
+
+Required lint/unit/affected protocol checks and the full controller API suite
+now run serially under their original bounds on that frozen candidate. Current
+result is IN PROGRESS; clean repository build and fresh runtime/browser are NOT
+RUN. Focused passes do not establish full API coverage, positive overlap,
+accepted concurrent completion, deployed speedup or real coding economics.
+[Candidate evidence](evidence/stage-task-creation-reference-retry.json)
+
+
+The first required lint runner terminates exit 2 after 290.938s: Ensure has
+cyclomatic complexity 38 against the unchanged limit 30. No subsequent required
+tier runs. Intent publication and bounded retry are extracted into the dedicated
+publishCreationIntent helper; no lint limit or safety check is waived. Candidate
+source is refrozen at SHA256
+`7930bbd4506237e140697f82c283861321d85aa9ddb92f24163e5379a6874333`.
+Original focused results and failed lint remain retained separately. Affected
+binding/API checks rerun before restarting required qualification; native
+observation source bytes remain unchanged. Current broad qualification is pending
+that rerun, not a still-live wait on the stopped lint process.
+
+
+After extraction, focused binding reruns exit 0 in 54.289s (8 top-level / 23
+subtests). Selected API reruns exit 0 in 25.728s (2 of 458 specs, 456 skipped by
+focus), with exact frozen source and both owned API-server processes absent.
+Required qualification restarts at lint with separate after-extraction logs,
+process identities and results, preserving the failed first runner. A private
+binary-capable patch captures the four current source changes. No new Git source
+checkpoint, clean build, runtime or browser qualification is claimed yet.
+
+
+After-extraction lint exits 0 in 218.003s with zero issues. Unit exits 0 in
+196.041s including preparation; the measured unit-test wall is 176.738s against
+the unchanged 300s CI bound. All 2,118 top-level / 2,375 subtests across 45
+packages pass; four owned API-server processes are absent after completion.
+Frozen source remains exact. Required Stage protocol starts at 02:57:31 UTC
+2026-10-06; remaining affected protocols and full controller API are pending in
+the same serial runner. No new source checkpoint is made during live qualification,
+so Git hooks cannot stash or regenerate the source under test. Clean candidate
+build/runtime/browser remain NOT RUN; latest complete A02 remains FAIL.
+
+Read-only dependency diagnostics before any new fixture admission pass Git
+ls-remote through the original Service (exact seed commit) and a hostname-verified
+TLS connection through the inference Service. No Project is created, no inference
+request is sent and no backend write is performed. These establish transport
+availability only; repeat a complete identity-fenced preflight immediately before
+the next fresh fixture. The recovered listener is an explicit operator intervention,
+not a durable fix to the original seed-init restart behavior.
+
+
+## 2026-10-05 local / 2026-10-06 UTC — Complete Stage gate and dependency preflight pass
+
+The same after-extraction runner completes make test-stage-protocol exit 0 in
+867.237s, with all 293 top-level / 1,412 subtests passing, no skips or plain Go
+failures and exact frozen source. The unchanged 20-minute watchdog remains.
+Task controller protocol starts at 03:12:01 UTC; remaining tiers, full API and
+clean candidate build/runtime remain pending.
+
+Reusable read-only dependency preflight executes eight bounded commands in
+5.437s and exits 0 at 03:11:00 UTC. Nine retained objects are fenced by original
+UID and spec/data hash, including original/recovered Git Pods, both Services,
+inference script/config and both PVCs. Manager source/pin/configuration/Ready
+identity, profile policy, exact ready endpoint targets, CA certificate and key
+Secret metadata are validated before and after transport observation. Git
+ls-remote through the original Service returns exact seed main commit;
+TLSv1.3 uses the configured public CA with hostname verification and exact
+original leaf fingerprint. No credential values are read, no inference request
+is sent, no Project is created and no backend write occurs. The CA certificate
+is public trust material; no private key is read. Eight offline mutations reject
+unready listeners, ambiguous endpoints, changed profile/source/configuration,
+replaced seed PVC/key identity and changed CA. These qualify the preflight
+procedure only, not normal dispatch or worker network access.
+
+[Preflight evidence](evidence/stage-concurrency-dependency-preflight.json)
+retains exact probe/log/procedure hashes and limitations. Repeat immediately
+before fresh admission on the new candidate. The original seed-init restart
+problem remains open and the recovered listener stays a disclosed intervention.
+Current read-only Kind capacity is 128,860 4-KiB blocks (527,810,560 bytes), below
+the unchanged 625,229,824-byte image-import guard; no import is attempted or
+threshold reduced. Build/capacity preparation remains separate from admission.
+
+
+Task controller protocol terminates exit 0 in 85.443s at 03:13:27 UTC,
+56 top-level / 256 subtests, no skips/failures, exact frozen source.
+Stage controller protocol starts in the same runner at 03:13:28 UTC and remains
+live at the 03:17:19 poll. The next A02 packet is prepared separately with the
+exact prior fixture template and original 2,400-second observer bound. No new
+Project is created and no prior failed attempt or identity is reused. Admission
+requires new clean-source build, pinned rollout/preservation and freshly repeated
+dependency preflight. Remaining source gates and clean build remain pending.
+
+
+Stage controller protocol terminates exit 0 in 307.037s at 03:18:35 UTC,
+all 61 top-level / 176 subtests, no skips/failures, exact frozen source.
+Inventory starts at 03:18:36 UTC; its passing classification will establish test
+partition membership, not executed protocol/API coverage. Financial, outcome
+admission/completion and full controller API remain queued. The prebuild cache
+inventory finds 440 retained desktop-linux cache records, including module/npm
+mounts; capacity inspection performs no cache/image/container/volume deletion.
+No new build, rollout or fixture admission occurs during these source gates.
+
+
+## 2026-10-06 UTC — Remaining admission gates and recoverable capacity
+
+Inventory terminates exit 0 in 120.246s; it proves partition membership only.
+Financial protocol terminates exit 0 in 44.644s, 9 top-level / 33 subtests.
+Outcome admission terminates exit 0 in 458.087s, 22 / 76. Frozen source remains
+exact; no skips or plain failures. Outcome completion starts at 03:29:04 UTC;
+full controller API remains queued in the original serial runner.
+
+[Bounded capacity receipt](evidence/stage-reference-retry-capacity.json)
+records four additional inactive canonical manager images: 1b11959f, a0fbf612,
+cd961494 and 014c27b3. All have no Docker or retained Kind container users.
+Two gzip archives (124,312,002 and 48,298,565 bytes) authenticate original image
+config IDs, tags and every decoded layer diffID, and preserve exact original
+Docker-save tar streams. Every loaded image/container/volume/builder identity
+stays exact during backup. All four images are then removed without force,
+restored from those archives in 9.869s and 3.983s, and verified exact before final
+retirement. Four newly unshared terminal manager COPY snapshots retire by exact
+cache ID; all unselected IDs and module/npm mounts/parent stay present.
+VM ordinary available bytes increase 526,311,424 → 841,744,384, exceeding both
+the unchanged 625,229,824 import guard and 771,119,616 conservative reserve.
+
+Preservation limit: original loaded engine-image inventory is now 266 IDs plus
+eight authenticated cold-archived IDs rather than all 274 simultaneously loaded.
+Eight historical COPY cache record identities have deliberately retired across
+the two capacity packets; shared caches and original containers/volumes remain.
+No application/native/API/Job/Project or current source is mutated. VM capacity
+recovery does not prove host capacity or new build/import/runtime acceptance;
+host preparation and current native preservation checks remain required.
+
+Fresh fixture admission is prepared with guards for all ten exact-source gates,
+clean zero-overlay CLI/build/CRI pins, preservation/stable accepted conditions and
+a freshly repeated dependency preflight. A preflight older than 60 seconds before
+CLI admission is rejected. Exact original template/spec/caps/windows remain; no
+Project is admitted by this preparation.
+
+
+Outcome completion terminates exit 0 in 851.090s at 03:43:16 UTC,
+all 21 top-level / 57 subtests, no skips/failures, exact frozen source; original
+20-minute bound remains. Full controller API starts at 03:43:16 UTC and explicitly
+schedules all 458 registered specs with no focus filter. This is IN PROGRESS;
+scheduling does not establish executed coverage or a PASS.
+
+A host-space probe uses installed ditto filesystem compression on a new private
+copy. Sandboxed ditto exits 0 but leaves zero readable bytes; exact byte checking
+rejects that copy before any original replacement. The approved-access probe
+then preserves all 4,245,024 readable bytes, SHA256, JSON, mode and mtime while
+allocated storage falls 4,247,552 → 798,720 bytes. Original evidence stays intact
+through both probes. A separate bounded pass now transparently compresses closed,
+completed private evidence/build outputs, preserving paths/readable bytes/mode/
+owner/mtime and checking checksums before and after each atomic replacement.
+Current candidate packet, repository files, shared caches, linked files and open
+files are excluded. Filesystem allocation/attributes/inodes may change; this
+is not an assertion of physical metadata equality. Batch host qualification is
+IN PROGRESS and cannot establish a new canonical build or runtime acceptance.
+
+
+Private filesystem compression terminates exit 0 after 291.200s at 03:48:25 UTC.
+It changes 3,391 completed JSON snapshots only, recovering 3,194,802,176 allocated
+bytes and reaching 8,053,170,176 host-available bytes. Every readable SHA256,
+path, mode, owner and mtime is checked before/after each replacement. One open
+file is fenced out; no archive, executable, current candidate, repository or
+shared-cache file is changed. Per-file map and procedure hashes are retained
+privately; aggregate counts and physical-metadata limitations are durable in the
+capacity receipt. Initial sandboxed-copy failure remains separate from success.
+
+A freshly formatted exclusive 8-GiB private ext4 cache and authenticated prior
+BuildKit image reconstruct the isolated builder. Filesystem probe exits 0 in
+6.335s, checking bytes, hardlinks, symlinks, mode/owner, deletion and rename across
+layers. Original loaded image/container/volume identities and selected builder
+remain; only the temporary builder image/container and one proven-owned volume
+are added. Setup PASS at 03:56:12 UTC; no application source is compiled.
+Host available bytes are 7,744,114,688 and VM ordinary bytes 585,826,304 after
+setup. VM is above the unchanged 128-MiB build guard but below the image-import
+guard while the temporary builder is present; retire owned builder resources
+before import and recheck that guard. Original source remains frozen.
+
+
+## 2026-10-06 — Complete required source qualification PASS
+
+The original after-extraction runner terminates exit 0. Full make test-controller-api
+exits 0 in 983.314s (Ginkgo execution 958.637s), executing all 458 of 458 specs
+with zero failures/pending/skips and both owned API-server processes absent.
+The original 20-minute watchdog remains. All ten required/affected targets pass
+on frozen 1,657-path source manifest 7930bbd4506237e140697f82c283861321d85aa9ddb92f24163e5379a6874333.
+Unit CI wall also remains within its unchanged 300s bound. Inventory PASS records
+partition membership, not executed coverage. Original failed candidates and lint
+remain separate.
+
+Qualification permits the focused source checkpoint and clean repository build.
+It establishes neither deployed concurrency nor accepted root/Project/browser
+completion. Latest complete clean A02 remains FAIL on deployed 4b32e5ca;
+no old fixture is revived and no window/cap is enlarged. Normal Git hooks will
+run after this terminal qualification; only nine reviewed source/test/maintained
+record/evidence paths are staged, preserving unrelated planning/private state.

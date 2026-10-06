@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Updated 2026-10-05. PASS applies only to the stated source and scope.
+Updated 2026-10-06. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains detailed results and failures;
 [procedures](acceptance-verification.md) define full acceptance.
 Full adoption and production deployment remain unqualified.
@@ -27,41 +27,31 @@ Full adoption and production deployment remain unqualified.
 | A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Last qualified isolated installation: [`4b32e5ca`](evidence/stage-task-check-input-observation.json),
-canonical clean-source CLI and manager/dashboard OCI builds, zero overlays.
-Kind manifest/config/CRI identities, fenced rollouts and preservation **PASS**.
-All 26 original accepted conditions stay exact for 61.969s / ten captures;
-62 financial scopes and all 31 repositories / 1,000 refs remain exact.
-Both new Pods were Ready with zero restarts at rollout. Fresh complete A02 is **FAIL**;
-browser correlation remains **NOT RUN**. Previous `8ed8dfee` full A02 **FAIL** remains.
+Last isolated clean installation: [`4b32e5ca`](evidence/stage-task-check-input-observation.json).
+Canonical CLI/manager/dashboard builds, zero overlays, fenced image identities
+and rollouts **PASS**. Five support images have unchanged-input audits, not fresh
+rebuilds. Preservation **PASS** for 26 accepted conditions, 62 financial scopes,
+31 repositories / 1,000 refs. Complete fresh A02 **FAIL**; browser **NOT RUN**.
+Git listener recovery preserved the seed but durable seed-init recovery remains open.
+[Dependency identity/Git/TLS preflight](evidence/stage-concurrency-dependency-preflight.json)
+**PASS** on this retained installation; repeat before fresh candidate admission.
+[VM capacity recovery](evidence/stage-reference-retry-capacity.json) **PASS**;
+eight historical images are now authenticated cold archives. Host build capacity
+preparation **PASS**; fresh isolated builder filesystem probe **PASS**. Actual
+canonical builds remain **NOT RUN**. Detailed preservation exceptions stay in history.
 
-Latest qualified source candidate: [`4b32e5ca`](evidence/stage-task-check-input-observation.json).
-All nine required/affected source gates **PASS**, including complete Stage
-(293 top-level / 1,412 subtests, 899.217s within the original 20-minute limit),
-unit (2,118 / 2,375 across 45 packages, 178.824s within the 300s CI wall),
-and outcome completion (21 / 57, 861.390s within its original 20-minute limit).
-Full controller API and the new real-API counter-case are **NOT RUN**;
-inventory is not executed full coverage. Historical Task settlement input
-reads fall 3/3 → 1/1; repeated reads within one observation avoid 24 traversals.
-Fresh authentication/reference-removal rejection remains; no deployed gain is claimed.
-
-`4b32e5ca` clean archive/CLI and both canonical OCI image exports/audits **PASS**.
-Original manager Docker-loading build **FAIL: VM guard** and first dashboard
-attempt **FAIL: interrupted** remain separate. Fresh dashboard retry passes in
-700.377s within the original 1,800s bound; fresh SPA and all layer/binary audits pass.
-Direct Kind imports **PASS** under the unchanged 610,576-KiB guard.
-Four inactive historical managers are preserved as authenticated cold archives;
-one cold restore passes. Four exact unshared leaf COPY caches retire, with all
-unselected cache IDs/shared Go/module/npm caches and original containers/volumes
-retained. Private builder/cache retirement completes after a recorded open-file hold.
-Five support-image recipe/copied-input audits **PASS**, not fresh rebuilds.
-Fresh original-spec Project `repository-a02-check-input-1791250834` is observed;
-no historical failed fixture is restarted, and no cap/window is enlarged.
-Its clone initially fails on the unready Git fixture. Listener-only recovery
-**PASS** preserves the seed; subsequent unbound executor settlement is **Unknown**.
-Original observer stops without acceptance; clocks/caps stay unchanged.
-A separate eight-scope authority audit passes one Task and rejects seven scopes;
-ledger reconciliation passes with conservative Unknown, not milestone acceptance.
+New [creation-reference retry candidate](evidence/stage-task-creation-reference-retry.json):
+one complete revalidation retry before Job creation; original receipt, reservation
+and clocks stay fixed. Focused binding **PASS** (8 / 23), native observation
+**PASS** (11 / 20), selected real API **PASS** (2 of 458; 456 skipped by focus).
+Initial lint **FAIL** retained; after helper extraction, affected focused checks,
+lint (zero issues) and unit (2,118 / 2,375 across 45 packages) **PASS** on exact
+frozen source. Unit wall 176.738s meets the unchanged 300s CI bound.
+Complete Stage protocol **PASS** (293 / 1,412, 867.237s within original 20m).
+Task controller **PASS** (56 / 256); Stage controller **PASS** (61 / 176).
+Inventory, financial, outcome admission and completion **PASS**. Full controller
+API **PASS** (458 of 458 specs, no skips/failures, 983.314s within original 20m); clean candidate
+build, runtime and browser **NOT RUN**. Deployed source and complete A02 **FAIL** stay unchanged.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): concurrent execution
 through join/Stage/root/Project acceptance, exact accounting and real browser

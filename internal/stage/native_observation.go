@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"reflect"
@@ -22,6 +23,11 @@ const nativeObservationReferenceLimit = 8192
 const nativeObservationObjectLimit = 16384
 const nativeObservationByteLimit = 64 << 20
 const nativeObservationObjectByteLimit = 16 << 20
+
+// ErrNativeReferencesChanged means the reference catalog changed during an
+// otherwise valid read. A caller may start a new, bounded full observation
+// before attempting a write; this error never authorizes stale evidence.
+var ErrNativeReferencesChanged = errors.New("native retained references changed during observation")
 
 type nativeInputObservationKey struct {
 	owner          tidev1.ScopeRef
@@ -306,7 +312,7 @@ func (s *nativeObservation) check(ctx context.Context) error {
 			return err
 		}
 		if !within || !reflect.DeepEqual(refs, s.references) {
-			return fmt.Errorf("native retained references changed during observation")
+			return ErrNativeReferencesChanged
 		}
 	}
 	return ctx.Err()

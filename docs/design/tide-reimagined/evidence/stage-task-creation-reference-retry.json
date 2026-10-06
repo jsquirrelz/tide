@@ -1,0 +1,447 @@
+{
+  "classification": "All ten required repository gates PASS on exact frozen source; clean build/runtime NOT RUN",
+  "recordedAt": "2026-10-06T02:42:50.564818+00:00",
+  "baseCheckpoint": "e8d774b3598d9f82645263cc414ddde7e2ec7986",
+  "deployedSource": "4b32e5ca77188f424a5e9e9ae78baabc7b6d8425",
+  "candidateSourceCheckpoint": null,
+  "sourceManifestSHA256": "7930bbd4506237e140697f82c283861321d85aa9ddb92f24163e5379a6874333",
+  "sourcePaths": 1657,
+  "changedSourcePaths": [
+    "internal/controller/stage_task_job_bind.go",
+    "internal/controller/stage_task_job_bind_api_test.go",
+    "internal/controller/stage_task_job_bind_test.go",
+    "internal/stage/native_observation.go"
+  ],
+  "motivation": "Fresh clean A02 published dispatch start without a bound Job, then settled Unknown after a native reference observation changed; reproduce the failure class without reviving the failed attempt",
+  "implementation": [
+    "Expose the existing exact native-reference-change error as a sentinel; reference/object/catalog authentication is unchanged",
+    "Retry full validation at most once inside the original synchronous creation-intent callback, before any API Job create is invoked",
+    "Require same Project resourceVersion, Task specification and original-or-exact-next execution receipt; rerun full authority and final fences",
+    "Keep the same attempt, reservation, signed candidate Job and all original timestamps; never clear intent, renew credentials, retry create responses or recreate later missing work",
+    "Reject combined reference/API failures, cancellation and continuing churn; original conservative Unknown/late-Job recovery remains unchanged"
+  ],
+  "red": {
+    "command": [
+      "go",
+      "test",
+      "./internal/controller",
+      "-count=1",
+      "-v",
+      "-timeout=120s",
+      "-run",
+      "^TestStageTaskJobBindRetriesNativeReferenceChangeBeforeCreate$"
+    ],
+    "exit": 1,
+    "elapsedSeconds": 44.43411695305258,
+    "logSHA256": "f635e3d42819386d3c54b194cd21f7a0590e2ad670f8fd3822a06b3fce1a6dd7"
+  },
+  "initialCandidateFailure": {
+    "result": {
+      "command": [
+        "go",
+        "test",
+        "./internal/controller",
+        "-count=1",
+        "-v",
+        "-timeout=120s",
+        "-run",
+        "^TestStageTaskJobBind"
+      ],
+      "exit": 1,
+      "elapsedSeconds": 46.53643007297069,
+      "logSHA256": "7eee29bdc1f141bd1dcee1983e7e2188215df4b213461894b987a867c70bda21"
+    },
+    "reason": "reflect comparison rejected API/fake-client timestamp location differences; corrected to Kubernetes semantic equality"
+  },
+  "cacheSandboxFailure": {
+    "result": {
+      "command": [
+        "go",
+        "test",
+        "./internal/controller",
+        "-count=1",
+        "-v",
+        "-timeout=120s",
+        "-run",
+        "^TestStageTaskJobBind"
+      ],
+      "exit": 1,
+      "elapsedSeconds": 0.6898600105196238,
+      "logSHA256": "d5c157454e0f8dd7bcd72b4f84ee61feac13dfdf8cf51b161c52543e8bef0cb0"
+    },
+    "reason": "existing Go cache read denied by filesystem sandbox; rerun with approved cache access, not a source fix"
+  },
+  "intermediateGreen": {
+    "command": [
+      "go",
+      "test",
+      "./internal/controller",
+      "-count=1",
+      "-v",
+      "-timeout=120s",
+      "-run",
+      "^TestStageTaskJobBind"
+    ],
+    "exit": 0,
+    "elapsedSeconds": 45.06754593458027,
+    "logSHA256": "e6ae3a7b096a70bb8245328c4b535df6d9b4fd68bb0f43a456c9a50568db0b2b",
+    "topLevelPasses": 7,
+    "subtestPasses": 17
+  },
+  "combinedErrorCountercase": {
+    "result": {
+      "command": [
+        "go",
+        "test",
+        "./internal/controller",
+        "-count=1",
+        "-v",
+        "-timeout=120s",
+        "-run",
+        "^TestStageTaskJobBindNativeRetryRejectsChangedAuthority$"
+      ],
+      "exit": 1,
+      "elapsedSeconds": 40.10633572656661,
+      "logSHA256": "5d00ffd37b7cfb810db9df83e0a840299a2126b41ec7766f4594fed7a75cc45e"
+    },
+    "reason": "first candidate masked a joined independent API error; correction requires a single reference-change cause"
+  },
+  "focusedAPIExecutedSpecs": 2,
+  "focusedAPITotalRegisteredSpecs": 458,
+  "focusedAPISkippedBySelection": 456,
+  "requiredRepositoryGates": {
+    "result": "PASS",
+    "activeTarget": null,
+    "sessionID": null,
+    "processEvidence": "/tmp/tide-task-creation-reference-retry-20261005/test-controller-api-required-after-extraction-process.json",
+    "resultsPath": "/tmp/tide-task-creation-reference-retry-20261005/required-after-extraction-tier-results.json",
+    "originalTargetBoundsPreserved": true,
+    "fullControllerAPIIncluded": true,
+    "completedResults": {
+      "lint-fix": {
+        "exit": 0,
+        "elapsedSeconds": 218.0034530321136,
+        "finishedAt": "2026-10-06T02:54:13.969873+00:00",
+        "topLevelPasses": 0,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 0,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test": {
+        "exit": 0,
+        "elapsedSeconds": 196.04125499352813,
+        "finishedAt": "2026-10-06T02:57:31.423369+00:00",
+        "topLevelPasses": 2118,
+        "subtestPasses": 2375,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 45,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 42 of 42 Specs in 12.319 seconds\u001b[0m",
+          "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+          "Ran 9 of 9 Specs in 8.311 seconds\u001b[0m",
+          "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+        ],
+        "sourceExact": true,
+        "logSHA256": "c10275a52ac9b6cda84a58da7239791a23f6c52a3efbd012196ee0b095ba981f",
+        "ownedServers": 4,
+        "ownedServersAbsent": true,
+        "unitWallSeconds": 176.73757811449468,
+        "ci300sWallPassed": true
+      },
+      "test-stage-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 867.2366515686736,
+        "finishedAt": "2026-10-06T03:12:00.581191+00:00",
+        "topLevelPasses": 293,
+        "subtestPasses": 1412,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "01850dde7c42408b4400d53ddd36902fe650cf9e7f18e63e98feeb17a9f2b6d0",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-task-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 85.44274550117552,
+        "finishedAt": "2026-10-06T03:13:27.757376+00:00",
+        "topLevelPasses": 56,
+        "subtestPasses": 256,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "ddee224c02f9bc78b03accbc656830f6a5524aeb4e4b030cdd555bc1784300d3",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-stage-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 307.03721251059324,
+        "finishedAt": "2026-10-06T03:18:35.806806+00:00",
+        "topLevelPasses": 61,
+        "subtestPasses": 176,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "4102187cb417993ff7c0b8d300130edb9e34234440bf0bf84950fce238d14c24",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "verify-test-tiers": {
+        "exit": 0,
+        "elapsedSeconds": 120.24551910813898,
+        "finishedAt": "2026-10-06T03:20:37.669753+00:00",
+        "topLevelPasses": 0,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 0,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "cc0572ccc6b69da382bb6a952691726d77dc4cb6b508473ec33c2f411ace71c7",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-financial-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 44.64388859644532,
+        "finishedAt": "2026-10-06T03:21:23.909678+00:00",
+        "topLevelPasses": 9,
+        "subtestPasses": 33,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "b99592200638abcec0c42512ad08e9ad0b48e324756200ef0bde4fb371ffcfe6",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-outcome-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 458.0867484724149,
+        "finishedAt": "2026-10-06T03:29:03.703618+00:00",
+        "topLevelPasses": 22,
+        "subtestPasses": 76,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "5858cca2860b7378181b6d6a3f2fb21f140a337ac13cec1565ef06194fe926d7",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-outcome-completion": {
+        "exit": 0,
+        "elapsedSeconds": 851.0895360307768,
+        "finishedAt": "2026-10-06T03:43:16.349151+00:00",
+        "topLevelPasses": 21,
+        "subtestPasses": 57,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "f07cfab5656c8d2fa5206dd5d6d69eaab6c53b5ac4fc7de9d2b32040f1e30339",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-api": {
+        "exit": 0,
+        "elapsedSeconds": 983.3144745202735,
+        "finishedAt": "2026-10-06T03:59:41.565260+00:00",
+        "topLevelPasses": 1,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 458 of 458 Specs in 958.637 seconds\u001b[0m",
+          "458 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+        ],
+        "sourceExact": true,
+        "logSHA256": "048438b6e4631f08ee5ed4d20c9ec21131e6baf117273853463e3e9a49ea73d8",
+        "ownedServers": 2,
+        "ownedServersAbsent": true
+      }
+    },
+    "runnerExit": 0,
+    "fullControllerAPIExecutedSpecs": 458,
+    "fullControllerAPISkippedSpecs": 0
+  },
+  "cleanRepositoryBuild": "NOT RUN",
+  "freshRuntime": "NOT RUN; deployed canonical 4b32e5ca and immutable failed A02 preserved",
+  "completeConcurrentAcceptance": "FAIL retained; this source candidate does not establish positive overlap or complete acceptance",
+  "completeBrowser": "NOT RUN on this candidate",
+  "representativeCodingWorkflow": "NOT RUN; after concurrent milestone PASS",
+  "qualificationLimits": [
+    "Injected real filesystem reference changes prove this failure class; exact cause of historical live failure remains unproven",
+    "Focused API tests exercise real API receipt, Lease and endpoint callback; callbacks use fixture admission/transport, with no Job controller/executor/inference",
+    "No deployed latency, concurrency, native completion or browser improvement is claimed",
+    "Initial semantic-comparison defect, sandbox cache failure and combined-error defect remain recorded",
+    "Original d8d9d411 focused passes predate helper extraction; affected binding/API checks rerun on new frozen source; native observation source bytes remain unchanged",
+    "Focused API selection still describes two earlier selected specs; subsequent complete API gate executes all 458 with no skips",
+    "All ten required/affected repository targets now PASS on the exact frozen candidate; inventory establishes partition membership only",
+    "Clean-source image build, deployment, concurrent acceptance and browser are not established by repository gates"
+  ],
+  "lastUpdatedAt": "2026-10-06T04:07:06.846138+00:00",
+  "focusedQualificationBeforeExtraction": {
+    "binding": {
+      "exit": 0,
+      "elapsedSeconds": 43.14471074845642,
+      "finishedAt": "2026-10-06T02:38:26.168976+00:00",
+      "topLevelPasses": 8,
+      "subtestPasses": 23,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "713ed756891a0254f5000a3bb83872ccfeb5d66942d4c4e25e3c3979ca6cc3c7",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "observation": {
+      "exit": 0,
+      "elapsedSeconds": 70.6508062472567,
+      "finishedAt": "2026-10-06T02:39:37.745140+00:00",
+      "topLevelPasses": 11,
+      "subtestPasses": 20,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "7d66100a8d1be021903bdbb45ed8b96eee56e4aeeb11870135d3adbcff360056",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "binding-api": {
+      "exit": 0,
+      "elapsedSeconds": 25.790948498994112,
+      "finishedAt": "2026-10-06T02:40:04.916839+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 2 of 458 Specs in 11.668 seconds\u001b[0m",
+        "2 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m456 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "4debc99b9120fa56955ca9d175434d70bbd2ddcfa1383724dbd8b13c875a6847",
+      "ownedServers": 2,
+      "ownedServersAbsent": true
+    }
+  },
+  "focusedQualificationSourceManifestSHA256BeforeExtraction": "d8d9d4115f676328b9fe405d1ebd113c227d250af9e0e01d63540d730abda8eb",
+  "requiredQualificationBeforeExtraction": {
+    "lint-fix": {
+      "exit": 2,
+      "elapsedSeconds": 290.9381746388972,
+      "finishedAt": "2026-10-06T02:45:42.162571+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "461999e9157fbfc823af49a03fe7df5bf6bab28e5cdd11a07a75550993a228c3",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
+  },
+  "lintComplexityFailure": {
+    "exit": 2,
+    "issue": "Ensure gocyclo 38 exceeds unchanged repository limit 30",
+    "correction": "Extract publishCreationIntent; bounded retry and all authority/receipt checks remain in its own helper",
+    "sourceRefrozen": true
+  },
+  "affectedFocusedRerun": {
+    "result": "PASS",
+    "results": {
+      "binding": {
+        "exit": 0,
+        "elapsedSeconds": 54.28928748797625,
+        "finishedAt": "2026-10-06T02:48:23.999965+00:00",
+        "topLevelPasses": 8,
+        "subtestPasses": 23,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "5d7a248bec8c46ef878509c1a98c54fa1b38ff389e35eb549c05c90f2dbe9d2c",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "binding-api": {
+        "exit": 0,
+        "elapsedSeconds": 25.727734616957605,
+        "finishedAt": "2026-10-06T02:48:51.251751+00:00",
+        "topLevelPasses": 1,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 2 of 458 Specs in 10.929 seconds\u001b[0m",
+          "2 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m456 Skipped\u001b[0m"
+        ],
+        "sourceExact": true,
+        "logSHA256": "ab32319175640c630f278258c9bb93bc7e61004e3c45dd7d8c87311b57abbacf",
+        "ownedServers": 2,
+        "ownedServersAbsent": true
+      }
+    },
+    "sourceManifestSHA256": "7930bbd4506237e140697f82c283861321d85aa9ddb92f24163e5379a6874333"
+  }
+}

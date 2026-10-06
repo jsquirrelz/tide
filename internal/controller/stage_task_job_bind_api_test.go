@@ -6,12 +6,16 @@ import (
 	"strings"
 	"time"
 
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -19,6 +23,105 @@ import (
 // This qualifies API receipt and suspended Job recovery. Admission/transport
 // callbacks are fixture-only; it does not qualify a running Task executor.
 var _ = Describe("Stage Task Job binding through the API", Label("envtest", "stage-task-job-bind"), func() {
+	It("retries native reference churn only inside the original creation callback", func() {
+		ctx := context.Background()
+		for _, continuous := range []bool{false, true} {
+			ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{GenerateName: "native-retry-"}}
+			Expect(k8sClient.Create(ctx, ns)).To(Succeed())
+			DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(context.Background(), ns))).To(Succeed()) })
+			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: ns.Name, Finalizers: []string{projectFinalizer}, Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}}, Spec: tidev1.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tidev1.TopologyModeStages, TargetRepo: "https://example.invalid/repo.git", OutcomePrompt: "Deliver an outcome"}}
+			Expect(k8sClient.Create(ctx, project)).To(Succeed())
+			task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "task", Namespace: ns.Name, Finalizers: []string{budget.StageTaskAccountingFinalizer}, Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}}, Spec: tidev1.TaskSpec{ProjectRef: &tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}, StageRef: &tidev1.TaskStageRef{Name: "parent", UID: "parent-uid", Revision: 1, PlanDigest: strings.Repeat("a", 64), ChildKey: "work"}, PromptPath: "prompts/work.json", FilesTouched: []string{"src/main.go"}, DeclaredOutputPaths: []string{"artifacts/result.txt"}}}
+			Expect(k8sClient.Create(ctx, task)).To(Succeed())
+			DeferCleanup(func() {
+				for _, obj := range []client.Object{task, project} {
+					fresh := obj.DeepCopyObject().(client.Object)
+					if err := k8sClient.Get(context.Background(), client.ObjectKeyFromObject(obj), fresh); err == nil {
+						fresh.SetFinalizers(nil)
+						Expect(k8sClient.Update(context.Background(), fresh)).To(Succeed())
+						Expect(client.IgnoreNotFound(k8sClient.Delete(context.Background(), fresh))).To(Succeed())
+					}
+				}
+			})
+			_, input := stageTaskPublicationRepository(task)
+			record, err := stageadmission.NewTaskExecution(task, input, 1, metav1.NewTime(time.Unix(1000, 0)))
+			Expect(err).NotTo(HaveOccurred())
+			record.Reservation = &tidev1.StagePlannerReservation{Cents: 250, ReservedAt: record.RequestedAt}
+			task.Status.StageExecution = record
+			Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
+			original := task.Status.StageExecution.DeepCopy()
+			repo, err := gogit.PlainInit(GinkgoT().TempDir(), true)
+			Expect(err).NotTo(HaveOccurred())
+			lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "native-reference-retry")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(lease.Run(ctx, func(ctx context.Context) error {
+				changes, callbacks := 0, 0
+				var firstDispatch *metav1.Time
+				admission := &podjob.EndpointAdmission{Reader: k8sClient, ExecutorCapacity: 2, WatchNamespace: ns.Name}
+				binder := stageTaskJobBinder{Reader: k8sClient, Client: k8sClient,
+					Build: func(_ context.Context, task *tidev1.Task, _ *tidev1.Project) (*batchv1.Job, error) {
+						return suspendedStageTaskTestJob(task), nil
+					},
+					CreateWithIntent: func(ctx context.Context, job *batchv1.Job, intent func(context.Context) error) error {
+						return admission.CreateWithIntent(ctx, k8sClient, job, func(ctx context.Context) error {
+							callbacks++
+							return intent(ctx)
+						})
+					},
+					Check: func(ctx context.Context, task *tidev1.Task, p *tidev1.Project, _ *batchv1.Job) error {
+						if firstDispatch == nil && task.Status.StageExecution.DispatchStartedAt != nil {
+							firstDispatch = task.Status.StageExecution.DispatchStartedAt.DeepCopy()
+						}
+						if err := lease.CheckProject(ctx, p); err != nil {
+							return err
+						}
+						_, err := stageadmission.ObserveNativeRead(ctx, repo, func(*gogit.Repository) (bool, error) {
+							if task.Status.StageExecution.DispatchStartedAt != nil && task.Status.StageExecution.JobUID == "" && (continuous || changes == 0) {
+								changes++
+								name := plumbing.ReferenceName("refs/tide/fixture/" + strings.Repeat("a", changes))
+								if err := repo.Storer.SetReference(plumbing.NewHashReference(name, plumbing.NewHash(strings.Repeat("b", 40)))); err != nil {
+									return false, err
+								}
+							}
+							return true, nil
+						})
+						return err
+					},
+				}
+				bound, job, err := binder.Ensure(ctx, task)
+				Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+				Expect(task.Status.StageExecution.ID).To(Equal(original.ID))
+				Expect(task.Status.StageExecution.Attempt).To(Equal(original.Attempt))
+				Expect(task.Status.StageExecution.RequestedAt.Equal(&original.RequestedAt)).To(BeTrue())
+				Expect(task.Status.StageExecution.Reservation.Cents).To(Equal(original.Reservation.Cents))
+				Expect(task.Status.StageExecution.Reservation.ReservedAt.Equal(&original.Reservation.ReservedAt)).To(BeTrue())
+				Expect(firstDispatch).NotTo(BeNil())
+				Expect(task.Status.StageExecution.DispatchStartedAt.Equal(firstDispatch)).To(BeTrue())
+				Expect(callbacks).To(Equal(1))
+				if continuous {
+					Expect(errors.Is(err, stageadmission.ErrNativeReferencesChanged)).To(BeTrue())
+					Expect(changes).To(Equal(2))
+					Expect(task.Status.StageExecution.DispatchStartedAt).NotTo(BeNil())
+					Expect(task.Status.StageExecution.JobUID).To(BeEmpty())
+					_, _, retryErr := binder.Ensure(ctx, task)
+					Expect(retryErr).To(HaveOccurred())
+					Expect(callbacks).To(Equal(1))
+					var jobs batchv1.JobList
+					Expect(k8sClient.List(ctx, &jobs, client.InNamespace(ns.Name))).To(Succeed())
+					Expect(jobs.Items).To(BeEmpty())
+					return nil
+				}
+				if err != nil {
+					return err
+				}
+				Expect(changes).To(Equal(1))
+				Expect(bound.Status.StageExecution.JobUID).To(Equal(string(job.UID)))
+				Expect(*job.Spec.Suspend).To(BeTrue())
+				Expect(k8sClient.Delete(ctx, job)).To(Succeed())
+				return nil
+			})).To(Succeed())
+		}
+	})
 	It("recovers lost Job creation, UID binding and activation responses", func() {
 		ctx := context.Background()
 		project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{GenerateName: "task-binding-", Namespace: "default", Finalizers: []string{projectFinalizer}, Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}}, Spec: tidev1.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tidev1.TopologyModeStages, TargetRepo: "https://example.invalid/repo.git", OutcomePrompt: "Deliver an outcome"}}

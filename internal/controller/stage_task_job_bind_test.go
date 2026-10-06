@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
@@ -345,5 +347,124 @@ func TestStageTaskJobBindRecoversActivatedJob(t *testing.T) {
 	}
 	if recovered.ResourceVersion != bound.ResourceVersion || observed.ResourceVersion != started.ResourceVersion {
 		t.Fatal("activation recovery mutated execution")
+	}
+}
+
+// A worker can publish retained refs while its sibling validates creation.
+// The original synchronous callback has not invoked Job creation, so one
+// complete validation retry can recover without recreating an uncertain Job.
+func TestStageTaskJobBindRetriesNativeReferenceChangeBeforeCreate(t *testing.T) {
+	for _, continuous := range []bool{false, true} {
+		t.Run(map[bool]string{false: "transient", true: "continuing churn"}[continuous], func(t *testing.T) {
+			ctx := context.Background()
+			b, c, scope := stageTaskBindFixture(t)
+			original := scope.Status.StageExecution.DeepCopy()
+			repo, err := gogit.PlainInit(t.TempDir(), true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			changes, creates := 0, 0
+			var firstDispatch *metav1.Time
+			create := b.Create
+			b.Create = func(ctx context.Context, job *batchv1.Job) error {
+				creates++
+				if changes != 1 {
+					t.Fatal("creation did not follow successful fresh validation")
+				}
+				return create(ctx, job)
+			}
+			b.Check = func(ctx context.Context, task *tidev1.Task, _ *tidev1.Project, _ *batchv1.Job) error {
+				if firstDispatch == nil && task.Status.StageExecution.DispatchStartedAt != nil {
+					firstDispatch = task.Status.StageExecution.DispatchStartedAt.DeepCopy()
+				}
+				_, err := stageadmission.ObserveNativeRead(ctx, repo, func(*gogit.Repository) (bool, error) {
+					if task.Status.StageExecution.DispatchStartedAt != nil && task.Status.StageExecution.JobUID == "" && (continuous || changes == 0) {
+						changes++
+						name := plumbing.ReferenceName("refs/tide/fixture/" + strings.Repeat("a", changes))
+						if err := repo.Storer.SetReference(plumbing.NewHashReference(name, plumbing.NewHash(strings.Repeat("b", 40)))); err != nil {
+							return false, err
+						}
+					}
+					return true, nil
+				})
+				return err
+			}
+			bound, job, err := b.Ensure(ctx, scope)
+			var current tidev1.Task
+			if readErr := c.Get(ctx, client.ObjectKeyFromObject(scope), &current); readErr != nil {
+				t.Fatal(readErr)
+			}
+			e := current.Status.StageExecution
+			if firstDispatch == nil || !e.DispatchStartedAt.Equal(firstDispatch) {
+				t.Fatal("validation retry renewed the dispatch-start receipt")
+			}
+			if e.ID != original.ID || e.Attempt != original.Attempt || !e.RequestedAt.Equal(&original.RequestedAt) || !e.Reservation.ReservedAt.Equal(&original.Reservation.ReservedAt) || e.Reservation.Cents != original.Reservation.Cents {
+				t.Fatal("validation retry changed original attempt, reservation or clock")
+			}
+			if continuous {
+				if err == nil || changes != 2 || creates != 0 || e.DispatchStartedAt == nil || e.JobUID != "" || e.State != stageExecutionRequested {
+					t.Fatalf("continuing churn must stop after one retry with uncertain intent intact: changes=%d creates=%d execution=%+v err=%v", changes, creates, e, err)
+				}
+				if _, _, err := b.Ensure(ctx, scope); err == nil || creates != 0 || changes != 2 {
+					t.Fatal("later reconciliation recreated or retried uncertain creation")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("transient native reference change stranded committed intent before create: %v", err)
+			}
+			if changes != 1 || creates != 1 || bound.Status.StageExecution.JobUID != string(job.UID) || job.Spec.Suspend == nil || !*job.Spec.Suspend {
+				t.Fatal("retry did not bind exactly one suspended Job")
+			}
+		})
+	}
+}
+
+func TestStageTaskJobBindNativeRetryRejectsChangedAuthority(t *testing.T) {
+	for _, scenario := range []string{"Project change", "Task specification", "receipt change", "cancellation", "permanent validation failure", "joined failure"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			b, c, scope := stageTaskBindFixture(t)
+			injected, creates := false, 0
+			create := b.Create
+			b.Create = func(ctx context.Context, job *batchv1.Job) error {
+				creates++
+				return create(ctx, job)
+			}
+			b.Check = func(ctx context.Context, task *tidev1.Task, project *tidev1.Project, _ *batchv1.Job) error {
+				if task.Status.StageExecution.DispatchStartedAt == nil || injected {
+					return nil
+				}
+				injected = true
+				switch scenario {
+				case "Project change":
+					project.Annotations = map[string]string{"tideproject.k8s/fixture-hold": "true"}
+					if err := c.Update(ctx, project); err != nil {
+						return err
+					}
+				case "Task specification":
+					task.Spec.PromptPath = "changed.json"
+					if err := c.Update(ctx, task); err != nil {
+						return err
+					}
+				case "receipt change":
+					task.Status.StageExecution.DispatchStartedAt = new(metav1.NewTime(task.Status.StageExecution.DispatchStartedAt.Add(time.Second)))
+					if err := c.Status().Update(ctx, task); err != nil {
+						return err
+					}
+				case "cancellation":
+					cancel()
+				case "permanent validation failure":
+					return errors.New("retained object authentication failed")
+				case "joined failure":
+					return errors.Join(stageadmission.ErrNativeReferencesChanged, errors.New("authoritative API read failed"))
+				}
+				return stageadmission.ErrNativeReferencesChanged
+			}
+			if _, _, err := b.Ensure(ctx, scope); err == nil || !injected || creates != 0 {
+				t.Fatalf("changed authority permitted creation: injected=%v creates=%d err=%v", injected, creates, err)
+			}
+		})
 	}
 }
