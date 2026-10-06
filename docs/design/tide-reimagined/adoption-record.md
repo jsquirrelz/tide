@@ -10834,3 +10834,61 @@ Two prepared 15s phase profiles are bounded read-only diagnostic interventions,
 not throughput or autonomy claims. Root planning is observed running. Fresh
 concurrent/native/browser acceptance is RUNNING/unqualified; prior complete A02
 FAIL remains unchanged. Representative coding remains NOT RUN.
+
+
+## 2026-10-06 — Concurrent overlap and accepted join proven; original bounded A02 fails
+
+Current clean-source `cfdbf4e2` Project UID
+`211e8235-bab2-4f94-a908-b9f60e2f5bb7` reaches actual independent executor
+overlap of **+8 seconds**: the third worker runs 08:18:57–08:19:41 UTC and
+the first runs 08:19:33–08:20:14, both exit 0 with original Job/Pod/attempt
+identities retained. Request-to-container-start delays are 58s and 138s.
+Three Tasks, including the dependent join, and three non-root Stages reach
+accepted state during the capture. Integration-head rechecking retains the
+first Task's original executor and paid check; it does not reset its window.
+
+A separate initial-admission audit verifies all four prerequisite Tasks/Stages
+accepted by 08:35:00 and observed by 08:35:03, before join intent at 08:35:06,
+reservation at 08:35:52 and executor Job creation at 08:36:32. The earlier
+audit's false result stays retained: it also flagged retained join intent
+during later transient prerequisite-condition loss. These are different
+questions. No continuous-condition claim is made. Parent invalidation logs
+report `project changed during inventory read`; concurrent freshness holds
+are a diagnostic lead, not proof of the exact conflicting API pair.
+
+The original observer exits **1** at 08:50:35 UTC after 2,400.746s.
+Log SHA-256 `a619c86e85d4971065eacb3fd73b2cbfcca612a0a85074da952f58f58502d2e5`.
+Root and Project acceptance were not observed. The original root outcome is
+Requested with a 10-cent reservation, no dispatch-start marker and no Job UID.
+The 09:00:31 post-bound read-only capture preserves that state; its current
+gate says `verification loop remaining duration cannot contain original worker and Job grace`.
+Observed paid Project usage remains 14 fixture cents / 280 tokens. This is
+**not complete final accounting** while the reservation is unresolved.
+No bound, clock, budget, attempt, settlement or fixture spec is extended/reset;
+later recovery cannot retroactively make the original A02 capture PASS.
+Source inspection identifies that nondeleting unstarted reserved outcomes
+currently bypass completion recovery, while positive-absence zero cleanup
+requires deletion. Expiry recovery for that case remains an open finding;
+no Stage is deleted merely to release its reservation.
+
+A separately bounded real-browser procedure runs 08:45:48–08:46:15 UTC
+(26.757s, exit 0) before the accepted join's original Job TTL. It proves exact
+join executor/verifier Job/Pod ownership, roster counts, selected native
+accepted artifact content/reference hashes, live budget 14 cents / 280 tokens
+and empty/nonempty streams matched to direct timestamped container logs.
+There are zero backend mutation calls, JavaScript runtime exceptions or HTTP
+failures. All owned browser/port-forward processes terminate. Actual visual
+inspection of all four screenshots passes at 1440/1280/390 widths.
+This is a scoped live join PASS, not the complete eight-scope A02 browser.
+Desktop graph navigation still needs pan/zoom; final screenshots show Logs
+unbound after selection, though bound streams were tested earlier. Current
+roster excludes TTL-deleted history. Full layout/accessibility/history and
+complete native/accounting/browser acceptance remain open.
+
+Two bounded 15s manager CPU/goroutine profiles are recorded operational
+interventions. Manager-wide decoding/validation/allocation costs are a useful
+performance lead, not costs uniquely attributable to this Project or proof of
+the delay's cause. The candidate manager retains its original Pod UID, exact
+pin and zero restarts in the post-bound capture. Production Stage gates remain
+held. Representative coding remains NOT RUN until a fresh bounded concurrent
+acceptance milestone passes; fixture charges are not real workflow economics.

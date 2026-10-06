@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-10-06T08:11:55.471156+00:00",
+  "recordedAt": "2026-10-06T09:02:31.219318+00:00",
   "classification": "Six required source gates, canonical builds/audits/imports, isolated preservation and scoped condition stability PASS; fresh concurrent A02 RUNNING; browser/coding NOT RUN",
   "baseSource": "f614e81e66686ce5730b159ae3a555ac91b37676",
   "baseDocumentationCheckpoint": "b0a49ab9c3143a49a02f969593fc3ea8f29848e4",
@@ -249,7 +249,7 @@
   },
   "runtime": "PASS isolated rollout/preservation and scoped condition stability; complete concurrent A02 NOT RUN",
   "freshA02": {
-    "result": "RUNNING; complete acceptance unqualified",
+    "result": "FAIL original unchanged 2400-second capture; scoped overlap/accepted branches and join/live browser PASS",
     "projectIdentity": {
       "name": "repository-a02-pod-fence-1791274198-bec7602b",
       "uid": "211e8235-bab2-4f94-a908-b9f60e2f5bb7",
@@ -294,10 +294,206 @@
     "originalVerificationWindow": "12m",
     "originalProjectCapCents": 200,
     "originalVerificationBudgetCents": 20,
-    "profiling": "Prepared bounded read-only diagnostics; count as intervention",
-    "priorCompleteA02FailRetained": true
+    "profiling": {
+      "admission": {
+        "phase": "admission",
+        "triggerObservedAt": "2026-10-06T08:17:26.555668+00:00",
+        "triggerCapture": "capture-0168-private.json",
+        "projectUID": "211e8235-bab2-4f94-a908-b9f60e2f5bb7",
+        "profileIntervention": true,
+        "exit": 0,
+        "finishedAt": "2026-10-06T08:17:46.351201+00:00"
+      },
+      "verification": {
+        "phase": "verification",
+        "triggerObservedAt": "2026-10-06T08:20:12.157437+00:00",
+        "triggerCapture": "capture-0232-private.json",
+        "projectUID": "211e8235-bab2-4f94-a908-b9f60e2f5bb7",
+        "profileIntervention": true,
+        "exit": 0,
+        "finishedAt": "2026-10-06T08:20:31.272541+00:00"
+      }
+    },
+    "priorCompleteA02FailRetained": true,
+    "observer": {
+      "exit": 1,
+      "childExit": 1,
+      "stopReason": null,
+      "startedAt": "2026-10-06T08:10:34.736983+00:00",
+      "finishedAt": "2026-10-06T08:50:35.579929+00:00",
+      "elapsedSeconds": 2400.746153635904,
+      "logSHA256": "a619c86e85d4971065eacb3fd73b2cbfcca612a0a85074da952f58f58502d2e5",
+      "nativeProjectAcceptanceObserved": false,
+      "completeA02Acceptance": false,
+      "note": "Original capture bound; overlap, native acceptance/accounting and browser correlation remain separate exit criteria"
+    },
+    "executorTiming": {
+      "recordedAt": "2026-10-06T08:53:28.525875+00:00",
+      "lastObservedAt": "2026-10-06T08:50:33.370010+00:00",
+      "projectUID": "211e8235-bab2-4f94-a908-b9f60e2f5bb7",
+      "workerContainers": [
+        {
+          "podUID": "dbd6290d-55c6-4149-994b-11e34fad926c",
+          "jobUID": "1f693130-5d4f-435c-9e84-73739be754b3",
+          "jobCreatedAt": "2026-10-06T08:18:35Z",
+          "podCreatedAt": "2026-10-06T08:18:51Z",
+          "owner": {
+            "name": "task-319b7154b8911dbec61116c36046ab05bb13989a18760c78963b",
+            "childKey": "third",
+            "stageUID": "f0fc433c-0f44-4ad3-9bce-97fbfc2874ff",
+            "revision": 1,
+            "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+          },
+          "ownerUID": "ca625288-554a-49bd-a564-a62fdbbfe748",
+          "attemptID": "tide-stage-task-cc17f589e67cd42b38126fcaba3e7916ecad3683",
+          "requestedAt": "2026-10-06T08:17:59Z",
+          "reservedAt": "2026-10-06T08:18:13Z",
+          "dispatchStartedAt": "2026-10-06T08:18:22Z",
+          "startedAt": "2026-10-06T08:18:57Z",
+          "finishedAt": "2026-10-06T08:19:41Z",
+          "exitCode": 0,
+          "requestToContainerStartSeconds": 58.0,
+          "podCreationToContainerStartSeconds": 6.0,
+          "containerElapsedSeconds": 44.0
+        },
+        {
+          "podUID": "0853cd41-5f48-4780-8966-69456fe8a51b",
+          "jobUID": "3719fd2e-f240-42df-b603-189c8494a2de",
+          "jobCreatedAt": "2026-10-06T08:17:52Z",
+          "podCreatedAt": "2026-10-06T08:19:28Z",
+          "owner": {
+            "name": "task-0cbf76adda6d784ccb0c8a96deb59693f3a2a52da94ba9697ad2",
+            "childKey": "first",
+            "stageUID": "f0fc433c-0f44-4ad3-9bce-97fbfc2874ff",
+            "revision": 1,
+            "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+          },
+          "ownerUID": "05c4e41f-677e-4675-a0da-4f1e9371231d",
+          "attemptID": "tide-stage-task-87c8ec96f595aab65dac7242c8724ab73535eaf9",
+          "requestedAt": "2026-10-06T08:17:15Z",
+          "reservedAt": "2026-10-06T08:17:31Z",
+          "dispatchStartedAt": "2026-10-06T08:17:39Z",
+          "startedAt": "2026-10-06T08:19:33Z",
+          "finishedAt": "2026-10-06T08:20:14Z",
+          "exitCode": 0,
+          "requestToContainerStartSeconds": 138.0,
+          "podCreationToContainerStartSeconds": 5.0,
+          "containerElapsedSeconds": 41.0
+        }
+      ],
+      "completeTiming": true,
+      "completeA02Acceptance": false,
+      "signedOverlapSeconds": 8.0,
+      "positiveExecutorOverlap": true
+    },
+    "initialJoinAdmission": {
+      "recordedAt": "2026-10-06T09:01:35.860969+00:00",
+      "result": "PASS scoped initial admission ordering",
+      "requiredAcceptedScopeCount": 4,
+      "lastPrerequisiteAcceptedAt": "2026-10-06T08:35:00+00:00",
+      "allPrerequisitesFirstObservedAcceptedBy": "2026-10-06T08:35:03.203021+00:00",
+      "joinIntent": {
+        "firstObservedAt": "2026-10-06T08:35:37.486657+00:00",
+        "id": "tide-stage-task-61cffd5f84d768485d3527a37b0017e25c44a70a",
+        "requestedAt": "2026-10-06T08:35:06Z",
+        "firstReservation": {
+          "cents": 10,
+          "reservedAt": "2026-10-06T08:35:52Z"
+        },
+        "firstJobUID": "2b4ce5d5-b199-48a9-b6fc-4b72d1b02fdf"
+      },
+      "joinJobs": {
+        "2b4ce5d5-b199-48a9-b6fc-4b72d1b02fdf": {
+          "createdAt": "2026-10-06T08:36:32Z",
+          "name": "tide-stage-task-61cffd5f84d768485d3527a37b0017e25c44a70a"
+        },
+        "3ea96c32-07d8-45a7-acf8-e6c372193310": {
+          "createdAt": "2026-10-06T08:39:37Z",
+          "name": "tide-stage-check-64efe09aea49b41ac85f3d53f50c285f03cd0585"
+        }
+      },
+      "originalAuditSHA256": "977583fbc74b28cff5d8d72cc43e94c6b5a84d890165c1814d0be6727cdb8f1c",
+      "originalAuditResultRetained": false,
+      "laterCurrentConditionLossObservations": 48,
+      "limits": [
+        "This checks first intent, first reservation and first Job creation against prerequisite acceptance; retained intent during later condition loss is a distinct finding",
+        "Current acceptance briefly drifted after initial join admission; no assertion of continuous prerequisite acceptance",
+        "Original audit false is preserved; complete A02 remains FAIL"
+      ],
+      "completeA02Acceptance": false
+    },
+    "acceptedTaskCount": 3,
+    "acceptedNonRootStageCount": 3,
+    "completeA02Acceptance": false,
+    "paidFixtureCentsObserved": 14,
+    "fixtureTokensObserved": 280,
+    "unsettledRootReservationCents": 10,
+    "completeFinalAccounting": false,
+    "postBoundRecovery": {
+      "observedAt": "2026-10-06T09:00:31.567708+00:00",
+      "captureSHA256": "eac8f87c24b6be59ad8721c91eb3680ab1ec484a70e52db58a9c14b504ef8edf",
+      "rootUID": "f236129c-d3e3-4687-a3ec-d89a13d4c759",
+      "originalAttemptID": "tide-stage-outcome-ec577c78c528417b713cbc58c6d29889a4c08c8a",
+      "state": "Requested",
+      "requestedAt": "2026-10-06T08:46:33Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-10-06T08:48:57Z"
+      },
+      "dispatchStartedAt": null,
+      "jobUID": null,
+      "currentDispatchHeldMessage": "verification loop remaining duration cannot contain original worker and Job grace",
+      "result": "unresolved original unstarted reservation; completion recovery open",
+      "backendMutations": 0
+    }
   },
-  "browser": "NOT RUN",
+  "browser": {
+    "result": "PASS scoped live accepted join before original TTL; complete eight-scope A02 NOT RUN",
+    "runner": {
+      "completeA02Acceptance": false,
+      "scope": "Live accepted join roster/artifact/logs before original TTL; final native/all-scope accounting qualification remains separate",
+      "result": "PASS scoped before-TTL browser procedure; visual screenshot inspection remains required",
+      "startedAt": "2026-10-06T08:45:48.494377+00:00",
+      "sourceCommit": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
+      "projectUID": "211e8235-bab2-4f94-a908-b9f60e2f5bb7",
+      "backendMutationCalls": 0,
+      "exit": 0,
+      "dashboardIdentityBeforeAfterExact": true,
+      "dashboardPodUID": "ee542d9b-9e3d-4e19-87fd-0477b5345aea",
+      "dashboardImageID": "docker.io/library/tide-stage-workbench-dashboard@sha256:43091300516b228cb89b198a041ef2d4a87d062d80f037ca8066b6e3b1afbde8",
+      "directTimestampedLogSHA256": "e2bfa969b44be90de32fe2aadeb8c76a12c024c53827cc110ddc64dc118035cb",
+      "actualScreenshotVisualInspection": "NOT RUN",
+      "finishedAt": "2026-10-06T08:46:15.251917+00:00",
+      "elapsedSeconds": 26.757049452513456,
+      "allOwnedProcessesTerminal": true
+    },
+    "visualInspection": {
+      "recordedAt": "2026-10-06T08:48:25.746164+00:00",
+      "result": "PASS scoped screenshot visual inspection",
+      "sourceCommit": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
+      "actualScreenshotVisualInspection": true,
+      "screenshots": {
+        "roster-after-1440.png": "0f938e983c1b41b6307592670584bc7ffc3d112f7265b4b80fb1a2b0522a7b86",
+        "roster-after-1280.png": "ca9c6a33de74bbd89e3a93e40b2712dc3c590dc490adcb69a96293ca7da4bfd6",
+        "roster-after-390.png": "9763e2ad431e5707895bf9ea49c1666588b9e6e8aaf89e296ce17127e32dff99",
+        "accepted-task.png": "f64934388507908cc750e8ee5725c258c96da21571483a1f92ac65d64180b309"
+      },
+      "observations": [
+        "1440 and 1280 desktop show six coordinated panes, selected accepted join, exact executor/verifier ownership and 14 fixture cents/280 tokens",
+        "390 viewport provides the selected Agents pane with both rows contained and readable without page overflow",
+        "Evidence viewport shows selected accepted Task/native state; content and reference hashes additionally compared through actual browser DOM/API"
+      ],
+      "limits": [
+        "Scoped early live join observation; root/Project not accepted at these captures",
+        "Containment graph requires pan/zoom at desktop widths; full A11-A17/accessibility/layout qualification remains open",
+        "The final screenshots follow another scope selection and show an unbound Logs pane; exact nonempty/empty streams were separately observed in actual browser and matched direct container logs, without a screenshot captured while bound",
+        "Current retained dispatch roster explicitly excludes TTL-deleted history; complete historical roster coverage remains a broader workbench finding"
+      ],
+      "completeA02Acceptance": false
+    },
+    "originalFullProcedureExecuted": false,
+    "completeA02Acceptance": false
+  },
   "representativeCoding": "NOT RUN",
   "completeA02Acceptance": false,
   "limits": [
@@ -305,7 +501,10 @@
     "Actual positive executor overlap, accepted join/Stages/root/Project, exact all-role settlement and real browser correlation remain required",
     "A clean committed-source build, image audit, CRI pins, isolated rollout and fresh immediate condition baseline are required before the next fixture",
     "Remaining A01-A19, coexistence/import/rollback, F-93/default-parallel etcd and release findings stay open",
-    "Canonical builds capture reproducible inputs/commands/toolchains, without a byte-identical image claim; pre-existing frontend dependency/bundle findings remain open"
+    "Canonical builds capture reproducible inputs/commands/toolchains, without a byte-identical image claim; pre-existing frontend dependency/bundle findings remain open",
+    "Current unchanged bounded cfdb A02 FAIL; positive overlap and scoped browser do not establish root/Project acceptance",
+    "Root original unstarted 10-cent reservation remains unresolved at post-bound capture; 14 cents / 280 tokens are observed fixture usage, not complete cost",
+    "Original join audit false retained; separate initial-admission ordering passes, later transient prerequisite-condition drift remains recorded"
   ],
   "testInventoryAudit": {
     "exit": 0,
