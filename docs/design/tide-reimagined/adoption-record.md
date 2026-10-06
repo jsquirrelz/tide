@@ -10946,3 +10946,57 @@ The five required repository test targets run sequentially with unchanged
 watchdogs. At this source checkpoint, those tiers remain RUNNING and the
 clean repository build/live recovery are NOT RUN. The installed cfdb runtime
 and its original bounded A02 FAIL remain separate.
+
+
+## 2026-10-06 — Expiry source checkpoint and repository qualification progress
+
+Normal Git checkpoint `7d0bd839e1af97b0e1144da29651d3cd31f2fc21` retains
+the three-file expiry correction and its explicit qualification limits. Hooks
+run normally; main, the original preservation branch, protected local planning
+files and the empty index remain exact. No unrelated source changes are staged.
+
+The frozen source passes ordinary unit qualification: 2,118 top-level tests,
+2,375 subtests and 45 packages, no skips/failures/timeouts; measured unit wall
+157.242s satisfies the unchanged 300-second CI criterion. Stage protocol passes
+61 tests / 176 subtests in 280.130s. Outcome admission passes 22 tests /
+76 subtests in 425.418s. Completion remains RUNNING under its original
+20-minute Go bound; the 458-spec API tier is queued. These partial source
+results do not establish runtime acceptance. Source hashes stay frozen after
+each completed tier and all owned envtest servers have terminated.
+
+A clean Git archive of actual checkpoint `7d0bd839` has SHA-256
+`0ea7ec23a5a30a2a2009ae6b24a8bc1b76d63105e9559e6b6c46b13407aa477c`;
+1,654 archive inputs match, and three ignored frontend outputs match committed
+embedded assets. There are zero development overlays. Clean CLI build exits 0
+in 40.227s, binary SHA-256
+`791285758efb766e79f870c0ffda8269252be41b84f6c9f8be8dc0c318126bdb`.
+Five support dependencies have unchanged recipe/copied-input audits, not fresh
+builds. Manager/dashboard canonical image builds and live recovery are NOT RUN.
+The archive receipt's RUNNING/NOT RUN wording is a preparation-time snapshot.
+
+An initial private-builder preflight FAIL is retained: host free space falls
+below the original 5-GiB guard before any builder/image/cache mutation. A
+separate byte-preserving filesystem compression procedure operates only on
+closed files in four completed goal-owned private packets. It compresses
+3,697 files, saves 1,976,307,712 physical allocation bytes and verifies contents,
+paths, mode, owner and mtime; inodes/compression attributes change. Working
+tree, shared caches and the current candidate packet are excluded; there are
+zero backend mutations. Host free space also fluctuates independently, so
+the procedure does not claim all observed free-space change as its effect.
+No original capacity guard is lowered and no shared pruning/reset is performed.
+
+Retrying that same setup guard succeeds. The authenticated private BuildKit
+image is restored; the exclusive sparse ext4 cache and local private builder
+pass filesystem semantics tests. Original 263 engine images, three containers
+and 13 volumes remain present, and the selected builder is unchanged. The one
+new builder/image/volume is explicitly owned and must be retired before runtime
+image import. Application compilation waits for all source tiers to pass.
+
+Read-only pre-build checks preserve all 78 original financial scopes and all
+33 original repositories / 1,082 refs exactly. The failed concurrent fixture
+is tracked separately: eight financial scopes and one additional repository.
+Current catalog is 34 repositories / 1,153 refs / 1,003 native refs, SHA-256
+`6a839e366584c5301a1f57187e4c603642fb403278d2175e34bd758f8a9886d1`.
+Its root reservation is still unresolved. The original 40-minute A02 FAIL,
+scoped browser/native PASS and incomplete accounting remain unchanged.
+Representative coding is NOT RUN; full adoption remains open.

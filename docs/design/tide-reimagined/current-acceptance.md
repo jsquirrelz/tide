@@ -42,9 +42,13 @@ its gate reports insufficient remaining verification duration for worker/grace.
 Recovery and complete accounting remain open; prior failures stay unchanged.
 The read-only native audit confirms all six accepted non-root scopes, with root/
 Project FAIL. Fourteen original charges reconcile exactly; root remains reserved.
-A three-file expiry correction has three focused tests / 11 subtests PASS;
-lint PASS; required repository tiers RUNNING, clean build/live recovery NOT RUN.
-It is not installed.
+Expiry candidate `7d0bd839`: three focused tests / 11 subtests, lint, 2,118
+ordinary unit tests (157.242s < 300s), 61 Stage protocol tests / 176 subtests and
+22 admission tests / 76 subtests **PASS**, no skips/failures. Completion
+RUNNING; API queued. Clean Git archive/CLI and unchanged support-input audits
+**PASS**, zero overlays; canonical application images/live recovery **NOT RUN**.
+Private builder setup PASS after byte-preserving compression of closed private
+evidence; original capacity-preflight FAIL retained. Candidate is not installed.
 
 Original f614 stability **FAIL** stays recorded: timestamp drift and temporary
 Stage invalidation during unrelated seed Pod status churn. The incident's source
