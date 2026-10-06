@@ -11722,3 +11722,54 @@ Stage, affected native Task, outcome admission/completion and full 458-spec API
 checks retain their original bounds; the unit CI wall gate remains 300s.
 Focused one-spec success does not replace the complete API gate. Clean candidate
 archive/image builds, installation and fresh runtime acceptance remain NOT RUN.
+
+## 2026-10-06 — Frozen candidate protocols pass; clean-source inputs prepared
+
+The current continuation preserves source `47073f19` and documentation
+`302df844`, with `main`, the original checkpoint branch and all three unrelated
+planning edits exact. The original sequential qualification runner continues;
+it is not restarted for empty polling output. Repository unit exits 0 after
+195.000s: 2,118 top-level / 2,375 subtest passes across 45 packages, no skips,
+failures or timeouts. Its actual unit wall time is 175.774s, inside the unchanged
+300s CI gate; four owned API-server/etcd children are absent afterward. Stage
+protocol exits 0 after 300.956s with 61 / 176 passes; native Task protocol exits
+0 after 86.098s with 56 / 256 passes. Their frozen source fences pass. Outcome
+admission is RUNNING, completion and the complete 458-spec API suite NOT RUN at
+this snapshot. No partial result is treated as complete source qualification.
+
+Clean Git archive preparation for the same source exits 0. Archive SHA256 is
+`8409e1d58e3f6592aa2f73039a189c1241469477d4266b609fc4c2429ae39a95`;
+input-manifest SHA256 is
+`ebc144781fc26fd9fca92c0f3e3cc3b279b802c925c4cd560ced5017974342c2`.
+All 1,658 captured inputs reconcile: 1,655 directly match archive files; three
+ignored frontend build outputs match committed embedded copies. No development
+source overlay is applied, and chart/config sources remain exact against the
+qualified `014c27b3` source. This is source preparation, not an application build.
+
+All five retained support recipes/copied source closures match their original
+build sources: worker 79, credproxy 75, push 50, reporter 121 and Git HTTP four
+tracked inputs. Fresh support builds: zero. Retained-image reuse is explicitly
+scoped to this unchanged-input proof; it does not claim new toolchain execution
+or byte-identical rebuilding. The first audit attempt was scheduled while the
+archive preparation process had yielded, before its receipt existed, and exited
+1 without mutation. The original archive process then completed; the ordered
+audit exits 0. Original tool failure and its disposition remain private.
+
+Prepared canonical CLI/manager/dashboard tooling passes Python syntax checks.
+A new candidate source guard requires all seven original source tiers, complete
+458-spec execution and the accepted-read count assertions, exact logs/manifests,
+protected financial sources and retained support closures. CLI additionally
+qualifies before private builder/image work. Builder names are unique to this
+candidate; the prior retired builder is not reused. Original 1,800s per-role
+image bounds remain. No builder is created, application compiled, image imported
+or runtime changed during preparation. Canonical Docker recipes retain pinned
+base inputs, with the earlier recorded mutable frontend/apk limits; deterministic
+byte-identical output remains unproven.
+
+The short current matrix now keeps the 19 acceptance rows and the current
+candidate/installed-runtime distinction. Detailed build counts, failures and
+historical qualifications remain here and in linked evidence. The next delivery
+still requires actual positive executor overlap, accepted join/Stages/root/Project,
+no Unknown settlement and browser correlation. Representative coding and complete
+adoption remain NOT RUN/unqualified respectively. This turn makes preparation
+and protocol progress; it supplies no new runtime performance or acceptance claim.

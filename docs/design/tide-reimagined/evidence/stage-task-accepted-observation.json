@@ -103,7 +103,8 @@
   "privateHarnessLimits": {
     "zeroMatchRun": "Original anchored Ginkgo focus omitted suite prefix; exit0 ran0 scenarios and was dispositioned NOT RUN; corrected probe requires exact nonzero executed count",
     "profilePreflightFailures": "Absent owned output parent and obsolete historical identity key; both occurred before a profiling request or backend mutation; helper bytes and failures retained",
-    "focusedSourceMetadata": "fd50 in private focused runner headers is the base; manifests authenticate the uncommitted candidate, not an fd50 qualification claim"
+    "focusedSourceMetadata": "fd50 in private focused runner headers is the base; manifests authenticate the uncommitted candidate, not an fd50 qualification claim",
+    "supportAuditDependencyOrdering": "First retained-input audit was invoked before yielded archive preparation wrote its receipt; exit1 with no mutation. Original archive completed; ordered audit then PASS. Original tool failure retained; helper unchanged"
   },
   "requiredSourceQualification": {
     "lint-fix": {
@@ -123,7 +124,69 @@
       "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
       "sourceManifestSHA256": "ebc144781fc26fd9fca92c0f3e3cc3b279b802c925c4cd560ced5017974342c2"
     },
-    "remaining": "RUNNING original repository unit/Stage/Task/outcome/API checks; no timeout extension"
+    "test": {
+      "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "exit": 0,
+      "elapsedSeconds": 194.99993441533297,
+      "finishedAt": "2026-10-06T13:48:28.809472+00:00",
+      "topLevelPasses": 2118,
+      "subtestPasses": 2375,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 12.101 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 8.222 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "b8dde5e6b71a84828583d12d41892d631a0f662b2bb5c038cadfdc5fbc239ad9",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 175.7738975463435,
+      "ci300sWallPassed": true
+    },
+    "test-controller-stage-protocol": {
+      "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "exit": 0,
+      "elapsedSeconds": 300.9563322737813,
+      "finishedAt": "2026-10-06T13:53:31.640595+00:00",
+      "topLevelPasses": 61,
+      "subtestPasses": 176,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "0881541f6f6ecf98e18f023a9a228b9f62f1dbfcd250abd2761eceacbdac195f",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-task-protocol": {
+      "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "exit": 0,
+      "elapsedSeconds": 86.09790304861963,
+      "finishedAt": "2026-10-06T13:54:59.301068+00:00",
+      "topLevelPasses": 56,
+      "subtestPasses": 256,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "eb12761911c9b232a31b8948cc5281a3a4bab384739a21234a6db68b2a7fede0",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "snapshotAt": "2026-10-06T14:01:41.164483+00:00",
+    "remaining": "Original sequential outcome admission RUNNING; completion/full458 API NOT RUN. Same live runner, original20m package bounds; not restarted"
   },
   "canonicalCandidateBuild": "NOT RUN",
   "freshCandidateRuntime": "NOT RUN",
@@ -146,7 +209,12 @@
     "diagnostic-summary.json": "95e269f16c510bf0884ab9feeffb5e958cb341d63fa68987ca7f2d6a14adf843",
     "candidate-focused-qualification.json": "1b5405241005ff943defe583050969878eadf1ab41de7147689dd2a2f2498a36",
     "before-fix-focused-result.json": "f51e9c7cd6970130beef808aacde7ed416b9e87050824b810d31fe121f87b2f1",
-    "after-fix-focused-result.json": "69f4552523469102136bd75d28e9e6787962a78716e21509fd52f0bf747f05f3"
+    "after-fix-focused-result.json": "69f4552523469102136bd75d28e9e6787962a78716e21509fd52f0bf747f05f3",
+    "source-qualification-archive-preparation-snapshot.json": "e9283fbc7dec893b8c741c53d37239486f918be43b9cfc6a625f62b71f81c1b3",
+    "repository-build-source.json": "4899664c7d9aecdb378b5586c24643d839eb0c7ccee03187afebcac899555ee8",
+    "retained-component-input-audit.json": "3af47e26347b7f250534b35f628b298a17a15a687414b976b197ce75bfbc4319",
+    "build-harness-preparation.json": "8c2012f77d707d69d39d047e4f5b7755f393683ac14fd5cd0dff7546aa7fe34a",
+    "archive-support-audit-ordering-disposition.json": "65e07da178faca7468316f1b991ddba43f93d9680b34db3acdf70dd7a4f7198e"
   },
   "sourceCheckpointVerification": {
     "recordedAt": "2026-10-06T13:44:57.508754+00:00",
@@ -164,5 +232,68 @@
     "normalHooks": true,
     "explicitHookOverrides": false,
     "qualification": "Focused real-API regression beforeFAIL3traversals/afterPASS1perfreshobservation pluscatalog-change rejection; lint-fixPASS. Broader required source checks, canonical archive builds and fresh concurrent acceptance pending. Installed fd50 complete A02 FAIL unchanged; no Kind latency improvement claimed."
+  },
+  "updatedAt": "2026-10-06T14:01:41.164483+00:00",
+  "cleanSourcePreparation": {
+    "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+    "sourceArchiveSHA256": "8409e1d58e3f6592aa2f73039a189c1241469477d4266b609fc4c2429ae39a95",
+    "inputManifestSHA256": "ebc144781fc26fd9fca92c0f3e3cc3b279b802c925c4cd560ced5017974342c2",
+    "matchingArchiveEntries": 1655,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-CF4sq44k.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "developmentOverlayCount": 0,
+    "chartSourceUnchangedFromQualified014c": true,
+    "sourceQualification": "Focused/lint/ordinary unit/Stage protocol/Task protocol PASS; outcome admission RUNNING, completion/API NOT RUN at archive preparation; application build NOT RUN",
+    "recordedAt": "2026-10-06T13:56:21.468786+00:00"
+  },
+  "retainedSupportInputQualification": {
+    "result": "PASS",
+    "components": {
+      "worker": {
+        "trackedInputCount": 79,
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "freshBuildPerformed": false,
+        "currentInputSHA256": "e7c5227e0d7ea81853fb8840e133a80e7407dc9e8aec49721e4d7359b0f5adb7"
+      },
+      "credproxy": {
+        "trackedInputCount": 75,
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "freshBuildPerformed": false,
+        "currentInputSHA256": "a58b8176b69e42bfe5d1eb169b3295f4e755a5890cc6b82ef015a96476f62da1"
+      },
+      "push": {
+        "trackedInputCount": 50,
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "freshBuildPerformed": false,
+        "currentInputSHA256": "8065146fd94b3e7670399b8c5fe35414cc777fbc180b4bc3d5d296443f2c6e93"
+      },
+      "reporter": {
+        "trackedInputCount": 121,
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "freshBuildPerformed": false,
+        "currentInputSHA256": "eceaa9532b7de047b9b534968a4fb20a253a17ae958144bae7ff4e73362db77c"
+      },
+      "gitHTTP": {
+        "trackedInputCount": 4,
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "freshBuildPerformed": false,
+        "currentInputSHA256": "b5ffadb54e31a7dfda4e47edce5cc43f4fd58ccef72e9379cb352467540aadf2"
+      }
+    },
+    "qualificationLimit": "Five retained dependencies, not five fresh builds; manager/dashboard current canonical builds remain NOT RUN"
+  },
+  "buildPreparation": {
+    "syntax": "PASS",
+    "builderCreated": false,
+    "applicationCompilation": "NOT RUN",
+    "candidateRuntime": "NOT RUN",
+    "originalBuildBoundSecondsPerRole": 1800,
+    "requiredSourceGateCount": 7,
+    "requiresComplete458API": true,
+    "scope": "Prepared canonical CLI/manager/dashboard tooling only; no Docker/backend mutation"
   }
 }
