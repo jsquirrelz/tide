@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Prior bounded FAIL; fresh run RUNNING | [`cfdbf4e2`](evidence/stage-outcome-pod-inventory-fence.json): +8s executor overlap, three Tasks and three non-root Stages accepted; join initially admitted after prerequisites. Root/Project unaccepted at original 40m bound. 14 fixture cents / 280 tokens; root reserved 10 cents at original bound. `7d0bd839` recovery now reconciles 15 settlements (14 paid / one zero), no Unknown/pending/outstanding reservation; root/Project still unaccepted. Live join browser PASS; full eight-scope browser remains. Prior complete FAIL retained. |
+| A02 | Fresh overlap FAIL; acceptance RUNNING | [`fd50bfe2`](evidence/stage-outcome-pod-inventory-fence.json): both independent executors exited zero with a 55s gap. Original 40m observer continues; complete acceptance/accounting/browser pending. Prior `cfdbf4e2` +8s overlap/root-Project FAIL and scoped expiry recovery remain in history. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -48,8 +48,10 @@ No live latency improvement or byte-identical rebuild is claimed.
 
 Fresh A02 `repository-a02-single-lease-1791290141-2c377941` on `fd50bfe2` is
 admitted through the real CLI. Original 40m capture / 12m window / 20-cent
-verification / 200-cent Project cap / three workers remain unchanged. Overlap,
-eight-scope acceptance, complete accounting and real browser correlation are pending.
+verification / 200-cent Project cap / three workers remain unchanged. Both
+independent executors exited zero with a **55-second gap: overlap FAIL**.
+Eight-scope acceptance, final accounting and full browser correlation remain
+pending. Mid-run preservation PASS; original observer is still running.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting and real

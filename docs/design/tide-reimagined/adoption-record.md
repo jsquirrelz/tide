@@ -11495,3 +11495,71 @@ Earlier bounded A02 and stability failures are not rewritten. Representative
 coding waits for complete concurrent milestone PASS; full adoption remains open.
 
 Fresh fixture `repository-a02-single-lease-1791290141-2c377941`, UID `596d0368-8a47-45e1-8fbe-ddc3ee1f3201`, is admitted through canonical CLI after fresh dependency preflight. Exact original specification/caps/windows and new execution identity are retained. Original 40-minute observer is RUNNING; overlap, all eight accepted scopes, immutable all-role accounting and full browser correlation remain pending. No clock reset, old-fixture revival or complete acceptance claim.
+
+
+## 2026-10-06 — Fresh single-Lease A02 proves an executor gap
+
+The exact `fd50bfe2` fixture
+`repository-a02-single-lease-1791290141-2c377941`, Project UID
+`596d0368-8a47-45e1-8fbe-ddc3ee1f3201`, continues under its original observer
+started 12:36:01.725510 UTC, PID 14170, 2,400s bound. Four planners settle and
+materialize the expected four Stages and three Tasks. The Project specification
+remains exact. No observer restart, cap/window edit, source overlay or fixture
+revival occurs. Complete acceptance is still unqualified.
+
+At 12:51:23 UTC, retained actual worker-container timestamps establish the
+independent executor result: first starts 12:48:29 and finishes 12:49:16; third
+starts 12:50:11 and finishes 12:50:52. Both exit zero. Signed overlap is -55s,
+therefore the required positive overlap FAILS. Their intents are requested
+12:46:54 and 12:48:29, 95s apart; request-to-container-start is 95s and 102s.
+Job creation is 12:47:47 and 12:49:32; Pod creation 12:48:23 and 12:50:05.
+Pod-creation-to-container-start is 6s for each. Worker durations are 47s and 41s.
+These are measured intervals, not causal attribution or a latency improvement.
+The original bounded observer continues through integration, acceptance and
+accounting to retain its outcome despite the failed concurrency criterion.
+Representative coding remains gated on complete concurrent milestone PASS.
+
+A read-only mid-run capture at 12:48:51 and following native inventory verify
+preservation, exit 0 at 12:49:47: all 86 old financial scopes, 36 accepted
+conditions, 207 non-Pod declarations, 112 non-runtime Pod specifications,
+34 original repositories / 1,154 references and original Docker inventory
+remain exact. Only the new Project's repository/scopes are added; both candidate
+Pod identities, pins, Ready and restart 0 remain exact. This is supplementary
+mid-run preservation, not final stability or full acceptance.
+
+Read-only manager logs captured at 12:51:48 authenticate 134,643 private bytes.
+The selected fixture messages contain three Lease update conflicts, two
+endpoint-Job-change errors, one Stage resourceVersion error and five warnings
+that a non-nil reconciliation error overrides a returned requeue result.
+No client-throttle or Lease-loss line is found in that captured interval; absence
+from these logs does not prove their absence throughout execution. A sampled
+Lease analysis of 239 changed captures finds long observed held spans of
+69.679s, 65.618s and 59.016s. Holder nonces do not identify controller ownership,
+and multi-resource observations are not atomic. Neither the admission-gap cause
+nor a Docker/host resource cause is proven. Task dispatch already prepares and
+dispatches under one Lease; copying the preceding outcome correction would not
+address a demonstrated duplicate Task acquisition. No speculative source fix
+is included while the frozen qualification run is live.
+
+Final evidence preparation now includes exact old financial/native/runtime
+preservation and a strict independent-evidence aggregator. It requires the
+original bounded acceptance, positive actual overlap, safe join ordering, all
+eight production native acceptance observations, every original role's immutable
+settlement/charge/input/Job identity, absence of Unknown/pending/reserved/active
+work, and real browser/artifact/log/accounting correlation plus actual inspection
+of five screenshots at 1440, 1280 and 390 widths. Syntax passes; actual final
+preservation/native/full-browser procedures remain NOT RUN. The current preview
+exits 2/NOT QUALIFIED, with source/build PASS and completed overlap FAIL; pending
+join remains NOT RUN. No complete milestone receipt is written.
+
+Two private preparation details are corrected and retained. Inspection of actual
+Jobs shows tideproject.k8s/attempt is a numeric counter, not the execution ID.
+The final exporter now matches exact retained Job names, owner/controller UIDs
+and Project/scope UIDs against all namespace Pods; deleting-active candidates
+cannot establish absence. The running observer's Project/scope/original Job UID
+capture remains intact and is not restarted. An initial readiness preview
+incorrectly labels a safely held, unadmitted join FAIL because completion is
+pending. Pending endpoints/join now report NOT RUN; actual premature intent or
+completed nonpositive overlap remains FAIL. Original helper/preview bytes and
+correction metadata are retained. These are private qualification changes, not
+application-source changes or new passing runtime acceptance.

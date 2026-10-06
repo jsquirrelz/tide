@@ -3208,7 +3208,7 @@
     }
   },
   "followupSingleLeaseCandidate": {
-    "recordedAt": "2026-10-06T12:36:11.851536+00:00",
+    "recordedAt": "2026-10-06T12:57:33.492317+00:00",
     "baseSource": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
     "installed": true,
     "sourceCheckpoint": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
@@ -4655,10 +4655,494 @@
         "captureWallBoundSeconds": 2400,
         "fixtureClockReset": false
       },
-      "result": "RUNNING; complete acceptance unqualified",
+      "result": "FAIL positive executor overlap; original bounded acceptance observer still RUNNING",
       "originalBoundsAndSpecUnchanged": true,
-      "completeA02Acceptance": false
+      "completeA02Acceptance": false,
+      "executorTiming": {
+        "recordedAt": "2026-10-06T12:51:23.235216+00:00",
+        "lastObservedAt": "2026-10-06T12:51:18.754009+00:00",
+        "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
+        "workerContainers": [
+          {
+            "podUID": "fbdbd2ca-bdd6-4b0e-a7d6-3e1ff2fd98a6",
+            "jobUID": "cd8751e9-2887-4a4b-8369-f168868283b3",
+            "jobCreatedAt": "2026-10-06T12:47:47Z",
+            "podCreatedAt": "2026-10-06T12:48:23Z",
+            "owner": {
+              "name": "task-5aabdbe25609bfaaf0f4934091e9f96200e55885dbea7f3f3d17",
+              "childKey": "first",
+              "stageUID": "ec1dd515-e289-47e3-ac01-679d3bc5922c",
+              "revision": 1,
+              "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+            },
+            "ownerUID": "84597857-6292-4874-9935-8d6516662aa8",
+            "attemptID": "tide-stage-task-693b0bf3e954bc5c4432ff70548fbaccf9ee815d",
+            "requestedAt": "2026-10-06T12:46:54Z",
+            "reservedAt": "2026-10-06T12:47:22Z",
+            "dispatchStartedAt": "2026-10-06T12:47:36Z",
+            "startedAt": "2026-10-06T12:48:29Z",
+            "finishedAt": "2026-10-06T12:49:16Z",
+            "exitCode": 0,
+            "requestToContainerStartSeconds": 95.0,
+            "podCreationToContainerStartSeconds": 6.0,
+            "containerElapsedSeconds": 47.0
+          },
+          {
+            "podUID": "2c805dff-2d05-4be8-a080-5897bf0c7603",
+            "jobUID": "72b4db90-c5b5-4cb4-9a54-0ef39bf1f603",
+            "jobCreatedAt": "2026-10-06T12:49:32Z",
+            "podCreatedAt": "2026-10-06T12:50:05Z",
+            "owner": {
+              "name": "task-f8237216d7f2d49402e763bdcf720b175e0ab533f8558353648a",
+              "childKey": "third",
+              "stageUID": "ec1dd515-e289-47e3-ac01-679d3bc5922c",
+              "revision": 1,
+              "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+            },
+            "ownerUID": "bfdd41e0-ff58-4ce4-85b2-ab9afb9909d2",
+            "attemptID": "tide-stage-task-95da6c2c60cdfe9f19ea3599a2cd9d22e4721bd0",
+            "requestedAt": "2026-10-06T12:48:29Z",
+            "reservedAt": "2026-10-06T12:48:51Z",
+            "dispatchStartedAt": "2026-10-06T12:49:18Z",
+            "startedAt": "2026-10-06T12:50:11Z",
+            "finishedAt": "2026-10-06T12:50:52Z",
+            "exitCode": 0,
+            "requestToContainerStartSeconds": 102.0,
+            "podCreationToContainerStartSeconds": 6.0,
+            "containerElapsedSeconds": 41.0
+          }
+        ],
+        "completeTiming": true,
+        "completeA02Acceptance": false,
+        "signedOverlapSeconds": -55.0,
+        "positiveExecutorOverlap": false
+      },
+      "planningProgress": {
+        "recordedAt": "2026-10-06T12:47:46.606333+00:00",
+        "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+        "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
+        "observationAt": "2026-10-06T12:47:44.345570+00:00",
+        "scopeCounts": {
+          "Stages": 4,
+          "Tasks": 3
+        },
+        "completedPlannerCount": 4,
+        "fixtureBudget": {
+          "costSpentCents": 4,
+          "tokensSpent": 80,
+          "windowStart": "2026-10-06T12:38:29Z"
+        },
+        "joinHasExecutorIntent": false,
+        "fixtureProjectSpecExact": true,
+        "originalObserverRestarted": false,
+        "completeConcurrentMilestone": false
+      },
+      "midRunPreservation": {
+        "recordedAt": "2026-10-06T12:49:47.303884+00:00",
+        "exit": 0,
+        "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+        "phase": "a02-running",
+        "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
+        "runtimeObservedAt": "2026-10-06T12:48:51.589843+00:00",
+        "runtimeCaptureSHA256": "e0a4b9882612c6a896ad7c95fc3b46f4c103633a12739c0a4cd6687d4452ab2f",
+        "originalFinancialScopesExact": 86,
+        "originalAcceptedConditionsExact": 36,
+        "originalNonPodDeclarationsExact": 207,
+        "originalNonRuntimePodSpecsExact": 112,
+        "originalRepositoriesExact": 34,
+        "originalReferencesExact": 1154,
+        "onlyNewRepositoryBelongsToFreshProject": true,
+        "exactNewProjectStageTaskCounts": [
+          1,
+          4,
+          3
+        ],
+        "runtimePodPinsUIDsAndZeroRestartsExact": true,
+        "originalEngineInventoryAndSelectedBuilderExact": true,
+        "completeA02Acceptance": false,
+        "limit": "Preservation and current runtime identity; acceptance/accounting/browser/overlap required separately"
+      },
+      "sampledAdmissionLeaseAnalysis": {
+        "recordedAt": "2026-10-06T12:54:37.298435+00:00",
+        "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
+        "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+        "captureCount": 239,
+        "observedClaimCount": 76,
+        "longestObservedClaims": [
+          {
+            "generation": 193,
+            "acquireTime": "2026-10-06T12:50:14.989960Z",
+            "firstObservedAt": "2026-10-06T12:50:17.985507+00:00",
+            "lastObservedAt": "2026-10-06T12:51:27.664742+00:00",
+            "observations": 12,
+            "observedHeldSpanSeconds": 69.679235
+          },
+          {
+            "generation": 171,
+            "acquireTime": "2026-10-06T12:48:28.478254Z",
+            "firstObservedAt": "2026-10-06T12:48:31.429853+00:00",
+            "lastObservedAt": "2026-10-06T12:49:37.047382+00:00",
+            "observations": 14,
+            "observedHeldSpanSeconds": 65.617529
+          },
+          {
+            "generation": 159,
+            "acquireTime": "2026-10-06T12:46:51.609957Z",
+            "firstObservedAt": "2026-10-06T12:46:53.645144+00:00",
+            "lastObservedAt": "2026-10-06T12:47:52.661588+00:00",
+            "observations": 12,
+            "observedHeldSpanSeconds": 59.016444
+          },
+          {
+            "generation": 203,
+            "acquireTime": "2026-10-06T12:51:51.069637Z",
+            "firstObservedAt": "2026-10-06T12:51:52.859328+00:00",
+            "lastObservedAt": "2026-10-06T12:52:41.442134+00:00",
+            "observations": 10,
+            "observedHeldSpanSeconds": 48.582806
+          },
+          {
+            "generation": 22,
+            "acquireTime": "2026-10-06T12:40:06.322260Z",
+            "firstObservedAt": "2026-10-06T12:40:10.320794+00:00",
+            "lastObservedAt": "2026-10-06T12:40:41.951824+00:00",
+            "observations": 10,
+            "observedHeldSpanSeconds": 31.63103
+          },
+          {
+            "generation": 21,
+            "acquireTime": "2026-10-06T12:39:32.406835Z",
+            "firstObservedAt": "2026-10-06T12:39:34.300615+00:00",
+            "lastObservedAt": "2026-10-06T12:40:04.734965+00:00",
+            "observations": 7,
+            "observedHeldSpanSeconds": 30.43435
+          },
+          {
+            "generation": 157,
+            "acquireTime": "2026-10-06T12:46:05.177025Z",
+            "firstObservedAt": "2026-10-06T12:46:10.121824+00:00",
+            "lastObservedAt": "2026-10-06T12:46:39.319632+00:00",
+            "observations": 8,
+            "observedHeldSpanSeconds": 29.197808
+          },
+          {
+            "generation": 91,
+            "acquireTime": "2026-10-06T12:43:28.488139Z",
+            "firstObservedAt": "2026-10-06T12:43:30.953559+00:00",
+            "lastObservedAt": "2026-10-06T12:43:58.703751+00:00",
+            "observations": 7,
+            "observedHeldSpanSeconds": 27.750192
+          },
+          {
+            "generation": 6,
+            "acquireTime": "2026-10-06T12:37:12.185607Z",
+            "firstObservedAt": "2026-10-06T12:37:15.364234+00:00",
+            "lastObservedAt": "2026-10-06T12:37:38.560537+00:00",
+            "observations": 7,
+            "observedHeldSpanSeconds": 23.196303
+          },
+          {
+            "generation": 228,
+            "acquireTime": "2026-10-06T12:53:40.421377Z",
+            "firstObservedAt": "2026-10-06T12:53:43.449487+00:00",
+            "lastObservedAt": "2026-10-06T12:54:05.098659+00:00",
+            "observations": 3,
+            "observedHeldSpanSeconds": 21.649172
+          },
+          {
+            "generation": 178,
+            "acquireTime": "2026-10-06T12:49:39.788173Z",
+            "firstObservedAt": "2026-10-06T12:49:43.026410+00:00",
+            "lastObservedAt": "2026-10-06T12:50:03.688972+00:00",
+            "observations": 4,
+            "observedHeldSpanSeconds": 20.662562
+          },
+          {
+            "generation": 164,
+            "acquireTime": "2026-10-06T12:47:54.384019Z",
+            "firstObservedAt": "2026-10-06T12:47:58.203849+00:00",
+            "lastObservedAt": "2026-10-06T12:48:17.097721+00:00",
+            "observations": 3,
+            "observedHeldSpanSeconds": 18.893872
+          }
+        ],
+        "originalTaskBoundaries": [
+          {
+            "kind": "Task",
+            "ownerUID": "84597857-6292-4874-9935-8d6516662aa8",
+            "execution": "stageExecution",
+            "boundary": "requestedAt",
+            "time": "2026-10-06T12:46:54Z",
+            "firstObservedAt": "2026-10-06T12:47:11.929828+00:00"
+          },
+          {
+            "kind": "Task",
+            "ownerUID": "84597857-6292-4874-9935-8d6516662aa8",
+            "execution": "stageExecution",
+            "boundary": "reservedAt",
+            "time": "2026-10-06T12:47:22Z",
+            "firstObservedAt": "2026-10-06T12:47:28.055677+00:00"
+          },
+          {
+            "kind": "Task",
+            "ownerUID": "84597857-6292-4874-9935-8d6516662aa8",
+            "execution": "stageExecution",
+            "boundary": "dispatchStartedAt",
+            "time": "2026-10-06T12:47:36Z",
+            "firstObservedAt": "2026-10-06T12:47:47.008670+00:00"
+          },
+          {
+            "kind": "Task",
+            "ownerUID": "bfdd41e0-ff58-4ce4-85b2-ab9afb9909d2",
+            "execution": "stageExecution",
+            "boundary": "requestedAt",
+            "time": "2026-10-06T12:48:29Z",
+            "firstObservedAt": "2026-10-06T12:48:40.736803+00:00"
+          },
+          {
+            "kind": "Task",
+            "ownerUID": "bfdd41e0-ff58-4ce4-85b2-ab9afb9909d2",
+            "execution": "stageExecution",
+            "boundary": "reservedAt",
+            "time": "2026-10-06T12:48:51Z",
+            "firstObservedAt": "2026-10-06T12:48:56.525890+00:00"
+          },
+          {
+            "kind": "Task",
+            "ownerUID": "bfdd41e0-ff58-4ce4-85b2-ab9afb9909d2",
+            "execution": "stageExecution",
+            "boundary": "dispatchStartedAt",
+            "time": "2026-10-06T12:49:18Z",
+            "firstObservedAt": "2026-10-06T12:49:29.147067+00:00"
+          },
+          {
+            "kind": "Task",
+            "ownerUID": "84597857-6292-4874-9935-8d6516662aa8",
+            "execution": "stageExecution",
+            "boundary": "finishedAt",
+            "time": "2026-10-06T12:49:14Z",
+            "firstObservedAt": "2026-10-06T12:50:17.985507+00:00"
+          },
+          {
+            "kind": "Task",
+            "ownerUID": "bfdd41e0-ff58-4ce4-85b2-ab9afb9909d2",
+            "execution": "stageExecution",
+            "boundary": "finishedAt",
+            "time": "2026-10-06T12:50:51Z",
+            "firstObservedAt": "2026-10-06T12:51:42.915564+00:00"
+          }
+        ],
+        "observedBoundaryAssociationIsCausalProof": false,
+        "limits": [
+          "Inventory snapshots are sampled and multi-resource reads are not atomic",
+          "Holder nonce does not identify controller/owner; duration or overlap alone cannot attribute the claim",
+          "Full critical-section durations and unobserved short claims are not established; no latency speedup or resource cause claim"
+        ]
+      },
+      "admissionManagerLogCapture": {
+        "recordedAt": "2026-10-06T12:51:48.290878+00:00",
+        "exit": 0,
+        "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+        "managerPodUID": "c395014b-d678-48bc-a3cd-fab307acf0b1",
+        "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:6245aaed0fb1e434d1bd1680dc33f0a42f3c3688b03cf5ce2eb466525abf9044",
+        "command": [
+          "kubectl",
+          "--kubeconfig=/tmp/tide-stage-outcome-single-lease-20261006/qualification-kubeconfig",
+          "--context=kind-tide-stage-check-20261001",
+          "-n",
+          "stage-qualified-014c27b3",
+          "logs",
+          "stage-manager-5c8fc8d899-zm6m8",
+          "-c",
+          "manager",
+          "--timestamps",
+          "--since=8m"
+        ],
+        "logSHA256": "41e4e9091e41caaae95d2030a31300542e141c65750e8b5c208b6295afb99db7",
+        "logBytes": 134643,
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "backendMutationCalls": 0
+      },
+      "admissionManagerLogAnalysis": {
+        "recordedAt": "2026-10-06T12:52:28.610079+00:00",
+        "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+        "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
+        "fixtureMatchingLines": 11,
+        "jsonParsedMessages": 11,
+        "messageCounts": [
+          {
+            "message": "Warning: Reconciler returned both a result with either RequeueAfter or Requeue set and a non-nil error. RequeueAfter and Requeue will always be ignored if the error is non-nil. For more details, see: https://pkg.go.dev/sigs.k8s.io/controller-runtime/pkg/reconcile#Reconciler",
+            "error": "",
+            "count": 5
+          },
+          {
+            "message": "Reconciler error",
+            "error": "Operation cannot be fulfilled on leases.coordination.k8s.io \"stage-admission-0f76f608c38fd9c57935f051cd7c92d0e9d52d5b\": the object has been modified; please apply your changes to the latest version and try again",
+            "count": 3
+          },
+          {
+            "message": "Reconciler error",
+            "error": "endpoint Job changed or is no longer active",
+            "count": 2
+          },
+          {
+            "message": "Reconciler error",
+            "error": "stage resourceVersion changed",
+            "count": 1
+          }
+        ],
+        "throttleOrLeaseLossLineCount": 0,
+        "causeProven": false
+      },
+      "readinessPreview": {
+        "recordedAt": "2026-10-06T12:55:42.372969+00:00",
+        "result": "NOT QUALIFIED",
+        "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+        "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
+        "checks": [
+          {
+            "criterion": "exact source, required checks, canonical zero-overlay builds and imports",
+            "result": "PASS",
+            "missing": [],
+            "evidenceSHA256": {
+              "../repository-cli-build-result.json": "3547ca516a09fdb1868c15a66aaaa187cbe742f038e0c8c45af8dac6a26f1f73",
+              "../repository-images-kind-identities.json": "a7fd1d02a2d23593bc9f06e2d0f6cdc7b6b28268bf22ea8dcf187578b30b19a4",
+              "../bounded-repository-oci-build-results.json": "e379df5bd8b236023eae8882947063331db80f65032fae692e3597152ee82204",
+              "../owned-builder-retirement-result.json": "82a417fcb13e5f288c15fb8280788847b037d84f05a7cbba03b850014cfbac29"
+            }
+          },
+          {
+            "criterion": "fresh exact identity and original specification/budgets/windows",
+            "result": "NOT RUN",
+            "missing": [
+              "accepted-observation-private.json"
+            ]
+          },
+          {
+            "criterion": "original bounded observer accepted root and Project",
+            "result": "NOT RUN",
+            "missing": [
+              "observer-terminal.json",
+              "accepted-observation-private.json"
+            ]
+          },
+          {
+            "criterion": "positive actual independent executor container overlap",
+            "result": "FAIL",
+            "missing": [],
+            "error": "actual executor overlap missing"
+          },
+          {
+            "criterion": "join intent/reservation/Job follows four accepted prerequisites",
+            "result": "NOT RUN",
+            "missing": [],
+            "pending": "accepted prerequisites and completed join admission pending"
+          },
+          {
+            "criterion": "production native validators accept exactly all eight current scopes",
+            "result": "NOT RUN",
+            "missing": [
+              "native-export-after-observer/authority-audit-result.json",
+              "native-export-after-observer/authority-observations-private.json",
+              "accepted-observation-private.json"
+            ]
+          },
+          {
+            "criterion": "every retained role attempt reconciled once with no Unknown/pending/reservation/active work",
+            "result": "NOT RUN",
+            "missing": [
+              "native-export-after-observer/native-reconciliation-result.json",
+              "native-export-after-observer/api-before-export-private.json",
+              "native-export-after-observer/namespace-inventory-before-export-private.json",
+              "native-export-after-observer/authority-observations-private.json"
+            ]
+          },
+          {
+            "criterion": "original financial/native evidence and candidate runtime identities preserved",
+            "result": "NOT RUN",
+            "missing": [
+              "final-preservation-result.json"
+            ]
+          },
+          {
+            "criterion": "real read-only browser correlates accepted scopes/artifacts/roster/logs/costs at all three viewports",
+            "result": "NOT RUN",
+            "missing": [
+              "browser/runner-terminal.json",
+              "browser/browser-result-private.json",
+              "browser/visual-inspection-result.json",
+              "native-export-after-observer/authority-observations-private.json"
+            ]
+          }
+        ],
+        "completeConcurrentMilestone": false,
+        "fullAdoptionGoalComplete": false,
+        "representativeCodingAllowed": false,
+        "limit": "Bounded A02 milestone only; remaining A01 browser/A03\u2013A19/adoption/release criteria remain open; fixture charges exclude real coding economics"
+      },
+      "originalObserverTerminal": false
     },
-    "installedAtPriorCheckpoint": false
+    "installedAtPriorCheckpoint": false,
+    "finalConcurrentEvidenceHarnessPreparation": {
+      "recordedAt": "2026-10-06T12:47:09.199129+00:00",
+      "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "classification": "Final evidence harness preparation while original bounded observer remains live",
+      "sourceOrFixtureSpecChanged": false,
+      "originalObserverRestarted": false,
+      "backendMutationCalls": 0,
+      "helpers": {
+        "verify_fresh_a02_preservation.py": {
+          "SHA256": "807365cd2d28756f76d78d00a773c39c952b915143330be045936ffca5494574",
+          "syntax": "PASS"
+        },
+        "a02-parallel/qualify_complete_concurrent.py": {
+          "SHA256": "a3345414d09fb02d35fc6949059a943f38f58960c4c40b64ed3ecaab92998252",
+          "syntax": "PASS"
+        },
+        "a02-parallel/export_native_current.py": {
+          "SHA256": "01f774648a5d2d5d50534ee980cc74ee059058bb6cc5f6bea53b669d531d6bcf",
+          "syntax": "PASS"
+        }
+      },
+      "completeMilestoneActualExecution": "NOT QUALIFIED; source/build gate PASS; eight runtime/browser/acceptance/preservation criteria missing",
+      "finalPreservationActualExecution": "NOT RUN",
+      "originalFinancialScopesRequired": 86,
+      "originalAcceptedConditionsRequired": 36,
+      "originalRepositoriesRequired": 34,
+      "originalReferencesRequired": 1154,
+      "runtimePodIdentityAndZeroRestartRequired": true,
+      "originalMilestoneBoundSeconds": 2400,
+      "actualBrowserVisualInspectionRequired": true,
+      "finalExportInventoryScope": "Full namespace inventory retained; original/current Job UID, Pod owner Job name, controller UID labels, Project/scope UID and exact attempt Job-name labels select conservative candidates; active or deleting-active prevents absence",
+      "explicitCapturePhases": [
+        "a02-running supplementary",
+        "a02-final required final"
+      ]
+    },
+    "finalExportJobNameIdentityCorrection": {
+      "recordedAt": "2026-10-06T12:42:02.441280+00:00",
+      "classification": "Private final export predicate corrected from numeric attempt label to retained execution Job name",
+      "observation": "Actual fresh planner Job tideproject.k8s/attempt label is numeric1; execution ID is its Job name, not that numeric label",
+      "sourceReference": "stage_job_bind.go and stage_outcome_unknown_work.go",
+      "beforeSHA256": "677df4f4b11916f4ff6003e346fcdc0ced004bf1dce2366b111d375d847bc389",
+      "afterSHA256": "4add26fbfb9f50a5de2e1385e526089e3cc0acc23aa190c837e667cc233f8445",
+      "originalBoundedObserverRestarted": false,
+      "liveObserverUnaffected": "Retained Job UID plus exact Project/scope UID matching remains active; dead attempt-ID comparison branch was supplementary only",
+      "finalExport": "NOT RUN; full namespace inventory, original Job UID, Project/scope UID and exact attempt Job-name candidates retained",
+      "sourceOrFixtureSpecChanged": false,
+      "backendMutationCalls": 0,
+      "syntax": "PASS"
+    },
+    "readinessPendingStateCorrection": {
+      "recordedAt": "2026-10-06T12:55:36.271524+00:00",
+      "classification": "Private readiness presentation corrected to distinguish pending join from observed failure",
+      "observedIssue": "Original complete aggregator preview marked unadmitted prerequisite-held join FAIL merely because its completion was pending",
+      "correction": "Incomplete executor endpoints and pending safe join report NOT RUN; actual premature intent or completed nonpositive overlap remains FAIL",
+      "beforeSHA256": "a3345414d09fb02d35fc6949059a943f38f58960c4c40b64ed3ecaab92998252",
+      "afterSHA256": "1c89e41e7f45f9ece1866235e5d79f065a9530d132c369f4e4a46ccd507c640a",
+      "fixtureObserverOrSourceChanged": false,
+      "backendMutationCalls": 0,
+      "syntax": "PASS"
+    }
   }
 }
