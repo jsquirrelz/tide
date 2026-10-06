@@ -46,9 +46,9 @@ proven resource cause. Scoped recovery/stability does not establish full
 concurrency or production readiness. Repeated preparation is measured only on
 three isolated synthetic fixtures; no live latency improvement is claimed.
 
-Single-Lease follow-up `fd50bfe2` is source-only: focused, lint, unit and Stage
-protocol **PASS** (7 / 20 focused; 2,118 unit; 61 / 176 protocol). Outcome
-admission running; completion/API, clean build/rollout/fresh A02 pending. Installed
+Single-Lease follow-up `fd50bfe2` is source-only: focused, lint, unit, Stage
+protocol and outcome admission **PASS** (7 / 20 focused; 2,118 unit; 61 / 176
+Stage; 24 / 82 admission). Completion running; API/build/rollout/fresh A02 pending. Installed
 `7d0bd839` remains qualified for recovery. No live speedup is claimed.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor

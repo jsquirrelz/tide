@@ -3208,7 +3208,7 @@
     }
   },
   "followupSingleLeaseCandidate": {
-    "recordedAt": "2026-10-06T11:20:24.008578+00:00",
+    "recordedAt": "2026-10-06T11:27:51.199747+00:00",
     "baseSource": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
     "installed": false,
     "sourceCheckpoint": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
@@ -3288,7 +3288,7 @@
       "Preserve preparation-only mode, every financial/Job mutation fence, original clocks/caps and idempotent lost-write recovery"
     ],
     "tradeOff": "One continuous Lease hold removes duplicate preparation and reacquisition; fairness and live timing must be qualified in fresh bounded concurrent workflow",
-    "requiredSourceQualification": "Lint/ordinary unit/Stage protocol PASS; outcome admission RUNNING; completion/API NOT RUN; complete source qualification still pending",
+    "requiredSourceQualification": "Lint/ordinary unit/Stage protocol/outcome admission PASS; completion RUNNING; API NOT RUN; complete source qualification still pending",
     "canonicalChangedSourceBuild": "NOT RUN",
     "freshConcurrentAcceptance": "NOT RUN; original A02 FAIL retained",
     "codingWorkflow": "NOT RUN",
@@ -3349,6 +3349,23 @@
         "ginkgoSummaries": [],
         "sourceExact": true,
         "logSHA256": "f898d8e6edda2409a89dbd2f082c088973bcd38eabb2c9c7419e8f47d7e53b51",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-outcome-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 504.6634788746014,
+        "finishedAt": "2026-10-06T11:24:45.657206+00:00",
+        "topLevelPasses": 24,
+        "subtestPasses": 82,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "0204a5512745bc599d82fca29c3c2aa3358a71bb11750d778bffd32f33f920ce",
         "ownedServers": 0,
         "ownedServersAbsent": true
       }

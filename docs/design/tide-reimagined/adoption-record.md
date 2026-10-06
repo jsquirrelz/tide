@@ -11282,3 +11282,12 @@ capacity at 11:15:58 measures host 7,352,074,240 bytes and VM ordinary
 new image import is currently prevented. No cleanup, build or import is attempted
 by this capacity observation. Reversible, authenticated capacity recovery is
 needed before importing new artifacts; no fixture deletion or threshold reduction.
+
+
+At 11:24:45 UTC, `make test-controller-outcome-protocol` on frozen `fd50bfe2`
+exits 0 in 504.663s: 24 top-level / 82 subtests, no skips/failures/timeouts,
+source exact, owned servers absent. Log SHA-256
+`0204a5512745bc599d82fca29c3c2aa3358a71bb11750d778bffd32f33f920ce`.
+Completion recovery starts next under its original 20-minute bound, then API.
+Four of six required source gates now PASS; candidate build/rollout/fresh
+concurrent acceptance remain NOT RUN. No source or live fixture is changed.
