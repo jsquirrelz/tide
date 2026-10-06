@@ -48,9 +48,12 @@ ordinary unit tests (157.242s < 300s), 61 Stage protocol tests / 176 subtests an
 **PASS**, no skips/failures (completion 1,122.745s < original 20m). Full
 458-spec API **PASS** (917.220s, no skips/failures). All six required gates
 **PASS** on frozen source. Clean Git archive/CLI and support-input audits PASS,
-zero overlays. Canonical application builds RUNNING; live recovery **NOT RUN**.
-Private builder setup PASS after byte-preserving compression of closed private
-evidence; original capacity-preflight FAIL retained. Candidate is not installed.
+zero overlays. Canonical manager/dashboard builds and full OCI audits **PASS**;
+owned builder fully retired, original engine inventory exact. Pre-rollout API/
+native preservation **PASS**; image imports/rollout/live recovery **NOT RUN**.
+Candidate is not installed. Later installed cfdb stability **FAIL**: one manager
+leader-Lease restart at 10:12:35 during pinned base extraction; same Pod UID/pin,
+Ready again and all 86 financial fields exact. Resource cause remains unproven.
 
 Original f614 stability **FAIL** stays recorded: timestamp drift and temporary
 Stage invalidation during unrelated seed Pod status churn. The incident's source

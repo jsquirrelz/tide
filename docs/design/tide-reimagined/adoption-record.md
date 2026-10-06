@@ -11054,3 +11054,60 @@ authentication and complete 15-archive reconciliation remain NOT RUN until
 qualified rollout. Original A02 FAIL, full-adoption limits and coding NOT RUN stay
 unchanged. A read-only source lead identifies duplicate normal outcome preparation
 under two Lease acquisitions; measured latency improvement is not claimed.
+
+
+## 2026-10-06 — Canonical expiry artifacts audited; installed cfdb restart retained before rollout
+
+Both clean canonical builds finish exit 0 within their unchanged 1,800-second
+role bounds: manager 737.513s recipe / 744.574s bounded runner; dashboard
+272.488s runner. Each freezes the same 1,657 working inputs and clean archive,
+zero overlays. Manager manifest
+`sha256:1869cccdbc33280a58a4cd6e5bcda686a32bb85fcdbfb8bba8fe3a0a1e7a43ef`;
+dashboard manifest
+`sha256:6970f0cbe87af5d27923a226f683e68cf9aa7c07dd747cada6a1191cd4e669b5`.
+Full OCI compressed blob and decoded diff-ID, config/platform/entrypoint/nonroot
+user/binary module audits PASS. Both image binaries record Go 1.26.4; host
+source qualification/CLI uses Go 1.26.3. Observed Docker is 29.5.2, Buildx
+0.34.0-desktop.1, Kind 0.31.0, kubectl 1.34.1. Kind server is 1.33.7, distinct
+from repository envtest 1.36.2; these are scoped environments, not general
+Kubernetes compatibility qualification. Static audits do not establish runtime
+acceptance or byte-identical builds. Application image imports/rollout NOT RUN.
+
+The 10:19:13 during-build runtime capture FAILS the zero-restart assertion: the
+installed cfdb manager retains Pod UID `be222885-e04a-42a5-9418-db976db32292`
+and exact image but has restart count 1. It is Ready again. Previous-container
+logs show original leader Lease renewal `context deadline exceeded` at 10:12:30
+and `leader election lost`; container exits 1 at 10:12:35 and restarts at
+10:12:40. This overlaps pinned Go base extraction, before application Go
+compilation. Exact CPU/I/O/API cause is unproven. Previous-log SHA-256
+`c2578a59e30000c909b92d7a7099e2756a4ae2f625612909e9671ef41863d513`.
+Financial field comparisons remain exact across all 86 scopes, and both
+Deployment UIDs/specs remain exact. The initial failed check and diagnostics
+are retained; empty financial diffs do not turn the restart observation into
+PASS. Earlier 60-second cfdb stability remains scoped to its earlier capture.
+Candidate7d is not installed and has no live stability result yet.
+
+After both terminal builds/audits, the authenticated private builder stops and
+is fully retired: only its context, container, sole volume, backed-up image and
+exclusive detached compilation cache. No shared prune/restart/reset occurs.
+Original engine inventory is exact at 263 images / three containers / 13 volumes,
+selected builder unchanged. No attached Linux loop remains; authenticated backup
+and both OCI artifacts are retained. Retiring the exclusive cache releases
+5,000,769,536 allocation bytes. Future rebuild needs fresh cache formatting.
+Host availability 9,572,954,112 bytes and VM ordinary availability 765,677,568
+bytes are measured at retirement; import must still pass the original per-role
+625,229,824-byte guard at execution time.
+
+Fresh before-rollout preservation PASS at 10:30:56 UTC: original 78 financial
+scopes, all eight failed-fixture financial scopes, original 33 repositories /
+1,082 references, 98 original non-runtime Pod UIDs and all 207 current non-Pod
+UIDs/declared configurations remain exact. Current catalog is 34 repositories /
+1,153 refs / 1,003 native refs, unchanged SHA-256
+`6a839e366584c5301a1f57187e4c603642fb403278d2175e34bd758f8a9886d1`.
+The original failed root is the only reserved, unstarted, unsettled Stage outcome
+in the namespace. The baseline explicitly authenticates the old cfdb manager's
+known one restart; it preserves the failed zero-restart observation. After
+rollout the new candidate must independently have restart count 0. No original
+clock, receipt, cap, attempt, spec, paid usage or native authority is changed.
+The original A02 FAIL and unresolved reservation remain; live recovery, complete
+15-archive accounting and representative coding are NOT RUN.

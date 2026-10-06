@@ -1883,7 +1883,7 @@
       "failures": [],
       "logSHA256": "28afa9ae5a922694155aba44c537260fcbfcad4b6b0f2af1ded1f8af7545035d"
     },
-    "result": "All six required source gates PASS incl26completion/92subtests and458API; clean archive/CLI/support audit PASS zero overlays; canonical application builds RUNNING; live recovery NOT RUN",
+    "result": "All six source gates, clean CLI/archive, both canonical builds/OCI audits, owned-builder retirement and before-rollout preservation PASS, zero overlays; not installed/imports/live recovery NOT RUN; later installed cfdb manager zero-restart observation FAIL retained",
     "changes": [
       "Route original finite-window expiry of nondeleting reserved unstarted outcomes to completion before new admission",
       "Require original loop expiry or deletion, positive bounded Job/Pod absence and original cleanup Lease before zero settlement",
@@ -1909,7 +1909,7 @@
     },
     "sourceManifestSHA256": "1637f72a7cbc84480dfefeeb014850a3ce03d679ca1d59aaee8b3c2b1e4f88ab",
     "sourceCheckpoint": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
-    "recordedAt": "2026-10-06T10:12:27.047375+00:00",
+    "recordedAt": "2026-10-06T10:33:59.042197+00:00",
     "requiredResults": {
       "lint-fix": {
         "exit": 0,
@@ -2384,10 +2384,9 @@
     },
     "allSixRequiredSourceGates": "PASS; source frozen; all owned envtest servers absent; original bounds intact",
     "canonicalBuildStatus": {
-      "manager": "RUNNING from clean7d archive",
-      "dashboard": "NOT RUN, queued after manager",
+      "manager": "PASS original1800sbound",
+      "dashboard": "PASS original1800sbound",
       "developmentOverlayCount": 0,
-      "originalRoleWatchdogSeconds": 1800,
       "DockerEngineLoad": false,
       "KindImport": "NOT RUN"
     },
@@ -2450,6 +2449,343 @@
       },
       "originalExpiryBuildHashFieldErrorRetained": true,
       "auditsExecuted": false
+    },
+    "canonicalBuilds": {
+      "results": [
+        {
+          "role": "manager",
+          "exit": 0,
+          "elapsedSeconds": 744.5738002127036,
+          "startedAt": "2026-10-06T10:09:53.212889+00:00",
+          "finishedAt": "2026-10-06T10:22:17.655225+00:00",
+          "stopReason": null,
+          "sourceExact": true,
+          "postCapacity": {
+            "hostAvailableBytes": 4960022528,
+            "dockerVMOrdinaryAvailableBytes": 512290816,
+            "cacheFileAllocatedBytes": 4582903808
+          }
+        },
+        {
+          "role": "dashboard",
+          "exit": 0,
+          "elapsedSeconds": 272.48817576281726,
+          "startedAt": "2026-10-06T10:22:20.659768+00:00",
+          "finishedAt": "2026-10-06T10:26:53.134542+00:00",
+          "stopReason": null,
+          "sourceExact": true,
+          "postCapacity": {
+            "hostAvailableBytes": 5484191744,
+            "dockerVMOrdinaryAvailableBytes": 511537152,
+            "cacheFileAllocatedBytes": 5000765440
+          }
+        }
+      ],
+      "terminal": true,
+      "exit": 0
+    },
+    "canonicalImageIdentities": {
+      "manager": {
+        "result": "PASS archive/config/all compressed blobs/all decoded layer diffIDs/entrypoint/nonroot identity/binary module audit",
+        "exit": 0,
+        "recordedAt": "2026-10-06T10:24:56.867224+00:00",
+        "elapsedSeconds": 2.852506820112467,
+        "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+        "sourceArchiveSHA256": "0ea7ec23a5a30a2a2009ae6b24a8bc1b76d63105e9559e6b6c46b13407aa477c",
+        "developmentOverlayCount": 0,
+        "ociArchiveSHA256": "9fe2e8e04693f2c7fc0f07ee15939d3303f4310a17c99e9d20386eb68d25062e",
+        "manifestDigest": "sha256:1869cccdbc33280a58a4cd6e5bcda686a32bb85fcdbfb8bba8fe3a0a1e7a43ef",
+        "configImageID": "sha256:e17d411627f8d78566abfa5f3b5c7a18403de7a587d9af74c5afe18d5ae44920",
+        "layers": [
+          {
+            "digest": "sha256:897d797d2723cf0e318402f4d6f37d51b011517e5cf09246b22155f0fa90dc81",
+            "diffID": "sha256:7211d01aba8fa2e9eb71ad34395cd313df5fc51a6b69b92d2dfad32cc37759cb",
+            "bytes": 3646875
+          },
+          {
+            "digest": "sha256:e112d672fec1634b9b2f43da8d3bae6996c61f108cbd59886d390c011ba3775a",
+            "diffID": "sha256:b98c604dbc82e223dcd9c1f3472f8e06406ffd5611a5d16d1dab6d9f880a2155",
+            "bytes": 6274944
+          },
+          {
+            "digest": "sha256:2cab80121286c58170ee60c2535ddc7fc85b440b03db8dc3be7dc55f6a3f6430",
+            "diffID": "sha256:1b13db516c1bf6754567ba222db1253fc6f1f3cdff6463ba707003840e6e8f8c",
+            "bytes": 35973635
+          }
+        ],
+        "binaryBytes": 78823707,
+        "binarySHA256": "d87941938d9a78e6d55feabc26553d082f39ca9b679262fb091004f4832bad85",
+        "toolchain": "go1.26.4",
+        "modulePath": "github.com/jsquirrelz/tide/cmd/manager",
+        "runtimeGitFilePresent": true,
+        "runtimeGitVersion": "NOT RUN",
+        "DockerEngineLoad": false,
+        "KindImport": "NOT RUN",
+        "completeRuntimeAcceptance": false,
+        "limit": "Static artifact audit; no container execution or byte-identical build claim"
+      },
+      "dashboard": {
+        "result": "PASS archive/config/all compressed blobs/all decoded layer diffIDs/entrypoint/nonroot identity/binary module audit",
+        "exit": 0,
+        "recordedAt": "2026-10-06T10:27:09.704497+00:00",
+        "elapsedSeconds": 5.9864877900108695,
+        "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+        "sourceArchiveSHA256": "0ea7ec23a5a30a2a2009ae6b24a8bc1b76d63105e9559e6b6c46b13407aa477c",
+        "developmentOverlayCount": 0,
+        "ociArchiveSHA256": "33525a216e30225f1e5463df02ec8356cb860ea5e47c923b0899922b6228a33c",
+        "manifestDigest": "sha256:6970f0cbe87af5d27923a226f683e68cf9aa7c07dd747cada6a1191cd4e669b5",
+        "configImageID": "sha256:2b7428e35b932676cde8a6350d9bcc93d30b8f725a576204f308ef6fec7d94f8",
+        "layers": [
+          {
+            "digest": "sha256:47de5dd0b812c573630914955e26abda537e09b5286a824c96e22e3854d4dd53",
+            "diffID": "sha256:92cb9c37b7d3957ac56645a979418f65e6c5bdba00eb99622affae5fc124ac07",
+            "bytes": 85845
+          },
+          {
+            "digest": "sha256:c172f21841dff4c8cf45cde46589c1c2616cefe7e819965e92e6d3475c428aa0",
+            "diffID": "sha256:621c35e751a51a9a9dc3e80aa0b7fe8be2a93402ea6ccd307d30852cd7776cda",
+            "bytes": 12675
+          },
+          {
+            "digest": "sha256:99515e7b4d35e0652d3b0fde571b6ec269222ecacc506f026e1758d6261e9109",
+            "diffID": "sha256:c8b007d0206e4b10ed4d3b3d99dfeab47c2648e82011989fd78a5731baf33fc3",
+            "bytes": 288536
+          },
+          {
+            "digest": "sha256:99ba982a9142213c751a1709dcf088e63d8601f03b3f211bae037be698fef270",
+            "diffID": "sha256:bec7e6bb35e05d1284f28b10d2150c259717d91c658c4c10c08424bb9466caba",
+            "bytes": 254453
+          },
+          {
+            "digest": "sha256:d6b1b89eccacc15c2420b2776d72c1dae334a00805ed9af54bf2f71e4d536f28",
+            "diffID": "sha256:275a30dd8ce958b21daa9ad962c6fbc09f98306ee2f486b65c9075dc257b1412",
+            "bytes": 32093
+          },
+          {
+            "digest": "sha256:2780920e5dbfbe103d03a583ed75345306e572ec5a48cb10361f046767d9f29a",
+            "diffID": "sha256:4d049f83d9cf21d1f5cc0e11deaf36df02790d0e60c1a3829538fb4b61685368",
+            "bytes": 67
+          },
+          {
+            "digest": "sha256:7c12895b777bcaa8ccae0605b4de635b68fc32d60fa08f421dc3818bf55ee212",
+            "diffID": "sha256:af5aa97ebe6ce1604747ec1e21af7136ded391bcabe4acef882e718a87c86bcc",
+            "bytes": 188
+          },
+          {
+            "digest": "sha256:3214acf345c0cc6bbdb56b698a41ccdefc624a09d6beb0d38b5de0b2303ecaf4",
+            "diffID": "sha256:6f1cdceb6a3146f0ccb986521156bef8a422cdbb0863396f7f751f575ba308f4",
+            "bytes": 123
+          },
+          {
+            "digest": "sha256:52630fc75a18675c530ed9eba5f55eca09b03e91bd5bc15307918bbc1a7e7296",
+            "diffID": "sha256:bd3cdfae1d3fdd83a2231d608969b38b82349777c2fff9a7c12d54f8ac5c9b38",
+            "bytes": 162
+          },
+          {
+            "digest": "sha256:dd64bf2dd177757451a98fcdc999a339c35dee5d9872d8f4dc69c8f3c4dd0112",
+            "diffID": "sha256:4cde6b0bb6f50a5f255eef7b2a42162c661cf776b803225dcac9a659e396bb6b",
+            "bytes": 80
+          },
+          {
+            "digest": "sha256:b839dfae01f66e15c6a8b63520557ed315bdfe036342fa7a0c537259f10d7a9a",
+            "diffID": "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
+            "bytes": 351
+          },
+          {
+            "digest": "sha256:ebddc55facdc6b1f7e0f30816a5fc7cc62f38abdf76c0a8b0a0ce52085754795",
+            "diffID": "sha256:187cfc6d1e3e8a40a5e64653bcd3239c140807dcf1c09e48021178705a5a6139",
+            "bytes": 311
+          },
+          {
+            "digest": "sha256:bdfd7f7e5bf6fc27e70b59101db21c3d8284d283884419dd5fe7020583bb79ca",
+            "diffID": "sha256:5fd2536c39c0700be8b7b4344e375196da2f126842fd8ede66996a18860a3890",
+            "bytes": 136993
+          },
+          {
+            "digest": "sha256:5bf7d08260215edb031c3f6c3acceded02949c82cb275ce8bea9803c460414e3",
+            "diffID": "sha256:603754c6ad30c49c804e183b06855320eb357ee505f698f78b1d92078e3dfefa",
+            "bytes": 36067929
+          }
+        ],
+        "binaryBytes": 85019945,
+        "binarySHA256": "4f0bac78cbeab094e889becb4e3b89fe8a49eec1c2facaba39895a0054af9a09",
+        "toolchain": "go1.26.4",
+        "modulePath": "github.com/jsquirrelz/tide/cmd/dashboard",
+        "runtimeGitFilePresent": false,
+        "runtimeGitVersion": null,
+        "DockerEngineLoad": false,
+        "KindImport": "NOT RUN",
+        "completeRuntimeAcceptance": false,
+        "limit": "Static artifact audit; no container execution or byte-identical build claim"
+      }
+    },
+    "ownedBuilderRetirement": {
+      "startedAt": "2026-10-06T10:28:36.561462+00:00",
+      "finishedAt": "2026-10-06T10:28:50.345248+00:00",
+      "steps": [
+        {
+          "step": "unregister-owned-builder",
+          "command": [
+            "docker",
+            "buildx",
+            "rm",
+            "tide-host-ext4-unstarted-expiry-20261006"
+          ],
+          "exit": 0,
+          "elapsedSeconds": 0.2857889235019684
+        },
+        {
+          "step": "remove-stopped-owned-builder",
+          "command": [
+            "docker",
+            "container",
+            "rm",
+            "29dbc20f21afbddc009775228e627e8936aabf568ba03e8db007108b798fa0c2"
+          ],
+          "exit": 0,
+          "elapsedSeconds": 0.14958293456584215
+        },
+        {
+          "step": "remove-sole-owned-volume",
+          "command": [
+            "docker",
+            "volume",
+            "rm",
+            "b9c8b270c89f3c4e97e3bc389628f83618b881c6422032c779a009dea527f14f"
+          ],
+          "exit": 0,
+          "elapsedSeconds": 0.13954766653478146
+        },
+        {
+          "step": "remove-backed-up-owned-image",
+          "command": [
+            "docker",
+            "image",
+            "rm",
+            "--no-prune",
+            "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e"
+          ],
+          "exit": 0,
+          "elapsedSeconds": 0.9035558803007007
+        }
+      ],
+      "terminal": true,
+      "exit": 0,
+      "originalInventoryExact": true,
+      "originalImages": 263,
+      "originalContainers": 3,
+      "originalVolumes": 13,
+      "selectedBuilderUnchanged": true,
+      "attachedLinuxLoops": 0,
+      "idleReadOnlyHostDescriptors": [
+        {
+          "pid": 7631,
+          "fd": "38r",
+          "readOnly": true,
+          "ownerExecutable": "/System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine"
+        }
+      ],
+      "cacheAllocatedBytesBefore": 5000769536,
+      "cacheLogicalBytesAfter": 0,
+      "cacheAllocatedBytesAfter": 0,
+      "hostAvailableBytes": 9572954112,
+      "dockerVMOrdinaryAvailableBytes": 765677568,
+      "scope": "Retire only terminal-build owned context/container/volume/image/cache; original shared resources exact, application/native resources untouched; canonical archives/configs/logs and authenticated builder backup retained",
+      "futureRebuildLimit": "Private compile cache deliberately retired; fresh formatting required"
+    },
+    "beforeRolloutPreservation": {
+      "recordedAt": "2026-10-06T10:30:56.243905+00:00",
+      "phase": "before",
+      "exit": 0,
+      "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+      "originalFinancialScopesExact": 78,
+      "newFixtureFinancialScopes": 8,
+      "allOtherFinancialExecutionFieldsExact": true,
+      "rootRecovery": "NOT RUN",
+      "paidCostCentsUnchanged": 14,
+      "tokensUnchanged": 280,
+      "originalNativeRepositoriesExact": 33,
+      "originalNativeReferencesExact": 1082,
+      "currentRepositoryCount": 34,
+      "soleNewReference": null,
+      "originalNonRuntimePodUIDsExact": 98,
+      "allNonPodUIDsAndDeclaredConfigurationExact": 207,
+      "originalEngineInventoryExact": true,
+      "freshImmediateAcceptedConditionCount": 36,
+      "priorInstalledCfdbManagerRestartCount": 1,
+      "priorZeroRestartObservation": "FAIL preserved; fresh post-rollout candidate must have restart0",
+      "nativeRecordAuthentication": "NOT RUN in this helper; separate production Go settlement validator required",
+      "completeA02Acceptance": false,
+      "originalBoundedA02": "FAIL retained",
+      "productionDeployment": false
+    },
+    "installedCfdbLaterStabilityFailure": {
+      "recordedAt": "2026-10-06T10:22:33.963347+00:00",
+      "captureAt": "2026-10-06T10:19:13.402815+00:00",
+      "podUID": "be222885-e04a-42a5-9418-db976db32292",
+      "containerStatuses": [
+        {
+          "name": "manager",
+          "restartCount": 1,
+          "ready": true,
+          "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:a25a6e2075556036ed43da19a2623510395d23c0904833c01b9e46ba41d90fc2",
+          "state": {
+            "running": {
+              "startedAt": "2026-10-06T10:12:40Z"
+            }
+          },
+          "lastState": {
+            "terminated": {
+              "containerID": "containerd://517379a43d40a2a24406ce32bea6d0f17d46555330b746ab6f5f4ee740653060",
+              "exitCode": 1,
+              "finishedAt": "2026-10-06T10:12:35Z",
+              "reason": "Error",
+              "startedAt": "2026-10-06T08:05:53Z"
+            }
+          }
+        }
+      ],
+      "candidateInstalled": false,
+      "sourceCommit": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
+      "all86FinancialExecutionFieldsExact": true,
+      "deploymentUIDsAndSpecsExact": true,
+      "stabilityResult": "FAIL zero-restart observation; managerrestart1",
+      "causalLimit": "Canonical-build interval overlap only; exact CPU/I/O/API cause not established",
+      "managerExitReason": "Leader Lease renewal context deadline exceeded, manager reports leader election lost",
+      "leaderFailureLogAt": "2026-10-06T10:12:30.355672442Z",
+      "containerFinishedAt": "2026-10-06T10:12:35Z",
+      "managerBuildPhaseAtExit": "Pinned Go base-image extraction; application Go compilation starts later",
+      "previousContainerLogSHA256": "c2578a59e30000c909b92d7a7099e2756a4ae2f625612909e9671ef41863d513"
+    },
+    "observedToolchain": {
+      "recordedAt": "2026-10-06T10:17:39.868002+00:00",
+      "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+      "dockerClientVersion": "29.5.2",
+      "dockerServerVersion": "29.5.2",
+      "dockerServerPlatform": "linux/amd64",
+      "dockerServerKernel": "6.12.76-linuxkit",
+      "buildxVersion": "v0.34.0-desktop.1",
+      "buildxGitCommit": "e655a179805a207c4e98cfbd36e978cd0edfb8f9",
+      "kubectlClientVersion": "v1.34.1",
+      "kustomizeVersion": "v5.7.1",
+      "kindVersion": "v0.31.0",
+      "kindBuildGoVersion": "go1.25.5",
+      "hostCLICompiler": "go1.26.3 darwin/amd64",
+      "envtestVersion": "1.36.2-darwin-amd64",
+      "builderImageID": "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+      "builderResourceLimits": {
+        "cpus": 2,
+        "memoryGiB": 3,
+        "swapExtra": false
+      },
+      "developmentOverlayCount": 0,
+      "applicationImageCompiler": "go1.26.4 linux/amd64, both terminal OCI binary module audits",
+      "scope": "Read-only installed build/qualification toolchain; commands completed0; final application artifacts and runtime verification pending",
+      "isolatedKindServerVersion": "v1.33.7",
+      "isolatedKindServerPlatform": "linux/amd64",
+      "isolatedKindServerBuildGoVersion": "go1.24.11",
+      "qualificationVersionLimit": "Repository envtest1.36.2 and dedicated Kind1.33.7 are distinct observed qualification environments, not a claim of general Kubernetes version compatibility",
+      "updatedAt": "2026-10-06T10:30:21.297874+00:00"
     }
   }
 }
