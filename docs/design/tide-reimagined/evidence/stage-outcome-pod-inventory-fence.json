@@ -3208,10 +3208,10 @@
     }
   },
   "followupSingleLeaseCandidate": {
-    "recordedAt": "2026-10-06T11:12:51.596509+00:00",
+    "recordedAt": "2026-10-06T11:20:24.008578+00:00",
     "baseSource": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
     "installed": false,
-    "sourceCheckpoint": "Normal source/docs checkpoint after focused, lint and ordinary unit PASS; source identity recorded in checkpoint receipt; remaining qualification not asserted",
+    "sourceCheckpoint": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
     "changedPaths": [
       "internal/controller/stage_outcome_dispatch.go",
       "internal/controller/stage_outcome_reconcile.go",
@@ -3288,7 +3288,7 @@
       "Preserve preparation-only mode, every financial/Job mutation fence, original clocks/caps and idempotent lost-write recovery"
     ],
     "tradeOff": "One continuous Lease hold removes duplicate preparation and reacquisition; fairness and live timing must be qualified in fresh bounded concurrent workflow",
-    "requiredSourceQualification": "Lint and ordinary unit PASS; four broader controller tiers RUNNING/NOT RUN, not complete source qualification",
+    "requiredSourceQualification": "Lint/ordinary unit/Stage protocol PASS; outcome admission RUNNING; completion/API NOT RUN; complete source qualification still pending",
     "canonicalChangedSourceBuild": "NOT RUN",
     "freshConcurrentAcceptance": "NOT RUN; original A02 FAIL retained",
     "codingWorkflow": "NOT RUN",
@@ -3334,8 +3334,57 @@
         "ownedServersAbsent": true,
         "unitWallSeconds": 165.6318556861952,
         "ci300sWallPassed": true
+      },
+      "test-controller-stage-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 303.11344041023403,
+        "finishedAt": "2026-10-06T11:16:19.086826+00:00",
+        "topLevelPasses": 61,
+        "subtestPasses": 176,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "f898d8e6edda2409a89dbd2f082c088973bcd38eabb2c9c7419e8f47d7e53b51",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
       }
     },
-    "sourceManifestSHA256": "08c0190e40ef79c2c077532ccd23723af098a958233f51e672b714f21132bfc0"
+    "sourceManifestSHA256": "08c0190e40ef79c2c077532ccd23723af098a958233f51e672b714f21132bfc0",
+    "sourceCheckpointVerification": {
+      "recordedAt": "2026-10-06T11:13:30.364155+00:00",
+      "exit": 0,
+      "refs": {
+        "HEAD": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+        "main": "cf773f385afe5e05bf0f27724937d89cfba806bf",
+        "checkpoint/tide-stage-adoption-20261004": "ee6b67a8b920d87986b44ff9183a7da067d8fcee"
+      },
+      "stagedPaths": [
+        "internal/controller/stage_outcome_dispatch.go",
+        "internal/controller/stage_outcome_reconcile.go",
+        "internal/controller/stage_outcome_dispatch_test.go",
+        "docs/design/tide-reimagined/evidence/stage-outcome-pod-inventory-fence.json",
+        "docs/design/tide-reimagined/current-acceptance.md",
+        "docs/design/tide-reimagined/adoption-record.md"
+      ],
+      "protectedExact": true,
+      "sourceExact": true,
+      "indexEmpty": true,
+      "normalHooks": true,
+      "explicitHookOverrides": false,
+      "qualification": "Single-Lease normal admission: focused 7 tests / 20 subtests, lint and 2,118 ordinary unit tests PASS (165.632s < 300s). Four broader controller tiers running; clean candidate build and live concurrency NOT RUN, candidate not installed. Qualified installed7d expiry/native/accounting/scoped stability retained. Original bounded A02/root/Project FAIL; full adoption/workbench/release/coding unqualified."
+    },
+    "nextBuildCapacityObservation": {
+      "recordedAt": "2026-10-06T11:15:58.150949+00:00",
+      "dockerVMOrdinaryAvailableBytes": 503570432,
+      "hostAvailableBytes": 7352074240,
+      "unchangedImportGuardBytes": 625229824,
+      "freshImageImportCurrentlyAllowed": false,
+      "backendMutationCalls": 0,
+      "scope": "Capacity observation only; no candidate build/import/cleanup executed"
+    }
   }
 }

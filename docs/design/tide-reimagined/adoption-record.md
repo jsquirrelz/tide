@@ -11260,3 +11260,25 @@ records this limited qualification, not complete source/runtime acceptance.
 Changed-source canonical builds, isolated rollout, fresh complete A02/browser
 and representative coding remain NOT RUN. Original branch refs and unrelated
 planning edits are preserved; no remote publication is performed.
+
+
+Normal source checkpoint `fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a` now records
+exactly the three Go paths and three qualification documents, normal hooks,
+no overrides, index empty. All frozen source and three unrelated planning-file
+hashes remain exact; `main` and original preservation branch remain unchanged.
+The first private checkpoint-helper preparation has an extra literal quote;
+Python syntax checking fails before any Git mutation. That failed preparation
+is retained, corrected before execution, and does not affect source qualification.
+The actual normal commit and before/after preservation checks exit 0.
+
+The same source passes `make test-controller-stage-protocol` at 11:16:19 UTC:
+exit 0 in 303.113s, 61 top-level / 176 subtests, no skips/failures/timeouts,
+source exact and owned servers absent. Log SHA-256
+`f898d8e6edda2409a89dbd2f082c088973bcd38eabb2c9c7419e8f47d7e53b51`.
+Outcome admission runs next; completion/API remain NOT RUN. The source checkpoint
+is not a complete qualification or installed candidate. Read-only next-build
+capacity at 11:15:58 measures host 7,352,074,240 bytes and VM ordinary
+503,570,432 bytes. The original Kind import guard remains 625,229,824 bytes;
+new image import is currently prevented. No cleanup, build or import is attempted
+by this capacity observation. Reversible, authenticated capacity recovery is
+needed before importing new artifacts; no fixture deletion or threshold reduction.
