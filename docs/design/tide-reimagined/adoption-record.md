@@ -11563,3 +11563,91 @@ pending. Pending endpoints/join now report NOT RUN; actual premature intent or
 completed nonpositive overlap remains FAIL. Original helper/preview bytes and
 correction metadata are retained. These are private qualification changes, not
 application-source changes or new passing runtime acceptance.
+
+## 2026-10-06 — Original fresh A02 terminates FAIL; ledger and preservation qualify
+
+The original `fd50bfe2` observer is terminal, exit 1 / child exit 1 at
+13:11:30.864719 UTC, after 2,129.178633s within the unchanged 2,400s bound.
+It stops on the actual settled Unknown condition rather than reaching the outer
+watchdog. No observer restart, verification-clock reset, fixture change,
+manual activation or source overlay occurs. Positive executor overlap remains
+FAIL (-55s). Complete concurrent acceptance and representative coding remain
+unqualified. The earlier RUNNING entries above describe historical observations.
+
+The first containing Stage, UID `8ee202e2-0391-4057-9843-b9bf47fa2afa`, retains
+original outcome attempt `tide-stage-outcome-2eb569681e61280a7679924c9756bdf05570caff`
+and Job UID `8d0a2b81-85e9-49c6-b151-e3abc6df7315`. Intent is requested at
+13:03:03, reserved at 13:04:28, dispatch intent recorded at 13:04:51 and suspended
+Job created at 13:05:20. At 13:10:05, that exact Job remains suspended with no
+owned Pod. The observed hold is `verification loop remaining duration cannot
+contain original worker and Job grace`. The API's Running execution state is
+binding evidence here, not evidence of worker-container activation.
+
+The fenced native archive authenticates the original input SHA
+`31660cb227ab410bace26552e77c768592ba4e3472d4001809ea2c6fc8b3c9e1`:
+verification remains 12m, worker cap 480s and repository Job grace 60s. This
+leaves 180s initial activation room. Cleanup independently bounds suspended
+activation to five minutes from original dispatch intent; the 12m outer
+verification window is not the only expiry gate. Original execution becomes
+Unknown at 13:10:55 and settles its original 10-cent reservation. The bound Job
+is absent from the post-observer inventory. No output or accepted Stage result
+is invented from absence of a running Pod.
+
+Read-only native export exits 0: 501,760 archive bytes, 51 references, exact
+reference contents before/export/after. The source-qualified production Go
+auditor then runs all eight current scope validators with an uncached live
+Kubernetes reader and zero backend mutations. It exits 1 after 19.634s:
+two Tasks and the grandchild Stage PASS; join Task, first containing Stage,
+second Stage, root Stage and Project FAIL. Live references remain equal to
+the export across that audit. The join has no execution intent, reservation or
+Job in the retained original capture; no premature join admission is observed.
+Safe dependency holding is proved only for this failed run, not a completed join.
+
+Independent immutable archive reconciliation exits 0, scoped to accounting:
+11 unique original settlements, 10 known-cost attempts totaling 10 fixture
+cents / 200 tokens, and one conservative Unknown charge of 10 cents. Total
+20 cents matches Project spend exactly. Original owner/ancestry/input hashes
+and settled execution observations reconcile; the three native acceptance
+archives match retained integration/check/artifact evidence. Project pending
+usage, unsettled execution reservations and active owned Jobs/Pods are absent.
+This scoped PASS cannot override the failed current acceptance validators.
+Unknown is a conservative accounting estimate; actual provider usage, complete
+real cost and coding economics are not established.
+
+Final preservation exits 0 at 13:18:14 UTC: all 86 original financial scopes,
+36 accepted conditions, 207 non-Pod declarations, 112 non-runtime Pod
+specifications and all 34 historical repositories / 1,154 references remain
+exact. Only the new Project's repository and eight scopes are added. Current
+manager/dashboard identities, digest pins, Ready status and zero restarts remain
+exact; original Docker images, containers, volumes and selected builder remain
+exact. The final catalog has 35 repositories / 1,205 references (1,050 native).
+
+Curated terminal results and authenticated private evidence hashes are recorded
+in `evidence/stage-outcome-pod-inventory-fence.json`; private export, raw API
+captures and logs remain excluded from staging. Full accepted-fixture browser
+qualification is NOT RUN because its required accepted fixture is unavailable.
+The current matrix records complete A02 FAIL. All six required source gates,
+canonical clean-source builds, zero overlays and scoped preservation still PASS.
+No new application correction or runtime performance improvement is claimed.
+
+The next correction requires measuring complete preparation/dispatch boundaries
+and identifying the source of repeated latency before another candidate build.
+Task dispatch already uses one Project Lease. Reusing bounded observations
+within one validation may reduce work, but fresh immutable-input, accounting,
+Job identity and final authority fences must remain at each write boundary.
+Transport throttling and host-resource explanations remain hypotheses. After
+repeated failed fixtures, another unchanged run is not a correction. Preserve
+this failure and its original identities, then qualify a focused measured change
+through source checks, a new clean repository build and a fresh bounded fixture.
+Complete positive overlap, join/Stages/root/Project acceptance, exact accounting
+without Unknown, and actual browser correlation remain the next delivery gate.
+
+The final private readiness presentation also needed a correction: it initially
+reported the actual failed observer/native audit NOT RUN because no successful
+accepted-fixture capture existed. Original helper and preview bytes are retained.
+Those checks now assess original terminal evidence and the authenticated
+export-time UID census directly. Actual observer/native/accounting failures are
+FAIL; safe incomplete join and unavailable accepted-fixture browser stay NOT RUN.
+Source/build, exact fixture specification and final preservation PASS. Overall
+readiness remains NOT QUALIFIED / exit 2. No acceptance gate is relaxed and no
+complete milestone receipt is created.

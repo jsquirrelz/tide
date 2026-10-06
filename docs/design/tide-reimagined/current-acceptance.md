@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Fresh overlap FAIL; acceptance RUNNING | [`fd50bfe2`](evidence/stage-outcome-pod-inventory-fence.json): both independent executors exited zero with a 55s gap. Original 40m observer continues; complete acceptance/accounting/browser pending. Prior `cfdbf4e2` +8s overlap/root-Project FAIL and scoped expiry recovery remain in history. |
+| A02 | Complete concurrent milestone FAIL | [`fd50bfe2`](evidence/stage-outcome-pod-inventory-fence.json): executors exit zero with a 55s gap; original observer exits 1 after 2,129.179s. Production validators accept two Tasks / one Stage; containing outcome settles Unknown, join/root/Project remain unaccepted. Full browser NOT RUN. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -50,8 +50,15 @@ Fresh A02 `repository-a02-single-lease-1791290141-2c377941` on `fd50bfe2` is
 admitted through the real CLI. Original 40m capture / 12m window / 20-cent
 verification / 200-cent Project cap / three workers remain unchanged. Both
 independent executors exited zero with a **55-second gap: overlap FAIL**.
-Eight-scope acceptance, final accounting and full browser correlation remain
-pending. Mid-run preservation PASS; original observer is still running.
+Original observer exits 1 at 13:11:30 UTC after 2,129.179s, within its unchanged
+2,400s bound. Current production validators prove three accepted scopes / eight;
+join/root/Project remain unaccepted. Eleven immutable settlements reconcile to
+20 fixture cents / 200 tokens: 10 known fixture cents plus 10 conservative
+Unknown cents for the never-activated containing outcome. Its original bound
+Job is stopped; pending usage, unsettled reservations and active owned work are
+absent. Final preservation PASS for all prior evidence and exact runtime pins.
+Full accepted-fixture browser NOT RUN. Admission latency is measured; its
+resource/transport/repeated-read cause remains unproven.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting and real

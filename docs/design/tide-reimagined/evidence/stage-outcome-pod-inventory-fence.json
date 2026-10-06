@@ -3290,7 +3290,7 @@
     "tradeOff": "One continuous Lease hold removes duplicate preparation and reacquisition; fairness and live timing must be qualified in fresh bounded concurrent workflow",
     "requiredSourceQualification": "All six required source gates PASS, no skips/failures/timeouts, source exact and owned API/etcd servers absent; original bounds retained",
     "canonicalChangedSourceBuild": "Manager RUNNING under original1800s/free-space bounds; dashboard queued; neither installed",
-    "freshConcurrentAcceptance": "NOT RUN; original A02 FAIL retained",
+    "freshConcurrentAcceptance": "FAIL complete bounded concurrent milestone",
     "codingWorkflow": "NOT RUN",
     "qualificationLimit": "Complete required source qualification and clean archive/CLI PASS, zero overlays; current source not installed; canonical application builds/OCI audits/imports/rollouts/fresh complete concurrent acceptance pending",
     "requiredResults": {
@@ -4610,8 +4610,8 @@
       "Original completed bounded A02 FAIL and earlier runtime stability failures retained; scoped candidate stability cannot establish full concurrent acceptance"
     ],
     "runtimeCandidateInstalled": true,
-    "freshConcurrencyAcceptance": false,
-    "representativeCoding": "NOT RUN; after concurrent milestone PASS",
+    "freshConcurrencyAcceptance": "FAIL: executor gap and containing outcome Unknown",
+    "representativeCoding": "NOT RUN; complete concurrent milestone required",
     "freshA02": {
       "identity": {
         "name": "repository-a02-single-lease-1791290141-2c377941",
@@ -4655,7 +4655,7 @@
         "captureWallBoundSeconds": 2400,
         "fixtureClockReset": false
       },
-      "result": "FAIL positive executor overlap; original bounded acceptance observer still RUNNING",
+      "result": "FAIL complete concurrent milestone",
       "originalBoundsAndSpecUnchanged": true,
       "completeA02Acceptance": false,
       "executorTiming": {
@@ -4995,7 +4995,7 @@
         "causeProven": false
       },
       "readinessPreview": {
-        "recordedAt": "2026-10-06T12:55:42.372969+00:00",
+        "recordedAt": "2026-10-06T13:20:35.000682+00:00",
         "result": "NOT QUALIFIED",
         "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
         "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
@@ -5013,18 +5013,19 @@
           },
           {
             "criterion": "fresh exact identity and original specification/budgets/windows",
-            "result": "NOT RUN",
-            "missing": [
-              "accepted-observation-private.json"
-            ]
+            "result": "PASS",
+            "missing": [],
+            "evidenceSHA256": {
+              "cli-apply-result.json": "c19f521f7646f431d0c7e51bef08f816854403fc9b2607bf50c47da2a8264bd7",
+              "created-project-private.json": "cbb8ca7a63d86c5fad88b236d2a775302426fab0188e60f34835ac234419c063",
+              "native-export-after-observer/api-before-export-private.json": "28d247946aa3042288cbfc5d91a5b168c98bb09e9157b9dce8b4318380bd7a5c"
+            }
           },
           {
             "criterion": "original bounded observer accepted root and Project",
-            "result": "NOT RUN",
-            "missing": [
-              "observer-terminal.json",
-              "accepted-observation-private.json"
-            ]
+            "result": "FAIL",
+            "missing": [],
+            "error": "original observer did not accept"
           },
           {
             "criterion": "positive actual independent executor container overlap",
@@ -5040,29 +5041,23 @@
           },
           {
             "criterion": "production native validators accept exactly all eight current scopes",
-            "result": "NOT RUN",
-            "missing": [
-              "native-export-after-observer/authority-audit-result.json",
-              "native-export-after-observer/authority-observations-private.json",
-              "accepted-observation-private.json"
-            ]
+            "result": "FAIL",
+            "missing": [],
+            "error": "current production native audit failed"
           },
           {
             "criterion": "every retained role attempt reconciled once with no Unknown/pending/reservation/active work",
-            "result": "NOT RUN",
-            "missing": [
-              "native-export-after-observer/native-reconciliation-result.json",
-              "native-export-after-observer/api-before-export-private.json",
-              "native-export-after-observer/namespace-inventory-before-export-private.json",
-              "native-export-after-observer/authority-observations-private.json"
-            ]
+            "result": "FAIL",
+            "missing": [],
+            "error": "accounting unresolved"
           },
           {
             "criterion": "original financial/native evidence and candidate runtime identities preserved",
-            "result": "NOT RUN",
-            "missing": [
-              "final-preservation-result.json"
-            ]
+            "result": "PASS",
+            "missing": [],
+            "evidenceSHA256": {
+              "final-preservation-result.json": "630220da6e4105c809be014a31b9c639f76888fa82259a8a23c4fd6b00a2b023"
+            }
           },
           {
             "criterion": "real read-only browser correlates accepted scopes/artifacts/roster/logs/costs at all three viewports",
@@ -5070,8 +5065,7 @@
             "missing": [
               "browser/runner-terminal.json",
               "browser/browser-result-private.json",
-              "browser/visual-inspection-result.json",
-              "native-export-after-observer/authority-observations-private.json"
+              "browser/visual-inspection-result.json"
             ]
           }
         ],
@@ -5080,7 +5074,163 @@
         "representativeCodingAllowed": false,
         "limit": "Bounded A02 milestone only; remaining A01 browser/A03\u2013A19/adoption/release criteria remain open; fixture charges exclude real coding economics"
       },
-      "originalObserverTerminal": false
+      "originalObserverTerminal": true,
+      "observerTerminal": {
+        "exit": 1,
+        "childExit": 1,
+        "stopReason": null,
+        "startedAt": "2026-10-06T12:36:01.725510+00:00",
+        "finishedAt": "2026-10-06T13:11:30.864719+00:00",
+        "elapsedSeconds": 2129.1786331525072,
+        "logSHA256": "9af0152f93761760e330518cc60dbbdc5d1b2a088034662e91dc0e0f46ded0ad",
+        "nativeProjectAcceptanceObserved": false,
+        "completeA02Acceptance": false,
+        "note": "Original capture bound; overlap, native acceptance/accounting and browser correlation remain separate exit criteria"
+      },
+      "terminalReconciliationSummary": {
+        "recordedAt": "2026-10-06T13:19:18.235589+00:00",
+        "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+        "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
+        "result": "FAIL complete concurrent milestone",
+        "observerTerminal": {
+          "exit": 1,
+          "childExit": 1,
+          "stopReason": null,
+          "startedAt": "2026-10-06T12:36:01.725510+00:00",
+          "finishedAt": "2026-10-06T13:11:30.864719+00:00",
+          "elapsedSeconds": 2129.1786331525072,
+          "logSHA256": "9af0152f93761760e330518cc60dbbdc5d1b2a088034662e91dc0e0f46ded0ad",
+          "nativeProjectAcceptanceObserved": false,
+          "completeA02Acceptance": false,
+          "note": "Original capture bound; overlap, native acceptance/accounting and browser correlation remain separate exit criteria"
+        },
+        "nativeAuthority": {
+          "exit": 1,
+          "result": "FAIL",
+          "observedScopes": 8,
+          "acceptedScopes": 3,
+          "unacceptedScopes": 5,
+          "backendMutationCalls": 0,
+          "liveRefsEqualExportBeforeAndAfter": true
+        },
+        "accounting": {
+          "settledAttemptCount": 11,
+          "settledFixtureCostCents": 20,
+          "tokens": 200,
+          "unknownSettlementCount": 1,
+          "paidAttemptCount": 10,
+          "paidFixtureCostCents": 10,
+          "conservativeUnknownCostCents": 10,
+          "projectPendingUsageAbsent": true,
+          "noActiveOwnedPods": true,
+          "noUnsettledExecutionReservations": true
+        },
+        "firstContainingOutcome": {
+          "stageUID": "8ee202e2-0391-4057-9843-b9bf47fa2afa",
+          "attemptID": "tide-stage-outcome-2eb569681e61280a7679924c9756bdf05570caff",
+          "jobUID": "8d0a2b81-85e9-49c6-b151-e3abc6df7315",
+          "requestedAt": "2026-10-06T13:03:03Z",
+          "dispatchStartedAt": "2026-10-06T13:04:51Z",
+          "finishedAt": "2026-10-06T13:10:55Z",
+          "state": "Unknown",
+          "settled": true,
+          "settledCostCents": 10,
+          "originalReservationCents": 10,
+          "originalInputSHA256Verified": true,
+          "originalVerificationWindow": "12m0s",
+          "originalWorkerCapSeconds": 480,
+          "jobGraceSeconds": 60,
+          "suspendedOriginalJobObservationSHA256": "c700ca81062d67af501753e4d7f574047e670fc8bcbb05df7c9ec5b5e4ab8641",
+          "originalBoundJobAbsentAtExport": true,
+          "noOwnedCandidateActivePodsAtExport": true,
+          "originalFiveMinuteActivationCleanupWindow": true,
+          "gateReason": "verification loop remaining duration cannot contain original worker and Job grace",
+          "causalAttribution": "Admission timing measured; repeated-read, transport-throttle or host-resource causes not established"
+        },
+        "finalPreservation": {
+          "recordedAt": "2026-10-06T13:18:14.906792+00:00",
+          "exit": 0,
+          "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+          "phase": "a02-final",
+          "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
+          "runtimeObservedAt": "2026-10-06T13:17:32.369741+00:00",
+          "runtimeCaptureSHA256": "15c24f2daf40afb88d98af14113f930360fd4c312d1e8f42f70ef8fb85590214",
+          "originalFinancialScopesExact": 86,
+          "originalAcceptedConditionsExact": 36,
+          "originalNonPodDeclarationsExact": 207,
+          "originalNonRuntimePodSpecsExact": 112,
+          "originalRepositoriesExact": 34,
+          "originalReferencesExact": 1154,
+          "onlyNewRepositoryBelongsToFreshProject": true,
+          "exactNewProjectStageTaskCounts": [
+            1,
+            4,
+            3
+          ],
+          "runtimePodPinsUIDsAndZeroRestartsExact": true,
+          "originalEngineInventoryAndSelectedBuilderExact": true,
+          "completeA02Acceptance": false,
+          "limit": "Preservation and current runtime identity; acceptance/accounting/browser/overlap required separately"
+        },
+        "evidenceSHA256": {
+          "a02-parallel/observer-terminal.json": "f20a130a5afa504e4b6436897bc2d21203d9b7b22d36d3a739ce1924e3d18505",
+          "a02-parallel/native-export-after-observer/export-result.json": "daae53ed9457ad9558cb9c8501e60b41eebccc533eec3d09fc5918756977fa18",
+          "a02-parallel/native-export-after-observer/authority-audit-result.json": "5aa5754fb1931c3c388f4b3b67fda212e0df99291737db9aa11d83279740676b",
+          "a02-parallel/native-export-after-observer/authority-observations-private.json": "8943007cebbab7429c7c01adfd72cfaea1ec288724eb44045b57a8a337c38beb",
+          "a02-parallel/native-export-after-observer/native-reconciliation-result.json": "846d9e5de4ccc1649c4016431985e3be175302be32985ad49c7f998d99cbda11",
+          "a02-parallel/final-preservation-result.json": "630220da6e4105c809be014a31b9c639f76888fa82259a8a23c4fd6b00a2b023"
+        },
+        "fullBrowser": "NOT RUN: required accepted fixture unavailable",
+        "representativeCoding": "NOT RUN: complete concurrent milestone failed",
+        "completeA02Acceptance": false,
+        "fullAdoptionGoalComplete": false
+      },
+      "finalPreservation": {
+        "recordedAt": "2026-10-06T13:18:14.906792+00:00",
+        "exit": 0,
+        "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+        "phase": "a02-final",
+        "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
+        "runtimeObservedAt": "2026-10-06T13:17:32.369741+00:00",
+        "runtimeCaptureSHA256": "15c24f2daf40afb88d98af14113f930360fd4c312d1e8f42f70ef8fb85590214",
+        "originalFinancialScopesExact": 86,
+        "originalAcceptedConditionsExact": 36,
+        "originalNonPodDeclarationsExact": 207,
+        "originalNonRuntimePodSpecsExact": 112,
+        "originalRepositoriesExact": 34,
+        "originalReferencesExact": 1154,
+        "onlyNewRepositoryBelongsToFreshProject": true,
+        "exactNewProjectStageTaskCounts": [
+          1,
+          4,
+          3
+        ],
+        "runtimePodPinsUIDsAndZeroRestartsExact": true,
+        "originalEngineInventoryAndSelectedBuilderExact": true,
+        "completeA02Acceptance": false,
+        "limit": "Preservation and current runtime identity; acceptance/accounting/browser/overlap required separately"
+      },
+      "nativeAuthorityResult": {
+        "exit": 1,
+        "result": "FAIL",
+        "observedScopes": 8,
+        "acceptedScopes": 3,
+        "unacceptedScopes": 5,
+        "backendMutationCalls": 0,
+        "liveRefsEqualExportBeforeAndAfter": true
+      },
+      "nativeArchiveAccounting": {
+        "settledAttemptCount": 11,
+        "settledFixtureCostCents": 20,
+        "tokens": 200,
+        "unknownSettlementCount": 1,
+        "paidAttemptCount": 10,
+        "paidFixtureCostCents": 10,
+        "conservativeUnknownCostCents": 10,
+        "projectPendingUsageAbsent": true,
+        "noActiveOwnedPods": true,
+        "noUnsettledExecutionReservations": true
+      }
     },
     "installedAtPriorCheckpoint": false,
     "finalConcurrentEvidenceHarnessPreparation": {
@@ -5143,6 +5293,16 @@
       "fixtureObserverOrSourceChanged": false,
       "backendMutationCalls": 0,
       "syntax": "PASS"
+    },
+    "terminalFailureReadinessPresentationCorrection": {
+      "recordedAt": "2026-10-06T13:20:30.463563+00:00",
+      "result": "Prepared correction: actual terminal and native failures must be reported as FAIL even when no accepted fixture exists",
+      "beforeSHA256": "1c89e41e7f45f9ece1866235e5d79f065a9530d132c369f4e4a46ccd507c640a",
+      "afterSHA256": "d5bd55fea084a9cf4ed4fe10c9e5707fb59e59e07e0a1d7ad565c45d74e9eb9e",
+      "sourceChanges": 0,
+      "runtimeMutations": 0,
+      "acceptanceGatesRelaxed": false,
+      "change": "Fixture identity and native UID census use authenticated export-time API; original failed observer is assessed from original terminal/process evidence, independent of absent successful capture. Original-bound root/Project acceptance still requires terminal0 and nativeProjectAcceptanceObserved."
     }
   }
 }
