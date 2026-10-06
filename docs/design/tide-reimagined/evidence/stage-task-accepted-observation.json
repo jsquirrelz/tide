@@ -1,6 +1,6 @@
 {
   "recordedAt": "2026-10-06T13:42:18.679288+00:00",
-  "result": "Focused candidate PASS; complete source/build/runtime qualification pending",
+  "result": "Focused accepted-read PASS; broader source qualification FAIL at original completion package20m; candidate build/runtime NOT RUN",
   "sourceBase": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
   "sourceCheckpoint": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
   "changedPaths": [
@@ -204,7 +204,30 @@
       "ownedServersAbsent": true
     },
     "snapshotAt": "2026-10-06T14:08:03.751536+00:00",
-    "remaining": "Original outcome completion RUNNING; complete458 API NOT RUN; same original sequential runner"
+    "remaining": "Original runner terminal exit2; complete458 API NOT RUN because completion failed",
+    "test-controller-outcome-completion": {
+      "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "exit": 2,
+      "elapsedSeconds": 1226.802722390741,
+      "finishedAt": "2026-10-06T14:24:21.743832+00:00",
+      "topLevelPasses": 25,
+      "subtestPasses": 84,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [
+        "FAIL\tgithub.com/jsquirrelz/tide/internal/controller\t1203.134s",
+        "FAIL\nmake: *** [test-controller-outcome-completion] Error 1"
+      ],
+      "timeouts": [
+        "panic: test timed out after 20m0s"
+      ],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "bc2c3a153e044cfbf50237d638e10bb9e6f50340043117f5d878bdd3da8a2189",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
   },
   "canonicalCandidateBuild": "NOT RUN",
   "freshCandidateRuntime": "NOT RUN",
@@ -236,7 +259,9 @@
     "source-qualification-preservation-snapshot.json": "c01101c52eedfe6bd6afd1e76c3aedf154cfb1838606a2a8d85f62e976c50856",
     "build-preparation-preservation.json": "df70b2c9b01fd5387746878b3da60df4a9b79abd28dbfd1b7d919b5dacd7ad47",
     "source-guard-incomplete-gates-check.json": "3433b4877d4d298ded61d59e5f9ac9ebfe40858f2cbf000ac3de55664532428b",
-    "candidate-build-capacity-projection.json": "bdbc8593210af2d6cfe88aad340130aa2ae84f92af064ae562a6f989be83843e"
+    "candidate-build-capacity-projection.json": "bdbc8593210af2d6cfe88aad340130aa2ae84f92af064ae562a6f989be83843e",
+    "required-accepted-observation-tier-results.json": "92c350c819d147e7621e15db32dc922a1a79780aeb06ccb2b67657c749145f28",
+    "completion-timeout-diagnosis.json": "a220eb37c76420468babdbb359a0b79324e797626b2fded9abe744f170f2e863"
   },
   "sourceCheckpointVerification": {
     "recordedAt": "2026-10-06T13:44:57.508754+00:00",
@@ -255,7 +280,7 @@
     "explicitHookOverrides": false,
     "qualification": "Focused real-API regression beforeFAIL3traversals/afterPASS1perfreshobservation pluscatalog-change rejection; lint-fixPASS. Broader required source checks, canonical archive builds and fresh concurrent acceptance pending. Installed fd50 complete A02 FAIL unchanged; no Kind latency improvement claimed."
   },
-  "updatedAt": "2026-10-06T14:08:03.751536+00:00",
+  "updatedAt": "2026-10-06T15:02:59.414149+00:00",
   "cleanSourcePreparation": {
     "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
     "sourceArchiveSHA256": "8409e1d58e3f6592aa2f73039a189c1241469477d4266b609fc4c2429ae39a95",
@@ -360,5 +385,6 @@
     "projectedSameAllocationPlusGuardBytes": 6282874880,
     "projectionShortfallBytes": 501248000,
     "scope": "Historical peak projection, not a failed build; actual builder setup/build guards and import capacity must be rechecked after source suites; no cleanup/reset executed"
-  }
+  },
+  "originalRunnerTerminal": true
 }

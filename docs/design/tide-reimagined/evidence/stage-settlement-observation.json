@@ -1,0 +1,308 @@
+{
+  "recordedAt": "2026-10-06T15:02:59.414149+00:00",
+  "sourceBase": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+  "candidateSourceCheckpoint": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+  "changedPaths": [
+    "internal/stage/native_observation.go",
+    "internal/stage/outcome_settlement_artifact.go",
+    "internal/stage/native_observation_filesystem_test.go",
+    "internal/controller/stage_outcome_settlement_observation_test.go"
+  ],
+  "observedOriginalFailure": {
+    "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+    "exit": 2,
+    "elapsedSeconds": 1226.802722390741,
+    "finishedAt": "2026-10-06T14:24:21.743832+00:00",
+    "topLevelPasses": 25,
+    "subtestPasses": 84,
+    "topLevelSkips": [],
+    "subtestSkips": [],
+    "packagePasses": 0,
+    "failures": [
+      "FAIL\tgithub.com/jsquirrelz/tide/internal/controller\t1203.134s",
+      "FAIL\nmake: *** [test-controller-outcome-completion] Error 1"
+    ],
+    "timeouts": [
+      "panic: test timed out after 20m0s"
+    ],
+    "ginkgoSummaries": [],
+    "sourceExact": true,
+    "logSHA256": "bc2c3a153e044cfbf50237d638e10bb9e6f50340043117f5d878bdd3da8a2189",
+    "ownedServers": 0,
+    "ownedServersAbsent": true
+  },
+  "originalAPI": "NOT RUN",
+  "originalCandidateBuildRuntime": "NOT RUN",
+  "historicalReadBodyByteExact": true,
+  "historicalReadBodySHA256": "08f601ef1325555a2d189af79776106d70191437e38dd8ecd4ccd4a606aa959e",
+  "protectedFinancialAndDispatchInputsByteExact": 83,
+  "nativeObjectAuthenticationUnchanged": true,
+  "plainFilesystemCheck": "Initial catalog capture and one independent uncached final catalog; forwarding/unknown stores retain original plus independent final checks",
+  "settlementRead": "Input/archive share one synchronous historical observation; recursive reads keep enclosing receipt inventory; top-level calls open fresh native proof",
+  "beforeSettlement": {
+    "startedAt": "2026-10-06T14:32:20.546427+00:00",
+    "sourceBase": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+    "sourceManifestSHA256": "36bd19c77fa43b83e89c678e456fa6bd580a58ca28ad824e6d66bca76d48e960",
+    "compiledSource": "Frozen base plus new uncommitted regression, authenticated by manifest",
+    "command": [
+      "go",
+      "test",
+      "-mod=readonly",
+      "-count=1",
+      "-v",
+      "-timeout=20m",
+      "-cpuprofile",
+      "/tmp/tide-stage-settlement-observation-20261006/before-fix-cpu-private.pprof",
+      "-o",
+      "/tmp/tide-stage-settlement-observation-20261006/before-fix-controller.test",
+      "./internal/controller",
+      "-run",
+      "^TestStageOutcome(UnstartedDeletionWriteCuts|CompletionSettlementReadObservation)$"
+    ],
+    "goPackageBoundSeconds": 1200,
+    "runnerBoundSeconds": 1260,
+    "qualification": "Native real-Git/synthetic-API diagnostic, exact final recovery cuts and red input-read regression; not complete source or Kind acceptance",
+    "pid": 29216,
+    "pgid": 29216,
+    "exit": 1,
+    "finishedAt": "2026-10-06T14:34:31.555547+00:00",
+    "elapsedSeconds": 131.00605329684913,
+    "sourceExact": true,
+    "topLevelPasses": 1,
+    "subtestPasses": 8,
+    "topLevelFailures": [
+      "TestStageOutcomeCompletionSettlementReadObservation (5.61s)"
+    ],
+    "timeouts": [],
+    "logSHA256": "8b5dac9a910b07a8270fdbffbcb85eddec99ece633ad0c6d35bb9c0950eb291f",
+    "observedInputReads": [
+      "2"
+    ],
+    "CPUProfileSHA256": "3c7aa2634aa68ed708c4bf666753c6e6fdd6360c8e55de8e9bae0a5f31a3e1fd"
+  },
+  "beforePlainCatalog": {
+    "recordedAt": "2026-10-06T14:45:51.486891+00:00",
+    "exit": 1,
+    "sourceBase": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+    "sourceManifestSHA256": "fe2e37e9e1d8c8b0caec4d119edda23c6815cda6360dde874ce1cab4958dd541",
+    "command": [
+      "go",
+      "test",
+      "-mod=readonly",
+      "-count=1",
+      "-v",
+      "-timeout=20m",
+      "./internal/stage",
+      "-run",
+      "^TestNativeObservationFilesystemCatalogBoundary$"
+    ],
+    "topLevelFailures": 1,
+    "subtestPasses": 2,
+    "subtestFailures": 1,
+    "observedPlainFilesystemCatalogTraversals": 3,
+    "mutationRejectionPassed": true,
+    "forwardingStoreErrorPropagationPassed": true,
+    "evidenceOrigin": "Original tool terminal stdout retained in conversation; this is a curated result, not an authenticated raw-log copy",
+    "ambientGoFlags": "",
+    "ambientGoWork": ""
+  },
+  "firstCandidateNativeFailure": [
+    {
+      "target": "native-observation",
+      "startedAt": "2026-10-06T14:47:55.132504+00:00",
+      "sourceBase": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "sourceManifestSHA256": "2b887282fe72e38f7ea5ae04ceee53f2589b4b4a925ef011d79f3cc244ba8343",
+      "compiledSource": "Four-path uncommitted candidate authenticated by manifest",
+      "command": [
+        "go",
+        "test",
+        "-mod=readonly",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "./internal/stage",
+        "-run",
+        "^TestNativeObservation"
+      ],
+      "goPackageBoundSeconds": 1200,
+      "runnerBoundSeconds": 1260,
+      "pid": 30467,
+      "pgid": 30467,
+      "exit": 1,
+      "finishedAt": "2026-10-06T14:49:05.791733+00:00",
+      "elapsedSeconds": 70.65717527735978,
+      "sourceExact": true,
+      "topLevelPasses": 11,
+      "subtestPasses": 22,
+      "failures": [
+        "--- FAIL: TestNativeObservationOutcomeReadsShareReceiptInventory (22.51s)",
+        "    --- FAIL: TestNativeObservationOutcomeReadsShareReceiptInventory/settlement (0.65s)",
+        "FAIL",
+        "FAIL\tgithub.com/jsquirrelz/tide/internal/stage\t54.431s",
+        "FAIL"
+      ],
+      "skips": [],
+      "timeouts": [],
+      "logSHA256": "2e37f6484cb59e684895070d906619c034e79688bc2d85423ba4de2b17933fd6",
+      "observationCounts": [
+        "2",
+        "2"
+      ]
+    }
+  ],
+  "correctedFocusedPasses": [
+    {
+      "target": "native-observation",
+      "startedAt": "2026-10-06T14:52:12.408197+00:00",
+      "sourceBase": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "sourceManifestSHA256": "e0a754e24015d12bbe888faa6d85ed97e9a1ecd5082473b22dc6109427216fec",
+      "compiledSource": "Four-path uncommitted candidate authenticated by manifest",
+      "command": [
+        "go",
+        "test",
+        "-mod=readonly",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "./internal/stage",
+        "-run",
+        "^TestNativeObservation"
+      ],
+      "goPackageBoundSeconds": 1200,
+      "runnerBoundSeconds": 1260,
+      "pid": 31082,
+      "pgid": 31082,
+      "exit": 0,
+      "finishedAt": "2026-10-06T14:53:21.529031+00:00",
+      "elapsedSeconds": 69.11882964614779,
+      "sourceExact": true,
+      "topLevelPasses": 12,
+      "subtestPasses": 24,
+      "failures": [],
+      "skips": [],
+      "timeouts": [],
+      "logSHA256": "8172560e764231f6616fca81dffa7673d7a6db497e539ec2d4400bdb0a03d4a5",
+      "observationCounts": [
+        "2",
+        "2"
+      ]
+    },
+    {
+      "target": "settlement-observation",
+      "startedAt": "2026-10-06T14:53:21.928940+00:00",
+      "sourceBase": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "sourceManifestSHA256": "e0a754e24015d12bbe888faa6d85ed97e9a1ecd5082473b22dc6109427216fec",
+      "compiledSource": "Four-path uncommitted candidate authenticated by manifest",
+      "command": [
+        "go",
+        "test",
+        "-mod=readonly",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcome(UnstartedDeletionWriteCuts|CompletionSettlementReadObservation)$"
+      ],
+      "goPackageBoundSeconds": 1200,
+      "runnerBoundSeconds": 1260,
+      "pid": 31430,
+      "pgid": 31430,
+      "exit": 0,
+      "finishedAt": "2026-10-06T14:54:52.949907+00:00",
+      "elapsedSeconds": 91.01829981803894,
+      "sourceExact": true,
+      "topLevelPasses": 2,
+      "subtestPasses": 8,
+      "failures": [],
+      "skips": [],
+      "timeouts": [],
+      "logSHA256": "f8bc4e788f072560ef7ceb02cd16bbf3bc1632e396d7a318af24ec5b769750ea",
+      "observationCounts": [
+        "1",
+        "1"
+      ]
+    }
+  ],
+  "profile": {
+    "source": "Frozen470 base plus regression; final8 recovery scenarios and failing read-count regression",
+    "wallSeconds": 52.23,
+    "CPUSampleSeconds": 48.94,
+    "cumulativeNativeObservationPercent": 77.03,
+    "cumulativeFixturePreparationPercent": 56.93,
+    "cumulativeReadOutcomeSubjectPercent": 44.65,
+    "cumulativeGitReferenceIterationPercent": 27.93,
+    "cumulativeReadOutcomeExecutionSettlementPercent": 4.17,
+    "nestedPercentagesNotAdditive": true,
+    "scope": "Specific native diagnostic, not source-suite timeout cause attribution or Kind speedup"
+  },
+  "requiredSourceQualification": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 305.5815516496077,
+      "finishedAt": "2026-10-06T15:02:46.161427+00:00",
+      "command": [
+        "make",
+        "lint-fix"
+      ],
+      "changedSourcePaths": [
+        "internal/stage/native_observation.go",
+        "internal/stage/outcome_settlement_artifact.go",
+        "internal/controller/stage_outcome_settlement_observation_test.go",
+        "internal/stage/native_observation_filesystem_test.go"
+      ],
+      "unrelatedSourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "sourceManifestSHA256": "b4fcf339b50bc3666c0fb3315fc75de8a0da4c3a931c8d14b0c9383e95293310"
+    },
+    "remaining": "Original nine-gate source runner RUNNING unit; Stage/financial/controller/full458 API NOT RUN; no watchdog extension"
+  },
+  "canonicalCandidateBuild": "NOT RUN",
+  "candidateRuntime": "NOT RUN",
+  "installedRuntime": "fd50 complete A02 FAIL unchanged",
+  "fullBrowser": "NOT RUN",
+  "representativeCoding": "NOT RUN",
+  "fullAdoptionGoalComplete": false,
+  "storageChanges": 0,
+  "qualificationLimits": [
+    "Focused counters and fault cases do not establish runtime speedup or complete acceptance",
+    "Original source package timeout remains FAIL; no watchdog raised or aggregate failure waived",
+    "Original nested receipt-inventory failure is retained; application composition corrected, test unchanged",
+    "No API cache, financial headroom reuse, Lease/dispatch/publication change or source overlay",
+    "Same-size dashboard binaries differ; storage investigation only, no coalescing/compression/deletion performed"
+  ],
+  "privateEvidenceHashes": {
+    "initial-diagnosis.json": "1d06ef4d92f27b9e1fe460c7733daebf1ebca9b1298036d546fc828104af4cc1",
+    "before-fix-focused-result.json": "cbf61cbb941ab645c040fd35440eaa2e8b38c068502d7da1952edce7d8772237",
+    "before-fix-cpu-private.pprof": "3c7aa2634aa68ed708c4bf666753c6e6fdd6360c8e55de8e9bae0a5f31a3e1fd",
+    "before-catalog-fix-result.json": "4599e65ea3d03ceda567f527968e57e5b973b20f2b30b96036468263d2e4ae56",
+    "first-after-fix-focused-results.json": "08cfc8cd7dc3d51c239d064df1a11c086a0ba9d613c44df5ffd76d7cc417ed2a",
+    "after-inventory-fix-focused-results.json": "3cc2fc153fda0e569e56b3b3835bdbc0a81d8cb4094112f71a71d5cf3f4e8e66",
+    "after-inventory-fix-source-manifest.json": "e0a754e24015d12bbe888faa6d85ed97e9a1ecd5082473b22dc6109427216fec",
+    "candidate-focused-qualification.json": "7edebd8a00b4f8760a236735396f0a699e6df35abec662ebf9325de6bf226341",
+    "lint-fix-result.json": "1e8865882d74746df35ef576af759b633d4e64b483d40ca6bc8edee3f6167239",
+    "source-candidate-manifest.json": "b4fcf339b50bc3666c0fb3315fc75de8a0da4c3a931c8d14b0c9383e95293310",
+    "source-checkpoint-verification.json": "a50478dbb890742a3d7c6e84a99c1cfc670ea5deb61ffa298e5ce2b0fbf518b0"
+  },
+  "updatedAt": "2026-10-06T15:10:09.892725+00:00",
+  "sourceCheckpointVerification": {
+    "recordedAt": "2026-10-06T15:05:46.853784+00:00",
+    "exit": 0,
+    "sourceCheckpoint": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "sourceBase": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+    "paths": [
+      "internal/stage/native_observation.go",
+      "internal/stage/outcome_settlement_artifact.go",
+      "internal/stage/native_observation_filesystem_test.go",
+      "internal/controller/stage_outcome_settlement_observation_test.go"
+    ],
+    "sourceExact": true,
+    "protectedPlanningAndRefsExact": true,
+    "indexEmpty": true,
+    "normalHooks": true,
+    "explicitHookOverrides": false,
+    "qualification": "Focused real-filesystem/native observation12/24 and settlement/recovery2/8 PASS; read counters beforeFAIL catalog3/input2 afterPASS catalog2/input1 per fresh read; packed-cache/catalog/object/forwarding/recursive checks PASS; lint PASS. Original470 completion20mFAIL preserved. New nine-gate source qualification/build/runtime NOT RUN; installedfd50 completeA02FAIL; noKind speedup claimed."
+  },
+  "candidateManifestSHA256": "b4fcf339b50bc3666c0fb3315fc75de8a0da4c3a931c8d14b0c9383e95293310",
+  "compiledFocusedInputsEqualLintedCheckpoint": true
+}

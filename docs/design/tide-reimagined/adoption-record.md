@@ -11800,3 +11800,71 @@ owned, authenticated disposable storage if required. No shared prune, fixture
 deletion, runtime reset, deadline extension or cache cleanup is performed here.
 Actual local tools are Go 1.26.3, Docker client 29.5.2, buildx 0.34.0-desktop.1
 and kubectl client 1.34.1. Clean candidate compilation/runtime remain NOT RUN.
+
+## 2026-10-06 — Original completion timeout; bounded native-read correction
+
+The prior continuation makes concrete protocol/archive/preservation progress and
+preserves it in `45962bf7`. The same original source runner then terminates exit
+2 at 14:24:21 UTC: completion package times out after its unchanged 20 minutes,
+25 top-level / 84 subtests PASS, package exit FAIL at 1,203.134s; whole phase
+1,226.803s. Source `47073f19` remains exact and no owned API servers remain.
+Full 458-spec API is NOT RUN because the runner stops. No package watchdog is raised,
+failed gate waived, candidate compiled/deployed or original fixture restarted.
+
+The timeout stack is in retained Task-child authentication during historical
+outcome settlement. This identifies where that sample stopped, not the CPU or
+host cause of the aggregate timeout. A focused run on the frozen base plus a
+new regression exits 1: its settlement observation initially reads the same input
+commit twice; all eight original final unstarted-deletion recovery cuts PASS
+in 46.50s. Whole 131.006s includes compilation. Native CPU profile 52.23s contains
+48.94 sample seconds: cumulative native observation 77.03%, fixture preparation
+56.93%, outcome subject44.65%, Git reference iteration27.93%, execution settlement
+4.17%. These overlap and are not additive; they do not establish Kind latency
+or attribute the full source timeout. Raw profile and binary remain private.
+
+A separate real-filesystem regression fails at three catalog traversals per
+observation; catalog mutation rejection and forwarding-store error cases PASS.
+Its original terminal tool stdout remains in the conversation; the retained
+JSON is explicitly a curated result, not an authenticated raw-log copy. Ambient
+Go flags/workspace were empty. The correction keeps initial catalog capture and
+one independent uncached final catalog for concrete filesystem storage. Forwarding
+and unknown stores still execute their original and independent final checks.
+Every buffered object's independent authentication, cancellation and bounds stay
+unchanged. No financial or API observation is reused across write boundaries.
+
+Historical settlement input and archive now share one synchronous native proof.
+The original reader body is byte-for-byte identical under the wrapper. The first
+wrapper incorrectly forced a separate proof inside recursive reads: an existing
+receipt-inventory test fails, reporting zero inventory in the enclosing read.
+That original failure is retained. Switching to the established recursive native
+read composition restores the existing contract; the failing test is unchanged.
+Top-level reads still open new proof, and publication/financial checks remain
+separate. All 83 protected budget/dispatch source inputs remain byte exact.
+
+Corrected focused qualification passes 12 top-level / 24 native observation cases
+in 69.119s, including catalog/object mutation, context lifetime, recursive inventory,
+forwarding errors and packed-reference cache tampering. The settlement regression
+and full eight recovery cuts pass 2 / 8 in 91.018s whole. Two fresh observations each
+require one initial input traversal and two plain filesystem catalog traversals.
+A post-input archive-read catalog mutation is rejected; a later fresh read
+recovers. Scope/Project status and reservations remain exact. These count/fault
+checks are not a before/after latency benchmark or live acceptance evidence.
+
+Curated evidence is `evidence/stage-settlement-observation.json`. Required lint
+is RUNNING. Because the correction changes the shared native read layer, broader
+qualification now includes all Stage contracts and financial protocols alongside
+unit, controller Stage/Task/outcome admission/completion and complete 458-spec API,
+retaining original bounds. New candidate source/build/runtime remain unqualified.
+Source overlays, budgets, windows, workers, inference and original failures stay
+unchanged. Storage investigation confirms some duplicate CLI bytes but differing
+same-size dashboards; no artifact coalescing, compression, deletion or backend
+mutation occurs. Actual capacity will be rechecked after source qualification.
+
+Required lint exits 0 after 305.582s with zero issues. Its sorted manifest has the
+same 1,660 path/hash entries as the compiled focused source; only JSON key ordering
+changes its manifest-file SHA. Normal-hook source checkpoint `c1415df8` captures
+exactly four Go paths. Main/preservation refs, all unrelated source and protected
+planning edits remain exact; the index is empty after the source commit. The
+original nine-gate runner begins repository unit at 15:07:43 UTC on that frozen
+checkpoint. The 300s unit CI wall gate and 20m protocol/API package bounds stay
+unchanged. All later rows, canonical build and runtime acceptance remain pending.
