@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Historical overlap PASS; complete FAIL | [`2c5eed86` run](evidence/stage-accepted-stage-observation-a02-runtime.json): 23s executor overlap and two accepted Tasks; join/root/Project absent at the original 40-minute exit 1. Scoped native/browser evidence passes; final 13 settlements reconcile 12 paid plus 10 Unknown fixture cents / 240 tokens. Fresh `8ed8dfee` overlap **FAIL** (24s gap); complete acceptance **FAIL** (observer exit 1 after 1,942.071s): two Tasks/nested Stage accepted, join/root/Project absent. Eleven settlements reconcile 10 paid + 10 Unknown fixture cents / 200 tokens; no pending usage. Unchanged clocks/caps. |
+| A02 | Complete FAIL retained; fresh run IN PROGRESS | [`2c5eed86` run](evidence/stage-accepted-stage-observation-a02-runtime.json): 23s executor overlap and two accepted Tasks; join/root/Project absent at the original 40-minute exit 1. Scoped native/browser evidence passes; final 13 settlements reconcile 12 paid plus 10 Unknown fixture cents / 240 tokens. Fresh `8ed8dfee` overlap **FAIL** (24s gap); complete acceptance **FAIL** (observer exit 1 after 1,942.071s): two Tasks/nested Stage accepted, join/root/Project absent. Eleven settlements reconcile 10 paid + 10 Unknown fixture cents / 200 tokens; no pending usage. Unchanged clocks/caps. Fresh `4b32e5ca` observer is active under the same 40-minute bound; no new overlap/acceptance claim. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -27,10 +27,13 @@ Full adoption and production deployment remain unqualified.
 | A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Last qualified isolated installation: [`8ed8dfee`](evidence/stage-acceptance-validation-observation.json),
-canonical repository-built manager/dashboard, zero overlays. Kind identity,
-rollout and preservation **PASS**; 23 retained accepted conditions stay exact
-for 62.479s / ten captures. Fresh complete A02/browser remain unqualified.
+Last qualified isolated installation: [`4b32e5ca`](evidence/stage-task-check-input-observation.json),
+canonical clean-source CLI and manager/dashboard OCI builds, zero overlays.
+Kind manifest/config/CRI identities, fenced rollouts and preservation **PASS**.
+All 26 original accepted conditions stay exact for 61.969s / ten captures;
+62 financial scopes and all 31 repositories / 1,000 refs remain exact.
+Both new Pods are Ready with zero restarts. Fresh complete A02 is **IN PROGRESS**;
+browser correlation remains **NOT RUN**. Previous `8ed8dfee` full A02 **FAIL** remains.
 
 Latest qualified source candidate: [`4b32e5ca`](evidence/stage-task-check-input-observation.json).
 All nine required/affected source gates **PASS**, including complete Stage
@@ -42,18 +45,20 @@ inventory is not executed full coverage. Historical Task settlement input
 reads fall 3/3 → 1/1; repeated reads within one observation avoid 24 traversals.
 Fresh authentication/reference-removal rejection remains; no deployed gain is claimed.
 
-`4b32e5ca` clean archive and CLI **PASS**; zero development overlays.
-Original manager Docker-loading build **FAIL: VM guard**; canonical manager OCI export **PASS**.
-Manager static archive/layer/binary audit **PASS**; dashboard OCI attempt **FAIL: interrupted**.
-Dashboard retry **IN PROGRESS**: freshly formatted private cache/filesystem probe **PASS**;
-fresh SPA build completes, with canonical Go build/export/audit still pending.
-Docker service recovery and scoped resource/native/accounting preservation **PASS**;
-old manager/dashboard stay installed, with observed restart counters 2/1.
-Kind import and fresh runtime/browser **NOT RUN**.
+`4b32e5ca` clean archive/CLI and both canonical OCI image exports/audits **PASS**.
+Original manager Docker-loading build **FAIL: VM guard** and first dashboard
+attempt **FAIL: interrupted** remain separate. Fresh dashboard retry passes in
+700.377s within the original 1,800s bound; fresh SPA and all layer/binary audits pass.
+Direct Kind imports **PASS** under the unchanged 610,576-KiB guard.
+Four inactive historical managers are preserved as authenticated cold archives;
+one cold restore passes. Four exact unshared leaf COPY caches retire, with all
+unselected cache IDs/shared Go/module/npm caches and original containers/volumes
+retained. Private builder/cache retirement completes after a recorded open-file hold.
 Five support-image recipe/copied-input audits **PASS**, not fresh rebuilds.
-The installed `8ed8dfee` canonical manager/dashboard builds and preservation
-remain scoped **PASS**; its complete concurrent runtime remains **FAIL**.
-Original images, volumes, accounting and native references remain preserved.
+Fresh original-spec Project `repository-a02-check-input-1791250834` is observed;
+no historical failed fixture is restarted, and no cap/window is enlarged.
+Its clone initially fails on the unready Git fixture. Listener-only recovery
+**PASS** preserves the seed; the same Project progresses under its original bound.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): concurrent execution
 through join/Stage/root/Project acceptance, exact accounting and real browser

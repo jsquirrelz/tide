@@ -9737,3 +9737,162 @@ The current old manager/dashboard restart counters remain reported as 2/1.
 All 1,657 qualified source hashes stay exact; unrelated planning edits remain
 untouched. Complete concurrent acceptance and representative coding measurement
 remain unqualified. [Candidate evidence](evidence/stage-task-check-input-observation.json)
+
+
+## 2026-10-05 — Canonical dashboard retry and image audit PASS
+
+The original live retry terminates exit 0, 700.376762 seconds, 2026-10-06
+01:06:45.407601–01:18:25.859117 UTC. No source, timeout, cap or storage guard changes.
+The fresh SPA step takes 79.0s and Go compilation 430.1s. All 1,657 qualified
+source hashes and clean-source inputs remain exact; no development overlays.
+Dockerfile/dashboard Go toolchain is captured as Go 1.26.4, linux/amd64.
+
+OCI archive: 36,901,376 bytes, SHA256
+`d074d67fea3c2ab3ce289ddb24f921d8e6e17dcb8a237a1fa11d7390c1965c97`.
+Manifest: `sha256:638fb6e173a58acb127dc62ece10edb99f30b4e029c4125c274a8026612fb196`.
+Config: `sha256:44ce0555ce9a83a8591cb664872601002a5e0aae99a413c3992f946e5bfffb6c`.
+All compressed blobs and fourteen decoded layer diff IDs authenticate; entrypoint,
+nonroot identity and binary module audit pass in 2.277s. The embedded dashboard
+is 85,019,732 bytes, SHA256
+`7a67db1da7a1511e8241b614bebf3eeb8b28fac7bbf72a417c2f8d9f803b20cd`.
+This is canonical source/artifact qualification, not byte-identical reproducibility
+or workflow/browser acceptance. The earlier interrupted attempt remains FAIL.
+
+Five exact ownership-fenced retirement commands remove the new private builder,
+registration, volume and backed-up builder image, each exit 0. The wrapper then
+exits 1 on its cache-open assertion; no cache truncation occurs in that attempt.
+Investigation identifies one read-only Apple virtualization descriptor, with no
+Linux loop devices attached and all original images/containers/volumes exact.
+The separately recorded inactive-filesystem finisher retires only the new cache
+(5,160,062,976 allocated bytes to zero), exit 0. All application artifacts, source,
+logs, configs and authenticated builder archive remain. Future builds require
+fresh formatting; original shared build caches remain intact.
+
+## 2026-10-05 — Capacity recovery changes hypothesis; guarded OCI imports PASS
+
+The first direct manager import wrapper exits 1 before mutation: available
+486,858,752 bytes is below the unchanged 625,229,824-byte / 610,576-KiB guard.
+Read-only default cache inventory finds 444 records, including 61 reclaimable
+unshared regular records totaling about 102 MB of rounded reported size.
+The initial largest-record diagnostic incorrectly sorted formatted size strings;
+its retained correction parses decimal units and makes no exact reclaim claim.
+This inventory is not a general-prune authorization.
+
+Four unused historical canonical managers (`7f712273`, `9f1f5fb0`, `4750e2fd`,
+`afc2fdfb`) are verified by exact IDs/tags/role/platform, with no Docker container
+users and installed `8ed8dfee` excluded. Full archive export exits 0 in 23.515s:
+336,386,560 bytes, SHA256
+`f68013c52a6311a44925214a1936d35e9d1641fb1faddf7787dfd8ce229e7778`.
+All four config identities, tags and three decoded layers per image authenticate.
+One removed `afc2fdfb` image cold-restores from that archive, exit 0 / 12.847s;
+all original loaded image/container/volume/builder identities and all four
+config/tag/layer identities return exact. Other three images remain loaded during
+that rehearsal; a fully uncached four-image/layer restore is not claimed.
+
+Subsequent exact-ID retirement of those four archived image records exits 0 at
+each removal but yields no material space, so its capacity result is FAIL.
+Inspection changes the hypothesis: exactly four terminal manager COPY records
+change from shared to unshared. Each is reclaimable, has no descendants, and
+shares the retained Git-runtime parent; the four final image contents are in the
+authenticated full archive. No additional image selection or broad prune occurs.
+
+Exact-ID cache retirement then passes in four commands. Every immediate inventory
+comparison confirms only that selected record disappears; all unselected cache
+IDs, shared Go/module/npm caches and common parent remain. VM availability rises
+486,367,232 → 801,734,656 bytes. The original import guard remains unchanged;
+additional first-image archive/decoded-layer allowance is 145,889,792 bytes.
+Four generated COPY cache identities are deliberately retired. The four inactive
+historical managers now remain archived rather than loaded; 270 other original
+image IDs, all three original container IDs, thirteen volumes and default builder
+remain exact. This preservation exception is explicit, not an all-loaded claim.
+
+Direct canonical manager OCI import exits 0 in 6.882s, with 801,693,696 bytes
+available. Dashboard import independently passes the same guard at 663,154,688
+bytes and exits 0 in 4.573s. Containerd manifest/config identity and pinned CRI
+digest resolution match both audited archives. No candidate image is loaded into
+the Docker engine, and the original failed capacity hold remains recorded.
+
+## 2026-10-05 — Exact candidate rollouts preserve state; fresh bounded A02 starts
+
+Only isolated namespace `stage-qualified-014c27b3` is updated. Manager rollout
+exits 0 in 3.615s; dashboard exits 0 in 14.894s. JSON patches fence Deployment
+UID/resourceVersion, old image and original args; only image and source annotation
+change. No runtime gate, policy, billing, fixture, TLS or Project UID overlay changes.
+
+Manager Pod `stage-manager-59b78d8886-9cxkz`, UID
+`6137f6ae-f728-472d-91fb-d2f4bbd250f8`, and dashboard Pod
+`stage-dashboard-qualification-68dc8b47d5-tk8bk`, UID
+`f0bbead9-ecca-4a60-978b-a1ec428d7aac`, are Ready with restart count zero.
+Both image IDs match the audited manifest pins. Read-only manager executable
+inspection matches SHA256
+`0626c8d107dda7fedc52fcae8e6fa4a4f624204a5a0f95a6bed69e0336d95bea`;
+runtime Git is 2.47.3. Dashboard executable identity remains archive plus CRI
+identity qualification; no in-Pod binary checksum is claimed.
+
+Preservation passes: all 153 original non-Pod UIDs/declared configuration, 81
+nonruntime Pod UIDs and 62 financial scopes remain exact. All 31 native repositories
+/ 1,000 refs / 865 native refs match byte for byte at unchanged SHA256
+`ed6aaf85ab7415dc8979481a8be1eab63fcc37f3330460ea682f00196a430681`.
+The observer passes ten captures / 64.048s total, retaining all 26 accepted
+conditions exactly for 61.969s, with unchanged specs, Jobs and accounting.
+The preservation verifier explicitly checks four authenticated cold image archives;
+it does not silently weaken API/native/financial/source fences or assert all
+274 original images remain loaded. Full physical-volume byte equality is not claimed.
+
+Fresh Project `repository-a02-check-input-1791250834`, UID
+`a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e`, is created through the exact clean CLI,
+exit 0 / 5.559s, at 2026-10-06 01:40:39 UTC. The original fixture specification,
+12-minute verification windows, 20-cent check caps, 200-cent Project cap,
+inference delay/concurrency and original inference ConfigMap UID/script hash
+remain unchanged. No prior failed Project/attempt is restarted or clock reset.
+The owned observer begins 01:41:36.917 UTC under the original 2,400-second bound.
+Its current result is IN PROGRESS; positive executor overlap, full accepted
+Task/join/Stage/root/Project completion, final accounting and browser correlation
+remain unproven. Representative coding measurement and full adoption/release
+remain open. [Candidate evidence](evidence/stage-task-check-input-observation.json)
+
+
+## 2026-10-05 — Fresh clone exposes retained Git fixture restart gap; listener recovers
+
+The original fresh observer stays live, but its captures show `CloneJobFailed` /
+container exit 13 before any Stage or Task exists. Bounded retained logs report
+connection refusal to the original repository Service. Automatic controller
+clone retries create further Jobs/Pods; these are not a manually recreated
+fixture or permission to reset the original observer/window. Empty/error log
+captures and failed Job/Pod identities remain private.
+
+Read-only inspection identifies the original Service UID
+`ec9b5f82-5f29-4934-8655-97bd4e9c016d`, with only a not-ready endpoint for
+`repo-fixture`, UID `5b110144-e454-4251-880a-52e4c637adc6`. Its Git HTTP container
+stopped at the Docker interruption (00:46:10 UTC, Unknown/255). The seed init
+container has 17 observed restarts and deliberately fails on an existing bare
+repository: `if test -d /srv/git/repo.git; then exit 1; fi`. Thus it prevents seed
+rotation but also prevents listener restart after the node returns.
+
+The original seed is verified before repair: PVC
+`d529b674-4eca-4c8a-b665-fbe1b80bf549`, PV
+`3e142162-fc4f-41a1-bc77-f9f9e6faf302`, HEAD `refs/heads/main`, commit
+`d6b2f144aa4942628129ba1c182c248c5e621df3`. No initialization command reruns.
+
+One new listener-only recovery Pod uses the original pinned Git HTTP container
+spec and the same PVC, omitting the seed init container. Creation and readiness
+exit 0 in 2.444s, 01:57:46.221–01:57:48.665 UTC. New Pod
+`repo-fixture-listener-recovery-20261005`, UID
+`f198cf4b-ca41-4fa6-a116-01b21ece5b66`, is Ready with zero restarts; the original
+Pod, PVC, Service UID/spec and seed HEAD/commit remain exact. No original Pod
+is deleted or patched. Service EndpointSlice readiness is observed, followed
+by actual `git ls-remote` through that original Service: exit 0 / 0.555s, exactly
+the retained main commit advertised.
+
+This is a recorded operational intervention. The earlier source/build/identity/
+financial/native preservation passes remain scoped; they did not establish
+readiness of every supporting fixture endpoint before starting fresh work.
+Future fixture admission needs actual dependency health checks. The ephemeral
+listener recovery is not a completed durable bootstrap/idempotence repair.
+
+The same fresh Project subsequently reports `WorkspaceInitialized` and
+`CloneSucceeded` and creates three Stages (observed 02:01:01 UTC). No fixture
+identity, spec, TLS, seed, check/Project cap or original 2,400-second capture
+bound changes. All failed clone history remains retained. Executor overlap,
+accepted completion, final ledger and browser correlation remain unqualified.
+[candidate evidence](evidence/stage-task-check-input-observation.json)
