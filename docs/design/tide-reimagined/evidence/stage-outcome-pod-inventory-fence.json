@@ -1,6 +1,6 @@
 {
-  "recordedAt": "2026-10-06T08:09:03.972306+00:00",
-  "classification": "Six required source gates, clean canonical CLI/manager/dashboard builds and audits, CRI imports, isolated rollouts/preservation and fresh scoped accepted-condition stability PASS; concurrent A02/browser/coding NOT RUN",
+  "recordedAt": "2026-10-06T08:11:55.471156+00:00",
+  "classification": "Six required source gates, canonical builds/audits/imports, isolated preservation and scoped condition stability PASS; fresh concurrent A02 RUNNING; browser/coding NOT RUN",
   "baseSource": "f614e81e66686ce5730b159ae3a555ac91b37676",
   "baseDocumentationCheckpoint": "b0a49ab9c3143a49a02f969593fc3ea8f29848e4",
   "qualificationPaths": 1657,
@@ -248,7 +248,55 @@
     }
   },
   "runtime": "PASS isolated rollout/preservation and scoped condition stability; complete concurrent A02 NOT RUN",
-  "freshA02": "NOT RUN for this correction",
+  "freshA02": {
+    "result": "RUNNING; complete acceptance unqualified",
+    "projectIdentity": {
+      "name": "repository-a02-pod-fence-1791274198-bec7602b",
+      "uid": "211e8235-bab2-4f94-a908-b9f60e2f5bb7",
+      "namespace": "stage-qualified-014c27b3",
+      "createdAt": "2026-10-06T08:10:09Z",
+      "resourceVersion": "2615552",
+      "sourceCommit": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22"
+    },
+    "cliApply": {
+      "command": [
+        "/tmp/tide-stage-outcome-pod-fence-20261006/tide",
+        "--kubeconfig=/tmp/tide-stage-outcome-pod-fence-20261006/qualification-kubeconfig",
+        "--context=kind-tide-stage-check-20261001",
+        "-n",
+        "stage-qualified-014c27b3",
+        "apply",
+        "-f",
+        "/tmp/tide-stage-outcome-pod-fence-20261006/a02-parallel/project.json"
+      ],
+      "exit": 0,
+      "startedAt": "2026-10-06T08:10:05.948980+00:00",
+      "finishedAt": "2026-10-06T08:10:09.575429+00:00",
+      "elapsedSeconds": 3.6264924481511116,
+      "sourceCommit": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
+      "developmentOverlayCount": 0,
+      "fixtureSpecUnchanged": true,
+      "managerUIDPatchPerformed": false,
+      "fixtureClockReset": false,
+      "dependencyPreflight": "/tmp/tide-stage-outcome-pod-fence-20261006/a02-parallel/dependency-preflight-before-admission/result.json",
+      "dependencyFenceSHA256": "363f280bdc293b299fcce40a8d2bb8cf9fdce810055333ee6a85a6f9472cfa23"
+    },
+    "dependencyPreflight": {
+      "result": "PASS",
+      "backendMutations": 0,
+      "inferenceRequests": 0,
+      "projectsCreated": 0,
+      "elapsedSeconds": 6.33366812299937,
+      "finishedAt": "2026-10-06T08:10:05.923907+00:00"
+    },
+    "fixtureSpecUnchanged": true,
+    "originalCaptureBoundSeconds": 2400,
+    "originalVerificationWindow": "12m",
+    "originalProjectCapCents": 200,
+    "originalVerificationBudgetCents": 20,
+    "profiling": "Prepared bounded read-only diagnostics; count as intervention",
+    "priorCompleteA02FailRetained": true
+  },
   "browser": "NOT RUN",
   "representativeCoding": "NOT RUN",
   "completeA02Acceptance": false,

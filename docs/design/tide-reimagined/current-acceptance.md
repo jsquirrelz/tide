@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Complete fresh FAIL | [`c2a51b29`](evidence/stage-reference-retry-runtime-observation.json): executors exit 0 with 30s gap; containing Stage settles Unknown. Join/root/Project unaccepted. Eleven settlements reconcile 20 fixture cents / 200 tokens; no pending usage/reservations/active Pods. Browser NOT RUN. |
+| A02 | Fresh RUNNING; prior complete FAIL | [`c2a51b29`](evidence/stage-reference-retry-runtime-observation.json): executors exit 0 with 30s gap; containing Stage settles Unknown. Join/root/Project unaccepted. Eleven settlements reconcile 20 fixture cents / 200 tokens; no pending usage/reservations/active Pods. Browser NOT RUN. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -35,7 +35,8 @@ rollouts and preservation **PASS**, zero overlays. Five support dependencies
 have unchanged-input audits, not fresh rebuilds. Thirty accepted conditions
 remain exact for the scoped 60-second observation, with zero candidate restarts;
 78 original financial scopes and 33 repositories / 1,082 refs remain exact.
-Fresh concurrent A02/browser **NOT RUN**; complete A02 remains the prior FAIL.
+Fresh concurrent A02 **RUNNING** on cfdb with unchanged clocks/caps/spec;
+browser **NOT RUN**. Complete A02 remains unqualified; prior FAIL retained.
 
 Original f614 stability **FAIL** stays recorded: timestamp drift and temporary
 Stage invalidation during unrelated seed Pod status churn. The incident's source

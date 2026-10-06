@@ -10814,3 +10814,23 @@ positive executor overlap, accepted join/Stages/root/Project, exact complete-rol
 accounting and actual browser evidence. The representative coding case follows
 only after that milestone passes, measuring accepted output, direct human and
 assistant recovery intervention, elapsed time and complete cost.
+
+
+## 2026-10-06 — Fresh cfdb concurrent fixture admitted, acceptance running
+
+The current-source dependency preflight exits PASS in 6.334s, with zero
+backend writes, inference requests or Projects created. Exact dependency payloads,
+Git seed, TLS and manager runtime identities stay fenced; retained Git listener
+recovery remains an explicit limit. The clean CLI then admits fresh Project
+`repository-a02-pod-fence-1791274198-bec7602b`
+(UID `211e8235-bab2-4f94-a908-b9f60e2f5bb7`) at 2026-10-06T08:10:09Z.
+CLI exit 0 in 3.626s; zero source overlays. Original effective fixture spec,
+12m verification window, 20-cent verification budget and 200-cent Project cap
+remain unchanged. No old fixture identity/window/settlement is reused.
+
+The original 2s polling / 2,400s capture bound remains; capture retains original
+Project Lease timing, API round trips, Jobs/Pods and terminal container logs.
+Two prepared 15s phase profiles are bounded read-only diagnostic interventions,
+not throughput or autonomy claims. Root planning is observed running. Fresh
+concurrent/native/browser acceptance is RUNNING/unqualified; prior complete A02
+FAIL remains unchanged. Representative coding remains NOT RUN.
