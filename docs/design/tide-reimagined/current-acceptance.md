@@ -37,14 +37,14 @@ temporary unverified Stage after an inventory error correlated with unrelated
 seed Pod status churn. Fresh f614 A02/browser **NOT RUN**; local copy timings
 do not establish end-to-end improvement.
 
-[Current Pod fence correction](evidence/stage-outcome-pod-inventory-fence.json):
-unchanged-source incident regression **FAIL** in all four original proofs.
-Repaired focused fixture checks **PASS** (2 top-level / 10 cases); all 17
-ownership-change cases passed in an earlier whole **FAIL**, retained with its
-planner fixture error. Full bounded reads and strict original ownership remain;
-unrelated Pod status no longer changes authority. Lint **PASS** (zero issues);
-remaining required source tiers **RUNNING**. Clean correction build, rollout, fresh stability/A02/browser
-**NOT RUN**; installed f614's failure remains unchanged.
+[`cfdbf4e2` Pod fence correction](evidence/stage-outcome-pod-inventory-fence.json):
+incident reproduced **FAIL** in four original proofs. Current focused checks
+**PASS** (2 / 10); the earlier whole **FAIL** retains its planner fixture error
+and 17 passing ownership-change cases. Lint/unit/Stage-controller/outcome-admission
+**PASS**; completion/full API **RUNNING**. Clean archive/CLI **PASS**, zero overlays;
+canonical images **RUNNING**. Five retained dependency input audits **PASS**.
+Correction rollout, fresh stability/A02/browser **NOT RUN**. Installed f614's
+stability failure remains unchanged.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting and real

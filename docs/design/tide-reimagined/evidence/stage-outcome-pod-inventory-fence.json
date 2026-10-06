@@ -1,6 +1,6 @@
 {
-  "recordedAt": "2026-10-06T07:07:38.024410+00:00",
-  "classification": "Lint and current focused fixture checks PASS; earlier whole regression FAIL retained; remaining required source tiers RUNNING; clean candidate builds/runtime NOT RUN",
+  "recordedAt": "2026-10-06T07:24:49.624856+00:00",
+  "classification": "Lint/unit/Stage-controller/outcome-admission and current focused fixture checks PASS; completion/full API tiers RUNNING; clean archive/CLI PASS; canonical images RUNNING; candidate runtime NOT RUN",
   "baseSource": "f614e81e66686ce5730b159ae3a555ac91b37676",
   "baseDocumentationCheckpoint": "b0a49ab9c3143a49a02f969593fc3ea8f29848e4",
   "qualificationPaths": 1657,
@@ -150,6 +150,64 @@
       "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
       "ownedServers": 0,
       "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 192.79484357405454,
+      "finishedAt": "2026-10-06T07:09:45.099406+00:00",
+      "topLevelPasses": 2118,
+      "subtestPasses": 2375,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 12.627 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 8.535 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "6d56f2c52354e149afa08dff67e27010209722abb7c5b506132e0c82a7fc2fb1",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 173.89519220590591,
+      "ci300sWallPassed": true
+    },
+    "test-controller-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 307.32068901881576,
+      "finishedAt": "2026-10-06T07:14:54.466177+00:00",
+      "topLevelPasses": 61,
+      "subtestPasses": 176,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "1ca1892762a3286c532da10eae27bf11852bbb2400e58464c57227b0f4cedb6d",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-outcome-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 510.15573961474,
+      "finishedAt": "2026-10-06T07:23:27.963939+00:00",
+      "topLevelPasses": 22,
+      "subtestPasses": 76,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "c3d6d03a0d0eca61a0fe0e061fa4f879ad5fb1f5ebb1c09f5b831f7f37fa79f7",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
     }
   },
   "runtime": "NOT RUN for this correction; installed f614 stability FAIL unchanged",
@@ -167,8 +225,176 @@
     "exit": 0,
     "total": 2660,
     "completeAndDisjoint": true,
-    "newCompletionTestsRouted": 3,
     "scope": "Earlier test snapshot, with unchanged current top-level test names/selectors",
-    "limitation": "Sandbox emitted a cache-write diagnostic; inventory process still completed exit zero"
+    "limitation": "Sandbox emitted a cache-write diagnostic; inventory process still completed exit zero",
+    "affectedCompletionTestsRouted": 3,
+    "newTopLevelTests": 2
+  },
+  "sourceCheckpoint": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
+  "cleanArchive": {
+    "sourceCommit": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
+    "sourceArchiveSHA256": "41f69bd5b2a8dff6b9151ae30d2fcef2ee059a83603043f69308d802e3015253",
+    "inputManifestSHA256": "4e4c190a7dfc9470bb56ec97ffc234b5e4c625c9bb5d89dca9206055080d68ff",
+    "matchingArchiveEntries": 1654,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-CF4sq44k.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "cleanSource": "/tmp/tide-stage-outcome-pod-fence-20261006/clean-source",
+    "developmentOverlayCount": 0,
+    "normalCommitHooks": "normal hooks, no explicit override",
+    "chartSourceUnchangedFromQualified014c": true,
+    "productionQualified": false,
+    "sourceQualification": "Lint/focused PASS; other required tiers RUNNING; build NOT RUN"
+  },
+  "cleanCLI": {
+    "sourceCommit": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
+    "sourceArchiveSHA256": "41f69bd5b2a8dff6b9151ae30d2fcef2ee059a83603043f69308d802e3015253",
+    "inputManifestSHA256": "4e4c190a7dfc9470bb56ec97ffc234b5e4c625c9bb5d89dca9206055080d68ff",
+    "matchingArchiveEntries": 1654,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-CF4sq44k.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "cleanSource": "/tmp/tide-stage-outcome-pod-fence-20261006/clean-source",
+    "developmentOverlayCount": 0,
+    "normalCommitHooks": "normal hooks, no explicit override",
+    "chartSourceUnchangedFromQualified014c": true,
+    "productionQualified": false,
+    "sourceQualification": "Lint/focused PASS; other required tiers RUNNING; build NOT RUN",
+    "sourceExactBeforeAndAfter": true,
+    "runnerBoundSeconds": 300,
+    "command": [
+      "go",
+      "build",
+      "-mod=readonly",
+      "-trimpath",
+      "-buildvcs=false",
+      "-o",
+      "/tmp/tide-stage-outcome-pod-fence-20261006/tide",
+      "./cmd/tide"
+    ],
+    "exit": 0,
+    "elapsedSeconds": 40.93779117427766,
+    "startedAt": "2026-10-06T07:10:11.060787+00:00",
+    "finishedAt": "2026-10-06T07:10:51.998804+00:00",
+    "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "toolchain": "go version go1.26.3 darwin/amd64",
+    "zeroGoOverlays": true,
+    "GOWORK": "off",
+    "binarySHA256": "791285758efb766e79f870c0ffda8269252be41b84f6c9f8be8dc0c318126bdb"
+  },
+  "retainedSupportInputs": {
+    "recordedAt": "2026-10-06T07:12:19.362039+00:00",
+    "sourceCommit": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
+    "sourceArchiveSHA256": "41f69bd5b2a8dff6b9151ae30d2fcef2ee059a83603043f69308d802e3015253",
+    "result": "PASS unchanged support recipes/copied inputs against original build sources",
+    "components": {
+      "worker": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "cmd/tide-langgraph-verifier/",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 79,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "7a51bd49455869af438e30e9dc4333e7f37244ea5a144e25ae317a9eca82e917",
+        "currentInputSHA256": "e7c5227e0d7ea81853fb8840e133a80e7407dc9e8aec49721e4d7359b0f5adb7"
+      },
+      "credproxy": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/credproxy/",
+          "cmd/credproxy/",
+          "internal/credproxy/",
+          "pkg/dispatch/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 75,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "7f0989f81021976ca6fecd49311afdc542be7e6d60214d499b0bb52b42100501",
+        "currentInputSHA256": "a58b8176b69e42bfe5d1eb169b3295f4e755a5890cc6b82ef015a96476f62da1"
+      },
+      "push": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-push/",
+          "cmd/tide-push/",
+          "pkg/git/",
+          "internal/gitleaks/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 50,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "9c9bafc886e91277354959adf449e0697e388b9ea5f5858e1aaf07b6d8e30fbb",
+        "currentInputSHA256": "8065146fd94b3e7670399b8c5fe35414cc777fbc180b4bc3d5d296443f2c6e93"
+      },
+      "reporter": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-reporter/",
+          "api/",
+          "internal/reporter/",
+          "internal/owner/",
+          "internal/otelinit/",
+          "internal/harness/redact/",
+          "internal/subagent/common/",
+          "pkg/dispatch/",
+          "pkg/otelai/",
+          "cmd/tide-reporter/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 121,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "64043e67914c74eecd7022ac35a0039f82ca21e5dc7f63e899ebea9ae37aae5b",
+        "currentInputSHA256": "eceaa9532b7de047b9b534968a4fb20a253a17ae958144bae7ff4e73362db77c"
+      },
+      "gitHTTP": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-git-http-server/",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 4,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "3d291d96587bab0fad769f684ba67c07a71ae91e7d9facb80155da8105bc6504",
+        "currentInputSHA256": "b5ffadb54e31a7dfda4e47edce5cc43f4fd58ccef72e9379cb352467540aadf2"
+      }
+    },
+    "qualificationLimit": "Five retained dependencies, not five fresh builds; manager/dashboard current canonical builds remain NOT RUN"
+  },
+  "canonicalBuilds": {
+    "result": "RUNNING manager; dashboard queued",
+    "sourceCommit": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
+    "sourceArchiveSHA256": "41f69bd5b2a8dff6b9151ae30d2fcef2ee059a83603043f69308d802e3015253",
+    "developmentOverlayCount": 0,
+    "perRoleOriginalWatchdogSeconds": 1800,
+    "exportOnly": true,
+    "dockerEngineLoad": false,
+    "runtime": "NOT RUN"
+  },
+  "ownedBuilderSetup": {
+    "initialExit": 1,
+    "failure": "Copied filesystem-probe harness pointed at missing packet path; probe did not start",
+    "continuationExit": 0,
+    "filesystemProbeExit": 0,
+    "originalInventoryExact": true,
+    "selectedBuilderUnchanged": true,
+    "applicationQualification": false
   }
 }

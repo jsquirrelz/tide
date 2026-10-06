@@ -10699,3 +10699,30 @@ Lint completes exit 0 / 212.710s, zero issues, frozen source exact. Unit and
 remaining affected protocols/API checks remain running. The source checkpoint
 containing this record preserves these qualification limits; no clean build or
 runtime acceptance is claimed.
+
+Source checkpoint cfdbf4e2 completes with normal hooks; main/preservation refs,
+three unrelated planning edits, 1,657 source inputs and empty index verified.
+Unit exits 0 / 192.795s: 2,118 top-level / 2,375 subtests, 45 packages, no skips
+or failures; unit wall 173.895s passes unchanged 300s bound, four owned envtest
+servers absent. Stage controller exits 0 / 307.321s (61 / 176); outcome admission
+exits 0 / 510.156s (22 / 76), no skips/failures/source drift. Completion/full API
+remain running, not passing results.
+
+Clean cfdb archive SHA 41f69bd5b2a8dff6b9151ae30d2fcef2ee059a83603043f69308d802e3015253
+matches 1,654 captured inputs plus three ignored frontend outputs matching
+committed embedded bytes; zero overlays. CLI exits 0 / 40.938s with original
+300s watchdog, Go 1.26.3 darwin/amd64, source exact, binary SHA
+791285758efb766e79f870c0ffda8269252be41b84f6c9f8be8dc0c318126bdb. Five support
+recipes/copied inputs match original build source: 79/75/50/121/4 inputs; these
+are retained dependencies, not fresh builds.
+
+Private builder setup completes its first five steps, then fails before the
+filesystem probe starts because the copied harness retains a stale packet path.
+The original failure receipt is retained. A separate continuation corrects the
+path and completes the filesystem proof (exit 0 / 5.923s) without repeating
+restore, format or container creation. All original 263 live images / three
+containers / thirteen volumes and selected builder remain exact; only the owned
+builder image/container/volume is added. Canonical manager compilation is running
+with original 1,800s per-role bound, private OCI export and unchanged host/VM
+space guards. Dashboard is queued. No source qualification, image build or
+rollout/concurrency gain is inferred from setup. Candidate runtime remains NOT RUN.
