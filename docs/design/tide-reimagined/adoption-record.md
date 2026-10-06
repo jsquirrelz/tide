@@ -10203,3 +10203,62 @@ completion. Latest complete clean A02 remains FAIL on deployed 4b32e5ca;
 no old fixture is revived and no window/cap is enlarged. Normal Git hooks will
 run after this terminal qualification; only nine reviewed source/test/maintained
 record/evidence paths are staged, preserving unrelated planning/private state.
+
+
+## 2026-10-06 — Focused source checkpoint and clean repository builds
+
+Normal Git hooks create c2a51b2903363292c783c1c4bc8d7bd164164025 from the nine
+reviewed paths. No hook override is used; both chart hooks naturally have no
+matching staged paths. Exact source, main and preservation refs, all three
+unrelated planning edits and empty index are verified afterward. This is a
+source checkpoint, not release or runtime acceptance.
+
+The clean Git archive has SHA256
+0a5421a47887e502bf2494bd29e7175f4203bdaa61b939d496dbe124a63e0654.
+All 1,654 tracked source entries match the frozen candidate; three ignored frontend
+outputs match the committed embedded bundle. Zero Go development overlays apply.
+Canonical CLI build exits 0 in 43.448s using Go 1.26.3 darwin/amd64, readonly
+modules, trimpath, buildvcs=false and GOWORK=off; binary SHA256
+5cde2b758d3d6533b837c7898f994c5fc6e51cd3bf7b4a654531b7f4396d9919.
+Five retained support-image input audits pass against original 4750e2fd source
+(worker 79, credproxy 75, push 50, reporter 121, Git HTTP 4 tracked inputs);
+these are retained dependencies, not five fresh builds.
+
+Canonical Dockerfile manager build starts at 04:10:14 UTC in the freshly probed
+exclusive builder. The original runner subsequently builds the dashboard with
+a fresh SPA. Both retain their original 1,800-second per-role bound, host
+1,250-MiB and VM 128-MiB build guards; output is private OCI archives without
+engine loading or application deployment. Image/layer/binary/CRI audits are
+pending. Retire owned builder resources before imports and recheck the original
+625,229,824-byte import guard. Clean archive and CLI PASS do not supersede
+latest complete A02 FAIL on 4b32e5ca. No new Project is admitted.
+
+The c2a51b29 read-only native authority auditor builds exit 0 in 15.351s from
+the exact clean source with zero overlays; unchanged harness SHA and binary
+identity are retained privately. Auditor build is not a runtime acceptance.
+New native baseline contains 32 repositories / 1,031 refs (892 native); every
+prior 31-repository / 1,000-ref entry remains exact. No native ref is changed.
+
+The first API-baseline read exits 1 because the original private kubeconfig path
+is absent. No cluster object is changed. Read-only kind get kubeconfig recovers
+a new exclusive private file from the retained cluster, verifies its context and
+original manager Deployment UID, and updates only private harness paths. User
+kubeconfig, historical harnesses and application objects remain unchanged; no
+credential content is printed or committed. The new API baseline read is retried
+using that verified private connection. This recovery is an operator intervention,
+not application functionality or runtime acceptance.
+
+API baseline read now exits 0 with 257 objects / 70 financial scopes and 27
+accepted conditions, including the latest failed Project and its later accepted
+Task. All previous 62 financial scopes and specifications remain an exact subset.
+This is a pre-rollout baseline, not preservation across an unperformed rollout.
+
+Canonical manager build terminates exit 0 in 750.957s at 04:22:45 UTC within
+the original 1,800-second bound. Static OCI audit exits 0 in 3.214s: all blobs,
+compressed layers, decoded diffIDs, manifest/config, entrypoint/nonroot user
+and actual Go binary metadata pass. Manifest SHA256
+81c1aae2dfb531a8fbdb9234543a51f88d51865655594b4a678fcd03671530aa;
+binary SHA256 561f97c4e0176015bcbd5545793114135e4791dabd8227e6019ddd4aaf0e87a9,
+Go 1.26.4 linux/amd64. Git file is present; its runtime version is NOT RUN.
+Dashboard starts at 04:22:47 UTC on the same canonical runner and bound.
+No engine load, Kind import, application rollout or new Project is performed.

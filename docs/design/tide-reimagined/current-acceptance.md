@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Complete FAIL on current clean build | [`4b32e5ca` fresh run](evidence/stage-task-check-input-observation.json): observer exit 1 / 1,772.825s on unbound Unknown; only one executor container observed, so positive overlap unproven. Separate post-observer native audit: one Task accepted; join/four Stages/Project unaccepted. Seven settlements reconcile 6 paid + 10 Unknown fixture cents / 120 tokens, pending/reservations absent. Browser NOT RUN. Prior failures remain in history. |
+| A02 | Complete FAIL on last deployed clean build | [`4b32e5ca` fresh run](evidence/stage-task-check-input-observation.json): observer exit 1 / 1,772.825s on unbound Unknown; only one executor container observed, so positive overlap unproven. Separate post-observer native audit: one Task accepted; join/four Stages/Project unaccepted. Seven settlements reconcile 6 paid + 10 Unknown fixture cents / 120 tokens, pending/reservations absent. Browser NOT RUN. Prior failures remain in history. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -37,10 +37,10 @@ Git listener recovery preserved the seed but durable seed-init recovery remains 
 **PASS** on this retained installation; repeat before fresh candidate admission.
 [VM capacity recovery](evidence/stage-reference-retry-capacity.json) **PASS**;
 eight historical images are now authenticated cold archives. Host build capacity
-preparation **PASS**; fresh isolated builder filesystem probe **PASS**. Actual
-canonical builds remain **NOT RUN**. Detailed preservation exceptions stay in history.
+preparation **PASS**; fresh isolated builder filesystem probe **PASS**. Candidate
+canonical builds are **IN PROGRESS**. Detailed preservation exceptions stay in history.
 
-New [creation-reference retry candidate](evidence/stage-task-creation-reference-retry.json):
+Source checkpoint `c2a51b29` — [creation-reference retry candidate](evidence/stage-task-creation-reference-retry.json):
 one complete revalidation retry before Job creation; original receipt, reservation
 and clocks stay fixed. Focused binding **PASS** (8 / 23), native observation
 **PASS** (11 / 20), selected real API **PASS** (2 of 458; 456 skipped by focus).
@@ -50,8 +50,12 @@ frozen source. Unit wall 176.738s meets the unchanged 300s CI bound.
 Complete Stage protocol **PASS** (293 / 1,412, 867.237s within original 20m).
 Task controller **PASS** (56 / 256); Stage controller **PASS** (61 / 176).
 Inventory, financial, outcome admission and completion **PASS**. Full controller
-API **PASS** (458 of 458 specs, no skips/failures, 983.314s within original 20m); clean candidate
-build, runtime and browser **NOT RUN**. Deployed source and complete A02 **FAIL** stay unchanged.
+API **PASS** (458 of 458 specs, no skips/failures, 983.314s within original 20m).
+[Clean archive and CLI build](evidence/stage-reference-retry-repository-build.json)
+**PASS** (zero overlays). Canonical manager build/static OCI audit **PASS**;
+dashboard build **IN PROGRESS**; import/rollout **NOT RUN**.
+Five retained support images have unchanged-input audits. Candidate deployment,
+runtime and browser **NOT RUN**. Latest deployed complete A02 **FAIL** stays unchanged.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): concurrent execution
 through join/Stage/root/Project acceptance, exact accounting and real browser
