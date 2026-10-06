@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Complete bounded FAIL; scoped runtime/browser PASS | [`cfdbf4e2`](evidence/stage-outcome-pod-inventory-fence.json): +8s executor overlap, three Tasks and three non-root Stages accepted; join initially admitted after prerequisites. Root/Project unaccepted at original 40m bound. 14 fixture cents / 280 tokens; root reserved 10 cents at original bound. `7d0bd839` recovery now reconciles 15 settlements (14 paid / one zero), no Unknown/pending/outstanding reservation; root/Project still unaccepted. Live join browser PASS; full eight-scope browser remains. Prior complete FAIL retained. |
+| A02 | Prior bounded FAIL; fresh run RUNNING | [`cfdbf4e2`](evidence/stage-outcome-pod-inventory-fence.json): +8s executor overlap, three Tasks and three non-root Stages accepted; join initially admitted after prerequisites. Root/Project unaccepted at original 40m bound. 14 fixture cents / 280 tokens; root reserved 10 cents at original bound. `7d0bd839` recovery now reconciles 15 settlements (14 paid / one zero), no Unknown/pending/outstanding reservation; root/Project still unaccepted. Live join browser PASS; full eight-scope browser remains. Prior complete FAIL retained. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -27,33 +27,29 @@ Full adoption and production deployment remain unqualified.
 | A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Latest isolated runtime: [`7d0bd839`](evidence/stage-outcome-pod-inventory-fence.json).
+Latest isolated runtime: [`fd50bfe2`](evidence/stage-outcome-pod-inventory-fence.json).
 All six required source gates, clean Git archive/CLI, canonical manager/dashboard
 builds, full OCI audits, direct Kind imports and fenced rollouts **PASS**, zero
-development overlays. Five support dependencies have unchanged-input audits,
-not fresh rebuilds. Original expiry recovery/native authority and complete
-failed-fixture accounting **PASS**: 15 settlements, 14 paid / one zero, 14 fixture
-cents / 280 tokens, no Unknown/pending/outstanding reservation or active workers.
-Original 78 financial scopes and 33 repositories / 1,082 refs remain exact; only
-the original root zero-settlement ref is added. Thirty-six accepted conditions
-and all financial fields stay exact for 62 seconds; both candidate Pods have
-exact pins and zero restarts. Full acceptance audit remains **FAIL** for root/
-Project, with six non-root scopes PASS. Fresh A02 acceptance is still unqualified.
+development overlays. Five support components have unchanged-input audits,
+not fresh rebuilds. Both new Pods retain exact pins and zero restarts; scoped
+60-second observation preserves 36 accepted conditions and all 86 financial
+scopes. All 34 native repositories / 1,154 references, 207 non-Pod declarations,
+112 non-runtime Pod specifications and original Docker inventory remain exact.
+Temporary builder/cache retired; audited images and evidence retained.
 
-Historical A02 failures and both earlier manager stability failures stay in the
-history/evidence. The cfdb leader-Lease restart during base extraction has no
-proven resource cause. Scoped recovery/stability does not establish full
-concurrency or production readiness. Repeated preparation is measured only on
-three isolated synthetic fixtures; no live latency improvement is claimed.
+Single-Lease correction: 7 / 20 focused checks; 2,118 unit; 61 / 176 Stage;
+24 / 82 admission; 26 / 92 completion; 458 API specs **PASS**. Completion package
+1,174.435s < original 1,200s has limited headroom. Fresh concurrent acceptance
+remains unqualified. Original A02 bounded FAIL and scoped `7d0bd839` expiry
+recovery (15 settlements, 14 paid / one zero, 14 fixture cents / 280 tokens)
+remain in history; neither accepts the original root/Project. Earlier stability
+failures remain; the cfdb Lease restart's resource cause is unproven.
+No live latency improvement or byte-identical rebuild is claimed.
 
-Single-Lease follow-up `fd50bfe2`: focused and all six required source gates
-**PASS** (7 / 20 focused; 2,118 unit; 61 / 176 Stage; 24 / 82 admission;
-26 / 92 completion; 458 API specs). Completion package 1,174.435s < original
-1,200s; limited headroom. Clean archive/CLI **PASS**, zero overlays; five support
-inputs unchanged. Private builder/filesystem and native auditor build **PASS**;
-canonical manager build running, dashboard/rollout/fresh A02 pending. Installed
-`7d0bd839` remains unchanged with scoped preservation/zero restarts observed
-during base extraction. No live speedup or complete-build stability is claimed.
+Fresh A02 `repository-a02-single-lease-1791290141-2c377941` on `fd50bfe2` is
+admitted through the real CLI. Original 40m capture / 12m window / 20-cent
+verification / 200-cent Project cap / three workers remain unchanged. Overlap,
+eight-scope acceptance, complete accounting and real browser correlation are pending.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting and real

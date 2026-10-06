@@ -11410,3 +11410,88 @@ is prepared with a new identity and exact original fixture specification,
 build, import, rollout, preservation, stability and fresh dependency gates have
 not yet allowed admission. Original failed fixtures remain unchanged. Full
 concurrent/browser acceptance, representative coding and adoption remain open.
+
+
+## 2026-10-06 — Canonical single-Lease images audited and installed
+
+Frozen source `fd50bfe2` and Git archive SHA-256
+`8062575ddc312df8e732f205b954c0a20e7bcfcbb19991368048c10027287a13`
+produce both canonical application OCI archives with zero development overlays.
+All six actual source gates are terminal PASS before compilation. The earlier
+four-gate archive-preparation snapshot stays historical rather than being rewritten.
+Manager bounded runner exits 0 in 834.656s (exporter 823.760s), dashboard exits 0
+in 282.573s (exporter 271.802s), each within its original 1,800s bound. All source
+bytes stay exact and sampled running capacity remains above the original guards.
+Canonical dashboard recipe runs npm ci and rebuilds the SPA before embedding it;
+no copied development SPA or local-image filesystem supplies the candidate.
+
+`audit_repository_oci.py manager` and `dashboard` exit 0 after authenticating every
+compressed blob and decoded layer diffID, amd64 platform/config, non-root identity,
+entrypoint and Go module/binary. Manager archive 45,905,408 bytes, SHA-256
+`92e8b563c00dc1e82e04eafa799d764e93b918254a9785a167f92c2caf0de51e`;
+manifest `6245aaed0fb1e434d1bd1680dc33f0a42f3c3688b03cf5ce2eb466525abf9044`.
+Dashboard archive 36,901,888 bytes, SHA-256
+`219805c70d5d5e94ba5c803faaf589de171a4969df1834caa15580ac1011aab4`;
+manifest `e17bc1cf1fc8cdd441f9bde4421ca4ed50acfb61be12772b6366348f4cac7d90`.
+Both binaries report Go 1.26.4; clean host CLI reports 1.26.3. Artifact/config IDs,
+commands, logs, binary hashes and original bounds are in the bounded public evidence.
+A first dashboard audit exits 1 at the unchanged pre-audit >1,500MiB host guard,
+before extraction or Docker changes. A subsequent read-only sample has
+2,099,814,400 bytes available; the same unchanged audit then exits 0 in 6.911s.
+The observed capacity fluctuation has no attributed cause.
+
+After both builds/audits are terminal PASS, only the exact owned builder is
+stopped and retired: context, stopped container, sole-consumer volume, backed-up
+image and private cache. Each command exits 0. Original engine inventory returns
+exactly to 263 images / three containers / 13 volumes and selected builder unchanged.
+No attached Linux loop remains; the sole host cache descriptor is an idle read-only
+Apple Virtualization descriptor. Private cache truncates from 4,972,154,880 allocated
+bytes to zero; application archives/configs/logs and authenticated builder backup
+remain. Final recorded host capacity 6,694,608,896 bytes, node 967,979,008 bytes.
+No shared prune, reset, original-resource removal or fixture deletion occurs.
+
+A private import helper's read-only preparation expression raises AttributeError
+before actual import because read_text was applied to a string instead of Path.
+Original bytes/error metadata are retained; parenthesized Path read and fresh hashes
+of all three cold archives correct the helper. No application source changes.
+Actual per-role imports then exit 0 with the unchanged 625,229,824-byte guard:
+manager pre-import 967,950,336 bytes, dashboard 833,081,344 bytes. Manifest/config
+and CRI digest resolution match the exact audited artifacts; no shared-engine
+application image load is used.
+
+Both isolated rollouts exit 0 (manager 6.011s, dashboard 18.431s), with exact UID,
+resourceVersion and full original-spec fences. Only image/source annotation change
+in namespace `stage-qualified-014c27b3`; production deployment remains false.
+Post-rollout preservation exits 0: all 86 financial/spec scopes, 36 accepted
+conditions, 207 non-Pod declarations, 112 non-runtime Pods, 34 repositories /
+1,154 references and original engine inventory stay exact. Candidate manager Pod
+`c395014b-d678-48bc-a3cd-fab307acf0b1`, dashboard
+`ca201494-4765-4617-a8fe-52210712fbb0` are Ready with exact digest pins/restart 0.
+Read-only actual manager git --version exits 0: git version 2.47.3. The following
+scoped original-condition/financial stability observer exits 0 after at least
+60 continuous seconds; this does not establish fresh concurrent acceptance.
+
+Private fresh-fixture qualification now retains original Job UIDs and searches
+all namespace Pods by Job, Project, scope or attempt identity. A read-only modeled
+Job-cleanup case using an actual Pod shows the old surviving-Job-only predicate
+omits that Pod; exact Project UID includes it. No actual Job deletion is claimed.
+Original helper bytes are retained and three changed helpers pass syntax checks.
+Full namespace export inventory is retained/authenticated; deleting-active Pods
+cannot establish absence. The actual browser harness also observes HTTP methods
+and rejects same-origin non-read requests. A supplementary accepted-join capture
+before TTL and full eight-scope browser remain distinct; preparation proves no
+browser acceptance.
+
+Qualification limits remain explicit. Reproducibility means a documented clean
+repository build with authenticated actual artifacts; byte-identical rebuilds
+are not established. Dockerfile frontend tag and apk package selection are
+captured inputs rather than completely immutable resolution. Five support image
+inputs are exact against original builds, not five fresh rebuilds. Kind 1.33.7
+and envtest 1.36.2 qualification are scoped. Dashboard build retains 13 reported
+dependency vulnerabilities (one low, three moderate, seven high, two critical)
+and the >500kB chunk warning for release disposition; no forced dependency update
+is included in this runtime correction. Completion-test headroom remains narrow.
+Earlier bounded A02 and stability failures are not rewritten. Representative
+coding waits for complete concurrent milestone PASS; full adoption remains open.
+
+Fresh fixture `repository-a02-single-lease-1791290141-2c377941`, UID `596d0368-8a47-45e1-8fbe-ddc3ee1f3201`, is admitted through canonical CLI after fresh dependency preflight. Exact original specification/caps/windows and new execution identity are retained. Original 40-minute observer is RUNNING; overlap, all eight accepted scopes, immutable all-role accounting and full browser correlation remain pending. No clock reset, old-fixture revival or complete acceptance claim.
