@@ -46,13 +46,14 @@ proven resource cause. Scoped recovery/stability does not establish full
 concurrency or production readiness. Repeated preparation is measured only on
 three isolated synthetic fixtures; no live latency improvement is claimed.
 
-Single-Lease follow-up `fd50bfe2` is source-only: focused, lint, unit, Stage
-protocol, outcome admission and completion **PASS** (7 / 20 focused; 2,118 unit;
-61 / 176 Stage; 24 / 82 admission; 26 / 92 completion). Completion package
-1,174.435s < original 1,200s; limited headroom. Clean archive/CLI **PASS**, zero
-overlays; five support inputs unchanged. API running; canonical application
-builds/rollout/fresh A02 pending. Installed `7d0bd839` remains qualified for
-recovery. No live speedup is claimed.
+Single-Lease follow-up `fd50bfe2`: focused and all six required source gates
+**PASS** (7 / 20 focused; 2,118 unit; 61 / 176 Stage; 24 / 82 admission;
+26 / 92 completion; 458 API specs). Completion package 1,174.435s < original
+1,200s; limited headroom. Clean archive/CLI **PASS**, zero overlays; five support
+inputs unchanged. Private builder/filesystem and native auditor build **PASS**;
+canonical manager build running, dashboard/rollout/fresh A02 pending. Installed
+`7d0bd839` remains unchanged with scoped preservation/zero restarts observed
+during base extraction. No live speedup or complete-build stability is claimed.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting and real

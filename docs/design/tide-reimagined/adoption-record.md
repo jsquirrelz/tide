@@ -11351,3 +11351,62 @@ Canonical changed-source manager/dashboard builds, isolated rollout, fresh
 unchanged-bound concurrent acceptance and complete browser correlation remain
 NOT RUN. Representative coding remains NOT RUN until that milestone PASS;
 full adoption/workbench/release qualification stays open.
+
+
+## 2026-10-06 — All six single-Lease source gates PASS; canonical build starts
+
+At 12:00:30 UTC, `make test-controller-api` on frozen `fd50bfe2` exits 0:
+458 / 458 Ginkgo specifications in 911.151s, package 914.993s, whole target
+944.155s within the original 20-minute bound. No failures/pending/skips/timeouts,
+source exact, both owned API/etcd processes absent. Log SHA-256
+`44a45249a258752ed06ddcb2c5ab0368a07e61a75b3d968166d813d4b34fc4f9`.
+All six required source gates now PASS, with original unit CI wall qualification
+retained. No completed source suite is rerun.
+
+Fresh prebuild preservation exits 0 at 11:54:01 UTC: all 86 financial scope/spec
+fields, 36 accepted conditions, 207 non-Pod declarations, 112 non-runtime Pods,
+34 repositories / 1,154 references, both installed `7d0bd839` Pod UIDs/pins /
+Ready / restart 0 and original engine/selected builder remain exact. These are
+current preservation observations, not new concurrent acceptance.
+
+A newly prepared private source guard assumes the three ignored generated SPA
+paths `dashboard/web/dist/*` exist in the clean Git archive. Inline guard,
+builder-setup guard and native-auditor guard all reject that assumption with
+FileNotFoundError before builder creation or any compilation. There is no setup
+receipt, cache file or auditor-build receipt at failure. The original failed
+helper bytes and qualification failure metadata are retained. Inspection of
+`prepare_clean_source.py`, `cmd/dashboard/embed/embed.go`, the tracked tree and
+`Dockerfile.dashboard` establishes the correct mapping: absent generated paths
+have committed counterparts in `cmd/dashboard/embed/dist/*`. The guard now
+requires both the frozen source-manifest hash and exact Git-source bytes at those
+committed paths; no archive/root source is edited or copied as an overlay.
+The corrected full source/archive/CLI/support-input guard exits 0 at 12:03:55 UTC.
+The archive's earlier four-gate preparation snapshot remains unchanged.
+
+The private native acceptance auditor then builds from the candidate archive
+with GOWORK off, zero Go overlays and its original 300s bound: exit 0 in
+10.642s. Binary SHA-256
+`88f5af88b5515f060e4cba219388736587fa7a6ac3336e6a0144cb0162c5f841`.
+Actual runtime audit is NOT RUN; the compiled helper alone proves no acceptance.
+
+The authenticated private builder is reconstructed and passes its ext4/overlayfs
+filesystem probe at 12:04:41 UTC: exact bytes, hardlinks, symlinks, permissions,
+ownership, deletion and rename across layers, exit 0 in 5.031s. Original engine
+resources and selected builder remain preserved; only the declared owned builder
+image/container/volume/cache/context are added. Canonical manager compilation
+runner starts at 12:05:30 UTC, PID 10818, then dashboard. Original bounds remain:
+1,800s per role, host pre-role > 1,500MiB / running >= 1,250MiB, VM > 128MiB.
+Pinned repository Dockerfiles export private OCI archives rather than adding
+application images to the shared engine. Capacity remains above the guards at
+the recorded samples. No candidate image has been imported or installed.
+
+A read-only 12:07:40 base-extraction capture passes preservation: all 86 financial
+fields/specs, both Deployment UID/specs and installed Pod UID/pin/container IDs /
+Ready / restart 0 stay exact. This bounded observation does not prove full-build
+stability and does not erase earlier stability failures. The fresh A02 harness
+is prepared with a new identity and exact original fixture specification,
+40-minute capture / 12-minute Stage window / 20 fixture-cent verification budget /
+200 fixture-cent Project cap / three workers / 12s inference delay. Its all-source,
+build, import, rollout, preservation, stability and fresh dependency gates have
+not yet allowed admission. Original failed fixtures remain unchanged. Full
+concurrent/browser acceptance, representative coding and adoption remain open.

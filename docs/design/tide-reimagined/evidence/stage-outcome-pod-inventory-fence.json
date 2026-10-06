@@ -3208,7 +3208,7 @@
     }
   },
   "followupSingleLeaseCandidate": {
-    "recordedAt": "2026-10-06T11:47:44.119590+00:00",
+    "recordedAt": "2026-10-06T12:09:18.231490+00:00",
     "baseSource": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
     "installed": false,
     "sourceCheckpoint": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
@@ -3288,11 +3288,11 @@
       "Preserve preparation-only mode, every financial/Job mutation fence, original clocks/caps and idempotent lost-write recovery"
     ],
     "tradeOff": "One continuous Lease hold removes duplicate preparation and reacquisition; fairness and live timing must be qualified in fresh bounded concurrent workflow",
-    "requiredSourceQualification": "Five of six required gates PASS; API RUNNING under original20m bound; complete source qualification pending",
-    "canonicalChangedSourceBuild": "Canonical manager/dashboard NOT RUN; clean repository CLI PASS",
+    "requiredSourceQualification": "All six required source gates PASS, no skips/failures/timeouts, source exact and owned API/etcd servers absent; original bounds retained",
+    "canonicalChangedSourceBuild": "Manager RUNNING under original1800s/free-space bounds; dashboard queued; neither installed",
     "freshConcurrentAcceptance": "NOT RUN; original A02 FAIL retained",
     "codingWorkflow": "NOT RUN",
-    "qualificationLimit": "Five required source tiers and focused synthetic composition PASS; clean archive/CLI PASS, zero overlays; current candidate not installed, live speedup/fresh concurrent acceptance NOT RUN",
+    "qualificationLimit": "Complete required source qualification and clean archive/CLI PASS, zero overlays; current source not installed; canonical application builds/OCI audits/imports/rollouts/fresh complete concurrent acceptance pending",
     "requiredResults": {
       "lint-fix": {
         "exit": 0,
@@ -3384,6 +3384,26 @@
         "sourceExact": true,
         "logSHA256": "f031c1dd6bc34ced5e8b9800bed84852e370f6a3db1c0691ddd7f8506c664d78",
         "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-api": {
+        "exit": 0,
+        "elapsedSeconds": 944.1548778163269,
+        "finishedAt": "2026-10-06T12:00:30.121172+00:00",
+        "topLevelPasses": 1,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 458 of 458 Specs in 911.151 seconds\u001b[0m",
+          "458 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+        ],
+        "sourceExact": true,
+        "logSHA256": "44a45249a258752ed06ddcb2c5ab0368a07e61a75b3d968166d813d4b34fc4f9",
+        "ownedServers": 2,
         "ownedServersAbsent": true
       }
     },
@@ -3675,6 +3695,219 @@
         }
       ]
     },
-    "buildHarnessPreparation": "Python syntax PASS for six private helpers; source guard requires all six gates before builder setup/application compilation; no builder created"
+    "buildHarnessPreparation": "Python syntax PASS for six private helpers; source guard requires all six gates before builder setup/application compilation; no builder created",
+    "sourceQualificationGuard": {
+      "recordedAt": "2026-10-06T12:03:55.645511+00:00",
+      "exit": 0,
+      "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "sourceArchiveSHA256": "8062575ddc312df8e732f205b954c0a20e7bcfcbb19991368048c10027287a13",
+      "sourceManifestSHA256": "08c0190e40ef79c2c077532ccd23723af098a958233f51e672b714f21132bfc0",
+      "requiredTargets": [
+        "lint-fix",
+        "test",
+        "test-controller-stage-protocol",
+        "test-controller-outcome-protocol",
+        "test-controller-outcome-completion",
+        "test-controller-api"
+      ],
+      "allSixTargetsTerminalPASS": true,
+      "APIExecutedSpecs": 458,
+      "originalBoundsPreserved": true,
+      "noSkipsFailuresTimeouts": true,
+      "sourceExact": true,
+      "ownedServersAbsent": true,
+      "cleanArchiveCLIAndSupportInputAuditsPASS": true,
+      "developmentOverlayCount": 0,
+      "committedEmbeddedOutputMapping": "Three absent generated web/dist paths matched by hash and exact Git source bytes at cmd/dashboard/embed/dist; frontend Dockerfile will rebuild SPA",
+      "applicationBuild": "NOT RUN at guard qualification",
+      "runtimeAcceptance": false
+    },
+    "privateFrontendPathGuardFailure": {
+      "recordedAt": "2026-10-06T12:03:51.351759+00:00",
+      "classification": "Private qualification helper preparation error; source gates PASS unchanged",
+      "observedFailure": "FileNotFoundError for ignored generated dashboard/web/dist asset paths in clean archive",
+      "affectedEntryPoints": [
+        "inline source guard",
+        "private builder setup guard",
+        "native auditor build guard"
+      ],
+      "allThreeTerminatedExit": 1,
+      "builderSetupReceiptExists": false,
+      "builderCacheExists": false,
+      "nativeAuditorBuildReceiptExists": false,
+      "backendMutationCalls": 0,
+      "applicationCompilation": "NOT RUN",
+      "correctedHypothesis": "Archive intentionally omits generated dashboard/web/dist; committed counterparts are cmd/dashboard/embed/dist, as prepare_clean_source.py, embed.go and Dockerfile.dashboard specify",
+      "fix": "Require absent ignored generated path, matching frozen manifest hash at committed embed path, and exact Git source bytes; archive/root source not modified",
+      "beforeHelperSHA256": "ed1613badbb0c150712d1a254058e2fd35d342185ef5fd607b7210a08b169290",
+      "afterHelperSHA256": "1d441b42c46bf3424c428501f8cc6901d2c6eccd139522cc48cc73ef1dd7eda2",
+      "requiredSourceSuitesRerun": false,
+      "originalFailedReceiptsPreserved": true
+    },
+    "ownedBuilderSetup": {
+      "terminal": true,
+      "exit": 0,
+      "originalImagesContainersVolumesPreserved": true,
+      "selectedBuilderUnchanged": true,
+      "initialCapacity": {
+        "hostAvailableBytes": 7155896320,
+        "dockerVMOrdinaryAvailableBytes": 972529664
+      },
+      "finalCapacity": {
+        "hostAvailableBytes": 7908311040,
+        "dockerVMOrdinaryAvailableBytes": 717750272
+      },
+      "cacheAllocatedBytes": 21049344,
+      "builderImageID": "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+      "originalBuilderDigest": "moby/buildkit@sha256:c1d0a1bc930a427f99f72220d1b263d6986d4592b21507fbc7f8bf7ecdaed004",
+      "builderImageRestoredFromAuthenticatedPrivateArchive": true,
+      "sourceManifestExact": true,
+      "scope": "Private builder reconstruction and filesystem qualification only; new app images not built or deployed"
+    },
+    "ownedBuilderFilesystemProbe": {
+      "command": [
+        "docker",
+        "buildx",
+        "build",
+        "--builder=tide-host-ext4-single-lease-20261006",
+        "--platform=linux/amd64",
+        "--progress=plain",
+        "--output=type=local,dest=/tmp/tide-stage-outcome-single-lease-20261006/builder-filesystem-output-ext4",
+        "/tmp/tide-stage-outcome-single-lease-20261006/builder-filesystem-probe"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 5.0312377866357565,
+      "finishedAt": "2026-10-06T12:04:41.603537+00:00",
+      "logSHA256": "c722df364be30ad77de62d4d2d77f4b3eb691ee877a8dc9ddeb9eded334515b9",
+      "imageLoaded": false,
+      "scope": "New host-backed ext4/overlayfs build snapshots: bytes, hardlinks, symlinks, chmod/chown, deletion and rename across layers",
+      "outputBytesExact": true
+    },
+    "nativeAuthorityAuditorBuild": {
+      "startedAt": "2026-10-06T12:03:59.149413+00:00",
+      "command": [
+        "go",
+        "build",
+        "-mod=readonly",
+        "-trimpath",
+        "-buildvcs=false",
+        "-o",
+        "/tmp/tide-stage-outcome-single-lease-20261006/native-authority-audit-current-kubeconfig-binary",
+        "."
+      ],
+      "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "sourceArchiveSHA256": "8062575ddc312df8e732f205b954c0a20e7bcfcbb19991368048c10027287a13",
+      "watchdogSeconds": 300,
+      "backendMutationCalls": 0,
+      "qualificationHarnessOnlyChange": "Private kubeconfig and exact candidate archive module path; native validator libraries unchanged",
+      "exit": 0,
+      "finishedAt": "2026-10-06T12:04:09.791711+00:00",
+      "elapsedSeconds": 10.642330936156213,
+      "sourceExact": true,
+      "zeroGoOverlays": true,
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "binarySHA256": "88f5af88b5515f060e4cba219388736587fa7a6ac3336e6a0144cb0162c5f841"
+    },
+    "freshRuntimeHarnessPreparation": {
+      "recordedAt": "2026-10-06T11:55:57.302294+00:00",
+      "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "fixtureSpecUnchanged": true,
+      "originalCaptureBoundSeconds": 2400,
+      "originalStageWindow": "12m",
+      "originalProjectCapCents": 200,
+      "originalVerificationBudgetCents": 20,
+      "originalWorkerLimit": 3,
+      "originalInferenceDelaySeconds": 12,
+      "freshIdentityPrefix": "repository-a02-single-lease-",
+      "admissionGates": "All6 source/archive/CLI/images/builderretirement/import/preservation/stability and fresh dependency fence; no current admission",
+      "earlierHarnessCompatibility": "Lint uses its recorded unrelatedSourceExact check through qualified source guard; dashboard identity from fenced postrollout receipt",
+      "nativeAuthorityAuditor": "Prepared from candidate clean archive via module replacement; original300s build bound and180s context/240s runner; NOT BUILT",
+      "execution": "NOT RUN",
+      "originalPacketsRetained": true,
+      "completeA02Acceptance": false
+    },
+    "buildPreparationPreservation": {
+      "recordedAt": "2026-10-06T11:54:01.668443+00:00",
+      "exit": 0,
+      "phase": "build-preparation",
+      "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "installedSource": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+      "originalFinancialExecutionFieldsExact": true,
+      "financialScopesExact": 86,
+      "acceptedScopesConditionsExact": 36,
+      "nonPodDeclaredUIDsExact": 207,
+      "nonRuntimePodUIDsAndDeclaredSpecsExact": 112,
+      "nativeRepositoriesExact": 34,
+      "nativeReferencesExact": 1154,
+      "nativeReferencesNoAddedOrRemoved": true,
+      "originalEngineInventoryExact": true,
+      "selectedBuilderUnchanged": true,
+      "runtimePodUIDsAndPins": [
+        {
+          "role": "manager",
+          "name": "stage-manager-5566c6cb89-k7z5c",
+          "uid": "2c0294b4-23d2-4eaa-a0ee-bb6750351265",
+          "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:1869cccdbc33280a58a4cd6e5bcda686a32bb85fcdbfb8bba8fe3a0a1e7a43ef",
+          "restartCount": 0
+        },
+        {
+          "role": "dashboard",
+          "name": "stage-dashboard-qualification-6f5f99c598-wxv2q",
+          "uid": "156cfa3d-6231-4905-b0fd-a39893067536",
+          "imageID": "docker.io/library/tide-stage-workbench-dashboard@sha256:6970f0cbe87af5d27923a226f683e68cf9aa7c07dd747cada6a1191cd4e669b5",
+          "restartCount": 0
+        }
+      ],
+      "runtimeRestarts": 0,
+      "originalA02": "FAIL preserved",
+      "freshConcurrencyAcceptance": false,
+      "productionDeployment": false,
+      "limit": "Financial/reference/spec preservation and immediate runtime identity; fresh stability/native archive validators and complete acceptance are separate checks"
+    },
+    "applicationBuildRunningPreservation": {
+      "recordedAt": "2026-10-06T12:08:02.814319+00:00",
+      "exit": 0,
+      "observationAt": "2026-10-06T12:07:40.484823+00:00",
+      "installedSource": "7d0bd839",
+      "candidateInstalled": false,
+      "financialScopeCount": 86,
+      "financialFieldsAndSpecsExact": true,
+      "deploymentUIDsAndSpecsExact": true,
+      "installedPodUIDsPinsContainerIDsReadyAndZeroRestartsExact": true,
+      "runtimePods": [
+        {
+          "uid": "2c0294b4-23d2-4eaa-a0ee-bb6750351265",
+          "name": "stage-manager-5566c6cb89-k7z5c",
+          "Ready": true,
+          "restartCount": 0,
+          "imageIDs": [
+            "docker.io/library/tide-stage-qualified-manager@sha256:1869cccdbc33280a58a4cd6e5bcda686a32bb85fcdbfb8bba8fe3a0a1e7a43ef"
+          ]
+        },
+        {
+          "uid": "156cfa3d-6231-4905-b0fd-a39893067536",
+          "name": "stage-dashboard-qualification-6f5f99c598-wxv2q",
+          "Ready": true,
+          "restartCount": 0,
+          "imageIDs": [
+            "docker.io/library/tide-stage-workbench-dashboard@sha256:6970f0cbe87af5d27923a226f683e68cf9aa7c07dd747cada6a1191cd4e669b5"
+          ]
+        }
+      ],
+      "scope": "Read-only base-extraction-time preservation observation; not full-build stability or new candidate acceptance"
+    },
+    "canonicalBuildActive": {
+      "role": "manager",
+      "pid": 10818,
+      "processGroup": 10818,
+      "startedAt": "2026-10-06T12:05:30.874234+00:00",
+      "originalBuildTimeoutSeconds": 1800,
+      "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "preCapacity": {
+        "hostAvailableBytes": 5756674048,
+        "dockerVMOrdinaryAvailableBytes": 717606912,
+        "cacheFileAllocatedBytes": 21516288
+      }
+    }
   }
 }
