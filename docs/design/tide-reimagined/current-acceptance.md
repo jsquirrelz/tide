@@ -43,7 +43,7 @@ reads fall 3/3 → 1/1; repeated reads within one observation avoid 24 traversal
 Fresh authentication/reference-removal rejection remains; no deployed gain is claimed.
 
 `4b32e5ca` clean archive and CLI **PASS**; zero development overlays.
-New manager/dashboard builds and fresh runtime/browser are **NOT RUN**.
+Canonical manager build **IN PROGRESS**; dashboard build and fresh runtime/browser **NOT RUN**.
 Five support-image recipe/copied-input audits **PASS**, not fresh rebuilds.
 The installed `8ed8dfee` canonical manager/dashboard builds and preservation
 remain scoped **PASS**; its complete concurrent runtime remains **FAIL**.

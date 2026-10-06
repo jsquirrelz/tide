@@ -9514,3 +9514,42 @@ fixture reaching join/Stage/root/Project acceptance, exact accounting and browse
 correlation. Representative coding measurement follows that passing milestone.
 Full adoption and production deployment remain unqualified.
 [candidate evidence](evidence/stage-task-check-input-observation.json)
+
+## 2026-10-05 — Canonical candidate manager build starts under retained bounds
+
+Local docs checkpoint `bf099c3de7cacb337cff27a5e41a2ee525a0ec64` records the
+completed source gates and clean archive/CLI. All 1,657 source hashes and three
+protected planning files remain exact after normal hooks. A later preflight is
+below the original 5 GiB builder-start guard; no builder starts on that preflight.
+
+Exactly nine additional fixed inactive generated artifacts are losslessly
+compressed: the new archive/CLI and seven retained historical manager binaries.
+The first sandbox copy exits its integrity assertion: ditto copied compression
+attributes without UF_COMPRESSED, so the decoded temporary copy is empty. The
+original is never replaced; the failed copy is removed and a failure receipt
+retained. The escalated retry passes every decoded hash/byte/owner/mode/mtime and
+original-xattr comparison, saving 398,295,040 allocated bytes. Original raw paths
+remain readable. No shared cache, Docker image or native evidence is pruned.
+
+A subsequent guarded setup restores the exact authenticated private BuildKit
+image archive (51.767s), exclusively creates and formats a new sparse 8 GiB
+host-backed ext4 file (3.896s), starts one private pinned-config builder and
+qualifies bytes/hardlinks/symlinks/chmod/chown/delete/rename across layers
+(6.952s). The first preservation assertion incorrectly requires the volume
+count to stay identical and stops after setup. Inspection finds one anonymous
+volume declared by the new builder image. A separate ownership-aware audit
+passes: all original 274 image IDs, three container IDs and 13 volume names
+remain present; the sole added image/container/volume belongs to this builder.
+The selected desktop builder remains unchanged. This compares resource
+identities, not every Docker volume's contents. The initial assertion remains
+FAIL in the record; it is not retrospectively reported as PASS.
+
+At 2026-10-06 00:03:41 UTC, canonical manager build starts from clean source
+`4b32e5ca`, zero overlays, through `make docker-build`, linux/amd64 and the scoped
+ext4 builder. Original 1,800-second per-role watchdog, prebuild/runtime host
+guards and 128 MiB VM guard remain unchanged. Manager is IN PROGRESS; dashboard
+follows serially and is NOT RUN. No candidate image is loaded into Kind or
+rolled out. Installed runtime and prior terminal concurrent failure remain
+unchanged. Fresh fixture/browser and representative coding workflow remain
+NOT RUN; source qualification is not runtime acceptance.
+[candidate evidence](evidence/stage-task-check-input-observation.json)

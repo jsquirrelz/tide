@@ -240,7 +240,7 @@
     "allTargetsPass": true,
     "unitCIWallPass": true
   },
-  "canonicalBuild": "Clean archive and CLI PASS; manager/dashboard NOT RUN on new candidate",
+  "canonicalBuild": "Clean archive/CLI PASS; manager IN PROGRESS; dashboard NOT RUN",
   "freshRuntime": "NOT RUN on new candidate",
   "completeConcurrentAcceptance": false,
   "completeBrowser": "NOT RUN",
@@ -303,7 +303,7 @@
     "elapsedSeconds": null,
     "elapsedLimit": "Runner timer not instrumented; package reports 4.099s"
   },
-  "lastUpdatedAt": "2026-10-05T23:56:06.470767+00:00",
+  "lastUpdatedAt": "2026-10-06T00:05:44.208149+00:00",
   "retainedComponentInputAudit": {
     "recordedAt": "2026-10-05T23:05:41.581153+00:00",
     "result": "PASS unchanged tracked support-image recipes/copied inputs against original build sources",
@@ -561,5 +561,402 @@
     "scope": "Only eight fixed inactive singly-linked regular generated artifacts in the prior private packet; raw paths and decoded bytes retained. No repository files, shared caches, Docker images/containers/volumes, native refs or VM configuration changed",
     "finishedAt": "2026-10-05T23:43:07.841583+00:00",
     "capacityLimit": "Allocated-byte savings are measured per file; global free space varies with other activity and is not attributed solely to this operation"
+  },
+  "additionalPrivateArtifactCompaction": {
+    "startedAt": "2026-10-05T23:58:59.057083+00:00",
+    "originalHostFreeBytes": 6252974080,
+    "currentHostFreeBytes": 5575106560,
+    "elapsedSeconds": 27.865477945655584,
+    "fixedEligiblePaths": 9,
+    "compressedFiles": [
+      {
+        "path": "/private/tmp/tide-task-check-input-observation-20261005/repository-source.tar",
+        "sha256": "20087a09470752f578b89a68096b5f6248fc46baebd2ba60f11dae6321708e55",
+        "bytes": 122050560,
+        "allocatedBefore": 122052608,
+        "allocatedAfter": 48058368,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 73994240
+      },
+      {
+        "path": "/private/tmp/tide-task-check-input-observation-20261005/tide",
+        "sha256": "714038492592d485adb68e04731e71622436614423e9cab3c5a2d2f6e232d2ce",
+        "bytes": 84897288,
+        "allocatedBefore": 84897792,
+        "allocatedAfter": 40595456,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 44302336
+      },
+      {
+        "path": "/private/tmp/tide-stage-capacity-intent-20261004/canonical-manager",
+        "sha256": "cae29ff0571d0a5e04e0080c8b5b307d93a4c21514cff8a5ac2965ccb06a640c",
+        "bytes": 78780034,
+        "allocatedBefore": 78782464,
+        "allocatedAfter": 38764544,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 40017920
+      },
+      {
+        "path": "/private/tmp/tide-stage-project-acceptance-20261004/canonical-manager",
+        "sha256": "0420572c0a332318e8b180514fd3dcdc6ab05a058562c4dde3b68b594636080e",
+        "bytes": 78767635,
+        "allocatedBefore": 78770176,
+        "allocatedAfter": 38748160,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 40022016
+      },
+      {
+        "path": "/private/tmp/tide-stage-development-config-20261004/repository-manager-linux-amd64",
+        "sha256": "4620c0748891d1bfa9e4f8062b6011d666dae1ecefdb0d34289f39556c81e5fd",
+        "bytes": 78726724,
+        "allocatedBefore": 78729216,
+        "allocatedAfter": 38768640,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 39960576
+      },
+      {
+        "path": "/private/tmp/tide-native-validation-20261003/canonical-manager",
+        "sha256": "c54d12e16ddfe0321ee714234c5ae0717a762d24ac13f75adc5298aa574280e5",
+        "bytes": 78658724,
+        "allocatedBefore": 78659584,
+        "allocatedAfter": 38703104,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 39956480
+      },
+      {
+        "path": "/private/tmp/tide-stage-prospective-admission-20261004/canonical-manager",
+        "sha256": "e00dd4d56f5798833927c0f02ae4196ece464c28056ea3a189591668328f30fe",
+        "bytes": 78779730,
+        "allocatedBefore": 78782464,
+        "allocatedAfter": 38768640,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 40013824
+      },
+      {
+        "path": "/private/tmp/tide-stage-job-status-recheck-20261004/canonical-manager",
+        "sha256": "a1577727c82b3399dd38e9cff01d7d870891ae1de746d743f2dbfbf866904cb8",
+        "bytes": 78737920,
+        "allocatedBefore": 78741504,
+        "allocatedAfter": 38727680,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 40013824
+      },
+      {
+        "path": "/private/tmp/tide-stage-verifier-recovery-20261004/canonical-manager",
+        "sha256": "637d9c4bce34749837ba35089a36f2896715acfc71931328684bf17f633c91de",
+        "bytes": 78791127,
+        "allocatedBefore": 78794752,
+        "allocatedAfter": 38780928,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 40013824
+      }
+    ],
+    "terminal": true,
+    "scope": "Only nine fixed inactive singly-linked regular generated artifacts in qualified private packets; raw paths and decoded bytes retained. No repository files, shared caches, Docker images/containers/volumes, native refs or VM configuration changed",
+    "finishedAt": "2026-10-05T23:59:26.925835+00:00"
+  },
+  "additionalCompactionSandboxFailure": {
+    "recordedAt": "2026-10-05T23:58:51.876975+00:00",
+    "originalReplaced": false,
+    "cause": "ditto copied compression xattrs but UF_COMPRESSED flag was absent; decoded copy empty, integrity check correctly rejected it",
+    "failedCopyBytes": 0,
+    "failedCopyFlags": 0,
+    "originalArchiveSHA256": "20087a09470752f578b89a68096b5f6248fc46baebd2ba60f11dae6321708e55",
+    "failedTemporaryCopyRemoved": true
+  },
+  "canonicalBuilderSetup": "PASS ownership-aware verification; initial identical-volume assertion failed and retained",
+  "canonicalBuilderVerification": {
+    "startedAt": "2026-10-06T00:00:35.808930+00:00",
+    "finishedAt": "2026-10-06T00:03:34.836774+00:00",
+    "steps": [
+      {
+        "step": "restore-private-builder-image",
+        "command": [
+          "docker",
+          "image",
+          "load",
+          "--input",
+          "/tmp/tide-stage-acceptance-validation-observation-20261005/private-buildkit-image-backup.tar"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 51.767283042892814,
+        "finishedAt": "2026-10-06T00:01:28.945805+00:00"
+      },
+      {
+        "step": "format-exclusive-private-cache",
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--name=tide-ext4-cache-format-4b32e5ca",
+          "--network=none",
+          "--read-only",
+          "--entrypoint=/usr/sbin/mkfs.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/host-buildkit-cache.ext4,dst=/cache.ext4",
+          "sha256:292f54007d435c6d0ec6e62f12bf50873e58de33f652066aa609aeab00b5ae22",
+          "-F",
+          "-m",
+          "0",
+          "-E",
+          "lazy_itable_init=1,lazy_journal_init=1",
+          "/cache.ext4"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 3.896172435954213,
+        "finishedAt": "2026-10-06T00:01:33.125603+00:00"
+      },
+      {
+        "step": "start-private-ext4-builder",
+        "command": [
+          "docker",
+          "run",
+          "-d",
+          "--name",
+          "tide-host-ext4-buildkit-4b32e5ca",
+          "--restart=no",
+          "--platform=linux/amd64",
+          "--privileged",
+          "--user=0:0",
+          "--cpus=2",
+          "--memory=3g",
+          "--memory-swap=3g",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/host-buildkit-cache.ext4,dst=/cache-image.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/host-ext4-buildkitd.toml,dst=/etc/buildkit/buildkitd.toml,readonly",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/host-ext4-builder-entrypoint.sh,dst=/private-builder-entrypoint.sh,readonly",
+          "--entrypoint=/bin/sh",
+          "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+          "/private-builder-entrypoint.sh"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.2582377679646015,
+        "finishedAt": "2026-10-06T00:01:34.386650+00:00"
+      },
+      {
+        "step": "register-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "create",
+          "--name",
+          "tide-host-ext4-qualified-4b32e5ca",
+          "--driver",
+          "remote",
+          "--driver-opt",
+          "default-load=true",
+          "docker-container://tide-host-ext4-buildkit-4b32e5ca"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.0903548682108521,
+        "finishedAt": "2026-10-06T00:01:35.478455+00:00"
+      },
+      {
+        "step": "bootstrap-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "inspect",
+          "--bootstrap",
+          "tide-host-ext4-qualified-4b32e5ca"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 0.5333949094638228,
+        "finishedAt": "2026-10-06T00:01:36.013175+00:00"
+      },
+      {
+        "step": "probe-private-builder-filesystem",
+        "command": [
+          "python3",
+          "/tmp/tide-task-check-input-observation-20261005/run_builder_filesystem_probe_ext4.py"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 6.951609551906586,
+        "finishedAt": "2026-10-06T00:01:42.966410+00:00"
+      }
+    ],
+    "terminal": true,
+    "exit": 0,
+    "originalImagesContainersVolumesPreserved": true,
+    "selectedBuilderUnchanged": true,
+    "initialCapacity": {
+      "note": "See setup preflight; guards passed before reconstruction"
+    },
+    "finalCapacity": {
+      "hostAvailableBytes": 6364672000,
+      "dockerVMOrdinaryAvailableBytes": 216068096
+    },
+    "cacheAllocatedBytes": 21536768,
+    "builderImageID": "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+    "originalBuilderDigest": "moby/buildkit@sha256:c1d0a1bc930a427f99f72220d1b263d6986d4592b21507fbc7f8bf7ecdaed004",
+    "builderImageRestoredFromAuthenticatedPrivateArchive": true,
+    "sourceManifestExact": true,
+    "newPrivateBuilderVolumes": [
+      "7533d344d44d0c52f96ab39f84e8cc3ce20e9bb0b158bc9bef3e67d527df10e9"
+    ],
+    "afterCounts": {
+      "allImageIDs": 275,
+      "containerIDs": 4,
+      "volumeNames": 14
+    },
+    "resourcePreservationLimit": "Identity comparison, not byte-level full volume contents",
+    "scope": "Private builder reconstruction and filesystem qualification only; new app images not built or deployed"
+  },
+  "canonicalBuilderInitialSetup": {
+    "startedAt": "2026-10-06T00:00:35.808930+00:00",
+    "steps": [
+      {
+        "step": "restore-private-builder-image",
+        "command": [
+          "docker",
+          "image",
+          "load",
+          "--input",
+          "/tmp/tide-stage-acceptance-validation-observation-20261005/private-buildkit-image-backup.tar"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 51.767283042892814,
+        "finishedAt": "2026-10-06T00:01:28.945805+00:00"
+      },
+      {
+        "step": "format-exclusive-private-cache",
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--name=tide-ext4-cache-format-4b32e5ca",
+          "--network=none",
+          "--read-only",
+          "--entrypoint=/usr/sbin/mkfs.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/host-buildkit-cache.ext4,dst=/cache.ext4",
+          "sha256:292f54007d435c6d0ec6e62f12bf50873e58de33f652066aa609aeab00b5ae22",
+          "-F",
+          "-m",
+          "0",
+          "-E",
+          "lazy_itable_init=1,lazy_journal_init=1",
+          "/cache.ext4"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 3.896172435954213,
+        "finishedAt": "2026-10-06T00:01:33.125603+00:00"
+      },
+      {
+        "step": "start-private-ext4-builder",
+        "command": [
+          "docker",
+          "run",
+          "-d",
+          "--name",
+          "tide-host-ext4-buildkit-4b32e5ca",
+          "--restart=no",
+          "--platform=linux/amd64",
+          "--privileged",
+          "--user=0:0",
+          "--cpus=2",
+          "--memory=3g",
+          "--memory-swap=3g",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/host-buildkit-cache.ext4,dst=/cache-image.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/host-ext4-buildkitd.toml,dst=/etc/buildkit/buildkitd.toml,readonly",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/host-ext4-builder-entrypoint.sh,dst=/private-builder-entrypoint.sh,readonly",
+          "--entrypoint=/bin/sh",
+          "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+          "/private-builder-entrypoint.sh"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.2582377679646015,
+        "finishedAt": "2026-10-06T00:01:34.386650+00:00"
+      },
+      {
+        "step": "register-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "create",
+          "--name",
+          "tide-host-ext4-qualified-4b32e5ca",
+          "--driver",
+          "remote",
+          "--driver-opt",
+          "default-load=true",
+          "docker-container://tide-host-ext4-buildkit-4b32e5ca"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.0903548682108521,
+        "finishedAt": "2026-10-06T00:01:35.478455+00:00"
+      },
+      {
+        "step": "bootstrap-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "inspect",
+          "--bootstrap",
+          "tide-host-ext4-qualified-4b32e5ca"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 0.5333949094638228,
+        "finishedAt": "2026-10-06T00:01:36.013175+00:00"
+      },
+      {
+        "step": "probe-private-builder-filesystem",
+        "command": [
+          "python3",
+          "/tmp/tide-task-check-input-observation-20261005/run_builder_filesystem_probe_ext4.py"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 6.951609551906586,
+        "finishedAt": "2026-10-06T00:01:42.966410+00:00"
+      }
+    ],
+    "terminal": true,
+    "exit": 1,
+    "cause": "Initial identical-volume assertion rejected the new private builder volume; original volumes retained"
+  },
+  "canonicalBuildActive": {
+    "role": "manager",
+    "pid": 4518,
+    "processGroup": 4518,
+    "startedAt": "2026-10-06T00:03:41.359731+00:00",
+    "originalBuildTimeoutSeconds": 1800,
+    "sourceCommit": "4b32e5ca77188f424a5e9e9ae78baabc7b6d8425",
+    "preCapacity": {
+      "hostAvailableBytes": 5289979904,
+      "dockerVMOrdinaryAvailableBytes": 216043520,
+      "cacheFileAllocatedBytes": 21536768
+    }
   }
 }
