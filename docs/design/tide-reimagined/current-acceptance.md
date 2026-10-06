@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Fresh IN PROGRESS; last completed FAIL | [New `c2a51b29` run](evidence/stage-reference-retry-runtime-observation.json) admitted; original 40-minute observer active; no new acceptance claim. [`4b32e5ca` fresh run](evidence/stage-task-check-input-observation.json): observer exit 1 / 1,772.825s on unbound Unknown; only one executor container observed, so positive overlap unproven. Separate post-observer native audit: one Task accepted; join/four Stages/Project unaccepted. Seven settlements reconcile 6 paid + 10 Unknown fixture cents / 120 tokens, pending/reservations absent. Browser NOT RUN. Prior failures remain in history. |
+| A02 | Complete fresh FAIL | [`c2a51b29`](evidence/stage-reference-retry-runtime-observation.json): both executors exit 0 with 30s gap; observer exit 1 / 1,799.604s on bound suspended outcome Unknown. Native authority: two Tasks + grandchild Stage PASS; join/other three Stages/Project FAIL. Join has no premature intent. Eleven settlements reconcile 10 paid + 10 Unknown fixture cents / 200 tokens, no pending usage/reservations/active Pods. Browser NOT RUN. Earlier failures retained in history. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -32,7 +32,7 @@ Clean archive/CLI/canonical manager/dashboard builds, static OCI audits, CRI pin
 and rollouts **PASS**, zero overlays. Five support images retain unchanged-input
 audits, not fresh rebuilds. Preservation **PASS** for 70 financial scopes,
 32 repositories / 1,031 refs and original configuration; stability of 27 accepted
-conditions **PASS** (65.464s / 10 observations). Latest complete A02 remains **FAIL** on `4b32e5ca`.
+conditions **PASS** (65.464s / 10 observations). Latest complete A02 is **FAIL** on `c2a51b29`.
 Git listener recovery preserved the seed; durable seed-init recovery stays open.
 [Dependency identity/Git/TLS preflight](evidence/stage-reference-retry-runtime-observation.json)
 **PASS** repeated on `c2a51b29` immediately before fresh admission; current fence
@@ -56,8 +56,9 @@ API **PASS** (458 of 458 specs, no skips/failures, 983.314s within original 20m)
 [Clean archive and CLI build](evidence/stage-reference-retry-repository-build.json)
 **PASS** (zero overlays), including canonical manager/dashboard, static OCI
 audits, CRI imports and isolated rollouts.
-Five retained support images have unchanged-input audits. Fresh candidate runtime **IN PROGRESS**; browser **NOT RUN**. Latest completed
-A02 **FAIL** stays unchanged.
+Five retained support images have unchanged-input audits. Fresh candidate runtime **FAIL**; browser **NOT RUN**. Repeated validation and
+activation latency are the next investigation targets; local decode measurements
+are not end-to-end qualification.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): concurrent execution
 through join/Stage/root/Project acceptance, exact accounting and real browser

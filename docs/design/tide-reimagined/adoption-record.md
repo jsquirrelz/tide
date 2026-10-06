@@ -10331,3 +10331,100 @@ Native authority audit, current accounting/join/overlap analyses and real browse
 correlation remain required after terminal capture. Browser procedures are
 prepared at 1440x960 / 1280x800 / 390x844 with original acceptance guards; NOT RUN.
 Representative coding workflow follows only after bounded milestone PASS.
+
+
+## 2026-10-06 — Fresh c2a51b29 executor overlap FAIL
+
+Previous goal turn is progress: all ten source gates, clean canonical changed-
+component builds/CRI rollouts and preservation/stability pass; a fresh Project
+is admitted and the original observer is confirmed live on continuation. No
+full-goal completion or blocking condition is inferred.
+
+Actual executor container timing is complete at 04:47:44 UTC. First Task
+6eef3708-cee5-423e-aace-4afc75e642ee / Job
+8387b6d2-59c0-4ddb-a700-b0d702e43b2c / Pod
+937b5da2-955a-4847-b52f-a12e3f51e468 runs 04:44:28–04:45:07 UTC, exit 0.
+Third Task 5b21954e-8e32-4e6a-b7ab-5867ce604a1e / Job
+a6c66359-96e8-45e7-9410-508a5e01941e / Pod
+30a1a1ee-f26a-462f-ba13-8ac3b099d0ac runs 04:45:37–04:46:17 UTC, exit 0.
+Both share grandchild Stage UID 3738caf2-ac22-4250-b8f2-7033007825d8,
+revision 1 and matching plan digest. Signed overlap is -30 seconds: concurrent
+executor overlap FAIL. Request-to-start is 68s / 72s; Pod creation-to-start
+is 5s / 6s; container elapsed is 39s / 40s. Admission/activation latency, rather
+than configured capacity alone, must be addressed before a future milestone PASS.
+No inference duration, budget, deadline or original capture bound is enlarged.
+
+The original 64184 observer remains live. Verification and parent acceptance
+continue to be observed; later acceptance cannot retroactively pass overlap.
+Read-only manager logs retain one native-reference-change error at 04:46:15 UTC
+for the first Task, during verification progression; zero observed client-side
+throttling log messages does not prove absence of throttling. Both executor
+Jobs are bound, so this run provides a different outcome from the prior unbound
+Unknown failure. Exact callback-retry causal attribution is not established.
+
+Pre-use audit finds a copied old Project UID fence in the native exporter and
+an old source label in the browser report. Original harness bytes/hashes remain
+private. Exporter now fences the captured cabfff59 run UID, and browser report
+uses captured current source identity while retaining exact Pod/image guards.
+The browser empty-stream assertion additionally requires actual direct
+timestamped subagent logs to be empty. Python compilation and Node syntax checks
+pass; export/browser execution remains NOT RUN until original terminal/acceptance
+guards permit it. No source, fixture or backend mutation is performed.
+
+
+## 2026-10-06 — c2a51b29 A02 terminal FAIL and scoped reconciliation
+
+Original observer 64184 ends naturally at 05:06:14.672 UTC, exit 1 in
+1,799.604s, after conservative Unknown settlement; unchanged 2,400s bound did not
+expire. No restart, clock reset, budget enlargement or fixture alteration occurs.
+The 30-second executor gap independently fails concurrency. Native acceptance
+conditions cover both independent Tasks and the grandchild Stage; the join
+Task, remaining three Stages and Project are unaccepted. Join Task UID
+5c7363b5-a72a-4057-a883-0b0936727b65 has no execution intent, reservation or
+Job while its containing Stage prerequisite remains unaccepted.
+
+First Stage outcome attempt tide-stage-outcome-7dedae43d9f5636ae9134950d5eccf4d36a0211c
+binds Job UID 6cd063f9-0815-4c53-b849-3ed28466c738, created 04:59:55 UTC.
+All retained Job observations remain suspended; no owned Pod is observed.
+It finishes Unknown at 05:05:35 UTC, retaining the original ten-cent reservation
+charge. This is activation failure, not provider output or accepted work.
+
+After original terminal, fenced Git export exits 0: 51 refs / 501,760 archive
+bytes, exact references before/after export. First clean-source authority audit
+exits 1 in 2.961s before validation because its private Go wrapper still names
+the retired kubeconfig. Original binary/wrapper/log/result remain separate.
+A path-only private wrapper correction uses the recovered isolated kubeconfig;
+unchanged c2 library rebuild exits 0 in 9.160s with zero overlays. Corrected
+production authority audit exits 1 in 19.062s: two Tasks and grandchild Stage
+PASS, five scopes FAIL; live refs equal the export before/after audit.
+These are scoped native passes, not complete A02 acceptance.
+
+Immutable settlement/acceptance reconciliation exits 0: eleven exact original
+attempt settlements, ten paid fixture cents / 200 tokens plus ten conservative
+Unknown cents, three native acceptance records, exact retained ancestry and
+artifact SHA checks. Project pending usage absent; no unsettled reservation or
+active owned Pod. Unknown does not establish actual provider usage. Browser
+NOT RUN because full acceptance guards fail. Coding workflow NOT RUN; fixture
+charges exclude infrastructure, setup and human work. Full adoption stays open.
+
+## 2026-10-06 — Measured validation reuse candidate, not runtime qualification
+
+Read-only CPU/goroutine capture on the exact manager Pod/image exits 0 in
+17.591s at 04:51:50–04:52:08 UTC, after both measured executor containers finish.
+The owned loopback port forward closes; before/after UID/image/Ready/restart
+fences pass. Fifteen-second profile has 28.21 CPU seconds. Cumulative Task
+reconciliation is 15.47s; check-input artifact reads 6.45s, exact JSON validation
+and Kubernetes list decoding also contribute. Cumulative samples overlap and
+cannot be summed. This verification-period capture suggests repeated work but
+does not establish the original dispatch gap's cause or an end-to-end speedup.
+
+A local pure-copy experiment uses one SHA-checked actual 9,389-byte retained
+Task check input, first fully validated through unchanged c2 code. Five rounds
+of 200 iterations compare full strict decode with copying already validated
+bytes into a new typed value. Typed values equal, mutable copies independent;
+approximately 11.6x median local elapsed improvement and 96.5% fewer allocated
+bytes. No production changes or backend writes occur. The proposed bounded
+change is limited to the already authenticated per-observation cache hit; first
+untrusted decode, contextual keys, lifetime/bounds and final uncached native
+authentication must remain. Runtime throughput and activation still need fresh
+clean-build qualification. No repeated failed run is revived.

@@ -1,6 +1,6 @@
 {
-  "recordedAt": "2026-10-06T04:38:04.861947+00:00",
-  "classification": "Fresh A02 IN PROGRESS; admission/preflight/effective-spec guard PASS, original strict post-create guard FAIL preserved; complete acceptance and browser NOT RUN",
+  "recordedAt": "2026-10-06T05:15:52.589966+00:00",
+  "classification": "Complete fresh A02 FAIL: executor gap 30s and one suspended outcome Unknown; scoped source/build/preservation PASS; browser and coding NOT RUN",
   "sourceCommit": "c2a51b2903363292c783c1c4bc8d7bd164164025",
   "projectIdentity": {
     "name": "repository-a02-native-retry-1791261279-6e0cb117",
@@ -177,8 +177,13 @@
     "No previous failed run revived or clocks/caps/windows enlarged",
     "CLI exit 0 and creation are not acceptance",
     "Effective spec differs from requested only by existing documented strict default; exact prior created-fixture spec",
-    "Original complete A02 FAIL remains the latest completed result",
-    "Browser and representative coding workflow NOT RUN"
+    "Browser and representative coding workflow NOT RUN",
+    "Both independent executor containers exited zero but have a 30-second gap; later acceptance cannot supersede failed overlap criterion",
+    "Fresh c2a51b29 observation terminal exit 1 on settled Unknown, not timeout; original 2400s bound unchanged",
+    "Post-observer production native audit: three accepted scopes, five FAIL; does not repair original timing",
+    "Ledger charges reconcile conservatively; actual provider usage for Unknown is not proven",
+    "CPU samples are cumulative and overlap; capture during verification does not prove initial dispatch-gap causality",
+    "Local copy experiment does not establish production or end-to-end speedup"
   ],
   "earlyObservation": {
     "observedAt": "2026-10-06T04:39:34.254576+00:00",
@@ -213,5 +218,418 @@
     "pods": 3,
     "executorOverlap": "NOT YET OBSERVED",
     "completeAcceptance": false
+  },
+  "executorTiming": {
+    "recordedAt": "2026-10-06T05:11:20.854621+00:00",
+    "lastObservedAt": "2026-10-06T05:06:14.427768+00:00",
+    "projectUID": "cabfff59-81d4-4550-a2c5-e38603b5ed3a",
+    "workerContainers": [
+      {
+        "podUID": "937b5da2-955a-4847-b52f-a12e3f51e468",
+        "jobUID": "8387b6d2-59c0-4ddb-a700-b0d702e43b2c",
+        "jobCreatedAt": "2026-10-06T04:43:57Z",
+        "podCreatedAt": "2026-10-06T04:44:23Z",
+        "owner": {
+          "name": "task-34369859df9e94906d7dbeee2bcf77a1884102a74daf362ab7b2",
+          "childKey": "first",
+          "stageUID": "3738caf2-ac22-4250-b8f2-7033007825d8",
+          "revision": 1,
+          "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+        },
+        "ownerUID": "6eef3708-cee5-423e-aace-4afc75e642ee",
+        "attemptID": "tide-stage-task-c9b0796e40c24804bf3e18e4ff23a5fb249f5f74",
+        "requestedAt": "2026-10-06T04:43:20Z",
+        "reservedAt": "2026-10-06T04:43:33Z",
+        "dispatchStartedAt": "2026-10-06T04:43:45Z",
+        "startedAt": "2026-10-06T04:44:28Z",
+        "finishedAt": "2026-10-06T04:45:07Z",
+        "exitCode": 0,
+        "requestToContainerStartSeconds": 68.0,
+        "podCreationToContainerStartSeconds": 5.0,
+        "containerElapsedSeconds": 39.0
+      },
+      {
+        "podUID": "30a1a1ee-f26a-462f-ba13-8ac3b099d0ac",
+        "jobUID": "a6c66359-96e8-45e7-9410-508a5e01941e",
+        "jobCreatedAt": "2026-10-06T04:45:06Z",
+        "podCreatedAt": "2026-10-06T04:45:31Z",
+        "owner": {
+          "name": "task-7bca01ecee3b8fc6fe7d46085edb6bfb14588d0e2063f1342a85",
+          "childKey": "third",
+          "stageUID": "3738caf2-ac22-4250-b8f2-7033007825d8",
+          "revision": 1,
+          "planDigest": "73d2c2aa42542e0ee752849a5eeecb8e3e5e3652409571bab5b87b43624a46d6"
+        },
+        "ownerUID": "5b21954e-8e32-4e6a-b7ab-5867ce604a1e",
+        "attemptID": "tide-stage-task-3600cda33273b0f14b1eccac15278ea7cf9b0c37",
+        "requestedAt": "2026-10-06T04:44:25Z",
+        "reservedAt": "2026-10-06T04:44:43Z",
+        "dispatchStartedAt": "2026-10-06T04:44:52Z",
+        "startedAt": "2026-10-06T04:45:37Z",
+        "finishedAt": "2026-10-06T04:46:17Z",
+        "exitCode": 0,
+        "requestToContainerStartSeconds": 72.0,
+        "podCreationToContainerStartSeconds": 6.0,
+        "containerElapsedSeconds": 40.0
+      }
+    ],
+    "completeTiming": true,
+    "completeA02Acceptance": false,
+    "signedOverlapSeconds": -30.0,
+    "positiveExecutorOverlap": false
+  },
+  "managerDiagnostic": {
+    "recordedAt": "2026-10-06T04:48:43.875536+00:00",
+    "exit": 0,
+    "sinceTime": "2026-10-06T04:34:50Z",
+    "lineCount": 305,
+    "classCounts": {
+      "native retained references changed during observation": 1,
+      "acknowledged Task cost membership or versions changed": 0,
+      "client-side throttling": 0,
+      "dispatch held": 0,
+      "creating job": 0,
+      "could not": 0,
+      "deadline exceeded": 0,
+      "failed to acquire": 0,
+      "Task check": 0,
+      "outcome": 9
+    },
+    "rawLogPrivate": true,
+    "applicationWrites": 0
+  },
+  "qualificationHarnessPreparation": {
+    "nativeExportCurrentUID": {
+      "recordedAt": "2026-10-06T04:46:13.264056+00:00",
+      "result": "PREPARED exact current UID fence; native export NOT RUN before original observer terminal",
+      "projectUID": "cabfff59-81d4-4550-a2c5-e38603b5ed3a",
+      "previousUIDFenceWouldRejectCurrentRun": true,
+      "oldHarnessSHA256": "972e63c5e01de9e0500a108f1d4c7108d7615dbfd0c8d69ccd25baf29681db61",
+      "currentHarnessSHA256": "7c43f51cfd7bfb4e806f410e0161b7725c82025228bd0080110f144ae615f580",
+      "backendWrites": 0,
+      "identityOrFixtureEdit": false
+    },
+    "browserCurrentSourceAndDirectStream": {
+      "recordedAt": "2026-10-06T04:47:14.435238+00:00",
+      "result": "PREPARED current source identity and direct empty-log comparison; browser NOT RUN",
+      "beforeSHA256": {
+        "observe_browser.mjs": "8ec0aacd20e5eef8f00f5d1c5c9ccdf6edc19f45d28ae64582af7bed92c2aa00",
+        "run_browser.py": "7524b0606eb1fc12ca2196f26bdb190b231cdb33d44aa17468da1272e78f998f"
+      },
+      "afterSHA256": {
+        "run_browser.py": "9c1bc047c9ee9b2d5affd732630270f8afde57ededac818e5aebe85e954731e3",
+        "observe_browser.mjs": "40d3b17d0696b5159f0c5cb6fcdca1c3a82f9c7bac3cb11aacf6f7062593bcd2"
+      },
+      "backendMutations": 0,
+      "sourceChanges": 0
+    }
+  },
+  "observerTerminal": {
+    "exit": 1,
+    "childExit": 1,
+    "stopReason": null,
+    "startedAt": "2026-10-06T04:36:15.110130+00:00",
+    "finishedAt": "2026-10-06T05:06:14.671555+00:00",
+    "elapsedSeconds": 1799.6037207329646,
+    "logSHA256": "ea22ec5a27b413391eae8278ce38e630f48e80dfa3a7fabec2dd2f35248a0557",
+    "nativeProjectAcceptanceObserved": false,
+    "completeA02Acceptance": false,
+    "note": "Original capture bound; overlap, native acceptance/accounting and browser correlation remain separate exit criteria"
+  },
+  "joinAdmission": {
+    "recordedAt": "2026-10-06T05:11:21.825195+00:00",
+    "lastObservedAt": "2026-10-06T05:06:14.427768+00:00",
+    "projectUID": "cabfff59-81d4-4550-a2c5-e38603b5ed3a",
+    "requiredAcceptedScopes": {
+      "5b21954e-8e32-4e6a-b7ab-5867ce604a1e": {
+        "conditionTime": "2026-10-06T04:48:47Z",
+        "firstObservedAt": "2026-10-06T04:48:49.772392+00:00",
+        "captureSHA256": "a56b99444e4086532489af6220fd2c52f43e44a1143ea4ecaf4beedce8815c47"
+      },
+      "6eef3708-cee5-423e-aace-4afc75e642ee": {
+        "conditionTime": "2026-10-06T04:51:23Z",
+        "firstObservedAt": "2026-10-06T04:51:26.329310+00:00",
+        "captureSHA256": "117c326a028b7bcb3d844098fd916b969f591a894e76039367f736c74dfd4c8f"
+      },
+      "3738caf2-ac22-4250-b8f2-7033007825d8": {
+        "conditionTime": "2026-10-06T04:56:54Z",
+        "firstObservedAt": "2026-10-06T04:56:56.898349+00:00",
+        "captureSHA256": "2f9c1348020ebe1f1012dd48883737392ff3540d8a9d01b910e833c214117bbb"
+      }
+    },
+    "joinIntent": null,
+    "joinJobUIDs": {},
+    "prematureIntentObservations": [],
+    "joinAdmissionAfterAllAccepted": false,
+    "completeA02Acceptance": false
+  },
+  "postObserverCurrentAuthority": {
+    "result": "FAIL",
+    "recordedAt": "2026-10-06T05:14:01.866263Z",
+    "projectUID": "cabfff59-81d4-4550-a2c5-e38603b5ed3a",
+    "observations": [
+      {
+        "kind": "Task",
+        "uid": "6eef3708-cee5-423e-aace-4afc75e642ee",
+        "name": "task-34369859df9e94906d7dbeee2bcf77a1884102a74daf362ab7b2",
+        "result": "PASS",
+        "reference": {
+          "path": "acceptance.json",
+          "commit": "cc25ba891ef35d07cd4c917d407c2a1fda7c948b",
+          "sha256": "e37fee534f87f84131fc301e5c07e8bf11d8c6d131506490fcda13569fa9dee4",
+          "sourceUID": "6eef3708-cee5-423e-aace-4afc75e642ee",
+          "executionID": "tide-stage-task-c9b0796e40c24804bf3e18e4ff23a5fb249f5f74"
+        }
+      },
+      {
+        "kind": "Task",
+        "uid": "5c7363b5-a72a-4057-a883-0b0936727b65",
+        "name": "task-7b7b2637adb6886aef0b220409f348b90fede124e2f0741720b5",
+        "result": "FAIL",
+        "error": "accepted Task requires authoritative observed execution"
+      },
+      {
+        "kind": "Task",
+        "uid": "5b21954e-8e32-4e6a-b7ab-5867ce604a1e",
+        "name": "task-7bca01ecee3b8fc6fe7d46085edb6bfb14588d0e2063f1342a85",
+        "result": "PASS",
+        "reference": {
+          "path": "acceptance.json",
+          "commit": "76f32d041c4289bced7f691825463973b4a755b7",
+          "sha256": "3ee6d9ff488659529cae56e43691e9913964f94b5d1d1a7c6d8b187f59145b70",
+          "sourceUID": "5b21954e-8e32-4e6a-b7ab-5867ce604a1e",
+          "executionID": "tide-stage-task-3600cda33273b0f14b1eccac15278ea7cf9b0c37"
+        }
+      },
+      {
+        "kind": "Stage",
+        "uid": "888d1ed5-ebb1-4149-a8d7-ffe8a0807c47",
+        "name": "stage-0cd4f88e2b0959cb393dc5975edfd5ae93032b355b109f38270d",
+        "result": "FAIL",
+        "error": "stage acceptance requires authoritative observed execution"
+      },
+      {
+        "kind": "Stage",
+        "uid": "e4bea926-ec34-4f0c-8df7-df477c051752",
+        "name": "stage-0dd7033fd471404414ff822c64dd99b3688c50957fa3f1e61ecd",
+        "result": "FAIL",
+        "error": "stage acceptance receipt absent"
+      },
+      {
+        "kind": "Stage",
+        "uid": "3738caf2-ac22-4250-b8f2-7033007825d8",
+        "name": "stage-10075601e4171d3e5c621ae01b9c9b583fd2a8be7450012b12f4",
+        "result": "PASS",
+        "reference": {
+          "path": "stage-acceptance.json",
+          "commit": "4e57c110c70f9cabc196c254fa79b1a798679560",
+          "sha256": "55a8cef06438e0b357e94d5723969ac8a66cf44f9faa0927e89956c8d34ad2c3",
+          "sourceUID": "3738caf2-ac22-4250-b8f2-7033007825d8",
+          "executionID": "tide-stage-outcome-c72a857a60cb6eded27eef681abc597a070f55ea"
+        }
+      },
+      {
+        "kind": "Stage",
+        "uid": "c6623067-1264-4ec8-81e2-7f0496991602",
+        "name": "stage-dd84594999d999745fdab04e27867a498aaa5a2936efaac4c999",
+        "result": "FAIL",
+        "error": "stage acceptance requires authoritative observed execution"
+      },
+      {
+        "kind": "Project",
+        "uid": "cabfff59-81d4-4550-a2c5-e38603b5ed3a",
+        "name": "repository-a02-native-retry-1791261279-6e0cb117",
+        "result": "FAIL",
+        "error": "root Stage independent acceptance is pending"
+      }
+    ],
+    "failures": 5,
+    "liveUncachedKubernetesReader": true,
+    "exportedNativeRepository": true,
+    "backendMutationCalls": 0
+  },
+  "authorityAudit": {
+    "startedAt": "2026-10-06T05:13:43.033743+00:00",
+    "sourceCommit": "c2a51b2903363292c783c1c4bc8d7bd164164025",
+    "projectUID": "cabfff59-81d4-4550-a2c5-e38603b5ed3a",
+    "command": [
+      "/tmp/tide-task-creation-reference-retry-20261005/native-authority-audit-current-kubeconfig-binary",
+      "/tmp/tide-task-creation-reference-retry-20261005/a02-parallel/native-export-after-observer/repo.git",
+      "repository-a02-native-retry-1791261279-6e0cb117",
+      "/tmp/tide-task-creation-reference-retry-20261005/a02-parallel/native-export-after-observer/authority-observations-private.json",
+      "cabfff59-81d4-4550-a2c5-e38603b5ed3a"
+    ],
+    "goContextBoundSeconds": 180,
+    "runnerBoundSeconds": 240,
+    "backendMutationCalls": 0,
+    "originalObserverExit": 1,
+    "auditScope": "post-observer current native/API validation; complete milestone requires separate original timing, accounting and browser evidence",
+    "completeA02Acceptance": false,
+    "exit": 1,
+    "finishedAt": "2026-10-06T05:14:02.095324+00:00",
+    "elapsedSeconds": 19.061841712333262,
+    "liveRefsEqualBeforeExportAndAfterAudit": true,
+    "referenceSHA256": "a093812f7e03c876ac4f338f6cbcccec7a7723a16d77ac87cf5a290194ac8b38",
+    "logSHA256": "fd3f4be9cadf22dcf0f21b924bb288151e7ee898681d23af46e897f22a16ddc0"
+  },
+  "nativeReconciliation": {
+    "result": "PASS scoped retained native archive reconciliation against terminal and historical original API captures",
+    "captureObservedAt": "2026-10-06T05:10:57.827004+00:00",
+    "captureSHA256": "a345b405311ce6440c86d0922e8763006be25e155fc052dc6c0a797639366ba6",
+    "settledAttemptCount": 11,
+    "tokens": 200,
+    "unknownSettlementCount": 1,
+    "paidAttemptCount": 10,
+    "paidFixtureCostCents": 10,
+    "conservativeUnknownCostCents": 10,
+    "settledFixtureCostCents": 20,
+    "projectPendingUsageAbsent": true,
+    "noActiveOwnedPods": true,
+    "noUnsettledExecutionReservations": true,
+    "completeA02Acceptance": false,
+    "limits": [
+      "Export is after original bounded observer; native records are matched against export-time API and retained original historical API captures",
+      "Current-authority Go acceptance validators are not independently rerun by this archive comparison",
+      "Any Unknown charge must match its original immutable attempt and reservation; actual provider usage is not proven; an Unknown prevents complete milestone acceptance",
+      "Fixture charges exclude infrastructure and human work; no real coding ROI claim"
+    ]
+  },
+  "nativeExport": {
+    "startedAt": "2026-10-06T05:10:58.441024+00:00",
+    "finishedAt": "2026-10-06T05:10:59.692768+00:00",
+    "command": [
+      "docker",
+      "exec",
+      "tide-stage-check-20261001-control-plane",
+      "tar",
+      "--create",
+      "--file=-",
+      "--directory=/var/local-path-provisioner/pvc-2851d849-ce7a-447b-98e5-6c3c505a2fa8_stage-qualified-014c27b3_tide-projects/cabfff59-81d4-4550-a2c5-e38603b5ed3a/workspace/repo.git",
+      "."
+    ],
+    "exit": 0,
+    "archiveSHA256": "8a58dc3d7bbf67b0e1e93cd63b91b021d405f8c19391b31de0c663ac96f71cc0",
+    "archiveBytes": 501760,
+    "beforeAfterReferenceContentExact": true,
+    "exportMatchesFencedReferenceContent": true,
+    "referenceFileCount": 51,
+    "observer": {
+      "exit": 1,
+      "childExit": 1,
+      "stopReason": null,
+      "startedAt": "2026-10-06T04:36:15.110130+00:00",
+      "finishedAt": "2026-10-06T05:06:14.671555+00:00",
+      "elapsedSeconds": 1799.6037207329646,
+      "logSHA256": "ea22ec5a27b413391eae8278ce38e630f48e80dfa3a7fabec2dd2f35248a0557",
+      "nativeProjectAcceptanceObserved": false,
+      "completeA02Acceptance": false,
+      "note": "Original capture bound; overlap, native acceptance/accounting and browser correlation remain separate exit criteria"
+    },
+    "captureAfterOriginalObserver": true,
+    "freshRuntimeAcceptanceClaim": false,
+    "apiObservedAt": "2026-10-06T05:10:57.827004+00:00",
+    "completeA02Claim": false
+  },
+  "unknownOutcome": {
+    "stageUID": "e4bea926-ec34-4f0c-8df7-df477c051752",
+    "attemptID": "tide-stage-outcome-7dedae43d9f5636ae9134950d5eccf4d36a0211c",
+    "jobUID": "6cd063f9-0815-4c53-b849-3ed28466c738",
+    "jobCreatedAt": "2026-10-06T04:59:55Z",
+    "jobOnlyObservedSuspended": true,
+    "ownedPodObserved": false,
+    "dispatchStartedAt": "2026-10-06T04:59:22Z",
+    "finishedAt": "2026-10-06T05:05:35Z",
+    "settledCostCents": 10,
+    "noFabricatedProviderUsage": true
+  },
+  "auditHarnessCorrection": {
+    "failedFirstAuditPreserved": true,
+    "reason": "Private Go wrapper hardcoded retired kubeconfig; failed before native validation",
+    "correctedBuild": {
+      "startedAt": "2026-10-06T05:12:56.338715+00:00",
+      "command": [
+        "go",
+        "build",
+        "-mod=readonly",
+        "-trimpath",
+        "-buildvcs=false",
+        "-o",
+        "/tmp/tide-task-creation-reference-retry-20261005/native-authority-audit-current-kubeconfig-binary",
+        "."
+      ],
+      "sourceCommit": "c2a51b2903363292c783c1c4bc8d7bd164164025",
+      "sourceArchiveSHA256": "0a5421a47887e502bf2494bd29e7175f4203bdaa61b939d496dbe124a63e0654",
+      "watchdogSeconds": 300,
+      "backendMutationCalls": 0,
+      "qualificationHarnessOnlyChange": "Existing recovered private kubeconfig path",
+      "exit": 0,
+      "finishedAt": "2026-10-06T05:13:05.498297+00:00",
+      "elapsedSeconds": 9.159720735624433,
+      "sourceExact": true,
+      "zeroGoOverlays": true,
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "binarySHA256": "ac2ce2fe36eda964bc5c76f50e175f3669ae0de2152e2b4b704164d91a4d20e7"
+    },
+    "productionSourceChanges": 0,
+    "backendWrites": 0
+  },
+  "profile": {
+    "startedAt": "2026-10-06T04:51:50.218670+00:00",
+    "sourceCommit": "c2a51b2903363292c783c1c4bc8d7bd164164025",
+    "managerPod": {
+      "name": "stage-manager-546dc6f466-p2wkq",
+      "uid": "4b0adf31-55b1-4e63-a4ed-aa0b6e32c2fe",
+      "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:81c1aae2dfb531a8fbdb9234543a51f88d51865655594b4a678fcd03671530aa",
+      "restartCount": 0,
+      "ready": true
+    },
+    "projectUID": "cabfff59-81d4-4550-a2c5-e38603b5ed3a",
+    "backendWrites": 0,
+    "measuredExecutorContainersAlreadyTerminal": true,
+    "requestedCPUProfileSeconds": 15,
+    "result": "PASS read-only fenced CPU/goroutine capture",
+    "limitation": "Read-only diagnostic intervention during verification; not an isolated throughput comparison or runtime acceptance",
+    "goroutinesBefore": {
+      "bytes": 279591,
+      "SHA256": "bdb8bdc13d82d3240ef827eeef0acb3fa14d8ff712b0185feb2f3292baf40950"
+    },
+    "CPU": {
+      "bytes": 128221,
+      "SHA256": "235f48699818db42643adb84049c201f12d04840c3eb0545e4b2b1ae41b7bcfd"
+    },
+    "goroutinesAfter": {
+      "bytes": 288347,
+      "SHA256": "78916ce94fdd52aa2b0a7eff95aa8eaf25d9a523f35530734965eaad56071898"
+    },
+    "podFencedBeforeAfter": true,
+    "exit": 0,
+    "outputs": {
+      "top": {
+        "exit": 0,
+        "outputSHA256": "3b9919dfbc66833915b3a78296fc4868af4a4609e0f26e17a68ab6dc0c49604e"
+      },
+      "cumulative": {
+        "exit": 0,
+        "outputSHA256": "8de13f4d06d99b396b88ec37026dcd1438b9cc6f00d890c3e307012ab393ef60"
+      }
+    },
+    "finishedAt": "2026-10-06T04:52:07.809693+00:00",
+    "elapsedSeconds": 17.590506869368255,
+    "ownedPortForwardTerminal": true
+  },
+  "localCopyExperiment": {
+    "result": "PASS equivalent isolated copies measured; not production optimization",
+    "artifactBytes": 9389,
+    "backendWrites": 0,
+    "productionChanges": 0,
+    "typedValuesExactlyEqual": true,
+    "callerMutationIsolated": true,
+    "firstFullValidationRequired": true,
+    "limitation": "Local pure-decode experiment on one valid fixture input; no native/API authentication, CPU profile or end-to-end speedup is bypassed or established",
+    "rounds": 5,
+    "iterationsPerMethodPerRound": 200,
+    "medianElapsedRatio": 11.590808103002598,
+    "medianAllocatedByteReduction": 0.9648313789482944,
+    "privateResultSHA256": "6d30a49bcaf6ed995278533dc50f031515d75a4e8a773fc0322cbe05c2409c97"
   }
 }
