@@ -10479,3 +10479,51 @@ source. Unit exits 0 in 189.315s including preparation, 2,118 top-level /
 168.855s passes the original 300s bound. Four owned envtest processes are absent
 at terminal. Complete Stage protocol begins 05:28:22 UTC; full controller API
 remains queued, all original deadlines unchanged. No candidate image rollout.
+
+
+## 2026-10-06 — f614e81e review checkpoint and clean CLI
+
+Normal-hook source checkpoint f614e81e preserves two Go paths and three
+qualification documents. All 1,657 candidate source hashes, unrelated planning
+bytes, main and preservation refs stay exact; index empty. Commit description
+explicitly records focused/lint/unit PASS, Stage/API IN PROGRESS, build/runtime
+NOT RUN and retained c2 A02 FAIL. No milestone or end-to-end speedup is claimed.
+
+Fresh archive of that exact commit matches 1,654 tracked source inputs; three
+ignored frontend outputs match committed embedded bytes. Development overlays
+zero; chart/config sources remain exact against qualified 014c. Archive SHA
+8a7341dce13058b19a2ad4c1d0d04f0bff8d42375f956207f15ac17e29a18c75.
+Clean CLI command go build -mod=readonly -trimpath -buildvcs=false -o <private>/tide
+./cmd/tide exits 0 in 48.029s on Go 1.26.3 darwin/amd64, GOWORK=off, GOFLAGS
+unset, exact archive inputs before/after, explicit 300s runner bound. Binary SHA
+791285758efb766e79f870c0ffda8269252be41b84f6c9f8be8dc0c318126bdb.
+Canonical manager/dashboard images and candidate runtime NOT RUN.
+
+Read-only original namespace/catalog capture retains 285 objects, 78 financial
+scopes, 30 accepted conditions and 33 repositories / 1,082 refs (938 native),
+without backend writes. This is a preservation baseline, not a new acceptance
+audit or stability PASS. Installed manager/dashboard remain c2. Prepared private
+builders are not started, and no original Docker resource is pruned or replaced.
+
+
+Complete f614 Stage protocol exits 0 in 877.893s at 05:43:01 UTC: 293
+top-level / 1,412 subtest passes, no skips/failures, exact source, within original
+20m. Full 458-spec controller API suite starts at 05:43:02 UTC, original 20m
+bound unchanged; runner 86960 continues, not restarted.
+
+Private builder reconstruction/filesystem probe exits 0, restoring only the
+authenticated owned BuildKit image and adding one owned container/volume with
+original 266 images / three containers / thirteen volumes intact. Default builder
+stays unchanged. Cache is a freshly formatted private eight-GiB sparse ext4 file,
+with the existing two-CPU/three-GiB limits. Host has 10.191GB available; Docker VM
+ordinary free space is 317,992,960 bytes, above build-phase 128MiB guard. Import
+still requires its separate 625,229,824-byte guard; setup is not import clearance.
+
+Prepared substitution initially misses a retired container-name variant. That
+name has no preexisting original resource; no application build starts. Exact
+newly owned container ID/cache/volume fences permit renaming it to
+tide-host-ext4-copy-reuse-builder-20261006 and re-registering only its owned
+remote context. All steps exit 0, default builder unchanged. Original setup
+helper/results remain separate. This is an operational preparation correction,
+not a TIDE source change or runtime qualification. Heavy app builds wait for
+source checks; installed manager/dashboard remain c2.

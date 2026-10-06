@@ -1,9 +1,9 @@
 {
-  "recordedAt": "2026-10-06T05:31:52.099446+00:00",
-  "classification": "Focused, lint and unit source PASS; complete Stage protocol/controller API IN PROGRESS; clean build/runtime NOT RUN",
+  "recordedAt": "2026-10-06T05:44:15.871907+00:00",
+  "classification": "Focused/lint/unit/full Stage protocol and clean archive/CLI PASS; full controller API IN PROGRESS; canonical images/runtime NOT RUN",
   "baseSource": "c2a51b2903363292c783c1c4bc8d7bd164164025",
   "failedRunDocumentationCheckpoint": "8dd38bede663f947e8dc1d049a977bd5376778c0",
-  "candidateSourceCheckpoint": null,
+  "candidateSourceCheckpoint": "f614e81e66686ce5730b159ae3a555ac91b37676",
   "sourceManifestSHA256": "4c54e36ce53ecedcb2a71960fbfb3683a1a8bfc248d05835f9f667020bfb32d0",
   "sourcePaths": 1657,
   "changedSourcePaths": [
@@ -83,9 +83,26 @@
       "ownedServersAbsent": true,
       "unitWallSeconds": 168.8553627571091,
       "ci300sWallPassed": true
+    },
+    "test-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 877.8931650677696,
+      "finishedAt": "2026-10-06T05:43:01.821581+00:00",
+      "topLevelPasses": 293,
+      "subtestPasses": 1412,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e2bb89ef9df4fbe2297379013e232c8b8ee8a8d196ec5ff1697d6ff0ef5227c7",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
     }
   },
-  "runtime": "NOT RUN",
+  "runtime": "NOT RUN; c2 remains installed",
   "browser": "NOT RUN",
   "representativeCoding": "NOT RUN",
   "completeA02Acceptance": false,
@@ -112,5 +129,276 @@
     },
     "backendWrites": 0,
     "limitation": "Recurrent errors on a historical scope demonstrate background work, not its CPU cost or sole cause of current fixture failure"
+  },
+  "cleanArchive": {
+    "sourceCommit": "f614e81e66686ce5730b159ae3a555ac91b37676",
+    "sourceArchiveSHA256": "8a7341dce13058b19a2ad4c1d0d04f0bff8d42375f956207f15ac17e29a18c75",
+    "qualifiedManifestSHA256": "4c54e36ce53ecedcb2a71960fbfb3683a1a8bfc248d05835f9f667020bfb32d0",
+    "matchingArchiveEntries": 1654,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-CF4sq44k.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "cleanSource": "/tmp/tide-task-check-copy-reuse-20261006/clean-source",
+    "developmentOverlayCount": 0,
+    "normalCommitHooks": "normal hooks, no explicit override",
+    "chartSourceUnchangedFromQualified014c": true,
+    "productionQualified": false
+  },
+  "cleanCLI": {
+    "sourceCommit": "f614e81e66686ce5730b159ae3a555ac91b37676",
+    "sourceArchiveSHA256": "8a7341dce13058b19a2ad4c1d0d04f0bff8d42375f956207f15ac17e29a18c75",
+    "qualifiedManifestSHA256": "4c54e36ce53ecedcb2a71960fbfb3683a1a8bfc248d05835f9f667020bfb32d0",
+    "matchingArchiveEntries": 1654,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-CF4sq44k.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "cleanSource": "/tmp/tide-task-check-copy-reuse-20261006/clean-source",
+    "developmentOverlayCount": 0,
+    "normalCommitHooks": "normal hooks, no explicit override",
+    "chartSourceUnchangedFromQualified014c": true,
+    "productionQualified": false,
+    "sourceExactBeforeAndAfter": true,
+    "runnerBoundSeconds": 300,
+    "command": [
+      "go",
+      "build",
+      "-mod=readonly",
+      "-trimpath",
+      "-buildvcs=false",
+      "-o",
+      "/tmp/tide-task-check-copy-reuse-20261006/tide",
+      "./cmd/tide"
+    ],
+    "exit": 0,
+    "elapsedSeconds": 48.029289779253304,
+    "startedAt": "2026-10-06T05:36:15.750225+00:00",
+    "finishedAt": "2026-10-06T05:37:03.779433+00:00",
+    "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "toolchain": "go version go1.26.3 darwin/amd64",
+    "zeroGoOverlays": true,
+    "GOWORK": "off",
+    "binarySHA256": "791285758efb766e79f870c0ffda8269252be41b84f6c9f8be8dc0c318126bdb"
+  },
+  "preservationBaseline": {
+    "recordedAt": "2026-10-06T05:37:01.211431+00:00",
+    "scope": "Read-only retained original namespace/native baseline; no installation or runtime pass",
+    "observedAt": "2026-10-06T05:33:20.904067+00:00",
+    "objects": 285,
+    "financialScopes": 78,
+    "acceptedConditionCount": 30,
+    "nativeRepositories": 33,
+    "nativeRefs": 1082,
+    "nativeAuthorityRefs": 938,
+    "nativeCatalogSHA256": "f3c404ef57fe414f034b307fbb552e0cc8aa80ea7abc39d332bcd934f646165d",
+    "privateAPIFileSHA256": "fa6f4eef11f10fb292e7db3220929e460e9b3b5a39e49ff9d692fe15fb3bc7e0",
+    "backendWrites": 0
+  },
+  "privateBuilderSetup": {
+    "startedAt": "2026-10-06T05:40:09.550328+00:00",
+    "finishedAt": "2026-10-06T05:41:01.437984+00:00",
+    "steps": [
+      {
+        "step": "restore-private-builder-image",
+        "command": [
+          "docker",
+          "image",
+          "load",
+          "--input",
+          "/tmp/tide-stage-acceptance-validation-observation-20261005/private-buildkit-image-backup.tar"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 35.75692727882415,
+        "finishedAt": "2026-10-06T05:40:47.962720+00:00"
+      },
+      {
+        "step": "format-exclusive-private-cache",
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--name=tide-ext4-cache-format-copy-reuse-20261006",
+          "--network=none",
+          "--read-only",
+          "--entrypoint=/usr/sbin/mkfs.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-copy-reuse-20261006/host-buildkit-cache.ext4,dst=/cache.ext4",
+          "sha256:292f54007d435c6d0ec6e62f12bf50873e58de33f652066aa609aeab00b5ae22",
+          "-F",
+          "-m",
+          "0",
+          "-E",
+          "lazy_itable_init=1,lazy_journal_init=1",
+          "/cache.ext4"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 2.4596008397638798,
+        "finishedAt": "2026-10-06T05:40:50.660674+00:00"
+      },
+      {
+        "step": "start-private-ext4-builder",
+        "command": [
+          "docker",
+          "run",
+          "-d",
+          "--name",
+          "tide-host-ext4-reference-retry-builder-7930",
+          "--restart=no",
+          "--platform=linux/amd64",
+          "--privileged",
+          "--user=0:0",
+          "--cpus=2",
+          "--memory=3g",
+          "--memory-swap=3g",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-copy-reuse-20261006/host-buildkit-cache.ext4,dst=/cache-image.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-copy-reuse-20261006/host-ext4-buildkitd.toml,dst=/etc/buildkit/buildkitd.toml,readonly",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-copy-reuse-20261006/host-ext4-builder-entrypoint.sh,dst=/private-builder-entrypoint.sh,readonly",
+          "--entrypoint=/bin/sh",
+          "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+          "/private-builder-entrypoint.sh"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.008886038325727,
+        "finishedAt": "2026-10-06T05:40:51.671175+00:00"
+      },
+      {
+        "step": "register-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "create",
+          "--name",
+          "tide-host-ext4-copy-reuse-20261006",
+          "--driver",
+          "remote",
+          "--driver-opt",
+          "default-load=true",
+          "docker-container://tide-host-ext4-reference-retry-builder-7930"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.2317846305668354,
+        "finishedAt": "2026-10-06T05:40:52.904576+00:00"
+      },
+      {
+        "step": "bootstrap-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "inspect",
+          "--bootstrap",
+          "tide-host-ext4-copy-reuse-20261006"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 0.5659008519724011,
+        "finishedAt": "2026-10-06T05:40:53.471778+00:00"
+      },
+      {
+        "step": "probe-private-builder-filesystem",
+        "command": [
+          "python3",
+          "/tmp/tide-task-check-copy-reuse-20261006/run_builder_filesystem_probe_ext4.py"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 5.7952325055375695,
+        "finishedAt": "2026-10-06T05:40:59.268239+00:00"
+      }
+    ],
+    "terminal": true,
+    "exit": 0,
+    "originalImagesContainersVolumesPreserved": true,
+    "newOwnedBuilderVolumes": [
+      "57a0a44a8af4b5867f5253c97629ebdc6579d1080bd061e593eea9282efd4877"
+    ],
+    "qualifiedCandidateSourceOnly": true,
+    "applicationCompilation": "NOT RUN",
+    "selectedBuilderUnchanged": true,
+    "initialCapacity": {
+      "hostAvailableBytes": 10488373248,
+      "dockerVMOrdinaryAvailableBytes": 572739584
+    },
+    "finalCapacity": {
+      "hostAvailableBytes": 10191015936,
+      "dockerVMOrdinaryAvailableBytes": 317992960
+    },
+    "cacheAllocatedBytes": 21110784,
+    "builderImageID": "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+    "originalBuilderDigest": "moby/buildkit@sha256:c1d0a1bc930a427f99f72220d1b263d6986d4592b21507fbc7f8bf7ecdaed004",
+    "builderImageRestoredFromAuthenticatedPrivateArchive": true,
+    "sourceManifestExact": true,
+    "scope": "Prepared private filesystem only; canonical application image builds NOT RUN"
+  },
+  "builderOwnedNameCorrection": {
+    "recordedAt": "2026-10-06T05:43:27.337406+00:00",
+    "reason": "Prepared substitution missed the retired container-name variant; original resources were absent and no application build started",
+    "ownedContainerID": "8a3e4b79d79d7481aa610dc11e0c39ce7b9f18ddfa6b408a71ae7792c480fa1d",
+    "oldName": "tide-host-ext4-reference-retry-builder-7930",
+    "newName": "tide-host-ext4-copy-reuse-builder-20261006",
+    "builder": "tide-host-ext4-copy-reuse-20261006",
+    "backendApplicationWrites": 0,
+    "steps": [
+      {
+        "command": [
+          "docker",
+          "rename",
+          "tide-host-ext4-reference-retry-builder-7930",
+          "tide-host-ext4-copy-reuse-builder-20261006"
+        ],
+        "exit": 0
+      },
+      {
+        "command": [
+          "docker",
+          "buildx",
+          "rm",
+          "tide-host-ext4-copy-reuse-20261006"
+        ],
+        "exit": 0
+      },
+      {
+        "command": [
+          "docker",
+          "buildx",
+          "create",
+          "--name",
+          "tide-host-ext4-copy-reuse-20261006",
+          "--driver",
+          "remote",
+          "--driver-opt",
+          "default-load=true",
+          "docker-container://tide-host-ext4-copy-reuse-builder-20261006"
+        ],
+        "exit": 0
+      },
+      {
+        "command": [
+          "docker",
+          "buildx",
+          "inspect",
+          "--bootstrap",
+          "tide-host-ext4-copy-reuse-20261006"
+        ],
+        "exit": 0
+      }
+    ],
+    "exit": 0,
+    "containerIDAndVolumeExact": true,
+    "selectedBuilderUnchanged": true,
+    "originalContainersExactSubset": true,
+    "preparedHelperSHA256": "d8da84eb4d673dbce804f50499a36bd9a557ad9af1d51b8c1e5e0fede602c027"
+  },
+  "testFixtureDependency": {
+    "purpose": "Existing controller/import test fixture selected through TIDE_IMPORT_OUTCOME_OUTPUT; not source build or current runtime input",
+    "privateFixtureContentSHA256": "96cb6722c1918360039e56ecc39b0aa27de6c32e943a7a195b5b617d4426d5a5",
+    "environmentVariable": "TIDE_IMPORT_OUTCOME_OUTPUT",
+    "sourceBuildUsesFixture": false,
+    "candidateRuntimeUsesFixture": false
   }
 }

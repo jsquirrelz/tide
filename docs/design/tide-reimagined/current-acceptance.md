@@ -36,11 +36,12 @@ not fresh rebuilds. Preservation **PASS**: 70 financial scopes, 32 repositories 
 458-spec API suite without skips; unit wall 176.738s meets unchanged 300s bound.
 These passes do not supersede its complete runtime **FAIL**.
 
-New [check-input copy candidate](evidence/stage-task-check-copy-reuse.json):
+New [`f614e81e` check-input copy candidate](evidence/stage-task-check-copy-reuse.json):
 focused proofs **PASS** (22 / 50), lint **PASS** (zero issues), unit **PASS**
-(2,118 / 2,375; 168.855s within 300s). Complete Stage protocol/controller API
+(2,118 / 2,375; 168.855s within 300s). Complete Stage protocol **PASS** (293 / 1,412); full controller API
 **IN PROGRESS**. Cache-hit copy only; first validation
-and final native fences remain. Clean build/runtime **NOT RUN**. Local decode
+and final native fences remain. Clean archive/CLI **PASS** (zero overlays); canonical images/runtime **NOT RUN**.
+Local decode
 measurements do not prove admission or end-to-end improvement.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
