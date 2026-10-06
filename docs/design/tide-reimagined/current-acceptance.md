@@ -45,6 +45,8 @@ Fresh authentication/reference-removal rejection remains; no deployed gain is cl
 `4b32e5ca` clean archive and CLI **PASS**; zero development overlays.
 Original manager Docker-loading build **FAIL: VM guard**; canonical manager OCI export **PASS**.
 Manager static archive/layer/binary audit **PASS**; dashboard OCI attempt **FAIL: interrupted**.
+Dashboard retry **IN PROGRESS**: freshly formatted private cache/filesystem probe **PASS**;
+fresh SPA build completes, with canonical Go build/export/audit still pending.
 Docker service recovery and scoped resource/native/accounting preservation **PASS**;
 old manager/dashboard stay installed, with observed restart counters 2/1.
 Kind import and fresh runtime/browser **NOT RUN**.

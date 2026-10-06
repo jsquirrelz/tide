@@ -9695,3 +9695,45 @@ import. Dashboard requires a fresh canonical build and newly formatted private
 cache. Complete concurrent runtime/browser and representative coding measurement
 remain NOT RUN on `4b32e5ca`; full adoption/release remain open.
 [candidate evidence](evidence/stage-task-check-input-observation.json)
+
+
+## 2026-10-05 — Fresh dashboard build cache qualifies; canonical retry starts
+
+Only the previous exited, qualification-owned builder container and its sole
+anonymous volume are removed after exact-ID, image and sole-owner verification.
+The retired builder registration is removed; all original Docker image IDs,
+container IDs and volume names remain present, and the default selected builder
+stays unchanged. No shared image/cache prune, cluster replacement, Docker
+settings change or historical runtime mutation occurs.
+
+A new exclusive eight-GiB sparse private cache is formatted with the existing
+pinned Kind node image. The same pinned BuildKit image and captured configuration
+start a new serial private builder with two CPUs, three GiB memory, overlayfs and
+unchanged GC limits. Filesystem proof passes bytes, hardlinks, symlinks, ownership,
+mode, deletion and rename across layers. Eight setup/ownership steps exit 0.
+Setup capacity is 8,670,453,760 host bytes / 233,603,072 ordinary Docker VM bytes.
+
+Dashboard canonical OCI retry starts 2026-10-06 01:06:45.407601 UTC from the
+exact clean `4b32e5ca` archive, with zero source overlays. The original 1,800-second
+build bound, 1,250-MiB host guard and 128-MiB ordinary VM guard remain unchanged.
+The fresh SPA step completes in 79.0 seconds with the expected committed asset
+names; Go dependency compilation/export remain in progress at this checkpoint.
+The original interrupted dashboard log/receipt are preserved under their
+original paths. The new runner saves terminal child exit/time before optional
+post-build capacity observations; that correction does not reconstruct the
+missing terminal numbers for the earlier interrupted attempt.
+
+Direct OCI-to-Kind import preparation passes syntax inspection using the locally
+verified containerd options. It retains the original 610,576-KiB import guard
+and checks archive, manifest, config and CRI digest identity. It has NOT RUN.
+No candidate rollout, fresh runtime acceptance or browser qualification occurs.
+
+The pre-interruption manager restart is recorded separately: baseline already
+showed one Error/exit-1 restart ending at 00:06:16 UTC, before Docker interruption.
+The later Docker recovery adds one restart. The original prior log is unavailable;
+its cause remains unknown and is not attributed to the Docker interruption.
+The current old manager/dashboard restart counters remain reported as 2/1.
+
+All 1,657 qualified source hashes stay exact; unrelated planning edits remain
+untouched. Complete concurrent acceptance and representative coding measurement
+remain unqualified. [Candidate evidence](evidence/stage-task-check-input-observation.json)

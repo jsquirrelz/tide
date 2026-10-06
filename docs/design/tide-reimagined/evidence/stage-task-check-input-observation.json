@@ -303,7 +303,7 @@
     "elapsedSeconds": null,
     "elapsedLimit": "Runner timer not instrumented; package reports 4.099s"
   },
-  "lastUpdatedAt": "2026-10-06T00:53:15.518370+00:00",
+  "lastUpdatedAt": "2026-10-06T01:10:35.851899+00:00",
   "retainedComponentInputAudit": {
     "recordedAt": "2026-10-05T23:05:41.581153+00:00",
     "result": "PASS unchanged tracked support-image recipes/copied inputs against original build sources",
@@ -1595,5 +1595,198 @@
     ],
     "freshRuntimeAcceptance": false,
     "newImagesDeployed": false
+  },
+  "dashboardRetry1Builder": {
+    "startedAt": "2026-10-06T01:05:34.869727+00:00",
+    "steps": [
+      {
+        "step": "remove-retired-private-builder-registration",
+        "command": [
+          "docker",
+          "buildx",
+          "rm",
+          "tide-host-ext4-qualified-4b32e5ca"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 0.31414638832211494,
+        "finishedAt": "2026-10-06T01:05:35.185162+00:00"
+      },
+      {
+        "step": "remove-exited-owned-private-builder",
+        "command": [
+          "docker",
+          "container",
+          "rm",
+          "9c378969bf86310cff003eb80feb8e6951bcdeabe33d07ee697149855cb1c3d1"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 0.13854552246630192,
+        "finishedAt": "2026-10-06T01:05:35.325642+00:00"
+      },
+      {
+        "step": "remove-sole-owned-private-builder-volume",
+        "command": [
+          "docker",
+          "volume",
+          "rm",
+          "7533d344d44d0c52f96ab39f84e8cc3ce20e9bb0b158bc9bef3e67d527df10e9"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 0.0857092346996069,
+        "finishedAt": "2026-10-06T01:05:35.412695+00:00"
+      },
+      {
+        "step": "format-fresh-private-cache",
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--name=tide-ext4-cache-format-4b32-retry1",
+          "--network=none",
+          "--read-only",
+          "--entrypoint=/usr/sbin/mkfs.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/dashboard-retry1-buildkit-cache.ext4,dst=/cache.ext4",
+          "sha256:292f54007d435c6d0ec6e62f12bf50873e58de33f652066aa609aeab00b5ae22",
+          "-F",
+          "-m",
+          "0",
+          "-E",
+          "lazy_itable_init=1,lazy_journal_init=1",
+          "/cache.ext4"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.3675350826233625,
+        "finishedAt": "2026-10-06T01:05:36.856157+00:00"
+      },
+      {
+        "step": "start-private-builder",
+        "command": [
+          "docker",
+          "run",
+          "-d",
+          "--name",
+          "tide-host-ext4-buildkit-4b32-retry1",
+          "--restart=no",
+          "--platform=linux/amd64",
+          "--privileged",
+          "--user=0:0",
+          "--cpus=2",
+          "--memory=3g",
+          "--memory-swap=3g",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/dashboard-retry1-buildkit-cache.ext4,dst=/cache-image.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/host-ext4-buildkitd.toml,dst=/etc/buildkit/buildkitd.toml,readonly",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-check-input-observation-20261005/host-ext4-builder-entrypoint.sh,dst=/private-builder-entrypoint.sh,readonly",
+          "--entrypoint=/bin/sh",
+          "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+          "/private-builder-entrypoint.sh"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 0.6844275938346982,
+        "finishedAt": "2026-10-06T01:05:37.542886+00:00"
+      },
+      {
+        "step": "register-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "create",
+          "--name",
+          "tide-host-ext4-qualified-4b32-retry1",
+          "--driver",
+          "remote",
+          "--driver-opt",
+          "default-load=true",
+          "docker-container://tide-host-ext4-buildkit-4b32-retry1"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 0.7499670851975679,
+        "finishedAt": "2026-10-06T01:05:38.293723+00:00"
+      },
+      {
+        "step": "bootstrap-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "inspect",
+          "--bootstrap",
+          "tide-host-ext4-qualified-4b32-retry1"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 0.4638062808662653,
+        "finishedAt": "2026-10-06T01:05:38.758961+00:00"
+      },
+      {
+        "step": "filesystem-probe",
+        "command": [
+          "docker",
+          "buildx",
+          "build",
+          "--builder=tide-host-ext4-qualified-4b32-retry1",
+          "--platform=linux/amd64",
+          "--progress=plain",
+          "--output=type=local,dest=/tmp/tide-task-check-input-observation-20261005/dashboard-retry1-filesystem-output",
+          "/tmp/tide-task-check-input-observation-20261005/builder-filesystem-probe"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 4.330510520376265,
+        "finishedAt": "2026-10-06T01:05:43.090773+00:00"
+      }
+    ],
+    "terminal": true,
+    "exit": 0,
+    "initialCapacity": {
+      "hostAvailableBytes": 8692453376,
+      "dockerVMOrdinaryAvailableBytes": 233582592
+    },
+    "finalCapacity": {
+      "hostAvailableBytes": 8670453760,
+      "dockerVMOrdinaryAvailableBytes": 233603072
+    },
+    "sourceManifestExact": true,
+    "filesystemProbeBytesExact": true,
+    "originalResourcesPreserved": true,
+    "retiredOnlyOwnedBuilderAndVolume": true,
+    "cacheAllocatedBytes": 21078016,
+    "builder": "tide-host-ext4-qualified-4b32-retry1",
+    "builderContainer": "tide-host-ext4-buildkit-4b32-retry1",
+    "scope": "Fresh private builder only; no app rollout"
+  },
+  "dashboardRetry1BuildActive": {
+    "pid": 9595,
+    "processGroup": 9595,
+    "startedAt": "2026-10-06T01:06:45.407601+00:00",
+    "originalBuildTimeoutSeconds": 1800,
+    "originalRuntimeHostGuardBytes": 1310720000,
+    "originalRuntimeVMGuardBytes": 134217728,
+    "preCapacity": {
+      "hostAvailableBytes": 8666607616,
+      "dockerVMOrdinaryAvailableBytes": 233570304,
+      "cacheFileAllocatedBytes": 21565440
+    },
+    "terminal": false
+  },
+  "dashboardRetry1Qualification": "IN PROGRESS; new private cache and filesystem probe PASS; fresh SPA build completed; canonical Go compile/export and identity audit pending; previous interruption retained",
+  "directOCIImportPreparation": {
+    "syntax": "PASS",
+    "runtime": "NOT RUN",
+    "originalCapacityGuardKiB": 610576,
+    "limit": "Prepared only; no Kind image import or Deployment mutation"
+  },
+  "priorManagerRestartDiagnostic": {
+    "recordedAt": "2026-10-06T00:55:06.894812+00:00",
+    "baselineManagerRestartBeforeDockerInterruption": {
+      "restartCount": 1,
+      "reason": "Error",
+      "exitCode": 1,
+      "finishedAt": "2026-10-06T00:06:16Z"
+    },
+    "recoveryRestartIncrement": 1,
+    "hardware": "12 8218759168",
+    "originalLog0Available": false,
+    "diagnosticOnly": true
   }
 }
