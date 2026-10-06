@@ -20,6 +20,16 @@ import (
 // covers the independent evidence reads. Admission and condition publication
 // retain their separate Project Lease requirements.
 func (r *TaskReconciler) observeStageTaskAcceptedCondition(ctx context.Context, repo *gogit.Repository, task *tidev1.Task) error {
+	_, err := stageadmission.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (bool, error) {
+		return true, r.readStageTaskAcceptedCondition(ctx, observed, task)
+	})
+	return err
+}
+
+// Share immutable traversals only within this synchronous read. The outer
+// observation authenticates every buffered object and the reference catalog
+// after the independent checker and final API fence; nothing survives return.
+func (r *TaskReconciler) readStageTaskAcceptedCondition(ctx context.Context, repo *gogit.Repository, task *tidev1.Task) error {
 	_, record, err := stageadmission.ObserveAcceptedTask(ctx, r.Deps.CompletionReader, repo, task)
 	if err != nil {
 		return err

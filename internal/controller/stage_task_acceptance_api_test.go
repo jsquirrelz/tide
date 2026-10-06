@@ -120,6 +120,7 @@ func assertStageTaskAcceptedAPI(ctx context.Context, r *TaskReconciler, task *ti
 	Expect(err).NotTo(HaveOccurred(), "complete independent evidence must be published through Task reconciliation")
 	Expect(record.Verification.ID).To(Equal(task.Status.StageCheckExecution.ID))
 	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeTrue())
+	assertStageTaskAcceptedReadObservationAPI(ctx, r, task)
 	assertStageTaskAcceptedObservationWithoutLeaseAPI(ctx, r, task, project)
 	assertStageTaskAcceptedConditionsAPI(ctx, r, task)
 	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: tidev1.ConditionBillingHalt, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold future work after acceptance"})
