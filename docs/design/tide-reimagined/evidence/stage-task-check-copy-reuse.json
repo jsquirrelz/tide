@@ -1,6 +1,6 @@
 {
-  "recordedAt": "2026-10-06T06:00:16.395935+00:00",
-  "classification": "Focused/lint/unit/full Stage protocol/full 458-spec controller API and clean archive/CLI PASS; canonical images IN PROGRESS; runtime NOT RUN",
+  "recordedAt": "2026-10-06T06:24:40.140845+00:00",
+  "classification": "Source checks, clean CLI/canonical builds/static audits and CRI imports PASS; isolated rollout/runtime NOT RUN",
   "baseSource": "c2a51b2903363292c783c1c4bc8d7bd164164025",
   "failedRunDocumentationCheckpoint": "8dd38bede663f947e8dc1d049a977bd5376778c0",
   "candidateSourceCheckpoint": "f614e81e66686ce5730b159ae3a555ac91b37676",
@@ -508,10 +508,49 @@
     "qualificationLimit": "Five retained dependencies, not fresh rebuilds; manager/dashboard canonical candidate builds remain separate"
   },
   "canonicalImageBuild": {
-    "status": "IN PROGRESS",
+    "status": "PASS canonical clean builds and static audits",
     "runnerSessionID": 11333,
+    "terminalExit": 0,
     "originalPerRoleTimeoutSeconds": 1800,
     "sourceCommit": "f614e81e66686ce5730b159ae3a555ac91b37676",
-    "developmentOverlayCount": 0
+    "developmentOverlayCount": 0,
+    "details": "stage-task-check-copy-reuse-repository-build.json"
+  },
+  "firstKindImportGuard": {
+    "sourceCommit": "f614e81e66686ce5730b159ae3a555ac91b37676",
+    "role": "manager",
+    "nodeContainerID": "521c48bef7ed407679d9d0ca85722fe093ad218fecc9b5a223dda3cb7eda73cf",
+    "recordedAt": "2026-10-06T06:17:59.621654+00:00",
+    "availableBytes": 580124672,
+    "originalGuardBytes": 625229824,
+    "KindImport": "NOT RUN",
+    "terminal": true,
+    "scope": "Direct canonical OCI archive import; no Deployment mutation",
+    "exit": 1,
+    "stopReason": "original capacity guard prevents image import"
+  },
+  "candidateKindImages": {
+    "manager": {
+      "sourceCommit": "f614e81e66686ce5730b159ae3a555ac91b37676",
+      "buildTag": "tide-stage-qualified-manager:f614e81e",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-manager@sha256:7bba6f2c6a61346eee2783c04358ccf1938011acff735960a8931e80beec5742",
+      "manifestDigest": "sha256:7bba6f2c6a61346eee2783c04358ccf1938011acff735960a8931e80beec5742",
+      "configImageID": "sha256:7d2f439cf6fc50d0b55ce0c20eccda3623612135bd58b98e85a10d0d98f6da90",
+      "builtConfigImageIDMatches": true,
+      "digestReferenceResolvableByCRI": true,
+      "importFormat": "OCI archive",
+      "DockerEngineLoad": false
+    },
+    "dashboard": {
+      "sourceCommit": "f614e81e66686ce5730b159ae3a555ac91b37676",
+      "buildTag": "tide-stage-workbench-dashboard:f614e81e",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-workbench-dashboard@sha256:2bb968d57f7c4a2a6f2690add31a075ab30d4ef7905aeb41ed965dab03268061",
+      "manifestDigest": "sha256:2bb968d57f7c4a2a6f2690add31a075ab30d4ef7905aeb41ed965dab03268061",
+      "configImageID": "sha256:6d1b0c82073015e982cfdecb0e04a14a6db323d7cd2aa348a946739929eea76b",
+      "builtConfigImageIDMatches": true,
+      "digestReferenceResolvableByCRI": true,
+      "importFormat": "OCI archive",
+      "DockerEngineLoad": false
+    }
   }
 }

@@ -41,8 +41,11 @@ focused proofs **PASS** (22 / 50), lint **PASS** (zero issues), unit **PASS**
 (2,118 / 2,375; 168.855s within 300s). Complete Stage protocol **PASS** (293 / 1,412);
 full controller API **PASS** (458/458, no skips/failures; 968.787s within 20m).
 Cache-hit copy only; first validation and final native fences remain.
-Clean archive/CLI **PASS** (zero overlays); canonical images **IN PROGRESS**,
-candidate runtime **NOT RUN**. Five retained support recipes/copied inputs independently
+Clean archive/CLI and [canonical manager/dashboard builds plus static audits](evidence/stage-task-check-copy-reuse-repository-build.json)
+**PASS** (zero overlays). Both CRI imports **PASS** after exact archived-image
+restore and bounded leaf capacity recovery; the first capacity guard FAIL remains
+recorded. Candidate isolated rollout/runtime **NOT RUN**.
+Five retained support recipes/copied inputs independently
 match their original build source; these are retained dependencies, not fresh rebuilds.
 Local decode
 measurements do not prove admission or end-to-end improvement.
@@ -55,6 +58,7 @@ and complete cost. Coding **NOT RUN**; fixture cents do not establish economics.
 
 Durable Git seed-init recovery, [release dependency/bundle findings](evidence/stage-reference-retry-repository-build.json),
 F-93/default-parallel etcd, remaining A01–A19, coexistence/import/rollback and
-release qualification remain open. Eight historical images are preserved in
+release qualification remain open. Eleven historical images are preserved in
 authenticated cold archives; [capacity recovery](evidence/stage-reference-retry-capacity.json)
-and owned-builder retirement have scoped recorded limits.
+and [current build recovery](evidence/stage-task-check-copy-reuse-repository-build.json)
+have scoped recorded limits.

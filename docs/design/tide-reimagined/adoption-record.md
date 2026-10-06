@@ -10551,3 +10551,65 @@ VM ordinary free space is 316,719,104 bytes; the separate 625,229,824-byte impor
 guard remains unmet. Image audits/import/rollout, fresh concurrent acceptance,
 actual browser and representative coding have not run on this candidate.
 Installed c2 and its complete A02 FAIL remain unchanged.
+
+## 2026-10-06 — f614 canonical images pass; import capacity held
+
+Original canonical runner 11333 terminates exit 0. Clean repository manager
+build exits 0 in 816.358s at 06:13:13 UTC; dashboard exits 0 in 191.656s at
+06:16:26 UTC, including fresh npm/TypeScript/Vite build. Each original 1,800s
+bound stays unchanged, no capacity stop, all candidate/root/archive input hashes
+exact, zero overlays. Static OCI audits exit 0 in 3.544s / 2.549s: all compressed
+blobs and decoded layer diffIDs, platform/entrypoint/non-root identity and Go
+module binary match. Both binaries use Go 1.26.4 linux/amd64. Manager manifest
+7bba6f2c6a61346eee2783c04358ccf1938011acff735960a8931e80beec5742;
+dashboard manifest
+2bb968d57f7c4a2a6f2690add31a075ab30d4ef7905aeb41ed965dab03268061.
+Git file presence is audited; actual container Git version remains NOT RUN.
+Fresh frontend reports 13 dependency vulnerabilities (1 low / 3 moderate /
+7 high / 2 critical), runtime exposure untriaged, and 1,114.91kB JavaScript /
+340.94kB gzip bundle warning. Successful build does not resolve release findings.
+
+Owned builder unregister/stop/container removal/sole volume removal/backed-up
+image removal all exit 0, original 266 images / three containers / thirteen
+volumes and selected builder exact. Strict disposable-cache retirement exits 1
+because a host descriptor remains open; original receipt/log are preserved.
+Separate no-attached-Linux-loop/exclusively-read-only-host-Virtualization-FD
+checks exit 0 before truncating only that disposable cache, reclaiming 4.983GB
+host allocation. Future rebuild needs fresh formatting; shared caches untouched.
+
+The first actual manager import guard exits 1 before import or Deployment
+mutation at 06:17:59 UTC: 580,124,672B available against unchanged 625,229,824B.
+Three exact unused older canonical manager entries pass Docker and both Kind
+node consumer checks; authenticated archive is in progress. Restore rehearsal,
+final cold retention and exact newly unshared terminal leaf cache recovery have
+not run. Original objects/native evidence/source and installed c2 remain intact.
+
+Read-only native authority auditor builds on the f614 archive, exit 0 / 36.209s;
+runtime validation has not run. Fresh unique unchanged-spec A02 and actual Chrome
+browser harnesses are prepared only. Next capture records admission-period CPU
+and goroutines, sampled original Project Lease and API inventory timing, then
+verification-period CPU, as explicit diagnostic interventions. This reassesses
+initial dispatch cost separately from the cache-copy microbenchmark; it does not
+establish causality or justify changing original deadlines, gates or budgets.
+
+Three-manager archive exits 0 / 45.748s with exact configs/tags/all decoded
+layer diffIDs and unchanged original 266/3/13 inventory. Archive SHA
+62feef78f34f18c7fbcbd18df5e2ad9be29f8d328ec0058eefb9cacc92cbd114.
+Actual remove/restore/exact identity rehearsal/final cold retention all exit 0.
+Only three newly unshared, reclaimable, terminal manager COPY leaves under
+uu67xah2ku1bmblgbw8605t0u are removed by exact-ID filters; all unselected cache
+IDs, shared parent and module/npm mounts remain. VM free space 817,328,128B
+passes the unchanged conservative 771,119,616B pre-import reserve. Original
+engine image IDs now deliberately differ by precisely those three archived IDs;
+263 unselected images / three original containers / thirteen volumes remain
+live. Eight prior cold images plus these three are preserved, not live engine
+images. The preservation verifier records this explicit restorable-image limit
+without replacing its original baseline or weakening application/native checks.
+
+Separate manager import after capacity recovery exits 0 / 6.536s; dashboard
+import exits 0 / 4.064s. Each fresh original 625,229,824B guard passes; content
+manifest/config and CRI digest resolution match both exact build identities.
+Original failed manager guard receipt remains unchanged. No Deployment or fresh
+Project has been mutated by these import/capacity operations. Review checkpoint
+will preserve build/source qualification and explicit runtime/browser/coding
+NOT RUN limits before isolated rollouts.
