@@ -1835,7 +1835,7 @@
   },
   "followupUnstartedExpiryCandidate": {
     "baseSource": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
-    "installed": false,
+    "installed": true,
     "focusedRegressionBeforeFix": {
       "command": [
         "go",
@@ -1883,13 +1883,13 @@
       "failures": [],
       "logSHA256": "28afa9ae5a922694155aba44c537260fcbfcad4b6b0f2af1ded1f8af7545035d"
     },
-    "result": "All six source gates, clean CLI/archive, both canonical builds/OCI audits, owned-builder retirement and before-rollout preservation PASS, zero overlays; not installed/imports/live recovery NOT RUN; later installed cfdb manager zero-restart observation FAIL retained",
+    "result": "Source gates, clean builds, imports, isolated rollouts, original unstarted zero settlement/native authority, complete failed-fixture accounting and scoped 62-second stability PASS; original bounded A02 and root/Project acceptance FAIL retained",
     "changes": [
       "Route original finite-window expiry of nondeleting reserved unstarted outcomes to completion before new admission",
       "Require original loop expiry or deletion, positive bounded Job/Pod absence and original cleanup Lease before zero settlement",
       "Preserve failed original receipt and immutable archive; never accept, delete, revive or enlarge the attempt"
     ],
-    "qualificationLimit": "Focused controller composition uses synthetic retained native fixtures; not live recovery, concurrency acceptance or coding measurement",
+    "qualificationLimit": "Qualified original expired-attempt recovery and retained accepted-state stability on source7d; no fresh concurrent acceptance, complete workbench browser or representative coding qualification",
     "lint": {
       "exit": 0,
       "elapsedSeconds": 216.52428530249745,
@@ -1909,7 +1909,7 @@
     },
     "sourceManifestSHA256": "1637f72a7cbc84480dfefeeb014850a3ce03d679ca1d59aaee8b3c2b1e4f88ab",
     "sourceCheckpoint": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
-    "recordedAt": "2026-10-06T10:33:59.042197+00:00",
+    "recordedAt": "2026-10-06T10:48:18.684994+00:00",
     "requiredResults": {
       "lint-fix": {
         "exit": 0,
@@ -2786,6 +2786,425 @@
       "isolatedKindServerBuildGoVersion": "go1.24.11",
       "qualificationVersionLimit": "Repository envtest1.36.2 and dedicated Kind1.33.7 are distinct observed qualification environments, not a claim of general Kubernetes version compatibility",
       "updatedAt": "2026-10-06T10:30:21.297874+00:00"
+    },
+    "beforeRuntimeQualificationLimit": "Focused controller composition uses synthetic retained native fixtures; not live recovery, concurrency acceptance or coding measurement",
+    "beforeRuntimeResult": "All six source gates, clean CLI/archive, both canonical builds/OCI audits, owned-builder retirement and before-rollout preservation PASS, zero overlays; not installed/imports/live recovery NOT RUN; later installed cfdb manager zero-restart observation FAIL retained",
+    "runtimeQualification": {
+      "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+      "productionDeployment": false,
+      "namespace": "stage-qualified-014c27b3",
+      "developmentOverlayCount": 0,
+      "imports": {
+        "manager": {
+          "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+          "role": "manager",
+          "exit": 0,
+          "KindImport": "PASS verified manifest/config/CRI digest identity",
+          "availableBytes": 764141568,
+          "originalGuardBytes": 625229824,
+          "elapsedSeconds": 7.919545794837177,
+          "identity": {
+            "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+            "buildTag": "tide-stage-qualified-manager:7d0bd839",
+            "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-manager@sha256:1869cccdbc33280a58a4cd6e5bcda686a32bb85fcdbfb8bba8fe3a0a1e7a43ef",
+            "manifestDigest": "sha256:1869cccdbc33280a58a4cd6e5bcda686a32bb85fcdbfb8bba8fe3a0a1e7a43ef",
+            "configImageID": "sha256:e17d411627f8d78566abfa5f3b5c7a18403de7a587d9af74c5afe18d5ae44920",
+            "builtConfigImageIDMatches": true,
+            "digestReferenceResolvableByCRI": true,
+            "importFormat": "OCI archive",
+            "DockerEngineLoad": false
+          },
+          "logSHA256": "5477ba8c4a99c28f6d7bff3f197bfe729f5d5549d265d50aeecc6a8602fec6aa"
+        },
+        "dashboard": {
+          "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+          "role": "dashboard",
+          "exit": 0,
+          "KindImport": "PASS verified manifest/config/CRI digest identity",
+          "availableBytes": 629211136,
+          "originalGuardBytes": 625229824,
+          "elapsedSeconds": 6.4258724777027965,
+          "identity": {
+            "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+            "buildTag": "tide-stage-workbench-dashboard:7d0bd839",
+            "pinnedRuntimeImage": "docker.io/library/tide-stage-workbench-dashboard@sha256:6970f0cbe87af5d27923a226f683e68cf9aa7c07dd747cada6a1191cd4e669b5",
+            "manifestDigest": "sha256:6970f0cbe87af5d27923a226f683e68cf9aa7c07dd747cada6a1191cd4e669b5",
+            "configImageID": "sha256:2b7428e35b932676cde8a6350d9bcc93d30b8f725a576204f308ef6fec7d94f8",
+            "builtConfigImageIDMatches": true,
+            "digestReferenceResolvableByCRI": true,
+            "importFormat": "OCI archive",
+            "DockerEngineLoad": false
+          },
+          "logSHA256": "c79ad9c0cd6d365dcf469b9fafff8ca53991214299b97579c81cca5d034f320a"
+        }
+      },
+      "rollouts": {
+        "manager": {
+          "startedAt": "2026-10-06T10:40:03.314232+00:00",
+          "role": "manager",
+          "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+          "deploymentUID": "06067e0c-8e39-4351-aeff-ac3cdd84fbef",
+          "previousImage": "docker.io/library/tide-stage-qualified-manager@sha256:a25a6e2075556036ed43da19a2623510395d23c0904833c01b9e46ba41d90fc2",
+          "image": "docker.io/library/tide-stage-qualified-manager@sha256:1869cccdbc33280a58a4cd6e5bcda686a32bb85fcdbfb8bba8fe3a0a1e7a43ef",
+          "namespace": "stage-qualified-014c27b3",
+          "onlyImageAndSourceAnnotationChanged": true,
+          "fences": [
+            "UID",
+            "resourceVersion",
+            "entire original Deployment spec"
+          ],
+          "productionDeployment": false,
+          "exit": 0,
+          "result": "PASS rollout",
+          "patchExit": 0,
+          "finishedAt": "2026-10-06T10:40:08.714797+00:00",
+          "elapsedSeconds": 5.400928440503776
+        },
+        "dashboard": {
+          "startedAt": "2026-10-06T10:40:25.209666+00:00",
+          "role": "dashboard",
+          "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+          "deploymentUID": "1ca116a6-876c-4d55-a313-9b5c83fe687f",
+          "previousImage": "docker.io/library/tide-stage-workbench-dashboard@sha256:43091300516b228cb89b198a041ef2d4a87d062d80f037ca8066b6e3b1afbde8",
+          "image": "docker.io/library/tide-stage-workbench-dashboard@sha256:6970f0cbe87af5d27923a226f683e68cf9aa7c07dd747cada6a1191cd4e669b5",
+          "namespace": "stage-qualified-014c27b3",
+          "onlyImageAndSourceAnnotationChanged": true,
+          "fences": [
+            "UID",
+            "resourceVersion",
+            "entire original Deployment spec"
+          ],
+          "productionDeployment": false,
+          "exit": 0,
+          "result": "PASS rollout",
+          "patchExit": 0,
+          "finishedAt": "2026-10-06T10:40:41.132204+00:00",
+          "elapsedSeconds": 15.923245204612613
+        }
+      },
+      "podIdentities": {
+        "manager": {
+          "name": "stage-manager-5566c6cb89-k7z5c",
+          "uid": "2c0294b4-23d2-4eaa-a0ee-bb6750351265",
+          "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:1869cccdbc33280a58a4cd6e5bcda686a32bb85fcdbfb8bba8fe3a0a1e7a43ef",
+          "restartCount": 0,
+          "ready": true,
+          "startedAt": "2026-10-06T10:40:06Z",
+          "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21"
+        },
+        "dashboard": {
+          "name": "stage-dashboard-qualification-6f5f99c598-wxv2q",
+          "uid": "156cfa3d-6231-4905-b0fd-a39893067536",
+          "imageID": "docker.io/library/tide-stage-workbench-dashboard@sha256:6970f0cbe87af5d27923a226f683e68cf9aa7c07dd747cada6a1191cd4e669b5",
+          "restartCount": 0,
+          "ready": true,
+          "startedAt": "2026-10-06T10:40:26Z",
+          "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21"
+        }
+      },
+      "runtimeGitVersion": {
+        "recordedAt": "2026-10-06T10:42:31.251898+00:00",
+        "exit": 0,
+        "stdout": "git version 2.47.3",
+        "podUID": "2c0294b4-23d2-4eaa-a0ee-bb6750351265",
+        "runtimeImageID": "docker.io/library/tide-stage-qualified-manager@sha256:1869cccdbc33280a58a4cd6e5bcda686a32bb85fcdbfb8bba8fe3a0a1e7a43ef",
+        "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+        "backendMutationCalls": 0
+      },
+      "recoveryObserver": {
+        "startedAt": "2026-10-06T10:40:59.718435+00:00",
+        "finishedAt": "2026-10-06T10:41:08.689811+00:00",
+        "elapsedSeconds": 8.971757124178112,
+        "exit": 0,
+        "result": "PASS scoped original expired unstarted zero settlement observation",
+        "recoveryObservationBoundSeconds": 600,
+        "originalObserverExit": 1,
+        "originalObserverReceiptSHA256": "15adb5d4c247cbd2a3ee08312515977dbfa6dbdaa7ae22e6858d66c94cd2adc8",
+        "originalBoundedA02": "FAIL retained",
+        "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+        "observations": 2,
+        "backendMutationCalls": 0,
+        "originalClockCapsReservationAndAttemptPreserved": true,
+        "completeA02Acceptance": false
+      },
+      "nativeZeroSettlementAuthority": {
+        "backendMutationCalls": 0,
+        "boundedAbsenceRepeated": true,
+        "completeA02Acceptance": false,
+        "execution": {
+          "reservation": {
+            "cents": 10,
+            "reservedAt": "2026-10-06T08:48:57Z"
+          },
+          "id": "tide-stage-outcome-ec577c78c528417b713cbc58c6d29889a4c08c8a",
+          "ownerUID": "f236129c-d3e3-4687-a3ec-d89a13d4c759",
+          "targetRevision": 1,
+          "input": {
+            "path": "stage-outcome-input.json",
+            "commit": "cad4ca17ecdb89b751627b191fbf54f5b715b33a",
+            "sha256": "bc9c769240ea5135572a64e7c56415bdc71c560c6d3b5a7608083a14c31c7ae1",
+            "sourceUID": "f236129c-d3e3-4687-a3ec-d89a13d4c759"
+          },
+          "attempt": 1,
+          "jobName": "tide-stage-outcome-ec577c78c528417b713cbc58c6d29889a4c08c8a",
+          "state": "Failed",
+          "requestedAt": "2026-10-06T08:46:33Z",
+          "finishedAt": "2026-10-06T10:40:40Z",
+          "settled": true,
+          "settledCostCents": 0,
+          "revision": {
+            "revision": 1,
+            "planDigest": "37566bf8f296d4987eb60546506c1427db90052f6274f021bec7679cd4f7d182"
+          }
+        },
+        "noPendingUsage": true,
+        "originalFiniteWindowSeconds": 720,
+        "paidFixtureCents": 14,
+        "productionNativeValidators": true,
+        "projectUID": "211e8235-bab2-4f94-a908-b9f60e2f5bb7",
+        "recordedAt": "2026-10-06T10:42:58.80018Z",
+        "result": "PASS scoped original unstarted expiry settlement authority",
+        "settlement": {
+          "path": "outcome-settlement.json",
+          "commit": "9a1e371224a9dd3a3f9a76770a0485e5237ad1f1",
+          "sha256": "7994475f88914d1db60cb32fe3a6a3d54bc9ab520c4f8c44b647fa3827ad7ff3",
+          "sourceUID": "f236129c-d3e3-4687-a3ec-d89a13d4c759",
+          "executionID": "tide-stage-outcome-ec577c78c528417b713cbc58c6d29889a4c08c8a"
+        },
+        "stageUID": "f236129c-d3e3-4687-a3ec-d89a13d4c759",
+        "tokens": 280
+      },
+      "nativeZeroAuditRunner": {
+        "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+        "originalCreationSource": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
+        "projectUID": "211e8235-bab2-4f94-a908-b9f60e2f5bb7",
+        "binarySHA256": "fa5a35ff7aa1a9f6480e94af4c3940f088e3c48c01b518bcd8888056bb310c44",
+        "goContextBoundSeconds": 180,
+        "runnerBoundSeconds": 240,
+        "backendMutationCalls": 0,
+        "exit": 0,
+        "liveRefsEqualExportBeforeAfter": true,
+        "exportExecutionsSpecsBudgetExactBeforeAfter": true,
+        "elapsedSeconds": 10.576380843296647,
+        "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "export": {
+        "exit": 0,
+        "archiveSHA256": "1ab50f0f0f36ef6f228827ab35dd91d7df2eea0f2650e8cb9ff29a4da06e3651",
+        "archiveBytes": 665600,
+        "beforeAfterReferenceContentExact": true,
+        "exportMatchesFencedReferenceContent": true,
+        "referenceFileCount": 72,
+        "apiObservedAt": "2026-10-06T10:42:17.143404+00:00",
+        "originalCreationSource": "cfdbf4e23c68235be4c60147beaeda0e1b2ccc22",
+        "qualificationSource": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+        "completeA02Claim": false
+      },
+      "preservation": {
+        "recordedAt": "2026-10-06T10:41:49.859372+00:00",
+        "phase": "after",
+        "exit": 0,
+        "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+        "originalFinancialScopesExact": 78,
+        "newFixtureFinancialScopes": 8,
+        "allOtherFinancialExecutionFieldsExact": true,
+        "rootRecovery": "Failed/settled zero, original identity and reservation retained, no Job or acceptance",
+        "paidCostCentsUnchanged": 14,
+        "tokensUnchanged": 280,
+        "originalNativeRepositoriesExact": 33,
+        "originalNativeReferencesExact": 1082,
+        "currentRepositoryCount": 34,
+        "soleNewReference": "refs/tide/stage-outcome-settlements/e6cd884da27845b26387e688fdaf16e3c2a20111da5080b5d1ed0a6a4314d724/35244e8328801d74af17346225a30f86002099c642603726b07e19b3e92df564",
+        "originalNonRuntimePodUIDsExact": 98,
+        "allNonPodUIDsAndDeclaredConfigurationExact": 207,
+        "originalEngineInventoryExact": true,
+        "freshImmediateAcceptedConditionCount": 36,
+        "priorInstalledCfdbManagerRestartCount": 1,
+        "priorZeroRestartObservation": "FAIL preserved; fresh post-rollout candidate must have restart0",
+        "nativeRecordAuthentication": "NOT RUN in this helper; separate production Go settlement validator required",
+        "completeA02Acceptance": false,
+        "originalBoundedA02": "FAIL retained",
+        "productionDeployment": false
+      },
+      "failedFixtureAccounting": {
+        "result": "PASS complete failed-fixture accounting after original unstarted expiry recovery; original bounded A02 FAIL retained",
+        "recordedAt": "2026-10-06T10:43:25.131985+00:00",
+        "completeFinalAccounting": true,
+        "originalExpiryRecoveryZeroSettlementCount": 1,
+        "originalBoundedA02": "FAIL retained",
+        "historicalExecutionMatches": 1,
+        "settledAttemptCount": 15,
+        "settledFixtureCostCents": 14,
+        "tokens": 280,
+        "unknownSettlementCount": 0,
+        "paidAttemptCount": 14,
+        "paidFixtureCostCents": 14,
+        "conservativeUnknownCostCents": 0,
+        "projectPendingUsageAbsent": true,
+        "noActiveOwnedPods": true,
+        "noUnsettledExecutionReservations": true,
+        "nativeZeroSettlementAuthorityValidatorRerun": true,
+        "nativeCurrentAcceptanceAuthorityValidatorRerun": false,
+        "completeA02Acceptance": false,
+        "limits": [
+          "Export is after original bounded observer; native records are matched against export-time API and retained original historical API captures",
+          "Current-authority Go acceptance validators are not independently rerun by this archive comparison",
+          "Any Unknown charge must match its original immutable attempt and reservation; actual provider usage is not proven; an Unknown prevents complete milestone acceptance",
+          "Fixture charges exclude infrastructure and human work; no real coding ROI claim"
+        ]
+      },
+      "acceptanceAudit": {
+        "exit": 1,
+        "result": "FAIL",
+        "failures": 2,
+        "observations": [
+          {
+            "kind": "Task",
+            "uid": "05c4e41f-677e-4675-a0da-4f1e9371231d",
+            "name": "task-0cbf76adda6d784ccb0c8a96deb59693f3a2a52da94ba9697ad2",
+            "result": "PASS"
+          },
+          {
+            "kind": "Task",
+            "uid": "ca625288-554a-49bd-a564-a62fdbbfe748",
+            "name": "task-319b7154b8911dbec61116c36046ab05bb13989a18760c78963b",
+            "result": "PASS"
+          },
+          {
+            "kind": "Task",
+            "uid": "67b61552-7de5-4391-b2cb-639cfa254533",
+            "name": "task-d2dadbd0864dbefc5f351d30ca2a5a238023a25633970f934dda",
+            "result": "PASS"
+          },
+          {
+            "kind": "Stage",
+            "uid": "1b762524-7ef9-4854-b244-7ec79c28b147",
+            "name": "stage-097555ace16472a17259b3b3106888b0d41bb56e18f48b260b3f",
+            "result": "PASS"
+          },
+          {
+            "kind": "Stage",
+            "uid": "f236129c-d3e3-4687-a3ec-d89a13d4c759",
+            "name": "stage-7b4b2e482a17445759f1a373a41a7f9dcb9ba5217f8a8ecad374",
+            "result": "FAIL",
+            "error": "stage acceptance receipt absent"
+          },
+          {
+            "kind": "Stage",
+            "uid": "53284c21-e2e8-4621-9b3b-b0ce8c4847f4",
+            "name": "stage-a56d65e3b234bf8e8ead355ccc20cc603e2002c46f8f107949ba",
+            "result": "PASS"
+          },
+          {
+            "kind": "Stage",
+            "uid": "f0fc433c-0f44-4ad3-9bce-97fbfc2874ff",
+            "name": "stage-f8a2fef08385154aec24468c18061a61ebdbd1c8f75878e99841",
+            "result": "PASS"
+          },
+          {
+            "kind": "Project",
+            "uid": "211e8235-bab2-4f94-a908-b9f60e2f5bb7",
+            "name": "repository-a02-pod-fence-1791274198-bec7602b",
+            "result": "FAIL",
+            "error": "root Stage independent acceptance is pending"
+          }
+        ],
+        "elapsedSeconds": 45.54926315229386,
+        "liveRefsEqualExportBeforeAfter": true,
+        "exportExecutionsSpecsBudgetExactBeforeAfter": true,
+        "completeA02Acceptance": false
+      },
+      "stability": {
+        "exit": 0,
+        "result": "PASS scoped original accepted-condition and accounting stability",
+        "elapsedSeconds": 66.91550127416849,
+        "observationCount": 9,
+        "last": {
+          "index": 8,
+          "observedAt": "2026-10-06T10:43:34.669426+00:00",
+          "elapsedSeconds": 65.09938272740692,
+          "exit": 0,
+          "acceptedTargetCount": 36,
+          "allOriginalAcceptedConditionsExact": true,
+          "allOriginalFinancialExecutionFieldsExact": true,
+          "allSpecsAndJobUIDsExact": true,
+          "stableSeconds": 62.071022047661245
+        },
+        "candidateRuntimePodUIDsAndPinsExact": true,
+        "candidateRuntimeRestarts": 0,
+        "freshConcurrencyClaim": false,
+        "completeA02Acceptance": false,
+        "conditionBaseline": "After original failed zero settlement; before scoped stability; 36 accepted scopes required; old failed observers retained",
+        "originalFinancialBaselineRetained": true,
+        "fixtureRestart": false,
+        "clockOrCapEdit": false
+      },
+      "originalFailureRetained": true,
+      "newFixtureClockOrCapChanges": false,
+      "representativeCodingWorkflow": "NOT RUN"
+    },
+    "nextAdmissionLatencyMeasurement": {
+      "recordedAt": "2026-10-06T10:49:48.552932+00:00",
+      "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+      "classification": "Measured isolated source diagnostic, no production source edit or Kind performance claim",
+      "runner": {
+        "startedAt": "2026-10-06T10:47:14.054639+00:00",
+        "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+        "command": [
+          "go",
+          "test",
+          "-mod=readonly",
+          "-count=1",
+          "-v",
+          "-timeout=180s",
+          "./internal/controller",
+          "-run",
+          "^TestStageOutcomePreparationLatencyDiagnostic$"
+        ],
+        "goPackageBoundSeconds": 180,
+        "outerBoundSeconds": 300,
+        "runtimeSourceChanged": false,
+        "privateHarnessOnly": true,
+        "GoOverlays": 0,
+        "backendMutationCalls": 0,
+        "liveKindSpeedupClaim": false,
+        "exit": 0,
+        "productionAndHarnessInputsExact": true,
+        "finishedAt": "2026-10-06T10:48:23.913003+00:00",
+        "elapsedSeconds": 69.84885010588914,
+        "topLevelPasses": 1,
+        "failures": [],
+        "skips": [],
+        "logSHA256": "3a416a3b591caa60e0cf8ea22b46d4479ae5888d651bb0eebb140452c238f24b"
+      },
+      "trials": 3,
+      "initialPreparation": {
+        "APIGetListCallsPerTrial": 1620,
+        "interceptedNativeObjectReadsPerTrial": 899,
+        "localWallSeconds": [
+          3.258716863,
+          3.309959596,
+          3.053315706
+        ],
+        "medianLocalWallSeconds": 3.258716863
+      },
+      "repeatedPreparation": {
+        "APIGetListCallsPerTrial": 552,
+        "interceptedNativeObjectReadsPerTrial": 341,
+        "initialInputCommitReadsPerTrial": 2,
+        "localWallSeconds": [
+          1.086728588,
+          1.019362335,
+          1.093587167
+        ],
+        "medianLocalWallSeconds": 1.086728588,
+        "originalExecutionAndReferencesExact": true
+      },
+      "scope": "Three synthetic accepted-child fixtures; actual source7d preparation with fake API and retained Git archive; intercepted read counts/local wall time only; no live Kind latency or candidate improvement claim",
+      "boundsUnchanged": true,
+      "originalBackendMutationCalls": 0,
+      "measurementReceiptSHA256": "27da65af066ab5798b179b7ef93baf775fac4d794974135423a788023a60182d",
+      "nextCorrectionCandidate": "Compose normal preparation and dispatch under one original Project Lease; preserve preparation-only and idempotent recovery paths and every independent financial/Job mutation fence; qualify changed source and fresh unchanged A02 before speedup claim"
     }
   }
 }

@@ -11111,3 +11111,97 @@ rollout the new candidate must independently have restart count 0. No original
 clock, receipt, cap, attempt, spec, paid usage or native authority is changed.
 The original A02 FAIL and unresolved reservation remain; live recovery, complete
 15-archive accounting and representative coding are NOT RUN.
+
+
+## 2026-10-06 — Qualified original expiry recovery and complete failed-fixture accounting
+
+Source `7d0bd839` now imports and rolls out both audited canonical OCI images in
+`stage-qualified-014c27b3` only. Each direct Kind import passes the original
+625,229,824-byte guard; manager available 764,141,568 bytes, dashboard
+629,211,136 bytes. Both manifest/config/CRI digest identities match the audited
+archives. Rollouts test original Deployment UID, resourceVersion and entire spec;
+only image/source annotation changes. Manager rollout exit 0 in 5.401s;
+dashboard exit 0 in 15.923s. Production remains gated; zero development overlays.
+Actual pinned manager reports Git 2.47.3.
+
+The distinct recovery observer exits 0 in 8.972s, two observations, inside its
+600-second bound. It does not restart or extend the original failed 40-minute
+A02 observer. Original root UID `f236129c-d3e3-4687-a3ec-d89a13d4c759`, attempt
+`tide-stage-outcome-ec577c78c528417b713cbc58c6d29889a4c08c8a`, request 08:46:33,
+12-minute finite window, input and original 10-cent reservation remain exact.
+The original attempt finishes failed at 10:40:40, settled at zero with no
+Job UID, start marker or output. Ready is False / StageOutcomeFailed. The
+reservation remains in the immutable receipt; settlement releases outstanding
+coverage. No deletion, reset, replacement, refund or acceptance occurs.
+
+Post-rollout preservation exits 0: all 78 original financial scopes, other
+failed-fixture financial fields, 98 original non-runtime Pod UIDs, 207 non-Pod
+UIDs/configurations and original 33 repositories / 1,082 refs remain exact.
+Only the failed root execution's terminal settlement fields change. Current
+catalog is 34 repositories / 1,154 refs / 1,004 native refs; the sole added ref
+is original root zero settlement. Both Deployment UIDs/spec fences pass, new
+manager/dashboard Pod UIDs are pinned and restart count 0. Original Docker
+inventory remains exact at 263 images / three containers / 13 volumes.
+
+Fenced native export exits 0: 665,600 bytes, 72 refs, before/after reference files
+and exported contents exact. Original creation source remains `cfdbf4e2`,
+qualification source `7d0bd839`. The actual zero-settlement Go validator uses
+its corrected build identity `fa5a35ff7aa1a9f6480e94af4c3940f088e3c48c01b518bcd8888056bb310c44`;
+runner exit 0 in 10.576s, original Go 180s / outer 240s bounds retained. Production
+input, verification-loop, missing-output and immutable-settlement validators
+pass with repeated complete bounded live Job/Pod absence and exact original
+API identity. Settlement commit `9a1e371224a9dd3a3f9a76770a0485e5237ad1f1`,
+record SHA-256 `7994475f88914d1db60cb32fe3a6a3d54bc9ab520c4f8c44b647fa3827ad7ff3`.
+API execution/spec/budget and native refs stay exact before/after the audit.
+
+Complete failed-fixture accounting exits 0: 15 distinct immutable settlements,
+14 paid plus one unstarted zero, six acceptance archives, 14 fixture cents /
+280 tokens. No Unknown, pending usage, unsettled reservations or active owned
+Pods remain. Older sequential executions match retained historical API receipts;
+input/output hashes and original ancestry are authenticated. This closes
+accounting for the failed run. The full current production acceptance auditor
+still exits 1 in 45.549s: all three Tasks and three non-root Stages PASS; root
+fails with absent acceptance receipt and Project fails with root acceptance
+pending. Its before/after native/API fences pass. Overall FAIL is preserved.
+
+The new scoped stability observer exits 0 in 66.916s, nine captures and 62.071
+continuous stable seconds inside its original bound. All 36 accepted conditions,
+86 financial scopes, specs and Job UIDs remain exact; both candidate Pod UIDs/
+image pins remain exact and restart count 0. The earlier cfdb leader-Lease
+restart failure remains independently recorded. No browser requalification or
+fresh concurrent acceptance is claimed. Next: measure repeated outcome
+preparation before a focused admission latency change, then a fresh unchanged
+40-minute concurrent fixture through full acceptance. Representative coding
+remains NOT RUN until that milestone passes; full A01–A19/release goal stays open.
+
+
+## 2026-10-06 — Repeated preparation measured on isolated retained-input fixtures
+
+A private diagnostic adds one test harness to a separate exact `7d0bd839` Git
+archive extraction; original working tree, clean build source and live fixtures
+stay untouched. No Go overlays; this private addition is diagnostic, not a runtime
+artifact or required source gate. Actual production preparation is measured over
+three synthetic accepted-child API fixtures with a real retained Git archive.
+Each initial/repeated block acquires the original synthetic Project Lease
+separately, matching the duplicated preparation boundary in the normal path.
+No live API, original backend mutation, reservation, Job or worker is involved.
+
+The bounded diagnostic exits 0 in 69.849s: one top-level test, three trials /
+six measured blocks, no skips/failures, original production/harness inputs exact.
+Original Go package bound 180s / outer 300s. Each first preparation performs
+1,620 intercepted API Get/List calls and 899 intercepted native object reads.
+Repeating an already prepared intent performs 552 API Get/List calls and 341
+intercepted native object reads, including two original input-commit reads,
+while original execution and all intent/loop refs remain exact. First-block
+local times 3.259 / 3.310 / 3.053s; repeated 1.087 / 1.019 / 1.094s. Fake API
+wall time cannot predict Kind network/queue/Lease delay. Native counters exclude
+filesystem accesses performed through independent uncached final fences.
+Log SHA-256 `3a416a3b591caa60e0cf8ea22b46d4479ae5888d651bb0eebb140452c238f24b`.
+
+This measures repeated work and supports the next narrow correction: compose
+normal initial preparation and dispatch under one original Project Lease,
+without repeating intent/loop writes. Preserve preparation-only configuration,
+original clocks/caps/identity, durable held-status/recovery and all independent
+financial and Job mutation observations. No source correction or deployed
+speedup is claimed yet. Fresh bounded A02 through root/Project acceptance and
+browser correlation remains required before the representative coding run.

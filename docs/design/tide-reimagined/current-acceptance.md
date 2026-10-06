@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Complete bounded FAIL; scoped runtime/browser PASS | [`cfdbf4e2`](evidence/stage-outcome-pod-inventory-fence.json): +8s executor overlap, three Tasks and three non-root Stages accepted; join initially admitted after prerequisites. Root/Project unaccepted at original 40m bound. 14 fixture cents / 280 tokens plus unresolved 10-cent root reservation. Live join roster/log/artifact browser PASS; full accounting/eight-scope browser remain. Prior complete FAIL retained. |
+| A02 | Complete bounded FAIL; scoped runtime/browser PASS | [`cfdbf4e2`](evidence/stage-outcome-pod-inventory-fence.json): +8s executor overlap, three Tasks and three non-root Stages accepted; join initially admitted after prerequisites. Root/Project unaccepted at original 40m bound. 14 fixture cents / 280 tokens; root reserved 10 cents at original bound. `7d0bd839` recovery now reconciles 15 settlements (14 paid / one zero), no Unknown/pending/outstanding reservation; root/Project still unaccepted. Live join browser PASS; full eight-scope browser remains. Prior complete FAIL retained. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -27,40 +27,24 @@ Full adoption and production deployment remain unqualified.
 | A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Installed [`cfdbf4e2` Pod fence correction](evidence/stage-outcome-pod-inventory-fence.json):
-all six required source gates **PASS**, including 2,118 ordinary unit tests,
-23 completion tests / 81 subtests and all 458 API specs, no skips/failures.
-Clean CLI/canonical manager/dashboard builds, image audits, CRI pins, isolated
-rollouts and preservation **PASS**, zero overlays. Five support dependencies
-have unchanged-input audits, not fresh rebuilds. Thirty accepted conditions
-remain exact for the scoped 60-second observation, with zero candidate restarts;
-78 original financial scopes and 33 repositories / 1,082 refs remain exact.
-Fresh concurrent A02 **FAIL** at the unchanged 40-minute bound. Scoped live
-join browser and visual checks **PASS** at 1440/1280/390 widths. At 09:00 UTC,
-the original root still has a reservation with no dispatch-start marker/Job;
-its gate reports insufficient remaining verification duration for worker/grace.
-Recovery and complete accounting remain open; prior failures stay unchanged.
-The read-only native audit confirms all six accepted non-root scopes, with root/
-Project FAIL. Fourteen original charges reconcile exactly; root remains reserved.
-Expiry candidate `7d0bd839`: three focused tests / 11 subtests, lint, 2,118
-ordinary unit tests (157.242s < 300s), 61 Stage protocol tests / 176 subtests and
-22 admission tests / 76 subtests and 26 completion tests / 92 subtests
-**PASS**, no skips/failures (completion 1,122.745s < original 20m). Full
-458-spec API **PASS** (917.220s, no skips/failures). All six required gates
-**PASS** on frozen source. Clean Git archive/CLI and support-input audits PASS,
-zero overlays. Canonical manager/dashboard builds and full OCI audits **PASS**;
-owned builder fully retired, original engine inventory exact. Pre-rollout API/
-native preservation **PASS**; image imports/rollout/live recovery **NOT RUN**.
-Candidate is not installed. Later installed cfdb stability **FAIL**: one manager
-leader-Lease restart at 10:12:35 during pinned base extraction; same Pod UID/pin,
-Ready again and all 86 financial fields exact. Resource cause remains unproven.
+Latest isolated runtime: [`7d0bd839`](evidence/stage-outcome-pod-inventory-fence.json).
+All six required source gates, clean Git archive/CLI, canonical manager/dashboard
+builds, full OCI audits, direct Kind imports and fenced rollouts **PASS**, zero
+development overlays. Five support dependencies have unchanged-input audits,
+not fresh rebuilds. Original expiry recovery/native authority and complete
+failed-fixture accounting **PASS**: 15 settlements, 14 paid / one zero, 14 fixture
+cents / 280 tokens, no Unknown/pending/outstanding reservation or active workers.
+Original 78 financial scopes and 33 repositories / 1,082 refs remain exact; only
+the original root zero-settlement ref is added. Thirty-six accepted conditions
+and all financial fields stay exact for 62 seconds; both candidate Pods have
+exact pins and zero restarts. Full acceptance audit remains **FAIL** for root/
+Project, with six non-root scopes PASS. Fresh A02 acceptance is still unqualified.
 
-Original f614 stability **FAIL** stays recorded: timestamp drift and temporary
-Stage invalidation during unrelated seed Pod status churn. The incident's source
-regression initially **FAILS**; current completion qualification covers unrelated
-churn and all 17 ownership-change cases. A later f614 leader-lease failure caused
-one restart; compilation overlap is not causal proof. Canonical build/rollout and
-scoped stability do not establish end-to-end concurrency or production readiness.
+Historical A02 failures and both earlier manager stability failures stay in the
+history/evidence. The cfdb leader-Lease restart during base extraction has no
+proven resource cause. Scoped recovery/stability does not establish full
+concurrency or production readiness. Repeated preparation is measured only on
+three isolated synthetic fixtures; no live latency improvement is claimed.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting and real
