@@ -1,0 +1,217 @@
+{
+  "recordedAt": "2026-10-06T04:38:04.861947+00:00",
+  "classification": "Fresh A02 IN PROGRESS; admission/preflight/effective-spec guard PASS, original strict post-create guard FAIL preserved; complete acceptance and browser NOT RUN",
+  "sourceCommit": "c2a51b2903363292c783c1c4bc8d7bd164164025",
+  "projectIdentity": {
+    "name": "repository-a02-native-retry-1791261279-6e0cb117",
+    "uid": "cabfff59-81d4-4550-a2c5-e38603b5ed3a",
+    "namespace": "stage-qualified-014c27b3",
+    "createdAt": "2026-10-06T04:34:50Z",
+    "resourceVersion": "2462245",
+    "sourceCommit": "c2a51b2903363292c783c1c4bc8d7bd164164025"
+  },
+  "dependencyPreflight": {
+    "result": "PASS",
+    "scope": "Dependency identity and Git/TLS transport only; no inference request, fixture admission or runtime acceptance",
+    "backendMutations": 0,
+    "inferenceRequests": 0,
+    "projectsCreated": 0,
+    "managerSource": "c2a51b29",
+    "managerImage": "docker.io/library/tide-stage-qualified-manager@sha256:81c1aae2dfb531a8fbdb9234543a51f88d51865655594b4a678fcd03671530aa",
+    "listenerRecoveryStillRequired": true,
+    "dependencyFenceSHA256": "0c8993a19ef2372aa6d72f5c021aca470d0a336630e658e40cbaddbea007933e",
+    "seedCommit": "d6b2f144aa4942628129ba1c182c248c5e621df3",
+    "tls": {
+      "version": "TLSv1.3",
+      "leafSHA256": "a33907e461a4cdeb230ebf0a134f5cdc1d8a934e644fe691a444a49e61fb6751",
+      "hostnameVerified": true
+    },
+    "commands": [
+      {
+        "name": "inventory-before",
+        "exit": 0,
+        "elapsedSeconds": 1.1226777685806155,
+        "logSHA256": "189d3fa0d1f7a4ffd7af67977f762fef2d4c10763cafbf8c584cb76d9b3b1e5b"
+      },
+      {
+        "name": "ca-before",
+        "exit": 0,
+        "elapsedSeconds": 0.17311760503798723,
+        "logSHA256": "123ef0c91f068459a5b0252b8217ae6f3ffcfd43fa8923101e9083c6f4c50a17"
+      },
+      {
+        "name": "key-metadata-before",
+        "exit": 0,
+        "elapsedSeconds": 0.16271419450640678,
+        "logSHA256": "85370bf7d4bbd4cafb21a33f6e4534c61c234c4da546692ed7f223f14eb120d2"
+      },
+      {
+        "name": "git",
+        "exit": 0,
+        "elapsedSeconds": 0.8565164217725396,
+        "logSHA256": "6b6a38923c9da8eb33952581304f01c3d4c90d38794c9b50ea381a1b4c01acd1"
+      },
+      {
+        "name": "tls",
+        "exit": 0,
+        "elapsedSeconds": 1.176487049087882,
+        "logSHA256": "28fc11441f3efcd04f5526bc4171ca3d1ce560c93856825ce47bacab8482861d"
+      },
+      {
+        "name": "inventory-after",
+        "exit": 0,
+        "elapsedSeconds": 1.3833306916058064,
+        "logSHA256": "189d3fa0d1f7a4ffd7af67977f762fef2d4c10763cafbf8c584cb76d9b3b1e5b"
+      },
+      {
+        "name": "ca-after",
+        "exit": 0,
+        "elapsedSeconds": 0.17254214361310005,
+        "logSHA256": "123ef0c91f068459a5b0252b8217ae6f3ffcfd43fa8923101e9083c6f4c50a17"
+      },
+      {
+        "name": "key-metadata-after",
+        "exit": 0,
+        "elapsedSeconds": 0.1701515344902873,
+        "logSHA256": "85370bf7d4bbd4cafb21a33f6e4534c61c234c4da546692ed7f223f14eb120d2"
+      }
+    ],
+    "elapsedSeconds": 5.377701125107706,
+    "finishedAt": "2026-10-06T04:34:46.332151+00:00",
+    "expectedPacketSHA256": "92219e75ba90af881eaec0d6fc3d776d8333bed8d57d3e6dc99b78b6ea07c2e5",
+    "procedureSHA256": "2f929a32a4027210509a7a15f7340979b22a6f7bea16ea3afc7418b471828e5f"
+  },
+  "CLIApply": {
+    "command": [
+      "/tmp/tide-task-creation-reference-retry-20261005/tide",
+      "--kubeconfig=/tmp/tide-task-creation-reference-retry-20261005/qualification-kubeconfig",
+      "--context=kind-tide-stage-check-20261001",
+      "-n",
+      "stage-qualified-014c27b3",
+      "apply",
+      "-f",
+      "/tmp/tide-task-creation-reference-retry-20261005/a02-parallel/project.json"
+    ],
+    "exit": 0,
+    "startedAt": "2026-10-06T04:34:46.363363+00:00",
+    "finishedAt": "2026-10-06T04:34:50.571791+00:00",
+    "elapsedSeconds": 4.208505586721003,
+    "sourceCommit": "c2a51b2903363292c783c1c4bc8d7bd164164025",
+    "developmentOverlayCount": 0,
+    "fixtureSpecUnchanged": true,
+    "managerUIDPatchPerformed": false,
+    "fixtureClockReset": false,
+    "dependencyPreflight": "/tmp/tide-task-creation-reference-retry-20261005/a02-parallel/dependency-preflight-before-admission/result.json",
+    "dependencyFenceSHA256": "0c8993a19ef2372aa6d72f5c021aca470d0a336630e658e40cbaddbea007933e"
+  },
+  "strictPostCreateGuardFailure": {
+    "recordedAt": "2026-10-06T04:35:50.770758+00:00",
+    "result": "FAIL strict requested/created spec equality guard after CLI exit 0; existing Project captured without reapply",
+    "identity": {
+      "name": "repository-a02-native-retry-1791261279-6e0cb117",
+      "uid": "cabfff59-81d4-4550-a2c5-e38603b5ed3a",
+      "namespace": "stage-qualified-014c27b3",
+      "createdAt": "2026-10-06T04:34:50Z",
+      "resourceVersion": "2462245",
+      "sourceCommit": "c2a51b2903363292c783c1c4bc8d7bd164164025"
+    },
+    "requestedCreatedDifferencePaths": [
+      {
+        "path": "spec.failureProfile",
+        "requestedType": "NoneType",
+        "createdType": "str",
+        "requestedPresent": false,
+        "createdPresent": true
+      }
+    ],
+    "createdSpecExactlyMatchesPreviousCreatedFixture": true,
+    "original12mWindowExact": true,
+    "original20centVerificationBudgetExact": true,
+    "original200centProjectCapExact": true,
+    "ProjectWritesAfterInitialApply": 0,
+    "fixtureClockReset": false
+  },
+  "effectiveSpecQualification": {
+    "recordedAt": "2026-10-06T04:36:53.813691+00:00",
+    "result": "PASS effective fixture spec exactly matches prior fixture and requested spec plus documented strict default",
+    "originalStrictGuardFailurePreserved": true,
+    "documentedDefault": "failureProfile=strict; project_types.go +kubebuilder:default=strict",
+    "unknownExtraFieldsAccepted": false,
+    "originalApplySHA256": "8bfbef971132b96394c77e9052fc4b38f9be5e076b51b2440151d59f947b0901",
+    "correctedHarnessSHA256": "3766b920ff5684cd1ea2c530cf8008ef89677d1c8838afc9fe35c3cff6906bc0",
+    "sourceChanges": 0,
+    "ProjectWritesAfterInitialApply": 0,
+    "originalTemplateBytesUnchanged": true,
+    "reapplyOrClockReset": false,
+    "observerOriginalBoundSeconds": 2400,
+    "observerSessionID": 64184,
+    "identity": {
+      "name": "repository-a02-native-retry-1791261279-6e0cb117",
+      "uid": "cabfff59-81d4-4550-a2c5-e38603b5ed3a",
+      "namespace": "stage-qualified-014c27b3",
+      "createdAt": "2026-10-06T04:34:50Z",
+      "resourceVersion": "2462245",
+      "sourceCommit": "c2a51b2903363292c783c1c4bc8d7bd164164025"
+    }
+  },
+  "observer": {
+    "pid": 42116,
+    "pgid": 42116,
+    "command": [
+      "python3",
+      "/tmp/tide-task-creation-reference-retry-20261005/a02-parallel/observe.py"
+    ],
+    "startedAt": "2026-10-06T04:36:15.110130+00:00",
+    "captureWallBoundSeconds": 2400,
+    "fixtureClockReset": false
+  },
+  "observerSessionID": 64184,
+  "requiredExitCriteria": [
+    "Two independent executor containers have positive timestamp overlap",
+    "All three Tasks, four Stages and Project pass production native acceptance readers",
+    "Join has no intent/reservation/Job before all current accepted prerequisites",
+    "Exact all-role accounting; no Unknown/pending/unsettled/duplicate effects",
+    "Real browser correlates current scopes, artifacts, logs and costs at required viewports"
+  ],
+  "limits": [
+    "No previous failed run revived or clocks/caps/windows enlarged",
+    "CLI exit 0 and creation are not acceptance",
+    "Effective spec differs from requested only by existing documented strict default; exact prior created-fixture spec",
+    "Original complete A02 FAIL remains the latest completed result",
+    "Browser and representative coding workflow NOT RUN"
+  ],
+  "earlyObservation": {
+    "observedAt": "2026-10-06T04:39:34.254576+00:00",
+    "captureIndex": 87,
+    "scopes": [
+      {
+        "kind": "Stage",
+        "title": "Project outcome",
+        "executions": {
+          "plannerExecution": "Completed",
+          "verificationExecution": null
+        }
+      },
+      {
+        "kind": "Stage",
+        "title": "first",
+        "executions": {
+          "plannerExecution": "Requested",
+          "verificationExecution": null
+        }
+      },
+      {
+        "kind": "Stage",
+        "title": "second",
+        "executions": {
+          "plannerExecution": null,
+          "verificationExecution": null
+        }
+      }
+    ],
+    "jobs": 4,
+    "pods": 3,
+    "executorOverlap": "NOT YET OBSERVED",
+    "completeAcceptance": false
+  }
+}

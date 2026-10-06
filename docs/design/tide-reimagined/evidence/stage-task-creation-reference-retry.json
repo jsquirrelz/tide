@@ -1,8 +1,8 @@
 {
-  "classification": "Clean archive, CLI and canonical manager OCI build/static audit PASS; canonical dashboard IN PROGRESS; candidate deployment/runtime/browser NOT RUN",
+  "classification": "Clean repository CLI/canonical changed-image builds and static audits, CRI imports, isolated rollouts, financial/native preservation and accepted-condition stability PASS; fresh A02 IN PROGRESS; browser NOT RUN",
   "recordedAt": "2026-10-06T02:42:50.564818+00:00",
   "baseCheckpoint": "e8d774b3598d9f82645263cc414ddde7e2ec7986",
-  "deployedSource": "4b32e5ca77188f424a5e9e9ae78baabc7b6d8425",
+  "deployedSource": "c2a51b2903363292c783c1c4bc8d7bd164164025",
   "candidateSourceCheckpoint": "c2a51b2903363292c783c1c4bc8d7bd164164025",
   "sourceManifestSHA256": "7930bbd4506237e140697f82c283861321d85aa9ddb92f24163e5379a6874333",
   "sourcePaths": 1657,
@@ -303,8 +303,8 @@
     "fullControllerAPIExecutedSpecs": 458,
     "fullControllerAPISkippedSpecs": 0
   },
-  "cleanRepositoryBuild": "Clean archive, CLI and canonical manager OCI build/static audit PASS; dashboard IN PROGRESS",
-  "freshRuntime": "NOT RUN; deployed canonical 4b32e5ca and immutable failed A02 preserved",
+  "cleanRepositoryBuild": "PASS clean archive, CLI and canonical manager/dashboard builds/static audits, CRI imports and isolated rollouts; five retained support dependencies",
+  "freshRuntime": "IN PROGRESS: one fresh cabfff59-81d4-4550-a2c5-e38603b5ed3a Project, original 2400s observer; complete failed 4b32e5ca A02 remains preserved",
   "completeConcurrentAcceptance": "FAIL retained; this source candidate does not establish positive overlap or complete acceptance",
   "completeBrowser": "NOT RUN on this candidate",
   "representativeCodingWorkflow": "NOT RUN; after concurrent milestone PASS",
@@ -318,7 +318,7 @@
     "All ten required/affected repository targets now PASS on the exact frozen candidate; inventory establishes partition membership only",
     "Clean-source image build, deployment, concurrent acceptance and browser are not established by repository gates"
   ],
-  "lastUpdatedAt": "2026-10-06T04:25:31.092258+00:00",
+  "lastUpdatedAt": "2026-10-06T04:38:04.861947+00:00",
   "focusedQualificationBeforeExtraction": {
     "binding": {
       "exit": 0,

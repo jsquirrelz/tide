@@ -10262,3 +10262,72 @@ binary SHA256 561f97c4e0176015bcbd5545793114135e4791dabd8227e6019ddd4aaf0e87a9,
 Go 1.26.4 linux/amd64. Git file is present; its runtime version is NOT RUN.
 Dashboard starts at 04:22:47 UTC on the same canonical runner and bound.
 No engine load, Kind import, application rollout or new Project is performed.
+
+Canonical dashboard build terminates exit 0 in 201.497s at 04:26:08 UTC;
+static OCI audit exits 0 in 2.797s. Fresh npm ci plus TypeScript/Vite build
+compiles 3,055 modules and embeds the generated SPA. Manifest SHA256
+89d508efb0eb112df7373b8b23432aab13629973f0ca4cb6573aa9a2f2c82879;
+binary SHA256 c7f7489c6592889cc7716e1079eeceb487247976e3e4da7139115edc2623c97b.
+Build log retains 13 npm audit findings (1 low, 3 moderate, 7 high, 2 critical)
+and a 1,114.91-kB JavaScript chunk warning. Findings include build dependencies;
+production exposure is not established. Release triage remains open.
+
+Documentation-only checkpoint c8977681d7aa47356b79660c3d91d5d986fb0497
+preserves the interim build/matrix/history receipts with normal hooks; qualified
+source remains c2a51b29. Source, protected planning edits, main/preservation refs
+and empty index are verified. No remote publication occurs.
+
+Owned builder/image/volume removal passes all five steps, but the original
+strict cache guard exits 1 on an open host descriptor; disposable cache stays
+intact. A separate completion proves original loaded inventories/selected builder
+exact, zero attached Linux loop devices and a read-only host virtualization
+descriptor. Only the now-unused private cache is truncated, recovering
+5,015,310,336 allocated bytes. Original strict failure remains separate.
+Completion PASS leaves host 11,887,460,352 and VM 836,964,352 available bytes.
+No shared cache, original image/container/volume or canonical output is removed.
+
+Direct canonical OCI imports pass manifest/config/CRI identity checks within
+the original 625,229,824-byte pre-import guard (manager 7.695s, dashboard 3.824s).
+Only isolated manager/dashboard images and source annotations are patched with
+UID/resourceVersion/previous-image/argument fences. Rollouts exit 0 in 5.231s
+and 12.558s; both Ready Pods match exact pins with zero restarts. Runtime Git
+reports 2.47.3. Post-rollout preservation passes all 167 non-Pod declarations,
+88 non-runtime Pod UIDs, 70 financial scopes, 32 Git repositories / 1,031 refs
+(892 native), exact production/embedded source and original 266 loaded images /
+3 containers / 13 volumes. Eight earlier authenticated cold archives remain
+separate from loaded inventory. Accepted-condition observer starts with 27
+targets; original 60-second stable interval is IN PROGRESS. No fresh Project
+admission or runtime/browser acceptance is claimed by builds and rollout.
+
+Accepted-condition observer exits 0 after 68.241s with ten captures: all 27
+conditions exact continuously for 65.464s; all 70 financial/spec scopes and
+original Job UIDs remain exact. No concurrency or browser PASS is inferred.
+
+## 2026-10-06 — Fresh c2a51b29 concurrent acceptance observation
+
+Fresh exact dependency/Git/TLS preflight passes on the c2a51b29 installation
+immediately before CLI admission, without inference requests or creating a
+Project. Clean CLI apply exits 0 in 4.209s at 04:34:50 UTC, creating
+repository-a02-native-retry-1791261279-6e0cb117, UID
+cabfff59-81d4-4550-a2c5-e38603b5ed3a. Original template bytes, 12-minute
+verification windows, 20-cent verification budget and 200-cent Project cap stay.
+
+The post-create requested/actual spec equality guard then exits 1 because the
+existing CRD defaults failureProfile to strict. The actual object and failure
+receipt are preserved; no apply retry, object edit or clock reset occurs.
+Read-only comparison proves the effective spec equals the prior created fixture
+exactly and differs from requested spec only by that documented default
+(project_types.go marker). The private harness now checks only this precise
+normalization and exact prior effective spec, refusing any unknown differences.
+Original failing harness bytes/SHA remain separate. This is a qualification
+harness correction and operator intervention, not a new TIDE source fix.
+
+The original observer starts at 04:36:15 UTC, PID/PGID 42116, retaining the
+2,400-second wall bound and capturing actual attempt/Job/Pod/container/accounting
+evidence before TTL cleanup. The admission-to-observer gap is retained in the
+receipt, not removed from end-to-end elapsed time. Fresh A02 is IN PROGRESS;
+last completed 4b32e5ca A02 FAIL remains authoritative until this full run ends.
+Native authority audit, current accounting/join/overlap analyses and real browser
+correlation remain required after terminal capture. Browser procedures are
+prepared at 1440x960 / 1280x800 / 390x844 with original acceptance guards; NOT RUN.
+Representative coding workflow follows only after bounded milestone PASS.
