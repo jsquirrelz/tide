@@ -12074,3 +12074,76 @@ RUNNING; dashboard follows, currently NOT RUN. Exports are private OCI archives,
 without Docker engine load or Kind import/rollout. Prepared static OCI audit and
 owned-retirement helpers pass syntax only; they have not executed. New images
 and runtime improvement are not claimed before their terminal receipts/audits.
+
+
+### 2026-10-06 — original canonical build capacity failure; owned retirement and runtime finding
+
+The original c141 manager build runner exits 1. Its manager process is terminated
+with exit -15 at 17:03:06 UTC after 807.187s because the unchanged host free-space
+guard is reached; original 1,800s bound is not raised. Source stays exact. The
+canonical build log records context cancellation; no qualified manager image or
+manager result receipt is produced, and dashboard never starts. This original
+attempt remains FAIL. The retired generated cache cannot be used to call it a
+successful or resumed build.
+
+The c141 native acceptance auditor builds exit 0 at 16:57:10 UTC in 20.639s,
+within its original 300s bound, with zero overlays. Binary SHA256 is
+`1f7bf478790e1fa316b64322c4b69ee5cf48cf0569e49a0146ba27484324a2f8`.
+Prepared import/rollout, full39-condition stability, unchanged fixture and complete
+browser/native/accounting harnesses pass syntax only. No new Project is admitted.
+The fresh template remains byte exact with its original 12m / 20-cent verification,
+200-cent Project cap, three workers, inference delay and 40m observer wall bound.
+Preservation expectations expand to include the latest failed fd50 A02.
+
+A bounded action compresses 512 closed owned prior-packet JSON/JSONL/log/text
+observations, excluding the current live-build packet. It finishes exit 0 at
+17:11:56 UTC in 643.293s; nominal allocated reduction is 529,985,536 bytes.
+Original full bytes/SHA, path, owner, mode and mtime match before replacement;
+inode/filesystem flag change. Independent ordinary reads authenticate all 512
+at 17:12:38 UTC, exit 0. Source/native/fixtures/shared Docker resources are not
+mutated by that representation change. Host space fluctuates independently;
+nominal saved allocation is not a causal explanation or build-capacity proof.
+
+After the original runner is authoritatively terminal, owned process inspection
+finds no compiler, only the idle exact BuildKit container. Failure-specific guards
+stop that container exit 0 at 17:06:28 UTC; successful-build retirement guards are
+not waived. Authenticated-backup, exact owner/sole-volume and original-inventory
+checks precede retirement. Removal of only the owned context/container/volume/
+backed-up BuildKit image exits 0 at 17:08:24 UTC, restoring the original 263 images,
+3 containers, 13 volumes and selected builder. No Linux loop remains; the only
+remaining host cache descriptor is read-only Virtualization. The generated private
+cache's 3,895,513,088 allocated bytes are deliberately retired through the existing
+closed-cache guard, leaving logical/allocated zero. Original source, CLI, auditor,
+logs and builder backup remain. Host space at retirement is 6,861,029,376 bytes;
+node ordinary capacity is 712,814,592 bytes. No image is imported or rolled out.
+
+The strict post-build preservation audit exits 1 on its original zero-restart
+criterion. Capture at 17:11:16 UTC shows the installed original manager Pod UID
+`c395014b-d678-48bc-a3cd-fab307acf0b1`, original image pin and Ready, but restart
+count two instead of zero. Its last retained termination is Error / exit 1,
+16:52:40–16:55:52 UTC; current container starts 16:56:14 UTC. Dashboard retains
+its original UID/pin, Ready and zero restarts. An exact status recheck at 17:15:03
+confirms those counts. Previous manager log has two request-deadline markers at
+16:55:48 and a leadership-lost marker at 16:55:49; no OOM marker occurs in that
+captured log. Current log at 17:16 has no matched leadership/deadline/OOM marker.
+The first exit is not explained by this latest-previous-container log. Temporal
+coincidence with the build does not establish the causal mechanism.
+
+A separate explicitly scoped data audit exits 0 at 17:19:01 UTC against that
+17:11 capture: all 94 financial scopes, 39 original accepted conditions, 225
+non-Pod declarations, 122 non-runtime Pod specs and 35 repositories / 1,205 refs
+(1,050 native) exact. Original runtime UIDs/pins/specs and engine inventory match.
+This scoped result does not waive the strict original zeroRestart FAIL. Node
+ordinary capacity is 710,590,464 bytes, above the unchanged 625,229,824 import
+guard; host at audit is 4,470,210,560 bytes. Read-only host diagnostics show
+16GiB RAM / 12 CPUs, about 7.7GiB swap in use; Docker VM reports 12 CPUs and
+8,218,759,168 memory bytes. Those observations inform capacity diagnosis without
+proving the manager's exit cause. No system setting, VM reset or unrelated
+process termination is performed.
+
+All nine source gates and clean CLI remain PASS on c141; source-level success does
+not supersede the failed build or original fd50 concurrent acceptance FAIL.
+Canonical images, fresh candidate runtime/browser and representative coding remain
+unqualified. A distinct build attempt needs measured capacity and current runtime
+stability, exact source/recipe/tool identities and unchanged original bounds.
+Full adoption and A01–A19 remain open.

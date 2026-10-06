@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Snapshot 2026-10-06 at 16:51 UTC. PASS applies only to the stated source and scope.
+Snapshot 2026-10-06 at 17:24 UTC. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -43,19 +43,22 @@ outcome completion 27 / 92 passes within its original 20m package bound. Focused
 native-read and settlement fault/recovery checks PASS. Clean archive reconciles
 1,660 inputs with **zero development overlays**; clean CLI build PASS. Five
 retained support closures match original sources; they have not been rebuilt.
-Canonical candidate manager image **RUNNING**; dashboard image and candidate
-runtime **NOT RUN**.
+Canonical candidate manager build **FAIL** at the unchanged host-space guard
+after 807.187s; dashboard image and candidate runtime **NOT RUN**.
 The earlier `47073f19` completion timeout remains FAIL in the historical record.
 No deployed speedup or complete concurrency improvement is claimed.
 
-Read-only preservation at 16:22 UTC PASS: 94 financial scopes, 39 accepted
-conditions, 35 repositories / 1,205 references and installed UIDs/pins/restarts
-unchanged. Byte-preserving filesystem compression of closed owned archives and
-binaries recovers nominal allocation; original source/runtime/fixtures stay
-preserved. Host capacity subsequently rises above the unchanged builder setup
-threshold. Owned isolated builder/filesystem probe PASS; original Docker
-inventory and selected builder preserved. Manager build uses the original 1,800s
-bound and canonical recipe; fresh capacity/identity checks precede import.
+Post-build data audit PASS: 94 financial scopes, 39 accepted conditions,
+35 repositories / 1,205 references and declarations remain exact. Strict original
+runtime preservation **FAIL**: installed manager has two restarts; its UID/image
+pin remain unchanged and it is observed Ready. Dashboard stays Ready / zero
+restarts. Previous manager log records lost leadership after request deadlines;
+causal attribution remains open. Failed owned builder/cache retirement restores
+all original 263 images / 3 containers / 13 volumes and selected builder.
+512 closed observations pass independent byte/metadata verification after
+compression. No new image is qualified, imported or rolled out. Host capacity
+and runtime stability require requalification before a distinct build attempt;
+canonical recipes and original build/import guards remain unchanged.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting without
