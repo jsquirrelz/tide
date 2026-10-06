@@ -240,7 +240,7 @@
     "allTargetsPass": true,
     "unitCIWallPass": true
   },
-  "canonicalBuild": "Clean archive/CLI PASS; manager IN PROGRESS; dashboard NOT RUN",
+  "canonicalBuild": "Original Docker-loading manager FAIL VM guard; canonical manager OCI export and static identity audit PASS; dashboard OCI attempt FAIL interrupted, exact final child code/time unrecorded",
   "freshRuntime": "NOT RUN on new candidate",
   "completeConcurrentAcceptance": false,
   "completeBrowser": "NOT RUN",
@@ -303,7 +303,7 @@
     "elapsedSeconds": null,
     "elapsedLimit": "Runner timer not instrumented; package reports 4.099s"
   },
-  "lastUpdatedAt": "2026-10-06T00:05:44.208149+00:00",
+  "lastUpdatedAt": "2026-10-06T00:53:15.518370+00:00",
   "retainedComponentInputAudit": {
     "recordedAt": "2026-10-05T23:05:41.581153+00:00",
     "result": "PASS unchanged tracked support-image recipes/copied inputs against original build sources",
@@ -958,5 +958,642 @@
       "dockerVMOrdinaryAvailableBytes": 216043520,
       "cacheFileAllocatedBytes": 21536768
     }
+  },
+  "nativeAuthorityAuditBuild": {
+    "sourceCommit": "4b32e5ca77188f424a5e9e9ae78baabc7b6d8425",
+    "sourceArchiveSHA256": "20087a09470752f578b89a68096b5f6248fc46baebd2ba60f11dae6321708e55",
+    "command": [
+      "go",
+      "build",
+      "-mod=readonly",
+      "-trimpath",
+      "-buildvcs=false",
+      "-o",
+      "/tmp/tide-task-check-input-observation-20261005/native-authority-audit-binary",
+      "."
+    ],
+    "exit": 0,
+    "timeout": false,
+    "watchdogSeconds": 300,
+    "startedAt": "2026-10-06T00:07:32.669938+00:00",
+    "finishedAt": "2026-10-06T00:08:41.205876+00:00",
+    "elapsedSeconds": 68.54082239419222,
+    "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "toolchain": "go version go1.26.3 darwin/amd64",
+    "zeroGoOverlays": true,
+    "sourceExact": true,
+    "backendMutationCalls": 0,
+    "auditRuntime": "NOT RUN",
+    "binarySHA256": "c91355cc9a4fdea0a0274a7379d812ea52635611ec25aca6196955f60747c499",
+    "binaryBytes": 42922416
+  },
+  "freshRuntimePreparation": {
+    "sourceCommit": "4b32e5ca77188f424a5e9e9ae78baabc7b6d8425",
+    "sourceArchiveSHA256": "20087a09470752f578b89a68096b5f6248fc46baebd2ba60f11dae6321708e55",
+    "librarySource": "exact clean-source archive, no overlays",
+    "helperChanges": "Private harness accepts expected fresh Project UID as a required argument, preserving its exact UID fence and all eight production acceptance readers",
+    "mainSHA256": "9e7b5ebba443baf87cedc331f8c81d18ab24718c32d9fb8dafd443c313cf9cc4",
+    "expectedTopology": {
+      "Tasks": 3,
+      "Stages": 4,
+      "Project": 1
+    },
+    "backendMutationCalls": 0,
+    "runtime": "NOT RUN",
+    "fixtureSpecUnchanged": true,
+    "originalTemplateSHA256": "e6c40b7804e79e07ed2b15438c8611e55586885fe1077cc5d0fc66d6a20536a7",
+    "preparedTemplateSHA256": "e6c40b7804e79e07ed2b15438c8611e55586885fe1077cc5d0fc66d6a20536a7"
+  },
+  "originalDockerLoadingBuild": {
+    "results": [
+      {
+        "role": "manager",
+        "exit": -15,
+        "elapsedSeconds": 913.5876504676417,
+        "startedAt": "2026-10-06T00:03:41.359731+00:00",
+        "finishedAt": "2026-10-06T00:18:55.000085+00:00",
+        "stopReason": "Docker VM ordinary free-space guard reached",
+        "sourceExact": true,
+        "postCapacity": {
+          "hostAvailableBytes": 2805665792,
+          "dockerVMOrdinaryAvailableBytes": 226611200,
+          "cacheFileAllocatedBytes": 4606132224
+        }
+      }
+    ],
+    "terminal": true,
+    "exit": 1,
+    "terminalConfirmedBySession": "63433 exit 1"
+  },
+  "managerOCIExport": {
+    "sourceCommit": "4b32e5ca77188f424a5e9e9ae78baabc7b6d8425",
+    "sourceArchiveSHA256": "20087a09470752f578b89a68096b5f6248fc46baebd2ba60f11dae6321708e55",
+    "qualifiedManifestSHA256": "6fc16887e8d7dbfc69159a61cf5f9ed8f4b87f8d6ec4a08a975fcad154d686dd",
+    "matchingArchiveEntries": 1654,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-CF4sq44k.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "cleanSource": "/tmp/tide-task-check-input-observation-20261005/clean-source",
+    "developmentOverlayCount": 0,
+    "normalCommitHooks": "normal hooks, no explicit override",
+    "chartSourceUnchangedFromQualified014c": true,
+    "productionQualified": false,
+    "command": [
+      "docker",
+      "build",
+      "--progress=plain",
+      "--output=type=oci,dest=/tmp/tide-task-check-input-observation-20261005/repository-manager-image.oci.tar",
+      "--metadata-file",
+      "/tmp/tide-task-check-input-observation-20261005/repository-manager-oci-build-metadata.json",
+      "-t",
+      "tide-stage-qualified-manager:4b32e5ca",
+      "-f",
+      "Dockerfile",
+      "."
+    ],
+    "tag": "tide-stage-qualified-manager:4b32e5ca",
+    "startedAt": "2026-10-06T00:20:10.003269+00:00",
+    "finishedAt": "2026-10-06T00:20:19.593429+00:00",
+    "elapsedSeconds": 9.590224054642022,
+    "exit": 0,
+    "logSHA256": "831f1744961926899f0c656e0ff8eb669a305d47aee706950ac698c93badfcb5",
+    "DOCKER_DEFAULT_PLATFORM": "linux/amd64",
+    "BUILDX_BUILDER": "tide-host-ext4-qualified-4b32e5ca",
+    "builderStorage": "private host-backed ext4 file; overlayfs snapshotter",
+    "exportOnly": true,
+    "dockerEngineLoad": false,
+    "KindLoad": "NOT RUN",
+    "freshSPARebuiltByDockerfile": false,
+    "scope": "Same canonical repository recipe and pinned inputs; output explicitly exported to a private OCI archive rather than automatically loaded into Docker",
+    "archiveBytes": 45900288,
+    "archiveSHA256": "720741181022be627cec8e8be998ea435032a211bd127a73edff8f8ab8d3a227",
+    "buildMetadata": {
+      "buildx.build.provenance": {
+        "builder": {
+          "id": ""
+        },
+        "buildType": "https://mobyproject.org/buildkit@v1",
+        "materials": [
+          {
+            "uri": "pkg:docker/docker/dockerfile@1",
+            "digest": {
+              "sha256": "4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e"
+            }
+          },
+          {
+            "uri": "pkg:docker/alpine@3.21?digest=sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d&platform=linux%2Famd64",
+            "digest": {
+              "sha256": "48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d"
+            }
+          },
+          {
+            "uri": "pkg:docker/golang@1.26?digest=sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786&platform=linux%2Famd64",
+            "digest": {
+              "sha256": "11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786"
+            }
+          }
+        ],
+        "invocation": {
+          "configSource": {
+            "entryPoint": "Dockerfile"
+          },
+          "parameters": {
+            "frontend": "gateway.v0",
+            "args": {
+              "cmdline": "docker/dockerfile:1",
+              "source": "docker/dockerfile:1"
+            },
+            "locals": [
+              {
+                "name": "context"
+              },
+              {
+                "name": "dockerfile"
+              }
+            ],
+            "compatibilityVersion": 20
+          },
+          "environment": {
+            "platform": "linux/amd64"
+          }
+        }
+      },
+      "buildx.build.ref": "tide-host-ext4-qualified-4b32e5ca/tide-host-ext4-qualified-4b32e5ca0/an9cc4hoqaa2b8s09q4pesyrj",
+      "containerimage.config.digest": "sha256:e2001fea863e36bb14e38599d2eabeb8321e48c4c248f5456ba6e5b753ae1440",
+      "containerimage.descriptor": {
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "digest": "sha256:37808aa8e001692282f255ab431fe00eef95517c5e4ad05a9662d4f772158647",
+        "size": 866,
+        "annotations": {
+          "org.opencontainers.image.created": "2026-10-06T00:20:16Z"
+        },
+        "platform": {
+          "architecture": "amd64",
+          "os": "linux"
+        }
+      },
+      "containerimage.digest": "sha256:37808aa8e001692282f255ab431fe00eef95517c5e4ad05a9662d4f772158647",
+      "image.name": "docker.io/library/tide-stage-qualified-manager:4b32e5ca"
+    }
+  },
+  "ociBuildActive": {
+    "role": "dashboard",
+    "pid": 6223,
+    "processGroup": 6223,
+    "startedAt": "2026-10-06T00:20:29.931682+00:00",
+    "originalBuildTimeoutSeconds": 1800,
+    "sourceCommit": "4b32e5ca77188f424a5e9e9ae78baabc7b6d8425",
+    "preCapacity": {
+      "hostAvailableBytes": 1671159808,
+      "dockerVMOrdinaryAvailableBytes": 226283520,
+      "cacheFileAllocatedBytes": 4606410752
+    }
+  },
+  "finalPrivateArtifactCompaction": {
+    "startedAt": "2026-10-06T00:17:04.678569+00:00",
+    "originalHostFreeBytes": 2226331648,
+    "currentHostFreeBytes": 2365648896,
+    "elapsedSeconds": 10.467526545748115,
+    "fixedEligiblePaths": 4,
+    "compressedFiles": [
+      {
+        "path": "/private/tmp/tide-stage-unknown-archive-20261004/canonical-manager",
+        "sha256": "f6a47b27cc95f8776b9ffa1823d0b730f8db7eecbcc88d29df0ce809f2bc98a0",
+        "bytes": 78767873,
+        "allocatedBefore": 78770176,
+        "allocatedAfter": 38752256,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 40017920
+      },
+      {
+        "path": "/private/tmp/tide-stage-concurrent-20261004/canonical-manager",
+        "sha256": "45a188dd036a766c5f3d139c4b4c8a0fe0b14693e22f32940da79ca7a30c5a17",
+        "bytes": 78763481,
+        "allocatedBefore": 78766080,
+        "allocatedAfter": 38748160,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 40017920
+      },
+      {
+        "path": "/private/tmp/tide-outcome-admission-boundaries-20261003/canonical-manager",
+        "sha256": "294835f503ebe07cd8260b1c6398b5ab6cbb9667248cd67edc681e12e1a5cdd4",
+        "bytes": 78728731,
+        "allocatedBefore": 78729216,
+        "allocatedAfter": 38719488,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 40009728
+      },
+      {
+        "path": "/private/tmp/tide-task-check-input-observation-20261005/native-authority-audit-binary",
+        "sha256": "c91355cc9a4fdea0a0274a7379d812ea52635611ec25aca6196955f60747c499",
+        "bytes": 42922416,
+        "allocatedBefore": 42926080,
+        "allocatedAfter": 22360064,
+        "bytesOwnershipModeMtimeAndOriginalXattrsExact": true,
+        "notOpenAtPreflight": true,
+        "originalFlags": 0,
+        "finalFlags": 32,
+        "savedAllocatedBytes": 20566016
+      }
+    ],
+    "terminal": true,
+    "scope": "Only four fixed inactive singly-linked regular generated artifacts in qualified private packets; raw paths and decoded bytes retained. No repository files, shared caches, Docker images/containers/volumes, native refs or VM configuration changed",
+    "finishedAt": "2026-10-06T00:17:15.148078+00:00"
+  },
+  "preRolloutBaseline": {
+    "objects": 236,
+    "financialScopes": 62,
+    "acceptedConditions": 26,
+    "Jobs": 79,
+    "activeJobOwnedPods": 0,
+    "projectsWithPendingUsage": 0,
+    "repositories": 31,
+    "references": 1000,
+    "nativeReferences": 865,
+    "referenceCatalogSHA256": "ed6aaf85ab7415dc8979481a8be1eab63fcc37f3330460ea682f00196a430681",
+    "scope": "Read-only preparation capture; must recapture or establish stability immediately before rollout"
+  },
+  "managerOCIIdentity": {
+    "result": "PASS archive/config/all compressed blobs/all decoded layer diffIDs/entrypoint/nonroot identity/binary module audit",
+    "exit": 0,
+    "recordedAt": "2026-10-06T00:24:35.188338+00:00",
+    "elapsedSeconds": 1.2206994844600558,
+    "sourceCommit": "4b32e5ca77188f424a5e9e9ae78baabc7b6d8425",
+    "sourceArchiveSHA256": "20087a09470752f578b89a68096b5f6248fc46baebd2ba60f11dae6321708e55",
+    "developmentOverlayCount": 0,
+    "ociArchiveSHA256": "720741181022be627cec8e8be998ea435032a211bd127a73edff8f8ab8d3a227",
+    "manifestDigest": "sha256:37808aa8e001692282f255ab431fe00eef95517c5e4ad05a9662d4f772158647",
+    "configImageID": "sha256:e2001fea863e36bb14e38599d2eabeb8321e48c4c248f5456ba6e5b753ae1440",
+    "layers": [
+      {
+        "digest": "sha256:897d797d2723cf0e318402f4d6f37d51b011517e5cf09246b22155f0fa90dc81",
+        "diffID": "sha256:7211d01aba8fa2e9eb71ad34395cd313df5fc51a6b69b92d2dfad32cc37759cb",
+        "bytes": 3646875
+      },
+      {
+        "digest": "sha256:188362d93737e1a84fe9c52facbcfb3af36c640f2d8c04241a236bf2b17592db",
+        "diffID": "sha256:edec2aafced8c2b4c4616816ea7fbdc97734b3460b43a4af3b0658460ca60f2e",
+        "bytes": 6274900
+      },
+      {
+        "digest": "sha256:ac151eec630d7622d577373a27d0e09113b58b22349f318fcee49e90493b36b5",
+        "diffID": "sha256:f0db4027d7fc8589d22e910a925e6ebf0fe56900aed754e8fb0a9ff3151b0f7b",
+        "bytes": 35968504
+      }
+    ],
+    "binaryBytes": 78812033,
+    "binarySHA256": "0626c8d107dda7fedc52fcae8e6fa4a4f624204a5a0f95a6bed69e0336d95bea",
+    "toolchain": "go1.26.4",
+    "modulePath": "github.com/jsquirrelz/tide/cmd/manager",
+    "runtimeGitFilePresent": true,
+    "runtimeGitVersion": "NOT RUN",
+    "DockerEngineLoad": false,
+    "KindImport": "NOT RUN",
+    "completeRuntimeAcceptance": false,
+    "limit": "Static artifact audit; no container execution or byte-identical build claim"
+  },
+  "ociBuildResults": {
+    "results": [
+      {
+        "role": "manager",
+        "exit": 0,
+        "elapsedSeconds": 14.834111738018692,
+        "startedAt": "2026-10-06T00:20:09.839386+00:00",
+        "finishedAt": "2026-10-06T00:20:24.673935+00:00",
+        "stopReason": null,
+        "sourceExact": true,
+        "postCapacity": {
+          "hostAvailableBytes": 2245808128,
+          "dockerVMOrdinaryAvailableBytes": 226283520,
+          "cacheFileAllocatedBytes": 4606410752
+        }
+      }
+    ],
+    "terminal": true,
+    "exit": 1,
+    "terminalConfirmedBySession": "91812 exit 1",
+    "dashboard": {
+      "result": "FAIL interrupted; exact child code and elapsed time unrecorded",
+      "originalPID": 6223,
+      "startedAt": "2026-10-06T00:20:29.931682+00:00",
+      "lastRetainedCapacitySample": {
+        "at": "2026-10-06T00:23:49.730112+00:00",
+        "role": "dashboard",
+        "pid": 6223,
+        "elapsedSeconds": 199.79254298936576,
+        "hostAvailableBytes": 1429266432,
+        "dockerVMOrdinaryAvailableBytes": 225366016,
+        "cacheFileAllocatedBytes": 4849516544
+      },
+      "ownedPIDAbsentAt": "2026-10-06T00:26:16.467237+00:00",
+      "buildLogSHA256": "ca68c9b957c9b21f1801828415a8bf61818cfd6c417b808bc36ce1520137f6e4",
+      "partialArchiveExists": false,
+      "cause": "Docker VM unavailable during Go compile; capacity observation timed out; runner canceled child then failed post-capacity observation",
+      "qualificationLimit": "No exact terminal child code or wall time retained; do not invent them"
+    }
+  },
+  "DockerInterruptionDiagnostics": {
+    "recordedAt": "2026-10-06T00:27:01.762791+00:00",
+    "readonly": true,
+    "rawTailsPrivate": true,
+    "logs": [
+      {
+        "source": "host/com.docker.backend.log",
+        "tailSHA256": "e79ef8fb35d23dc1e83c810b8ed773e2923221d4c547d8244ce643e0ade5277c",
+        "events": [
+          {
+            "at": "2026-10-06T00:24:09.701585000Z",
+            "classification": [
+              "noSpace"
+            ]
+          },
+          {
+            "at": "2026-10-06T00:24:09.734974000Z",
+            "classification": [
+              "noSpace"
+            ]
+          },
+          {
+            "at": "2026-10-06T00:24:09.738606000Z",
+            "classification": [
+              "noSpace"
+            ]
+          },
+          {
+            "at": "2026-10-06T00:24:09.753933000Z",
+            "classification": [
+              "noSpace"
+            ]
+          },
+          {
+            "at": "2026-10-06T00:24:09.757026000Z",
+            "classification": [
+              "noSpace"
+            ]
+          },
+          {
+            "at": "2026-10-06T00:24:18.497329000Z",
+            "classification": [
+              "noSpace"
+            ]
+          }
+        ]
+      },
+      {
+        "source": "host/com.docker.virtualization.log",
+        "tailSHA256": "1c0adc2e986d0401527d22fd03dcb29aaa392ef22868f2a0b984019f312aac13",
+        "events": []
+      },
+      {
+        "source": "host/monitor.log",
+        "tailSHA256": "0e326967787d3b10dcd20a70d7ddaec48d42aea94f84601bbeba0c21dbee9207",
+        "events": []
+      },
+      {
+        "source": "host/supervisor.log",
+        "tailSHA256": "134616a6278e301c5a41ac55fab4e68869ab18945518ced424c5a3061fcce2fd",
+        "events": []
+      },
+      {
+        "source": "vm/console.log",
+        "tailSHA256": "c85969843c663f1735fba91e4781c306bc06ce52615c1e64a9532184f26ed679",
+        "events": []
+      },
+      {
+        "source": "vm/kmsg.log",
+        "tailSHA256": "4fede48459b5befad245c49af3991ad1ead77f04e0c13c76873b39a5b31e23ba",
+        "events": []
+      },
+      {
+        "source": "vm/dockerd.log",
+        "tailSHA256": "596f0d2a2283746e0f3efbb8db6092df9a287a3a0c566f4fb98e3229a60be064",
+        "events": []
+      }
+    ],
+    "mutation": false
+  },
+  "dockerRecovery": "PASS engine restored; all original resource IDs and scoped financial/native/accepted-state preservation PASS; runtime Pod restart counters changed; no candidate rollout",
+  "dockerRecoveryAttempts": {
+    "docker-recovery-restart-result.json": {
+      "command": [
+        "docker",
+        "desktop",
+        "restart",
+        "--timeout",
+        "120"
+      ],
+      "startedAt": "2026-10-06T00:33:00.347283+00:00",
+      "finishedAt": "2026-10-06T00:35:00.607347+00:00",
+      "elapsedSeconds": 120.25668410398066,
+      "exit": 1,
+      "outerTimeout": false,
+      "settingsReset": false,
+      "imageVolumePrune": false,
+      "scope": "Recover failed development Docker Desktop service; resource/native/accounting preservation NOT YET VERIFIED"
+    },
+    "docker-recovery-start-result.json": {
+      "command": [
+        "docker",
+        "desktop",
+        "start",
+        "--timeout",
+        "120"
+      ],
+      "startedAt": "2026-10-06T00:37:22.943995+00:00",
+      "finishedAt": "2026-10-06T00:37:23.144507+00:00",
+      "elapsedSeconds": 0.20058439206331968,
+      "exit": 0,
+      "outerTimeout": false,
+      "settingsReset": false,
+      "imageVolumePrune": false,
+      "scope": "Start unavailable development Docker Desktop after bounded restart failed; preservation NOT YET VERIFIED"
+    },
+    "docker-recovery-normal-quit-result.json": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": "",
+      "timeout": false,
+      "command": [
+        "/usr/bin/osascript",
+        "-e",
+        "tell application id \"com.docker.docker\" to quit"
+      ],
+      "startedAt": "2026-10-06T00:39:41.737965+00:00",
+      "finishedAt": "2026-10-06T00:39:42.030745+00:00",
+      "elapsedSeconds": 0.2927984045818448,
+      "scope": "Normal application quit of failed Docker Desktop after supported restart timed out; no force kill/reset/prune"
+    },
+    "docker-recovery-stop-result.json": {
+      "exit": 1,
+      "outerTimeout": false,
+      "command": [
+        "docker",
+        "desktop",
+        "stop",
+        "--timeout",
+        "30"
+      ],
+      "startedAt": "2026-10-06T00:43:03.892521+00:00",
+      "finishedAt": "2026-10-06T00:43:38.111541+00:00",
+      "elapsedSeconds": 34.21808207780123,
+      "scope": "Supported graceful stop after backend closure; no force flag/reset/prune"
+    },
+    "docker-recovery-force-stop-result.json": {
+      "exit": 0,
+      "outerTimeout": false,
+      "command": [
+        "docker",
+        "desktop",
+        "stop",
+        "--force",
+        "--timeout",
+        "30"
+      ],
+      "startedAt": "2026-10-06T00:45:10.560316+00:00",
+      "finishedAt": "2026-10-06T00:45:11.158087+00:00",
+      "elapsedSeconds": 0.5978284906595945,
+      "scope": "Supported force stop of failed Desktop leftovers after main backend and private cache closed; no settings reset or image/volume prune"
+    }
+  },
+  "failedPrivateCacheRetirement": {
+    "recordedAt": "2026-10-06T00:41:48.944396+00:00",
+    "result": "PASS only newly created disposable private cache retired after closure",
+    "allocatedBytesBefore": 4856369152,
+    "logicalBytesAfter": 0,
+    "allocatedBytesAfter": 0,
+    "hostAvailableBytesBefore": 7082057728,
+    "hostAvailableBytesAfter": 11927601152,
+    "rawOutputsSourcesLogsArchivesRetained": true,
+    "originalSharedCachesUntouched": true,
+    "futureBuildLimit": "This private filesystem must be freshly formatted and its builder reconstructed; no cache-content retention claim"
+  },
+  "dockerRecoveryCleanStart": {
+    "exit": 0,
+    "outerTimeout": false,
+    "command": [
+      "docker",
+      "desktop",
+      "start",
+      "--timeout",
+      "120"
+    ],
+    "startedAt": "2026-10-06T00:45:44.465799+00:00",
+    "finishedAt": "2026-10-06T00:45:53.400943+00:00",
+    "elapsedSeconds": 8.935535309836268,
+    "previousDockerProcessesAbsent": true,
+    "scope": "Clean service start after supported force stop; original data/config retained; actual engine/resources must be verified"
+  },
+  "dockerRecoveredResourceIdentity": {
+    "recordedAt": "2026-10-06T00:47:32.784673+00:00",
+    "engineInfo": "29.5.2 4 3 275",
+    "allOriginalImageIDsPresent": true,
+    "allOriginalContainerIDsPresent": true,
+    "allOriginalVolumeNamesPresent": true,
+    "selectedBuilderUnchanged": true,
+    "images": 275,
+    "containers": [
+      {
+        "id": "521c48bef7ed407679d9d0ca85722fe093ad218fecc9b5a223dda3cb7eda73cf",
+        "name": "/tide-stage-check-20261001-control-plane",
+        "image": "sha256:292f54007d435c6d0ec6e62f12bf50873e58de33f652066aa609aeab00b5ae22",
+        "status": "running",
+        "running": true
+      },
+      {
+        "id": "6dd41bcc52979bbfcbc637ab9afdbd5a30198bae3ab116ec2afe1d2daf407406",
+        "name": "/tide-workbench-read-control-plane",
+        "image": "sha256:17b4349087ddad8a3d8b0353c6ae032ce336cd2161d26a989c8bee9fc43c2139",
+        "status": "running",
+        "running": true
+      },
+      {
+        "id": "8088d8cebcec399fdb0f0e2546e13c78cd167a6c30c46e11e65d12ad0932acaf",
+        "name": "/minikube",
+        "image": "sha256:aeed0e1d4642008f872cbedd0f6935323c1e533683c40e800e0b01d063d11a3c",
+        "status": "exited",
+        "running": false
+      },
+      {
+        "id": "9c378969bf86310cff003eb80feb8e6951bcdeabe33d07ee697149855cb1c3d1",
+        "name": "/tide-host-ext4-buildkit-4b32e5ca",
+        "image": "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+        "status": "exited",
+        "running": false
+      }
+    ],
+    "volumes": 14,
+    "privateCacheLogicalBytes": 0,
+    "hostAvailableBytes": 11880288256,
+    "vmAvailableStat": "4096 59876",
+    "KindNativeAccountingPreservation": "NOT YET VERIFIED"
+  },
+  "dockerRecoveredPreservation": {
+    "recordedAt": "2026-10-06T00:49:34.438064+00:00",
+    "APIReadPass": true,
+    "originalNonPodUIDsPresent": true,
+    "originalFinancialFieldsExact": true,
+    "financialScopes": 62,
+    "originalAcceptedConditionsExact": true,
+    "acceptedConditions": 26,
+    "nonPodSpecsExact": true,
+    "managerDeploymentUIDAndSpecExact": true,
+    "dashboardDeploymentUIDAndSpecExact": true,
+    "missingNonPods": [],
+    "changedFinancialUIDs": [],
+    "changedAcceptedUIDs": [],
+    "changedSpecs": [],
+    "nativeCatalog": {
+      "exact": true,
+      "repositories": 31,
+      "references": 1000,
+      "nativeReferences": 865,
+      "SHA256": "ed6aaf85ab7415dc8979481a8be1eab63fcc37f3330460ea682f00196a430681"
+    },
+    "PodRestartContinuity": "Separate observation, not unchanged restart counts",
+    "result": "PASS scoped recovered resource/native/accounting preservation",
+    "originalNonPodCount": 153,
+    "originalNonPodDeclaredConfigurationExact": true,
+    "runtimePods": [
+      {
+        "deployment": "stage-manager",
+        "podUID": "aa0fddae-15c8-49ca-add8-2544acb20d30",
+        "originalPodUIDRetained": true,
+        "containers": [
+          {
+            "name": "manager",
+            "ready": true,
+            "restartCount": 2,
+            "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:addbf53589b8a75f00e12ff638481c8e6d69ab70d957704f772028ca1fd5cc9f"
+          }
+        ]
+      },
+      {
+        "deployment": "stage-dashboard-qualification",
+        "podUID": "a84d769b-ad4a-4f9d-b9ce-648cbed3782d",
+        "originalPodUIDRetained": true,
+        "containers": [
+          {
+            "name": "dashboard",
+            "ready": true,
+            "restartCount": 1,
+            "imageID": "docker.io/library/tide-stage-workbench-dashboard@sha256:d70246c603cdb9385ec7b467061270beff3d06fac50f2bdd669ff898e9de1019"
+          }
+        ]
+      }
+    ],
+    "freshRuntimeAcceptance": false,
+    "newImagesDeployed": false
   }
 }

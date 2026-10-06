@@ -9553,3 +9553,145 @@ rolled out. Installed runtime and prior terminal concurrent failure remain
 unchanged. Fresh fixture/browser and representative coding workflow remain
 NOT RUN; source qualification is not runtime acceptance.
 [candidate evidence](evidence/stage-task-check-input-observation.json)
+
+## 2026-10-05 — Original candidate Docker import hits guard; OCI export proceeds
+
+Normal docs checkpoint `70ede18a26caa11a6fa2d8ec48def01975e74ad4` preserves
+build-start qualification limits. Current read-only baseline captures 236 API
+objects, 62 financial scopes, 79 Jobs, 26 accepted conditions, no active Job-owned
+Pods and no Project pending usage. The native catalog includes 31 repositories /
+1,000 references / 865 native refs, SHA256
+`ed6aaf85ab7415dc8979481a8be1eab63fcc37f3330460ea682f00196a430681`.
+It includes the latest failed Project. This preparation capture must be refreshed
+or proven stable immediately before rollout; it is not rollout preservation.
+
+Four fixed inactive generated binaries pass additional lossless compression,
+saving 140,611,584 allocated bytes with decoded bytes/hash/owner/mode/mtime and
+original attributes exact. No shared cache, Docker image or native evidence is
+pruned. The exact-source native audit helper build separately passes in 68.541s,
+zero overlays, against clean `4b32e5ca`. Its required expected-UID argument avoids
+reusing a historical Project identity. Audit runtime remains NOT RUN. Prepared
+browser helpers use the candidate source and paths; syntax checks pass, but no
+browser is launched and actual screenshots remain NOT RUN.
+
+The original `make docker-build` manager attempt reaches completed Go compilation
+(490.9s command step) and Docker-format export. The VM guard is crossed while
+importing into Docker. Its owned watchdog stops the process group at 913.588s:
+runner exit 1, child -15, source exact, original 1,800-second limit unchanged.
+Logs retain canceled export/import and make error 130. The candidate Docker tag
+is absent afterward; all private BuildKit records are reclaimable. This is a
+terminal FAIL and is not reclassified from its successfully compiled binary.
+Dashboard does not start in that original pipeline.
+
+The next bounded attempt uses the same clean source, unchanged canonical
+Dockerfiles/pinned inputs/platform and private builder, with explicit
+`docker build --output=type=oci,dest=... --metadata-file ...`. This exports private
+OCI archives rather than automatically loading Docker; no source or runtime
+limits change. Manager command exits 0 in 9.590s, bounded runner 14.834s,
+reusing the previous compiled layers. Archive is 45,900,288 bytes, SHA256
+`720741181022be627cec8e8be998ea435032a211bd127a73edff8f8ab8d3a227`;
+manifest `sha256:37808aa8e001692282f255ab431fe00eef95517c5e4ad05a9662d4f772158647`,
+config `sha256:e2001fea863e36bb14e38599d2eabeb8321e48c4c248f5456ba6e5b753ae1440`.
+This is a captured canonical export, not a fresh compiler timing or byte-identical
+rebuild claim. Dashboard OCI build starts serially at 2026-10-06 00:20:29 UTC
+and is IN PROGRESS. Full archive/config/layer/binary audit, sufficient-capacity
+Kind import, rollout preservation and fresh concurrent/runtime/browser remain
+separate prerequisites. Existing guards and per-role watchdog stay unchanged.
+Installed source remains `8ed8dfee`; full adoption/release and representative
+coding measurement remain unqualified.
+[candidate evidence](evidence/stage-task-check-input-observation.json)
+
+## 2026-10-05 — Manager OCI identity passes; Docker interruption cancels dashboard
+
+The manager archive passes independent static authentication of every compressed
+blob, decoded layer diffID, manifest/config linkage, linux/amd64 platform,
+`/manager` entrypoint and nonroot identity, Git-file presence and embedded Go
+module. Audit exits 0 in 1.221s. Binary is 78,812,033 bytes, SHA256
+`0626c8d107dda7fedc52fcae8e6fa4a4f624204a5a0f95a6bed69e0336d95bea`,
+Go 1.26.4, module `github.com/jsquirrelz/tide/cmd/manager`. Runtime Git version,
+Kind import and container execution remain NOT RUN. This audit does not imply
+runtime acceptance or a byte-identical rebuild.
+
+Dashboard rebuild reaches successful fresh SPA output: 3,055 transformed modules
+and the expected index/CSS/JS files. It starts Go compilation, then the Docker
+capacity observer times out. The runner cancels the child and fails while trying
+to obtain post-stop capacity. Session 91812 exits 1; owned dashboard PID 6223 is
+absent at 00:26:16 UTC, log ends `Canceled: context canceled`, no dashboard archive
+or complete build result exists. The last retained sample is at 199.793s. Exact
+terminal child code and full wall time were not recorded; those values remain
+unknown, rather than being reconstructed as measurements. Manager export remains
+PASS; dashboard build is FAIL interrupted. Original deadlines are not extended.
+
+A subsequent Docker API call reports `Docker Desktop is unable to start`.
+Bounded private log tails retain six backend no-space errors beginning
+2026-10-06 00:24:09 UTC. The specific storage failure and causality remain
+unresolved. A dedicated virtualization process is not visible in the process
+list, but the private ext4 cache remains open, so it is not discarded. Absence
+of that process alone does not prove all VM activity stopped. The status CLI
+cannot retrieve Docker Desktop state. No settings reset, image/volume pruning,
+VM resizing, source edit or Kind/application rollout is performed.
+
+A supported `docker desktop restart --timeout 120` is attempted under a separate
+130-second outer bound to recover the failed development service. It is
+IN PROGRESS at this record. Resource/native/accounting preservation after the
+interruption and recovery are UNVERIFIED; the older qualified preservation run
+remains historical evidence. Fresh runtime/browser and representative coding
+measurement remain NOT RUN. Full adoption and release remain open.
+[candidate evidence](evidence/stage-task-check-input-observation.json)
+
+## 2026-10-05 — Failed Docker Desktop service recovery and private cache retirement
+
+The supported restart returns exit 1 after 120.257s; its status query cannot
+retrieve state. A subsequent start returns exit 0 in 0.201s but reports only
+`Docker Desktop is already running`; actual engine API probe times out after
+20.009s. Neither command proves recovery. Normal application quit is accepted
+in 0.293s and closes the main backend, but ten UI/supervisor processes remain.
+The private cache is now unopened. Only this continuation's disposable cache
+is retired: 4,856,369,152 allocated bytes released; file becomes zero length.
+Source, manager OCI archive, binaries, recipe/configuration, diagnostics and
+original shared caches remain. Future private builder reconstruction requires a
+freshly formatted cache; cached compiler/dependency reuse is no longer available.
+Host availability at that observation becomes 11,927,601,152 bytes; no lasting
+free-space guarantee is implied.
+
+Supported graceful stop exits 1 after 34.218s against its 30-second CLI bound,
+leaving the same UI/supervisor processes. The next approach uses supported
+`docker desktop stop --force --timeout 30`, exit 0 in 0.598s. This clears the
+failed service processes; it performs no settings reset, image/volume prune or
+VM resizing. A following bounded service start begins only after process-list
+verification finds no Docker application processes. Start and post-recovery
+engine/native/accounting verification are IN PROGRESS at this record. The
+forced service shutdown is explicitly retained as an environment interruption;
+prior historical preservation does not prove preservation after this event.
+Dashboard image, fresh concurrent acceptance/browser and complete coding
+measurement remain unqualified; source gates and audited manager archive retain
+their stated scopes.
+[candidate evidence](evidence/stage-task-check-input-observation.json)
+
+## 2026-10-05 — Docker recovery and retained evidence preservation verify
+
+Clean service start returns exit 0 in 8.936s. Actual Docker API responds as
+29.5.2. All original 274 image IDs, three container IDs and 13 volume names
+remain present; default builder selection remains unchanged. The additional
+private builder image/container/volume are retained, with that builder exited
+and its cache zero-length. Both original dedicated Kind node containers run;
+original minikube remains exited. This is resource identity preservation, not
+proof that every physical volume byte is unchanged.
+
+Read-only post-recovery API capture retains all 236 objects, including 153
+non-Pod objects with exact original UIDs and declared configuration. All 62
+financial scopes retain exact budget, pending-usage and execution fields; all
+26 accepted conditions remain exact. Manager/dashboard Deployment UIDs and specs
+are unchanged. Native catalogs match byte for byte: all 31 repositories /
+1,000 references / 865 native refs, unchanged SHA256
+`ed6aaf85ab7415dc8979481a8be1eab63fcc37f3330460ea682f00196a430681`.
+
+The old manager/dashboard Pod UIDs and pinned `8ed8dfee` image identities are
+retained and both are Ready. Their current restart counters are 2 and 1; no
+unchanged-counter claim is made. No candidate image is imported or deployed,
+no historical failed Project is restarted, and no fixture cap/window changes.
+The passing static manager OCI artifact remains ready for sufficient-capacity
+import. Dashboard requires a fresh canonical build and newly formatted private
+cache. Complete concurrent runtime/browser and representative coding measurement
+remain NOT RUN on `4b32e5ca`; full adoption/release remain open.
+[candidate evidence](evidence/stage-task-check-input-observation.json)

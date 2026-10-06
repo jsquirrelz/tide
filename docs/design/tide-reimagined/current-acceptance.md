@@ -27,7 +27,7 @@ Full adoption and production deployment remain unqualified.
 | A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Current isolated installation: [`8ed8dfee`](evidence/stage-acceptance-validation-observation.json),
+Last qualified isolated installation: [`8ed8dfee`](evidence/stage-acceptance-validation-observation.json),
 canonical repository-built manager/dashboard, zero overlays. Kind identity,
 rollout and preservation **PASS**; 23 retained accepted conditions stay exact
 for 62.479s / ten captures. Fresh complete A02/browser remain unqualified.
@@ -43,7 +43,11 @@ reads fall 3/3 → 1/1; repeated reads within one observation avoid 24 traversal
 Fresh authentication/reference-removal rejection remains; no deployed gain is claimed.
 
 `4b32e5ca` clean archive and CLI **PASS**; zero development overlays.
-Canonical manager build **IN PROGRESS**; dashboard build and fresh runtime/browser **NOT RUN**.
+Original manager Docker-loading build **FAIL: VM guard**; canonical manager OCI export **PASS**.
+Manager static archive/layer/binary audit **PASS**; dashboard OCI attempt **FAIL: interrupted**.
+Docker service recovery and scoped resource/native/accounting preservation **PASS**;
+old manager/dashboard stay installed, with observed restart counters 2/1.
+Kind import and fresh runtime/browser **NOT RUN**.
 Five support-image recipe/copied-input audits **PASS**, not fresh rebuilds.
 The installed `8ed8dfee` canonical manager/dashboard builds and preservation
 remain scoped **PASS**; its complete concurrent runtime remains **FAIL**.
