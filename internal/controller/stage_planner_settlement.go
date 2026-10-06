@@ -80,7 +80,7 @@ func (r *StageReconciler) checkStagePlannerSettlementStopped(ctx context.Context
 	if err := r.fenceStageOutcomeObject(ctx, scope); err != nil {
 		return err
 	}
-	if err := r.fenceStageOutcomePodInventory(ctx, scope.Namespace, &pods); err != nil {
+	if err := r.fenceStageAccountingPodInventory(ctx, scope, e, &pods, uid, "verifier"); err != nil {
 		return err
 	}
 	if !missing {

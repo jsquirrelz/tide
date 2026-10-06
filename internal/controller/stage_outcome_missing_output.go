@@ -134,7 +134,7 @@ func (r *StageReconciler) checkUnboundStageOutcomeAbsent(ctx context.Context, ex
 	if err := r.fenceStageOutcomeObject(ctx, scope); err != nil {
 		return err
 	}
-	if err := r.fenceStageOutcomePodInventory(ctx, scope.Namespace, &pods); err != nil {
+	if err := r.fenceStageOutcomePodInventory(ctx, scope, &pods, ""); err != nil {
 		return err
 	}
 	if err := r.APIReader.Get(ctx, key, &job); !apierrors.IsNotFound(err) {

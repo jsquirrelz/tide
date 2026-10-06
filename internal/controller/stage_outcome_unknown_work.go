@@ -68,7 +68,7 @@ func (r *StageReconciler) stageOutcomeAccountingWork(ctx context.Context, expect
 	if err := r.fenceStageOutcomeObject(ctx, scope); err != nil {
 		return nil, err
 	}
-	if err := r.fenceStageOutcomePodInventory(ctx, scope.Namespace, &pods); err != nil {
+	if err := r.fenceStageOutcomePodInventory(ctx, scope, &pods, uid); err != nil {
 		return nil, err
 	}
 	if !missing {

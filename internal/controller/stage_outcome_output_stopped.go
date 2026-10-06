@@ -145,5 +145,5 @@ func (r *StageReconciler) checkStageOutcomePodsStopped(ctx context.Context, scop
 			return err
 		}
 	}
-	return r.fenceStageOutcomePodInventory(ctx, scope.Namespace, &pods)
+	return r.fenceStageOutcomePodInventory(ctx, scope, &pods, e.JobUID)
 }

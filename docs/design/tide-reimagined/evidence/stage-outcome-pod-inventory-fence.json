@@ -1,0 +1,174 @@
+{
+  "recordedAt": "2026-10-06T07:07:38.024410+00:00",
+  "classification": "Lint and current focused fixture checks PASS; earlier whole regression FAIL retained; remaining required source tiers RUNNING; clean candidate builds/runtime NOT RUN",
+  "baseSource": "f614e81e66686ce5730b159ae3a555ac91b37676",
+  "baseDocumentationCheckpoint": "b0a49ab9c3143a49a02f969593fc3ea8f29848e4",
+  "qualificationPaths": 1657,
+  "sourceManifestSHA256": "4e4c190a7dfc9470bb56ec97ffc234b5e4c625c9bb5d89dca9206055080d68ff",
+  "changedSourcePaths": [
+    "internal/controller/stage_outcome_completion_fences_test.go",
+    "internal/controller/stage_outcome_missing_output.go",
+    "internal/controller/stage_outcome_output_stopped.go",
+    "internal/controller/stage_outcome_pod_inventory.go",
+    "internal/controller/stage_outcome_unknown_work.go",
+    "internal/controller/stage_outcome_unstarted.go",
+    "internal/controller/stage_planner_settlement.go"
+  ],
+  "implementation": "Re-list the full bounded namespace and authenticate every returned identity; compare UID/resourceVersion membership only for candidates belonging to the original planner or outcome execution. Existing strict shared owner/label classifier, inferred original Job UID, object fences and namespace bounds remain. No API, caps, clocks, lease, settlement or admission policy changes.",
+  "motivation": "The f614 stability FAIL correlates an accepted Stage invalidation with unrelated retained seed Pod status churn; exact internal API read pair was not captured. The unchanged-source synthetic regression reproduces the same error in four authority paths.",
+  "results": {
+    "before-fix": {
+      "command": [
+        "go",
+        "test",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcomeCompletion(IgnoresUnrelatedPodVersionChange|FencesPodInventoryMembership|FencesPodReclassification)$"
+      ],
+      "startedAt": "2026-10-06T06:47:47.542181+00:00",
+      "exit": 1,
+      "elapsedSeconds": 141.1837829016149,
+      "finishedAt": "2026-10-06T06:50:08.714222+00:00",
+      "sourceExact": true,
+      "topLevelPasses": 1,
+      "subtestPasses": 3,
+      "failures": [
+        "--- FAIL: TestStageOutcomeCompletionIgnoresUnrelatedPodVersionChange (64.34s)",
+        "    --- FAIL: TestStageOutcomeCompletionIgnoresUnrelatedPodVersionChange/stopped (11.04s)",
+        "    --- FAIL: TestStageOutcomeCompletionIgnoresUnrelatedPodVersionChange/cleanup (10.87s)",
+        "    --- FAIL: TestStageOutcomeCompletionIgnoresUnrelatedPodVersionChange/unbound_absence (11.68s)",
+        "    --- FAIL: TestStageOutcomeCompletionIgnoresUnrelatedPodVersionChange/accepted_observation (30.74s)",
+        "FAIL\tgithub.com/jsquirrelz/tide/internal/controller\t101.794s"
+      ],
+      "logSHA256": "009f3bd5debfe66dc444aaf21b7fa56ecd89e32b7ce08be0ac3509b616f6cab6"
+    },
+    "after-fix": {
+      "command": [
+        "go",
+        "test",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcomeCompletion(IgnoresUnrelatedPodVersionChange|FencesPodInventoryMembership|FencesPodReclassification)$"
+      ],
+      "startedAt": "2026-10-06T06:51:30.992125+00:00",
+      "exit": 1,
+      "elapsedSeconds": 4.991873656399548,
+      "finishedAt": "2026-10-06T06:51:35.984130+00:00",
+      "sourceExact": true,
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "failures": [
+        "FAIL\tgithub.com/jsquirrelz/tide/internal/controller [build failed]"
+      ],
+      "logSHA256": "876e4facc2d3c9ab7fe51bb859c35a7a69f610fea8424b47930ab953416ac15f"
+    },
+    "after-shared-caller-fix": {
+      "command": [
+        "go",
+        "test",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcomeCompletion(IgnoresUnrelatedPodVersionChange|FencesPodInventoryMembership|FencesPodReclassification)$"
+      ],
+      "startedAt": "2026-10-06T06:53:04.578078+00:00",
+      "exit": 1,
+      "elapsedSeconds": 379.4211154030636,
+      "finishedAt": "2026-10-06T06:59:24.009288+00:00",
+      "sourceExact": true,
+      "topLevelPasses": 1,
+      "subtestPasses": 24,
+      "failures": [
+        "--- FAIL: TestStageOutcomeCompletionIgnoresUnrelatedPodVersionChange (68.49s)",
+        "    --- FAIL: TestStageOutcomeCompletionIgnoresUnrelatedPodVersionChange/planner_archive (12.50s)",
+        "--- FAIL: TestStageOutcomeCompletionFencesPodInventoryMembership (46.14s)",
+        "    --- FAIL: TestStageOutcomeCompletionFencesPodInventoryMembership/planner_archive (11.51s)",
+        "FAIL\tgithub.com/jsquirrelz/tide/internal/controller\t334.901s"
+      ],
+      "logSHA256": "4a4e88f3e9303318062d908d78b69c4cab2876fd7cd7a4514ec1850bdd543ad4"
+    },
+    "after-fixture-recovery": {
+      "command": [
+        "go",
+        "test",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcomeCompletion(IgnoresUnrelatedPodVersionChange|FencesPodInventoryMembership)$"
+      ],
+      "startedAt": "2026-10-06T07:00:26.548529+00:00",
+      "exit": 0,
+      "elapsedSeconds": 135.5680731954053,
+      "finishedAt": "2026-10-06T07:02:42.120253+00:00",
+      "sourceExact": true,
+      "topLevelPasses": 2,
+      "subtestPasses": 10,
+      "failures": [],
+      "logSHA256": "d775098ac8897e4d8096d619e2998bbdcd6a637635b66fa21343158f3d3978c9"
+    }
+  },
+  "testFixtureCorrection": "First corrected build found the shared planner caller omitted by the initial outcome-only search. The next complete regression fails in two new planner cases because its retained fixture lacks original dispatch metadata. The fixture now uses actual missing-Job settlement recovery; injection occurs after its second Pod list, between the archive inventory reads. Those failures remain immutable.",
+  "earlierReclassificationProof": {
+    "topLevelPasses": 1,
+    "leafCases": 17,
+    "wholeRunExit": 1,
+    "productionSourceMatchesCurrent": true,
+    "limitation": "The containing regression run FAIL is not relabeled PASS; final complete outcome tier must cover these cases on the current test source."
+  },
+  "requiredTargets": [
+    "lint-fix",
+    "test",
+    "test-controller-stage-protocol",
+    "test-controller-outcome-protocol",
+    "test-controller-outcome-completion",
+    "test-controller-api"
+  ],
+  "requiredResults": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 212.71017934847623,
+      "finishedAt": "2026-10-06T07:06:30.627313+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
+  },
+  "runtime": "NOT RUN for this correction; installed f614 stability FAIL unchanged",
+  "freshA02": "NOT RUN for this correction",
+  "browser": "NOT RUN",
+  "representativeCoding": "NOT RUN",
+  "completeA02Acceptance": false,
+  "limits": [
+    "Focused synthetic controller/API fixture tests are source evidence, not live concurrency, stability, browser or acceptance qualification",
+    "Actual positive executor overlap, accepted join/Stages/root/Project, exact all-role settlement and real browser correlation remain required",
+    "A clean committed-source build, image audit, CRI pins, isolated rollout and fresh immediate condition baseline are required before the next fixture",
+    "Remaining A01-A19, coexistence/import/rollback, F-93/default-parallel etcd and release findings stay open"
+  ],
+  "testInventoryAudit": {
+    "exit": 0,
+    "total": 2660,
+    "completeAndDisjoint": true,
+    "newCompletionTestsRouted": 3,
+    "scope": "Earlier test snapshot, with unchanged current top-level test names/selectors",
+    "limitation": "Sandbox emitted a cache-write diagnostic; inventory process still completed exit zero"
+  }
+}

@@ -8,7 +8,7 @@ Full adoption and production deployment remain unqualified.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
-| A02 | Complete fresh FAIL | [`c2a51b29`](evidence/stage-reference-retry-runtime-observation.json): both executors exit 0 with 30s gap; observer exit 1 / 1,799.604s on bound suspended outcome Unknown. Native authority: two Tasks + grandchild Stage PASS; join/other three Stages/Project FAIL. Join has no premature intent. Eleven settlements reconcile 10 paid + 10 Unknown fixture cents / 200 tokens, no pending usage/reservations/active Pods. Browser NOT RUN. Earlier failures retained in history. |
+| A02 | Complete fresh FAIL | [`c2a51b29`](evidence/stage-reference-retry-runtime-observation.json): executors exit 0 with 30s gap; containing Stage settles Unknown. Join/root/Project unaccepted. Eleven settlements reconcile 20 fixture cents / 200 tokens; no pending usage/reservations/active Pods. Browser NOT RUN. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -27,32 +27,24 @@ Full adoption and production deployment remain unqualified.
 | A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Last clean isolated installation: [`c2a51b29`](evidence/stage-reference-retry-repository-build.json).
-CLI/canonical manager/dashboard builds, OCI audits, CRI pins and rollouts
-**PASS**, zero overlays. Five support images retain unchanged-input audits,
-not fresh rebuilds. Preservation **PASS**: 70 financial scopes, 32 repositories /
-1,031 refs, original configuration and 27 accepted conditions observed for
-65.464s. Source checks **PASS** on c2: all ten required/affected gates, complete
-458-spec API suite without skips; unit wall 176.738s meets unchanged 300s bound.
-These passes do not supersede its complete runtime **FAIL**.
+Installed [`f614e81e`](evidence/stage-task-check-copy-reuse.json): required source
+checks and full 458-spec API suite **PASS**. [Clean CLI/canonical manager/dashboard
+builds, image audits, CRI pins and isolated rollouts](evidence/stage-task-check-copy-reuse-repository-build.json)
+**PASS**, zero overlays. Five support images have unchanged-input audits, not
+fresh rebuilds. Preservation **PASS**: 78 financial scopes, 33 repositories /
+1,082 refs. Accepted-condition stability **FAIL**: timestamp drift and one
+temporary unverified Stage after an inventory error correlated with unrelated
+seed Pod status churn. Fresh f614 A02/browser **NOT RUN**; local copy timings
+do not establish end-to-end improvement.
 
-New [`f614e81e` check-input copy candidate](evidence/stage-task-check-copy-reuse.json):
-focused proofs **PASS** (22 / 50), lint **PASS** (zero issues), unit **PASS**
-(2,118 / 2,375; 168.855s within 300s). Complete Stage protocol **PASS** (293 / 1,412);
-full controller API **PASS** (458/458, no skips/failures; 968.787s within 20m).
-Cache-hit copy only; first validation and final native fences remain.
-Clean archive/CLI and [canonical manager/dashboard builds plus static audits](evidence/stage-task-check-copy-reuse-repository-build.json)
-**PASS** (zero overlays). Both CRI imports **PASS** after exact archived-image
-restore and bounded leaf capacity recovery; the first capacity guard FAIL remains
-recorded. Isolated rollouts and scoped preservation **PASS** (78 financial scopes;
-33 repositories / 1,082 refs). Accepted-condition stability **FAIL**: two transition
-timestamps differ, one captured Stage temporarily unverified after a namespace
-Pod inventory error. An unrelated retained seed Pod changes status across that
-error's capture interval. Fresh f614 A02/browser **NOT RUN**; focused fence correction next.
-Five retained support recipes/copied inputs independently
-match their original build source; these are retained dependencies, not fresh rebuilds.
-Local decode
-measurements do not prove admission or end-to-end improvement.
+[Current Pod fence correction](evidence/stage-outcome-pod-inventory-fence.json):
+unchanged-source incident regression **FAIL** in all four original proofs.
+Repaired focused fixture checks **PASS** (2 top-level / 10 cases); all 17
+ownership-change cases passed in an earlier whole **FAIL**, retained with its
+planner fixture error. Full bounded reads and strict original ownership remain;
+unrelated Pod status no longer changes authority. Lint **PASS** (zero issues);
+remaining required source tiers **RUNNING**. Clean correction build, rollout, fresh stability/A02/browser
+**NOT RUN**; installed f614's failure remains unchanged.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting and real
@@ -64,5 +56,5 @@ Durable Git seed-init recovery, [release dependency/bundle findings](evidence/st
 F-93/default-parallel etcd, remaining A01–A19, coexistence/import/rollback and
 release qualification remain open. Eleven historical images are preserved in
 authenticated cold archives; [capacity recovery](evidence/stage-reference-retry-capacity.json)
-and [current build recovery](evidence/stage-task-check-copy-reuse-repository-build.json)
+and [installed build recovery](evidence/stage-task-check-copy-reuse-repository-build.json)
 have scoped recorded limits.

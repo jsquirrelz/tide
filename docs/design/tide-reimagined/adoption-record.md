@@ -10650,3 +10650,52 @@ remain evidence; they will not be relabeled as a passing stability run. A future
 candidate must capture a fresh immediate pre-rollout condition baseline while
 retaining original financial/native evidence. f614 source/build/installation
 passes do not establish concurrent runtime acceptance or end-to-end speedup.
+
+## 2026-10-06 — original Pod inventory authority correction, source qualification open
+
+The unchanged controller reproduces the seed status incident with a synthetic
+API and retained Git fixture: focused regression exits 1 / 141.184s, all four
+original authority paths fail with "outcome Pod inventory changed during
+observation". Existing appearing-Pod proofs pass. This is source-level
+reproduction, not capture of the exact failed manager API read pair.
+
+The correction re-lists the complete bounded namespace and validates every
+returned UID/version/namespace/duplicate identity. Only candidates of the
+original execution participate in membership/version equality. Existing strict
+shared classification rejects ownership and label conflicts; inferred original
+Job UID is preserved locally across both reads. Original per-object fences,
+namespace bound, accounting, leases, caps, clocks and settlement semantics remain.
+The shared planner archive caller passes its own execution and excluded role.
+
+The first corrected build exits 1 / 4.992s because the outcome-only search missed
+that planner caller. The next whole regression exits 1 / 379.421s: all 17
+ownership-change cases pass, but two new planner cases use a retained fixture
+without original dispatch metadata and fail before reaching the fence. That
+whole FAIL remains recorded. The corrected planner fixture uses the existing
+missing-Job settlement recovery path and injects after its second Pod list,
+between the archive inventory reads. No controller invariant is relaxed to make
+the fixture pass.
+
+Current focused recheck exits 0 / 135.568s, two top-level tests / ten cases:
+unrelated churn preserves stopped-work, cleanup, unbound absence, accepted
+observation, recovered planner archive and deleting unstarted absence authority;
+late original Pods still invalidate four inventory proofs. Whole Stage/Project
+objects remain unchanged by these read-only observations. The earlier 17
+ownership-change cases run against identical production source; the complete
+current completion tier still must pass. The test inventory audit exits 0,
+2,660 top-level assignments, complete/disjoint; a sandbox cache-write diagnostic
+is retained as a limitation of that inventory command, not a fixture result.
+
+Required lint/unit, Stage controller, outcome admission/completion and complete
+API qualification is running against a frozen 1,657-path manifest. No clean
+correction image, rollout, fresh stability run, A02 or browser qualification has
+run. Installed f614, its failed stability receipt and original financial/native
+baseline remain unchanged. The next candidate must record immediate pre-rollout
+conditions separately from the original financial/native baseline. Detailed
+commands, exits, source/log hashes and qualification limits are retained in
+[Pod inventory fence evidence](evidence/stage-outcome-pod-inventory-fence.json).
+
+Lint completes exit 0 / 212.710s, zero issues, frozen source exact. Unit and
+remaining affected protocols/API checks remain running. The source checkpoint
+containing this record preserves these qualification limits; no clean build or
+runtime acceptance is claimed.

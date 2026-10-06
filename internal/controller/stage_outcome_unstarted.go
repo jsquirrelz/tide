@@ -55,7 +55,7 @@ func (r *StageReconciler) checkUnstartedStageOutcomeAbsent(ctx context.Context, 
 	if err := r.fenceStageOutcomeObject(ctx, scope); err != nil {
 		return err
 	}
-	if err := r.fenceStageOutcomePodInventory(ctx, scope.Namespace, &pods); err != nil {
+	if err := r.fenceStageOutcomePodInventory(ctx, scope, &pods, ""); err != nil {
 		return err
 	}
 	if err := absent(); err != nil {
