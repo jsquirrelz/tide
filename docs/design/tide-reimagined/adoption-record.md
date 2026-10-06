@@ -11000,3 +11000,57 @@ Current catalog is 34 repositories / 1,153 refs / 1,003 native refs, SHA-256
 Its root reservation is still unresolved. The original 40-minute A02 FAIL,
 scoped browser/native PASS and incomplete accounting remain unchanged.
 Representative coding is NOT RUN; full adoption remains open.
+
+
+Completion subsequently exits 0 in 1,143.907s whole target / 1,122.745s
+test package, inside the original 20-minute Go watchdog. All 26 test groups /
+92 subtests PASS, no skips/failures/timeouts; source exact and no owned servers
+remain. Log SHA-256
+`050f4c48d781213ac5bda8e13bd9e9ca215388890a895ddeab8e4633e31ae454`.
+The complete 458-spec API suite remains RUNNING. The 09:58:18 read-only runtime
+capture retains all 86 financial execution fields, both installed cfdb Pod UIDs
+and digest pins, readiness and zero restarts. Candidate images/rollout/live
+recovery remain NOT RUN; no source or original fixture mutation occurs.
+
+
+## 2026-10-06 — All required expiry source gates pass; canonical application builds start
+
+The full API target exits 0 in 942.779s whole target / 920.487s package.
+All 458 specs PASS in 917.220s, zero failed/pending/skipped; no timeout and
+all three observed owned envtest servers are absent. Source remains exact.
+Log SHA-256 `14fe7421862c9595e49e158a1f962ca8737332a13929e90551b81339e07bd555`.
+All six required source gates now PASS on checkpoint `7d0bd839`; ordinary
+unit CI and original 20-minute protocol/API bounds remain unchanged.
+This establishes source qualification, not live recovery or complete A02.
+
+Manager canonical build starts at 10:09:53 UTC from the actual clean Git archive,
+using the exclusive private ext4 builder, pinned linux/amd64 repository recipe
+and original 1,800-second role watchdog. Dashboard is queued after manager.
+Each build independently requires all six gates, exact log hashes, frozen
+working/archived inputs and original host/VM capacity guards before compiling.
+Images export as private OCI archives; no application image engine load, Kind
+import or rollout occurs at this checkpoint. Application builds are RUNNING.
+Archive preparation-time qualification wording remains intact and is distinct
+from the current all-six-gates PASS state.
+
+The read-only acceptance and original-expiry authority auditors compile from
+the same clean archive, exit 0, zero overlays. A private recovery auditor receipt
+initially hashes the other auditor's binary due to an adapted harness path.
+The original receipt/script are retained; a separate corrected receipt verifies
+the actual compiler output and exact prepared main source before any execution.
+Correct expiry auditor binary SHA-256
+`fa5a35ff7aa1a9f6480e94af4c3940f088e3c48c01b518bcd8888056bb310c44`.
+The acceptance auditor SHA-256 is
+`6ceafd85b305848d236bb285a5c15050cab05dee6920cf66f17dbb3672adeca1`.
+Neither auditor has run against the candidate runtime. The path correction is
+limited to private evidence identity; it changes no repository source or tests.
+
+Prepared live guards require all original 78 financial scopes / 33 repositories
+and 1,082 references exact, all eight failed-fixture identities retained, paid
+usage unchanged at 14 fixture cents / 280 tokens, and only the original root
+failed zero settlement reference added. The immutable reservation stays in the
+original receipt; acknowledged settlement releases outstanding capacity. Native
+authentication and complete 15-archive reconciliation remain NOT RUN until
+qualified rollout. Original A02 FAIL, full-adoption limits and coding NOT RUN stay
+unchanged. A read-only source lead identifies duplicate normal outcome preparation
+under two Lease acquisitions; measured latency improvement is not claimed.

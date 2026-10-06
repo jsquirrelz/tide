@@ -44,9 +44,11 @@ The read-only native audit confirms all six accepted non-root scopes, with root/
 Project FAIL. Fourteen original charges reconcile exactly; root remains reserved.
 Expiry candidate `7d0bd839`: three focused tests / 11 subtests, lint, 2,118
 ordinary unit tests (157.242s < 300s), 61 Stage protocol tests / 176 subtests and
-22 admission tests / 76 subtests **PASS**, no skips/failures. Completion
-RUNNING; API queued. Clean Git archive/CLI and unchanged support-input audits
-**PASS**, zero overlays; canonical application images/live recovery **NOT RUN**.
+22 admission tests / 76 subtests and 26 completion tests / 92 subtests
+**PASS**, no skips/failures (completion 1,122.745s < original 20m). Full
+458-spec API **PASS** (917.220s, no skips/failures). All six required gates
+**PASS** on frozen source. Clean Git archive/CLI and support-input audits PASS,
+zero overlays. Canonical application builds RUNNING; live recovery **NOT RUN**.
 Private builder setup PASS after byte-preserving compression of closed private
 evidence; original capacity-preflight FAIL retained. Candidate is not installed.
 

@@ -1883,7 +1883,7 @@
       "failures": [],
       "logSHA256": "28afa9ae5a922694155aba44c537260fcbfcad4b6b0f2af1ded1f8af7545035d"
     },
-    "result": "Lint, ordinary unit, Stage protocol and outcome admission PASS; completion RUNNING/API queued; clean Git archive/CLI PASS; canonical images/live recovery NOT RUN",
+    "result": "All six required source gates PASS incl26completion/92subtests and458API; clean archive/CLI/support audit PASS zero overlays; canonical application builds RUNNING; live recovery NOT RUN",
     "changes": [
       "Route original finite-window expiry of nondeleting reserved unstarted outcomes to completion before new admission",
       "Require original loop expiry or deletion, positive bounded Job/Pod absence and original cleanup Lease before zero settlement",
@@ -1909,7 +1909,7 @@
     },
     "sourceManifestSHA256": "1637f72a7cbc84480dfefeeb014850a3ce03d679ca1d59aaee8b3c2b1e4f88ab",
     "sourceCheckpoint": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
-    "recordedAt": "2026-10-06T09:43:46.578844+00:00",
+    "recordedAt": "2026-10-06T10:12:27.047375+00:00",
     "requiredResults": {
       "lint-fix": {
         "exit": 0,
@@ -1985,12 +1985,46 @@
         "logSHA256": "b95b6bf6a060f31188d7c25b59bd6b4b11b08900c39e0d6e71f24fd765539361",
         "ownedServers": 0,
         "ownedServersAbsent": true
+      },
+      "test-controller-outcome-completion": {
+        "exit": 0,
+        "elapsedSeconds": 1143.9071901747957,
+        "finishedAt": "2026-10-06T09:52:50.978520+00:00",
+        "topLevelPasses": 26,
+        "subtestPasses": 92,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "050f4c48d781213ac5bda8e13bd9e9ca215388890a895ddeab8e4633e31ae454",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
+      },
+      "test-controller-api": {
+        "exit": 0,
+        "elapsedSeconds": 942.7788357315585,
+        "finishedAt": "2026-10-06T10:08:35.502243+00:00",
+        "topLevelPasses": 1,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 458 of 458 Specs in 917.220 seconds\u001b[0m",
+          "458 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+        ],
+        "sourceExact": true,
+        "logSHA256": "14fe7421862c9595e49e158a1f962ca8737332a13929e90551b81339e07bd555",
+        "ownedServers": 3,
+        "ownedServersAbsent": true
       }
     },
-    "requiredRemaining": {
-      "test-controller-outcome-completion": "RUNNING",
-      "test-controller-api": "NOT RUN, queued"
-    },
+    "requiredRemaining": {},
     "cleanArchive": {
       "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
       "sourceArchiveSHA256": "0ea7ec23a5a30a2a2009ae6b24a8bc1b76d63105e9559e6b6c46b13407aa477c",
@@ -2326,6 +2360,96 @@
       "currentCatalogSHA256": "6a839e366584c5301a1f57187e4c603642fb403278d2175e34bd758f8a9886d1",
       "rootReservationUnresolved": true,
       "qualificationLimit": "Read-only pre-build preservation; no candidate runtime rollout or live expiry recovery yet"
+    },
+    "latestReadOnlyRuntimePreservation": {
+      "recordedAt": "2026-10-06T09:58:54.249192+00:00",
+      "captureAt": "2026-10-06T09:58:18.014001+00:00",
+      "exit": 0,
+      "all86FinancialExecutionFieldsExact": true,
+      "candidateInstalled": false,
+      "runtimePods": {
+        "manager": {
+          "uid": "be222885-e04a-42a5-9418-db976db32292",
+          "restartCount": 0,
+          "ready": true,
+          "pin": "docker.io/library/tide-stage-qualified-manager@sha256:a25a6e2075556036ed43da19a2623510395d23c0904833c01b9e46ba41d90fc2"
+        },
+        "dashboard": {
+          "uid": "ee542d9b-9e3d-4e19-87fd-0477b5345aea",
+          "restartCount": 0,
+          "ready": true,
+          "pin": "docker.io/library/tide-stage-workbench-dashboard@sha256:43091300516b228cb89b198a041ef2d4a87d062d80f037ca8066b6e3b1afbde8"
+        }
+      }
+    },
+    "allSixRequiredSourceGates": "PASS; source frozen; all owned envtest servers absent; original bounds intact",
+    "canonicalBuildStatus": {
+      "manager": "RUNNING from clean7d archive",
+      "dashboard": "NOT RUN, queued after manager",
+      "developmentOverlayCount": 0,
+      "originalRoleWatchdogSeconds": 1800,
+      "DockerEngineLoad": false,
+      "KindImport": "NOT RUN"
+    },
+    "nativeAuditorBuilds": {
+      "acceptance": {
+        "startedAt": "2026-10-06T10:09:57.153033+00:00",
+        "command": [
+          "go",
+          "build",
+          "-mod=readonly",
+          "-trimpath",
+          "-buildvcs=false",
+          "-o",
+          "/tmp/tide-stage-outcome-unstarted-expiry-20261006/native-authority-audit-current-kubeconfig-binary",
+          "."
+        ],
+        "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+        "sourceArchiveSHA256": "0ea7ec23a5a30a2a2009ae6b24a8bc1b76d63105e9559e6b6c46b13407aa477c",
+        "watchdogSeconds": 300,
+        "backendMutationCalls": 0,
+        "qualificationHarnessOnlyChange": "Private kubeconfig and exact candidate archive module path; native validator libraries unchanged",
+        "exit": 0,
+        "finishedAt": "2026-10-06T10:10:10.189657+00:00",
+        "elapsedSeconds": 13.040504854172468,
+        "sourceExact": true,
+        "zeroGoOverlays": true,
+        "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "binarySHA256": "6ceafd85b305848d236bb285a5c15050cab05dee6920cf66f17dbb3672adeca1"
+      },
+      "expiryRecovery": {
+        "startedAt": "2026-10-06T10:10:01.601319+00:00",
+        "command": [
+          "go",
+          "build",
+          "-mod=readonly",
+          "-trimpath",
+          "-buildvcs=false",
+          "-o",
+          "/tmp/tide-stage-outcome-unstarted-expiry-20261006/native-expiry-recovery-audit-binary",
+          "."
+        ],
+        "sourceCommit": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
+        "sourceArchiveSHA256": "0ea7ec23a5a30a2a2009ae6b24a8bc1b76d63105e9559e6b6c46b13407aa477c",
+        "watchdogSeconds": 300,
+        "backendMutationCalls": 0,
+        "qualificationHarnessOnlyChange": "Private standalone original-expiry settlement auditor, using unchanged production native validators",
+        "exit": 0,
+        "finishedAt": "2026-10-06T10:10:10.205246+00:00",
+        "elapsedSeconds": 8.627382216975093,
+        "sourceExact": true,
+        "zeroGoOverlays": true,
+        "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "binarySHA256": "fa5a35ff7aa1a9f6480e94af4c3940f088e3c48c01b518bcd8888056bb310c44",
+        "binaryPath": "/tmp/tide-stage-outcome-unstarted-expiry-20261006/native-expiry-recovery-audit-binary",
+        "buildMainSHA256": "62bf0e6f3958bfe329cd064341b08db0fc140b79a9f51957533e52198cb7bd86",
+        "recordedAt": "2026-10-06T10:11:32.245544+00:00",
+        "originalBuildReceiptSHA256": "4f2b8c6fa96678fa26c225fea13175d7f000133012570fb472d59cf336853827",
+        "originalBuildReceiptRetained": true,
+        "receiptIdentityCorrection": "Original compile exited0 and actual output is intact; hash field erroneously referenced acceptance-auditor binary. Correct actual output identity before any auditor execution; no rebuild or source change."
+      },
+      "originalExpiryBuildHashFieldErrorRetained": true,
+      "auditsExecuted": false
     }
   }
 }
