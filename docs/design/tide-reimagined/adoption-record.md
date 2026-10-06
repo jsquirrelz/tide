@@ -10892,3 +10892,57 @@ the delay's cause. The candidate manager retains its original Pod UID, exact
 pin and zero restarts in the post-bound capture. Production Stage gates remain
 held. Representative coding remains NOT RUN until a fresh bounded concurrent
 acceptance milestone passes; fixture charges are not real workflow economics.
+
+
+## 2026-10-06 — Native scoped acceptance and settled charges audited; unstarted expiry correction in qualification
+
+The read-only post-observer native authority audit exits 1 in 41.214s.
+All three Task and three non-root Stage native acceptances PASS against the
+exported Git archive and live uncached API; root fails for missing acceptance
+and Project fails because independent root acceptance is pending. Git reference
+files remain exact before export and after the audit. The unchanged complete
+accounting helper also exits 1 on the root's unsettled reservation. A separate
+scoped settled-record audit verifies all 14 paid original execution archives,
+input/output hashes, retained ancestry, six acceptance records and original
+current/historical API matches. Exactly 14 fixture cents / 280 tokens reconcile
+to Project usage; zero Unknown charges, no pending usage or active owned Pods
+at that capture. The original 10-cent root reservation remains explicit.
+This partial reconciliation does not establish complete accounting or A02 PASS.
+
+A focused controller correction routes nondeleting reserved unstarted outcome
+expiry to completion before new admission. Its positive absence checks require
+either deletion or the retained original finite window's expiry, original
+loop/input authentication, repeated bounded Job/Pod inventory fences and the
+original cleanup Lease. Recovery records failed zero-charge original authority,
+archives the exact receipt and releases its reservation; it grants no acceptance.
+No deletion, clock/cap expansion, new attempt or force refund is involved.
+
+Before production correction, the recovered regression fails exactly at and
+after expiry while the before-expiry case passes. After correction, three test
+groups / 11 subtests PASS: expiry boundary, suspended Job/terminal or late Pod/
+clock change during observation, and four meaningful lost-write boundaries.
+The original sandbox cache denial, nil synthetic endpoint callback failure and
+expanded test's incorrect adapter field compile failure remain retained
+separately; they do not stand in for the observed production regression.
+Current focused result exits 0 in 111.191s (test package 70.843s), log SHA-256
+`28afa9ae5a922694155aba44c537260fcbfcad4b6b0f2af1ded1f8af7545035d`.
+The three changed source files remain a local candidate; repository lint is
+running, required tiers/clean archive/build/live recovery remain unqualified.
+
+The retained root input pins a 480-second worker, 60-second Job grace and
+12-minute loop, leaving 180 seconds for admission/activation. Reservation is
+recorded 144 seconds after intent; the subsequent observed gate cannot fit the
+original worker/grace. These timestamps and the earlier manager-wide profiles
+identify admission latency/read amplification as the next investigation target.
+They do not prove the exact expensive call. Expiry cleanup will reconcile this
+failed original run, while a separate latency correction and fresh unchanged
+bounded concurrent run are still required for milestone acceptance.
+Representative coding remains NOT RUN; the complete adoption goal stays open.
+
+Lint subsequently exits 0 in 216.524s, zero issues. The frozen candidate
+manifest covers the same 1,657 source paths (only three changed), SHA-256
+`1637f72a7cbc84480dfefeeb014850a3ce03d679ca1d59aaee8b3c2b1e4f88ab`.
+The five required repository test targets run sequentially with unchanged
+watchdogs. At this source checkpoint, those tiers remain RUNNING and the
+clean repository build/live recovery are NOT RUN. The installed cfdb runtime
+and its original bounded A02 FAIL remain separate.

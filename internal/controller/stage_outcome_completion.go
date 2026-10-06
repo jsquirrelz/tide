@@ -21,12 +21,28 @@ import (
 // even an APPROVED transport cannot independently establish Stage acceptance.
 func (r *StageReconciler) reconcileStageOutcomeCompletion(ctx context.Context, scope *tidev1.Stage) (bool, ctrl.Result, error) {
 	e := scope.Status.VerificationExecution
-	if e == nil || e.Reservation == nil || e.DispatchStartedAt == nil && scope.DeletionTimestamp.IsZero() {
+	if e == nil || e.Reservation == nil {
 		return false, ctrl.Result{}, nil
 	}
 	result := ctrl.Result{RequeueAfter: time.Second}
 	if r.Client == nil || r.APIReader == nil || r.Deps.Reservations == nil {
 		return true, result, fmt.Errorf("outcome completion requires authoritative accounting dependencies")
+	}
+	// A reservation without creation intent still belongs to admission while
+	// its original loop is live. Once that immutable window expires, recover
+	// its charge before admission, even when the owner is not being deleted.
+	if e.DispatchStartedAt == nil && scope.DeletionTimestamp.IsZero() {
+		repo, err := r.stageRepository(scope)
+		if err != nil {
+			return true, result, err
+		}
+		expired, err := r.stageOutcomeOriginalActivationExpired(ctx, repo, scope)
+		if err != nil {
+			return true, result, err
+		}
+		if !expired {
+			return false, ctrl.Result{}, nil
+		}
 	}
 	// A suspended original Job still belongs to admission/activation. Completion
 	// must not consume that path; the dispatcher rechecks all current authority.

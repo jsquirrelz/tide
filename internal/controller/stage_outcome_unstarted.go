@@ -22,8 +22,21 @@ func (r *StageReconciler) checkUnstartedStageOutcomeAbsent(ctx context.Context, 
 		return err
 	}
 	e := scope.Status.VerificationExecution
-	if scope.DeletionTimestamp.IsZero() || e.Reservation == nil || e.Reservation.Cents < 1 || e.DispatchStartedAt != nil || e.JobUID != "" || e.Output != nil || e.State != stageExecutionRequested && e.State != stageExecutionFailed || e.SettledCostCents != nil && *e.SettledCostCents != 0 {
-		return fmt.Errorf("unstarted cleanup requires protected deleting reserved identity")
+	if e.Reservation == nil || e.Reservation.Cents < 1 || e.DispatchStartedAt != nil || e.JobUID != "" || e.Output != nil || e.State != stageExecutionRequested && e.State != stageExecutionFailed || e.SettledCostCents != nil && *e.SettledCostCents != 0 {
+		return fmt.Errorf("unstarted cleanup requires protected reserved identity")
+	}
+	if scope.DeletionTimestamp.IsZero() {
+		repo, err := r.stageRepository(scope)
+		if err != nil {
+			return err
+		}
+		expired, err := r.stageOutcomeOriginalActivationExpired(ctx, repo, scope)
+		if err != nil {
+			return err
+		}
+		if !expired {
+			return fmt.Errorf("unstarted cleanup requires deletion or original loop expiry")
+		}
 	}
 	absent := func() error {
 		var job batchv1.Job

@@ -40,6 +40,11 @@ join browser and visual checks **PASS** at 1440/1280/390 widths. At 09:00 UTC,
 the original root still has a reservation with no dispatch-start marker/Job;
 its gate reports insufficient remaining verification duration for worker/grace.
 Recovery and complete accounting remain open; prior failures stay unchanged.
+The read-only native audit confirms all six accepted non-root scopes, with root/
+Project FAIL. Fourteen original charges reconcile exactly; root remains reserved.
+A three-file expiry correction has three focused tests / 11 subtests PASS;
+lint PASS; required repository tiers RUNNING, clean build/live recovery NOT RUN.
+It is not installed.
 
 Original f614 stability **FAIL** stays recorded: timestamp drift and temporary
 Stage invalidation during unrelated seed Pod status churn. The incident's source
