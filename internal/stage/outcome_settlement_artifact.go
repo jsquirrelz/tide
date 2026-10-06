@@ -176,6 +176,23 @@ func ReadOutcomeSettlement(ctx context.Context, repo *gogit.Repository, namespac
 // historical slot before replacement or cleanup. The caller still owns Project
 // Lease, pending-transaction, stopped-work and new-admission checks.
 func ReadOutcomeExecutionSettlement(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) (*tidev1.StageArtifactRef, *OutcomeSettlement, error) {
+	read, err := observeNativeRead(ctx, repo, func(observed *gogit.Repository) (outcomeExecutionSettlementObservation, error) {
+		ref, record, err := readOutcomeExecutionSettlement(ctx, observed, scope)
+		return outcomeExecutionSettlementObservation{reference: ref, record: record}, err
+	})
+	return read.reference, read.record, err
+}
+
+type outcomeExecutionSettlementObservation struct {
+	reference *tidev1.StageArtifactRef
+	record    *OutcomeSettlement
+}
+
+// Share original input proof only inside one synchronous historical observation.
+// Top-level reads authenticate all objects and the catalog before return;
+// recursive reads share their enclosing observation. Publication and financial
+// authority keep their separate checks.
+func readOutcomeExecutionSettlement(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) (*tidev1.StageArtifactRef, *OutcomeSettlement, error) {
 	// The input, accepted descendants and output belong to one historical read.
 	// Keep its bounded receipt inventory through every recursive validator.
 	ctx, _ = withAcceptanceReads(ctx)

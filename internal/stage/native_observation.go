@@ -304,9 +304,14 @@ func (s *nativeObservation) check(ctx context.Context) error {
 			return fmt.Errorf("native Git object changed during observation")
 		}
 	}
-	// Preserve the original storer's checks and independently inspect disk.
-	// A forwarding wrapper can conceal an older observation's reference cache.
-	for _, source := range []storage.Storer{s.Storer, s.fresh} {
+	// Independently inspect the uncached filesystem catalog. A plain filesystem
+	// storer needs no duplicate traversal of that same catalog; forwarding
+	// storers still retain their own checks because they may hide cached refs.
+	sources := []storage.Storer{s.fresh}
+	if _, plainFilesystem := s.Storer.(*filesystem.Storage); !plainFilesystem {
+		sources = []storage.Storer{s.Storer, s.fresh}
+	}
+	for _, source := range sources {
 		refs, within, err := nativeObservationReferences(source)
 		if err != nil {
 			return err
