@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Updated 2026-10-06. PASS applies only to the stated source and scope.
+Snapshot 2026-10-06 at 14:08 UTC. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -40,11 +40,14 @@ owned work remains. Full accepted-fixture browser NOT RUN.
 Candidate [`47073f19`](evidence/stage-task-accepted-observation.json) reduces
 initial checker-input traversals from three to one per synchronous accepted read,
 with independent fresh reads and catalog-change rejection. Focused API scenario,
-lint, unit (2,118 / 2,375), Stage (61 / 176) and Task (56 / 256) checks PASS.
-Outcome admission RUNNING; completion and full 458-spec API NOT RUN. Clean archive
+lint, unit (2,118 / 2,375), Stage (61 / 176), Task (56 / 256) and outcome
+admission (24 / 82) checks PASS. Completion RUNNING; full 458-spec API NOT RUN. Clean archive
 preparation PASS: 1,655 direct matching inputs plus three ignored outputs matching
 committed embedded copies, zero overlays. Five retained support input audits PASS;
-canonical candidate application build and runtime NOT RUN. No Kind speedup claim.
+canonical candidate application build and runtime NOT RUN. Current read-only
+preservation PASS for 94 financial scopes / 39 accepted conditions and all 35
+repositories / 1,205 references, including the latest failed Project. No Kind
+speedup claim. Build/import capacity must be rechecked before execution.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting without

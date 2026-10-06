@@ -185,8 +185,26 @@
       "ownedServers": 0,
       "ownedServersAbsent": true
     },
-    "snapshotAt": "2026-10-06T14:01:41.164483+00:00",
-    "remaining": "Original sequential outcome admission RUNNING; completion/full458 API NOT RUN. Same live runner, original20m package bounds; not restarted"
+    "test-controller-outcome-protocol": {
+      "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "exit": 0,
+      "elapsedSeconds": 532.0914363292977,
+      "finishedAt": "2026-10-06T14:03:52.992202+00:00",
+      "topLevelPasses": 24,
+      "subtestPasses": 82,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "8e23a19017f19974d3163c2cdb32240e50b1868a628653b936d8b8cc320cb4bd",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "snapshotAt": "2026-10-06T14:08:03.751536+00:00",
+    "remaining": "Original outcome completion RUNNING; complete458 API NOT RUN; same original sequential runner"
   },
   "canonicalCandidateBuild": "NOT RUN",
   "freshCandidateRuntime": "NOT RUN",
@@ -214,7 +232,11 @@
     "repository-build-source.json": "4899664c7d9aecdb378b5586c24643d839eb0c7ccee03187afebcac899555ee8",
     "retained-component-input-audit.json": "3af47e26347b7f250534b35f628b298a17a15a687414b976b197ce75bfbc4319",
     "build-harness-preparation.json": "8c2012f77d707d69d39d047e4f5b7755f393683ac14fd5cd0dff7546aa7fe34a",
-    "archive-support-audit-ordering-disposition.json": "65e07da178faca7468316f1b991ddba43f93d9680b34db3acdf70dd7a4f7198e"
+    "archive-support-audit-ordering-disposition.json": "65e07da178faca7468316f1b991ddba43f93d9680b34db3acdf70dd7a4f7198e",
+    "source-qualification-preservation-snapshot.json": "c01101c52eedfe6bd6afd1e76c3aedf154cfb1838606a2a8d85f62e976c50856",
+    "build-preparation-preservation.json": "df70b2c9b01fd5387746878b3da60df4a9b79abd28dbfd1b7d919b5dacd7ad47",
+    "source-guard-incomplete-gates-check.json": "3433b4877d4d298ded61d59e5f9ac9ebfe40858f2cbf000ac3de55664532428b",
+    "candidate-build-capacity-projection.json": "bdbc8593210af2d6cfe88aad340130aa2ae84f92af064ae562a6f989be83843e"
   },
   "sourceCheckpointVerification": {
     "recordedAt": "2026-10-06T13:44:57.508754+00:00",
@@ -233,7 +255,7 @@
     "explicitHookOverrides": false,
     "qualification": "Focused real-API regression beforeFAIL3traversals/afterPASS1perfreshobservation pluscatalog-change rejection; lint-fixPASS. Broader required source checks, canonical archive builds and fresh concurrent acceptance pending. Installed fd50 complete A02 FAIL unchanged; no Kind latency improvement claimed."
   },
-  "updatedAt": "2026-10-06T14:01:41.164483+00:00",
+  "updatedAt": "2026-10-06T14:08:03.751536+00:00",
   "cleanSourcePreparation": {
     "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
     "sourceArchiveSHA256": "8409e1d58e3f6592aa2f73039a189c1241469477d4266b609fc4c2429ae39a95",
@@ -295,5 +317,48 @@
     "requiredSourceGateCount": 7,
     "requiresComplete458API": true,
     "scope": "Prepared canonical CLI/manager/dashboard tooling only; no Docker/backend mutation"
+  },
+  "prebuildPreservation": {
+    "recordedAt": "2026-10-06T14:05:56.657176+00:00",
+    "exit": 0,
+    "candidateSource": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+    "installedSource": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+    "runtimeObservedAt": "2026-10-06T14:04:32.602226+00:00",
+    "financialScopesExact": 94,
+    "acceptedConditionsExact": 39,
+    "nonPodDeclarationsExact": 225,
+    "nonRuntimePodSpecificationsExact": 122,
+    "nativeRepositoriesExact": 35,
+    "nativeReferencesExact": 1205,
+    "lastFailedA02Included": true,
+    "runtimeUIDsPinsAndZeroRestartsExact": true,
+    "engineImages": 263,
+    "engineContainers": 3,
+    "engineVolumes": 13,
+    "originalEngineInventoryAndSelectedBuilderExact": true,
+    "dockerVMOrdinaryAvailableBytes": 707522560,
+    "hostAvailableBytes": 5781626880,
+    "unchangedImportGuardBytes": 625229824,
+    "capacityAboveImportGuard": true,
+    "versions": {
+      "dockerClient": "29.5.2",
+      "buildx": "github.com/docker/buildx v0.34.0-desktop.1 e655a179805a207c4e98cfbd36e978cd0edfb8f9",
+      "kubectlClient": "v1.34.1",
+      "go": "go version go1.26.3 darwin/amd64"
+    },
+    "sourceExact": true,
+    "backendMutationCalls": 0,
+    "applicationBuild": "NOT RUN",
+    "candidateRuntime": "NOT RUN",
+    "scope": "Read-only prebuild preservation including last failed Project; source gates and preimport/rollout rechecks required separately"
+  },
+  "buildCapacityProjection": {
+    "recordedAt": "2026-10-06T14:08:03.751536+00:00",
+    "hostAvailableAtLatestObservation": 5781626880,
+    "historicalPrivateCacheAllocationBytes": 4972154880,
+    "originalHostGuardBytes": 1310720000,
+    "projectedSameAllocationPlusGuardBytes": 6282874880,
+    "projectionShortfallBytes": 501248000,
+    "scope": "Historical peak projection, not a failed build; actual builder setup/build guards and import capacity must be rechecked after source suites; no cleanup/reset executed"
   }
 }
