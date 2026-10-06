@@ -127,9 +127,19 @@ func TestTaskCheckInputReusesProofWithinObservation(t *testing.T) {
 			if err != nil {
 				return false, err
 			}
-			original := first.Executor.JobUID
+			raw, err := encodeTaskCheckInput(first)
+			if err != nil {
+				return false, err
+			}
+			original, err := DecodeTaskCheckInput(raw)
+			if err != nil {
+				return false, err
+			}
 			first.Executor.JobUID = "caller mutation"
+			first.Executor.Reservation.Cents++
 			first.Subject.Prompt = "caller mutation"
+			first.Subject.Spec.StageRef.UID = "caller mutation"
+			first.Subject.Ancestry[0].Stage.UID = "caller mutation"
 			initial := counter.reads
 			second, err := ReadTaskCheckInputArtifact(context.Background(), &counted, owner, ref)
 			if err != nil {
@@ -139,7 +149,7 @@ func TestTaskCheckInputReusesProofWithinObservation(t *testing.T) {
 			if initial == 0 || counter.reads != initial {
 				t.Error("one observation repeated authenticated executor traversal")
 			}
-			if second.Executor.JobUID != original || second.Subject.Prompt == "caller mutation" {
+			if !reflect.DeepEqual(second, original) {
 				t.Fatal("returned input aliases authenticated proof")
 			}
 			cancelled, cancel := context.WithCancel(context.Background())

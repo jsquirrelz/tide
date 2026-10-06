@@ -1,0 +1,116 @@
+{
+  "recordedAt": "2026-10-06T05:31:52.099446+00:00",
+  "classification": "Focused, lint and unit source PASS; complete Stage protocol/controller API IN PROGRESS; clean build/runtime NOT RUN",
+  "baseSource": "c2a51b2903363292c783c1c4bc8d7bd164164025",
+  "failedRunDocumentationCheckpoint": "8dd38bede663f947e8dc1d049a977bd5376778c0",
+  "candidateSourceCheckpoint": null,
+  "sourceManifestSHA256": "4c54e36ce53ecedcb2a71960fbfb3683a1a8bfc248d05835f9f667020bfb32d0",
+  "sourcePaths": 1657,
+  "changedSourcePaths": [
+    "internal/stage/task_check_input_artifact.go",
+    "internal/stage/task_check_read_amplification_test.go"
+  ],
+  "motivation": "Verification-period CPU profile and SHA-checked local copy measurements reveal repeated strict decoding of already authenticated private cached bytes",
+  "implementation": "Only an existing synchronous observation cache hit makes a fresh typed JSON copy. Initial strict decode, subject/executor/lineage proof, exact contextual key, memory bounds, cancellation and final uncached object/reference authentication stay in force. No gates, caps, clocks, APIs, or retry/dispatch semantics change.",
+  "verificationChanges": "Existing proof-reuse regression now checks complete typed equality after caller mutation of nested reservation/Stage pointers and ancestry slice as well as strings",
+  "focused": {
+    "command": [
+      "go",
+      "test",
+      "-count=1",
+      "-v",
+      "-timeout=20m",
+      "./internal/stage",
+      "-run",
+      "^Test(TaskCheck(Input|Settlement)|NativeObservation|StageAcceptanceLimitsRepeatedNativeInputReads|TaskInput(LimitsRepeatedNativeInputReads|FencesNativeReferenceAfterBaseSelection|FencesStagePrerequisiteAfterBaseSelection)|NestedOutcomeLimitsRepeatedNativeInputReads)"
+    ],
+    "startedAt": "2026-10-06T05:17:16.925388+00:00",
+    "exit": 0,
+    "finishedAt": "2026-10-06T05:19:19.536634+00:00",
+    "elapsedSeconds": 122.6196916718036,
+    "sourceExact": true,
+    "topLevelPasses": 22,
+    "subtestPasses": 50,
+    "failures": [],
+    "logSHA256": "18e75759194b6f986f844e0f314392104c141cd6392be6c36b7d52ef23805abd"
+  },
+  "requiredTargets": [
+    "lint-fix",
+    "test",
+    "test-stage-protocol",
+    "test-controller-api"
+  ],
+  "requiredTargetsReason": "Repository Go workflow plus complete affected native Stage readers/protocols and full API/controller coverage; previous ten-suite results remain scoped to c2, not relabeled for this source",
+  "requiredRunnerSessionID": 86960,
+  "requiredResults": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 333.1712188264355,
+      "finishedAt": "2026-10-06T05:25:10.612905+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 189.3146166037768,
+      "finishedAt": "2026-10-06T05:28:21.469931+00:00",
+      "topLevelPasses": 2118,
+      "subtestPasses": 2375,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 12.426 seconds",
+        "42 Passed | 0 Failed | 0 Pending | 0 Skipped",
+        "Ran 9 of 9 Specs in 8.409 seconds",
+        "9 Passed | 0 Failed | 0 Pending | 0 Skipped"
+      ],
+      "sourceExact": true,
+      "logSHA256": "5c1bd4ade5c6b9d0a61470ac9eb79f6697e9e1019e8e971fb3edeaf8dd3fa88c",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 168.8553627571091,
+      "ci300sWallPassed": true
+    }
+  },
+  "runtime": "NOT RUN",
+  "browser": "NOT RUN",
+  "representativeCoding": "NOT RUN",
+  "completeA02Acceptance": false,
+  "limits": [
+    "Latest c2 A02 remains FAIL: -30s executor overlap and a suspended outcome Unknown",
+    "Focused tests do not establish full source qualification or runtime acceptance",
+    "Local pure-copy elapsed improvement does not establish end-to-end or admission speedup",
+    "Profile during verification does not prove initial executor admission-gap causality",
+    "A new source checkpoint, clean archive/build/image audit and fresh bounded fixture are required before runtime claims",
+    "Production adoption, remaining A01-A19, F-93 and release stay open"
+  ],
+  "historicalScopeDiagnostic": {
+    "recordedAt": "2026-10-06T05:26:15.893951+00:00",
+    "scope": "Read-only retained baseline/log correlation, not dispatch-gap causal proof",
+    "taskUID": "18fecfba-e4a4-48c1-8863-5beddec6612a",
+    "projectUID": "cc414d97-adaa-4a88-a875-603f9a4e4246",
+    "projectName": "repository-a02-parallel-1791155808",
+    "currentFreshProjectUID": "cabfff59-81d4-4550-a2c5-e38603b5ed3a",
+    "sameAsCurrentFreshProject": false,
+    "windowExhaustionErrorsFromThisTask": 183,
+    "baselineExecutionStates": {
+      "stageCheckExecution": "Completed",
+      "stageExecution": "Completed"
+    },
+    "backendWrites": 0,
+    "limitation": "Recurrent errors on a historical scope demonstrate background work, not its CPU cost or sole cause of current fixture failure"
+  }
+}

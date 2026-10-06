@@ -27,44 +27,30 @@ Full adoption and production deployment remain unqualified.
 | A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Last isolated clean installation: [`c2a51b29`](evidence/stage-reference-retry-repository-build.json).
-Clean archive/CLI/canonical manager/dashboard builds, static OCI audits, CRI pins
-and rollouts **PASS**, zero overlays. Five support images retain unchanged-input
-audits, not fresh rebuilds. Preservation **PASS** for 70 financial scopes,
-32 repositories / 1,031 refs and original configuration; stability of 27 accepted
-conditions **PASS** (65.464s / 10 observations). Latest complete A02 is **FAIL** on `c2a51b29`.
-Git listener recovery preserved the seed; durable seed-init recovery stays open.
-[Dependency identity/Git/TLS preflight](evidence/stage-reference-retry-runtime-observation.json)
-**PASS** repeated on `c2a51b29` immediately before fresh admission; current fence
-is retained with the new run receipt.
-[Capacity recovery](evidence/stage-reference-retry-capacity.json) **PASS**;
-eight historical images remain authenticated cold archives. Owned builder is
-retired, original loaded resources exact. Dependency audit/bundle warnings need
-release triage; full release is unqualified. Detailed limits remain in history.
+Last clean isolated installation: [`c2a51b29`](evidence/stage-reference-retry-repository-build.json).
+CLI/canonical manager/dashboard builds, OCI audits, CRI pins and rollouts
+**PASS**, zero overlays. Five support images retain unchanged-input audits,
+not fresh rebuilds. Preservation **PASS**: 70 financial scopes, 32 repositories /
+1,031 refs, original configuration and 27 accepted conditions observed for
+65.464s. Source checks **PASS** on c2: all ten required/affected gates, complete
+458-spec API suite without skips; unit wall 176.738s meets unchanged 300s bound.
+These passes do not supersede its complete runtime **FAIL**.
 
-Source checkpoint `c2a51b29` — [creation-reference retry candidate](evidence/stage-task-creation-reference-retry.json):
-one complete revalidation retry before Job creation; original receipt, reservation
-and clocks stay fixed. Focused binding **PASS** (8 / 23), native observation
-**PASS** (11 / 20), selected real API **PASS** (2 of 458; 456 skipped by focus).
-Initial lint **FAIL** retained; after helper extraction, affected focused checks,
-lint (zero issues) and unit (2,118 / 2,375 across 45 packages) **PASS** on exact
-frozen source. Unit wall 176.738s meets the unchanged 300s CI bound.
-Complete Stage protocol **PASS** (293 / 1,412, 867.237s within original 20m).
-Task controller **PASS** (56 / 256); Stage controller **PASS** (61 / 176).
-Inventory, financial, outcome admission and completion **PASS**. Full controller
-API **PASS** (458 of 458 specs, no skips/failures, 983.314s within original 20m).
-[Clean archive and CLI build](evidence/stage-reference-retry-repository-build.json)
-**PASS** (zero overlays), including canonical manager/dashboard, static OCI
-audits, CRI imports and isolated rollouts.
-Five retained support images have unchanged-input audits. Fresh candidate runtime **FAIL**; browser **NOT RUN**. Repeated validation and
-activation latency are the next investigation targets; local decode measurements
-are not end-to-end qualification.
+New [check-input copy candidate](evidence/stage-task-check-copy-reuse.json):
+focused proofs **PASS** (22 / 50), lint **PASS** (zero issues), unit **PASS**
+(2,118 / 2,375; 168.855s within 300s). Complete Stage protocol/controller API
+**IN PROGRESS**. Cache-hit copy only; first validation
+and final native fences remain. Clean build/runtime **NOT RUN**. Local decode
+measurements do not prove admission or end-to-end improvement.
 
-[Next bounded delivery](checkpoint-and-next-deliveries.md): concurrent execution
-through join/Stage/root/Project acceptance, exact accounting and real browser
-correlation. Then one representative coding workflow measuring accepted output,
-human intervention, elapsed time and complete cost. That coding workflow is
-**NOT RUN**; fixture cents do not establish its economics.
+[Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
+overlap, accepted join/Stages/root/Project, exact all-role accounting and real
+browser correlation from a clean repository build. Then one representative
+coding workflow measuring accepted output, human intervention, elapsed time
+and complete cost. Coding **NOT RUN**; fixture cents do not establish economics.
 
-F-93/default-parallel etcd, remaining A01–A19, adoption and release qualification
-remain open. Full adoption and production deployment remain unqualified.
+Durable Git seed-init recovery, [release dependency/bundle findings](evidence/stage-reference-retry-repository-build.json),
+F-93/default-parallel etcd, remaining A01–A19, coexistence/import/rollback and
+release qualification remain open. Eight historical images are preserved in
+authenticated cold archives; [capacity recovery](evidence/stage-reference-retry-capacity.json)
+and owned-builder retirement have scoped recorded limits.

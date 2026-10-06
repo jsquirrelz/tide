@@ -10428,3 +10428,54 @@ change is limited to the already authenticated per-observation cache hit; first
 untrusted decode, contextual keys, lifetime/bounds and final uncached native
 authentication must remain. Runtime throughput and activation still need fresh
 clean-build qualification. No repeated failed run is revived.
+
+
+## 2026-10-06 — Bounded check-input copy candidate and unchanged admission limit
+
+Documentation checkpoint 8dd38bed preserves the terminal c2 runtime failure,
+scoped native/accounting proofs and measured diagnostic limits. Normal Git hooks
+run without overrides; source, all three unrelated planning edits, main and
+preservation refs stay exact; index is empty after commit.
+
+The new source candidate changes two paths only. Already authenticated private
+check-input cache hits copy bytes into a new typed value instead of repeating
+strict format/subject validation. First reads remain strict; exact contextual
+keys, per-observation lifetime, memory limits, caller cancellation and final
+uncached native object/reference fences remain unchanged. The existing proof
+reuse test now mutates nested reservation/Stage pointers and the ancestry slice
+and compares the complete second value against a separately validated original.
+
+Focused complete relevant read/fence checks exit 0 in 122.620s, 22 top-level /
+50 subtest passes, no failures, exact source. Serial required lint-fix/unit and
+complete affected Stage protocol/full controller API runner 86960 is IN PROGRESS
+with original deadlines; no deployed or end-to-end speedup is claimed. The
+previous ten-suite PASS stays tied to c2. Clean candidate builds/runtime NOT RUN.
+
+Local retained outcome input SHA validation also narrows the c2 activation
+failure: original first Stage verification input caps wall clock at 480s, with
+60s Job grace and a 720s shared verification window from 04:57:11 UTC. Admission
+therefore requires activation by 05:00:11 UTC; the suspended Job is not created
+until 04:59:55 UTC. The first observed hold at 05:00:25 says the remaining
+original duration cannot contain worker and Job grace. This records the actual
+time constraint; no original cap, window or clock is enlarged. A copy-only
+optimization does not itself establish why initial independent executor
+admission was serial or prove positive overlap. Future qualification must
+measure admission/activation explicitly as well as native acceptance.
+
+
+Read-only post-failure log correlation identifies 183 integration-window
+exhaustion errors on historical Task UID 18fecfba-e4a4-48c1-8863-5beddec6612a
+from Project cc414d97-adaa-4a88-a875-603f9a4e4246, rather than the fresh cabfff59
+fixture. This establishes continuing background work in the shared development
+namespace, not its measured CPU share or the sole cause of dispatch delay. No
+historical objects, conditions, clocks or runtime opt-ins are edited to remove
+that load. Clean-build helpers are prepared for a fresh private builder, without
+starting it or running heavyweight builds during the bounded unit wall check.
+
+
+Copy candidate lint-fix exits 0 in 333.171s with zero issues and exact frozen
+source. Unit exits 0 in 189.315s including preparation, 2,118 top-level /
+2,375 subtest passes across 45 packages, no skips/failures; measured test wall
+168.855s passes the original 300s bound. Four owned envtest processes are absent
+at terminal. Complete Stage protocol begins 05:28:22 UTC; full controller API
+remains queued, all original deadlines unchanged. No candidate image rollout.

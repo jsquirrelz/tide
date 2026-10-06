@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -165,7 +166,14 @@ func ReadTaskCheckInputArtifact(ctx context.Context, repo *gogit.Repository, tas
 		// on every recursive read. Never reuse across observation boundaries.
 		if state != nil && !state.exhausted {
 			if cached, ok := state.inputs[key]; ok {
-				return DecodeTaskCheckInput(cached)
+				// These private bytes came from the fully validated input below.
+				// Copy into a fresh value without repeating its JSON/subject proof;
+				// the enclosing observation still authenticates native evidence.
+				var input TaskCheckInput
+				if err := json.Unmarshal(cached, &input); err != nil {
+					return nil, err
+				}
+				return &input, nil
 			}
 		}
 		input, err := readObservedTaskCheckInputArtifact(ctx, observed, task, ref)
