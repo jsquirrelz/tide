@@ -12057,3 +12057,20 @@ A01–A19, coexistence/import/rollback and release qualification remain open.
 Independent ordinary reads authenticate all 30 compressed artifacts and original
 owner/mode/mtime at 16:46:05 UTC, exit 0. Host capacity at that verification is
 5,838,929,920 bytes; no additional candidate transformation is performed.
+
+
+The owned isolated builder setup finishes exit 0 at 16:49:06 UTC, including its
+filesystem probe. Only the authenticated backed-up BuildKit image, unique owned
+container/volume/context and private host-backed ext4 cache are added; all original
+263 images / 3 containers / 13 volumes and selected builder remain preserved.
+Host free space is 6,689,456,128 bytes at setup finish; node ordinary free space
+is 442,486,784 bytes, below the unchanged later import guard while this owned
+builder is present. Import remains NOT RUN; recheck after owned retirement.
+
+The same canonical manager/dashboard build runner starts manager at 16:49:38 UTC
+on c141, after all nine source gates and clean CLI authenticate again. Original
+1,800s per-role, 1.25GiB host floor and 128MiB node floor remain intact. Manager
+RUNNING; dashboard follows, currently NOT RUN. Exports are private OCI archives,
+without Docker engine load or Kind import/rollout. Prepared static OCI audit and
+owned-retirement helpers pass syntax only; they have not executed. New images
+and runtime improvement are not claimed before their terminal receipts/audits.

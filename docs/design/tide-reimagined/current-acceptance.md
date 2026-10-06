@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Snapshot 2026-10-06 at 16:46 UTC. PASS applies only to the stated source and scope.
+Snapshot 2026-10-06 at 16:51 UTC. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -43,7 +43,8 @@ outcome completion 27 / 92 passes within its original 20m package bound. Focused
 native-read and settlement fault/recovery checks PASS. Clean archive reconciles
 1,660 inputs with **zero development overlays**; clean CLI build PASS. Five
 retained support closures match original sources; they have not been rebuilt.
-Canonical candidate manager/dashboard images and candidate runtime **NOT RUN**.
+Canonical candidate manager image **RUNNING**; dashboard image and candidate
+runtime **NOT RUN**.
 The earlier `47073f19` completion timeout remains FAIL in the historical record.
 No deployed speedup or complete concurrency improvement is claimed.
 
@@ -52,7 +53,9 @@ conditions, 35 repositories / 1,205 references and installed UIDs/pins/restarts
 unchanged. Byte-preserving filesystem compression of closed owned archives and
 binaries recovers nominal allocation; original source/runtime/fixtures stay
 preserved. Host capacity subsequently rises above the unchanged builder setup
-threshold; fresh capacity checks remain mandatory before build/import.
+threshold. Owned isolated builder/filesystem probe PASS; original Docker
+inventory and selected builder preserved. Manager build uses the original 1,800s
+bound and canonical recipe; fresh capacity/identity checks precede import.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting without

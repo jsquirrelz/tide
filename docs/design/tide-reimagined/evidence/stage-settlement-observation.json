@@ -410,7 +410,7 @@
       "ownedServersAbsent": true
     }
   },
-  "canonicalCandidateBuild": "Clean-source CLI PASS; canonical manager/dashboard images NOT RUN",
+  "canonicalCandidateBuild": "Clean-source CLI PASS; canonical manager image RUNNING, dashboard image NOT RUN",
   "candidateRuntime": "NOT RUN",
   "installedRuntime": "fd50 complete A02 FAIL unchanged",
   "fullBrowser": "NOT RUN",
@@ -418,7 +418,7 @@
   "fullAdoptionGoalComplete": false,
   "storageChanges": 31,
   "qualificationLimits": [
-    "All nine source gates and clean CLI PASS on c141; canonical application images, fresh Kind acceptance and complete browser correlation NOT RUN",
+    "All nine source gates and clean CLI PASS on c141; canonical manager image RUNNING, dashboard image and fresh Kind/browser acceptance NOT RUN",
     "Focused counters and fault cases do not establish runtime speedup or complete acceptance",
     "Original470 completion timeout remains FAIL; no watchdog raised or aggregate failure waived",
     "Original nested receipt-inventory failure retained; application composition corrected, test unchanged",
@@ -463,9 +463,12 @@
     "prebuild-qualified-preservation.json": "43d92451d61f6517f73cb6268c5ead221aa6cc245d9e9fe7bf50d2a0e824b27a",
     "closed-build-artifact-compaction-result.json": "f8b0be9abfa3a14c2048b733357280a4d7106a917b627665369b98d02e63f009",
     "source_qualification_guard.py": "d546e32f1fb6888cc5036e91a833ad1e09553af71db6b71594aebd6ab6b606b6",
-    "closed-build-artifact-normal-read-verification.json": "04017407a405362f51130bddac42fb9c30c19172415fcf090c65c3400c0ca34b"
+    "closed-build-artifact-normal-read-verification.json": "04017407a405362f51130bddac42fb9c30c19172415fcf090c65c3400c0ca34b",
+    "host-builder-setup-result.json": "2baccfbfdbeedd6bd4a1e9e28173223cae54c3a07fb35bc515a8f7a4b63a7208",
+    "builder-filesystem-probe-ext4-result.json": "3cbea892a16a807e9407d6e8b938347e0d0c35e5771217984e6966d3d1f07030",
+    "postbuild-audit-retirement-preparation.json": "9703035bb1d16424fdd87b8a1c6139afd644b072d517a19a95f0ad1729f57351"
   },
-  "updatedAt": "2026-10-06T16:46:41.869726+00:00",
+  "updatedAt": "2026-10-06T16:51:19.128252+00:00",
   "sourceCheckpointVerification": {
     "recordedAt": "2026-10-06T15:05:46.853784+00:00",
     "exit": 0,
@@ -980,5 +983,167 @@
     "allocatedBytesReductionFromActionReceipt": 1231982592,
     "sourceRuntimeDockerChanges": 0,
     "hostAvailableBytesNow": 5838929920
+  },
+  "ownedBuilderSetup": {
+    "startedAt": "2026-10-06T16:47:55.517333+00:00",
+    "finishedAt": "2026-10-06T16:49:09.139552+00:00",
+    "steps": [
+      {
+        "step": "restore-private-builder-image",
+        "command": [
+          "docker",
+          "image",
+          "load",
+          "--input",
+          "/tmp/tide-stage-acceptance-validation-observation-20261005/private-buildkit-image-backup.tar"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 47.08733091503382,
+        "finishedAt": "2026-10-06T16:48:45.052259+00:00"
+      },
+      {
+        "step": "format-exclusive-private-cache",
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--name=tide-ext4-cache-format-settlement-proof-20261006",
+          "--network=none",
+          "--read-only",
+          "--entrypoint=/usr/sbin/mkfs.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-stage-settlement-observation-20261006/host-buildkit-cache.ext4,dst=/cache.ext4",
+          "sha256:292f54007d435c6d0ec6e62f12bf50873e58de33f652066aa609aeab00b5ae22",
+          "-F",
+          "-m",
+          "0",
+          "-E",
+          "lazy_itable_init=1,lazy_journal_init=1",
+          "/cache.ext4"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 3.0972898341715336,
+        "finishedAt": "2026-10-06T16:48:48.353485+00:00"
+      },
+      {
+        "step": "start-private-ext4-builder",
+        "command": [
+          "docker",
+          "run",
+          "-d",
+          "--name",
+          "tide-host-ext4-settlement-proof-builder-20261006",
+          "--restart=no",
+          "--platform=linux/amd64",
+          "--privileged",
+          "--user=0:0",
+          "--cpus=2",
+          "--memory=3g",
+          "--memory-swap=3g",
+          "--mount",
+          "type=bind,src=/tmp/tide-stage-settlement-observation-20261006/host-buildkit-cache.ext4,dst=/cache-image.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-stage-settlement-observation-20261006/host-ext4-buildkitd.toml,dst=/etc/buildkit/buildkitd.toml,readonly",
+          "--mount",
+          "type=bind,src=/tmp/tide-stage-settlement-observation-20261006/host-ext4-builder-entrypoint.sh,dst=/private-builder-entrypoint.sh,readonly",
+          "--entrypoint=/bin/sh",
+          "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+          "/private-builder-entrypoint.sh"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.1490089613944292,
+        "finishedAt": "2026-10-06T16:48:49.504647+00:00"
+      },
+      {
+        "step": "register-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "create",
+          "--name",
+          "tide-host-ext4-settlement-proof-20261006",
+          "--driver",
+          "remote",
+          "--driver-opt",
+          "default-load=true",
+          "docker-container://tide-host-ext4-settlement-proof-builder-20261006"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.1834471812471747,
+        "finishedAt": "2026-10-06T16:48:50.706360+00:00"
+      },
+      {
+        "step": "bootstrap-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "inspect",
+          "--bootstrap",
+          "tide-host-ext4-settlement-proof-20261006"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 8.917335418052971,
+        "finishedAt": "2026-10-06T16:48:59.624988+00:00"
+      },
+      {
+        "step": "probe-private-builder-filesystem",
+        "command": [
+          "python3",
+          "/tmp/tide-stage-settlement-observation-20261006/run_builder_filesystem_probe_ext4.py"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 7.0825677858665586,
+        "finishedAt": "2026-10-06T16:49:06.713809+00:00"
+      }
+    ],
+    "terminal": true,
+    "exit": 0,
+    "originalImagesContainersVolumesPreserved": true,
+    "newOwnedBuilderVolumes": [
+      "8b47aca4ecefe359c06e657a992c25a5601257d09c0e81cfa32f8e8f0e8bd498"
+    ],
+    "candidateSourceOnly": true,
+    "sourceQualification": "All nine required source tiers and focused native-read/settlement regressions PASS before builder setup",
+    "applicationCompilation": "NOT RUN",
+    "selectedBuilderUnchanged": true,
+    "initialCapacity": {
+      "hostAvailableBytes": 5830041600,
+      "dockerVMOrdinaryAvailableBytes": 697294848
+    },
+    "finalCapacity": {
+      "hostAvailableBytes": 6689456128,
+      "dockerVMOrdinaryAvailableBytes": 442486784
+    },
+    "cacheAllocatedBytes": 21106688,
+    "builderImageID": "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+    "builderContainerID": "3536cfb78be0262fd1b29382adcfa61c84b9990ca686a77a668690860a19b208",
+    "originalBuilderDigest": "moby/buildkit@sha256:c1d0a1bc930a427f99f72220d1b263d6986d4592b21507fbc7f8bf7ecdaed004",
+    "builderImageRestoredFromAuthenticatedPrivateArchive": true,
+    "sourceManifestExact": true,
+    "scope": "Private builder reconstruction and filesystem qualification only; new app images not built or deployed"
+  },
+  "currentCanonicalImageBuild": {
+    "role": "manager",
+    "startedAt": "2026-10-06T16:49:38.972343+00:00",
+    "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "originalBuildTimeoutSeconds": 1800,
+    "preCapacity": {
+      "hostAvailableBytes": 6686638080,
+      "dockerVMOrdinaryAvailableBytes": 442441728,
+      "cacheFileAllocatedBytes": 21557248
+    },
+    "status": "RUNNING",
+    "scope": "Canonical manager Dockerfile, private OCI export; dashboard follows in same bounded runner; import/rollout NOT RUN"
+  },
+  "postbuildPreparation": {
+    "recordedAt": "2026-10-06T16:50:30.498159+00:00",
+    "preparedHelpers": {
+      "audit_repository_oci.py": "5bbe1d476a073105d84d05be18c20de1bbe1a2ab13c39494ea873ae54d0170d4",
+      "runtime_qualification_guard.py": "a8104402e187852222602c09e7ccf272b8f5727e87a9122110587713c34867c1",
+      "retire_owned_builder.py": "7df9a9b17ce496259c489ec7cd8c54790a42c5f895ea97a0a057e09123c17da6"
+    },
+    "pythonSyntax": "PASS",
+    "helperExecuted": false,
+    "scope": "Retained established audit/retirement guards; unique current owned builder and qualified source identity reconciled; no import/rollout helper yet changed or run"
   }
 }
