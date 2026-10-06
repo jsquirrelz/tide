@@ -352,7 +352,43 @@
       "ownedServers": 0,
       "ownedServersAbsent": true
     },
-    "remaining": "Original nine-gate runner RUNNING outcome admission; completion/full458 API NOT RUN; original bounds unchanged"
+    "test-controller-outcome-protocol": {
+      "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+      "exit": 0,
+      "elapsedSeconds": 512.8219881402329,
+      "finishedAt": "2026-10-06T15:40:48.327286+00:00",
+      "topLevelPasses": 24,
+      "subtestPasses": 82,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "5f5f8ffb9cab2ea7a66b7c0db188720a02a00610e1581dcb9958868fe2bfef67",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-outcome-completion": {
+      "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+      "exit": 0,
+      "elapsedSeconds": 1137.9011461446062,
+      "finishedAt": "2026-10-06T15:59:48.065810+00:00",
+      "topLevelPasses": 27,
+      "subtestPasses": 92,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "815f758e1042529312f00cef04b643aa61ebdc97e8c688ffbe396af1a426c1e3",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "remaining": "Original nine-gate runner RUNNING full458 API; no watchdog extension"
   },
   "canonicalCandidateBuild": "NOT RUN",
   "candidateRuntime": "NOT RUN",
@@ -360,13 +396,14 @@
   "fullBrowser": "NOT RUN",
   "representativeCoding": "NOT RUN",
   "fullAdoptionGoalComplete": false,
-  "storageChanges": 0,
+  "storageChanges": 1,
   "qualificationLimits": [
     "Focused counters and fault cases do not establish runtime speedup or complete acceptance",
     "Original source package timeout remains FAIL; no watchdog raised or aggregate failure waived",
     "Original nested receipt-inventory failure is retained; application composition corrected, test unchanged",
     "No API cache, financial headroom reuse, Lease/dispatch/publication change or source overlay",
-    "Same-size dashboard binaries differ; storage investigation only, no coalescing/compression/deletion performed"
+    "Same-size dashboard binaries differ; storage investigation only, no coalescing/compression/deletion performed",
+    "Completion now passes under original bound; full API, new application build and Kind acceptance still pending. Allocated archive size reduction does not qualify available build/import capacity."
   ],
   "privateEvidenceHashes": {
     "initial-diagnosis.json": "1d06ef4d92f27b9e1fe460c7733daebf1ebca9b1298036d546fc828104af4cc1",
@@ -388,9 +425,14 @@
     "build-gate-test-inventory-private.jsonl": "4be76abed8a6f520e017a97f24639462027e921229dae4d4fe0f610440933fdf",
     "build-harness-preparation.json": "1555af4917803c1702cfe7b1d039ce472864217765372c8513d9f2691c2afbd6",
     "source-guard-pending-result.json": "87d7c42661a53245bb102ceb5b6638fa93b820f7f9dad840a2d6c924c920d835",
-    "build-preparation-preservation.json": "ae7c64d267bbb9e07715c8c504bb444bf2fcccd105de96e5e91e81550c2d25fb"
+    "build-preparation-preservation.json": "ae7c64d267bbb9e07715c8c504bb444bf2fcccd105de96e5e91e81550c2d25fb",
+    "source-archive-compression-probe-failure.json": "1b811136a8d432e7bd8479febc87eea0a4f8e09af101a4d474de458e70673bb5",
+    "source-archive-compression-unsandboxed-probe-result.json": "2902b0cf13a647062ee49914dbb0cd567ec4d9d1dbea75b696018d6c6c18ca6f",
+    "source-archive-compression-action-journal.json": "b115c126e0dca4dd6548bd5e8b6dc4bafa566c3435952651166c11407065d006",
+    "compressed-archive-normal-read-verification.json": "e28d75b0cb1aaa77c656365978a2d579478dde72e7f13f929c7bb264fa682053",
+    "completion-common-test-timing-live.json": "5ce821d62c422c563d621637026c8b125a62b8b210c4a4316edbc823cad3d448"
   },
-  "updatedAt": "2026-10-06T15:34:00.233146+00:00",
+  "updatedAt": "2026-10-06T16:03:47.595055+00:00",
   "sourceCheckpointVerification": {
     "recordedAt": "2026-10-06T15:05:46.853784+00:00",
     "exit": 0,
@@ -678,5 +720,134 @@
       "installed-fd50-baseline-a02-final-runtime-private.json": "15c24f2daf40afb88d98af14113f930360fd4c312d1e8f42f70ef8fb85590214",
       "installed-fd50-baseline-a02-final-native-reference-catalog-private.json": "859b6e3238b01cca2fbdf3351a73d30c6c07c4a7becf73d0a9ac3603caedf4cf"
     }
-  }
+  },
+  "retainedArchiveCompression": {
+    "recordedAt": "2026-10-06T15:48:51.407898+00:00",
+    "phase": "atomic replacement verified",
+    "sourcePath": "/tmp/tide-stage-settlement-observation-20261006/repository-source.tar",
+    "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "archiveSHA256": "82fcc2922e0eb0846fe675fb5c44c27b0f2ad443bceedbd41601bca2b0417577",
+    "before": {
+      "bytes": 122828800,
+      "allocatedBytes": 122830848,
+      "mode": 384,
+      "uid": 501,
+      "gid": 0,
+      "mtimeNs": 1791299763790576570,
+      "flags": 0,
+      "links": 1,
+      "inode": 81873938
+    },
+    "verifiedReplacement": {
+      "bytes": 122828800,
+      "allocatedBytes": 48316416,
+      "mode": 384,
+      "uid": 501,
+      "gid": 0,
+      "mtimeNs": 1791299763790576570,
+      "flags": 32,
+      "links": 1,
+      "inode": 82025024
+    },
+    "sourceArchiveReplaced": true,
+    "scope": "Filesystem compression representation only; original archive bytes/path/ownership/mode/mtime preserved; independent original Git commit remains retained",
+    "finishedAt": "2026-10-06T15:48:53.762605+00:00",
+    "exit": 0,
+    "after": {
+      "bytes": 122828800,
+      "allocatedBytes": 48316416,
+      "mode": 384,
+      "uid": 501,
+      "gid": 0,
+      "mtimeNs": 1791299763790576570,
+      "flags": 32,
+      "links": 1,
+      "inode": 82025024
+    },
+    "allocatedBytesRecovered": 74514432,
+    "bytesOwnershipModeMtimeExact": true,
+    "hostAvailableBytes": 4498989056,
+    "sourceAndRuntimeChanges": 0,
+    "rollback": "Restore an uncompressed representation with documented ditto --nohfsCompression --nopreserveHFSCompression into a new private file; verify archive SHA/mode/owner/mtime, then atomically replace; original Git source remains independently preserved"
+  },
+  "compressionProbeFailure": {
+    "recordedAt": "2026-10-06T15:42:55.275659+00:00",
+    "probeExit": 1,
+    "dittoExit": 0,
+    "archiveByteEquivalence": "FAIL",
+    "originalArchiveAuthentic": true,
+    "originalReplaced": false,
+    "files": {
+      "repository-source.tar": {
+        "bytes": 122828800,
+        "allocatedBytes": 122830848,
+        "flags": 0,
+        "mode": 384,
+        "inode": 81873938,
+        "links": 1,
+        "mtimeNs": 1791299763790576570,
+        "SHA256": "82fcc2922e0eb0846fe675fb5c44c27b0f2ad443bceedbd41601bca2b0417577"
+      },
+      "source-archive-compression-probe.tar": {
+        "bytes": 0,
+        "allocatedBytes": 48316416,
+        "flags": 0,
+        "mode": 384,
+        "inode": 82019012,
+        "links": 1,
+        "mtimeNs": 1791299763790576570,
+        "SHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "scope": "Failed byte-equivalence assertion on private compressed probe; original source/archive/runtime untouched"
+  },
+  "compressionProbeOutsideSandbox": {
+    "recordedAt": "2026-10-06T15:44:42.549958+00:00",
+    "exit": 0,
+    "elapsedSeconds": 3.3613440301269293,
+    "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "archiveSHA256": "82fcc2922e0eb0846fe675fb5c44c27b0f2ad443bceedbd41601bca2b0417577",
+    "sourcePath": "/tmp/tide-stage-settlement-observation-20261006/repository-source.tar",
+    "probePath": "/tmp/tide-stage-settlement-observation-20261006/source-archive-compression-unsandboxed-probe.tar",
+    "archiveBytesExact": true,
+    "modeOwnerMtimeExact": true,
+    "sourceMetadataBefore": {
+      "bytes": 122828800,
+      "allocatedBytes": 122830848,
+      "mode": 384,
+      "uid": 501,
+      "gid": 0,
+      "mtimeNs": 1791299763790576570,
+      "flags": 0,
+      "links": 1,
+      "inode": 81873938
+    },
+    "probeMetadata": {
+      "bytes": 122828800,
+      "allocatedBytes": 48316416,
+      "mode": 384,
+      "uid": 501,
+      "gid": 0,
+      "mtimeNs": 1791299763790576570,
+      "flags": 32,
+      "links": 1,
+      "inode": 82025024
+    },
+    "potentialAllocatedBytesRecovered": 74514432,
+    "originalReplaced": false,
+    "hostAvailableBytes": 3312713728,
+    "scope": "Filesystem representation probe of this candidate-owned archive only; original archive unchanged, no application/runtime change"
+  },
+  "compressedArchiveOrdinaryRead": {
+    "recordedAt": "2026-10-06T15:56:47.351918+00:00",
+    "ordinarySandboxRead": "PASS",
+    "archiveSHA256": "82fcc2922e0eb0846fe675fb5c44c27b0f2ad443bceedbd41601bca2b0417577",
+    "logicalBytes": 122828800,
+    "allocatedBytes": 48316416,
+    "flags": 32,
+    "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "sourceArchiveBytesExact": true,
+    "scope": "Ordinary file reads transparently authenticate the compressed representation; no new archive/build/source qualification claim"
+  },
+  "storageChangesScope": "One closed candidate-owned archive replaced by verified compressed filesystem representation; original bytes/path/owner/mode/mtime exact. Compression flag/inode change. Source/runtime/backend mutations: zero."
 }

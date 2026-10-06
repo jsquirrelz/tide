@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Snapshot 2026-10-06 at 15:34 UTC. PASS applies only to the stated source and scope.
+Snapshot 2026-10-06 at 16:03 UTC. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -43,8 +43,8 @@ package timeout, 25 / 84 passes. Original runner stopped; full 458-spec API NOT 
 Clean archive/support-input preparation PASS; candidate build/runtime NOT RUN.
 [`c1415df8` native-read correction](evidence/stage-settlement-observation.json):
 focused observation/settlement, lint/unit, all Stage contracts, financial and
-controller Stage/Task protocols PASS. Outcome admission RUNNING; completion and
-full 458-spec API NOT RUN. Clean archive reconciles 1,660 inputs with zero
+controller Stage/Task/outcome admission/completion protocols PASS; completion
+27 / 92 finishes within original 20m package bound. Full 458-spec API RUNNING. Clean archive reconciles 1,660 inputs with zero
 overlays; five retained support closures match original sources (zero fresh
 support builds). Canonical application build/runtime NOT RUN. No Kind speedup
 claim. Fresh read-only preservation PASS: 94 financial / 39 accepted scopes,

@@ -11947,3 +11947,50 @@ import capacity must be rechecked after source qualification. No shared prune,
 artifact coalescing/compression/deletion, fixture reset, deadline change or
 backend mutation is performed. Candidate application compilation/live acceptance
 and representative coding remain NOT RUN; full adoption remains open.
+
+The same original c141 runner completes outcome admission exit 0 at 15:40:48
+UTC: 24 / 82 in 512.822s whole, exact source, no skips/failures/timeouts. Outcome
+completion then starts at 15:40:48 UTC and exits 0 at 15:59:48 UTC: all 27 top-level
+/ 92 subtests PASS, package 1,113.186s within the unchanged 20m bound, whole phase
+1,137.901s. No skips/failures/timeouts and no owned remaining test servers. Both
+fresh settlement observations require one initial original-input commit read.
+The original 470 timeout remains FAIL. Full458 API starts at 15:59:48 UTC on the
+same frozen source and remains RUNNING; no application is compiled or deployed.
+A private common-test timing snapshot is explicitly partial and uncontrolled;
+these protocol results do not establish a Kind speedup or timeout cause.
+
+Host available space remains below the original builder setup guard during
+source qualification. A bounded filesystem-compression probe on a new private
+copy of the authenticated candidate source TAR returns ditto exit 0, but the
+byte-equivalence assertion FAILS: its ordinary data fork is zero-length,
+compression flag unset and compressed-data extended attributes present. The
+original archive remains authentic and untouched; that failed copy is never
+used for qualification or replacement. A metadata-read helper initially assumes
+Python os.listxattr exists on this runtime; that read fails without mutation and
+is corrected to supported local inspection. Local chflags documentation marks
+UF_COMPRESSED internal/undefined for manual modification; no flag is manually set.
+
+The same documented ditto copy operation outside the sandbox succeeds: all
+122,828,800 original archive bytes and SHA256
+`82fcc2922e0eb0846fe675fb5c44c27b0f2ad443bceedbd41601bca2b0417577`
+match, as do ownership, mode and modification time. Allocation falls from
+122,830,848 to 48,316,416 bytes and the supported compression flag is present.
+This distinguishes the two execution environments; it does not establish a
+general filesystem diagnosis. The original archive and verified copy are closed
+according to a targeted lsof check. A journaled atomic replacement then exits 0
+at 15:48:53 UTC, preserving original path/bytes/ownership/mode/mtime. Compression
+flag and inode change; nominal allocated reduction is 74,514,432 bytes. The
+independent original Git commit remains preserved. Subsequent ordinary sandboxed
+reads authenticate the complete same archive SHA, proving readable representation.
+The failed private probe and its failure receipt remain retained.
+
+Only this closed candidate-owned archive changes representation. No source,
+runtime, native repository, fixture clocks, budgets, shared Docker resource,
+image or volume changes. Other storage transformations are held while the live
+completion gate finishes; future capacity recovery remains restricted to owned,
+closed and authenticated artifacts with byte/metadata verification. Setup/build/
+import guards remain unchanged and must be measured again after source gates.
+The short matrix and curated evidence now distinguish eight source-gate passes,
+full API RUNNING, archive representation preservation, application build/runtime
+NOT RUN and installed fd50 A02 FAIL. Full adoption and representative coding remain
+open and NOT RUN respectively.
