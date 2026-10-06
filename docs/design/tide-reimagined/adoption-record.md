@@ -11868,3 +11868,39 @@ planning edits remain exact; the index is empty after the source commit. The
 original nine-gate runner begins repository unit at 15:07:43 UTC on that frozen
 checkpoint. The 300s unit CI wall gate and 20m protocol/API package bounds stay
 unchanged. All later rows, canonical build and runtime acceptance remain pending.
+
+The same original c141 runner completes repository unit exit 0 at 15:11:06 UTC:
+2,118 top-level / 2,375 subtest passes in 45 packages, no skips/failures/timeouts.
+Measured unit execution is 182.369s within the unchanged 300s CI wall; whole phase
+202.069s. All four owned test API/etcd servers are gone. All Stage contracts then
+start at 15:11:07 UTC on the same frozen source, with the original 20m package
+bound. That process remains RUNNING at this snapshot; partial passes are not a
+terminal PASS. Financial/controller/completion/full458 API remain NOT RUN.
+
+Clean archive preparation records c141 source SHA256
+`82fcc2922e0eb0846fe675fb5c44c27b0f2ad443bceedbd41601bca2b0417577`
+and input manifest SHA256
+`b4fcf339b50bc3666c0fb3315fc75de8a0da4c3a931c8d14b0c9383e95293310`.
+All 1,660 inputs reconcile: 1,657 direct archive files plus three ignored frontend
+outputs matching committed embedded copies. Development overlays: zero.
+Chart/config inputs remain exact against qualified 014c27b3. The preparation
+receipt is authenticated against the retained archive; its terminal tool output
+was lost in a truncated batch and its handle is closed. It is not restarted,
+and this records the completed preparation receipt without inventing a recovered
+terminal output. Canonical CLI/application compilation remains NOT RUN.
+
+The subsequent ordered support-input audit exits 0. Retained worker 79, credproxy
+75, push 50, reporter 121 and Git HTTP four tracked recipe/copied inputs all match
+their original build sources. Fresh support builds: zero. This proof permits
+scoped retained-image reuse; it does not qualify a fresh build of those images.
+The separate test-tier routing check was started in a prior truncated batch; its
+terminal receipt is unavailable. No PASS is claimed and it is not rerun solely
+to replace lost output. Broader required source results remain authoritative.
+
+The current matrix and curated native-read evidence now include unit PASS and
+clean-source/support preparation, while preserving the original completion FAIL,
+installed fd50 complete A02 FAIL, fresh candidate build/runtime NOT RUN, and
+representative coding NOT RUN. No runtime, fixture clocks, budgets, source flags,
+shared storage or installed image is changed in this update. The next bounded
+delivery remains concurrent execution through complete acceptance and browser
+correlation, followed by one measured coding workflow.

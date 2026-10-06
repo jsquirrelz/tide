@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Snapshot 2026-10-06 at 15:10 UTC. PASS applies only to the stated source and scope.
+Snapshot 2026-10-06 at 15:22 UTC. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -44,9 +44,11 @@ Clean archive/support-input preparation PASS; candidate build/runtime NOT RUN.
 [`c1415df8` native-read correction](evidence/stage-settlement-observation.json)
 now passes focused 12 / 24 observation checks plus 2 / 8 settlement/recovery checks:
 plain filesystem catalog 3→2 traversals, historical settlement input 2→1 per fresh
-read; catalog/object/wrapper and recursive proof checks retained. Lint PASS;
-unit RUNNING, broader Stage/financial/controller/API qualification and clean
-build/runtime NOT RUN. No Kind speedup claim. Current preservation remains scoped to the
+read; catalog/object/wrapper and recursive proof checks retained. Lint/unit PASS:
+2,118 top-level / 2,375 subtest passes, 45 packages, unit wall 182.369s within 300s. All Stage contracts RUNNING; remaining financial/controller/API
+gates NOT RUN. Clean archive reconciles 1,660 inputs with zero overlays; five retained
+support closures match original sources (zero fresh support builds). Canonical
+application build/runtime NOT RUN. No Kind speedup claim. Current preservation remains scoped to the
 94 financial / 39 accepted scopes and 35 repositories / 1,205 references snapshot.
 Build/import capacity must be rechecked after required suites.
 

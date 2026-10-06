@@ -255,7 +255,32 @@
       "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
       "sourceManifestSHA256": "b4fcf339b50bc3666c0fb3315fc75de8a0da4c3a931c8d14b0c9383e95293310"
     },
-    "remaining": "Original nine-gate source runner RUNNING unit; Stage/financial/controller/full458 API NOT RUN; no watchdog extension"
+    "test": {
+      "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+      "exit": 0,
+      "elapsedSeconds": 202.06863060034811,
+      "finishedAt": "2026-10-06T15:11:06.458836+00:00",
+      "topLevelPasses": 2118,
+      "subtestPasses": 2375,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 12.146 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 8.550 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "aa91a9724f9618a32e094f11533fc27e8211b86a09667cf7bda9491157d424d4",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 182.36905714590102,
+      "ci300sWallPassed": true
+    },
+    "remaining": "Original nine-gate runner RUNNING all Stage contracts; financial/controller/full458 API NOT RUN; original bounds unchanged"
   },
   "canonicalCandidateBuild": "NOT RUN",
   "candidateRuntime": "NOT RUN",
@@ -282,9 +307,13 @@
     "candidate-focused-qualification.json": "7edebd8a00b4f8760a236735396f0a699e6df35abec662ebf9325de6bf226341",
     "lint-fix-result.json": "1e8865882d74746df35ef576af759b633d4e64b483d40ca6bc8edee3f6167239",
     "source-candidate-manifest.json": "b4fcf339b50bc3666c0fb3315fc75de8a0da4c3a931c8d14b0c9383e95293310",
-    "source-checkpoint-verification.json": "a50478dbb890742a3d7c6e84a99c1cfc670ea5deb61ffa298e5ce2b0fbf518b0"
+    "source-checkpoint-verification.json": "a50478dbb890742a3d7c6e84a99c1cfc670ea5deb61ffa298e5ce2b0fbf518b0",
+    "repository-build-source.json": "fabe6df9f457944782fb77159fc166bb09d5ba5e08379d0b2725eb0b5dd8edff",
+    "retained-component-input-audit.json": "6c3c35a0740b5441a86fd766f6e12174003522fa3c0bbeba3ab4b6a02ae6dbc2",
+    "prepare_clean_source.py": "e1df04263febf211a620b5fed2ebde7749094c4de9261006e17277d99a9af999",
+    "audit_support_inputs.py": "bf972ca363281f464a7042b48c36d7e42e8623c7d7644be6cdf1b7e121f66036"
   },
-  "updatedAt": "2026-10-06T15:10:09.892725+00:00",
+  "updatedAt": "2026-10-06T15:22:15.146344+00:00",
   "sourceCheckpointVerification": {
     "recordedAt": "2026-10-06T15:05:46.853784+00:00",
     "exit": 0,
@@ -304,5 +333,160 @@
     "qualification": "Focused real-filesystem/native observation12/24 and settlement/recovery2/8 PASS; read counters beforeFAIL catalog3/input2 afterPASS catalog2/input1 per fresh read; packed-cache/catalog/object/forwarding/recursive checks PASS; lint PASS. Original470 completion20mFAIL preserved. New nine-gate source qualification/build/runtime NOT RUN; installedfd50 completeA02FAIL; noKind speedup claimed."
   },
   "candidateManifestSHA256": "b4fcf339b50bc3666c0fb3315fc75de8a0da4c3a931c8d14b0c9383e95293310",
-  "compiledFocusedInputsEqualLintedCheckpoint": true
+  "compiledFocusedInputsEqualLintedCheckpoint": true,
+  "cleanSourcePreparation": {
+    "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "sourceArchiveSHA256": "82fcc2922e0eb0846fe675fb5c44c27b0f2ad443bceedbd41601bca2b0417577",
+    "inputManifestSHA256": "b4fcf339b50bc3666c0fb3315fc75de8a0da4c3a931c8d14b0c9383e95293310",
+    "matchingArchiveEntries": 1657,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-CF4sq44k.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "cleanSource": "/tmp/tide-stage-settlement-observation-20261006/clean-source",
+    "developmentOverlayCount": 0,
+    "normalCommitHooks": "normal hooks, no explicit override",
+    "chartSourceUnchangedFromQualified014c": true,
+    "productionQualified": false,
+    "recordedAt": "2026-10-06T15:16:21.381559+00:00",
+    "sourceQualification": "Focused/lint/ordinary unit PASS; all Stage contracts RUNNING, remaining financial/controller/full API gates NOT RUN at archive preparation; application build NOT RUN",
+    "qualificationSnapshotAtPreparation": {
+      "lint-fix": {
+        "exit": 0,
+        "elapsedSeconds": 305.5815516496077,
+        "finishedAt": "2026-10-06T15:02:46.161427+00:00",
+        "command": [
+          "make",
+          "lint-fix"
+        ],
+        "changedSourcePaths": [
+          "internal/stage/native_observation.go",
+          "internal/stage/outcome_settlement_artifact.go",
+          "internal/controller/stage_outcome_settlement_observation_test.go",
+          "internal/stage/native_observation_filesystem_test.go"
+        ],
+        "unrelatedSourceExact": true,
+        "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+        "sourceManifestSHA256": "b4fcf339b50bc3666c0fb3315fc75de8a0da4c3a931c8d14b0c9383e95293310"
+      },
+      "test": {
+        "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+        "exit": 0,
+        "elapsedSeconds": 202.06863060034811,
+        "finishedAt": "2026-10-06T15:11:06.458836+00:00",
+        "topLevelPasses": 2118,
+        "subtestPasses": 2375,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 45,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 42 of 42 Specs in 12.146 seconds\u001b[0m",
+          "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+          "Ran 9 of 9 Specs in 8.550 seconds\u001b[0m",
+          "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+        ],
+        "sourceExact": true,
+        "logSHA256": "aa91a9724f9618a32e094f11533fc27e8211b86a09667cf7bda9491157d424d4",
+        "ownedServers": 4,
+        "ownedServersAbsent": true,
+        "unitWallSeconds": 182.36905714590102,
+        "ci300sWallPassed": true
+      }
+    }
+  },
+  "retainedSupportInputAudit": {
+    "recordedAt": "2026-10-06T15:20:45.224874+00:00",
+    "sourceCommit": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+    "sourceArchiveSHA256": "82fcc2922e0eb0846fe675fb5c44c27b0f2ad443bceedbd41601bca2b0417577",
+    "result": "PASS unchanged support recipes/copied inputs against original build sources",
+    "components": {
+      "worker": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "cmd/tide-langgraph-verifier/",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 79,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "7a51bd49455869af438e30e9dc4333e7f37244ea5a144e25ae317a9eca82e917",
+        "currentInputSHA256": "e7c5227e0d7ea81853fb8840e133a80e7407dc9e8aec49721e4d7359b0f5adb7"
+      },
+      "credproxy": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/credproxy/",
+          "cmd/credproxy/",
+          "internal/credproxy/",
+          "pkg/dispatch/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 75,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "7f0989f81021976ca6fecd49311afdc542be7e6d60214d499b0bb52b42100501",
+        "currentInputSHA256": "a58b8176b69e42bfe5d1eb169b3295f4e755a5890cc6b82ef015a96476f62da1"
+      },
+      "push": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-push/",
+          "cmd/tide-push/",
+          "pkg/git/",
+          "internal/gitleaks/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 50,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "9c9bafc886e91277354959adf449e0697e388b9ea5f5858e1aaf07b6d8e30fbb",
+        "currentInputSHA256": "8065146fd94b3e7670399b8c5fe35414cc777fbc180b4bc3d5d296443f2c6e93"
+      },
+      "reporter": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-reporter/",
+          "api/",
+          "internal/reporter/",
+          "internal/owner/",
+          "internal/otelinit/",
+          "internal/harness/redact/",
+          "internal/subagent/common/",
+          "pkg/dispatch/",
+          "pkg/otelai/",
+          "cmd/tide-reporter/",
+          "go.mod",
+          "go.sum",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 121,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "64043e67914c74eecd7022ac35a0039f82ca21e5dc7f63e899ebea9ae37aae5b",
+        "currentInputSHA256": "eceaa9532b7de047b9b534968a4fb20a253a17ae958144bae7ff4e73362db77c"
+      },
+      "gitHTTP": {
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "recipeAndCopiedSourcePrefixes": [
+          "images/tide-git-http-server/",
+          ".dockerignore"
+        ],
+        "trackedInputCount": 4,
+        "changedTrackedInputs": [],
+        "freshBuildPerformed": false,
+        "inputManifestSHA256": "3d291d96587bab0fad769f684ba67c07a71ae91e7d9facb80155da8105bc6504",
+        "currentInputSHA256": "b5ffadb54e31a7dfda4e47edce5cc43f4fd58ccef72e9379cb352467540aadf2"
+      }
+    },
+    "qualificationLimit": "Five retained dependencies, not five fresh builds; manager/dashboard current canonical builds remain NOT RUN"
+  },
+  "testTierRoutingCheck": "Started in prior tool batch; terminal receipt unavailable after truncated output. No PASS claim and no duplicate run."
 }
