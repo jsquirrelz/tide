@@ -3208,7 +3208,7 @@
     }
   },
   "followupSingleLeaseCandidate": {
-    "recordedAt": "2026-10-06T11:27:51.199747+00:00",
+    "recordedAt": "2026-10-06T11:47:44.119590+00:00",
     "baseSource": "7d0bd839e1af97b0e1144da29651d3cd31f2fc21",
     "installed": false,
     "sourceCheckpoint": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
@@ -3288,11 +3288,11 @@
       "Preserve preparation-only mode, every financial/Job mutation fence, original clocks/caps and idempotent lost-write recovery"
     ],
     "tradeOff": "One continuous Lease hold removes duplicate preparation and reacquisition; fairness and live timing must be qualified in fresh bounded concurrent workflow",
-    "requiredSourceQualification": "Lint/ordinary unit/Stage protocol/outcome admission PASS; completion RUNNING; API NOT RUN; complete source qualification still pending",
-    "canonicalChangedSourceBuild": "NOT RUN",
+    "requiredSourceQualification": "Five of six required gates PASS; API RUNNING under original20m bound; complete source qualification pending",
+    "canonicalChangedSourceBuild": "Canonical manager/dashboard NOT RUN; clean repository CLI PASS",
     "freshConcurrentAcceptance": "NOT RUN; original A02 FAIL retained",
     "codingWorkflow": "NOT RUN",
-    "qualificationLimit": "Focused synthetic controller composition PASS only; installed source7d original expiry recovery remains qualified, new source not installed",
+    "qualificationLimit": "Five required source tiers and focused synthetic composition PASS; clean archive/CLI PASS, zero overlays; current candidate not installed, live speedup/fresh concurrent acceptance NOT RUN",
     "requiredResults": {
       "lint-fix": {
         "exit": 0,
@@ -3368,6 +3368,23 @@
         "logSHA256": "0204a5512745bc599d82fca29c3c2aa3358a71bb11750d778bffd32f33f920ce",
         "ownedServers": 0,
         "ownedServersAbsent": true
+      },
+      "test-controller-outcome-completion": {
+        "exit": 0,
+        "elapsedSeconds": 1196.5643394887447,
+        "finishedAt": "2026-10-06T11:44:44.026172+00:00",
+        "topLevelPasses": 26,
+        "subtestPasses": 92,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "f031c1dd6bc34ced5e8b9800bed84852e370f6a3db1c0691ddd7f8506c664d78",
+        "ownedServers": 0,
+        "ownedServersAbsent": true
       }
     },
     "sourceManifestSHA256": "08c0190e40ef79c2c077532ccd23723af098a958233f51e672b714f21132bfc0",
@@ -3402,6 +3419,262 @@
       "freshImageImportCurrentlyAllowed": false,
       "backendMutationCalls": 0,
       "scope": "Capacity observation only; no candidate build/import/cleanup executed"
-    }
+    },
+    "cleanArchive": {
+      "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "sourceArchiveSHA256": "8062575ddc312df8e732f205b954c0a20e7bcfcbb19991368048c10027287a13",
+      "inputManifestSHA256": "08c0190e40ef79c2c077532ccd23723af098a958233f51e672b714f21132bfc0",
+      "matchingArchiveEntries": 1654,
+      "ignoredFrontendBuildOutputs": [
+        "dashboard/web/dist/assets/index-B67T-2eA.css",
+        "dashboard/web/dist/assets/index-CF4sq44k.js",
+        "dashboard/web/dist/index.html"
+      ],
+      "committedEmbeddedOutputsMatch": true,
+      "developmentOverlayCount": 0,
+      "chartSourceUnchangedFromQualified014c": true,
+      "qualificationSnapshotAtPreparation": {
+        "lint-fix": {
+          "exit": 0,
+          "elapsedSeconds": 211.07779054995626,
+          "finishedAt": "2026-10-06T11:06:55.918106+00:00",
+          "command": [
+            "make",
+            "lint-fix"
+          ],
+          "changedSourcePaths": [
+            "internal/controller/stage_outcome_dispatch.go",
+            "internal/controller/stage_outcome_dispatch_test.go",
+            "internal/controller/stage_outcome_reconcile.go"
+          ],
+          "unrelatedSourceExact": true,
+          "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+          "sourceManifestSHA256": "08c0190e40ef79c2c077532ccd23723af098a958233f51e672b714f21132bfc0"
+        },
+        "test": {
+          "exit": 0,
+          "elapsedSeconds": 184.09575993102044,
+          "finishedAt": "2026-10-06T11:11:13.142307+00:00",
+          "topLevelPasses": 2118,
+          "subtestPasses": 2375,
+          "topLevelSkips": [],
+          "subtestSkips": [],
+          "packagePasses": 45,
+          "failures": [],
+          "timeouts": [],
+          "ginkgoSummaries": [
+            "Ran 42 of 42 Specs in 14.032 seconds\u001b[0m",
+            "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+            "Ran 9 of 9 Specs in 10.248 seconds\u001b[0m",
+            "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+          ],
+          "sourceExact": true,
+          "logSHA256": "78fae92d1ae5f02b852166076ceeaecae05b66d73dd81fbc7f21c945c4d651e0",
+          "ownedServers": 4,
+          "ownedServersAbsent": true,
+          "unitWallSeconds": 165.6318556861952,
+          "ci300sWallPassed": true
+        },
+        "test-controller-stage-protocol": {
+          "exit": 0,
+          "elapsedSeconds": 303.11344041023403,
+          "finishedAt": "2026-10-06T11:16:19.086826+00:00",
+          "topLevelPasses": 61,
+          "subtestPasses": 176,
+          "topLevelSkips": [],
+          "subtestSkips": [],
+          "packagePasses": 1,
+          "failures": [],
+          "timeouts": [],
+          "ginkgoSummaries": [],
+          "sourceExact": true,
+          "logSHA256": "f898d8e6edda2409a89dbd2f082c088973bcd38eabb2c9c7419e8f47d7e53b51",
+          "ownedServers": 0,
+          "ownedServersAbsent": true
+        },
+        "test-controller-outcome-protocol": {
+          "exit": 0,
+          "elapsedSeconds": 504.6634788746014,
+          "finishedAt": "2026-10-06T11:24:45.657206+00:00",
+          "topLevelPasses": 24,
+          "subtestPasses": 82,
+          "topLevelSkips": [],
+          "subtestSkips": [],
+          "packagePasses": 1,
+          "failures": [],
+          "timeouts": [],
+          "ginkgoSummaries": [],
+          "sourceExact": true,
+          "logSHA256": "0204a5512745bc599d82fca29c3c2aa3358a71bb11750d778bffd32f33f920ce",
+          "ownedServers": 0,
+          "ownedServersAbsent": true
+        }
+      },
+      "preparationTimeScope": "Four source gates PASS/completion RUNNING/API NOT RUN at archive preparation; earlier snapshot retained"
+    },
+    "cleanCLI": {
+      "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "sourceArchiveSHA256": "8062575ddc312df8e732f205b954c0a20e7bcfcbb19991368048c10027287a13",
+      "command": [
+        "go",
+        "build",
+        "-mod=readonly",
+        "-trimpath",
+        "-buildvcs=false",
+        "-o",
+        "/tmp/tide-stage-outcome-single-lease-20261006/tide",
+        "./cmd/tide"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 44.91853827983141,
+      "startedAt": "2026-10-06T11:35:18.489197+00:00",
+      "finishedAt": "2026-10-06T11:36:03.408197+00:00",
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "toolchain": "go version go1.26.3 darwin/amd64",
+      "zeroGoOverlays": true,
+      "GOWORK": "off",
+      "binarySHA256": "791285758efb766e79f870c0ffda8269252be41b84f6c9f8be8dc0c318126bdb",
+      "sourceExactBeforeAndAfter": true,
+      "runnerBoundSeconds": 300
+    },
+    "retainedSupportInputs": {
+      "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "result": "PASS unchanged support recipes/copied inputs against original build sources",
+      "freshBuildCount": 0,
+      "components": {
+        "worker": {
+          "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+          "trackedInputCount": 79,
+          "changedTrackedInputs": [],
+          "freshBuildPerformed": false,
+          "currentInputSHA256": "e7c5227e0d7ea81853fb8840e133a80e7407dc9e8aec49721e4d7359b0f5adb7"
+        },
+        "credproxy": {
+          "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+          "trackedInputCount": 75,
+          "changedTrackedInputs": [],
+          "freshBuildPerformed": false,
+          "currentInputSHA256": "a58b8176b69e42bfe5d1eb169b3295f4e755a5890cc6b82ef015a96476f62da1"
+        },
+        "push": {
+          "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+          "trackedInputCount": 50,
+          "changedTrackedInputs": [],
+          "freshBuildPerformed": false,
+          "currentInputSHA256": "8065146fd94b3e7670399b8c5fe35414cc777fbc180b4bc3d5d296443f2c6e93"
+        },
+        "reporter": {
+          "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+          "trackedInputCount": 121,
+          "changedTrackedInputs": [],
+          "freshBuildPerformed": false,
+          "currentInputSHA256": "eceaa9532b7de047b9b534968a4fb20a253a17ae958144bae7ff4e73362db77c"
+        },
+        "gitHTTP": {
+          "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+          "trackedInputCount": 4,
+          "changedTrackedInputs": [],
+          "freshBuildPerformed": false,
+          "currentInputSHA256": "b5ffadb54e31a7dfda4e47edce5cc43f4fd58ccef72e9379cb352467540aadf2"
+        }
+      },
+      "qualificationLimit": "Five retained dependencies, not five fresh builds; manager/dashboard current canonical builds remain NOT RUN"
+    },
+    "nodeColdCapacity": {
+      "afterAvailableBytes": 973647872,
+      "allCtrAliasTargetsExact": true,
+      "allNativeReferencesExact": true,
+      "allOtherCRIIdentitiesAndAliasesExact": true,
+      "allWorkloadUIDsAndSpecsExact": true,
+      "beforeAvailableBytes": 501235712,
+      "exit": 0,
+      "financialAndAcceptedConditionsExact": true,
+      "financialScopeCount": 86,
+      "initialCRIImages": 64,
+      "installedPodUIDsPinsReadyAndZeroRestartsExact": true,
+      "limitation": "Historical image reuse requires explicit authenticated archive restoration; import guard must be rechecked independently before every new role import",
+      "nativeReferenceCount": 1154,
+      "nativeRepositoryCount": 34,
+      "originalEngineCounts": {
+        "containers": 3,
+        "images": 263,
+        "volumes": 13
+      },
+      "originalEngineInventoryExact": true,
+      "originalGuardSatisfied": true,
+      "originalImportGuardBytes": 625229824,
+      "recordedAt": "2026-10-06T11:46:22.722779+00:00",
+      "remainingCRIImages": 61,
+      "scope": "Three owned unused node manager images authenticated/restored after absence/cold-retained; no workload mutation, shared prune, reset or restart",
+      "selectedBuilderExact": true,
+      "terminal": true,
+      "workloadCount": 537,
+      "authenticatedHistoricalImages": [
+        {
+          "sourceCommit": "cd96149487d168b104c402ef3fd6ee8927769bc2",
+          "imageID": "sha256:e12997be6677fb391d3323cc35d8e9223eea5b906aefe7d855ffdcb106bcf304",
+          "manifestDigest": "sha256:9d6e2483363982292d6f37c1c4872de67a9e3914e9136bd96f87a84159092be9",
+          "ownershipEvidence": "docs/design/tide-reimagined/evidence/stage-bounded-check-repository-build.json",
+          "ownershipEvidenceSHA256": "629ff126c6a53978f803aacf60dc3e9d54ef943aa26f762d951e8ef3c5cde989",
+          "criAliases": [
+            "docker.io/library/tide-stage-qualified-manager:cd961494",
+            "docker.io/library/tide-stage-qualified-manager@sha256:9d6e2483363982292d6f37c1c4872de67a9e3914e9136bd96f87a84159092be9"
+          ],
+          "ctrAliases": [
+            "docker.io/library/tide-stage-qualified-manager:cd961494",
+            "docker.io/library/tide-stage-qualified-manager@sha256:9d6e2483363982292d6f37c1c4872de67a9e3914e9136bd96f87a84159092be9",
+            "sha256:e12997be6677fb391d3323cc35d8e9223eea5b906aefe7d855ffdcb106bcf304"
+          ],
+          "archiveBytes": 99964928,
+          "archiveSHA256": "ab4342489db496dfea2786470aeb4805ef54360fa7764a3f362b8958ef275d32",
+          "allBlobsAuthenticated": true,
+          "missingImageObservedBeforeRestoration": true,
+          "missingImageRestoration": "PASS exact config/manifest/CRI aliases/full ctr alias targets after actual absence"
+        },
+        {
+          "sourceCommit": "afc2fdfbd6ed241c90b7640645f8b58b51bb9014",
+          "imageID": "sha256:c9d77ea8df37a4b11c5e723776a6b9e67726f3ba3cdfa49551a88af0cbb49ea4",
+          "manifestDigest": "sha256:a309ade4187e709839f8cc3115bd7a8b733a985ca56ff7b7b09c3d730763d01f",
+          "ownershipEvidence": "docs/design/tide-reimagined/evidence/stage-outcome-expiry-repository-build.json",
+          "ownershipEvidenceSHA256": "86111831d2992d62eabf98a2869eefdaa0b14084785b7bb308ff7c6f63408ec3",
+          "criAliases": [
+            "docker.io/library/tide-stage-qualified-manager:afc2fdfb",
+            "docker.io/library/tide-stage-qualified-manager@sha256:a309ade4187e709839f8cc3115bd7a8b733a985ca56ff7b7b09c3d730763d01f"
+          ],
+          "ctrAliases": [
+            "docker.io/library/tide-stage-qualified-manager:afc2fdfb",
+            "docker.io/library/tide-stage-qualified-manager@sha256:a309ade4187e709839f8cc3115bd7a8b733a985ca56ff7b7b09c3d730763d01f",
+            "sha256:c9d77ea8df37a4b11c5e723776a6b9e67726f3ba3cdfa49551a88af0cbb49ea4"
+          ],
+          "archiveBytes": 99980288,
+          "archiveSHA256": "3c224593c8b6d8ea60e21a08bb15e11f5b3d1d5f371b8ca64f30d738f17ec8a1",
+          "allBlobsAuthenticated": true,
+          "missingImageObservedBeforeRestoration": true,
+          "missingImageRestoration": "PASS exact config/manifest/CRI aliases/full ctr alias targets after actual absence"
+        },
+        {
+          "sourceCommit": "7f712273c619e12b7305b2fb736d2d7674a2e851",
+          "imageID": "sha256:093b390ee2cc8b1b49df9f443a85f4fdf1a89fcb6a29886aa7832540f5694873",
+          "manifestDigest": "sha256:8f6668c9a00eaa9d5174872c6cfc578384dd11c4a2c587e4cc3c8be026e1d034",
+          "ownershipEvidence": "docs/design/tide-reimagined/evidence/stage-accepted-condition-repository-build.json",
+          "ownershipEvidenceSHA256": "cc4a1537c3bda059b27fb8f8ed246e21f2e7a450d82889e1913ceb340015c974",
+          "criAliases": [
+            "docker.io/library/tide-stage-qualified-manager:7f712273",
+            "docker.io/library/tide-stage-qualified-manager@sha256:8f6668c9a00eaa9d5174872c6cfc578384dd11c4a2c587e4cc3c8be026e1d034"
+          ],
+          "ctrAliases": [
+            "docker.io/library/tide-stage-qualified-manager:7f712273",
+            "docker.io/library/tide-stage-qualified-manager@sha256:8f6668c9a00eaa9d5174872c6cfc578384dd11c4a2c587e4cc3c8be026e1d034",
+            "sha256:093b390ee2cc8b1b49df9f443a85f4fdf1a89fcb6a29886aa7832540f5694873"
+          ],
+          "archiveBytes": 99980800,
+          "archiveSHA256": "082b89f9302a9b25b7cfcfbcf40d9afb40f0fbfaff72d186f740f21effdd353f",
+          "allBlobsAuthenticated": true,
+          "missingImageObservedBeforeRestoration": true,
+          "missingImageRestoration": "PASS exact config/manifest/CRI aliases/full ctr alias targets after actual absence"
+        }
+      ]
+    },
+    "buildHarnessPreparation": "Python syntax PASS for six private helpers; source guard requires all six gates before builder setup/application compilation; no builder created"
   }
 }

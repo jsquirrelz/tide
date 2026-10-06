@@ -11291,3 +11291,63 @@ source exact, owned servers absent. Log SHA-256
 Completion recovery starts next under its original 20-minute bound, then API.
 Four of six required source gates now PASS; candidate build/rollout/fresh
 concurrent acceptance remain NOT RUN. No source or live fixture is changed.
+
+
+## 2026-10-06 — Single-Lease completion, clean CLI and authenticated capacity checkpoint
+
+Frozen source `fd50bfe2` passes `make test-controller-outcome-completion` at
+11:44:44 UTC: exit 0, 26 top-level / 92 subtests, no skips/failures/timeouts,
+source exact and owned servers absent. Whole target 1,196.564s; package
+1,174.435s < original 1,200s. The limited headroom remains a qualification risk;
+no timeout is increased. Log SHA-256
+`f031c1dd6bc34ced5e8b9800bed84852e370f6a3db1c0691ddd7f8506c664d78`.
+Five of six required source gates now PASS. Existing runner continues with
+`make test-controller-api` (PID 8485) under its original 20-minute bound; no
+completed target is rerun.
+
+The committed-source Git archive passes 1,654 source-input comparisons; three
+embedded frontend build outputs match their committed bytes. Zero development
+overlays, unchanged chart inputs. Archive SHA-256
+`8062575ddc312df8e732f205b954c0a20e7bcfcbb19991368048c10027287a13`.
+Its earlier four-gate preparation snapshot is retained rather than rewritten.
+Clean CLI command `go build -mod=readonly -trimpath -buildvcs=false -o <private>/tide ./cmd/tide`
+passes in 44.919s within its original 300s bound, Go 1.26.3 darwin/amd64,
+GOWORK off, source exact before/after. Binary SHA-256
+`791285758efb766e79f870c0ffda8269252be41b84f6c9f8be8dc0c318126bdb`.
+Five dependency recipes/copied inputs remain exact against their original
+repository builds: worker 79, credproxy 75, push 50, reporter 121, Git HTTP 4.
+These are unchanged-input audits, not five fresh builds. Six prepared builder/
+compilation helpers pass Python syntax checks. They require all six actual
+source gates, authenticated logs/archive/CLI and unchanged inputs before setup
+or compilation. No new builder or manager/dashboard compilation has started.
+
+Reversible node-capacity recovery now passes for exactly three unused owned
+manager images from `cd961494`, `afc2fdfb` and `7f712273`. Ownership is proved
+against committed build summaries/config IDs/manifest digests, not names alone.
+All 537 workload specs/UIDs (including ReplicaSets) and every retained container
+have no selected-image consumer before each removal. Private OCI exports
+authenticate every blob, config/manifest and exact alias mapping. Each image is
+removed, actual absence verified, then restored from its authenticated archive;
+full CRI identity/aliases and full ctr alias-to-target mappings return exactly.
+Only then are the same three images cold-retained. No same-image import is
+called a restoration proof.
+
+Final 11:46:22 UTC result exits 0: available node bytes rise from 501,235,712 to
+973,647,872, satisfying the unchanged 625,229,824-byte import guard. All other
+61 CRI identities/aliases and every remaining ctr alias target stay exact.
+All 537 workload specs/UIDs, 86 financial scopes and accepted conditions,
+34 native repositories / 1,154 refs, installed Pod UIDs/pins/Ready/restart 0,
+selected builder and original engine 263 images / three containers / 13 volumes
+stay exact. There is no workload edit, fixture deletion, shared prune, reset or
+restart. Archives and the exact preservation receipts remain private in
+`/tmp/tide-stage-outcome-single-lease-20261006/single-lease-node-cold-capacity`;
+the public evidence records authenticated identities and explicit limits.
+Historical image reuse requires restoration; capacity must be checked separately
+before each future role import.
+
+This checkpoint preserves source-only progress and removes the observed capacity
+obstacle. Installed `7d0bd839` and original failed A02 remain unchanged.
+Canonical changed-source manager/dashboard builds, isolated rollout, fresh
+unchanged-bound concurrent acceptance and complete browser correlation remain
+NOT RUN. Representative coding remains NOT RUN until that milestone PASS;
+full adoption/workbench/release qualification stays open.
