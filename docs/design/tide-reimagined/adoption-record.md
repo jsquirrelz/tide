@@ -12567,3 +12567,90 @@ dashboard to be imported, dependencies checked, and the fresh parallel fixture
 accepted through join/Stages/root/Project with no Unknown and real browser
 correlation. Representative coding, remaining A01–A19 and full adoption remain
 open; the active goal is not complete.
+
+
+### 2026-10-07 — observed keyboard collapse and controlled state announcements
+
+The actual retained A01 Workbench exposed a reproducible A17 defect before source
+edits: native Home/Down/Left collapsed the selected Task's parent Stage to two
+rows, and the normal five-second Project poll reopened four rows. ScopeExplorer's
+selection-reveal effect depended on the recreated Map. Log `Ended` and activity
+`Following` text had no named live status; current selection lacked a controlled
+announcement. Private before evidence and screenshots are in
+`/tmp/tide-a17-20261007`.
+
+GSD quick `261007-ok6` records the focused plan. Isolated source commits
+`435b8899` and `f65f1f9b`, merged as `568145a2`, make selected immutable ancestry
+the reveal trigger, preserving explicit collapse/focus on same-UID refresh while
+revealing new selection or arriving ancestry. Independent native checkboxes
+control named atomic polite/off selection, log-state and activity-state regions.
+Log preference survives keyed exact-source replacement. Live text excludes
+payloads, retention counts and polling timestamps; hidden UID text distinguishes
+same-name replacement without visible identifier clutter. Log source-error detail
+is typed and bounded. Data/display/domain pause semantics remain separate.
+
+Discriminating tests fail before each fix: tree refresh 1 failed/4 passed;
+missing announcements 11 failed/18 passed; same-name identity 3 failed/29 passed.
+Final Node22.22.1/npm10.9.4 focused tests pass 37/37, TypeScript passes, and both
+supported Make targets pass 519/519 across 54 files. Parent integrated freshness
+also exits zero with 519 tests, complete asset diff and telemetry marker. Generated
+HTML/JS/CSS come only from the supported target; source/lock/Go/recipes do not
+change beyond the declared frontend and embed files. The latest JavaScript is
+`index-Rm4C0WBx.js` and CSS `index-DHoebbFA.css`; their authenticated hashes are in
+the receipt. Earlier canonical dashboard OCI/direct binary retain their older
+Project-link/A12 assets and do not qualify this new revision.
+
+[Retained-run A17 browser evidence](evidence/workbench-accessibility-acceptance-20261007.json)
+passes two sequential groups, 24 and 28 checks, using real Chrome native keyboard
+input and actual installed `fd50bfe2` APIs. The original collapse remains through
+a real poll with parent focus and immutable URL identity preserved. All three
+announcement controls independently switch DOM polite/off; Chrome exposes named
+atomic polite statuses when on and omits active live properties when off. Raw
+logs/events have no live ancestor. Log display pause and domain activity pause
+announce truthful independent states.
+
+Containment-list selection resolves three exact scope UIDs; execution lists,
+two derived waves and one expanded edge match actual backend Task identities and
+graph counts. Planning's empty list matches current inventory; none of the 13
+manager-namespace Projects has retained planning prerequisites. Named regions,
+keyboard separator increments/clamps, focus/Escape, hide/restore, effective
+reduced motion and all six pane access paths at 1024/390 pixels pass. Desktop and
+compact screenshots are visually inspected. No application exception, console
+error or API HTTP error occurs; remaining-group favicon 404 is unrelated to API
+qualification.
+
+Observer failures are retained honestly: incomplete Enter character events,
+platform select-all, an escaped expression and rendered label case were corrected.
+After repeated observer failures, qualification split into bounded groups. Shared
+task-owned Chrome then stopped responding to its debugger while the production
+preview remained healthy; only that verified private instance restarted. The two
+final groups ran sequentially in fresh isolated Chrome with 15-second command
+deadlines. Cause of the debugger hang is unproven. The final accessible-off check
+uses Chrome's actual omitted-live-property representation, rather than requiring
+a literal `off` AX property. These are observation/recovery limits, not assertions
+that a TIDE runtime defect caused the browser stall.
+
+A17 is **scoped PASS**, not complete: separators have accessible numeric values
+but no explicit percentage value text; nonempty planning edges and growing live
+streams remain unqualified. Connecting/reconnecting/terminal-error/idle-timeout,
+malformed source payloads, buffer changes and same-name UID replacement have
+mounted-test coverage, not fabricated live occurrences. AX inspection does not
+establish audible behavior across screen readers. Follow-up should add meaningful
+separator percentage text and exercise the missing real-data cases.
+
+Post-browser native comparison preserves all 94 financial scopes and 39 accepted
+conditions exactly against the prior retained snapshot. Installed manager/dashboard
+UIDs and pins remain original, Ready with restart counts 4/2. No new runtime
+objects, paid inference, domain operation, import/rollout or Docker setting change.
+Git-ref preservation is not rerun and historical zero-restart failure is not reset.
+Only the declared executor worktree/merged branch is retired after preserving its
+summary. Cleanup helper rejects intentional generated CSS/test renames; those
+specific deletions are reviewed before a scoped merge/removal. Other worktrees
+and unrelated dirty planning files remain untouched.
+
+Full adoption remains active. Fresh canonical A17 dashboard build, candidate
+import/rollout, positive concurrent executor overlap and accepted join/Stages/root/
+Project with exact all-role settlements and no Unknown remain required. The
+unanswered 8GiB disk-capacity decision still blocks the existing guarded import;
+settings are unchanged. Representative coding and the remaining A01–A19 criteria
+remain unqualified.

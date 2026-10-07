@@ -23,7 +23,7 @@ Full adoption and production deployment remain **unqualified**.
 | A14 | Complete browser NOT RUN | Delayed switching, stale responses, disconnect/pause/end. |
 | A15 | Complete browser NOT RUN | [Scoped exact streams PASS on `3a1d3c0d`](evidence/workbench-roster-scope.json); all roles and independent Events remain. |
 | A16 | Complete browser NOT RUN | Accounting coverage/attribution, artifacts/checks/gates and command handoffs. |
-| A17 | Complete browser NOT RUN | Keyboard/accessibility/dependency alternatives/announcements. |
+| A17 | Scoped browser PASS on `f65f1f9b`; complete coverage open | [52 real-backend keyboard/AX checks](evidence/workbench-accessibility-acceptance-20261007.json): collapse survives polling, independent announcements, exact dependency/wave alternatives, regions, motion, separator bounds and compact access. Explicit separator percentage text, nonempty planning edges and growing live streams remain unqualified. |
 | A18 | Scoped legacy Project links PASS; coexistence NOT RUN | [Inventory-resolved name-only links](evidence/workbench-project-link-resolution-20261007.json); continuing legacy/Stage coexistence and original evidence preservation remain. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
@@ -58,10 +58,10 @@ Retained A01 browser checks **PASS** at 1440/1280/390 pixels: six panes and six
 dispatches, no observed overflow/exceptions/HTTP errors, exact accepted second
 artifact, 6 fixture cents / 120 tokens, zero reservations/Unknown, exact checkout
 Pod/container stream with accepted predecessor commit. Full A01/A11–A17
-procedures other than the separately qualified A12 remain unqualified. Browser
+procedures retain their individual qualifications; A12 and scoped A17 are documented separately. Browser
 uses installed `fd50bfe2`, not candidate.
 
-Latest frontend `2ff3fa12` corrects blank Project-only links using authoritative
+Project-link frontend `2ff3fa12` corrects blank Project-only links using authoritative
 inventory and immutable UID normalization. [Scoped source/browser PASS](evidence/workbench-project-link-resolution-20261007.json):
 61 focused / 502 full frontend tests, TypeScript checks and production bundle;
 nine real-backend link cases, responsive selected/error views and Back/Forward
@@ -85,6 +85,28 @@ events against the real Project, exact Task/Job/Pod/container binding throughout
 both divider limits, last-pane guard, all presets and persisted schema recovery.
 No API response substitution, new runtime objects or model spend. A11 and
 the other browser procedures remain open; full adoption is unqualified.
+
+Latest frontend `f65f1f9b` adds stable keyboard tree collapse and independent
+polite/off scope, log-state and activity-state announcements. [Scoped A17
+browser PASS](evidence/workbench-accessibility-acceptance-20261007.json): 52 checks
+against the retained accepted Project, real two-Task dependency/wave alternatives,
+Chrome named-region/live/atomic inspection, independent pause controls, reduced
+motion, keyboard separator limits and all panes reachable at 390 pixels. No
+application exceptions or API HTTP errors; screenshots visually inspected.
+All 519 frontend tests, 37 focused tests, TypeScript and supported production
+regeneration/freshness pass under Node22.22.1/npm10.9.4. Tracked embed matches the
+served production bytes. Prior canonical image/direct binary contain earlier
+assets; fresh A17 container build/import/rollout are **NOT RUN**.
+
+A17 remains scoped: separators expose numeric values but lack explicit percentage
+value text; the current fixtures have no nonempty planning prerequisite; growing
+live log/event behavior and transport errors are unit coverage on this completed
+run. DOM/AX inspection does not establish audible screen-reader behavior across
+products. Task-owned headless Chrome became unresponsive; only that private
+browser restarted, final groups passed sequentially with bounded commands.
+Root cause is unproven. Native financial/acceptance fields remain exact for
+94 scopes / 39 accepted conditions. Installed backend UIDs/pins and 4/2 restart
+counts are unchanged; no new workload, spend or Docker settings change.
 
 Only completed task-owned builders, their new anonymous volume and restored
 builder image were retired; host cache, image backup, recipes and logs remain.
