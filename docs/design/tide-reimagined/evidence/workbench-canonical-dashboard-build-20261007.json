@@ -1,0 +1,310 @@
+{
+  "date": "2026-10-07",
+  "result": "canonical changed-dashboard build and tracked-bundle freshness PASS; import/rollout/fresh A02 NOT RUN",
+  "source": {
+    "sourceCommit": "73b027ab328864e85810436955dd0c31a3593cb9",
+    "frontendCodeCommit": "2ff3fa1276fd3af8006cd2eb4a3b38bfcd5eccbf",
+    "zeroDevelopmentOverlays": true,
+    "builderImageConfig": "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+    "inputs": {
+      "Dockerfile.dashboard": "25c40aebd998530883250a81b9b4f99dfb12158a9ab86e700aa634f71c0afd5c",
+      ".dockerignore": "5de35eebb013f7b56f8d67f5c732d866cc06c02dcdbbc9b8a5b96474f69893cf",
+      "go.mod": "8501f6d412a8160d4067081b436366bd6cc114fc5baaa87aec4e4b4866e3042b",
+      "go.sum": "e500dc5fa82d1bcaa3062c48a108e912dc54a32a8d1309446aac8f1c0650f5ae",
+      "dashboard/web/package.json": "e49bee581dd0a5bc9758c0f681df7d2f37ca7adc509fca49c9304975fb198e6b",
+      "dashboard/web/package-lock.json": "7afab524c923285a99995281070c5b0468532003532e074267aed668d60614fe",
+      "dashboard/web/src/workbench/identity.ts": "7c61fa59583661a16d8b92f1bd32d7d3833e0a7b4c47b52d697d4c4512a1df91",
+      "dashboard/web/src/workbench/Workbench.tsx": "4cf82526799881e0d38b6c9e897fc35dda79eb13b473b64c435e87e6b7a2f802"
+    },
+    "generatedEmbedCommit": "843a1ce87d3152b22b0da2f8f30ffd30bc59b4eb"
+  },
+  "build": {
+    "role": "dashboard",
+    "command": [
+      "docker",
+      "buildx",
+      "build",
+      "--builder=tide-dashboard-layout-20261007",
+      "--platform=linux/amd64",
+      "--progress=plain",
+      "--output=type=oci,dest=/tmp/tide-dashboard-layout-build-20261007/dashboard.oci.tar",
+      "--metadata-file",
+      "/tmp/tide-dashboard-layout-build-20261007/dashboard-metadata.json",
+      "-t",
+      "tide-stage-workbench-dashboard:73b027ab",
+      "-f",
+      "Dockerfile.dashboard",
+      "."
+    ],
+    "startedAt": 1791407474.918463,
+    "elapsedSeconds": 123.38142681121826,
+    "exit": 0,
+    "guardFailure": null,
+    "hostFloorBytes": 7516192768,
+    "nodeFloorBytes": 134217728,
+    "watchdogSeconds": 1800,
+    "capacitySamples": [
+      {
+        "at": 1791407475.101792,
+        "hostFree": 33041330176,
+        "nodeFree": 397017088
+      },
+      {
+        "at": 1791407485.3197389,
+        "hostFree": 33036435456,
+        "nodeFree": 396976128
+      },
+      {
+        "at": 1791407495.511123,
+        "hostFree": 33036210176,
+        "nodeFree": 396976128
+      },
+      {
+        "at": 1791407505.7216792,
+        "hostFree": 33035788288,
+        "nodeFree": 396967936
+      },
+      {
+        "at": 1791407515.88927,
+        "hostFree": 33035554816,
+        "nodeFree": 396963840
+      },
+      {
+        "at": 1791407526.093698,
+        "hostFree": 33033482240,
+        "nodeFree": 396963840
+      },
+      {
+        "at": 1791407536.280853,
+        "hostFree": 33032335360,
+        "nodeFree": 396959744
+      },
+      {
+        "at": 1791407546.556566,
+        "hostFree": 33037238272,
+        "nodeFree": 396988416
+      },
+      {
+        "at": 1791407556.790337,
+        "hostFree": 33035436032,
+        "nodeFree": 396947456
+      },
+      {
+        "at": 1791407566.9892201,
+        "hostFree": 33034858496,
+        "nodeFree": 396943360
+      },
+      {
+        "at": 1791407578.041621,
+        "hostFree": 33034510336,
+        "nodeFree": 396935168
+      },
+      {
+        "at": 1791407588.295902,
+        "hostFree": 33928302592,
+        "nodeFree": 396955648
+      }
+    ]
+  },
+  "OCI": {
+    "archiveBytes": 36914688,
+    "archiveSHA256": "51ae39569e906d6496b65b6bae62f33d124ee2f9e1076056078a14df27425def",
+    "authenticatedBlobs": 16,
+    "platform": "linux/amd64",
+    "platformManifest": "sha256:ba859cc911f97225cdcfb7d47729bd6ac09a66c93674cd45b1b9151bd0960d85",
+    "configDigest": "sha256:a67f4d0859a3c3786eedddf321750eb280e764995325a32ec75ed3c68777f236",
+    "imageIndex": "sha256:ba859cc911f97225cdcfb7d47729bd6ac09a66c93674cd45b1b9151bd0960d85",
+    "entrypoint": [
+      "/dashboard"
+    ],
+    "user": "65532:65532",
+    "binaryBytes": 85037916,
+    "binarySHA256": "73fdc3d5f5c82426e30ddbea33c83f1b525d9ae5a4792b4b78a7cc42b842b921",
+    "assets": {
+      "index.html": {
+        "bytes": 399,
+        "sha256": "d94916db9280196fef1196e02f4a237b9cba71b7089538657f27e8edb3898365",
+        "exactBytesEmbedded": true,
+        "binaryOffset": 35337681
+      },
+      "assets/index-BlUI-Rgw.js": {
+        "bytes": 1116860,
+        "sha256": "edb58dcc7dfd9eae5832d4e9b958078d292ab29fdcb1111b13c891b4c62f7154",
+        "exactBytesEmbedded": true,
+        "binaryOffset": 35740416
+      },
+      "assets/index-B67T-2eA.css": {
+        "bytes": 41689,
+        "sha256": "dc15734ebaae69936226cf5c5a6c2084b2cb83ea0e03030b301960788d977075",
+        "exactBytesEmbedded": true,
+        "binaryOffset": 35698720
+      }
+    },
+    "runtimeImportOrRollout": false
+  },
+  "materials": [
+    {
+      "uri": "pkg:docker/docker/dockerfile@1",
+      "digest": {
+        "sha256": "4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e"
+      }
+    },
+    {
+      "uri": "pkg:docker/golang@1.26?digest=sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786&platform=linux%2Famd64",
+      "digest": {
+        "sha256": "11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786"
+      }
+    },
+    {
+      "uri": "pkg:docker/node@22-alpine?digest=sha256:e58326d0d441090181ac150dc2078d3e2cf6a0d42e809aebba3ef5880935ffdd&platform=linux%2Famd64",
+      "digest": {
+        "sha256": "e58326d0d441090181ac150dc2078d3e2cf6a0d42e809aebba3ef5880935ffdd"
+      }
+    },
+    {
+      "uri": "pkg:docker/gcr.io/distroless/static@nonroot?digest=sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240&platform=linux%2Famd64",
+      "digest": {
+        "sha256": "963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240"
+      }
+    }
+  ],
+  "binaryToolchain": "go1.26.4 linux/amd64; captured go version -m",
+  "directGoBuild": {
+    "command": "go build -mod=readonly -trimpath -buildvcs=false -o /tmp/tide-dashboard-layout-build-20261007/dashboard-darwin ./cmd/dashboard",
+    "exit": 0,
+    "toolchain": "go1.26.3 darwin/amd64",
+    "binaryBytes": 88324608,
+    "binarySHA256": "3d64c6f51b5d46738738ee2fb561ea4e1841d74e057870f3a96752b92c914e97",
+    "assets": {
+      "index.html": {
+        "bytes": 399,
+        "sha256": "d94916db9280196fef1196e02f4a237b9cba71b7089538657f27e8edb3898365",
+        "exactBytesEmbedded": true
+      },
+      "assets/index-BlUI-Rgw.js": {
+        "bytes": 1116860,
+        "sha256": "edb58dcc7dfd9eae5832d4e9b958078d292ab29fdcb1111b13c891b4c62f7154",
+        "exactBytesEmbedded": true
+      },
+      "assets/index-B67T-2eA.css": {
+        "bytes": 41689,
+        "sha256": "dc15734ebaae69936226cf5c5a6c2084b2cb83ea0e03030b301960788d977075",
+        "exactBytesEmbedded": true
+      }
+    },
+    "startedAgainstCluster": false
+  },
+  "builder": {
+    "originalManifest": "sha256:c1d0a1bc930a427f99f72220d1b263d6986d4592b21507fbc7f8bf7ecdaed004",
+    "configImageID": "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+    "backupSHA256": "487b03fd7e302ff516309389c1ee01613e6532dc86ecadbd355112997ab4d564",
+    "CPUQuota": 2,
+    "memoryBytes": 3221225472,
+    "memorySwapBytes": 3221225472,
+    "cache": "retained host-backed ext4/overlayfs",
+    "parallelism": 1,
+    "restoredImageWasAbsentBeforeBuild": true,
+    "defaultBuilderUnchanged": true
+  },
+  "checks": {
+    "frontendSource": "prior 502 frontend tests and TypeScript checks on same 2ff3fa12; A12 37-step production browser PASS",
+    "sourceDiff": "Go source, go.mod/go.sum, Dockerfiles and dockerignore unchanged from fd024333; four frontend source/test files changed",
+    "freshnessRed": {
+      "command": "make verify-dashboard-freshness",
+      "exit": 2,
+      "tests": 502,
+      "files": 54,
+      "reason": "built index and JavaScript diverged from tracked embedded bundle",
+      "logSHA256": "01ac0a87a94021581721f63ae8051d5251ffb544199c851e43a3147e34578296"
+    },
+    "regeneration": {
+      "command": "make dashboard-frontend",
+      "exit": 0,
+      "tests": 502,
+      "files": 54,
+      "logSHA256": "558afa93d5c9a61ad82fc29525ad06e824f158496c5c782de67b8a5c9ebe6f73"
+    },
+    "freshnessGreen": {
+      "command": "make verify-dashboard-freshness",
+      "exit": 0,
+      "tests": 502,
+      "files": 54,
+      "telemetryMarker": "panel-cache-efficiency",
+      "logSHA256": "a6fbedfcece86893e22c45468c5d4b7df0eb90b3074a6e2d870a72c8405068f9"
+    },
+    "regeneratedAssets": {
+      "index.html": {
+        "bytes": 399,
+        "sha256": "d94916db9280196fef1196e02f4a237b9cba71b7089538657f27e8edb3898365",
+        "matchesBrowserTestedAndCanonicalEmbeddedBytes": true
+      },
+      "assets/index-BlUI-Rgw.js": {
+        "bytes": 1116860,
+        "sha256": "edb58dcc7dfd9eae5832d4e9b958078d292ab29fdcb1111b13c891b4c62f7154",
+        "matchesBrowserTestedAndCanonicalEmbeddedBytes": true
+      },
+      "assets/index-B67T-2eA.css": {
+        "bytes": 41689,
+        "sha256": "dc15734ebaae69936226cf5c5a6c2084b2cb83ea0e03030b301960788d977075",
+        "matchesBrowserTestedAndCanonicalEmbeddedBytes": true
+      }
+    },
+    "hostToolchain": {
+      "node": "22.22.1",
+      "npm": "11.12.1",
+      "make": "3.81"
+    },
+    "canonicalSPAtoolchain": {
+      "npm": "10.9.8",
+      "vite": "6.4.2",
+      "nodeBase": "pinned node:22-alpine in materials"
+    },
+    "GoMetadataSHA256": "f6110a7cb38e0c443ebc0bfb29db41879f1b6fbb3cc8560ebb7c4cc560428b73",
+    "buildLogSHA256": "e881caa5fbeeb51a8cf28b0ecb48e602d0468f2b435a8b5dbf670b1f610fd15c"
+  },
+  "preservation": {
+    "namespace": "stage-qualified-014c27b3",
+    "financialFields": [
+      "budget",
+      "plannerExecution",
+      "outcomeExecution",
+      "stageExecution",
+      "stageCheckExecution",
+      "admittedRevision",
+      "pendingRevision"
+    ],
+    "scopeCount": 94,
+    "financialExact": true,
+    "financialSHA256": "c230ead0e4a8faee444c2b5a1b47d720f4f07a30200240921665d0c371d8ef6c",
+    "acceptedConditionsCount": 39,
+    "acceptedConditionsExact": true,
+    "acceptedConditionsSHA256": "5e54781db1e371e229f482fbe79a1599ed5eb35de32535ba9075de0e7703765c",
+    "limits": "native field and acceptance comparison only; no repeat Git-ref audit or reset of historical restart baseline"
+  },
+  "runtime": {
+    "managerUID": "c395014b-d678-48bc-a3cd-fab307acf0b1",
+    "dashboardUID": "ca201494-4765-4617-a8fe-52210712fbb0",
+    "managerRestarts": 4,
+    "dashboardRestarts": 2,
+    "managerDashboardReady": true,
+    "originalImagesUnchanged": true
+  },
+  "retirement": {
+    "taskContainer": "tide-dashboard-layout-builder-20261007",
+    "buildxContext": "tide-dashboard-layout-20261007",
+    "taskAnonymousVolume": "fb10f6e2704ca8214711a1ed037087b91f58d32823d1b01c7b8fe3d9f1791bbd",
+    "onlyTaskResourcesRemoved": true,
+    "hostCacheBackupRecipeLogsAndOCIKept": true,
+    "nodeFreeAfterBytes": 651608064
+  },
+  "limits": [
+    "image built from clean 73b027ab archive before tracked embed regeneration; canonical recipe discards committed embed/dist and rebuilds the exact tested SPA",
+    "subsequent regeneration commit updates only generated index/JavaScript to the same authenticated canonical bytes",
+    "manager canonical archive from fd024333 remains unchanged; five support components have earlier qualification, no fresh rebuild",
+    "container not imported, started or rolled out; asset authentication is not runtime qualification",
+    "same import-capacity blocker; original guards and unanswered 8GiB Docker disk decision unchanged",
+    "no new A02, representative coding, coexistence/import/rollback or full adoption acceptance",
+    "financial/accepted-condition preservation is current namespace only; no repeated full Git-ref audit and no reset of historical restart failure"
+  ],
+  "privatePacket": "/tmp/tide-dashboard-layout-build-20261007"
+}

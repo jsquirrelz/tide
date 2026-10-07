@@ -66,9 +66,18 @@ inventory and immutable UID normalization. [Scoped source/browser PASS](evidence
 61 focused / 502 full frontend tests, TypeScript checks and production bundle;
 nine real-backend link cases, responsive selected/error views and Back/Forward
 with preserved pins/search/geometry. Changed production bundle is served through
-Vite preview against installed `fd50bfe2`; canonical changed-dashboard image
-build/import/rollout remain **NOT RUN**. Earlier dashboard OCI archive predates
-this frontend change. Full A13/A18 and adoption remain unqualified.
+Vite preview against installed `fd50bfe2`. The updated canonical dashboard image
+now [**builds cleanly**](evidence/workbench-canonical-dashboard-build-20261007.json)
+from `73b027ab` in 123.381s; all 16 OCI blobs authenticate,
+and its binary embeds the exact browser-tested HTML/JS/CSS bytes. Import/rollout
+remain **NOT RUN**. Earlier dashboard OCI archive is retained separately.
+Full A13/A18 and adoption remain unqualified.
+
+The tracked embedded bundle is regenerated through `make dashboard-frontend`
+on `843a1ce8`. The actual freshness gate first failed on stale index/JS, then
+passed with 502 tests and the telemetry marker. Direct Go dashboard compilation
+passes on Go1.26.3 and embeds the same three assets. Canonical OCI uses Go1.26.4.
+Neither that image nor the direct binary has been started against the cluster.
 
 [A12 desktop procedure PASS](evidence/workbench-layout-acceptance-20261007.json) on
 that same production bundle: 37 steps using actual Chrome pointer/keyboard
@@ -77,9 +86,10 @@ both divider limits, last-pane guard, all presets and persisted schema recovery.
 No API response substitution, new runtime objects or model spend. A11 and
 the other browser procedures remain open; full adoption is unqualified.
 
-Only the completed task-owned builder and restored builder image were retired;
-host cache, image backup, recipes and logs remain. Shared VM has 653,611,008
-free bytes. Loading both candidate images with the original import margin needs
+Only completed task-owned builders, their new anonymous volume and restored
+builder image were retired; host cache, image backup, recipes and logs remain.
+Shared VM has 651,608,064 free bytes after the updated dashboard build.
+Loading candidate images with the original import margin needs
 capacity. An 8GiB Docker disk increase is awaiting the asynchronously requested
 user decision; settings, runtime images and fixture remain unchanged.
 

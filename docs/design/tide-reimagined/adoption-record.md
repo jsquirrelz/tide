@@ -12503,3 +12503,67 @@ production frontend and installed `fd50bfe2` backend, served through repository
 Vite preview. A canonical changed-dashboard build/import/rollout, A11/other
 browser procedures, fresh A02 through accepted join/root/Project, representative
 coding, continuing legacy work/import/rollback and full adoption remain open.
+
+
+## 2026-10-07 — Updated canonical dashboard and direct-build assets qualify
+
+The changed frontend now has a fresh canonical image from clean Git archive
+`73b027ab`, not a source overlay or thin replacement layer. Repository
+`Dockerfile.dashboard` and dependency/base pins remain unchanged. The original
+authenticated BuildKit image was restored after confirming its absence, using
+the retained host-backed ext4/overlayfs cache, two CPU quota, 3GiB memory/swap and
+one build worker. No Docker settings or default builder changes. Host output
+avoids loading the application into the capacity-constrained shared VM.
+
+The dashboard build exits 0 in 123.381s within the unchanged 1,800s watchdog,
+7GiB host floor and 128MiB node build floor. OCI authenticates all 16 blobs and
+the linux/amd64 manifest/config, nonroot user and `/dashboard` entrypoint.
+Platform manifest is
+`sha256:ba859cc911f97225cdcfb7d47729bd6ac09a66c93674cd45b1b9151bd0960d85`;
+archive SHA is
+`51ae39569e906d6496b65b6bae62f33d124ee2f9e1076056078a14df27425def`.
+The extracted 85,037,916-byte Go1.26.4 binary contains the exact HTML, JavaScript
+and CSS bytes used in the Project-link and 37-step A12 browser checks. Image
+authentication is not runtime qualification: it stays a host OCI archive.
+
+The preceding Project-link source fix had missed the tracked Go-embedded
+bundle. The canonical Dockerfile correctly discards and rebuilds that directory,
+but ordinary direct Go builds would still embed older assets. The actual
+`make verify-dashboard-freshness` reproduces this gap: 502/502 tests pass, then
+the index/JavaScript diff fails with Make exit 2. Old assets are backed up;
+`make dashboard-frontend` regenerates through the supported target, exits 0
+with 502/502 tests, and copies the same authenticated new bundle. A subsequent
+freshness gate exits 0 with 502/502 tests and the telemetry marker. Host tools
+are Node22.22.1, npm11.12.1 and Make3.81; canonical SPA uses pinned Node22-alpine,
+npm10.9.8 / Vite6.4.2. Existing bundle/dependency warnings remain open.
+
+Generated assets commit `843a1ce8` replaces the stale JS/index; CSS is unchanged.
+No Go source or package lock changes. Direct Go dashboard build exits 0 on
+Go1.26.3 darwin/amd64, producing an 88,324,608-byte binary with the exact same
+three embedded asset contents. It is not started against the cluster. Normal
+hooks run; unrelated planning edits remain preserved. Source/API/controller
+qualification is retained at its prior source rather than rerun or relabeled
+as fresh full runtime acceptance.
+
+Before/after native comparison preserves all 94 financial scopes and 39 accepted
+conditions exactly in the manager namespace. Original manager/dashboard Pod
+UIDs, image pins, readiness and restart counts 4/2 remain stable. This does not
+repeat Git-reference preservation or repair the historical zero-restart failure.
+Only the completed task builder, its remote context, newly created anonymous
+volume and restored builder image are retired. Host cache, authenticated backup,
+recipes, logs, binary and OCI output remain. Shared VM free space recovers to
+651,608,064 bytes; original import margin still prevents candidate rollout.
+The asynchronous 8GiB disk-increase request remains unanswered; settings and
+runtime images are unchanged.
+
+[Canonical build/freshness receipt](evidence/workbench-canonical-dashboard-build-20261007.json)
+retains source, exact command, capacity samples, base materials, OCI/binary/
+asset hashes, native preservation and limits. Private packet:
+`/tmp/tide-dashboard-layout-build-20261007`. The image built before tracked-bundle
+regeneration remains explicitly tied to its clean archive; both the regenerated
+source bundle and direct binary authenticate to its actual embedded bytes.
+Next runtime delivery still requires the unchanged manager candidate and updated
+dashboard to be imported, dependencies checked, and the fresh parallel fixture
+accepted through join/Stages/root/Project with no Unknown and real browser
+correlation. Representative coding, remaining A01–A19 and full adoption remain
+open; the active goal is not complete.
