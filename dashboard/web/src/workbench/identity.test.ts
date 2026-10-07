@@ -1,9 +1,68 @@
 import { describe, expect, it } from "vitest";
-import { projectSelection, resourceID, sameProject, selectionFromURL, selectionURL, selectDispatch } from "./identity";
+import { projectSelection, resourceID, sameProject, selectionFromURL, selectionURL, selectDispatch, resolveWorkbenchURL } from "./identity";
 import { adaptLegacyProject, mergeScopeInventory } from "./legacy";
 import type { ProjectDetail } from "../lib/api";
 
 const project = { namespace: "team-a", name: "demo", uid: "project-1" };
+const inventory = { projects: [project], loading: false, error: null };
+const link = (query: string) => new URL(`https://tide.local/workbench?${query}`);
+
+describe("inventory-backed workbench links", () => {
+  it.each(["project=demo&namespace=team-a", "project=demo&namespace=team-a&projectUid=project-1", "project=demo", "project=demo&projectUid=project-1"])("resolves the intended live Project: %s", query => {
+    expect(resolveWorkbenchURL(link(query), inventory)).toEqual({ status: "resolved", selection: projectSelection(project), normalize: true });
+  });
+
+  it("waits for a successful current fetch instead of binding retained rows", () => {
+    expect(resolveWorkbenchURL(link("project=demo"), { ...inventory, loading: true }).status).toBe("pending");
+    expect(resolveWorkbenchURL(link("project=demo"), { ...inventory, error: new Error("HTTP 503") })).toMatchObject({ status: "invalid", error: expect.stringMatching(/inventory unavailable.*HTTP 503/i) });
+  });
+
+  it("requires namespace to disambiguate names even when a UID is supplied", () => {
+    const duplicate = { ...project, namespace: "team-b", uid: "project-2" };
+    const both = { ...inventory, projects: [project, duplicate] };
+    expect(resolveWorkbenchURL(link("project=demo&projectUid=project-1"), both)).toMatchObject({ status: "invalid", error: expect.stringMatching(/ambiguous.*namespace/i) });
+    expect(resolveWorkbenchURL(link("project=demo&namespace=team-b"), both)).toMatchObject({ status: "resolved", selection: projectSelection(duplicate) });
+    expect(resolveWorkbenchURL(link("project=demo&namespace=team-a"), { ...inventory, projects: [project, project] })).toMatchObject({ status: "invalid", error: expect.stringMatching(/ambiguous/i) });
+  });
+
+  it.each([
+    ["project=demo&namespace=team-a&projectUid=old", inventory.projects, /UID.*match/i],
+    ["project=missing", inventory.projects, /not found/i],
+    ["project=demo&namespace=missing", inventory.projects, /not found/i],
+    ["project=demo", [], /inventory.*empty/i],
+    ["project=demo", [{ ...project, uid: undefined }], /UID unavailable/i],
+  ])("rejects unavailable or replaced identity: %s", (query, projects, error) => {
+    expect(resolveWorkbenchURL(link(query), { ...inventory, projects })).toMatchObject({ status: "invalid", error: expect.stringMatching(error) });
+  });
+
+  it.each(["", "layout=review"])("distinguishes genuinely unscoped entry: %s", query => {
+    expect(resolveWorkbenchURL(link(query), inventory)).toEqual({ status: "unscoped" });
+  });
+
+  it.each([
+    "project=demo&kind=Task", "project=demo&resource=t", "project=demo&uid=t1", "project=demo&job=j", "project=demo&jobUid=j1",
+    "project=demo&pod=p", "project=demo&podUid=p1", "project=demo&container=subagent", "namespace=team-a", "projectUid=p1", "project=",
+    "project=demo&namespace=", "project=demo&projectUid=", "project=demo&project=other",
+  ])("does not downgrade malformed identity to Project resolution: %s", query => {
+    expect(resolveWorkbenchURL(link(query), inventory).status).toBe("invalid");
+  });
+
+  it("preserves exact Stage, Task and dispatch identity without depending on inventory", () => {
+    for (const kind of ["Stage", "Task"] as const) {
+      const selection = { resource: { project, kind, name: "scope", uid: "scope-1" } };
+      expect(resolveWorkbenchURL(selectionURL(selection, link("layout=review").href), { projects: [], loading: true, error: null })).toEqual({ status: "resolved", selection, normalize: false });
+      const dispatch = selectDispatch({ owner: selection.resource, jobName: "job", jobUid: "job-1", podName: "pod", podUid: "pod-1", container: "subagent" });
+      expect(resolveWorkbenchURL(selectionURL(dispatch, link("").href), { ...inventory, error: new Error("503") })).toEqual({ status: "resolved", selection: dispatch, normalize: false });
+    }
+  });
+
+  it.each(["kind=Unknown", "kind=", "resource=other", "uid=other", "container=subagent", "job=j&jobUid=", "pod=p&podUid=p1", "job=j&jobUid=j1&pod=p", "job=j&jobUid=j1&pod=p&podUid=p1&container="])("rejects malformed exact scope and dispatch: %s", query => {
+    const url = selectionURL(projectSelection(project), link("").href);
+    for (const [key, value] of new URLSearchParams(query)) url.searchParams.set(key, value);
+    expect(selectionFromURL(url)).toBeNull();
+    expect(resolveWorkbenchURL(url, inventory).status).toBe("invalid");
+  });
+});
 const fixture: ProjectDetail = {
   ...project, phase: "Running", activeMilestoneCount: 1,
   budget: { capCents: 1000, currentSpend: 123, withinBudget: true },
