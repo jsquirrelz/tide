@@ -12324,3 +12324,57 @@ restart; fresh stability/explicit baseline reconciliation must precede execution
 Alternate build-runner availability remains requested, without publication or CI
 dispatch. Complete concurrent acceptance, all browser correlation, representative
 coding, remaining A01–A19, adoption/release and full goal remain open.
+
+
+## 2026-10-07 — Clean candidate images and retained A01 browser checks
+
+Resumed from `fd024333`; application source still matches `c1415df8` exactly.
+Docker was stopped and the old private `/tmp` qualification packets were absent.
+Started the existing Docker installation and recovered the dedicated Kind
+kubeconfig without changing the user's default context. The Stage cluster and
+historical workloads remain. Previous source results and failed A02 are retained;
+missing private raw logs are not reconstructed as new test evidence.
+
+A fresh Git archive of HEAD builds the canonical manager and dashboard with zero
+source overlays. Both pass their original 1,800-second role bounds: manager
+531.945s, dashboard 173.595s. The original pinned BuildKit image was restored,
+with a new host-backed ext4/overlayfs cache, two CPU quota, 3GiB memory/swap and
+single build parallelism. The initial client connection deadlines exposed a
+confirmed socket mismatch; direct worker inspection proved the server was live,
+and correcting only the task-owned startup script restored the connection.
+Application Dockerfiles, dependency pins and fixture limits stay unchanged.
+OCI blob authentication, linux/amd64 configuration, runtime entrypoints and
+Go1.26.4 binary metadata pass. Clean CLI builds with Go1.26.3. The successful
+images are retained as host OCI archives; no import or rollout has occurred.
+
+The terminal owned builder and newly restored builder image are retired, keeping
+its host cache, image backup, configuration and logs. Shared VM free space
+recovers to 653,611,008 bytes; no historical application image or volume is
+removed. Host capacity now permits the build, but loading both images with
+the existing import margin still needs capacity. An 8GiB Docker disk increase
+was requested asynchronously; no answer has arrived and settings are unchanged.
+
+Independent before/after comparisons preserve all 94 financial scopes and
+39 accepted conditions in the manager's namespace, plus 13 repositories /
+608 Git references byte-for-byte. This does not repeat the old broader
+35-repository audit. Current manager/dashboard remain Ready with original
+UIDs/pins and observed restart counts 4/2 after Docker recovery. Strict historical
+zero-restart preservation remains FAIL. Dashboard previous-container logs are
+unavailable; restart causation is not established.
+
+The real installed workbench displays the retained accepted two-Task A01 run
+at 1440, 1280 and 390 pixels: six panes, six dispatches, no horizontal overflow,
+no browser exceptions or HTTP errors observed. Exact Task/Job/Pod selection
+returns the accepted `second.txt` bytes and provenance, with 6 fixture cents,
+120 tokens, zero reservations and zero Unknown charges. The subagent log ends
+with zero retained lines; rebinding its exact Pod to `worktree-checkout` returns
+one retained line containing the accepted prerequisite base commit and ends
+correctly. Screenshots were inspected visually. These are scoped retained-run
+checks on installed `fd50bfe2`, not complete A01/A11–A17 or candidate acceptance.
+
+[Build/browser receipt](evidence/stage-resume-clean-build-20261007.json) retains
+commands, hashes, OCI identities, measured bounds and limits. Private packet:
+`/tmp/tide-resume-20261007`. Next: resolve import capacity, install the exact
+candidate images, recheck dependencies and run the unchanged fresh parallel
+fixture through accepted join/root/Project and browser correlation. Full adoption,
+remaining A01–A19 and representative coding remain open.

@@ -1,13 +1,13 @@
 # Current adoption acceptance
 
-Snapshot 2026-10-06 at 19:08 UTC. PASS applies only to the stated source and scope.
+Snapshot 2026-10-07; see the dated build/browser receipt. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
 
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
-| A01 | Scoped native PASS; browser NOT RUN | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. Complete browser correlation remains. |
+| A01 | Scoped native and retained-run browser PASS | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. [Retained-run browser checks](evidence/stage-resume-clean-build-20261007.json) pass six panes/dispatches, accounting, second artifact and exact checkout logs; full procedure remains. |
 | A02 | Complete concurrent milestone FAIL | [`fd50bfe2`](evidence/stage-outcome-pod-inventory-fence.json): executors exit zero with a 55s gap; original observer exits 1 after 2,129.179s. Production validators accept two Tasks / one Stage; containing outcome settles Unknown, join/root/Project remain unaccepted. Full browser NOT RUN. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
@@ -37,41 +37,34 @@ Eleven settlements reconcile to 20 fixture cents / 200 tokens, including 10
 conservative Unknown cents; no pending usage, unsettled reservations or active
 owned work remains. Full accepted-fixture browser NOT RUN.
 
-Latest candidate [`c1415df8`](evidence/stage-settlement-observation.json): all
-nine required source gates **PASS**, including 458 / 458 controller API specs;
-outcome completion 27 / 92 passes within its original 20m package bound. Focused
-native-read and settlement fault/recovery checks PASS. Clean archive reconciles
-1,660 inputs with **zero development overlays**; clean CLI build PASS. Five
-retained support closures match original sources; they have not been rebuilt.
-Canonical candidate manager build **FAIL** at the unchanged host-space guard
-after 807.187s; dashboard image and candidate runtime **NOT RUN**.
-The earlier `47073f19` completion timeout remains FAIL in the historical record.
-No deployed speedup or complete concurrency improvement is claimed.
+Latest candidate `c1415df8`: all nine previously recorded source gates **PASS**,
+including 458 / 458 controller API specs. A fresh clean HEAD archive has identical
+application source and **zero development overlays**. [New build receipt](evidence/stage-resume-clean-build-20261007.json):
+canonical manager **PASS** in 531.945s and dashboard **PASS** in 173.595s, both
+within original 1,800s bounds; OCI audits and clean CLI **PASS**. Both images
+remain host OCI archives. Candidate import/rollout and fresh A02 **NOT RUN**.
+Five support components retain earlier qualification; no fresh support builds.
+Original canonical host-capacity and source timeout failures remain in history.
 
-Latest separate data audit PASS: 94 financial scopes, 39 accepted conditions,
-35 repositories / 1,205 references and declarations remain exact. Strict original
-runtime preservation **FAIL**: installed manager has three observed restarts;
-its UID/image pin remain unchanged and it is observed Ready. Dashboard stays Ready / zero
-restarts. Previous manager log records lost leadership after request deadlines;
-causal attribution remains open. Failed owned builder/cache retirement restores
-all original 263 images / 3 containers / 13 volumes and selected builder.
-Two batches of 512 closed observations pass independent byte/metadata
-verification after compression. Nine verified expired TIDE test API/etcd
-processes retire gracefully with data/certificates retained. Fresh data and
-Git/TLS dependency audits PASS. A 63.439s capacity/runtime preflight PASS is
-followed by immediate setup-capacity FAIL; no retry builder/cache is created.
-Eight duplicate CLI replacements retain all twelve original paths; 7,529
-historical-context replacements pass independent verification of all 8,163 paths
-in duplicate groups. Three closed qualification binaries pass byte/metadata
-verification after lossless compression. Current repository/candidate context,
-native repositories and runtime declarations remain untouched.
-Fresh preflight **FAIL** before setup: manager restarts rise from two to three
-at 19:01:33 UTC, same UID/pin, subsequently observed Ready; dashboard stays 0.
-Previous-container tail records lost leadership after a request deadline; cause
-is unproven. Separate 94-scope / 39-acceptance / 35-repository / 1,205-reference
-data audit PASS, with original engine inventory exact. No retry builder/cache,
-new image, import, rollout or fixture is created. Runtime stability and usable
-build capacity remain unqualified; original recipes/bounds stay unchanged.
+Fresh scoped preservation **PASS**: 94 financial scopes, 39 accepted conditions,
+13 repositories / 608 references exact in the current manager namespace. This
+is narrower than the prior 35-repository audit. Docker was stopped and old `/tmp`
+packets were absent; existing Docker/Kind recovered without cluster deletion.
+Manager/dashboard remain Ready with original UIDs/pins and observed restarts 4/2;
+strict historical zero-restart preservation remains **FAIL**. Dashboard previous
+container logs are unavailable; restart cause is unproven.
+
+Retained A01 browser checks **PASS** at 1440/1280/390 pixels: six panes and six
+dispatches, no observed overflow/exceptions/HTTP errors, exact accepted second
+artifact, 6 fixture cents / 120 tokens, zero reservations/Unknown, exact checkout
+Pod/container stream with accepted predecessor commit. Full A01/A11–A17
+procedures remain unqualified. Browser uses installed `fd50bfe2`, not candidate.
+
+Only the completed task-owned builder and restored builder image were retired;
+host cache, image backup, recipes and logs remain. Shared VM has 653,611,008
+free bytes. Loading both candidate images with the original import margin needs
+capacity. An 8GiB Docker disk increase is awaiting the asynchronously requested
+user decision; settings, runtime images and fixture remain unchanged.
 
 [Next bounded delivery](checkpoint-and-next-deliveries.md): positive executor
 overlap, accepted join/Stages/root/Project, exact all-role accounting without

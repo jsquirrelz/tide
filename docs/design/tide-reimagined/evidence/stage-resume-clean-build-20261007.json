@@ -1,0 +1,174 @@
+{
+  "recordedAt": "2026-10-07T20:24:25.892863+00:00",
+  "head": "fd0243330432fc1fa377ebf1b0447dc51cf61415",
+  "applicationCandidate": "c1415df8fef1267dec1496fb8f74d12faad3b068",
+  "applicationSourceDiffFromCandidate": "empty",
+  "developmentOverlays": 0,
+  "recipes": {
+    "Dockerfile": "31d70c033d314b9fd66da1d4d381355ed4008b0d5943eb52fdd23c6af7f23529",
+    "Dockerfile.dashboard": "25c40aebd998530883250a81b9b4f99dfb12158a9ab86e700aa634f71c0afd5c",
+    ".dockerignore": "5de35eebb013f7b56f8d67f5c732d866cc06c02dcdbbc9b8a5b96474f69893cf"
+  },
+  "privatePacket": "/tmp/tide-resume-20261007",
+  "canonicalBuilds": {
+    "manager": {
+      "result": "PASS",
+      "command": [
+        "docker",
+        "buildx",
+        "build",
+        "--builder=tide-resume-20261007",
+        "--platform=linux/amd64",
+        "--progress=plain",
+        "--output=type=oci,dest=/tmp/tide-resume-20261007/manager.oci.tar",
+        "--metadata-file",
+        "/tmp/tide-resume-20261007/manager-metadata.json",
+        "-t",
+        "tide-stage-qualified-manager:c1415df8",
+        "-f",
+        "Dockerfile",
+        "."
+      ],
+      "elapsedSeconds": 531.9452550411224,
+      "watchdogSeconds": 1800,
+      "compiler": "go1.26.4",
+      "minimumHostFreeBytes": 36030545920,
+      "minimumNodeFreeBytes": 399372288,
+      "oci": {
+        "platformManifest": "sha256:43b174f43aa754b1330226dcc4b57ea807be14ab12082fa9d5a370eb81c92743",
+        "configDigest": "sha256:9cd96071cbfb0efe851e89dad2cbd2d967f38db6d0562ef904cede322ffe4f5c",
+        "verifiedBlobs": 5,
+        "entrypoint": [
+          "/manager"
+        ],
+        "user": "65532:1000",
+        "archiveSHA256": "2d70909a98960426eea8276314bcc96912f98240b224fdb23e4204ef9a6afbd9",
+        "archiveBytes": 45907968
+      },
+      "logSHA256": "57939697cf9a5cd62103f488b25bf10fc9042b29ef7791a91814ccd7ba889c22"
+    },
+    "dashboard": {
+      "result": "PASS",
+      "command": [
+        "docker",
+        "buildx",
+        "build",
+        "--builder=tide-resume-20261007",
+        "--platform=linux/amd64",
+        "--progress=plain",
+        "--output=type=oci,dest=/tmp/tide-resume-20261007/dashboard.oci.tar",
+        "--metadata-file",
+        "/tmp/tide-resume-20261007/dashboard-metadata.json",
+        "-t",
+        "tide-stage-workbench-dashboard:c1415df8",
+        "-f",
+        "Dockerfile.dashboard",
+        "."
+      ],
+      "elapsedSeconds": 173.59523725509644,
+      "watchdogSeconds": 1800,
+      "compiler": "go1.26.4",
+      "minimumHostFreeBytes": 35395674112,
+      "minimumNodeFreeBytes": 399130624,
+      "oci": {
+        "platformManifest": "sha256:a02bbf0f719c15ff0e7f76873df667def2785a3d006963c0f99cb674e1d0398f",
+        "configDigest": "sha256:b1f03af0ef5aa78dbd44f1a14316e1a0c61c713af5ca54004257d33230ff7172",
+        "verifiedBlobs": 16,
+        "entrypoint": [
+          "/dashboard"
+        ],
+        "archiveBytes": 36909056,
+        "archiveSHA256": "b08510c86cc5470f85558d29ce19d6ebaa174ea8795803c3c6466537de133046"
+      },
+      "logSHA256": "ed6d4ea15be2d80a07f9d6d9c801b5cf2cda4dba116e6ff8b1fc54617d89f271"
+    }
+  },
+  "cleanCLI": {
+    "result": "PASS",
+    "compiler": "go1.26.3",
+    "sha256": "507a31cdd6fa582b2e338101fab6ead1cbd2325b053c36672ef5d2d4dbcaa278"
+  },
+  "preservation": {
+    "financialScopesExact": 94,
+    "acceptedConditionsExact": 39,
+    "gitRepositoriesExact": 13,
+    "gitReferencesExact": 608,
+    "referenceCatalogSHA256": "5fccde2f62f22acdd3e38ad245f8406311e7a6c666433c9c27d54590247a6bb0"
+  },
+  "browser": {
+    "installedSource": "fd50bfe2",
+    "run": {
+      "name": "repository-a01-two-1791152957",
+      "uid": "74d04e24-e649-4e0e-b2b2-8994cfd41362"
+    },
+    "viewports": [
+      {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "panes": [
+          "explorer",
+          "workflow",
+          "agents",
+          "logs",
+          "activity",
+          "budget"
+        ],
+        "dispatchRows": 6
+      },
+      {
+        "width": 1280,
+        "scrollWidth": 1280,
+        "panes": [
+          "explorer",
+          "workflow",
+          "agents",
+          "logs",
+          "activity",
+          "budget"
+        ],
+        "dispatchRows": 6
+      },
+      {
+        "width": 390,
+        "scrollWidth": 390,
+        "panes": [
+          "explorer",
+          "workflow",
+          "agents",
+          "logs",
+          "activity",
+          "budget"
+        ],
+        "dispatchRows": 6
+      }
+    ],
+    "exceptions": 0,
+    "httpErrors": 0,
+    "acceptedSecondArtifactBytes": "fixture second",
+    "acceptedArtifactSHA256": "658ee6303498f2f234c4eaf68691d6a1fadf5360def0e6fade283fd51ab267bc",
+    "recordedCents": 6,
+    "tokens": 120,
+    "reservedCents": 0,
+    "unknownCostDispatches": 0,
+    "executorStream": "Ended; zero retained subagent lines",
+    "checkoutStream": "Ended; one retained line with exact Pod UID and accepted prerequisite base commit",
+    "scope": "Scoped retained-A01 read/UI verification; not complete A01 or A11\u2013A17 procedures"
+  },
+  "runtime": {
+    "candidateImported": false,
+    "candidateRollout": "NOT RUN",
+    "freshConcurrentA02": "NOT RUN",
+    "priorA02": "FAIL retained",
+    "DockerVMFreeBytesAfterOwnedBuilderRetirement": 653611008,
+    "diskExpansionApproval": "Requested asynchronously; no answer received; settings unchanged",
+    "ownedBuilder": "retired after terminal successful builds; host cache, authenticated image archive, configs and logs retained"
+  },
+  "limitations": [
+    "Previous canonical capacity failure remains in history; this is a distinct successful attempt",
+    "Five support components reused from earlier qualified images; no fresh support builds",
+    "Browser checks use installed fd50 dashboard and retained A01, not candidate runtime or fresh concurrency acceptance",
+    "Captured 13 repositories in the current manager namespace; does not repeat previous 35-repository all-namespace audit",
+    "Historical restart preservation still FAIL; observed same manager/dashboard UIDs and pins Ready with counts4/2; dashboard previous-container log unavailable",
+    "Full adoption, A01\u2013A19, representative coding and release remain unqualified"
+  ]
+}
