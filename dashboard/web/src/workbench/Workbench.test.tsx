@@ -40,6 +40,33 @@ beforeEach(() => {
 });
 
 describe("workbench inventory entry and navigation", () => {
+  it("changes its announcement for a same-name resource with a different immutable UID", () => {
+    inventory();const resource={project:a,kind:"Task" as const,name:"same-name",uid:"first-uid"};
+    window.history.replaceState({},"",selectionURL({resource},window.location.href));render(<Workbench />);
+    const status=screen.getByRole("status",{name:"Scope selection"});const first=status.textContent;
+    act(()=>{window.history.pushState({},"",selectionURL({resource:{...resource,uid:"second-uid"}},window.location.href));window.dispatchEvent(new PopStateEvent("popstate"));});
+    expect(status.textContent).not.toBe(first);expect(status).toHaveTextContent("second-uid");
+  });
+  it("announces exact selection and native state independently of run totals and snapshot freshness", () => {
+    inventory();window.history.replaceState({},"",selectionURL(projectSelection(a),window.location.href));
+    const view=render(<Workbench />);
+    const status=screen.getByRole("status",{name:"Scope selection"});
+    expect(status).toHaveAttribute("aria-live","polite");expect(status).toHaveAttribute("aria-atomic","true");expect(status).toHaveTextContent("team-a/demo");expect(status).toHaveTextContent("Project/demo");expect(status).toHaveTextContent("Running");
+    const text=status.textContent;
+    controlled.snapshot.mockImplementation((scope: ProjectScope|null)=>scope?({scope,state:"current",fetchedAt:Date.now(),data:adaptLegacyProject({...summary(scope),activeMilestoneCount:13,milestones:[],phases:[],plans:[]})}):null);
+    view.rerender(<Workbench />);expect(status.textContent).toBe(text);expect(status).not.toHaveTextContent(/Snapshot|Tasks|scopes/);
+    controlled.snapshot.mockImplementation((scope: ProjectScope|null)=>scope?({scope,state:"current",data:adaptLegacyProject({...summary(scope),phase:"Complete",milestones:[],phases:[],plans:[]})}):null);
+    view.rerender(<Workbench />);expect(status).toHaveTextContent("Complete");expect(status.textContent).not.toBe(text);
+    const checkbox=screen.getByRole("checkbox",{name:"Announce scope selection"});checkbox.focus();expect(checkbox).toHaveFocus();fireEvent.click(checkbox);expect(status).toHaveAttribute("aria-live","off");
+    const requests=controlled.snapshot.mock.calls.length;expect(new URL(window.location.href).searchParams.get("projectUid")).toBe(a.uid);expect(requests).toBeGreaterThan(0);
+    fireEvent.change(screen.getByRole("combobox",{name:"Project and namespace"}),{target:{value:JSON.stringify([b.namespace,b.uid])}});
+    expect(status).toHaveTextContent("team-b/second");expect(status).toHaveAttribute("aria-live","off");expect(checkbox).not.toBeChecked();
+  });
+  it("describes an absent exact resource and bound Pod without inventing native state", () => {
+    inventory();const resource={project:a,kind:"Task" as const,name:"exact-task",uid:"exact-uid"};const selection={resource,dispatch:{owner:resource,jobName:"job",jobUid:"job-uid",podName:"exact-pod",podUid:"pod-uid",container:"checkout"}};
+    window.history.replaceState({},"",selectionURL(selection,window.location.href));render(<Workbench />);
+    const status=screen.getByRole("status",{name:"Scope selection"});expect(status).toHaveTextContent("Task/exact-task");expect(status).toHaveTextContent(/absent from.*snapshot/i);expect(status).toHaveTextContent("exact-pod/checkout");expect(status).not.toHaveTextContent("Running");
+  });
   it("waits for inventory, resolves the exact Project and normalizes without adding a history entry", async () => {
     window.history.replaceState({}, "", href("project=demo&namespace=team-a&layout=review"));
     const length = window.history.length;
