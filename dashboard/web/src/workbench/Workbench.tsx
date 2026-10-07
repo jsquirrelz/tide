@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { useProjects } from "../lib/projects";
-import { projectSelection, resourceID, sameProject, selectionFromURL, selectionURL, type WorkbenchSelection } from "./identity";
+import { projectSelection, resourceID, sameProject, resolveWorkbenchURL, selectionURL, type WorkbenchSelection } from "./identity";
 import { useProjectSnapshot, type ProjectSnapshot } from "./useProjectSnapshot";
 import DockLayout from "./DockLayout";
 import AgentRoster from "./AgentRoster";
@@ -19,7 +19,10 @@ import "./workbench.css";
 
 export default function Workbench() {
   const { projects, error: listError, loading, refetch } = useProjects();
-  const [selection, setSelection] = useState<WorkbenchSelection | null>(() => selectionFromURL(new URL(window.location.href)));
+  const [urlHref, setURLHref] = useState(() => window.location.href);
+  const resolution = resolveWorkbenchURL(new URL(urlHref), { projects, loading, error: listError });
+  const selection = resolution.status === "resolved" ? resolution.selection : null;
+  const linkError = resolution.status === "invalid" ? resolution.error : null;
   const [refresh, setRefresh] = useState(0);
   const [search, setSearch] = useState("");
   const scope = selection?.resource.project ?? null;
@@ -30,19 +33,25 @@ export default function Workbench() {
   function select(next: WorkbenchSelection, replace = false) {
     const url = selectionURL(next, window.location.href);
     window.history[replace ? "replaceState" : "pushState"]({}, "", url);
-    setSelection(next);
+    setURLHref(url.href);
   }
-  useEffect(() => { const back = () => setSelection(selectionFromURL(new URL(window.location.href))); window.addEventListener("popstate", back); return () => window.removeEventListener("popstate", back); }, []);
+  useEffect(() => { const back = () => setURLHref(window.location.href); window.addEventListener("popstate", back); return () => window.removeEventListener("popstate", back); }, []);
   useEffect(() => {
-    if (selection || !projects.length || new URL(window.location.href).searchParams.has("project")) return;
+    // An earlier inventory response must not rewrite a later history entry.
+    if (window.location.href !== urlHref) return;
+    if (resolution.status === "resolved" && resolution.normalize) {
+      select(resolution.selection, true);
+      return;
+    }
+    if (resolution.status !== "unscoped" || loading || listError) return;
     const first = projects.find(p => p.uid);
     if (first?.uid) select(projectSelection({ name: first.name, namespace: first.namespace, uid: first.uid }), true);
-  }, [projects, selection]);
+  }, [urlHref, projects, loading, listError, resolution]);
 
 
   function paneBody(pane: Pane, setPin: (pin?: WorkbenchSelection) => void) {
     const current = pane.pin ?? selection;
-    if (!current) return <p>Select a Project run to inspect its work.</p>;
+    if (!current) return <p>{resolution.status === "pending" ? "Loading Project inventory to resolve this link…" : "Select a Project run to inspect its work."}</p>;
     return <PaneSnapshot key={pane.id} current={current} pinned={!!pane.pin} shared={snapshot} refresh={refresh}>
       {ownSnapshot => paneContent(pane, current, ownSnapshot, setPin)}
     </PaneSnapshot>;
@@ -81,7 +90,8 @@ export default function Workbench() {
   return <main className="tide-workbench" aria-label="TIDE workbench">
     <a className="tide-skip" href="#pane-0">Skip to panes</a>
     <header className="tide-toolbar"><a href="/" className="tide-wordmark">TIDE</a><label>Project <select aria-label="Project and namespace" value={scope ? JSON.stringify([scope.namespace, scope.uid]) : ""} onChange={e => { const p = projects.find(p => JSON.stringify([p.namespace, p.uid]) === e.target.value); if (p?.uid) select(projectSelection({ name: p.name, namespace: p.namespace, uid: p.uid })); }}><option value="">Select a run</option>{projects.map(p => <option key={`${p.namespace}/${p.uid ?? p.name}`} value={JSON.stringify([p.namespace, p.uid])} disabled={!p.uid}>{p.namespace}/{p.name}{!p.uid ? " · UID unavailable" : ""}</option>)}</select></label><input aria-label="Search scopes" placeholder="Search scopes…" value={search} onChange={e => setSearch(e.target.value)} /><button onClick={() => { refetch(); setRefresh(n => n + 1); }}>Refresh</button><span className="tide-freshness">{snapshot?.fetchedAt ? `Snapshot ${new Date(snapshot.fetchedAt).toLocaleTimeString()} · updates every 5s` : loading ? "Loading inventory" : "No snapshot"}</span></header>
-    {(listError || snapshot?.error) && <p role="alert" className="tide-error">{listError?.message ?? snapshot?.error}</p>}
+    {resolution.status === "pending" && <p role="status" aria-label="Project link resolution">Loading Project inventory to resolve this link…</p>}
+    {(linkError || listError || snapshot?.error) && <p role="alert" className="tide-error">{linkError ?? listError?.message ?? snapshot?.error}</p>}
     <div className="tide-run-summary"><strong>{scope ? `${scope.namespace}/${scope.name}` : "No Project selected"}</strong><span>{model ? `${scopes.length - 1} ${model.mode === "stages" ? "Stage/Task" : "legacy"} scopes` : "Scope inventory unavailable"}</span><span aria-label="Task state totals">{model ? `${Object.values(taskStates).reduce((sum, count) => sum + count, 0)} Tasks${Object.entries(taskStates).sort(([a], [b]) => a.localeCompare(b)).map(([state, count]) => ` · ${count} ${state}`).join("")}` : ""}</span><span>{snapshot?.state === "current" ? "Read-only snapshot" : snapshot?.state ?? "Read-only"}</span></div>
     <DockLayout render={paneBody} scopeLabel={(p, setPin) => <button className="tide-panel__scope" aria-label={`${p.pin ? "Unpin" : "Pin"} ${p.type} scope`} disabled={!selection} title={p.pin ? `Pinned: ${p.pin.resource.project.namespace}/${p.pin.resource.name}` : "Following shared selection"} onClick={() => setPin(p.pin ? undefined : selection ?? undefined)}>{p.pin ? `Pinned · ${p.pin.resource.project.namespace}/${p.pin.resource.project.name} · ${p.pin.resource.name}` : selection?.resource.name ?? "No scope"}</button>} />
   </main>;
