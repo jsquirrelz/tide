@@ -23,17 +23,23 @@ export default function ScopeExplorer({ scopes, selection, search, onSelect }: {
   const rows = useMemo(() => scopeTree(scopes), [scopes]);
   const byID = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows]);
   const selectedID = resourceID(selection.resource);
+  const ancestors: string[] = [];
+  let selectedParent = byID.get(selectedID)?.scope.parentID;
+  while (selectedParent) { ancestors.push(selectedParent); selectedParent = byID.get(selectedParent)?.scope.parentID; }
+  // Polls recreate scope objects. Reveal only when selection or its ancestry
+  // changes, so ordinary refreshes respect an explicit keyboard collapse.
+  const revealPath = JSON.stringify(ancestors);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [focused, setFocused] = useState(selectedID);
   const [activeOnly, setActiveOnly] = useState(false);
   const elements = useRef(new Map<string, HTMLButtonElement>());
   useEffect(() => {
     setCollapsed(previous => {
-      const next = new Set(previous); let parent = byID.get(selectedID)?.scope.parentID;
-      while (parent) { next.delete(parent); parent = byID.get(parent)?.scope.parentID; }
+      const next = new Set(previous);
+      for (const parent of JSON.parse(revealPath) as string[]) next.delete(parent);
       return next;
     });
-  }, [selectedID, byID]);
+  }, [selectedID, revealPath]);
   const matches = new Set(rows.filter(row => `${row.scope.title} ${row.scope.nativeKind} ${row.scope.state}`.toLowerCase().includes(search.toLowerCase())).map(row => row.id));
   if (search) for (const id of [...matches]) { let parent = byID.get(id)?.scope.parentID; while (parent) { matches.add(parent); parent = byID.get(parent)?.scope.parentID; } }
   const visible = rows.filter(row => {

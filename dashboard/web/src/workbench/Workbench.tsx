@@ -25,10 +25,13 @@ export default function Workbench() {
   const linkError = resolution.status === "invalid" ? resolution.error : null;
   const [refresh, setRefresh] = useState(0);
   const [search, setSearch] = useState("");
+  const [announceSelection, setAnnounceSelection] = useState(true);
   const scope = selection?.resource.project ?? null;
   const snapshot = useProjectSnapshot(scope, refresh);
   const model = snapshot?.data;
   const scopes = model?.scopes ?? [];
+  const selectedScope = selection && scopes.find(s => resourceID(s.key) === resourceID(selection.resource));
+  const selectionSummary = selection ? `${selection.resource.project.namespace}/${selection.resource.project.name} · ${selection.resource.kind}/${selection.resource.name} · ${selectedScope ? selectedScope.state || "Unknown" : model ? "Resource absent from this snapshot" : "Scope inventory unavailable"}${selection.dispatch?.podName ? ` · Pod ${selection.dispatch.podName}/${selection.dispatch.container ?? "container not selected"}` : ""}` : resolution.status === "pending" ? "Resolving Project link" : "No Project selected";
   const taskStates = scopes.filter(s => s.nativeKind === "Task").reduce<Record<string, number>>((counts, task) => { const state = task.state || "Unknown"; counts[state] = (counts[state] ?? 0) + 1; return counts; }, {});
   function select(next: WorkbenchSelection, replace = false) {
     const url = selectionURL(next, window.location.href);
@@ -93,6 +96,7 @@ export default function Workbench() {
     {resolution.status === "pending" && <p role="status" aria-label="Project link resolution">Loading Project inventory to resolve this link…</p>}
     {(linkError || listError || snapshot?.error) && <p role="alert" className="tide-error">{linkError ?? listError?.message ?? snapshot?.error}</p>}
     <div className="tide-run-summary"><strong>{scope ? `${scope.namespace}/${scope.name}` : "No Project selected"}</strong><span>{model ? `${scopes.length - 1} ${model.mode === "stages" ? "Stage/Task" : "legacy"} scopes` : "Scope inventory unavailable"}</span><span aria-label="Task state totals">{model ? `${Object.values(taskStates).reduce((sum, count) => sum + count, 0)} Tasks${Object.entries(taskStates).sort(([a], [b]) => a.localeCompare(b)).map(([state, count]) => ` · ${count} ${state}`).join("")}` : ""}</span><span>{snapshot?.state === "current" ? "Read-only snapshot" : snapshot?.state ?? "Read-only"}</span></div>
+    <div className="tide-run-summary"><label><input type="checkbox" checked={announceSelection} onChange={event => setAnnounceSelection(event.target.checked)} />Announce scope selection</label><span className="tide-wrap" role="status" aria-label="Scope selection" aria-live={announceSelection ? "polite" : "off"} aria-atomic="true">{selectionSummary}{selection && <span className="sr-only"> · Project UID {selection.resource.project.uid} · Resource UID {selection.resource.uid}{selection.dispatch?.podUid && ` · Pod UID ${selection.dispatch.podUid}`}</span>}</span></div>
     <DockLayout render={paneBody} scopeLabel={(p, setPin) => <button className="tide-panel__scope" aria-label={`${p.pin ? "Unpin" : "Pin"} ${p.type} scope`} disabled={!selection} title={p.pin ? `Pinned: ${p.pin.resource.project.namespace}/${p.pin.resource.name}` : "Following shared selection"} onClick={() => setPin(p.pin ? undefined : selection ?? undefined)}>{p.pin ? `Pinned · ${p.pin.resource.project.namespace}/${p.pin.resource.project.name} · ${p.pin.resource.name}` : selection?.resource.name ?? "No scope"}</button>} />
   </main>;
 }
