@@ -12378,3 +12378,70 @@ commands, hashes, OCI identities, measured bounds and limits. Private packet:
 candidate images, recheck dependencies and run the unchanged fresh parallel
 fixture through accepted join/root/Project and browser correlation. Full adoption,
 remaining A01–A19 and representative coding remain open.
+
+
+## 2026-10-07 — Project-only workbench links resolve through inventory
+
+The real installed dashboard reproduced a navigation gap: a URL containing the
+accepted A01 Project name, namespace and UID, but no resource fields, fetched
+the inventory yet left all six panes unselected. The accepted proposal makes
+scope selection optional; A13/A18 require canonical and legacy Project links.
+This frontend slice continues useful adoption work while the Docker disk
+expansion decision remains unanswered. No shared settings or runtime images
+change.
+
+Quick task `261007-myf` uses the repository gsd-quick workflow, with one planner
+and an isolated executor worktree. Parent retains context-dependent browser
+debugging. Commits `c066afd2` and `2ff3fa12` introduce a typed URL resolver and
+connect it to inventory/history. Successfully loaded inventory resolves a
+Project-only link to its namespace and immutable UID. Name-only links require
+one matching run; supplied stale UIDs, ambiguous names, unavailable inventory
+and incomplete resource/dispatch identities produce useful errors without
+selecting another run. Resolution replaces the current history entry with exact
+identity, preserving layout query data. Exact Stage/Task/dispatch selection
+retains its snapshot identity checks. Existing panes remain mounted through
+navigation; pins, geometry, search and local state survive.
+
+Regressions discriminate the failure before implementation: identity suite
+43 executed / 34 failed, mounted unchanged Workbench 16 / 14 failed. The identity
+red run used a temporary wrapper around the old strict parser; it was replaced
+before committing. Final focused checks pass 61/61 in three files, full frontend
+passes 502/502 in 54 files, TypeScript checks and production bundle exit 0.
+Node 22.22.1, npm 10.9.4 and Vite 6.4.2 are captured. Existing React act warnings
+in untouched tests and the existing >500kB bundle warning remain. Normal hooks
+ran. Manifest-scoped cleanup merges at `2c35d99a` with zero application diff from
+the checked executor commit and removes only its recorded worktree/branch.
+Unrelated planning edits remain preserved.
+
+The built production bundle is served by repository Vite preview against the
+real installed `fd50bfe2` dashboard Service through loopback port forwarding.
+No browser API responses are replaced. Chrome 154 verifies nine link cases:
+Project+namespace with and without UID, unique name-only Project, stale UID,
+orphan container, incomplete Task, exact Stage, exact Task and exact executor
+Job/Pod/worktree-checkout. The inventory's accepted A01 UID
+`74d04e24-e649-4e0e-b2b2-8994cfd41362` matches the resolved URL, two accepted
+Tasks and six dispatches. Its exact checkout stream ends with one retained line.
+Selected and error views at 1440×960, 1280×800 and 390×844 have no page overflow;
+screenshots were inspected visually. Back returns the original exact Project
+and six loaded dispatches. Forward retains its independently pinned content
+while the new shared snapshot loads. Geometry, persisted layout, search and
+layout query remain exact; switching creates one history entry.
+
+Final observer exits 0, with no observed runtime exceptions, console error events
+or HTTP errors. Earlier observer attempts retain a selector-quote error and a
+preview favicon 404; neither was a product-link failure. Ambiguous names and
+failed/loading inventory are controlled frontend tests rather than live browser
+inventory duplication. Name-only route compatibility does not establish
+continuing legacy-hierarchy/Stage coexistence. This is scoped A13/A18 PASS,
+not completion of either full procedure, A02 or the adoption goal.
+
+[Receipt](evidence/workbench-project-link-resolution-20261007.json) retains source,
+bundle/log/screenshot hashes, cases and limits. Private packet:
+`/tmp/tide-link-261007-myf`. The earlier canonical dashboard archive predates this
+change; a clean changed-dashboard container build/import/rollout remains needed.
+Manager candidate source and its retained canonical archive are unchanged.
+Fresh concurrency through accepted join/root/Project, representative coding,
+remaining A01–A19 and release qualification stay open. Read-only dependency
+checks find manager/dashboard/inference/recovery Git listener healthy, original
+seed main still `d6b2f144aa4942628129ba1c182c248c5e621df3`, and only 653,008,896
+VM bytes free. The original seed-init restart gap and durable repair remain open.

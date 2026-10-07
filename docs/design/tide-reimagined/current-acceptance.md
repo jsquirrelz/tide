@@ -19,12 +19,12 @@ Full adoption and production deployment remain **unqualified**.
 | A10 | Complete runtime NOT RUN | Write interruptions, TTL cleanup and uniqueness. |
 | A11 | Complete browser NOT RUN | Desktop/eight-agent/narrow viewport procedure. |
 | A12 | Complete browser NOT RUN | [Scoped pins PASS](evidence/workbench-pin-persistence.json); full layout procedure remains. |
-| A13 | Complete browser NOT RUN | [Scoped roster/selection PASS on `3a1d3c0d`](evidence/workbench-roster-scope.json); full selection/deep-link/Back remains. |
+| A13 | Scoped Project links/history PASS; complete procedure NOT RUN | [Project-link correction on `2ff3fa12`](evidence/workbench-project-link-resolution-20261007.json): canonical/name-only links, stale/partial rejection, exact Stage/Task/dispatch and Back/Forward with pins/layout; full selection procedure remains. [Earlier roster scope](evidence/workbench-roster-scope.json). |
 | A14 | Complete browser NOT RUN | Delayed switching, stale responses, disconnect/pause/end. |
 | A15 | Complete browser NOT RUN | [Scoped exact streams PASS on `3a1d3c0d`](evidence/workbench-roster-scope.json); all roles and independent Events remain. |
 | A16 | Complete browser NOT RUN | Accounting coverage/attribution, artifacts/checks/gates and command handoffs. |
 | A17 | Complete browser NOT RUN | Keyboard/accessibility/dependency alternatives/announcements. |
-| A18 | NOT RUN | Continuing legacy/Stage coexistence and original evidence preservation. |
+| A18 | Scoped legacy Project links PASS; coexistence NOT RUN | [Inventory-resolved name-only links](evidence/workbench-project-link-resolution-20261007.json); continuing legacy/Stage coexistence and original evidence preservation remain. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
 Installed isolated runtime: [`fd50bfe2`](evidence/stage-outcome-pod-inventory-fence.json).
@@ -37,8 +37,8 @@ Eleven settlements reconcile to 20 fixture cents / 200 tokens, including 10
 conservative Unknown cents; no pending usage, unsettled reservations or active
 owned work remains. Full accepted-fixture browser NOT RUN.
 
-Latest candidate `c1415df8`: all nine previously recorded source gates **PASS**,
-including 458 / 458 controller API specs. A fresh clean HEAD archive has identical
+Manager candidate `c1415df8`: all nine previously recorded source gates **PASS**,
+including 458 / 458 controller API specs. The clean `fd024333` archive had identical
 application source and **zero development overlays**. [New build receipt](evidence/stage-resume-clean-build-20261007.json):
 canonical manager **PASS** in 531.945s and dashboard **PASS** in 173.595s, both
 within original 1,800s bounds; OCI audits and clean CLI **PASS**. Both images
@@ -59,6 +59,15 @@ dispatches, no observed overflow/exceptions/HTTP errors, exact accepted second
 artifact, 6 fixture cents / 120 tokens, zero reservations/Unknown, exact checkout
 Pod/container stream with accepted predecessor commit. Full A01/A11–A17
 procedures remain unqualified. Browser uses installed `fd50bfe2`, not candidate.
+
+Latest frontend `2ff3fa12` corrects blank Project-only links using authoritative
+inventory and immutable UID normalization. [Scoped source/browser PASS](evidence/workbench-project-link-resolution-20261007.json):
+61 focused / 502 full frontend tests, TypeScript checks and production bundle;
+nine real-backend link cases, responsive selected/error views and Back/Forward
+with preserved pins/search/geometry. Changed production bundle is served through
+Vite preview against installed `fd50bfe2`; canonical changed-dashboard image
+build/import/rollout remain **NOT RUN**. Earlier dashboard OCI archive predates
+this frontend change. Full A13/A18 and adoption remain unqualified.
 
 Only the completed task-owned builder and restored builder image were retired;
 host cache, image backup, recipes and logs remain. Shared VM has 653,611,008
