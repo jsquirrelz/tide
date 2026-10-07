@@ -20,3 +20,34 @@ it("supports roving focus, parent navigation, collapse and a flat active view", 
  expect(screen.getAllByRole("treeitem")).toHaveLength(1);
  expect(screen.getByRole("treeitem")).toHaveAttribute("aria-level","1");
 });
+it("preserves keyboard collapse and parent focus through equivalent snapshot refreshes", () => {
+ const view=render(<ScopeExplorer scopes={[root,child,task]} selection={{resource:task.key}} search="" onSelect={vi.fn()} />);
+ const parent=screen.getAllByRole("treeitem")[1]; parent.focus();
+ fireEvent.keyDown(parent,{key:"ArrowLeft"});
+ expect(parent).toHaveAttribute("aria-expanded","false");
+ view.rerender(<ScopeExplorer scopes={[task,child,root].map(s=>({...s,key:{...s.key},title:`${s.title} refreshed`,state:"Accepted"}))} selection={{resource:{...task.key}}} search="" onSelect={vi.fn()} />);
+ expect(screen.getAllByRole("treeitem")).toHaveLength(2);
+ expect(parent).toHaveAttribute("aria-expanded","false");
+ expect(parent).toHaveFocus();
+ expect(screen.getAllByRole("treeitem").filter(el=>el.tabIndex===0)).toEqual([parent]);
+});
+it("reveals a newly selected resource without moving keyboard focus", () => {
+ const second={...task,key:{...task.key,name:"second",uid:"second-uid"},title:"second"};
+ const scopes=[root,child,task,second];
+ const view=render(<ScopeExplorer scopes={scopes} selection={{resource:task.key}} search="" onSelect={vi.fn()} />);
+ const parent=screen.getAllByRole("treeitem")[1];parent.focus();fireEvent.keyDown(parent,{key:"ArrowLeft"});
+ view.rerender(<ScopeExplorer scopes={scopes} selection={{resource:second.key}} search="" onSelect={vi.fn()} />);
+ expect(screen.getAllByRole("treeitem")).toHaveLength(4);
+ expect(screen.getByRole("treeitem",{name:/second/})).toHaveAttribute("aria-selected","true");
+ expect(parent).toHaveFocus();
+});
+it("reveals selected ancestry arriving after an incomplete snapshot", () => {
+ const sibling={...task,key:{...task.key,name:"sibling",uid:"sibling-uid"},title:"sibling"};
+ const view=render(<ScopeExplorer scopes={[root,child,sibling]} selection={{resource:task.key}} search="" onSelect={vi.fn()} />);
+ const parent=screen.getAllByRole("treeitem")[1];parent.focus();fireEvent.keyDown(parent,{key:"ArrowLeft"});
+ expect(parent).toHaveAttribute("aria-expanded","false");
+ view.rerender(<ScopeExplorer scopes={[root,child,sibling,task]} selection={{resource:task.key}} search="" onSelect={vi.fn()} />);
+ expect(screen.getAllByRole("treeitem")).toHaveLength(4);
+ expect(parent).toHaveAttribute("aria-expanded","true");
+ expect(parent).toHaveFocus();
+});
