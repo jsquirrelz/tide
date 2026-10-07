@@ -46,6 +46,17 @@ remain host OCI archives. Candidate import/rollout and fresh A02 **NOT RUN**.
 Five support components retain earlier qualification; no fresh support builds.
 Original canonical host-capacity and source timeout failures remain in history.
 
+[Isolated host-backed Kind storage](evidence/stage-host-backed-kind-storage-20261007.json)
+now **PASS** for one new development node: actual containerd overlay/import,
+API/etcd/PVC/DNS/Service checks and one restart with exact persistent identities.
+Bootstrap takes 116.55 / 600s; post-restart gates 231.25 / 300s, including DNS
+recovery at 227.07s after cached Ready proved insufficient. Original host/import
+margins and shared Docker settings remain unchanged. This supplies a receiving
+filesystem for the next guarded candidate import; candidate deployment and fresh
+A02 remain **NOT RUN**. Existing financial/spec/accepted fields, manager/dashboard
+UIDs/pins/restarts and default kubeconfig remain exact. Full retained Pod statuses
+are not exact: the already failing repository seed init-container keeps retrying.
+
 Fresh scoped preservation **PASS**: 94 financial scopes, 39 accepted conditions,
 13 repositories / 608 references exact in the current manager namespace. This
 is narrower than the prior 35-repository audit. Docker was stopped and old `/tmp`

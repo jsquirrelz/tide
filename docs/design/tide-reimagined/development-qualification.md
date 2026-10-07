@@ -134,3 +134,46 @@ Only the isolated manager image/source annotation changes; both original accepte
 conditions stay stable for 60 seconds / 11 captures, with original accounting and
 26 Git catalogs exact. [Current build receipt](evidence/stage-admission-reads-repository-build.json)
 records scope and limits. No fresh concurrent acceptance or browser gain is claimed.
+
+## Isolated host-backed Kind storage
+
+The 2026-10-07 [storage receipt](evidence/stage-host-backed-kind-storage-20261007.json)
+qualifies one development node, `tide-host-backed-20261007`, for subsequent
+candidate integration. Its task-owned 12 GiB sparse host file is loop-mounted
+ext4; `/var/lib/containerd`, kubelet, etcd, local-path PVCs and Pod/container logs
+use that filesystem. Actual containerd 2.2.0 overlay snapshots, a tiny OCI import
+and clean marker remount pass before Kind creation. The original 7 GiB host floor
+and 625,229,824-byte import margin remain unchanged.
+
+Kind 0.31.0 uses the pinned v1.33.7 base through its original entrypoint. Because
+Kind's automatic `/var` volume would copy about 463 MiB onto the nearly full
+shared VM, a minimal audited derived node layer adds a wrapper and whiteouts
+`/var`; exact fresh-image seed files are preserved on the owned ext4 filesystem
+and restored once. No retained cluster's live store is copied. The node receives
+2 CPU / 3 GiB limits before upstream initialization. Bootstrap passes in
+116.55 / 600 seconds. Private kubeconfig/context leave the default unchanged.
+
+Independent API, etcd, CoreDNS, local-path, actual PVC write/image execution,
+DNS and Kubernetes Service connectivity pass. Exactly one owned-node restart
+preserves ConfigMap data/resourceVersion, four fixture UIDs, PVC marker
+inode/size/mtime/hash, Node UID, 10 Pod UIDs and 11 image identities. Final gates
+finish in 231.25 / 300 seconds; real DNS recovers at 227.07 seconds after a
+failure despite cached Ready. Initial helper-image, RBAC and DNS failures remain
+recorded. Pod restarts are 1, or 2 for local-path; they are not reset.
+
+Parent independently confirms current readiness, traffic, storage devices and
+marker/image/object identity. All 94 retained financial scopes/specs and 39
+accepted conditions remain exact. Retained manager/dashboard UIDs, pins,
+readiness and restarts 4/2 remain unchanged, as do Docker settings and default
+kubeconfig bytes/context. Full retained Pod-status exactness fails: the existing
+repository seed init-container deliberately exits on an existing repository and
+continues retrying (253 to 258). Its original UID/PVC and listener recovery remain
+preserved. Historical zero-restart failure and seed idempotence gap stay open.
+
+This is one development node and one restart, not host-reboot or production
+storage durability qualification. The file remains in a private `/tmp` packet;
+the wrapper's stale initial loop attachment was retired and its active loop is
+retained. Inspect actual receiving-filesystem footprint plus the original margin
+before each candidate import. No TIDE candidate is deployed and no inference or
+A02 acceptance occurs here. Next: canonical manager import, fresh current
+dashboard/support builds, and the unchanged concurrent Task/join acceptance run.

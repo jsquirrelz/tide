@@ -12654,3 +12654,87 @@ Project with exact all-role settlements and no Unknown remain required. The
 unanswered 8GiB disk-capacity decision still blocks the existing guarded import;
 settings are unchanged. Representative coding and the remaining A01–A19 criteria
 remain unqualified.
+
+
+## 2026-10-07: Isolated host-backed Kind storage qualifies for candidate integration
+
+GSD quick `261007-pkc`, planned at `978636e7`, addresses the next runtime
+capacity obstacle without changing shared Docker settings. Its private scratch
+experiment uses the exact locally present v1.33.7 Kind image/config, fresh
+immutable seeds and a task-owned 12 GiB sparse host file. All 153 containerd seed
+files match; actual containerd 2.2.0 overlay lower/upper snapshots, bounded tiny
+OCI import/read and clean ext4 unmount/detach/remount marker pass. Initial ctr
+mount convenience API and observer-column failures remain recorded. No retained
+cluster's live store is copied or remounted.
+
+[Public infrastructure receipt](evidence/stage-host-backed-kind-storage-20261007.json)
+records the pinned base, derived config and wrapper/upstream hashes, seed method,
+tools, capacity samples, terminal results and ownership. Kind automatically
+creates a `/var` anonymous volume; copying its roughly 463 MiB seed would exceed
+the shared VM guard. An audited tiny derived node layer adds only the wrapper,
+empty mountpoint and `/var` whiteouts after exact fresh-base seed preservation on
+ext4. The first image-diff allowlist omitted the empty mountpoint and its outer
+shell continued to commit; corrected diff and actual-image checks pass before
+handoff. Original upstream entrypoint remains byte-exact.
+
+The fresh `tide-host-backed-20261007` node receives 2 CPU / 3 GiB limits before
+initialization and boots through normal Kind in 116.55 / 600 seconds. Containerd,
+kubelet, etcd, PVC and Pod/container log paths use the owned ext4 filesystem.
+Original host floor 7 GiB and import margin 625,229,824 bytes are unchanged;
+minimum sampled VM free space is 643,457,024 bytes. Parent observes about 10.27 GB
+free on the receiving filesystem and a 2.24 GB allocated / 12 GiB logical file.
+Future import footprint still needs independent validation against the same
+margin. Private kubeconfig leaves the user's unset default context unchanged.
+
+Initial NodeReady/API/etcd/CoreDNS/local-path gates, actual PVC/image execution,
+logs, DNS and Service TCP pass. The first owned helper Pod writes the PVC marker
+but lacks sleep and exits 127; only that owned Pod is replaced with a tiny fixture
+derived from fresh-base shell/libs. Failed UID and original deadline remain.
+Exactly one new-node Docker restart takes 35.41 seconds. Initial RBAC Forbidden
+and real DNS failure despite Ready are retained; actual Service HTTPS and DNS
+recover within the original 300-second window. DNS succeeds at 227.07 seconds;
+all final gates finish at 231.25. No second restart or deadline reset occurs.
+
+ConfigMap data/resourceVersion, four fixture UIDs, PVC inode/size/mtime/hash,
+Node UID, 10 Pod UIDs and 11 image identities remain exact. Wrapper initializes
+once and reuses persistent state once. Actual Pod restarts are 1, local-path 2;
+manual Docker restart is recorded separately from automatic RestartCount.
+Scratch/prep/check containers and the inactive initial loop are retired only by
+manifest ownership. The qualified node, active loop, file, image and probe
+objects remain inspectable; all executor handles and its watcher are terminal.
+
+Parent independently verifies live API/etcd, Ready/no-pressure, real DNS/Service,
+PVC marker, object/image identities and mounted state paths. All 94 retained
+financial scopes and specs and 39 accepted conditions are exact. All 124 retained
+Pod UIDs/images and manager/dashboard readiness, pins and restart counts 4/2
+remain exact; Docker settings/disk size and default kubeconfig bytes/context do
+too. Full Pod-status equality is FAIL: the already failing `repo-fixture` seed
+init-container continues its deliberate exit on an existing repository, increasing
+from 253 to 258 restarts. Original UID/PVC and listener recovery are preserved.
+Historical zero-restart failure and seed idempotence gap remain open. The first
+parent observer incorrectly looked for Accepted in condition type rather than
+reason; its failed receipt is retained with the corrected 39-condition audit.
+No fresh Git-reference preservation audit is claimed.
+
+This qualifies one development node and one owned restart, not host-reboot or
+production durability. The storage file is still private `/tmp` state. No Go or
+production source changes, candidate image import/deployment, paid inference or
+TIDE acceptance occur. Evidence/JSON, terminal logs and actual infrastructure
+checks replace inapplicable Go lint/unit runs for this delivery. Unrelated dirty
+planning files and other worktrees remain untouched; only the returned executor
+worktree/unchanged branch is eligible for scoped retirement after summary backup.
+
+Next delivery imports the canonical manager and freshly builds the current
+A17 dashboard plus pinned support components into this receiving filesystem
+under the original margin. It must execute the unchanged deterministic nested
+parallel Task/join fixture: positive executor overlap, accepted prerequisites,
+join/Stages/root/Project, original check inputs/clocks/policy/caps, exact every-role
+settlement with no Unknown/pending/reservations/duplicates, and real browser
+artifact/log/accounting identity correlation. Representative coding and all
+remaining A01–A19 follow. Full adoption remains active and unqualified; historical
+failed A02 attempts and the unanswered shared-disk request remain unchanged.
+
+Manifest cleanup initially refused the sole uncommitted executor summary. After
+exact backup verification and completed parent retention, only that summary was
+removed and the bounded helper retired the declared unchanged branch/worktree.
+No other worktree was discovered or touched.

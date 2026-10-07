@@ -53,7 +53,7 @@ Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-mana
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: 260910-jvl, 260910-hvk and 260912-kzu COMPLETE; combined M0-M2 evidence closed; M3/live evidence and deployment gates remain; production BLOCKED
-Last activity: 2026-10-07 — completed quick task 261007-ok6: stable Workbench keyboard collapse and independent UID-aware state announcements; 519 tests and 52 scoped real-backend browser checks pass. Full A17/adoption remain unqualified; current qualification is in docs/design/tide-reimagined/current-acceptance.md
+Last activity: 2026-10-07 — completed quick task 261007-pkc: isolated host-backed Kind storage, real network/PVC/image gates and one bounded restart pass; retained financial/spec/accepted fields and configuration remain exact. Candidate deployment, fresh A02 and full adoption remain unqualified; current qualification is in docs/design/tide-reimagined/current-acceptance.md
 
 ## Performance Metrics
 
@@ -132,6 +132,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory | Status |
 |---|-------------|------|--------|-----------|--------|
+| 261007-pkc | Qualify isolated host-backed Kind containerd/PVC storage and one bounded restart without shared Docker changes | 2026-10-07 | 978636e7 plan; storage receipt | [261007-pkc](quick/261007-pkc-qualify-a-bounded-host-backed-kind-stora/) | COMPLETE infrastructure only; candidate/A02/adoption unqualified |
 | 261007-ok6 | Preserve keyboard tree collapse across polling and control selection/log/activity announcements | 2026-10-07 | 435b8899, f65f1f9b | [261007-ok6](quick/261007-ok6-preserve-workbench-keyboard-tree-collaps/) | COMPLETE scoped fix/browser; full A17/adoption unqualified |
 | 261007-myf | Resolve legacy Workbench Project links through authoritative inventory without identity reassignment | 2026-10-07 | c066afd2, 2ff3fa12 | [261007-myf](quick/261007-myf-resolve-legacy-workbench-project-links-t/) | COMPLETE scoped fix/browser; full adoption unqualified |
 | 260910-jvl | Harden cross-object usage settlement; F-66..F-73 fixes; filter/tournament + regen runtime qualification | 2026-09-12 | e5929136, 9cfc99c4, b73730a5, 67ffd860 | [260910-jvl](quick/260910-jvl-harden-cross-object-usage-settlement-and/) | COMPLETE; production BLOCKED |
