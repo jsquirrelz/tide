@@ -18,7 +18,7 @@ Full adoption and production deployment remain **unqualified**.
 | A09 | Complete runtime NOT RUN | Simultaneous ancestor/Project limits, restart and Unknown. |
 | A10 | Complete runtime NOT RUN | Write interruptions, TTL cleanup and uniqueness. |
 | A11 | Complete browser NOT RUN | Desktop/eight-agent/narrow viewport procedure. |
-| A12 | Complete browser NOT RUN | [Scoped pins PASS](evidence/workbench-pin-persistence.json); full layout procedure remains. |
+| A12 | Desktop browser PASS on `2ff3fa12` | [37-step real-backend layout procedure](evidence/workbench-layout-acceptance-20261007.json): pointer/keyboard bounds, move/type, presets, hide/restore/minimum, focus/Escape, named save/reload/reset and malformed/old storage recovery preserve exact selection/pins. Canonical changed-dashboard container rollout remains unqualified. |
 | A13 | Scoped Project links/history PASS; complete procedure NOT RUN | [Project-link correction on `2ff3fa12`](evidence/workbench-project-link-resolution-20261007.json): canonical/name-only links, stale/partial rejection, exact Stage/Task/dispatch and Back/Forward with pins/layout; full selection procedure remains. [Earlier roster scope](evidence/workbench-roster-scope.json). |
 | A14 | Complete browser NOT RUN | Delayed switching, stale responses, disconnect/pause/end. |
 | A15 | Complete browser NOT RUN | [Scoped exact streams PASS on `3a1d3c0d`](evidence/workbench-roster-scope.json); all roles and independent Events remain. |
@@ -58,7 +58,8 @@ Retained A01 browser checks **PASS** at 1440/1280/390 pixels: six panes and six
 dispatches, no observed overflow/exceptions/HTTP errors, exact accepted second
 artifact, 6 fixture cents / 120 tokens, zero reservations/Unknown, exact checkout
 Pod/container stream with accepted predecessor commit. Full A01/A11–A17
-procedures remain unqualified. Browser uses installed `fd50bfe2`, not candidate.
+procedures other than the separately qualified A12 remain unqualified. Browser
+uses installed `fd50bfe2`, not candidate.
 
 Latest frontend `2ff3fa12` corrects blank Project-only links using authoritative
 inventory and immutable UID normalization. [Scoped source/browser PASS](evidence/workbench-project-link-resolution-20261007.json):
@@ -68,6 +69,13 @@ with preserved pins/search/geometry. Changed production bundle is served through
 Vite preview against installed `fd50bfe2`; canonical changed-dashboard image
 build/import/rollout remain **NOT RUN**. Earlier dashboard OCI archive predates
 this frontend change. Full A13/A18 and adoption remain unqualified.
+
+[A12 desktop procedure PASS](evidence/workbench-layout-acceptance-20261007.json) on
+that same production bundle: 37 steps using actual Chrome pointer/keyboard
+events against the real Project, exact Task/Job/Pod/container binding throughout,
+both divider limits, last-pane guard, all presets and persisted schema recovery.
+No API response substitution, new runtime objects or model spend. A11 and
+the other browser procedures remain open; full adoption is unqualified.
 
 Only the completed task-owned builder and restored builder image were retired;
 host cache, image backup, recipes and logs remain. Shared VM has 653,611,008

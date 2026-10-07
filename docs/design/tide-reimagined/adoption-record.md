@@ -12445,3 +12445,61 @@ remaining A01–A19 and release qualification stay open. Read-only dependency
 checks find manager/dashboard/inference/recovery Git listener healthy, original
 seed main still `d6b2f144aa4942628129ba1c182c248c5e621df3`, and only 653,008,896
 VM bytes free. The original seed-init restart gap and durable repair remain open.
+
+
+## 2026-10-07 — A12 desktop layout procedure passes against the retained real run
+
+The preceding turn completed the Project-link fix. Current source, tool handles
+and cluster were revalidated before continuing: `7536b27b`, same production
+bundle hashes, live Chrome 154 and loopback backend/preview, manager/dashboard/
+inference/recovery Git listener Ready with unchanged restart counts 4/2/2/1.
+Shared VM free space is 652,259,328 bytes, so import capacity remains below the
+original rollout guard and the requested Docker disk increase is unanswered.
+No shared settings, images, runtime objects, fixture clocks or caps change.
+
+A12 is independently executable with the real retained A01 Project and built
+`2ff3fa12` frontend. Its full desktop procedure passes 37 steps at 1440×960,
+using actual Chrome mouse and keyboard events for resizing, focus and controls;
+type selection and preset/storage actions use the production UI. No browser API
+responses are replaced. The URL retains the exact Project/Task/Job/Pod/container
+selection at every step. The pinned checkout source retains Project UID
+`74d04e24-e649-4e0e-b2b2-8994cfd41362`, Task UID
+`b0d051ff-7d3b-4681-9131-37ae42395194`, Job UID
+`f389daf3-5a66-4688-8310-75172c13f1a5` and Pod UID
+`374219df-5d19-4521-bd94-93c1229cfb01`.
+
+Both column dividers exercise pointer and keyboard movement; each column reaches
+its 18% minimum / 64% maximum while the total stays 100%. Row height clamps at
+25% / 75%, with ordinary and Shift-key increments observed. Moving the pinned
+pane, changing type, hide/restore and focus/Escape preserve identity. The last
+visible pane's hide button and visibility checkbox disable; a click cannot
+remove it. Monitor, Debug and Review produce their exact pane sets while keeping
+the original pin. Named save, restore, reload and reset preserve the serialized
+pin and current selection. Reload waits for the real pinned accounting to load.
+Malformed JSON, old version and all-hidden stored layouts recover to the default
+schema without changing the selected run; the valid named layout still restores.
+
+The first 27-step pass exited 0. The expanded boundary observer initially
+expected a width increment when its adjacent column was already at the minimum;
+the real clamp correctly held. Correcting that observer assumption yields 37
+steps / exit 0, no runtime exceptions, console error events, HTTP errors or page
+overflow. Prior raw results and the failed assertion remain private. Six captures
+were inspected visually. Scope-inspector/artifact loading shown during fast
+Review transitions is not treated as complete A16 evidence. No production code
+change or redundant source-suite rerun is needed for this verification-only lap.
+
+A focused follow-up resolves that loading uncertainty: the real inspector and
+accepted artifact render 2.012s after selecting their pane types. Inspector
+HTTP 200 takes 0.332s; the two artifact reads take 1.034s / 1.891s. Requests are
+GET, exact Task UID and accepted `fixture second` SHA match, and no exception
+is observed. Loading during the fast preset sequence is transient, not a
+demonstrated stuck request or reason for another source change.
+
+[A12 receipt](evidence/workbench-layout-acceptance-20261007.json) records each step,
+geometry/visibility/pin identities, persisted schema, bundle/source hashes and
+limits; [observer](evidence/workbench-layout-browser-20261007.mjs) retains the
+procedure. Private packet: `/tmp/tide-layout-20261007`. PASS applies to this
+production frontend and installed `fd50bfe2` backend, served through repository
+Vite preview. A canonical changed-dashboard build/import/rollout, A11/other
+browser procedures, fresh A02 through accepted join/root/Project, representative
+coding, continuing legacy work/import/rollback and full adoption remain open.
