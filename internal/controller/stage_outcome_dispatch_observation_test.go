@@ -3,7 +3,11 @@ package controller
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -24,6 +28,61 @@ type outcomeDispatchObservationCounter struct {
 	fs         billy.Filesystem
 	reads      map[plumbing.Hash]int
 	beforeRead func() error
+}
+
+// The original counting storer retains its own filesystem. Only the independent
+// uncached boundary storer receives this wrapper, so these are separate reads
+// from the initial validation traversal count.
+type outcomeFinalReadFilesystem struct {
+	billy.Filesystem
+	mu       sync.Mutex
+	objects  map[plumbing.Hash]int
+	catalogs atomic.Int64
+	packs    atomic.Int64
+}
+
+func (f *outcomeFinalReadFilesystem) Open(name string) (billy.File, error) {
+	file, err := f.Filesystem.Open(name)
+	if err == nil && strings.HasPrefix(filepath.ToSlash(name), "objects/pack/") && strings.HasSuffix(name, ".pack") {
+		f.packs.Add(1)
+	}
+	if err == nil && strings.HasPrefix(filepath.ToSlash(name), "objects/") {
+		hash := strings.ReplaceAll(strings.TrimPrefix(filepath.ToSlash(name), "objects/"), "/", "")
+		if len(hash) == 40 {
+			f.mu.Lock()
+			f.objects[plumbing.NewHash(hash)]++
+			f.mu.Unlock()
+		}
+	}
+	return file, err
+}
+
+func (f *outcomeFinalReadFilesystem) ReadDir(name string) ([]os.FileInfo, error) {
+	if filepath.Clean(name) == "refs" {
+		f.catalogs.Add(1)
+	}
+	return f.Filesystem.ReadDir(name)
+}
+
+func (f *outcomeFinalReadFilesystem) check(t testing.TB, initial map[plumbing.Hash]int) {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	packed := 0
+	for hash := range initial {
+		_, err := f.Stat(filepath.Join("objects", hash.String()[:2], hash.String()[2:]))
+		if os.IsNotExist(err) {
+			packed++
+			continue
+		}
+		if err != nil || f.objects[hash] == 0 {
+			t.Fatal("initial loose object lacked its independent uncached final reread", hash, err)
+		}
+	}
+	if packed > 0 && f.packs.Load() == 0 || f.catalogs.Load() == 0 {
+		t.Fatal("read-only replay omitted fresh packed-object or catalog authority")
+	}
+	t.Logf("independent filesystem final reads: looseObjects=%d packedObjects=%d packOpens=%d catalogTraversals=%d", len(f.objects), packed, f.packs.Load(), f.catalogs.Load())
 }
 
 func (s *outcomeDispatchObservationCounter) Filesystem() billy.Filesystem { return s.fs }
@@ -173,7 +232,8 @@ func TestStageOutcomeExistingIntentReadWork(t *testing.T) {
 			return err
 		}
 		disk := repo.Storer.(interface{ Filesystem() billy.Filesystem })
-		counter := &outcomeDispatchObservationCounter{Storer: repo.Storer, fs: disk.Filesystem(), reads: make(map[plumbing.Hash]int)}
+		finalReads := &outcomeFinalReadFilesystem{Filesystem: disk.Filesystem(), objects: make(map[plumbing.Hash]int)}
+		counter := &outcomeDispatchObservationCounter{Storer: repo.Storer, fs: finalReads, reads: make(map[plumbing.Hash]int)}
 		counted := *repo
 		counted.Storer = counter
 		before := prepared.DeepCopy()
@@ -193,6 +253,7 @@ func TestStageOutcomeExistingIntentReadWork(t *testing.T) {
 		inputReads := counter.reads[plumbing.NewHash(prepared.Status.VerificationExecution.Input.Commit)]
 		t.Logf("existing-intent lease-held native work: uniqueObjects=%d objectReads=%d inputCommitReads=%d", len(counter.reads), total, inputReads)
 		t.Logf("existing-intent current API work: reads=%d workspaceReads=%d", api.apiReads.Load(), api.workspaceReads.Load())
+		finalReads.check(t, counter.reads)
 		if api.workspaceReads.Load() != 2 {
 			t.Fatalf("retained intent repeats full current preparation before independent dispatch boundaries: %d workspace reads", api.workspaceReads.Load())
 		}
@@ -245,7 +306,7 @@ func BenchmarkStageOutcomeExistingIntentPreparation(b *testing.B) {
 }
 
 func TestStageOutcomeExistingIntentPreparationFences(t *testing.T) {
-	for _, scenario := range []string{"API unavailable", "lost lease", "changed child", "changed owner", "changed native catalog", "branch removed"} {
+	for _, scenario := range []string{"API unavailable", "lost lease", "changed child", "changed owner", "changed input", "corrupt loop", "changed native catalog", "branch removed"} {
 		t.Run(scenario, func(t *testing.T) {
 			r, repo, project, scope, tasks := configuredOutcomePreparation(t)
 			ctx := context.Background()
@@ -262,6 +323,7 @@ func TestStageOutcomeExistingIntentPreparationFences(t *testing.T) {
 				api := &outcomeDispatchAPI{Client: r.Client}
 				r.APIReader = api
 				injected := errors.New("unavailable current authority")
+				var corruptLoop *plumbing.Reference
 				switch scenario {
 				case "API unavailable":
 					api.afterGet = func(_ context.Context, object client.Object) error {
@@ -294,6 +356,34 @@ func TestStageOutcomeExistingIntentPreparationFences(t *testing.T) {
 					if err := api.Update(ctx, changed); err != nil {
 						return err
 					}
+				case "changed input":
+					prepared.Status.VerificationExecution.Input.SHA256 = strings.Repeat("a", 64)
+					if err := api.Status().Update(ctx, prepared); err != nil {
+						return err
+					}
+				case "corrupt loop":
+					refs, err := repo.Storer.IterReferences()
+					if err != nil {
+						return err
+					}
+					defer refs.Close()
+					if err := refs.ForEach(func(ref *plumbing.Reference) error {
+						if strings.HasPrefix(ref.Name().String(), "refs/tide/stage-verification-loops/") {
+							if corruptLoop != nil {
+								t.Fatal("fixture has more than one outcome loop")
+							}
+							corruptLoop = plumbing.NewHashReference(ref.Name(), plumbing.NewHash(prepared.Status.VerificationExecution.Input.Commit))
+						}
+						return nil
+					}); err != nil {
+						return err
+					}
+					if corruptLoop == nil {
+						t.Fatal("missing original fixture loop")
+					}
+					if err := repo.Storer.SetReference(corruptLoop); err != nil {
+						return err
+					}
 				case "changed native catalog":
 					fired := false
 					original := repo
@@ -318,11 +408,17 @@ func TestStageOutcomeExistingIntentPreparationFences(t *testing.T) {
 					t.Fatal("changed or unavailable authority escaped existing-intent read", scenario, err)
 				}
 				var after tidev1.Stage
-				if err := r.Client.Get(ctx, client.ObjectKeyFromObject(prepared), &after); err != nil {
+				if err := r.Get(ctx, client.ObjectKeyFromObject(prepared), &after); err != nil {
 					return err
 				}
 				if !reflect.DeepEqual(before, after.Status.VerificationExecution) || api.creates != 0 {
 					t.Fatal("failed read changed original intent or created work")
+				}
+				if corruptLoop != nil {
+					ref, err := repo.Reference(corruptLoop.Name(), false)
+					if err != nil || ref.String() != corruptLoop.String() {
+						t.Fatal("corrupt loop was rewritten through missing-membership fallback", err)
+					}
 				}
 				checked = true
 				return nil
@@ -333,5 +429,62 @@ func TestStageOutcomeExistingIntentPreparationFences(t *testing.T) {
 				t.Fatal("negative authority case did not reach its checked rejection")
 			}
 		})
+	}
+}
+
+func TestStageOutcomeExistingIntentRecoversMissingLoop(t *testing.T) {
+	r, repo, project, scope, _ := configuredOutcomePreparation(t)
+	ctx := context.Background()
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "missing-loop-recovery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.Run(ctx, func(ctx context.Context) error {
+		prepared, err := r.prepareStageOutcomeWithLease(ctx, repo, scope, lease)
+		if err != nil {
+			return err
+		}
+		input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, prepared)
+		if err != nil {
+			return err
+		}
+		refs, err := repo.Storer.IterReferences()
+		if err != nil {
+			return err
+		}
+		var names []plumbing.ReferenceName
+		if err := refs.ForEach(func(ref *plumbing.Reference) error {
+			if strings.HasPrefix(ref.Name().String(), "refs/tide/stage-verification-loops/") {
+				names = append(names, ref.Name())
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if len(names) != 1 {
+			t.Fatal("fixture must have one original outcome loop")
+		}
+		if err := repo.Storer.RemoveReference(names[0]); err != nil {
+			return err
+		}
+		e := prepared.Status.VerificationExecution
+		if _, err := stageadmission.ReadVerificationLoop(ctx, repo, prepared.Namespace, prepared.Spec.ProjectRef, input.Subject.Stage, e.ID); !errors.Is(err, stageadmission.ErrVerificationLoopMissing) {
+			t.Fatal("missing-loop recovery not exercised", err)
+		}
+		before := prepared.DeepCopy()
+		again, err := r.prepareStageOutcomeWithLease(ctx, repo, prepared, lease)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(before, again) || r.Deps.Reservations.TotalReserved() != 0 {
+			t.Fatal("loop recovery changed original input, clock, attempt or accounting")
+		}
+		loop, err := stageadmission.ReadVerificationLoop(ctx, repo, again.Namespace, again.Spec.ProjectRef, input.Subject.Stage, e.ID)
+		if err != nil || loop.CheckInitialOutcome(again) != nil {
+			t.Fatal("loop recovery lost exact original membership", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
