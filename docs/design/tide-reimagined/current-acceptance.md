@@ -8,7 +8,7 @@ Full adoption and production deployment remain **unqualified**.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native and retained-run browser PASS | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. [Retained-run browser checks](evidence/stage-resume-clean-build-20261007.json) pass six panes/dispatches, accounting, second artifact and exact checkout logs; full procedure remains. |
-| A02 | Complete concurrent milestone FAIL | [Fresh canonical host-backed run](evidence/stage-host-backed-candidate-runtime-20261007.json): three Tasks / three non-root Stages accept; 13s executor gap, root Unknown, root/Project unaccepted. 24 fixture cents / 280 tokens / one Unknown; zero final reservations. 67 browser records verify deployed failed-run presentation. Different-depth concurrency remains unproven. |
+| A02 | Complete concurrent milestone FAIL | [Changed canonical candidate](evidence/stage-preparation-candidate-runtime-20261008.json): actual same-leaf executor overlap 1s; join ordering passes; three Tasks / three non-root Stages accept. Root settles Unknown with no observed/bound Job or worker; root/Project unaccepted. 24 fixture cents / 280 tokens / one Unknown; zero final reservations. 67 terminal browser records pass for failed-run presentation. Different-depth concurrency remains unproven. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -37,11 +37,44 @@ and API gates pass, including 458/458 API specs. Narrow affected-source and
 native/lease race gates pass; the broader clock-sensitive race command fails.
 Only its expiry setup failure is reproduced on exact baseline; other activation/
 cutoff race failures remain coverage limits. Native Stage coverage skips one
-optional actual Python worker-wire test. This source is **not deployed**;
-runtime speedup, overlap, root acceptance and full A02 remain unqualified.
-Next: canonical changed-manager build/import and a fresh unchanged bounded run.
+optional actual Python worker-wire test. This source is now
+[canonically deployed](evidence/stage-preparation-candidate-runtime-20261008.json).
+The new original fixture proves one-second container overlap and join ordering,
+but root/Project acceptance still fails. Host read reductions do not establish
+runtime causation or sufficient admission latency. Broader source coverage limits
+remain. Next: measure the complete intent-to-Job path and its fresh callbacks.
 
-Latest deployed candidate is installed on `tide-host-backed-20261007`:
+Latest deployed candidate is `cfb97890` with preparation source `4e5185dd`:
+[build/runtime/browser/preservation receipt](evidence/stage-preparation-candidate-runtime-20261008.json).
+Fresh canonical manager/dashboard builds pass in 95.44/94.20s, with 519 frontend
+tests and exact served assets. Five support images, CLI and 115 authority inputs
+authenticate unchanged; all seven current CRI identities pass. Executor returns
+ready infrastructure before parent starts the sole 2,400s observer and admits
+Project UID `19fae7a0-6cd7-4697-b5fa-0062d1caa663` once. Original runtime exits 1
+at 2,400.010s: two independent subagents overlap by one second; join intent follows
+accepted dependencies; three Tasks and three non-root Stages accept. Root requests
+05:29:32, reserves 05:31:16, marks dispatch 05:31:50, then settles Unknown at
+05:32:46 UTC after the original 05:32:32 full-worker cutoff. No root Job or worker
+is observed or bound. Exact rejecting call/error is not captured; whole-path
+admission work needs measurement. Final 24 fixture cents / 280 tokens retain 14
+authenticated completed cents and 10 Unknown cents across 15 distinct attempts,
+including one replacement check. Derived reservations/pending/active work are zero;
+root/Project/native full authority remains failed. Seven missing initial-role loop
+echoes remain diagnostics under the production role-specific contracts.
+
+Actual deployed browser passes pre-admission assets/empty inventory, live collapse
+and independent announcements, then 43 main / 24 artifact records covering exact
+four-role sources, receipts, 18 artifact files, accounting and compact access. Two
+private live probe failures remain; raw streams retain zero payload lines. Native
+Chrome display-link warnings and port-forward disposal resets are separate from
+the zero scoped DOM/console/API failures. Broader browser reliability, accepted-run
+presentation, growing streams and full A11–A17 remain unqualified. All old 94 specs
+and non-condition statuses, 39 accepted conditions, qdh history/Pod identities,
+Docker/default kubeconfig and unrelated edits/worktrees remain exact. Original seed
+retries advance 329→338; strict zero-restart remains failed. Owned browser/forwarder
+are retired; candidate namespace/PVCs/node/loop1/cache/archives remain preserved.
+
+The preceding deployed candidate is retained on `tide-host-backed-20261007`:
 [canonical build/runtime/browser receipt](evidence/stage-host-backed-candidate-runtime-20261007.json).
 Six fresh dashboard/support builds and authenticated unchanged-manager reuse,
 seven guarded imports/CRI identities, clean CLI and 519 frontend tests **PASS**.

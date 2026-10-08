@@ -53,7 +53,7 @@ Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-mana
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: 260910-jvl, 260910-hvk and 260912-kzu COMPLETE; combined M0-M2 evidence closed; M3/live evidence and deployment gates remain; production BLOCKED
-Last activity: 2026-10-08 — completed quick task 261007-syg: measured existing outcome replay correction qualified and merged; root source reads fall 1436/937 → 254/124, all affected gates and 458/458 API specs pass. Broader clock-sensitive race fails; runtime remains unqualified. Next: canonical changed-manager build/import and fresh unchanged A02; full adoption stays active.
+Last activity: 2026-10-08 — completed quick task 261007-wzl: changed canonical manager/dashboard deployed; 519 frontend tests and 67 terminal browser records pass. Original 2400s runtime FAIL: 1s executor overlap and correct join ordering, root Unknown without observed/bound Job. 24 fixture cents / 280 tokens; full adoption active. Next: measure complete fresh-authority intent-to-Job path.
 
 ## Performance Metrics
 
@@ -132,6 +132,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory | Status |
 |---|-------------|------|--------|-----------|--------|
+| 261007-wzl | Build/import changed canonical manager/dashboard; parent-owned unchanged bounded runtime, deployed browser and preservation | 2026-10-08 | cfb97890 plan; runtime/browser receipt | [261007-wzl](quick/261007-wzl-build-canonical-changed-stage-manager-in/) | COMPLETE qualification delivery; original runtime FAIL, full A02/adoption unqualified |
 | 261007-syg | Diagnose measured retained outcome preparation; preserve current authority, clocks and conservative recovery; qualify affected source | 2026-10-08 | 0c8163cf, 4e5185dd; merge 483b92b3 | [261007-syg](quick/261007-syg-diagnose-and-correct-stage-admission-pre/) | COMPLETE source slice; broader race FAIL, source not deployed, A02/adoption unqualified |
 | 261007-qdh | Build/import clean canonical candidates and observe unchanged original concurrent acceptance with deployed browser/preservation | 2026-10-07 | 0c4d897d plan; runtime/browser receipt | [261007-qdh](quick/261007-qdh-build-and-install-clean-stage-candidates/) | COMPLETE qualification delivery; original runtime FAIL, full A02/adoption unqualified |
 | 261007-pkc | Qualify isolated host-backed Kind containerd/PVC storage and one bounded restart without shared Docker changes | 2026-10-07 | 978636e7 plan; storage receipt | [261007-pkc](quick/261007-pkc-qualify-a-bounded-host-backed-kind-stora/) | COMPLETE infrastructure only; candidate/A02/adoption unqualified |

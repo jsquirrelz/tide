@@ -12882,3 +12882,112 @@ worker timeouts, 12-minute Stage windows, 12-second executor fixture behavior,
 correlation. Require actual overlap, all scopes accepted and every role settled
 without Unknown/pending/reservations/duplicates. Full A01–A19, accepted-fixture
 browser/session reliability and representative real coding remain open.
+
+
+## Canonical preparation candidate and original runtime — 2026-10-08
+
+[Public receipt](evidence/stage-preparation-candidate-runtime-20261008.json) and
+[deployed-browser observer](evidence/stage-preparation-candidate-browser-20261008.mjs)
+complete quick task `261007-wzl` as a qualification delivery. **Original runtime
+FAIL; A02/full adoption remain unqualified.** The goal remains active.
+
+The immutable `cfb97890` archive authenticates 4,113 Git blobs and all 1,174
+qualified Go/module/Make inputs at SHA256
+`7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8`.
+Both manager and dashboard import the changed controller and are freshly built
+through repository Dockerfiles, with zero overlays. Builds pass in 95.44 and
+94.20 seconds under original 1,800-second bounds. Freshness passes 519 tests in
+54 files and exact regenerated embedded assets in 99.51 seconds. All five support
+closures and the 250-input CLI authenticate unchanged; their exact binaries/images
+are reused. OCI/config/rootfs and seven current CRI checks pass. Fresh direct
+manager/dashboard imports take 8.03/8.18 seconds. New manifest digests are
+`2c2d8015448a9a5107906bdc18c1db513f505dbfba638dcfd8ddb86d9dae468e`
+and `b979e77eb4c8daec47c8cbacc9f0ef499efeeceac14db4092c915fca7a6029d8`.
+Original capacity guards, shared Docker settings and selected builder remain
+preserved; the exclusive owned builder is quiesced before admission.
+
+The executor prepares `stage-candidate-wzl-20261008` with four Ready zero-restart
+infrastructure Pods, fresh local keys, exact original fixture bytes/topology and
+the original 12s sleep, 480s worker plus 60s grace, 12m Stage windows, 200/20
+fixture-cent caps, concurrency 1/2/3 and Node limits 2 CPU/3 GiB. Stored inference
+bytes remain exact; an explicit owned in-memory launcher changes only fresh local
+authentication. Actual Git clone/push/delete, all three TLS profiles, Pod/API/etcd
+readiness and native child-positive/root-Unknown-negative probes pass. Ten installed
+CRD schemas remain exact. Six structured preflight failures and metadata-discovery
+errors are retained; no production change or bound relaxation qualifies them.
+The executor returns before Project admission or original observer start, with all
+owned build/probe handles terminal and its reader retired by exact UID.
+
+Parent independently authenticates source/archive, seven image identities,
+115 authority inputs and three auditor binaries, fixture/identity equivalence,
+absent Project and stopped builds/probes. Pre-admission actual Chrome verifies
+deployed assets, empty inventory, six panes, keyboard focus, DOM/AX and screenshot.
+Parent alone starts one original observer at **04:59:43.875829 UTC**, fixed deadline
+**05:39:43.875829**, then applies Project
+`19fae7a0-6cd7-4697-b5fa-0062d1caa663` once. Source/configuration/images/caps/windows
+and sleeps stay fixed. Observer exits 1 after **2,400.010081 seconds**, retaining
+**838 snapshots and 15 distinct attempts**.
+
+Actual canonical subagent intervals are third **05:08:01–05:08:53** and first
+**05:08:52–05:09:37 UTC**: positive **one-second overlap** at whole-second precision.
+This is narrow same-leaf container overlap; useful inference overlap, robust
+scheduling, different-depth independence and causation by the source correction
+are unproved. Third/first Tasks accept at 05:11:29/05:13:47. The branch Stage
+accepts at 05:20:12; join requests at 05:20:19, reserves 05:20:54, marks dispatch
+05:21:14 and runs its subagent 05:22:05–05:22:54. Original snapshot chronology
+finds no premature join Task intent/reservation/Job. Early dependent Stage planning
+remains a separate diagnostic. All three Tasks and three non-root Stages accept.
+The original completed first check and its replacement remain distinct paid history.
+
+Root requests **05:29:32**, reserves **05:31:16** and marks dispatch **05:31:50**.
+Its full-worker cutoff is **05:32:32**, based on original 480s worker + 60s grace
+inside the 720s loop; loop end is **05:41:32 UTC**. Root settles Unknown at
+**05:32:46**, archives the charge by 05:33:05, and has **no observed or bound Job
+UID and no observed worker Pod**. Logs/Events do not capture the exact rejecting
+call/error. Timing alone does not establish the cause. The stored-preparation host
+benchmark improved, but the deployed complete admission path still fails.
+Root/Project/native full authority remains rejected.
+
+Final **24 fixture cents / 280 tokens / one Unknown** consist of 14 authenticated
+completed-role cents and the original conservative 10-cent root charge. Fourteen
+current slots differ from 15 historical attempts; four extra native bookkeeping
+records are not additional paid roles. Every completed role has one observed
+original Job/Pod, exact worker image, zero subagent restarts and exit 0. Fresh
+read-only node/PVC export retains Git references before/after. Production authority
+and history reject root/Unknown; derived accounting passes with zero reservations,
+pending usage or active role work. Live in-memory reservation store is not directly
+inspected. Seven missing initial planner/executor loop echoes remain diagnostics;
+owner/attempt authority and check/outcome exact loop contracts stay mandatory.
+Full role-loop echo conformance is not claimed.
+
+Live browser collapse/focus survives multiple polls, and independent scope/log/
+Activity announcements pass. Two private probes fail on a leaf-to-parent ArrowLeft
+assumption and an incorrect Activity status label; observed hierarchy guides focused
+corrections, with failures retained. A real live executor source is pinned exactly.
+Terminal main/artifact phases pass **43 + 24 records**, including eight scopes,
+14 retained Jobs, four exact role sources, two dependency edges/two waves, receipts,
+24/280/Unknown accounting, 18 artifact provenance/content checks and six-pane access
+at 1024/390 pixels. Root archive has no acceptance record or outcome output. JSON
+and non-Markdown text match API content; Markdown full rendered text is not asserted.
+Scoped DOM/console/API failures are zero. Selected desktop/compact/artifact screenshots
+are visually inspected; the root desktop shot still shows artifact loading, while
+the final artifact shot is loaded. Raw streams retain zero payload lines; growing
+payloads, audible screen-reader behavior, full A11–A17 and accepted-fixture/session
+reliability remain unqualified. Chrome native display-link warnings and port-forward
+context-disposal reset/broken-pipe messages are retained separately from scoped PASS.
+
+All old **94 specs and every non-condition status**, **39 accepted conditions**,
+old manager/dashboard UID/pins/readiness/restarts 4/2, retained qdh histories/Pod
+identities, Node/loop1 UUID/2CPU/3GiB, Docker settings/disk size/default kubeconfig,
+three dirty files and three other worktrees remain exact. Known old seed retries
+advance **329→338**; strict zero-restart preservation remains failed. Candidate's
+four infrastructure Pods stay Ready at zero restarts. Only exact owned Chrome and
+port-forward stop; user Chrome and candidate node/namespace/PVCs/cache/archives stay.
+Source broader clock-sensitive race failures and one optional Python-wire skip
+remain qualification limits; no blanket race PASS is inferred from deployment.
+
+Next: reassess and measure the **complete intent-to-Job path**, including fresh
+callback work, from the authentic pre-cutoff evidence. Correct measured work without
+relaxing authority/financial/clock/cap boundaries, qualify source, then rebuild and
+run a fresh unchanged fixture. Different-depth concurrency, accepted browser/session
+reliability, remaining A01–A19 and representative coding stay required.

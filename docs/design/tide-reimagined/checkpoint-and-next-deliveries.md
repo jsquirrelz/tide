@@ -84,24 +84,29 @@ isolated manager image. Its fresh run has not changed the prior A02 FAIL.
 
 ## Next bounded milestone: concurrent execution and acceptance
 
-The 2026-10-07 canonical candidate is now deployed on the qualified host-backed
-node. Its [unchanged bounded run](evidence/stage-host-backed-candidate-runtime-20261007.json)
-fails with a 13-second executor gap and a suspended root outcome that settles
-Unknown before any worker runs. Three Tasks and three non-root Stages accept;
-root/Project do not. The `4e5185dd`
-[source correction](evidence/stage-admission-preparation-source-20261008.json)
-now removes three repeated no-write preparation passes for an exact retained
-outcome intent/loop. Fresh affected gates and narrow race coverage pass; broader
-clock-sensitive race failures remain explicit. Baseline eligible activation
-already worked, so no activation routing fix or executor-gap cause is claimed.
-The next delivery is a canonical changed-manager build from exact clean committed
-source, authenticated guarded import into this node, and a fresh unchanged
-2,400-second run with original 12-second executor behavior, worker timeouts,
-12-minute Stage windows, concurrency limits and 200/20 fixture-cent caps.
-Require actual overlap, complete Task/Stage/root/Project acceptance and exact
-every-role settlement without Unknown, pending usage or reservations, plus real
-deployed Workbench correlation. Preserve the failed run and its original clocks.
-Different-depth concurrency and representative coding remain following criteria.
+The `4e5185dd` preparation correction is now canonically built and deployed in
+the fresh isolated [2026-10-08 candidate](evidence/stage-preparation-candidate-runtime-20261008.json).
+Fresh manager/dashboard builds, guarded imports, 519 frontend tests and current
+seven-image identity checks pass. The original 2,400-second run still fails:
+independent subagent intervals overlap by one second and join ordering passes;
+all three Tasks and three non-root Stages accept, but root/Project do not. Root
+settles Unknown after the original full-worker cutoff with no observed/bound Job
+or worker. Exact rejecting call/error is not captured. Final 24 fixture cents /
+280 tokens include 10 conservative Unknown cents and the original replacement
+check; no pending usage, reservation or active role work remains. Deployed failed-
+run browser presentation passes 67 terminal records; full adoption stays open.
+
+After repeated runtime failures, reassess the complete admission path. The next
+delivery measures authentic pre-cutoff intent preparation, reservation, dispatch
+marking, Job construction and creation, including every fresh authority callback.
+The qualified one-pass host benchmark does not explain remaining end-to-end work
+or establish runtime causation. Correct only measured source work, preserve current
+authority/financial boundaries and original clocks/caps, qualify affected tiers,
+then build canonically and repeat a fresh unchanged bounded fixture. Preserve all
+failed attempts and native archives. Require complete root/Project acceptance and
+exact historical accounting without Unknown before milestone PASS. Different-depth
+independent concurrency, accepted-fixture browser reliability, remaining A01–A19
+and representative coding remain following criteria.
 
 
 Use a fresh deterministic parallel fixture in a dedicated Kind cluster: two

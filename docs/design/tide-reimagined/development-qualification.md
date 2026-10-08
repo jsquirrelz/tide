@@ -255,3 +255,50 @@ A later main observer startup recheck exits 1 on the owned Chrome debugger’s o
 5-second timeout before any context is created. The separate earlier 43 main / 24
 artifact PASS records remain retained; browser-session reliability is unqualified.
 Only exact task-owned browser/port-forward listeners are retired after evidence.
+
+
+## Changed preparation candidate qualification — 2026-10-08
+
+[Public receipt](evidence/stage-preparation-candidate-runtime-20261008.json) and
+[deployed-browser observer](evidence/stage-preparation-candidate-browser-20261008.mjs)
+complete quick task `261007-wzl` as a qualification delivery. **Original runtime
+FAIL; A02/full adoption remain unqualified.** The goal remains active.
+
+The immutable `cfb97890` archive authenticates 4,113 Git blobs and all 1,174
+qualified Go/module/Make inputs at SHA256
+`7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8`.
+Both manager and dashboard import the changed controller and are freshly built
+through repository Dockerfiles, with zero overlays. Builds pass in 95.44 and
+94.20 seconds under original 1,800-second bounds. Freshness passes 519 tests in
+54 files and exact regenerated embedded assets in 99.51 seconds. All five support
+closures and the 250-input CLI authenticate unchanged; their exact binaries/images
+are reused. OCI/config/rootfs and seven current CRI checks pass. Fresh direct
+manager/dashboard imports take 8.03/8.18 seconds. New manifest digests are
+`2c2d8015448a9a5107906bdc18c1db513f505dbfba638dcfd8ddb86d9dae468e`
+and `b979e77eb4c8daec47c8cbacc9f0ef499efeeceac14db4092c915fca7a6029d8`.
+Original capacity guards, shared Docker settings and selected builder remain
+preserved; the exclusive owned builder is quiesced before admission.
+
+The executor prepares `stage-candidate-wzl-20261008` with four Ready zero-restart
+infrastructure Pods, fresh local keys, exact original fixture bytes/topology and
+the original 12s sleep, 480s worker plus 60s grace, 12m Stage windows, 200/20
+fixture-cent caps, concurrency 1/2/3 and Node limits 2 CPU/3 GiB. Stored inference
+bytes remain exact; an explicit owned in-memory launcher changes only fresh local
+authentication. Actual Git clone/push/delete, all three TLS profiles, Pod/API/etcd
+readiness and native child-positive/root-Unknown-negative probes pass. Ten installed
+CRD schemas remain exact. Six structured preflight failures and metadata-discovery
+errors are retained; no production change or bound relaxation qualifies them.
+The executor returns before Project admission or original observer start, with all
+owned build/probe handles terminal and its reader retired by exact UID.
+
+Parent's original run and deployed browser results are recorded in the
+[current matrix](current-acceptance.md) and linked receipt: same-leaf container
+overlap 1s and join ordering pass, but root/Project/native authority fails after
+root Unknown with no observed/bound Job. Final 24 fixture cents/280 tokens include
+14 authenticated completed cents and 10 Unknown cents across 15 distinct attempts.
+Derived obligations/pending/active work are zero. Terminal browser 43+24 records
+passes failed-run presentation; full adoption, different-depth concurrency,
+accepted-fixture/browser reliability and representative coding remain open.
+Source broader race failures and optional Python-wire skip remain. Reassess complete
+intent/reservation/dispatch/Job construction and creation work with fresh authority
+callbacks before another canonical unchanged run. Preserve original clocks/caps.
