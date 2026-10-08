@@ -12991,3 +12991,53 @@ callback work, from the authentic pre-cutoff evidence. Correct measured work wit
 relaxing authority/financial/clock/cap boundaries, qualify source, then rebuild and
 run a fresh unchanged fixture. Different-depth concurrency, accepted browser/session
 reliability, remaining A01–A19 and representative coding stay required.
+
+
+## 2026-10-08 — complete Stage admission parsing measured and integrated
+
+Quick task261008-324 commits source `1e39a5ab` after the measured scope amendment
+`c9052519`, integrated through `fe5d047b`; see the [complete admission source receipt](evidence/stage-full-outcome-admission-source-20261008.json).
+The complete authentic requested/reserved/marked replay uses exact API phases on
+immutable copies. Its native pre-cutoff catalog is inferred by removing only the
+later root Unknown reference; contemporaneous catalog proof is absent. OutcomeNow
+is fixed to the original phase timestamp, with fresh local fake credentials/PVCs.
+These limits prevent real-clock/live-causation claims. Original WZL failures,
+financial histories and 10-cent Unknown remain unchanged.
+
+Requested admission requires 15 independent input observations, 28 independent
+financial observations and one estimate traversal: 5,221 reads over124 objects.
+There is no redundant traversal inside one native observation to remove. Physical
+final proof keeps123 loose objects, one packed object and44 fresh catalogs.
+Measured pure duplicate/exact-field JSON scans are combined within each fresh
+payload in14 Stage production files, with four test files. Typed validation/error
+precedence, conditional output strictness, canonical/semantic identity, every
+mutation fence and original clocks/caps remain. No authority cache crosses payloads.
+
+An allocation regression fails original production (25,001 complete typed decode
+allocations vs22,309 former wire-only scans); final GREEN uses15,744. TextUnmarshaler
+structural parity initially regresses and is corrected; the real failed probe stays.
+Inline protection initially fails gocyclo34>30, then helper extraction passes normal
+lint without rule changes. Numeric/Unicode/type/shape/error/concurrency cases pass.
+Final three-sample median wall reduction is18.65% requested,20.50% reserved and24.70%
+marked; native/final/business-API/list/recorded-write obligations remain. Update
+writes are uncounted; lower lease Gets have an inferred timer explanation. No
+all-API/all-write equality or Kind latency improvement is established.
+
+Fresh lint/unit/affected protocol gates and458/458 real API specs pass on exact
+committed source. Stage race passes41 top-level tests; controller real-clock race
+fails six. Only expiry is baseline-reproduced; new complete-chain positive and
+other window-preempted boundaries remain unqualified race coverage. No helper,
+clock, cap or watchdog changes make the failures green. Optional actual Python
+wire test skips. Original cutoff/Unknown/owner drift/catalog mutation negatives
+pass without reservation/dispatch-marker/Job writes.
+
+Parent independently verifies all1,175 committed/integrated source inputs, final
+log hashes, six original snapshots/native archive and terminal recorded processes.
+Manifest-only cleanup rescues SUMMARY, merges reviewed source and removes only its
+owned worktree/branch. Three dirty files and three other worktrees stay exact;
+private receipts/raw failures remain. Manager/dashboard/CLI/native-auditor closures
+are affected; support Linux/recipe/module/ignore authentication is still required.
+No runtime/Secret/provider/OCI action occurred. Canonical rebuild and a fresh
+unchanged2400s fixture with deployed browser follow. A02 remains FAIL; full adoption,
+different-depth concurrency, accepted browser/session reliability and representative
+coding remain active.

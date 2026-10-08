@@ -96,17 +96,23 @@ or worker. Exact rejecting call/error is not captured. Final 24 fixture cents /
 check; no pending usage, reservation or active role work remains. Deployed failed-
 run browser presentation passes 67 terminal records; full adoption stays open.
 
-After repeated runtime failures, reassess the complete admission path. The next
-delivery measures authentic pre-cutoff intent preparation, reservation, dispatch
-marking, Job construction and creation, including every fresh authority callback.
-The qualified one-pass host benchmark does not explain remaining end-to-end work
-or establish runtime causation. Correct only measured source work, preserve current
-authority/financial boundaries and original clocks/caps, qualify affected tiers,
-then build canonically and repeat a fresh unchanged bounded fixture. Preserve all
-failed attempts and native archives. Require complete root/Project acceptance and
-exact historical accounting without Unknown before milestone PASS. Different-depth
-independent concurrency, accepted-fixture browser reliability, remaining A01–A19
-and representative coding remain following criteria.
+Complete-path source measurement is now recorded in the [complete admission source receipt](evidence/stage-full-outcome-admission-source-20261008.json).
+Correction `1e39a5ab` combines fresh-payload JSON inspection, reducing requested
+host median72.47s→58.95s while keeping every independent current-authority boundary.
+The inferred historical catalog and phase-fixed replay clock do not establish live
+causation or moving-window eligibility. Required non-race gates and Stage race pass;
+controller real-clock race fails six tests, with only expiry baseline-proven.
+Other race boundaries and optional actual Python wire remain coverage limits.
+
+Next delivery: fresh canonical manager AND dashboard, fresh tide CLI and all three
+native auditors from committed source; support reuse only after complete canonical
+Linux/recipe/module/ignore closure authentication. Preserve original host7GiB and
+VM/node/cache625229824-byte floors, build/import bounds, Node2CPU/3GiB and all retained
+failed histories. Then parent starts the sole fresh unchanged2400s fixture and
+actual deployed browser. Require complete root/Project acceptance and exact all-role
+historical accounting without Unknown/pending/reservations/duplicates before PASS.
+Different-depth independent concurrency, accepted-fixture browser reliability,
+remaining A01–A19 and representative coding remain following criteria.
 
 
 Use a fresh deterministic parallel fixture in a dedicated Kind cluster: two

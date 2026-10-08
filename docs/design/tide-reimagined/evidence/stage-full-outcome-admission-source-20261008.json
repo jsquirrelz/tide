@@ -1,0 +1,1997 @@
+{
+  "schemaVersion": 1,
+  "dateUTC": "2026-10-08",
+  "qualification": "source correction integrated; required non-race and Stage race PASS; affected controller race FAIL; deployed acceptance NOT RUN on this source; full goal active",
+  "commits": {
+    "expectedBase": "9ff47a4384a86a897d2ea29b7fe29e59e10afb13",
+    "scopeAmendment": "c9052519be20593396b114d848d362f180cac93e",
+    "source": "1e39a5abc3353714861825633548c844caff804a",
+    "integration": "fe5d047b4181b43c9320b228da85b494c7ac778e"
+  },
+  "changedFiles": [
+    "internal/controller/stage_outcome_dispatch_observation_test.go",
+    "internal/stage/execution_output.go",
+    "internal/stage/manifest.go",
+    "internal/stage/manifest_json_test.go",
+    "internal/stage/manifest_test.go",
+    "internal/stage/outcome_input.go",
+    "internal/stage/outcome_input_test.go",
+    "internal/stage/outcome_settlement_artifact.go",
+    "internal/stage/planner_input.go",
+    "internal/stage/planner_proposal.go",
+    "internal/stage/planner_settlement_artifact.go",
+    "internal/stage/stage_acceptance_artifact.go",
+    "internal/stage/task_acceptance_artifact.go",
+    "internal/stage/task_check_input.go",
+    "internal/stage/task_check_settlement_artifact.go",
+    "internal/stage/task_input.go",
+    "internal/stage/task_settlement_artifact.go",
+    "internal/stage/verification_loop_storage.go"
+  ],
+  "sourceEquality": {
+    "commit": "1e39a5abc3353714861825633548c844caff804a",
+    "inputCount": 1175,
+    "legacyGateFingerprint": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+    "canonicalFingerprint": "5852abaf62cbd794f7ceda1c858ce33ee73e736756f441f19ee52e1869cb17a6",
+    "allGateTestedBytesEqualFinalCommit": true,
+    "method": "git show final commit bytes for every recorded gate input, preserving gate order and independent sorted inventory"
+  },
+  "parentReview": {
+    "all1175CommittedInputBytesIndependentlyChecked": true,
+    "all1175IntegratedWorkingFilesMatch": true,
+    "allFinalLogHashesChecked": true,
+    "sixOriginalAPISnapshotsAndOriginalNativeArchiveHashesChecked": true,
+    "reviewEvidenceSHA256": "cd5aecd7e966531800fd829a811e927a3fc02b3bce2165691938bae721f9cebd",
+    "processEvidenceSHA256": "5d8c96b94cc404ff9c801c9efaaa97c90dd66f3817e1ae618b7ba821fe2236aa"
+  },
+  "corpus": {
+    "authenticatedIndexSHA256": "61859c9bce57f08fc928d3ce2f6b23b773c7072dcfa368b265efec566fcb8b39",
+    "selectedSnapshots": {
+      "requested": {
+        "sequence": 645,
+        "capturedUTC": 1791437425.9233348,
+        "path": "/tmp/tide-stage-candidate-wzl-20261008/runtime-snapshots/00645.json",
+        "sha256": "4c05c4592b5c0138dc10fc5ff03c1ea5e14e0cfceb7fcf7ba751545c8aaa4815"
+      },
+      "latest-requested": {
+        "sequence": 662,
+        "capturedUTC": 1791437475.719959,
+        "path": "/tmp/tide-stage-candidate-wzl-20261008/runtime-snapshots/00662.json",
+        "sha256": "616cd68847476fd3dd48ef4af9f1a74f8666e5fcdb1a6825a0d17bd0e33c33bf"
+      },
+      "reserved": {
+        "sequence": 663,
+        "capturedUTC": 1791437478.920147,
+        "path": "/tmp/tide-stage-candidate-wzl-20261008/runtime-snapshots/00663.json",
+        "sha256": "fbbde3985583a83ad323d797bdd618c4a8b0eaa9a91ee2860793f52576668ab3"
+      },
+      "latest-reserved": {
+        "sequence": 681,
+        "capturedUTC": 1791437530.8303528,
+        "path": "/tmp/tide-stage-candidate-wzl-20261008/runtime-snapshots/00681.json",
+        "sha256": "86a5cf46f5216fba569e0d2217b784433a6842addad4e8b41245748c408ac41f"
+      },
+      "marked": {
+        "sequence": 682,
+        "capturedUTC": 1791437533.987095,
+        "path": "/tmp/tide-stage-candidate-wzl-20261008/runtime-snapshots/00682.json",
+        "sha256": "4fcb325cd7c753208f9601333d9952ffa384074d06c4208f72a81dda340c3e65"
+      },
+      "latest-marked": {
+        "sequence": 688,
+        "capturedUTC": 1791437551.603489,
+        "path": "/tmp/tide-stage-candidate-wzl-20261008/runtime-snapshots/00688.json",
+        "sha256": "1e83488be7096e5762981854eafe0e3a689a307cfab338cd6a885f6a6c32dcbd"
+      }
+    },
+    "preCutoffPhaseInventory": [],
+    "cutoffUTC": "2026-10-08T05:32:32Z",
+    "originalsImmutable": true,
+    "nativeReconstruction": {
+      "removedOnlyReference": "refs/tide/stage-outcome-settlements/641a9465f7aefa939dcc95e30fe6a2149873fbd135577cd7409f687e29e11b9a/94443344c47fa683debdba093682c9569a6584ccf391ad66d3213fed96724b34",
+      "hash": "68ffe331a8044ea1868eec7873bad37f678480e8",
+      "reason": "authenticated settlement carries finishedAt 05:32:46 after original cutoff and no pre-cutoff API settlement; original final retained unchanged",
+      "timestampCaution": "Git artifacts have deterministic 2000 commit timestamps; commit dates cannot establish historical catalogs",
+      "limits": [
+        "No contemporaneous native reference catalog captured",
+        "Historical API views exact original selected snapshots; reconstructed native view inferred from immutable artifacts and removes only later root Unknown settlement",
+        "Local fake API supplies credentials/PVC/Lease/Job UIDs and cannot establish live rejecting call or elapsed API latency"
+      ]
+    },
+    "retainedFailedProbe": {
+      "emptyPhaseSelection": "used nonexistent executionID instead of actual serialized id; corrected without changing evidence"
+    },
+    "nativeFinal": {
+      "originalPath": "/tmp/tide-stage-candidate-wzl-20261008/native-snapshot-parent-terminal/repo.tar",
+      "sha256": "b144e3ea7778d15b99f676413133134d2e6331bf699692196f080da6cf6374dc",
+      "expandedBytes": 102129,
+      "historicalViewAuthenticated": false
+    }
+  },
+  "replayLimits": {
+    "api": "authentic selected snapshots, local fake credentials/PVC/lease/Job identifiers; no live API or provider",
+    "clock": "private replay fixes OutcomeNow at original RequestedAt/ReservedAt/DispatchStartedAt per phase; this measures pure host work and does not prove passage within a moving real worker window; committed real-clock tests remain unchanged",
+    "historicalNative": "pre-cutoff catalog inferred by removing only the exact later Unknown reference; no contemporaneous catalog proof",
+    "liveCausation": "WZL exact rejecting call/error absent; no replay result recovers live causation"
+  },
+  "measurement": {
+    "completeRequestedNativeReadCount": 5221,
+    "uniqueObjects": 124,
+    "composition": {
+      "currentInputObservations": 15,
+      "objectsPerCurrentInput": 124,
+      "independentFinancialObservations": 28,
+      "objectsPerFinancial": 116,
+      "estimateReads": 113
+    },
+    "finalUncachedProof": {
+      "looseObjects": 123,
+      "packedObjects": 1,
+      "freshReferenceCatalogs": 44
+    },
+    "callbackTables": {
+      "baseline-phase-requested.json": {
+        "stageOutcomeDispatchConfigured": {
+          "calls": 1,
+          "seconds": 0.000149945,
+          "allocatedBytes": 688,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "sameStageOutcomeAttempt": {
+          "calls": 1,
+          "seconds": 0.000109109,
+          "allocatedBytes": 688,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "checkStageOutcomePreparationGates": {
+          "calls": 15,
+          "seconds": 0.8769783539999999,
+          "allocatedBytes": 112563232,
+          "initialNativeReads": 0,
+          "apiGets": 565,
+          "apiLists": 95
+        },
+        "stageOutcomeRuntimeCaps": {
+          "calls": 15,
+          "seconds": 0.0043405150000000005,
+          "allocatedBytes": 307528,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "stageOutcomePreparationRuntime": {
+          "calls": 15,
+          "seconds": 0.010371537,
+          "allocatedBytes": 1164992,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "checkStageOutcomeEndpointCapacity": {
+          "calls": 15,
+          "seconds": 0.897210178,
+          "allocatedBytes": 102015256,
+          "initialNativeReads": 0,
+          "apiGets": 442,
+          "apiLists": 30
+        },
+        "stageOutcomePreparationInput": {
+          "calls": 15,
+          "seconds": 15.46643773,
+          "allocatedBytes": 1562967832,
+          "initialNativeReads": 120,
+          "apiGets": 4442,
+          "apiLists": 455
+        },
+        "readStageOutcomeDispatchInput": {
+          "calls": 15,
+          "seconds": 30.485021852,
+          "allocatedBytes": 2963213464,
+          "initialNativeReads": 1860,
+          "apiGets": 4442,
+          "apiLists": 455
+        },
+        "readPreparedStageOutcome": {
+          "calls": 1,
+          "seconds": 2.045487557,
+          "allocatedBytes": 199501232,
+          "initialNativeReads": 124,
+          "apiGets": 299,
+          "apiLists": 30
+        },
+        "prepareStageOutcomeWithLease": {
+          "calls": 1,
+          "seconds": 2.045648158,
+          "allocatedBytes": 199515472,
+          "initialNativeReads": 124,
+          "apiGets": 299,
+          "apiLists": 30
+        },
+        "stageOutcomeNow": {
+          "calls": 56,
+          "seconds": 0.024580322999999998,
+          "allocatedBytes": 1150016,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "verifyStageOutcomeDispatchInput": {
+          "calls": 14,
+          "seconds": 69.52733007699999,
+          "allocatedBytes": 6695584688,
+          "initialNativeReads": 4984,
+          "apiGets": 4634,
+          "apiLists": 637
+        },
+        "Reserve/ClaimBypass callback": {
+          "calls": 3,
+          "seconds": 14.677452449999999,
+          "allocatedBytes": 1426726760,
+          "initialNativeReads": 1068,
+          "apiGets": 973,
+          "apiLists": 126
+        },
+        "checkStageOutcomeJobSnapshot": {
+          "calls": 12,
+          "seconds": 0.006667864999999999,
+          "allocatedBytes": 286664,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "checkStageOutcomeJobInputs": {
+          "calls": 12,
+          "seconds": 0.011850873,
+          "allocatedBytes": 687848,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "stageOutcomeJobWithToken": {
+          "calls": 11,
+          "seconds": 0.134645255,
+          "allocatedBytes": 15516240,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "buildStageOutcomeJob": {
+          "calls": 1,
+          "seconds": 0.013247231,
+          "allocatedBytes": 1564016,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "buildStageOutcomeJobWithCredentials": {
+          "calls": 1,
+          "seconds": 0.01470365,
+          "allocatedBytes": 1700080,
+          "initialNativeReads": 0,
+          "apiGets": 15,
+          "apiLists": 0
+        },
+        "Binder Build callback": {
+          "calls": 1,
+          "seconds": 4.970287115,
+          "allocatedBytes": 480324312,
+          "initialNativeReads": 356,
+          "apiGets": 344,
+          "apiLists": 46
+        },
+        "checkStageOutcomeJobCredentials": {
+          "calls": 10,
+          "seconds": 0.010861199000000002,
+          "allocatedBytes": 684688,
+          "initialNativeReads": 0,
+          "apiGets": 80,
+          "apiLists": 0
+        },
+        "checkStageOutcomeJobSpec": {
+          "calls": 10,
+          "seconds": 0.204165418,
+          "allocatedBytes": 22565344,
+          "initialNativeReads": 0,
+          "apiGets": 230,
+          "apiLists": 0
+        },
+        "Binder/Starter Check callback": {
+          "calls": 10,
+          "seconds": 50.185623447000005,
+          "allocatedBytes": 4827223472,
+          "initialNativeReads": 3560,
+          "apiGets": 3602,
+          "apiLists": 480
+        },
+        "dispatchStageOutcomeWithLease": {
+          "calls": 1,
+          "seconds": 72.502529304,
+          "allocatedBytes": 6994398584,
+          "initialNativeReads": 5221,
+          "apiGets": 5260,
+          "apiLists": 691
+        },
+        "prepareAndDispatchStageOutcome": {
+          "calls": 1,
+          "seconds": 72.507479778,
+          "allocatedBytes": 6995291976,
+          "initialNativeReads": 5221,
+          "apiGets": 5269,
+          "apiLists": 691
+        }
+      },
+      "candidate-phase-requested.json": {
+        "stageOutcomeDispatchConfigured": {
+          "calls": 1,
+          "seconds": 0.000165024,
+          "allocatedBytes": 688,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "sameStageOutcomeAttempt": {
+          "calls": 1,
+          "seconds": 0.000164495,
+          "allocatedBytes": 688,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "checkStageOutcomePreparationGates": {
+          "calls": 15,
+          "seconds": 0.8554998720000001,
+          "allocatedBytes": 113494128,
+          "initialNativeReads": 0,
+          "apiGets": 565,
+          "apiLists": 95
+        },
+        "stageOutcomeRuntimeCaps": {
+          "calls": 15,
+          "seconds": 0.003277121,
+          "allocatedBytes": 307528,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "stageOutcomePreparationRuntime": {
+          "calls": 15,
+          "seconds": 0.009759744999999998,
+          "allocatedBytes": 1395168,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "checkStageOutcomeEndpointCapacity": {
+          "calls": 15,
+          "seconds": 0.9038571639999999,
+          "allocatedBytes": 103819192,
+          "initialNativeReads": 0,
+          "apiGets": 442,
+          "apiLists": 30
+        },
+        "stageOutcomePreparationInput": {
+          "calls": 15,
+          "seconds": 12.711409848000002,
+          "allocatedBytes": 1308878632,
+          "initialNativeReads": 120,
+          "apiGets": 4442,
+          "apiLists": 455
+        },
+        "readStageOutcomeDispatchInput": {
+          "calls": 15,
+          "seconds": 24.938854586999994,
+          "allocatedBytes": 2424493288,
+          "initialNativeReads": 1860,
+          "apiGets": 4444,
+          "apiLists": 455
+        },
+        "readPreparedStageOutcome": {
+          "calls": 1,
+          "seconds": 1.717709624,
+          "allocatedBytes": 163522072,
+          "initialNativeReads": 124,
+          "apiGets": 299,
+          "apiLists": 30
+        },
+        "prepareStageOutcomeWithLease": {
+          "calls": 1,
+          "seconds": 1.717907264,
+          "allocatedBytes": 163536312,
+          "initialNativeReads": 124,
+          "apiGets": 299,
+          "apiLists": 30
+        },
+        "stageOutcomeNow": {
+          "calls": 56,
+          "seconds": 0.023156354999999997,
+          "allocatedBytes": 1150016,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "verifyStageOutcomeDispatchInput": {
+          "calls": 14,
+          "seconds": 56.885423445,
+          "allocatedBytes": 5397523712,
+          "initialNativeReads": 4984,
+          "apiGets": 4632,
+          "apiLists": 637
+        },
+        "Reserve/ClaimBypass callback": {
+          "calls": 3,
+          "seconds": 12.116204227999999,
+          "allocatedBytes": 1148092272,
+          "initialNativeReads": 1068,
+          "apiGets": 973,
+          "apiLists": 126
+        },
+        "checkStageOutcomeJobSnapshot": {
+          "calls": 12,
+          "seconds": 0.0045260149999999996,
+          "allocatedBytes": 286664,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "checkStageOutcomeJobInputs": {
+          "calls": 12,
+          "seconds": 0.007469649000000001,
+          "allocatedBytes": 687848,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "stageOutcomeJobWithToken": {
+          "calls": 11,
+          "seconds": 0.11601557500000001,
+          "allocatedBytes": 13775336,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "buildStageOutcomeJob": {
+          "calls": 1,
+          "seconds": 0.012515513,
+          "allocatedBytes": 1410248,
+          "initialNativeReads": 0,
+          "apiGets": 0,
+          "apiLists": 0
+        },
+        "buildStageOutcomeJobWithCredentials": {
+          "calls": 1,
+          "seconds": 0.01383603,
+          "allocatedBytes": 1546664,
+          "initialNativeReads": 0,
+          "apiGets": 15,
+          "apiLists": 0
+        },
+        "Binder Build callback": {
+          "calls": 1,
+          "seconds": 4.3255832,
+          "allocatedBytes": 388131616,
+          "initialNativeReads": 356,
+          "apiGets": 343,
+          "apiLists": 46
+        },
+        "checkStageOutcomeJobCredentials": {
+          "calls": 10,
+          "seconds": 0.010881232000000001,
+          "allocatedBytes": 765312,
+          "initialNativeReads": 0,
+          "apiGets": 80,
+          "apiLists": 0
+        },
+        "checkStageOutcomeJobSpec": {
+          "calls": 10,
+          "seconds": 0.17443775900000003,
+          "allocatedBytes": 20295056,
+          "initialNativeReads": 0,
+          "apiGets": 230,
+          "apiLists": 0
+        },
+        "Binder/Starter Check callback": {
+          "calls": 10,
+          "seconds": 40.714273527,
+          "allocatedBytes": 3896563872,
+          "initialNativeReads": 3560,
+          "apiGets": 3601,
+          "apiLists": 480
+        },
+        "dispatchStageOutcomeWithLease": {
+          "calls": 1,
+          "seconds": 59.4401385,
+          "allocatedBytes": 5647337160,
+          "initialNativeReads": 5221,
+          "apiGets": 5258,
+          "apiLists": 691
+        },
+        "prepareAndDispatchStageOutcome": {
+          "calls": 1,
+          "seconds": 59.445259686,
+          "allocatedBytes": 5648230376,
+          "initialNativeReads": 5221,
+          "apiGets": 5267,
+          "apiLists": 691
+        }
+      }
+    },
+    "callbackTableLimit": "initial instrumented mechanism study, inclusive nested rows must not be added; candidate study predates final scalar helper extraction; final exact-source performance is separate count3 benchmark",
+    "finalBenchmark": {
+      "baseline": [
+        {
+          "phase": "requested",
+          "elapsed": "1m12.467909574s",
+          "seconds": 72.468027327,
+          "nativeReads": 5221,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 361,
+            "*v1.Lease": 81,
+            "*v1.PersistentVolumeClaim": 51,
+            "*v1.Pod": 315,
+            "*v1.Secret": 326,
+            "*v1alpha3.Project": 1156,
+            "*v1alpha3.Stage": 2265,
+            "*v1alpha3.Task": 714
+          },
+          "lists": {
+            "*v1.JobList": 76,
+            "*v1.PodList": 30,
+            "*v1alpha3.ProjectList": 59,
+            "*v1alpha3.StageList": 263,
+            "*v1alpha3.TaskList": 263
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=false bound=false status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 6967594296,
+          "allocations": 151692725,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 44,
+            "catalogTraversals": 44
+          },
+          "metrics": {
+            "ns/op": 72468027327.0,
+            "api-gets/op": 5269.0,
+            "api-writes/op": 6.0,
+            "chain-B/op": 6967594296.0,
+            "chain-allocs/op": 151692725.0,
+            "native-reads/op": 5221.0,
+            "B/op": 6967594296.0,
+            "allocs/op": 151692725.0
+          }
+        },
+        {
+          "phase": "requested",
+          "elapsed": "1m11.911069924s",
+          "seconds": 71.911188276,
+          "nativeReads": 5221,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 361,
+            "*v1.Lease": 81,
+            "*v1.PersistentVolumeClaim": 51,
+            "*v1.Pod": 315,
+            "*v1.Secret": 326,
+            "*v1alpha3.Project": 1156,
+            "*v1alpha3.Stage": 2265,
+            "*v1alpha3.Task": 714
+          },
+          "lists": {
+            "*v1.JobList": 76,
+            "*v1.PodList": 30,
+            "*v1alpha3.ProjectList": 59,
+            "*v1alpha3.StageList": 263,
+            "*v1alpha3.TaskList": 263
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=false bound=false status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 6951628120,
+          "allocations": 151672447,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 44,
+            "catalogTraversals": 44
+          },
+          "metrics": {
+            "ns/op": 71911188276.0,
+            "api-gets/op": 5269.0,
+            "api-writes/op": 6.0,
+            "chain-B/op": 6951628120.0,
+            "chain-allocs/op": 151672447.0,
+            "native-reads/op": 5221.0,
+            "B/op": 6951628120.0,
+            "allocs/op": 151672447.0
+          }
+        },
+        {
+          "phase": "requested",
+          "elapsed": "1m12.754228143s",
+          "seconds": 72.754390262,
+          "nativeReads": 5221,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 361,
+            "*v1.Lease": 81,
+            "*v1.PersistentVolumeClaim": 51,
+            "*v1.Pod": 315,
+            "*v1.Secret": 326,
+            "*v1alpha3.Project": 1156,
+            "*v1alpha3.Stage": 2265,
+            "*v1alpha3.Task": 714
+          },
+          "lists": {
+            "*v1.JobList": 76,
+            "*v1.PodList": 30,
+            "*v1alpha3.ProjectList": 59,
+            "*v1alpha3.StageList": 263,
+            "*v1alpha3.TaskList": 263
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=false bound=false status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 6941463272,
+          "allocations": 151667069,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 44,
+            "catalogTraversals": 44
+          },
+          "metrics": {
+            "ns/op": 72754390262.0,
+            "api-gets/op": 5269.0,
+            "api-writes/op": 6.0,
+            "chain-B/op": 6941463272.0,
+            "chain-allocs/op": 151667069.0,
+            "native-reads/op": 5221.0,
+            "B/op": 6941463272.0,
+            "allocs/op": 151667069.0
+          }
+        },
+        {
+          "phase": "reserved",
+          "elapsed": "1m3.74823519s",
+          "seconds": 63.748331796,
+          "nativeReads": 4509,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 319,
+            "*v1.Lease": 72,
+            "*v1.PersistentVolumeClaim": 47,
+            "*v1.Pod": 273,
+            "*v1.Secret": 314,
+            "*v1alpha3.Project": 1004,
+            "*v1alpha3.Stage": 1969,
+            "*v1alpha3.Task": 618
+          },
+          "lists": {
+            "*v1.JobList": 67,
+            "*v1.PodList": 26,
+            "*v1alpha3.ProjectList": 54,
+            "*v1alpha3.StageList": 228,
+            "*v1alpha3.TaskList": 228
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 5988203168,
+          "allocations": 130850192,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 38,
+            "catalogTraversals": 38
+          },
+          "metrics": {
+            "ns/op": 63748331796.0,
+            "api-gets/op": 4616.0,
+            "api-writes/op": 5.0,
+            "chain-B/op": 5988203168.0,
+            "chain-allocs/op": 130850192.0,
+            "native-reads/op": 4509.0,
+            "B/op": 5988203168.0,
+            "allocs/op": 130850192.0
+          }
+        },
+        {
+          "phase": "reserved",
+          "elapsed": "1m4.039364492s",
+          "seconds": 64.04043528,
+          "nativeReads": 4509,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 319,
+            "*v1.Lease": 72,
+            "*v1.PersistentVolumeClaim": 47,
+            "*v1.Pod": 273,
+            "*v1.Secret": 314,
+            "*v1alpha3.Project": 1004,
+            "*v1alpha3.Stage": 1969,
+            "*v1alpha3.Task": 618
+          },
+          "lists": {
+            "*v1.JobList": 67,
+            "*v1.PodList": 26,
+            "*v1alpha3.ProjectList": 54,
+            "*v1alpha3.StageList": 228,
+            "*v1alpha3.TaskList": 228
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 5983870592,
+          "allocations": 130848194,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 38,
+            "catalogTraversals": 38
+          },
+          "metrics": {
+            "ns/op": 64040435280.0,
+            "api-gets/op": 4616.0,
+            "api-writes/op": 5.0,
+            "chain-B/op": 5983870592.0,
+            "chain-allocs/op": 130848194.0,
+            "native-reads/op": 4509.0,
+            "B/op": 5983870592.0,
+            "allocs/op": 130848194.0
+          }
+        },
+        {
+          "phase": "reserved",
+          "elapsed": "1m4.225690559s",
+          "seconds": 64.225783569,
+          "nativeReads": 4509,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 319,
+            "*v1.Lease": 72,
+            "*v1.PersistentVolumeClaim": 47,
+            "*v1.Pod": 273,
+            "*v1.Secret": 314,
+            "*v1alpha3.Project": 1004,
+            "*v1alpha3.Stage": 1969,
+            "*v1alpha3.Task": 618
+          },
+          "lists": {
+            "*v1.JobList": 67,
+            "*v1.PodList": 26,
+            "*v1alpha3.ProjectList": 54,
+            "*v1alpha3.StageList": 228,
+            "*v1alpha3.TaskList": 228
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 5978736248,
+          "allocations": 130846376,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 38,
+            "catalogTraversals": 38
+          },
+          "metrics": {
+            "ns/op": 64225783569.0,
+            "api-gets/op": 4616.0,
+            "api-writes/op": 5.0,
+            "chain-B/op": 5978736248.0,
+            "chain-allocs/op": 130846376.0,
+            "native-reads/op": 4509.0,
+            "B/op": 5978736248.0,
+            "allocs/op": 130846376.0
+          }
+        },
+        {
+          "phase": "marked",
+          "elapsed": "2.892694048s",
+          "seconds": 2.892769374,
+          "nativeReads": 237,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 23,
+            "*v1.Lease": 8,
+            "*v1.PersistentVolumeClaim": 2,
+            "*v1.Pod": 21,
+            "*v1.Secret": 6,
+            "*v1alpha3.Project": 72,
+            "*v1alpha3.Stage": 140,
+            "*v1alpha3.Task": 42
+          },
+          "lists": {
+            "*v1.JobList": 2,
+            "*v1.PodList": 2,
+            "*v1alpha3.StageList": 13,
+            "*v1alpha3.TaskList": 13
+          },
+          "recordedWrites": "create *v1.Lease",
+          "allocatedBytes": 246706792,
+          "allocations": 5263944,
+          "error": "started Stage Job is missing; execution recovery is required",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 2,
+            "catalogTraversals": 2
+          },
+          "metrics": {
+            "ns/op": 2892769374.0,
+            "api-gets/op": 314.0,
+            "api-writes/op": 1.0,
+            "chain-B/op": 246706792.0,
+            "chain-allocs/op": 5263944.0,
+            "native-reads/op": 237.0,
+            "B/op": 246706792.0,
+            "allocs/op": 5263944.0
+          }
+        },
+        {
+          "phase": "marked",
+          "elapsed": "2.84712685s",
+          "seconds": 2.847219723,
+          "nativeReads": 237,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 23,
+            "*v1.Lease": 8,
+            "*v1.PersistentVolumeClaim": 2,
+            "*v1.Pod": 21,
+            "*v1.Secret": 6,
+            "*v1alpha3.Project": 72,
+            "*v1alpha3.Stage": 140,
+            "*v1alpha3.Task": 42
+          },
+          "lists": {
+            "*v1.JobList": 2,
+            "*v1.PodList": 2,
+            "*v1alpha3.StageList": 13,
+            "*v1alpha3.TaskList": 13
+          },
+          "recordedWrites": "create *v1.Lease",
+          "allocatedBytes": 246466080,
+          "allocations": 5263958,
+          "error": "started Stage Job is missing; execution recovery is required",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 2,
+            "catalogTraversals": 2
+          },
+          "metrics": {
+            "ns/op": 2847219723.0,
+            "api-gets/op": 314.0,
+            "api-writes/op": 1.0,
+            "chain-B/op": 246466080.0,
+            "chain-allocs/op": 5263958.0,
+            "native-reads/op": 237.0,
+            "B/op": 246466080.0,
+            "allocs/op": 5263958.0
+          }
+        },
+        {
+          "phase": "marked",
+          "elapsed": "2.831002649s",
+          "seconds": 2.831092051,
+          "nativeReads": 237,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 23,
+            "*v1.Lease": 8,
+            "*v1.PersistentVolumeClaim": 2,
+            "*v1.Pod": 21,
+            "*v1.Secret": 6,
+            "*v1alpha3.Project": 72,
+            "*v1alpha3.Stage": 140,
+            "*v1alpha3.Task": 42
+          },
+          "lists": {
+            "*v1.JobList": 2,
+            "*v1.PodList": 2,
+            "*v1alpha3.StageList": 13,
+            "*v1alpha3.TaskList": 13
+          },
+          "recordedWrites": "create *v1.Lease",
+          "allocatedBytes": 247479056,
+          "allocations": 5264115,
+          "error": "started Stage Job is missing; execution recovery is required",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 2,
+            "catalogTraversals": 2
+          },
+          "metrics": {
+            "ns/op": 2831092051.0,
+            "api-gets/op": 314.0,
+            "api-writes/op": 1.0,
+            "chain-B/op": 247479056.0,
+            "chain-allocs/op": 5264115.0,
+            "native-reads/op": 237.0,
+            "B/op": 247479056.0,
+            "allocs/op": 5264115.0
+          }
+        }
+      ],
+      "candidate": [
+        {
+          "phase": "requested",
+          "elapsed": "58.703717853s",
+          "seconds": 58.703846398,
+          "nativeReads": 5221,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 361,
+            "*v1.Lease": 79,
+            "*v1.PersistentVolumeClaim": 51,
+            "*v1.Pod": 315,
+            "*v1.Secret": 326,
+            "*v1alpha3.Project": 1156,
+            "*v1alpha3.Stage": 2265,
+            "*v1alpha3.Task": 714
+          },
+          "lists": {
+            "*v1.JobList": 76,
+            "*v1.PodList": 30,
+            "*v1alpha3.ProjectList": 59,
+            "*v1alpha3.StageList": 263,
+            "*v1alpha3.TaskList": 263
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=false bound=false status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 5643045528,
+          "allocations": 131062821,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 44,
+            "catalogTraversals": 44
+          },
+          "metrics": {
+            "ns/op": 58703846398.0,
+            "api-gets/op": 5267.0,
+            "api-writes/op": 6.0,
+            "chain-B/op": 5643045528.0,
+            "chain-allocs/op": 131062821.0,
+            "native-reads/op": 5221.0,
+            "B/op": 5643045528.0,
+            "allocs/op": 131062821.0
+          }
+        },
+        {
+          "phase": "requested",
+          "elapsed": "59.279872202s",
+          "seconds": 59.280040779,
+          "nativeReads": 5221,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 361,
+            "*v1.Lease": 79,
+            "*v1.PersistentVolumeClaim": 51,
+            "*v1.Pod": 315,
+            "*v1.Secret": 326,
+            "*v1alpha3.Project": 1156,
+            "*v1alpha3.Stage": 2265,
+            "*v1alpha3.Task": 714
+          },
+          "lists": {
+            "*v1.JobList": 76,
+            "*v1.PodList": 30,
+            "*v1alpha3.ProjectList": 59,
+            "*v1alpha3.StageList": 263,
+            "*v1alpha3.TaskList": 263
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=false bound=false status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 5647739960,
+          "allocations": 131051911,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 44,
+            "catalogTraversals": 44
+          },
+          "metrics": {
+            "ns/op": 59280040779.0,
+            "api-gets/op": 5267.0,
+            "api-writes/op": 6.0,
+            "chain-B/op": 5647739960.0,
+            "chain-allocs/op": 131051911.0,
+            "native-reads/op": 5221.0,
+            "B/op": 5647739960.0,
+            "allocs/op": 131051911.0
+          }
+        },
+        {
+          "phase": "requested",
+          "elapsed": "58.950132536s",
+          "seconds": 58.950320437,
+          "nativeReads": 5221,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 361,
+            "*v1.Lease": 79,
+            "*v1.PersistentVolumeClaim": 51,
+            "*v1.Pod": 315,
+            "*v1.Secret": 326,
+            "*v1alpha3.Project": 1156,
+            "*v1alpha3.Stage": 2265,
+            "*v1alpha3.Task": 714
+          },
+          "lists": {
+            "*v1.JobList": 76,
+            "*v1.PodList": 30,
+            "*v1alpha3.ProjectList": 59,
+            "*v1alpha3.StageList": 263,
+            "*v1alpha3.TaskList": 263
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=false bound=false status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 5643982952,
+          "allocations": 131050132,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 44,
+            "catalogTraversals": 44
+          },
+          "metrics": {
+            "ns/op": 58950320437.0,
+            "api-gets/op": 5267.0,
+            "api-writes/op": 6.0,
+            "chain-B/op": 5643982952.0,
+            "chain-allocs/op": 131050132.0,
+            "native-reads/op": 5221.0,
+            "B/op": 5643982952.0,
+            "allocs/op": 131050132.0
+          }
+        },
+        {
+          "phase": "reserved",
+          "elapsed": "51.852970025s",
+          "seconds": 51.853082813,
+          "nativeReads": 4509,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 319,
+            "*v1.Lease": 71,
+            "*v1.PersistentVolumeClaim": 47,
+            "*v1.Pod": 273,
+            "*v1.Secret": 314,
+            "*v1alpha3.Project": 1004,
+            "*v1alpha3.Stage": 1969,
+            "*v1alpha3.Task": 618
+          },
+          "lists": {
+            "*v1.JobList": 67,
+            "*v1.PodList": 26,
+            "*v1alpha3.ProjectList": 54,
+            "*v1alpha3.StageList": 228,
+            "*v1alpha3.TaskList": 228
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 4870451264,
+          "allocations": 113077805,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 38,
+            "catalogTraversals": 38
+          },
+          "metrics": {
+            "ns/op": 51853082813.0,
+            "api-gets/op": 4615.0,
+            "api-writes/op": 5.0,
+            "chain-B/op": 4870451264.0,
+            "chain-allocs/op": 113077805.0,
+            "native-reads/op": 4509.0,
+            "B/op": 4870451264.0,
+            "allocs/op": 113077805.0
+          }
+        },
+        {
+          "phase": "reserved",
+          "elapsed": "50.779747712s",
+          "seconds": 50.78286767,
+          "nativeReads": 4509,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 319,
+            "*v1.Lease": 71,
+            "*v1.PersistentVolumeClaim": 47,
+            "*v1.Pod": 273,
+            "*v1.Secret": 314,
+            "*v1alpha3.Project": 1004,
+            "*v1alpha3.Stage": 1969,
+            "*v1alpha3.Task": 618
+          },
+          "lists": {
+            "*v1.JobList": 67,
+            "*v1.PodList": 26,
+            "*v1alpha3.ProjectList": 54,
+            "*v1alpha3.StageList": 228,
+            "*v1alpha3.TaskList": 228
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 4881541312,
+          "allocations": 113078875,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 38,
+            "catalogTraversals": 38
+          },
+          "metrics": {
+            "ns/op": 50782867670.0,
+            "api-gets/op": 4615.0,
+            "api-writes/op": 5.0,
+            "chain-B/op": 4881541312.0,
+            "chain-allocs/op": 113078875.0,
+            "native-reads/op": 4509.0,
+            "B/op": 4881541312.0,
+            "allocs/op": 113078875.0
+          }
+        },
+        {
+          "phase": "reserved",
+          "elapsed": "50.911027266s",
+          "seconds": 50.91112014,
+          "nativeReads": 4509,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 319,
+            "*v1.Lease": 71,
+            "*v1.PersistentVolumeClaim": 47,
+            "*v1.Pod": 273,
+            "*v1.Secret": 314,
+            "*v1alpha3.Project": 1004,
+            "*v1alpha3.Stage": 1969,
+            "*v1alpha3.Task": 618
+          },
+          "lists": {
+            "*v1.JobList": 67,
+            "*v1.PodList": 26,
+            "*v1alpha3.ProjectList": 54,
+            "*v1alpha3.StageList": 228,
+            "*v1alpha3.TaskList": 228
+          },
+          "recordedWrites": "create *v1.Lease status Stage reserved=true marked=true bound=false create *v1.Job status Stage reserved=true marked=true bound=true patch *v1.Job",
+          "allocatedBytes": 4877690464,
+          "allocations": 113078387,
+          "error": "<nil>",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 38,
+            "catalogTraversals": 38
+          },
+          "metrics": {
+            "ns/op": 50911120140.0,
+            "api-gets/op": 4615.0,
+            "api-writes/op": 5.0,
+            "chain-B/op": 4877690464.0,
+            "chain-allocs/op": 113078387.0,
+            "native-reads/op": 4509.0,
+            "B/op": 4877690464.0,
+            "allocs/op": 113078387.0
+          }
+        },
+        {
+          "phase": "marked",
+          "elapsed": "2.123131812s",
+          "seconds": 2.12320841,
+          "nativeReads": 237,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 23,
+            "*v1.Lease": 8,
+            "*v1.PersistentVolumeClaim": 2,
+            "*v1.Pod": 21,
+            "*v1.Secret": 6,
+            "*v1alpha3.Project": 72,
+            "*v1alpha3.Stage": 140,
+            "*v1alpha3.Task": 42
+          },
+          "lists": {
+            "*v1.JobList": 2,
+            "*v1.PodList": 2,
+            "*v1alpha3.StageList": 13,
+            "*v1alpha3.TaskList": 13
+          },
+          "recordedWrites": "create *v1.Lease",
+          "allocatedBytes": 204863416,
+          "allocations": 4567026,
+          "error": "started Stage Job is missing; execution recovery is required",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 2,
+            "catalogTraversals": 2
+          },
+          "metrics": {
+            "ns/op": 2123208410.0,
+            "api-gets/op": 314.0,
+            "api-writes/op": 1.0,
+            "chain-B/op": 204863416.0,
+            "chain-allocs/op": 4567026.0,
+            "native-reads/op": 237.0,
+            "B/op": 204863416.0,
+            "allocs/op": 4567026.0
+          }
+        },
+        {
+          "phase": "marked",
+          "elapsed": "2.14395049s",
+          "seconds": 2.144064013,
+          "nativeReads": 237,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 23,
+            "*v1.Lease": 8,
+            "*v1.PersistentVolumeClaim": 2,
+            "*v1.Pod": 21,
+            "*v1.Secret": 6,
+            "*v1alpha3.Project": 72,
+            "*v1alpha3.Stage": 140,
+            "*v1alpha3.Task": 42
+          },
+          "lists": {
+            "*v1.JobList": 2,
+            "*v1.PodList": 2,
+            "*v1alpha3.StageList": 13,
+            "*v1alpha3.TaskList": 13
+          },
+          "recordedWrites": "create *v1.Lease",
+          "allocatedBytes": 204444472,
+          "allocations": 4566964,
+          "error": "started Stage Job is missing; execution recovery is required",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 2,
+            "catalogTraversals": 2
+          },
+          "metrics": {
+            "ns/op": 2144064013.0,
+            "api-gets/op": 314.0,
+            "api-writes/op": 1.0,
+            "chain-B/op": 204444472.0,
+            "chain-allocs/op": 4566964.0,
+            "native-reads/op": 237.0,
+            "B/op": 204444472.0,
+            "allocs/op": 4566964.0
+          }
+        },
+        {
+          "phase": "marked",
+          "elapsed": "2.147650533s",
+          "seconds": 2.147740614,
+          "nativeReads": 237,
+          "uniqueNativeObjects": 124,
+          "gets": {
+            "*v1.Job": 23,
+            "*v1.Lease": 8,
+            "*v1.PersistentVolumeClaim": 2,
+            "*v1.Pod": 21,
+            "*v1.Secret": 6,
+            "*v1alpha3.Project": 72,
+            "*v1alpha3.Stage": 140,
+            "*v1alpha3.Task": 42
+          },
+          "lists": {
+            "*v1.JobList": 2,
+            "*v1.PodList": 2,
+            "*v1alpha3.StageList": 13,
+            "*v1alpha3.TaskList": 13
+          },
+          "recordedWrites": "create *v1.Lease",
+          "allocatedBytes": 204308416,
+          "allocations": 4566920,
+          "error": "started Stage Job is missing; execution recovery is required",
+          "finalUncached": {
+            "looseObjects": 123,
+            "packedObjects": 1,
+            "packOpens": 2,
+            "catalogTraversals": 2
+          },
+          "metrics": {
+            "ns/op": 2147740614.0,
+            "api-gets/op": 314.0,
+            "api-writes/op": 1.0,
+            "chain-B/op": 204308416.0,
+            "chain-allocs/op": 4566920.0,
+            "native-reads/op": 237.0,
+            "B/op": 204308416.0,
+            "allocs/op": 4566920.0
+          }
+        }
+      ],
+      "comparisons": [
+        {
+          "phase": "requested",
+          "baselineSeconds": [
+            72.468027327,
+            71.911188276,
+            72.754390262
+          ],
+          "candidateSeconds": [
+            58.703846398,
+            59.280040779,
+            58.950320437
+          ],
+          "medianWallReductionPercent": 18.65333911878625,
+          "medianAllocatedByteReductionPercent": 18.810631774704312,
+          "medianAllocationReductionPercent": 13.5954396516066,
+          "nativeFinalBusinessAPIListsAndRecordedWritesEqual": true,
+          "baselineLeaseGets": [
+            81,
+            81,
+            81
+          ],
+          "candidateLeaseGets": [
+            79,
+            79,
+            79
+          ]
+        },
+        {
+          "phase": "reserved",
+          "baselineSeconds": [
+            63.748331796,
+            64.04043528,
+            64.225783569
+          ],
+          "candidateSeconds": [
+            51.853082813,
+            50.78286767,
+            50.91112014
+          ],
+          "medianWallReductionPercent": 20.501601968499294,
+          "medianAllocatedByteReductionPercent": 18.48603025404464,
+          "medianAllocationReductionPercent": 13.580475554748583,
+          "nativeFinalBusinessAPIListsAndRecordedWritesEqual": true,
+          "baselineLeaseGets": [
+            72,
+            72,
+            72
+          ],
+          "candidateLeaseGets": [
+            71,
+            71,
+            71
+          ]
+        },
+        {
+          "phase": "marked",
+          "baselineSeconds": [
+            2.892769374,
+            2.847219723,
+            2.831092051
+          ],
+          "candidateSeconds": [
+            2.12320841,
+            2.144064013,
+            2.147740614
+          ],
+          "medianWallReductionPercent": 24.696222224082987,
+          "medianAllocatedByteReductionPercent": 17.13058633586383,
+          "medianAllocationReductionPercent": 13.240873122467923,
+          "nativeFinalBusinessAPIListsAndRecordedWritesEqual": true,
+          "baselineLeaseGets": [
+            8,
+            8,
+            8
+          ],
+          "candidateLeaseGets": [
+            8,
+            8,
+            8
+          ]
+        }
+      ],
+      "bounds": "original 20m Go watchdog, count3 all requested/reserved/marked phases; no new CPU profile",
+      "leaseLimit": "10s timer renewal difference is inferred; renewals/Update writes were not independently labeled; no all-API/all-write equality claim",
+      "causationLimit": "host replay on inferred pre-cutoff native catalog; no recovered live rejecting call or deployed causal/runtime PASS"
+    },
+    "recordedWritesLimit": "wrapper records Create/Patch/status, not Update; no all-write equality claim",
+    "leaseTickLimit": "10s timer renewal difference is inferred; renewals/Update writes were not independently labeled; no all-API/all-write equality claim"
+  },
+  "correction": {
+    "mechanism": "one fresh-payload duplicate/exact-field scan in existing decoder pairs, immutable schema metadata local to payload; typed/error precedence/canonical/semantic/independent authority/financial/Job fences unchanged",
+    "productionFiles": 14,
+    "testFiles": 4,
+    "metadata": "immutable type schemas scoped to one fresh payload call; no cross-payload or authority cache",
+    "preserved": [
+      "typed DisallowUnknownFields and original deferred exact-field error precedence",
+      "conditional execution output strictness",
+      "canonical bytes and semantic validation",
+      "all independent financial/create/bind/start current API/native/lease fences",
+      "final physical object/catalog rereads",
+      "original clock/cap/grace/helper/watchdogs and conservative Unknown",
+      "exact log/scaffold strings and generated files"
+    ],
+    "meaningfulRED": "complete typed transport 25001 allocations versus 22309 former wire-only scans; GREEN 15744; incorrect prototype assertions kept separately",
+    "regressionAndFix": "TextUnmarshaler structural scalar initially regressed parity, actual RED retained, restored original error with pure scalar helper; gocyclo34 lint FAIL retained before helper extraction, final lint0 issues",
+    "numericUnicode": "14 actual UseNumber/range/huge exponent/>53bit/negative zero/escaped equivalent/surrogate/invalid UTF8 cases compare old lexical+typed precedence without new policy",
+    "completeChainTest": "44 independent input reads/fresh catalogs; 48 loose +1 packed objects; original intent/input/reservation and one Job preserved; non-race PASS, real-clock race FAIL"
+  },
+  "finalCorpusNegatives": [
+    {
+      "case": "original cutoff",
+      "error": "verification loop remaining duration cannot contain original worker and Job grace",
+      "result": "PASS without reservation/dispatch-marker/owned Job writes"
+    },
+    {
+      "case": "retained Unknown",
+      "error": "verification loop charge archive conflicts with current original acknowledgement",
+      "result": "PASS without reservation/dispatch-marker/owned Job writes"
+    },
+    {
+      "case": "owner drift",
+      "error": "stage outcome dispatch identity changed",
+      "result": "PASS without reservation/dispatch-marker/owned Job writes"
+    },
+    {
+      "case": "catalog mutation",
+      "error": "native retained references changed during observation",
+      "result": "PASS without reservation/dispatch-marker/owned Job writes"
+    }
+  ],
+  "gates": [
+    {
+      "label": "source-final-extracted-lint-fix",
+      "command": [
+        "make",
+        "-o",
+        "/Users/justinsearles/Projects/tide/bin/golangci-lint",
+        "lint-fix",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin"
+      ],
+      "startedUTC": 1791447446.976419,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-extracted-lint-fix.log",
+      "logSHA256": "bd13df1debef9449fd7ee290c9ed1d0d660c5951186e8069b82abee89025e391",
+      "pid": 83146,
+      "exit": 0,
+      "elapsedSeconds": 226.5733289718628,
+      "topLevelCounts": {
+        "PASS": 0,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-make-test",
+      "command": [
+        "make",
+        "-o",
+        "/Users/justinsearles/Projects/tide/bin/controller-gen",
+        "-o",
+        "/Users/justinsearles/Projects/tide/bin/setup-envtest",
+        "test",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin"
+      ],
+      "startedUTC": 1791447769.529707,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-make-test.log",
+      "logSHA256": "4ce9f86294506007de6dbd2c0b7bb446ce4fe8e7689c2ce46e8db611eb6f1ad6",
+      "pid": 85022,
+      "exit": 0,
+      "elapsedSeconds": 132.7829089164734,
+      "topLevelCounts": {
+        "PASS": 0,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-stage-protocol",
+      "command": [
+        "make",
+        "test-stage-protocol",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin"
+      ],
+      "startedUTC": 1791447924.942657,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-stage-protocol.log",
+      "logSHA256": "fdf271dcdb9988b382df327454d40dd35175cc73348cd0a805c7db1ac99a32b6",
+      "pid": 85910,
+      "exit": 0,
+      "elapsedSeconds": 681.6151947975159,
+      "topLevelCounts": {
+        "PASS": 299,
+        "FAIL": 0,
+        "SKIP": 1
+      },
+      "skip": "optional TestOutcomeOutputWorkerWireRoundTrip; actual Python wire remains unqualified"
+    },
+    {
+      "label": "source-final-native-git-protocol",
+      "command": [
+        "make",
+        "test-native-git-protocol",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin"
+      ],
+      "startedUTC": 1791448634.907383,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-native-git-protocol.log",
+      "logSHA256": "6ea4276f11e0fd7ab0f293e41301a6b858500c96b952ff2d5665024f7c9753c6",
+      "pid": 91325,
+      "exit": 0,
+      "elapsedSeconds": 116.55369186401367,
+      "topLevelCounts": {
+        "PASS": 76,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-financial-protocol",
+      "command": [
+        "make",
+        "test-financial-protocol",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin"
+      ],
+      "startedUTC": 1791448809.089021,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-financial-protocol.log",
+      "logSHA256": "7b7e57276b0a9b3f30453443b1e0339756e291d069f2a2ef2e2d067fcf365460",
+      "pid": 96056,
+      "exit": 0,
+      "elapsedSeconds": 42.51800489425659,
+      "topLevelCounts": {
+        "PASS": 9,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-controller-stage-protocol",
+      "command": [
+        "make",
+        "test-controller-stage-protocol",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin"
+      ],
+      "startedUTC": 1791448873.824985,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-controller-stage-protocol.log",
+      "logSHA256": "8ed1b8bef13e47278e938a33d74cefcb08a4ea9c72966bc2d2fb5e4aacda7168",
+      "pid": 96284,
+      "exit": 0,
+      "elapsedSeconds": 227.19886803627014,
+      "topLevelCounts": {
+        "PASS": 61,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-controller-outcome-protocol",
+      "command": [
+        "make",
+        "test-controller-outcome-protocol",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin"
+      ],
+      "startedUTC": 1791449122.740475,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-controller-outcome-protocol.log",
+      "logSHA256": "6cd9d167f12943fcbcfc3c5062ee47b189dac506ba56300248a520e573c3abdf",
+      "pid": 97326,
+      "exit": 0,
+      "elapsedSeconds": 428.2956120967865,
+      "topLevelCounts": {
+        "PASS": 28,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-controller-outcome-completion",
+      "command": [
+        "make",
+        "test-controller-outcome-completion",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin"
+      ],
+      "startedUTC": 1791449570.377493,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-controller-outcome-completion.log",
+      "logSHA256": "448e55dcba16fd4fdc50781f136d71cd9b274ba1d9c8000efd495208de3fd906",
+      "pid": 98967,
+      "exit": 0,
+      "elapsedSeconds": 893.9552550315857,
+      "topLevelCounts": {
+        "PASS": 27,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-controller-task-protocol",
+      "command": [
+        "make",
+        "test-controller-task-protocol",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin"
+      ],
+      "startedUTC": 1791450477.761465,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-controller-task-protocol.log",
+      "logSHA256": "289836d16ce48155c6ef2d68340abcf9aa2eab0e6fb66768467c20ea92e11b29",
+      "pid": 3556,
+      "exit": 0,
+      "elapsedSeconds": 68.17379784584045,
+      "topLevelCounts": {
+        "PASS": 56,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-controller-api",
+      "command": [
+        "make",
+        "test-controller-api",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin"
+      ],
+      "startedUTC": 1791450561.087671,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-controller-api.log",
+      "logSHA256": "cee678f14b482fa260ffae62b8aec808b0b4719466c07b675e2d62d825377f2f",
+      "pid": 3863,
+      "exit": 0,
+      "elapsedSeconds": 893.3781559467316,
+      "topLevelCounts": {
+        "PASS": 1,
+        "FAIL": 0,
+        "SKIP": 0
+      },
+      "ginkgo": {
+        "passed": 458,
+        "total": 458,
+        "failed": 0,
+        "pending": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "label": "source-final-stage-race",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./internal/stage",
+        "-run",
+        "^Test(ManifestJSONComposition|DecodeChildManifest|OutcomeCheckInputComposition|NativeObservation|AdmissionLease|AdmissionSession)",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "startedUTC": 1791451474.114252,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-stage-race.log",
+      "logSHA256": "b3526c56f4b3a54146d621dc3a9b981f15f0f4b068945fc74ac121beedc18c34",
+      "pid": 6647,
+      "exit": 0,
+      "elapsedSeconds": 236.2569978237152,
+      "topLevelCounts": {
+        "PASS": 41,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-controller-authority-race",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcome(CompleteAdmissionPreservesNativeBoundaries|DispatchComposesOriginalAuthority|DispatchHoldsOriginalLoopDeadline|DispatchRechecksSuspensionStatus|DispatchFinancialAndWorkerGates|ExistingIntentPreparationFences|CompletionExpiredSuspendedAttemptRecoversOriginalCharge)$",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "startedUTC": 1791451734.568418,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-controller-authority-race.log",
+      "logSHA256": "c93ef8f6d29821d18d60a638e7cce30eae11bced85afe717f971781fa7ab3128",
+      "pid": 7701,
+      "exit": 1,
+      "elapsedSeconds": 594.4721648693085,
+      "topLevelCounts": {
+        "PASS": 1,
+        "FAIL": 6,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-full-benchmark",
+      "command": [
+        "go",
+        "test",
+        "-overlay=/tmp/tide-stage-full-admission-20261008/overlay-benchmark.json",
+        "./internal/controller",
+        "-run",
+        "^$",
+        "-bench",
+        "^BenchmarkFullRetainedAdmission$",
+        "-benchmem",
+        "-benchtime=1x",
+        "-count=3",
+        "-timeout=20m"
+      ],
+      "startedUTC": 1791452461.162051,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-full-benchmark.log",
+      "logSHA256": "52945a7964a29fb00cdced48d7796ebc7b10c9624930601644f78b7fc5dd0f9e",
+      "pid": 9976,
+      "exit": 0,
+      "elapsedSeconds": 381.4419140815735,
+      "topLevelCounts": {
+        "PASS": 0,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-full-authority-negatives",
+      "command": [
+        "go",
+        "test",
+        "-overlay=/tmp/tide-stage-full-admission-20261008/overlay-boundaries.json",
+        "./internal/controller",
+        "-run",
+        "^TestFullRetainedAdmissionBoundaries$",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "startedUTC": 1791452862.2673001,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-full-authority-negatives.log",
+      "logSHA256": "c3137946cb0bcc6adb0f88280a13997f7a506e7c9b8b440264ec1c3d5333a48a",
+      "pid": 11209,
+      "exit": 0,
+      "elapsedSeconds": 54.54035186767578,
+      "topLevelCounts": {
+        "PASS": 1,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "source-final-closure-inventory",
+      "command": [
+        "python3",
+        "/tmp/tide-stage-full-admission-20261008/closure_inventory.py"
+      ],
+      "startedUTC": 1791452928.344203,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/source-final-closure-inventory.log",
+      "logSHA256": "5a6bda1c00ea7d18a9ec52de1f1d9d97e46712f2a20d5971618a51563d53f02f",
+      "pid": 11480,
+      "exit": 0,
+      "elapsedSeconds": 3.3388259410858154,
+      "topLevelCounts": {
+        "PASS": 0,
+        "FAIL": 0,
+        "SKIP": 0
+      }
+    },
+    {
+      "label": "exact-base-original-expiry-race",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "-overlay=/tmp/tide-stage-full-admission-20261008/overlay-exact-base-race.json",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcomeCompletionExpiredSuspendedAttemptRecoversOriginalCharge$",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "startedUTC": 1791452339.320173,
+      "sourceSHA256Before": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "sourceSHA256After": "a330253641cdbca2c832baf8ce9cf13124a177bb0b8ebdd52ab8d76c50340fe7",
+      "state": "terminal",
+      "log": "/tmp/tide-stage-full-admission-20261008/exact-base-original-expiry-race.log",
+      "logSHA256": "0fd1fe74a863bb96440042310604759a7d1ebc4feb8326009f5f52564473cd26",
+      "pid": 9588,
+      "exit": 1,
+      "elapsedSeconds": 110.34625196456909,
+      "topLevelCounts": {
+        "PASS": 0,
+        "FAIL": 1,
+        "SKIP": 0
+      }
+    }
+  ],
+  "raceLimits": "original expiry candidate35.18s and exact-base33.83s failed same worker-window setup; five other top-level failures including new positive full-chain remain unproven coverage limits, not inherited claims; no clock/cap/helper/watchdog change",
+  "controllerRaceFailedTests": [
+    "TestStageOutcomeCompletionExpiredSuspendedAttemptRecoversOriginalCharge",
+    "TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries",
+    "TestStageOutcomeDispatchComposesOriginalAuthority",
+    "TestStageOutcomeDispatchFinancialAndWorkerGates",
+    "TestStageOutcomeDispatchHoldsOriginalLoopDeadline",
+    "TestStageOutcomeDispatchRechecksSuspensionStatus"
+  ],
+  "toolLimits": [
+    "first historical lint rebuilt pinned configured linter; initial binary hash absent, no bitwise preservation claim",
+    "make envtest1.36.2; direct fake-only probes configured1.36.0",
+    "two chart-only hooks skipped; normal hooks not bypassed",
+    "earlier prototype/lint/probe failures retained privately, not final-source PASS"
+  ],
+  "dependencyClosure": {
+    "platform": "darwin/amd64 current Go graph; Linux canonical build closure must be authenticated independently",
+    "records": [
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/credproxy",
+        "dependsOnChangedStageParser": false,
+        "closureSHA256": "4b09b3eaea1c2288a81da27e57112d21ac3103e6c58d565dffba30b356639ab6"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/dashboard",
+        "dependsOnChangedStageParser": true,
+        "closureSHA256": "8b5bfc971190b60a1ef9d3d7cbbb3ea6f71a1eca8ecea6483ed5c6f350dbd706"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/manager",
+        "dependsOnChangedStageParser": true,
+        "closureSHA256": "9eb20b193dabe956492b93000e34169e75b5f3e29688f4d50bab02bf55a7dbed"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/mcp-policy",
+        "dependsOnChangedStageParser": false,
+        "closureSHA256": "e7af2374f20d5578278b346c4c3fd6cbd16e520669e52adff49a44dc8f59c273"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/stub-subagent",
+        "dependsOnChangedStageParser": false,
+        "closureSHA256": "7573a13238e5ecac8c65be9f169da308f565ef709dd8ca9b4e32eaa614330a3a"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/tide",
+        "dependsOnChangedStageParser": true,
+        "closureSHA256": "cb0ac033ea036cc93925cc11fa2f00b042952406578f12be497d2f4c01773e24"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/tide-demo-init",
+        "dependsOnChangedStageParser": false,
+        "closureSHA256": "a890fd23b64bd90e45790b56af4b04dcf6383cc8a3794f5cea29641fd2934d98"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/tide-demo-init/fixture",
+        "dependsOnChangedStageParser": false,
+        "closureSHA256": "3ff6d94c3c412aa5f7b06a8eaa7854e2f475b32a54b7b9765e7198e52c1cc62b"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/tide-import",
+        "dependsOnChangedStageParser": false,
+        "closureSHA256": "7cd1870538724ec7482e425bba4bdbee404f02c458aee3001f68d61833bb6a2f"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/tide-lint",
+        "dependsOnChangedStageParser": false,
+        "closureSHA256": "86a536b92d4c25411cddbf2db315182baec350fc5711da71a40ffd3d7bfc5319"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/tide-memory",
+        "dependsOnChangedStageParser": false,
+        "closureSHA256": "19bf41ab5af5f0f3e1272d4e1345d7b27ae44475840873481c101bca4caf3010"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/tide-push",
+        "dependsOnChangedStageParser": false,
+        "closureSHA256": "0bff2bf3fc820c6c8e12a08140e54bd68d4d787034b6683f7814ab8928c211d5"
+      },
+      {
+        "command": "github.com/jsquirrelz/tide/cmd/tide-reporter",
+        "dependsOnChangedStageParser": false,
+        "closureSHA256": "0d3231d87847a2c19f87f89a0e44a434e64511268b49f1c36b81d469ba79c836"
+      }
+    ],
+    "requiredFresh": [
+      "manager",
+      "dashboard",
+      "tide CLI",
+      "all three native auditors importing Stage"
+    ],
+    "reuseQualified": false,
+    "limit": "host graph only; canonical Linux/recipe/module/ignore/full input closures required for support reuse"
+  },
+  "lifecycle": {
+    "recordedHandles": 50,
+    "allRecordedHandlesTerminal": true,
+    "ownedProcesses": {
+      "exit": 1,
+      "matchedProcesses": [],
+      "ownedRecordedPIDCount": 52,
+      "allOwnedRecordedProcessesTerminal": true
+    },
+    "liveHandles": [],
+    "ownedInfrastructure": [],
+    "runtimeActions": false,
+    "paidCalls": false,
+    "summaryOriginalSHA256": "97761121ed48f0d3c784280a9ff03a122b841004c59207c25995012bce628ae2",
+    "executorReceiptSHA256": "f7f37955cf448128cd58dd0d59ebe6495dc84688e9b6bbbfccd5adac3a4eef28",
+    "privatePacket": "/tmp/tide-stage-full-admission-20261008"
+  },
+  "cleanup": {
+    "ok": true,
+    "plan": {
+      "action": "cleanup_wave",
+      "discovery": "manifest",
+      "reason": "manifest_entries_present",
+      "entries": 1
+    },
+    "result": {
+      "ok": true,
+      "action": "cleanup_wave",
+      "reason": "ok",
+      "entries": [
+        {
+          "agent_id": "/root/gsd_kind_storage_executor",
+          "worktree_path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261008-324",
+          "branch": "worktree-agent-261008-324",
+          "expected_base": "9ff47a4384a86a897d2ea29b7fe29e59e10afb13",
+          "status": "merged_removed",
+          "reason": "ok",
+          "stderr": ""
+        }
+      ],
+      "pending": []
+    },
+    "actualToolSession": 92938,
+    "actualToolExit": 0,
+    "parentIndependentWorktreeAbsentAndBranchAbsent": true,
+    "mergeCommit": "fe5d047b4181b43c9320b228da85b494c7ac778e"
+  },
+  "preservation": {
+    "threeOriginalDirtyFiles": {
+      ".planning/.continue-here.md": "43d2cff1c8b17e387ab0a1d41626ddc4953aec8111fff641d255884a2f1c8535",
+      ".planning/debug/chaos-release-writer.md": "fa1521144a9b4a62389261fa49d8db09a9c02ddc0249bc1da899b27ca69ecf06",
+      ".planning/debug/verifier-cap-race.md": "9f7ac7a0069d9ca1b2ffee063cdc24fe0ae38a240c355243e712e9e211c5b22d"
+    },
+    "threeOtherWorktreesExact": true,
+    "originalWZLHistoryAnd10CentUnknownRetained": true,
+    "noRuntimeReadsOrWritesInThisSourceTask": true
+  },
+  "next": "fresh canonical manager AND dashboard plus fresh CLI/native auditors, authenticate supports under original guards, then sole unchanged2400s fixture and actual deployed browser; complete root/Project acceptance and exact all-role historical accounting required; different-depth concurrency/all A01\u2013A19/representative coding remain"
+}

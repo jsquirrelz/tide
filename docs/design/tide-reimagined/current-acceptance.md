@@ -27,22 +27,24 @@ Full adoption and production deployment remain **unqualified**.
 | A18 | Scoped legacy Project links PASS; coexistence NOT RUN | [Inventory-resolved name-only links](evidence/workbench-project-link-resolution-20261007.json); continuing legacy/Stage coexistence and original evidence preservation remain. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Latest source correction `4e5185dd` has
-[affected-source qualification](evidence/stage-admission-preparation-source-20261008.json):
-existing outcome replay performs one current preparation pass instead of four.
-The retained root reduces API reads 1,436 → 254 and initial native traversals
-937 → 124, preserving independent uncached final reads. Its host benchmark drops
-7.55–7.59s → 1.97–2.08s. Lint, unit, outcome admission/completion, Stage/native
-and API gates pass, including 458/458 API specs. Narrow affected-source and
-native/lease race gates pass; the broader clock-sensitive race command fails.
-Only its expiry setup failure is reproduced on exact baseline; other activation/
-cutoff race failures remain coverage limits. Native Stage coverage skips one
-optional actual Python worker-wire test. This source is now
-[canonically deployed](evidence/stage-preparation-candidate-runtime-20261008.json).
-The new original fixture proves one-second container overlap and join ordering,
-but root/Project acceptance still fails. Host read reductions do not establish
-runtime causation or sufficient admission latency. Broader source coverage limits
-remain. Next: measure the complete intent-to-Job path and its fresh callbacks.
+Latest source correction `1e39a5ab`, integrated by `fe5d047b`, has the
+[complete admission source receipt](evidence/stage-full-outcome-admission-source-20261008.json). It combines duplicate-key and exact-field
+inspection of each fresh Stage payload while preserving typed/error/canonical
+semantics and every independent API/native/lease/financial/Job fence. The complete
+requested host path keeps 5,221 native reads, 124 objects and 44 fresh catalogs;
+median time falls 72.47s → 58.95s (18.65%). This private replay fixes time at the
+original phase timestamp and infers the pre-cutoff catalog from immutable evidence;
+it does not prove passage within a moving worker window or deployed causation.
+
+Required lint/unit and affected Stage/native/financial/controller protocol gates
+pass; the real API suite passes 458/458. Stage/native/lease race passes 41 tests.
+Affected controller real-clock race **FAILS** six top-level tests; only the expiry
+failure is independently reproduced on exact baseline. Other failures remain
+coverage limits. One optional actual Python wire test skips. All 1,175 tested
+inputs match committed/integrated bytes. This correction is **not yet deployed**.
+Manager, dashboard, CLI and native auditors require fresh builds/source authority;
+support image reuse requires full closure authentication. Next: canonical rebuild,
+then the unchanged bounded fixture and deployed browser. **A02 remains FAIL**.
 
 Latest deployed candidate is `cfb97890` with preparation source `4e5185dd`:
 [build/runtime/browser/preservation receipt](evidence/stage-preparation-candidate-runtime-20261008.json).

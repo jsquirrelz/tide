@@ -302,3 +302,21 @@ accepted-fixture/browser reliability and representative coding remain open.
 Source broader race failures and optional Python-wire skip remain. Reassess complete
 intent/reservation/dispatch/Job construction and creation work with fresh authority
 callbacks before another canonical unchanged run. Preserve original clocks/caps.
+
+
+## 2026-10-08 complete admission source handoff
+
+The [complete admission source receipt](evidence/stage-full-outcome-admission-source-20261008.json) records integrated `1e39a5ab`/`fe5d047b`:
+required non-race and Stage race PASS, controller real-clock race FAIL, one optional
+Python wire SKIP. Every final1,175 gate input matches committed/integrated bytes.
+Requested host median improves18.65%, with5,221 reads/124objects/44fresh catalogs
+preserved. Phase-fixed replay time and inferred historical catalog limit this to
+host work; moving-window/live causation remains unproven. Only expiry race failure
+is independently baseline-reproduced; other failures remain coverage limits.
+
+Fresh manager, dashboard, CLI and all native auditors are required. Support host
+graphs alone do not qualify reuse; authenticate canonical Linux/recipe/module/ignore
+closure and exact image identities. No runtime/Secret/provider/OCI action occurs in
+this source slice. Continue under original resource/time/cap/preservation guards
+with canonical builds and the sole unchanged2400s fixture/deployed browser. A02
+remains FAIL and the full adopted goal remains active.
