@@ -16,7 +16,6 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"github.com/jsquirrelz/tide/pkg/dispatch"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -204,7 +203,8 @@ func readTaskSettlementReference(ctx context.Context, repo *gogit.Repository, re
 	if len(raw) > plannerInputMaxBytes || !utf8.Valid(raw) {
 		return nil, nil, fmt.Errorf("invalid Task settlement encoding")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[TaskSettlement]())
+	if err := manifestJSONErr; err != nil {
 		return nil, nil, err
 	}
 	var record TaskSettlement
@@ -213,7 +213,7 @@ func readTaskSettlementReference(ctx context.Context, repo *gogit.Repository, re
 	if err := decoder.Decode(&record); err != nil {
 		return nil, nil, err
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[TaskSettlement]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, nil, err
 	}
 	if retained.Name() != taskSettlementReference(record.Task.UID, record.Execution.ID) {

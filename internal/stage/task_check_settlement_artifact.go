@@ -205,7 +205,8 @@ func readTaskCheckSettlementReference(ctx context.Context, repo *gogit.Repositor
 	if len(raw) > plannerInputMaxBytes || !utf8.Valid(raw) {
 		return nil, nil, fmt.Errorf("invalid Task settlement encoding")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[TaskCheckSettlement]())
+	if err := manifestJSONErr; err != nil {
 		return nil, nil, err
 	}
 	var record TaskCheckSettlement
@@ -214,7 +215,7 @@ func readTaskCheckSettlementReference(ctx context.Context, repo *gogit.Repositor
 	if err := decoder.Decode(&record); err != nil {
 		return nil, nil, err
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[TaskCheckSettlement]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, nil, err
 	}
 	if retained.Name() != taskCheckSettlementReference(record.Task.UID, record.Execution.ID) {

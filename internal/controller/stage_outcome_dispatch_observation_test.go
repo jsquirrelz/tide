@@ -97,6 +97,56 @@ func (s *outcomeDispatchObservationCounter) EncodedObject(kind plumbing.ObjectTy
 	return s.Storer.EncodedObject(kind, hash)
 }
 
+// Parsing may do less pure work inside each payload, but the complete durable
+// chain must still authenticate its input independently at every original
+// preparation, financial and Job mutation boundary.
+func TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries(t *testing.T) {
+	r, project, scope, api := configuredSyntheticOutcomeDispatch(t)
+	ctx := context.Background()
+	repo, err := r.stageRepository(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "complete-admission-boundaries")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lease.Release(ctx) }()
+	if err := lease.Run(ctx, func(ctx context.Context) error {
+		prepared, err := r.prepareStageOutcomeWithLease(ctx, repo, scope, lease)
+		if err != nil {
+			return err
+		}
+		original := prepared.Status.VerificationExecution.DeepCopy()
+		disk := repo.Storer.(interface{ Filesystem() billy.Filesystem })
+		final := &outcomeFinalReadFilesystem{Filesystem: disk.Filesystem(), objects: make(map[plumbing.Hash]int)}
+		counter := &outcomeDispatchObservationCounter{Storer: repo.Storer, fs: final, reads: make(map[plumbing.Hash]int)}
+		counted := *repo
+		counted.Storer = counter
+		_, bound, job, err := r.dispatchStageOutcomeWithLease(ctx, &counted, prepared, lease)
+		if err != nil {
+			return err
+		}
+		e := bound.Status.VerificationExecution
+		if e.ID != original.ID || e.Input != original.Input || !e.RequestedAt.Equal(&original.RequestedAt) || e.Reservation == nil || e.Reservation.Cents != 10 || e.JobUID != string(job.UID) || e.DispatchStartedAt == nil || api.creates != 1 || e.Settled || job.Spec.Suspend == nil || *job.Spec.Suspend {
+			t.Fatal("complete chain lost original protected attempt or duplicated work")
+		}
+		// One retained preparation, one estimate, and fourteen independent
+		// dispatch checks each including two separate financial observations.
+		inputReads := counter.reads[plumbing.NewHash(original.Input.Commit)]
+		if inputReads != 44 {
+			t.Fatalf("complete admission changed independent input obligations: %d", inputReads)
+		}
+		final.check(t, counter.reads)
+		if final.catalogs.Load() != 44 {
+			t.Fatalf("complete admission omitted independent fresh catalogs: %d", final.catalogs.Load())
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestStageOutcomeDispatchInputSharesOnlyReadOnlyObservation(t *testing.T) {
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()

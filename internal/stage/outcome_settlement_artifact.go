@@ -250,7 +250,8 @@ func readOutcomeSettlementReference(ctx context.Context, repo *gogit.Repository,
 	if len(raw) > plannerInputMaxBytes || !utf8.Valid(raw) {
 		return nil, nil, fmt.Errorf("invalid Stage outcome settlement encoding")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[OutcomeSettlement]())
+	if err := manifestJSONErr; err != nil {
 		return nil, nil, err
 	}
 	var record OutcomeSettlement
@@ -262,7 +263,7 @@ func readOutcomeSettlementReference(ctx context.Context, repo *gogit.Repository,
 	if err := requireOutcomeSettlementEOF(decoder); err != nil {
 		return nil, nil, err
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[OutcomeSettlement]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, nil, err
 	}
 	if retained.Name() != outcomeSettlementReference(record.Stage.UID, record.Execution.ID) {

@@ -156,7 +156,8 @@ func decodeRetainedOutput(raw []byte, scope *retainedOutputScope) (dispatch.Enve
 	if len(raw) > plannerOutputMaxBytes {
 		return out, fmt.Errorf("execution output exceeds byte bound")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[dispatch.EnvelopeOut]())
+	if err := manifestJSONErr; err != nil {
 		return out, err
 	}
 	if scope.ReferenceNamespace == outcomeOutputNamespace {
@@ -165,7 +166,7 @@ func decodeRetainedOutput(raw []byte, scope *retainedOutputScope) (dispatch.Enve
 		}
 	}
 	if scope.ReferenceNamespace == taskCheckOutputNamespace || scope.ReferenceNamespace == outcomeOutputNamespace {
-		if err := exactManifestFields(raw, reflect.TypeFor[dispatch.EnvelopeOut]()); err != nil {
+		if err := manifestFieldsErr; err != nil {
 			return out, err
 		}
 	}

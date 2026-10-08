@@ -110,7 +110,8 @@ func DecodePlannerInput(raw []byte) (*PlannerInput, error) {
 	if len(raw) > plannerInputMaxBytes || !utf8.Valid(raw) {
 		return nil, fmt.Errorf("invalid planner input encoding or byte size")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[PlannerInput]())
+	if err := manifestJSONErr; err != nil {
 		return nil, err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -119,7 +120,7 @@ func DecodePlannerInput(raw []byte) (*PlannerInput, error) {
 	if err := decoder.Decode(&input); err != nil {
 		return nil, err
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[PlannerInput]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, err
 	}
 	if err := validatePlannerInput(&input); err != nil {

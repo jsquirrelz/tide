@@ -107,7 +107,8 @@ func DecodeTaskCheckInput(raw []byte) (*TaskCheckInput, error) {
 	if len(raw) > plannerInputMaxBytes || !utf8.Valid(raw) {
 		return nil, fmt.Errorf("invalid Task check input encoding or byte size")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[TaskCheckInput]())
+	if err := manifestJSONErr; err != nil {
 		return nil, err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -116,7 +117,7 @@ func DecodeTaskCheckInput(raw []byte) (*TaskCheckInput, error) {
 	if err := decoder.Decode(&input); err != nil {
 		return nil, err
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[TaskCheckInput]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, err
 	}
 	if err := validateTaskCheckInput(&input); err != nil {
