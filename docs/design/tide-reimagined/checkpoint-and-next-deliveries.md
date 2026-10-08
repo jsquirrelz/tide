@@ -84,6 +84,17 @@ isolated manager image. Its fresh run has not changed the prior A02 FAIL.
 
 ## Next bounded milestone: concurrent execution and acceptance
 
+The 2026-10-07 canonical candidate is now deployed on the qualified host-backed
+node. Its [unchanged bounded run](evidence/stage-host-backed-candidate-runtime-20261007.json)
+fails with a 13-second executor gap and a suspended root outcome that settles
+Unknown before any worker runs. Three Tasks and three non-root Stages accept;
+root/Project do not. The next source task should reproduce and diagnose authority/
+admission preparation and suspended activation latency under the existing fences,
+then qualify a focused correction with a canonical changed-manager build and a
+fresh unchanged run. Do not extend original windows/caps or use the later outcome
+CPU profile as proof of the earlier executor-gap cause. Preserve the failed run.
+
+
 Use a fresh deterministic parallel fixture in a dedicated Kind cluster: two
 independent Tasks and a join Task, with explicit policy at nested depths. Retain
 failed older runs and immutable settlement archives; do not reset their original

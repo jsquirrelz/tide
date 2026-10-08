@@ -8,7 +8,7 @@ Full adoption and production deployment remain **unqualified**.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native and retained-run browser PASS | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. [Retained-run browser checks](evidence/stage-resume-clean-build-20261007.json) pass six panes/dispatches, accounting, second artifact and exact checkout logs; full procedure remains. |
-| A02 | Complete concurrent milestone FAIL | [`fd50bfe2`](evidence/stage-outcome-pod-inventory-fence.json): executors exit zero with a 55s gap; original observer exits 1 after 2,129.179s. Production validators accept two Tasks / one Stage; containing outcome settles Unknown, join/root/Project remain unaccepted. Full browser NOT RUN. |
+| A02 | Complete concurrent milestone FAIL | [Fresh canonical host-backed run](evidence/stage-host-backed-candidate-runtime-20261007.json): three Tasks / three non-root Stages accept; 13s executor gap, root Unknown, root/Project unaccepted. 24 fixture cents / 280 tokens / one Unknown; zero final reservations. 67 browser records verify deployed failed-run presentation. Different-depth concurrency remains unproven. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -18,7 +18,7 @@ Full adoption and production deployment remain **unqualified**.
 | A09 | Complete runtime NOT RUN | Simultaneous ancestor/Project limits, restart and Unknown. |
 | A10 | Complete runtime NOT RUN | Write interruptions, TTL cleanup and uniqueness. |
 | A11 | Complete browser NOT RUN | Desktop/eight-agent/narrow viewport procedure. |
-| A12 | Desktop browser PASS on `2ff3fa12` | [37-step real-backend layout procedure](evidence/workbench-layout-acceptance-20261007.json): pointer/keyboard bounds, move/type, presets, hide/restore/minimum, focus/Escape, named save/reload/reset and malformed/old storage recovery preserve exact selection/pins. Canonical changed-dashboard container rollout remains unqualified. |
+| A12 | Desktop browser PASS on `2ff3fa12` | [37-step real-backend layout procedure](evidence/workbench-layout-acceptance-20261007.json): pointer/keyboard bounds, move/type, presets, hide/restore/minimum, focus/Escape, named save/reload/reset and malformed/old storage recovery preserve exact selection/pins. Current canonical dashboard deployment now passes; full A12 procedure on that deployed candidate remains open. |
 | A13 | Scoped Project links/history PASS; complete procedure NOT RUN | [Project-link correction on `2ff3fa12`](evidence/workbench-project-link-resolution-20261007.json): canonical/name-only links, stale/partial rejection, exact Stage/Task/dispatch and Back/Forward with pins/layout; full selection procedure remains. [Earlier roster scope](evidence/workbench-roster-scope.json). |
 | A14 | Complete browser NOT RUN | Delayed switching, stale responses, disconnect/pause/end. |
 | A15 | Complete browser NOT RUN | [Scoped exact streams PASS on `3a1d3c0d`](evidence/workbench-roster-scope.json); all roles and independent Events remain. |
@@ -26,6 +26,23 @@ Full adoption and production deployment remain **unqualified**.
 | A17 | Scoped browser PASS on `f65f1f9b`; complete coverage open | [52 real-backend keyboard/AX checks](evidence/workbench-accessibility-acceptance-20261007.json): collapse survives polling, independent announcements, exact dependency/wave alternatives, regions, motion, separator bounds and compact access. Explicit separator percentage text, nonempty planning edges and growing live streams remain unqualified. |
 | A18 | Scoped legacy Project links PASS; coexistence NOT RUN | [Inventory-resolved name-only links](evidence/workbench-project-link-resolution-20261007.json); continuing legacy/Stage coexistence and original evidence preservation remain. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
+
+Latest candidate is now installed on `tide-host-backed-20261007`:
+[canonical build/runtime/browser receipt](evidence/stage-host-backed-candidate-runtime-20261007.json).
+Six fresh dashboard/support builds and authenticated unchanged-manager reuse,
+seven guarded imports/CRI identities, clean CLI and 519 frontend tests **PASS**.
+The original 2,400s run **FAILS**: three Tasks and three non-root Stages accept,
+independent executors have a 13s gap, and a suspended root Job never activates
+before original-window/activation expiry. Root settles Unknown; root/Project remain
+unaccepted. 24 fixture cents / 280 tokens include 10 Unknown cents; final derived
+reservations/pending usage and active runtime Jobs/Pods are zero. Parent's 67 real
+browser records verify current deployed bytes, exact scopes/role sources, receipts,
+artifacts, accounting and compact access. This is scoped failed-run presentation,
+not accepted-fixture or complete A11–A17 acceptance. All 94 retained specs/non-condition
+status fields and 39 accepted conditions remain exact; known seed-init retries
+continue. Docker/default kubeconfig and unrelated work remain preserved.
+
+The dated earlier qualification below remains historical.
 
 Installed isolated runtime: [`fd50bfe2`](evidence/stage-outcome-pod-inventory-fence.json).
 Six required source gates, canonical clean-source manager/dashboard builds,

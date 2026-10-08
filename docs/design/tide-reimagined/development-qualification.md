@@ -177,3 +177,81 @@ retained. Inspect actual receiving-filesystem footprint plus the original margin
 before each candidate import. No TIDE candidate is deployed and no inference or
 A02 acceptance occurs here. Next: canonical manager import, fresh current
 dashboard/support builds, and the unchanged concurrent Task/join acceptance run.
+
+
+## Canonical candidate and original concurrent run — 2026-10-07
+
+[Build/runtime/browser receipt](evidence/stage-host-backed-candidate-runtime-20261007.json)
+records current canonical deployment on the isolated host-backed node. Six fresh
+repository Dockerfile builds pass within their original 1,800-second bounds;
+authenticated manager reuse passes exact comparison of 473 relevant inputs across
+28 repository packages. All seven direct containerd imports preserve the original
+7 GiB host floor and 625,229,824-byte margin and resolve their actual CRI identities.
+There are zero development overlays. Clean CLI and dashboard freshness pass,
+including 519 tests in 54 files. The prior nine manager source gates are retained
+provenance for unchanged inputs; no new Go source gate run is claimed.
+
+The recovered original fixture keeps its source bytes, two-executor capacity,
+12-second worker sleep, 12-minute Stage windows, 200 fixture-cent Project cap,
+20 fixture-cent verification cap and 2,400-second observation. Historical harness
+source is absent; private read-only observers/auditors were reconstructed with
+unchanged production validators and explicit negative checks. Their container
+selector/current-slot accounting limitations remain recorded. Parent independently
+verifies 115 validator source hashes, a stable native export and actual Pod times.
+
+Fresh Project UID `719364fe-44d6-48c6-9f95-18a074b35120` accepts all three Tasks and
+three non-root Stages. Actual independent executors run 23:47:25–23:48:06 and
+23:48:19–23:49:01 UTC: **13-second gap, concurrency FAIL**. Across 853 original
+snapshots the join executor has no intent before both prerequisites and their
+containing branch accept. Earlier dependent Stage planning is retained separately;
+it does not establish an early join Task dispatch. The independent Tasks share
+the deepest leaf; different-depth concurrent execution remains unproven.
+
+Root outcome requests at 00:06:15 UTC, reserves at 00:07:40 and marks dispatch at
+00:08:09. Its suspended Job is created at 00:08:48, before the 00:09:15 full-worker
+admission cutoff. No Pod or worker activates. The original 480-second worker cap
+plus 60-second Job grace cannot fit after that cutoff; the 12-minute loop ends
+00:18:15. Original activation expiry is 00:13:09. Recovery binds Running identity
+and settles Unknown at 00:14:28. Root/Project acceptance fails. Final accounting
+is **24 fixture cents / 280 tokens / one Unknown**: 14 completed-role cents plus
+10 conservative Unknown cents. Production obligation reconstruction derives zero
+remaining reservations; all current roles settle and no active runtime Job/Pod
+remains. Full original authority/historical audit remains failed, including absent
+planner/executor loop IDs. No IDs, clocks, budgets or caps are repaired in evidence.
+The original observer exits 1 at 2,400.019 seconds. Transient acceptance/lease and
+integration-check history remain retained. A later CPU profile supports investigating
+authority/preparation overhead but does not prove the earlier executor-gap cause.
+
+Parent verifies the deployed canonical HTML/JS/CSS bytes and actual manager/dashboard
+Pod pins with zero candidate restarts. The retained Chrome observer passes 43 main
+and 24 artifact records: all eight scopes, 14 retained Jobs, exact planner/executor/
+check/outcome Pod/subagent sources, two prerequisite edges/two waves, native receipts,
+accounting, 18 artifact contents/provenance and six-pane access at 1024/390 pixels.
+Desktop/compact screenshots are inspected. Console exceptions/errors and API HTTP
+failures are zero. Subagent streams end without retained payload lines; growing
+streams and native select-popup behavior remain unqualified. Initial selector,
+serialization and native-popup failures are retained. Only the owned hung browser
+is recovered; keyboard Debug/Reset presets provide evidence-pane access. The root
+charge archive remains visible without an accepted outcome record or output.
+
+All 94 retained specs and every non-condition status field remain exact, including
+`verificationExecution`, loops, Git and root bindings; 39 accepted conditions,
+124 Pod UIDs/pins, old manager/dashboard restarts 4/2, Docker settings/disk size,
+default kubeconfig/context, three unrelated tracked edits and other worktrees remain
+exact. The known failing seed init count advances 261→276. Full retained Pod-status
+exactness and historical zero-restart preservation remain failed. The original
+financial projection omitted the schema's `verificationExecution`; the broader
+parent comparison now covers it and all non-condition fields.
+
+The exact executor SUMMARY is backed up before manifest-scoped worktree/branch
+retirement. Candidate node/namespace/PVCs, immutable archives and builder cache/
+backup remain. This qualifies canonical deployment and presentation of a failed
+run; **A02 and full adoption remain unqualified**. Next: diagnose and correct the
+observed admission/preparation delay and suspended activation path, then rebuild
+the changed manager canonically and repeat a fresh unchanged bounded run. Different-
+depth proof, representative coding measurements and remaining A01–A19 stay open.
+
+A later main observer startup recheck exits 1 on the owned Chrome debugger’s original
+5-second timeout before any context is created. The separate earlier 43 main / 24
+artifact PASS records remain retained; browser-session reliability is unqualified.
+Only exact task-owned browser/port-forward listeners are retired after evidence.
