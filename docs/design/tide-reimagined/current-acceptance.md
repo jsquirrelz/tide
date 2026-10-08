@@ -46,6 +46,19 @@ Manager, dashboard, CLI and native auditors require fresh builds/source authorit
 support image reuse requires full closure authentication. Next: canonical rebuild,
 then the unchanged bounded fixture and deployed browser. **A02 remains FAIL**.
 
+
+Canonical parser candidate quick task261008-8ld is **capacity-blocked**:
+[host/build/capacity receipt](evidence/stage-parser-candidate-runtime-20261008.json).
+Clean archive/all1175 inputs, fresh CLI/three auditors and five support Linux/OCI
+closure proofs pass. Shared VM free616079360 is9150464 bytes below the unchanged
+625229824 floor before new operation footprints. Host and node reserves pass;
+Docker allocation69227MiB/settings hash remain exact. Builder never resumes;
+manager/dashboard/freshness/import/install/preflight/original2400s runtime/browser
+are NOT RUN. No namespace/Project/clock/charge is created. Proposed4GiB disk expansion
+and any required Docker restart remain unapproved; no settings change occurred.
+Historical preservation checks pass with no fresh complete before/after runtime
+qualification. Full adoption remains active and A02 remains FAIL.
+
 Latest deployed candidate is `cfb97890` with preparation source `4e5185dd`:
 [build/runtime/browser/preservation receipt](evidence/stage-preparation-candidate-runtime-20261008.json).
 Fresh canonical manager/dashboard builds pass in 95.44/94.20s, with 519 frontend

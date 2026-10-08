@@ -320,3 +320,19 @@ closure and exact image identities. No runtime/Secret/provider/OCI action occurs
 this source slice. Continue under original resource/time/cap/preservation guards
 with canonical builds and the sole unchanged2400s fixture/deployed browser. A02
 remains FAIL and the full adopted goal remains active.
+
+
+## 2026-10-08 canonical parser candidate capacity block
+
+
+Canonical parser candidate quick task261008-8ld is **capacity-blocked**:
+[host/build/capacity receipt](evidence/stage-parser-candidate-runtime-20261008.json).
+Clean archive/all1175 inputs, fresh CLI/three auditors and five support Linux/OCI
+closure proofs pass. Shared VM free616079360 is9150464 bytes below the unchanged
+625229824 floor before new operation footprints. Host and node reserves pass;
+Docker allocation69227MiB/settings hash remain exact. Builder never resumes;
+manager/dashboard/freshness/import/install/preflight/original2400s runtime/browser
+are NOT RUN. No namespace/Project/clock/charge is created. Proposed4GiB disk expansion
+and any required Docker restart remain unapproved; no settings change occurred.
+Historical preservation checks pass with no fresh complete before/after runtime
+qualification. Full adoption remains active and A02 remains FAIL.

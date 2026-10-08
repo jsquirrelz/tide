@@ -53,7 +53,7 @@ Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-mana
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: 260910-jvl, 260910-hvk and 260912-kzu COMPLETE; combined M0-M2 evidence closed; M3/live evidence and deployment gates remain; production BLOCKED
-Last activity: 2026-10-08 — completed quick task261008-324 source delivery: complete admission fresh-payload parsing integrated (1e39a5ab/fe5d047b), requested host median18.65% faster with independent authority intact. Required non-race/Stage race PASS; controller real-clock race FAIL. A02/adoption remain unqualified. Next: canonical manager/dashboard/CLI/auditors and unchanged bounded runtime/browser.
+Last activity: 2026-10-08 — quick261008-8ld incomplete: fresh CLI/three auditors, exact1175 archive inputs and five support Linux/OCI closures PASS; shared VM below unchanged capacity guard. Canonical manager/dashboard/import/install/runtime/browser NOT RUN. Proposed4GiB Docker disk increase/any required restart await approval; A02/adoption remain incomplete.
 
 ## Performance Metrics
 
@@ -132,6 +132,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory | Status |
 |---|-------------|------|--------|-----------|--------|
+| 261008-8ld | Fresh canonical parser candidate and bounded runtime; complete host CLI/auditor/support proofs, record capacity block | 2026-10-08 | 43534a14 plan; blocked receipt | [261008-8ld](quick/261008-8ld-build-canonical-changed-stage-parser-man/) | INCOMPLETE capacity block; canonical/runtime/browser NOT RUN, A02/adoption unqualified |
 | 261008-324 | Measure complete outcome admission and combine fresh-payload Stage JSON inspection; preserve independent financial/Job authority | 2026-10-08 | c9052519, 1e39a5ab; merge fe5d047b | [261008-324](quick/261008-324-measure-and-correct-the-complete-stage-o/) | COMPLETE source qualification delivery; controller race FAIL, source not deployed, A02/adoption unqualified |
 | 261007-wzl | Build/import changed canonical manager/dashboard; parent-owned unchanged bounded runtime, deployed browser and preservation | 2026-10-08 | cfb97890 plan; runtime/browser receipt | [261007-wzl](quick/261007-wzl-build-canonical-changed-stage-manager-in/) | COMPLETE qualification delivery; original runtime FAIL, full A02/adoption unqualified |
 | 261007-syg | Diagnose measured retained outcome preparation; preserve current authority, clocks and conservative recovery; qualify affected source | 2026-10-08 | 0c8163cf, 4e5185dd; merge 483b92b3 | [261007-syg](quick/261007-syg-diagnose-and-correct-stage-admission-pre/) | COMPLETE source slice; broader race FAIL, source not deployed, A02/adoption unqualified |
