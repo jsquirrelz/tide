@@ -48,10 +48,14 @@ func (a *outcomePreparationAPI) Create(ctx context.Context, obj client.Object, o
 	}
 	return a.Client.Create(ctx, obj, opts...)
 }
-func stageOutcomePreparationFixture(t *testing.T) (client.Client, *gogit.Repository, *tidev1.Project, *tidev1.Stage, []*tidev1.Task, string) {
+func stageOutcomePreparationFixture(t testing.TB) (client.Client, *gogit.Repository, *tidev1.Project, *tidev1.Stage, []*tidev1.Task, string) {
+	return stageOutcomePreparationFixtureFrom(t, "../stage/testdata/outcome-subject")
+}
+
+func stageOutcomePreparationFixtureFrom(t testing.TB, fixture string) (client.Client, *gogit.Repository, *tidev1.Project, *tidev1.Stage, []*tidev1.Task, string) {
 	t.Helper()
 	dir := t.TempDir()
-	f, err := os.Open("../stage/testdata/outcome-subject/repo.tar.gz")
+	f, err := os.Open(filepath.Join(fixture, "repo.tar.gz"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +95,7 @@ func stageOutcomePreparationFixture(t *testing.T) (client.Client, *gogit.Reposit
 			t.Fatal("fixture archive contains an unsupported member")
 		}
 	}
-	raw, err := os.ReadFile("../stage/testdata/outcome-subject/objects.json")
+	raw, err := os.ReadFile(filepath.Join(fixture, "objects.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,8 +118,7 @@ func stageOutcomePreparationFixture(t *testing.T) (client.Client, *gogit.Reposit
 			project = &tidev1.Project{}
 			object = project
 		case stageAccountingKind:
-			scope = &tidev1.Stage{}
-			object = scope
+			object = &tidev1.Stage{}
 		case "Task":
 			task := &tidev1.Task{}
 			tasks = append(tasks, task)
@@ -125,6 +128,9 @@ func stageOutcomePreparationFixture(t *testing.T) (client.Client, *gogit.Reposit
 		}
 		if err := json.Unmarshal(entry, object); err != nil {
 			t.Fatal(err)
+		}
+		if stage, ok := object.(*tidev1.Stage); ok && stage.Spec.ParentRef.Kind == "Project" {
+			scope = stage
 		}
 		objects = append(objects, object)
 	}
@@ -162,7 +168,7 @@ func stageOutcomePreparationFixture(t *testing.T) (client.Client, *gogit.Reposit
 	return &outcomePreparationAPI{Client: api}, repo, project, scope, tasks, dir
 }
 
-func configuredOutcomePreparation(t *testing.T) (*StageReconciler, *gogit.Repository, *tidev1.Project, *tidev1.Stage, []*tidev1.Task) {
+func configuredOutcomePreparation(t testing.TB) (*StageReconciler, *gogit.Repository, *tidev1.Project, *tidev1.Stage, []*tidev1.Task) {
 	t.Helper()
 	api, repo, project, scope, tasks, root := stageOutcomePreparationFixture(t)
 	ctx := context.Background()

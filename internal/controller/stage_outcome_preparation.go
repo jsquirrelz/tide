@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -22,6 +23,14 @@ import (
 // Preparation records only the initial independent intent. Replacement and
 // repair require a qualified loop ledger and stopped predecessor authority.
 func (r *StageReconciler) prepareStageOutcomeWithLease(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, lease *stageadmission.AdmissionLease) (*tidev1.Stage, error) {
+	if scope != nil && scope.Status.VerificationExecution != nil {
+		prepared, err := r.readPreparedStageOutcome(ctx, repo, scope, lease)
+		if !errors.Is(err, stageadmission.ErrVerificationLoopMissing) {
+			return prepared, err
+		}
+		// Recover missing membership through the original checked writer. No
+		// read-only proof grants permission to publish or reserve work.
+	}
 	input, project, err := r.stageOutcomePreparationInput(ctx, repo, scope, lease)
 	if err != nil {
 		return nil, err
@@ -55,6 +64,43 @@ func (r *StageReconciler) prepareStageOutcomeWithLease(ctx context.Context, repo
 		return nil, err
 	}
 	return prepared, nil
+}
+
+// An exact retained intent and loop require current read authority, not the
+// mutation callbacks for creating either record. The dispatch reader starts
+// one independent native observation, authenticates the input and membership,
+// and computes the complete current preparation input once. Financial and Job
+// writes retain their separate checks after this read-only observation ends.
+func (r *StageReconciler) readPreparedStageOutcome(ctx context.Context, repo *gogit.Repository, expected *tidev1.Stage, lease *stageadmission.AdmissionLease) (*tidev1.Stage, error) {
+	if r.APIReader == nil || expected == nil || expected.UID == "" || expected.ResourceVersion == "" || lease == nil {
+		return nil, fmt.Errorf("stage outcome preparation requires authoritative retained identity")
+	}
+	var current tidev1.Stage
+	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+		return nil, err
+	}
+	if current.UID != expected.UID || current.ResourceVersion == "" || current.Spec.ProjectRef != expected.Spec.ProjectRef || current.Spec.ParentRef != expected.Spec.ParentRef || current.Spec.ParentAdmission != expected.Spec.ParentAdmission || current.Status.VerificationExecution == nil {
+		return nil, fmt.Errorf("stage outcome original ownership changed")
+	}
+	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &current)
+	if err != nil {
+		return nil, err
+	}
+	read, err := r.readStageOutcomeDispatchInput(ctx, repo, &current, ancestry.Project, lease)
+	if err != nil {
+		return nil, err
+	}
+	if err := read.loop.Check(ctx, repo); err != nil {
+		return nil, err
+	}
+	var fresh tidev1.Stage
+	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(&current), &fresh); err != nil {
+		return nil, err
+	}
+	if !reflect.DeepEqual(&current, &fresh) {
+		return nil, fmt.Errorf("stage outcome current owner changed during preparation")
+	}
+	return &fresh, lease.CheckProject(ctx, ancestry.Project)
 }
 
 func (r *StageReconciler) stageOutcomeNow() time.Time {
