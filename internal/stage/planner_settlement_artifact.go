@@ -230,7 +230,8 @@ func readPlannerSettlementReference(ctx context.Context, repo *gogit.Repository,
 	if len(raw) > plannerInputMaxBytes || !utf8.Valid(raw) {
 		return nil, nil, fmt.Errorf("invalid Stage planner settlement encoding")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[PlannerSettlement]())
+	if err := manifestJSONErr; err != nil {
 		return nil, nil, err
 	}
 	var record PlannerSettlement
@@ -242,7 +243,7 @@ func readPlannerSettlementReference(ctx context.Context, repo *gogit.Repository,
 	if err := requirePlannerSettlementEOF(decoder); err != nil {
 		return nil, nil, err
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[PlannerSettlement]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, nil, err
 	}
 	if retained.Name() != plannerSettlementReference(record.Stage.UID, record.Execution.ID) {

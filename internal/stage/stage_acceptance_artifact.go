@@ -17,7 +17,6 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"github.com/jsquirrelz/tide/pkg/dispatch"
 	gitops "github.com/jsquirrelz/tide/pkg/git"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -179,7 +178,8 @@ func decodeStageAcceptance(raw []byte) (*StageAcceptance, error) {
 	if len(raw) > plannerInputMaxBytes || !utf8.Valid(raw) {
 		return nil, fmt.Errorf("invalid bounded Stage acceptance encoding")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[StageAcceptance]())
+	if err := manifestJSONErr; err != nil {
 		return nil, err
 	}
 	var record StageAcceptance
@@ -191,7 +191,7 @@ func decodeStageAcceptance(raw []byte) (*StageAcceptance, error) {
 	if err := requireOutcomeSettlementEOF(decoder); err != nil {
 		return nil, err
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[StageAcceptance]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, err
 	}
 	return &record, nil

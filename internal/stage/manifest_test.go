@@ -20,9 +20,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 type manifestTestSpec struct {
@@ -138,5 +141,56 @@ func TestDecodeChildManifestPreservesMapKeysAndCustomScalars(t *testing.T) {
 	spec := got.Children[0].Spec
 	if spec.Variables["PATH"] != "one" || spec.Variables["path"] != "two" || spec.At.Year() != 2026 {
 		t.Fatalf("authored map or custom scalar changed: %+v", spec)
+	}
+}
+
+// A complete typed transport decode must cost less than the former pair of
+// wire-only scans; semantic validation and typed decoding still run as well.
+func TestDecodeChildManifestAvoidsSecondWireTraversal(t *testing.T) {
+	type detail struct {
+		Goal   string            `json:"goal"`
+		Values map[string]string `json:"values"`
+	}
+	type proposal struct {
+		Details []detail `json:"details"`
+	}
+	manifest := ChildManifest[proposal]{ManifestVersion: 1, ChildMode: "tasks"}
+	for child := range 16 {
+		spec := &proposal{}
+		for range 16 {
+			spec.Details = append(spec.Details, detail{Goal: "ship", Values: map[string]string{"PATH": "one", "path": "two"}})
+		}
+		manifest.Children = append(manifest.Children, ManifestChild[proposal]{ChildKey: fmt.Sprint(child), Spec: spec})
+	}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validate := func(spec *proposal) error {
+		if len(spec.Details) != 16 {
+			return errors.New("detail count changed")
+		}
+		return nil
+	}
+	got, err := DecodeChildManifest(raw, "tasks", validate)
+	if err != nil || len(got.Children) != 16 {
+		t.Fatal("typed complete batch failed", err)
+	}
+	former := testing.AllocsPerRun(10, func() {
+		if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+			panic(err)
+		}
+		if err := exactManifestFields(raw, reflect.TypeFor[ChildManifest[proposal]]()); err != nil {
+			panic(err)
+		}
+	})
+	current := testing.AllocsPerRun(10, func() {
+		if _, err := DecodeChildManifest(raw, "tasks", validate); err != nil {
+			panic(err)
+		}
+	})
+	t.Logf("typed complete decode %.0f allocations; former two wire scans %.0f", current, former)
+	if current >= former*0.9 {
+		t.Fatalf("complete decoder still repeats wire work: %.0f >= 90%% of %.0f", current, former)
 	}
 }

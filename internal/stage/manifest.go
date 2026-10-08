@@ -19,14 +19,15 @@ package stage
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"reflect"
 	"strings"
 	"unicode/utf8"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 // ChildManifest is a typed transport batch, not an admitted revision. Empty
@@ -74,7 +75,8 @@ func DecodeChildManifestWithLimits[T any](raw []byte, expectedMode string, overr
 	if validate == nil {
 		return nil, fmt.Errorf("typed child validator is required")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[ChildManifest[T]]())
+	if err := manifestJSONErr; err != nil {
 		return nil, fmt.Errorf("invalid child manifest: %w", err)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -83,7 +85,7 @@ func DecodeChildManifestWithLimits[T any](raw []byte, expectedMode string, overr
 	if err := decoder.Decode(&manifest); err != nil {
 		return nil, fmt.Errorf("decode child manifest: %w", err)
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[ChildManifest[T]]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, err
 	}
 	if manifest.ManifestVersion != 1 || manifest.ChildMode != expectedMode {
@@ -190,4 +192,119 @@ func manifestFieldTypes(typ reflect.Type) map[string]reflect.Type {
 		fields[name] = field.Type
 	}
 	return fields
+}
+
+// inspectManifestJSON scans one fresh payload for ambiguous JSON and exact wire
+// fields. JSON errors take precedence; callers defer field errors until their
+// independent typed decoder succeeds. Schema metadata belongs only to this call.
+func inspectManifestJSON(raw []byte, typ reflect.Type) (error, error) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	schemas := map[reflect.Type]map[string]reflect.Type{}
+	var fieldError error
+	var read func(reflect.Type, int) error
+	read = func(typ reflect.Type, depth int) error {
+		if depth > 64 {
+			return errors.New("JSON nesting limit")
+		}
+		custom := reflect.TypeFor[json.Unmarshaler]()
+		for typ != nil {
+			if typ.Implements(custom) || reflect.PointerTo(typ).Implements(custom) {
+				typ = nil
+				break
+			}
+			if typ.Kind() != reflect.Pointer {
+				break
+			}
+			typ = typ.Elem()
+		}
+		valueStart := d.InputOffset()
+		tok, err := d.Token()
+		if err != nil {
+			return err
+		}
+		delimiter, compound := tok.(json.Delim)
+		if !compound {
+			if fieldError == nil {
+				fieldError = manifestScalarFields(raw[valueStart:d.InputOffset()], typ, tok)
+			}
+			return nil
+		}
+		switch delimiter {
+		case '{':
+			seen := map[string]bool{}
+			for d.More() {
+				name, err := d.Token()
+				if err != nil {
+					return err
+				}
+				key, ok := name.(string)
+				if !ok || seen[key] {
+					return errors.New("duplicate JSON key")
+				}
+				seen[key] = true
+				var child reflect.Type
+				if typ != nil {
+					switch typ.Kind() {
+					case reflect.Struct:
+						fields, found := schemas[typ]
+						if !found {
+							fields = manifestFieldTypes(typ)
+							schemas[typ] = fields
+						}
+						var exists bool
+						child, exists = fields[key]
+						if !exists && fieldError == nil {
+							fieldError = fmt.Errorf("unknown or noncanonical manifest field %q", key)
+						}
+					case reflect.Map:
+						child = typ.Elem()
+					}
+				}
+				if err := read(child, depth+1); err != nil {
+					return err
+				}
+			}
+		case '[':
+			var child reflect.Type
+			if typ != nil && (typ.Kind() == reflect.Slice || typ.Kind() == reflect.Array) {
+				child = typ.Elem()
+			}
+			for d.More() {
+				if err := read(child, depth+1); err != nil {
+					return err
+				}
+			}
+		default:
+			return errors.New("unexpected JSON delimiter")
+		}
+		_, err = d.Token()
+		return err
+	}
+	if err := read(typ, 0); err != nil {
+		return nil, errors.New("ambiguous or invalid JSON")
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return nil, errors.New("trailing JSON data")
+	}
+	return fieldError, nil
+}
+
+// TextUnmarshaler may accept a scalar for an object/array schema, but the
+// original exact-field scan still rejected that shape. Preserve its deferred
+// error without rescanning ordinary object payloads or changing byte slices.
+func manifestScalarFields(raw []byte, typ reflect.Type, token json.Token) error {
+	if typ == nil || token == nil {
+		return nil
+	}
+	switch typ.Kind() {
+	case reflect.Struct, reflect.Map, reflect.Array:
+	case reflect.Slice:
+		if typ.Elem().Kind() == reflect.Uint8 {
+			return nil
+		}
+	default:
+		return nil
+	}
+	return exactManifestFields(bytes.TrimLeft(raw, " \t\r\n,:"), typ)
 }

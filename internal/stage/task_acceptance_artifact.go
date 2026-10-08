@@ -16,7 +16,6 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"github.com/jsquirrelz/tide/pkg/dispatch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -162,7 +161,8 @@ func decodeTaskAcceptance(raw []byte) (*TaskAcceptance, error) {
 	if !utf8.Valid(raw) {
 		return nil, fmt.Errorf("invalid Task acceptance encoding")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[TaskAcceptance]())
+	if err := manifestJSONErr; err != nil {
 		return nil, err
 	}
 	var record TaskAcceptance
@@ -171,7 +171,7 @@ func decodeTaskAcceptance(raw []byte) (*TaskAcceptance, error) {
 	if err := decoder.Decode(&record); err != nil {
 		return nil, err
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[TaskAcceptance]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, err
 	}
 	return &record, nil

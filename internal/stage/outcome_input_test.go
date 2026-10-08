@@ -4,15 +4,59 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+func TestOutcomeCheckInputCompositionPreservesFreshBytesAndCanonicalIdentity(t *testing.T) {
+	input := outcomeCheckInputFixture(t)
+	raw, err := encodeOutcomeCheckInput(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := bytesReplace(raw, `"version":1`, `"Version":1`)
+	badType := bytesReplace(alias, `"image":"`, `"image":false,"ignoredImage":"`)
+	var wg sync.WaitGroup
+	failures := make(chan error, 8)
+	for range 8 {
+		wg.Go(func() {
+			for range 4 {
+				got, err := DecodeOutcomeCheckInput(raw)
+				if err != nil || !reflect.DeepEqual(input, got) {
+					failures <- fmt.Errorf("fresh input changed: %v", err)
+					return
+				}
+				encoded, err := encodeOutcomeCheckInput(got)
+				if err != nil || !bytes.Equal(raw, encoded) {
+					failures <- fmt.Errorf("canonical input identity changed: %v", err)
+					return
+				}
+				if got, err := DecodeOutcomeCheckInput(alias); err == nil || got != nil {
+					failures <- errors.New("fresh alias reused prior acceptance")
+					return
+				}
+				if got, err := DecodeOutcomeCheckInput(badType); err == nil || got != nil || !strings.Contains(err.Error(), "cannot unmarshal bool") {
+					failures <- fmt.Errorf("typed error no longer precedes alias: %v", err)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(failures)
+	for err := range failures {
+		t.Error(err)
+	}
+}
 
 func outcomeCheckInputFixture(t *testing.T) *OutcomeCheckInput {
 	t.Helper()

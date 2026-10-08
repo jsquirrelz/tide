@@ -73,7 +73,8 @@ func DecodePlannerProposal(raw []byte, limits *tidev1.StageLimits, validate func
 	if len(raw) > plannerProposalMaxBytes || !utf8.Valid(raw) {
 		return nil, fmt.Errorf("invalid planner proposal encoding or byte size")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[plannerProposalWire]())
+	if err := manifestJSONErr; err != nil {
 		return nil, err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -82,7 +83,7 @@ func DecodePlannerProposal(raw []byte, limits *tidev1.StageLimits, validate func
 	if err := decoder.Decode(&wire); err != nil {
 		return nil, err
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[plannerProposalWire]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, err
 	}
 	if wire.Version != 1 || wire.PlanningMarkdown == "" || len(wire.PlanningMarkdown) > plannerTextMaxBytes {

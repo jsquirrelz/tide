@@ -43,7 +43,8 @@ func DecodeOutcomeCheckInput(raw []byte) (*OutcomeCheckInput, error) {
 	if len(raw) > plannerInputMaxBytes || !utf8.Valid(raw) {
 		return nil, fmt.Errorf("invalid Stage outcome input encoding or size")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[OutcomeCheckInput]())
+	if err := manifestJSONErr; err != nil {
 		return nil, err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -52,7 +53,7 @@ func DecodeOutcomeCheckInput(raw []byte) (*OutcomeCheckInput, error) {
 	if err := decoder.Decode(&input); err != nil {
 		return nil, err
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[OutcomeCheckInput]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, err
 	}
 	if err := validateOutcomeCheckInput(&input); err != nil {

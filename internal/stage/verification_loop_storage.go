@@ -19,7 +19,6 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"github.com/jsquirrelz/tide/pkg/dispatch"
 	tidegit "github.com/jsquirrelz/tide/pkg/git"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -274,7 +273,8 @@ func decodeVerificationLoopEvent(raw []byte) (*VerificationLoopEvent, error) {
 	if len(raw) > plannerInputMaxBytes || !utf8.Valid(raw) {
 		return nil, fmt.Errorf("invalid verification loop encoding or size")
 	}
-	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[VerificationLoopEvent]())
+	if err := manifestJSONErr; err != nil {
 		return nil, err
 	}
 	var event VerificationLoopEvent
@@ -287,7 +287,7 @@ func decodeVerificationLoopEvent(raw []byte) (*VerificationLoopEvent, error) {
 	if err := d.Decode(&extra); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("verification loop has trailing JSON data")
 	}
-	if err := exactManifestFields(raw, reflect.TypeFor[VerificationLoopEvent]()); err != nil {
+	if err := manifestFieldsErr; err != nil {
 		return nil, err
 	}
 	if err := validateVerificationLoopEvent(&event); err != nil {
