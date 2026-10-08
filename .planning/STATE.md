@@ -53,7 +53,7 @@ Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-mana
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: 260910-jvl, 260910-hvk and 260912-kzu COMPLETE; combined M0-M2 evidence closed; M3/live evidence and deployment gates remain; production BLOCKED
-Last activity: 2026-10-07 — completed quick task 261007-qdh: canonical candidate deployment and 67 scoped browser records pass; original A02 fails with 13s executor gap and root Unknown (24 fixture cents / 280 tokens). Three Tasks/three non-root Stages accept, root/Project do not. Next: authority/admission latency and suspended activation diagnosis/correction; full adoption remains unqualified.
+Last activity: 2026-10-08 — completed quick task 261007-syg: measured existing outcome replay correction qualified and merged; root source reads fall 1436/937 → 254/124, all affected gates and 458/458 API specs pass. Broader clock-sensitive race fails; runtime remains unqualified. Next: canonical changed-manager build/import and fresh unchanged A02; full adoption stays active.
 
 ## Performance Metrics
 
@@ -132,6 +132,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory | Status |
 |---|-------------|------|--------|-----------|--------|
+| 261007-syg | Diagnose measured retained outcome preparation; preserve current authority, clocks and conservative recovery; qualify affected source | 2026-10-08 | 0c8163cf, 4e5185dd; merge 483b92b3 | [261007-syg](quick/261007-syg-diagnose-and-correct-stage-admission-pre/) | COMPLETE source slice; broader race FAIL, source not deployed, A02/adoption unqualified |
 | 261007-qdh | Build/import clean canonical candidates and observe unchanged original concurrent acceptance with deployed browser/preservation | 2026-10-07 | 0c4d897d plan; runtime/browser receipt | [261007-qdh](quick/261007-qdh-build-and-install-clean-stage-candidates/) | COMPLETE qualification delivery; original runtime FAIL, full A02/adoption unqualified |
 | 261007-pkc | Qualify isolated host-backed Kind containerd/PVC storage and one bounded restart without shared Docker changes | 2026-10-07 | 978636e7 plan; storage receipt | [261007-pkc](quick/261007-pkc-qualify-a-bounded-host-backed-kind-stora/) | COMPLETE infrastructure only; candidate/A02/adoption unqualified |
 | 261007-ok6 | Preserve keyboard tree collapse across polling and control selection/log/activity announcements | 2026-10-07 | 435b8899, f65f1f9b | [261007-ok6](quick/261007-ok6-preserve-workbench-keyboard-tree-collaps/) | COMPLETE scoped fix/browser; full A17/adoption unqualified |

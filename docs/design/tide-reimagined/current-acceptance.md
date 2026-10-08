@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Snapshot 2026-10-07; see the dated build/browser receipt. PASS applies only to the stated source and scope.
+Snapshot 2026-10-08 UTC; see the dated source and build/browser receipts. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -27,7 +27,21 @@ Full adoption and production deployment remain **unqualified**.
 | A18 | Scoped legacy Project links PASS; coexistence NOT RUN | [Inventory-resolved name-only links](evidence/workbench-project-link-resolution-20261007.json); continuing legacy/Stage coexistence and original evidence preservation remain. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Latest candidate is now installed on `tide-host-backed-20261007`:
+Latest source correction `4e5185dd` has
+[affected-source qualification](evidence/stage-admission-preparation-source-20261008.json):
+existing outcome replay performs one current preparation pass instead of four.
+The retained root reduces API reads 1,436 → 254 and initial native traversals
+937 → 124, preserving independent uncached final reads. Its host benchmark drops
+7.55–7.59s → 1.97–2.08s. Lint, unit, outcome admission/completion, Stage/native
+and API gates pass, including 458/458 API specs. Narrow affected-source and
+native/lease race gates pass; the broader clock-sensitive race command fails.
+Only its expiry setup failure is reproduced on exact baseline; other activation/
+cutoff race failures remain coverage limits. Native Stage coverage skips one
+optional actual Python worker-wire test. This source is **not deployed**;
+runtime speedup, overlap, root acceptance and full A02 remain unqualified.
+Next: canonical changed-manager build/import and a fresh unchanged bounded run.
+
+Latest deployed candidate is installed on `tide-host-backed-20261007`:
 [canonical build/runtime/browser receipt](evidence/stage-host-backed-candidate-runtime-20261007.json).
 Six fresh dashboard/support builds and authenticated unchanged-manager reuse,
 seven guarded imports/CRI identities, clean CLI and 519 frontend tests **PASS**.

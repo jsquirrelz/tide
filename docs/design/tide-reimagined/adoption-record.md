@@ -12816,3 +12816,69 @@ A later main observer startup recheck exits 1 on the owned Chrome debugger’s o
 5-second timeout before any context is created. The separate earlier 43 main / 24
 artifact PASS records remain retained; browser-session reliability is unqualified.
 Only exact task-owned browser/port-forward listeners are retired after evidence.
+
+## 2026-10-08 UTC — Measured retained outcome preparation correction qualifies at source
+
+The [source receipt](evidence/stage-admission-preparation-source-20261008.json)
+records `0c8163cf` RED tests, `4e5185dd` correction/safety tests and normal merge
+`483b92b3`. Only `stage_outcome_preparation.go` changes production behavior. An
+exact existing input/intent/loop formerly invoked complete preparation four times
+through no-write intent and loop-writer callbacks under the Project lease. The
+new path uses one fresh synchronous read-only observation; missing-loop recovery
+retains the original checked writer. Financial admission, Job creation/binding/
+activation, common native/lease code, budgets, windows and logs remain unchanged.
+
+The authentic copied 1 Project / 4 Stage / 3 Task root replay reduces API gets
+1,436 → 254, counted initial native traversals 937 → 124 (all 124 unique objects),
+and workspace reads eight → two. The smaller accepted-child fixture reduces
+466 → 89 API gets and 341 → 49 native traversals (all 49 objects). These counters
+exclude independent uncached final filesystem reads: instrumentation separately
+observes 123 root loose objects plus its packed object, or 48 public loose objects
+plus its packed object, and fresh reference catalogs. Original byte/reference/
+mutation negatives complement that measurement. Host root benchmark samples drop
+7.55–7.59s / 686–688 MB allocated → 1.97–2.08s / 186.5–187.1 MB. This does not
+establish Kind speedup or the earlier executor-gap cause; the CPU profile was
+collected later during outcome preparation. Baseline eligible suspended activation
+already passed, so no routing defect or activation correction is claimed.
+
+Fresh lint/unit, outcome admission (27 top-level / 90 subcases), completion
+(27 / 92), controller Stage (61 / 176), API (458/458, none failed/pending/skipped)
+and native Stage gates pass on the exact final 1,174-input source aggregate.
+Native Stage runs 294 top-level tests: 293 pass, one optional actual Python
+worker-wire test skips, and 1,416 subcases pass. Narrow changed-path race
+(4 / 10) and native/lease race (24 / 33) pass without data-race diagnostics.
+All original unit/protocol watchdogs remain unchanged. The 408 common/Task/
+financial/unchanged dispatch/completion inputs match base; separate conditional
+Task/financial commands were not rerun, rather than being reported as fresh PASS.
+
+The original broader race command remains **FAIL**: expiry, enabled/disabled
+activation setup and two later cutoff cases hit the original full-worker-window
+fence before their intended observation. Its synthetic 120-second loop, 30-second
+worker and 60-second grace leave 30 seconds for real-clock setup. Exact unchanged
+baseline reproduces the expiry failure after 36.7 seconds under race; other
+failed subcases were not independently baseline-reproduced and remain coverage
+limits. No helper clock, window or timeout was changed. Earlier insufficient
+count probes, test compilation errors, misplaced mutation timing, loose-only
+filesystem instrumentation and symlink envtest setup failures remain retained;
+corrected probes are distinguished from their original failures.
+
+Parent independently inspected source/test boundaries, log hashes, final source,
+uncached rereads, fallback and unchanged-file provenance. All 27 gate handles and
+32 tool sessions are terminal; the additional failed asset probe is also terminal.
+No task-owned process remains. The helper merged/removed only the exact returned
+worktree; original SUMMARY and private archives/tools/probes remain retained.
+Three unrelated dirty files and all other worktrees are exact. Fresh read-only
+preservation revalidates 94 specs/every non-condition status and 39 accepted
+conditions, plus Docker/default kubeconfig bytes/context. No deployment, Docker
+action, runtime write or paid call occurred. Historical seed retries and strict
+zero-restart FAIL remain untouched.
+
+The latest original A02 still **FAILS** with a 13-second executor gap, root
+no-worker Unknown, root/Project unaccepted and 24 fixture cents / 280 tokens.
+Different-depth concurrency remains unproven. Next is the canonical changed
+manager build/import and a fresh unchanged 2,400-second run under original
+worker timeouts, 12-minute Stage windows, 12-second executor fixture behavior,
+200/20 fixture-cent caps and concurrency policy, followed by deployed Workbench
+correlation. Require actual overlap, all scopes accepted and every role settled
+without Unknown/pending/reservations/duplicates. Full A01–A19, accepted-fixture
+browser/session reliability and representative real coding remain open.

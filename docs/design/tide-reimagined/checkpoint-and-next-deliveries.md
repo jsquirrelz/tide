@@ -88,11 +88,20 @@ The 2026-10-07 canonical candidate is now deployed on the qualified host-backed
 node. Its [unchanged bounded run](evidence/stage-host-backed-candidate-runtime-20261007.json)
 fails with a 13-second executor gap and a suspended root outcome that settles
 Unknown before any worker runs. Three Tasks and three non-root Stages accept;
-root/Project do not. The next source task should reproduce and diagnose authority/
-admission preparation and suspended activation latency under the existing fences,
-then qualify a focused correction with a canonical changed-manager build and a
-fresh unchanged run. Do not extend original windows/caps or use the later outcome
-CPU profile as proof of the earlier executor-gap cause. Preserve the failed run.
+root/Project do not. The `4e5185dd`
+[source correction](evidence/stage-admission-preparation-source-20261008.json)
+now removes three repeated no-write preparation passes for an exact retained
+outcome intent/loop. Fresh affected gates and narrow race coverage pass; broader
+clock-sensitive race failures remain explicit. Baseline eligible activation
+already worked, so no activation routing fix or executor-gap cause is claimed.
+The next delivery is a canonical changed-manager build from exact clean committed
+source, authenticated guarded import into this node, and a fresh unchanged
+2,400-second run with original 12-second executor behavior, worker timeouts,
+12-minute Stage windows, concurrency limits and 200/20 fixture-cent caps.
+Require actual overlap, complete Task/Stage/root/Project acceptance and exact
+every-role settlement without Unknown, pending usage or reservations, plus real
+deployed Workbench correlation. Preserve the failed run and its original clocks.
+Different-depth concurrency and representative coding remain following criteria.
 
 
 Use a fresh deterministic parallel fixture in a dedicated Kind cluster: two
