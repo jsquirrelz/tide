@@ -179,32 +179,40 @@ func (r *TaskReconciler) verifyStageTaskCheckDispatchInput(ctx context.Context, 
 	if project == nil {
 		return nil, fmt.Errorf("task check dispatch requires original Project")
 	}
-	stored, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)
-	if err != nil {
-		return nil, err
-	}
-	fresh, owner, err := r.stageTaskCheckPreparationInput(ctx, repo, task, lease)
-	if err != nil {
-		return nil, err
-	}
-	if !reflect.DeepEqual(stored, fresh) || owner.UID != project.UID || owner.ResourceVersion != project.ResourceVersion {
-		return nil, fmt.Errorf("task check current input or Project differs from retained admission")
-	}
-	{
-		window, err := readStageTaskCheckWindow(ctx, repo, task)
+	// Share native proof only within this synchronous read. The final uncached
+	// object and catalog fences precede independent financial and Lease checks.
+	stored, err := stageadmission.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (*stageadmission.TaskCheckInput, error) {
+		stored, err := stageadmission.ReadTaskCheckExecutionInput(ctx, observed, task)
 		if err != nil {
 			return nil, err
 		}
-		coverage := estimate
-		if receipt := task.Status.StageCheckExecution.Reservation; receipt != nil {
-			coverage = receipt.Cents
-		}
-		if window.settled > project.Status.Budget.CostSpentCents {
-			return nil, fmt.Errorf("task check window charges exceed acknowledged Project usage")
-		}
-		if err := window.checkAdmission(r.stageTaskCheckNow(), stored.Caps, coverage, false); err != nil {
+		fresh, owner, err := r.stageTaskCheckPreparationInput(ctx, observed, task, lease)
+		if err != nil {
 			return nil, err
 		}
+		if !reflect.DeepEqual(stored, fresh) || owner.UID != project.UID || owner.ResourceVersion != project.ResourceVersion {
+			return nil, fmt.Errorf("task check current input or Project differs from retained admission")
+		}
+		{
+			window, err := readStageTaskCheckWindow(ctx, observed, task)
+			if err != nil {
+				return nil, err
+			}
+			coverage := estimate
+			if receipt := task.Status.StageCheckExecution.Reservation; receipt != nil {
+				coverage = receipt.Cents
+			}
+			if window.settled > project.Status.Budget.CostSpentCents {
+				return nil, fmt.Errorf("task check window charges exceed acknowledged Project usage")
+			}
+			if err := window.checkAdmission(r.stageTaskCheckNow(), stored.Caps, coverage, false); err != nil {
+				return nil, err
+			}
+		}
+		return stored, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	if err := (budget.StageTaskCheckReservationAdmission{Reader: r.Deps.CompletionReader, Store: r.Deps.Reservations}).CheckProjectHeadroom(ctx, task, project, estimate); err != nil {
 		return nil, err
