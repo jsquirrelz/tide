@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "date": "2026-10-12",
   "quickTask": "261012-ie2",
-  "status": "RUNNING_ORIGINAL_BOUNDED_RUNTIME",
+  "status": "COMPLETE_DELIVERY_ORIGINAL_BOUNDED_RUNTIME_FAIL",
   "sourceRevision": "fd0924aa2644a8841f951225f02c4fc0553d9c35",
   "sourceArchiveSHA256": "55f7ee8321b1cbef2a5f10155e1241aee010ddb446a7808f47ff0c241d22f635",
   "productionOwnerSHA256": "d39e4c72f0b08bc5727d3e5e6bba53428d62874e9a63318e44d6f1c6bce0e1a6",
@@ -19,7 +19,12 @@
     "supportSHA256": "7a412393e18563db823d920be41f7db7f46a262f006e70ab33b731858a9fe60e",
     "onlyOneStart": true,
     "reset": false,
-    "toolSessionID": 81220
+    "toolSessionID": 81220,
+    "exit": 1,
+    "elapsedSeconds": 2400.00701212883,
+    "snapshotCount": 754,
+    "runtimeResultSHA256": "bffb6ee01b2b80e88553ad68ecde819c38660bd6768a28304109c1606fe7c0ae",
+    "originalResultImmutableAfterAudit": true
   },
   "admission": {
     "command": [
@@ -656,12 +661,12 @@
   "fullA02Pass": false,
   "fullGoalComplete": false,
   "pending": [
-    "original-window terminal result",
-    "native authority/history/accounting",
-    "positive independent worker overlap",
-    "accepted join/root/Project",
-    "live and terminal browser verification",
-    "post-runtime preservation and cleanup"
+    "complete Task executor activation and positive independent overlap",
+    "dependent check progression and accepted every Stage/root/Project",
+    "all-role original-window native authority/history/accounting with zero outstanding obligations",
+    "different-depth independent concurrency",
+    "accepted-browser session reliability and full A01\u2013A19 procedures",
+    "representative coding"
   ],
   "limits": [
     "genuine accepted2/1 history positive; whole-authority3/4 compatible positive unavailable",
@@ -675,6 +680,888 @@
     "no browser/runtime/accepted root/Project qualification performed by executor",
     "RUNNING record establishes provenance and admission only, not qualification",
     "same-leaf fixture cannot qualify different-depth concurrency",
-    "manager callback timing not instrumented"
-  ]
+    "manager callback timing not instrumented",
+    "Terminal artifact observer exits1 after two native-receipt checks when direct accepted-Task artifact fetch returns409; no artifact file inspected and response body not retained",
+    "Terminal main browser watchdog900s expires after39recorded checks; observer SIGTERM/-15; no final result or complete exceptions/HTTP event census survives; exact owned context is disposed separately",
+    "Six completed roles/6cents/120tokens and one unacknowledged reserved execution are partial financial history, not complete authority",
+    "Original first/third overlap cannot be computed as a signed gap because first has no worker interval",
+    "No dependent Task intent means held prerequisites are observed but complete join ordering/progression remains unexecuted",
+    "Live A17 and layout complete their35/37 interactions but overall exits1 retain11workflow409 and5inspector/artifact409; successful follow-ups and terminal checks do not erase these failures",
+    "Subagent native stdout is0bytes; exact source/end binding does not qualify meaningful or growing payloads",
+    "One initial live tab kept polling during sequential A17/layout contexts; later quiesced, with no latency/HTTP409 causality claim",
+    "Actual verification Job durations are derived; original first check461 is not an altered fixture maximum540",
+    "First parent Node-capacity assumption, layout syntax adaptation, immediate navigation URL check and overstrict derived-deadline comparisons are retained helper failures",
+    "Owned browser launcher omitted its final Chrome per-handle exit/state update; separate PID-only verification proves absence, while the Chrome exit code remains unknown. Initial closure checker failure is retained."
+  ],
+  "interimObservedFindings": {
+    "originalRuntimeStillRunning": true,
+    "observedAtElapsedSeconds": 2031.9511618614197,
+    "firstExecutorHasSuspendedJobNoControllingPod": true,
+    "firstExecutorWholeRuntimeTokenCutoffUTC": "2026-10-12T18:19:47+00:00",
+    "originalTokenUnexpiredAtMetadataCapture": true,
+    "dependentTaskIntentAbsent": true,
+    "observedAcceptedTaskCount": 1,
+    "observedSettledCents": 6,
+    "observedTokens": 120,
+    "accessibilityRemainingGroup": {
+      "exit": 1,
+      "completedInteractionChecks": 35,
+      "exceptions": 0,
+      "consoleErrors": 0,
+      "workflowHTTP409Count": 11
+    },
+    "fullLayoutProcedure": {
+      "exit": 1,
+      "completedInteractionChecks": 37,
+      "exceptions": 0,
+      "consoleErrors": 0,
+      "inspectorArtifactHTTP409Count": 5
+    },
+    "liveScopedKeyboardLayout": {
+      "exit": 0,
+      "completedChecks": 22
+    },
+    "liveSubagentLogProbe": {
+      "exit": 1,
+      "exactSourceAndEndedObserved": true,
+      "nativeSubagentLogBytes": 0,
+      "growingPayloadObserved": false
+    },
+    "readOnlySuspendedNativeSnapshot": {
+      "capturedStartedUTC": 1791829241.955677,
+      "captureFinishedUTC": 1791829242.754299,
+      "originalObserverSnapshotSequence": 339,
+      "snapshotSHA256": "04a901842fc20c5d6ef14f6231490ce50c19fe79f835f06dd70187c37e9bfa58",
+      "firstTaskUID": "6564f308-b24a-4bf0-a052-dee4b41d7f06",
+      "executorID": "tide-stage-task-8ee20fcac647b82f83b03a16533ccd775e39805c",
+      "JobUID": "43e938b1-4683-4b3f-8a5b-fc6200ef5ea0",
+      "JobSuspended": true,
+      "ControllingPodObserved": false,
+      "actualNativeCatalogStableDuringExport": true,
+      "referenceHashesBeforeSHA256": "273aeef584aa26e6552e24be5e1eb6b8c66e9d0a94075e213f30b14120307bcf",
+      "referenceHashesAfterSHA256": "273aeef584aa26e6552e24be5e1eb6b8c66e9d0a94075e213f30b14120307bcf",
+      "nativeArchiveSHA256": "34597798209ced6f7a889f45fb00ad2b0f7c76f99530164d6e8b5570e5347657",
+      "nativeArchiveBytes": 296960,
+      "apiInstantCatalogEqualityClaim": false,
+      "originalObserverClockAltered": false
+    },
+    "followupWorkflowInspectorArtifacts200DoNotEraseOriginalFailures": true,
+    "fullGoalComplete": false
+  },
+  "terminalRecordedUTC": 1791832150.2365298,
+  "originalRuntimeResult": {
+    "completeOriginalTopology": true,
+    "allTasksAccepted": false,
+    "allStagesAccepted": false,
+    "projectAccepted": false,
+    "nativeAuthorityPass": false,
+    "noUnknown": true,
+    "noPendingUsage": true,
+    "noUnacknowledgedReservationOrIntent": false,
+    "noActiveRuntimeJobs": false,
+    "noActiveRuntimePods": true,
+    "activeJobs": [
+      "tide-stage-task-8ee20fcac647b82f83b03a16533ccd775e39805c"
+    ],
+    "activePods": [],
+    "unsettledExecutions": [
+      "tide-stage-task-8ee20fcac647b82f83b03a16533ccd775e39805c"
+    ],
+    "projectBudget": {
+      "costSpentCents": 6,
+      "tokensSpent": 120,
+      "windowStart": "2026-10-12T18:05:01Z"
+    },
+    "scopeCount": 7,
+    "executionSlotCount": 7,
+    "failure": "original 2400-second observation bound expired",
+    "positiveActualIndependentExecutorOverlap": false,
+    "overlapSeconds": 0,
+    "executorIntervals": [
+      {
+        "taskName": "task-3feb3fae2d5d1c166dd78d0ceb27f85cde411048526f7ba9b20c",
+        "taskUID": "ccc79c48-81b3-4a09-8a64-19d5f40c43c1",
+        "executionID": "tide-stage-task-5ab95c524652c9b80b53e1115ccf1f729f99b1a8",
+        "jobUID": "b90eb7f9-a3ed-458b-9036-faabf48546e9",
+        "podUID": "f82cb02c-a3e9-4fe8-b6a9-dce83f1a5c73",
+        "container": "subagent",
+        "imageID": "docker.io/library/tide-candidate-worker@sha256:91dae2f6488428bc0261a792620637e75026bd7922d4c725fa8d5cb6918ea481",
+        "restartCount": 0,
+        "startedAt": "2026-10-12T18:13:45Z",
+        "finishedAt": "2026-10-12T18:14:59Z",
+        "exitCode": 0,
+        "start": 1791828825.0,
+        "end": 1791828899.0
+      }
+    ],
+    "joinPreacceptanceAbsence": false,
+    "joinViolations": [],
+    "joinTaskPrerequisiteObservations": [],
+    "exactEveryRoleAccounting": false,
+    "completeOriginalJobPodAuthority": false,
+    "fullRoleLoopEchoConformance": false,
+    "differentDepthConcurrencyProven": false,
+    "topologyLimit": "original first/third independent Tasks share the deepest leaf; different-depth independent concurrency remains unproven",
+    "startedUTC": 1791828186.980172,
+    "deadlineUTC": 1791830586.980172,
+    "elapsedSeconds": 2400.00701212883,
+    "originalBoundSeconds": 2400,
+    "namespace": "stage-check-candidate-ie2-20261012",
+    "projectName": "repository-a02-candidate-ie2-20261012",
+    "projectUID": "fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+    "failures": [],
+    "originalFixturePass": false,
+    "fullA02Pass": false
+  },
+  "originalRuntimeDetailedResultSHA256": "bffb6ee01b2b80e88553ad68ecde819c38660bd6768a28304109c1606fe7c0ae",
+  "separateTerminalNativeAudit": {
+    "receipt": {
+      "role": "separate bounded parent read-only terminal native audit",
+      "startedUTC": 1791830656.854212,
+      "deadlineUTC": 1791831256.854212,
+      "originalRuntimeResultSHA256": "bffb6ee01b2b80e88553ad68ecde819c38660bd6768a28304109c1606fe7c0ae",
+      "originalRuntimeDeadlineUTC": 1791830586.980172,
+      "neverOriginalWindowAcceptance": true,
+      "originalCapturedExecutionCount": 7,
+      "helperSHA256": "ac7ec7af0d65b2c284de54428d9b2a34bcc5a6b74cc98899130e1432a950f006",
+      "additionalCurrentAPIExecutionIDs": [],
+      "terminalUTC": 1791830673.0853188,
+      "elapsedSeconds": 16.231106758117676,
+      "failure": null,
+      "auditPass": false,
+      "originalRuntimeResultUnchanged": true
+    },
+    "authorityExit": 1,
+    "historyExit": 1,
+    "accountingExit": 1,
+    "authorityErrors": [
+      "production Task acceptance task-c6e6a928fd250a900e3216efcfa80ed1844221f1ed0ff4bcb8f0: accepted Task requires authoritative observed execution",
+      "Task roles: missing executor/check",
+      "production Task acceptance task-d92a7f68ce3636c036c886f7be1e5843fb3a8d54a67da0b13e29: task acceptance receipt absent",
+      "Task roles: missing executor/check",
+      "production Stage acceptance stage-3fec388b7ec4c6bce674fe3ddae716f5931de0f25f2cb0fbebf7: stage acceptance requires authoritative observed execution",
+      "Stage roles: missing planner/outcome",
+      "production Stage acceptance stage-4f1f7f9ba1725797d9503df769bae001b7a398cbb8af0be344f6: stage acceptance requires authoritative observed execution",
+      "Stage roles: missing planner/outcome",
+      "production Stage acceptance stage-b4a91df4a3426d059c3663d071d407b1c0be4c06be5a2536f256: stage acceptance requires authoritative observed execution",
+      "Stage roles: missing planner/outcome",
+      "production Stage acceptance stage-fb41d24af9c595a3e64e9e8bfca079417a264ec42b18c40f284a: stage acceptance requires authoritative observed execution",
+      "Stage roles: missing planner/outcome",
+      "production Project acceptance: root Stage independent acceptance is pending"
+    ],
+    "historyErrors": [
+      "tide-stage-task-8ee20fcac647b82f83b03a16533ccd775e39805c: missing original complete acknowledgement/output or Unknown"
+    ],
+    "accountingErrors": [
+      "no outstanding original reservations: 10 cents",
+      "original loop: missing outcome intent",
+      "original loop: missing outcome intent",
+      "original loop: missing outcome intent",
+      "original loop: missing outcome intent"
+    ],
+    "reservedCentsFromProductionAuthority": 10,
+    "nativeArchiveSHA256": "bc60295d7947d43bfb7fb6556f2c3e540857d1653e4271385db4a29771be067b",
+    "sourceFingerprintBefore": "7a4e4475087c39d616c8aaa33e0fe808fb8ba4d98a6f0b21d3d04059718160ff",
+    "sourceFingerprintAfter": "7a4e4475087c39d616c8aaa33e0fe808fb8ba4d98a6f0b21d3d04059718160ff",
+    "originalWindowAcceptance": false
+  },
+  "browserChecks": {
+    "terminalMain": {
+      "result": false,
+      "failure": "No final result; watchdog terminated observer; see exact process receipt",
+      "finalResultWritten": false,
+      "directNativeFetchFailureOutsideCDP": null,
+      "lastRecordedProgress": {
+        "steps": 39,
+        "label": "compact 1024 workflow"
+      },
+      "completedChecks": 39,
+      "actualSourceCount": null,
+      "artifactFileCount": 0,
+      "fullJSONTextMatches": 0,
+      "MarkdownNotFullTextMatches": 0,
+      "exceptions": null,
+      "consoleErrors": null,
+      "HTTPFailures": null,
+      "originalFixturePass": false,
+      "acceptedWholeProjectBrowserQualification": false,
+      "rawResultSHA256": null,
+      "process": {
+        "phase": "all",
+        "pid": 52108,
+        "parentPID": 52104,
+        "startedUTC": 1791830728.9627159,
+        "deadlineUTC": 1791831628.9627159,
+        "watchdogSeconds": 900,
+        "state": "terminal",
+        "command": [
+          "/Users/justinsearles/.asdf/installs/nodejs/22.22.1/bin/node",
+          "/tmp/tide-dependent-check-candidate-20261012/parent-terminal-browser.mjs"
+        ],
+        "helperSHA256": "a8748c714aa0b7fb483ba2a9bb89f4aef9ca9c3dc27bd201bd9337f7e078c317",
+        "watchdogFailure": true,
+        "exit": -15,
+        "elapsedSeconds": 900.0258350372314
+      }
+    },
+    "terminalArtifacts": {
+      "result": false,
+      "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n409 !== 200\n",
+      "finalResultWritten": true,
+      "directNativeFetchFailureOutsideCDP": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n409 !== 200\n",
+      "lastRecordedProgress": {
+        "steps": 2,
+        "label": "native receipts ccc79c48-81b3-4a09-8a64-19d5f40c43c1"
+      },
+      "completedChecks": 2,
+      "actualSourceCount": 0,
+      "artifactFileCount": 0,
+      "fullJSONTextMatches": 0,
+      "MarkdownNotFullTextMatches": 0,
+      "exceptions": 0,
+      "consoleErrors": 0,
+      "HTTPFailures": [],
+      "originalFixturePass": false,
+      "acceptedWholeProjectBrowserQualification": false,
+      "rawResultSHA256": "905869cf5c3ba5a6d9b96ba5cff9d3168ab1eec330e7a04042b196999d4d3835",
+      "process": {
+        "phase": "artifacts",
+        "pid": 54818,
+        "parentPID": 54817,
+        "startedUTC": 1791831753.6643882,
+        "deadlineUTC": 1791832653.6643882,
+        "watchdogSeconds": 900,
+        "state": "terminal",
+        "command": [
+          "/Users/justinsearles/.asdf/installs/nodejs/22.22.1/bin/node",
+          "/tmp/tide-dependent-check-candidate-20261012/parent-terminal-browser.mjs"
+        ],
+        "helperSHA256": "a8748c714aa0b7fb483ba2a9bb89f4aef9ca9c3dc27bd201bd9337f7e078c317",
+        "exit": 1,
+        "elapsedSeconds": 166.54707193374634
+      }
+    },
+    "fullLayout": {
+      "result": false,
+      "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n5 !== 0\n",
+      "finalResultWritten": true,
+      "directNativeFetchFailureOutsideCDP": null,
+      "lastRecordedProgress": {},
+      "completedChecks": 37,
+      "actualSourceCount": 0,
+      "artifactFileCount": 0,
+      "fullJSONTextMatches": 0,
+      "MarkdownNotFullTextMatches": 0,
+      "exceptions": 0,
+      "consoleErrors": 0,
+      "HTTPFailures": [
+        {
+          "url": "http://127.0.0.1:18128/api/v1/nodes/task/task-3feb3fae2d5d1c166dd78d0ceb27f85cde411048526f7ba9b20c/artifacts?project=repository-a02-candidate-ie2-20261012&namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718&scopeUid=ccc79c48-81b3-4a09-8a64-19d5f40c43c1",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/inspector?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718&scopeUid=ccc79c48-81b3-4a09-8a64-19d5f40c43c1",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/inspector?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718&scopeUid=ccc79c48-81b3-4a09-8a64-19d5f40c43c1",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/nodes/task/task-3feb3fae2d5d1c166dd78d0ceb27f85cde411048526f7ba9b20c/artifacts?project=repository-a02-candidate-ie2-20261012&namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718&scopeUid=ccc79c48-81b3-4a09-8a64-19d5f40c43c1",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/nodes/task/task-3feb3fae2d5d1c166dd78d0ceb27f85cde411048526f7ba9b20c/artifacts?project=repository-a02-candidate-ie2-20261012&namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718&scopeUid=ccc79c48-81b3-4a09-8a64-19d5f40c43c1",
+          "status": 409
+        }
+      ],
+      "originalFixturePass": false,
+      "acceptedWholeProjectBrowserQualification": false,
+      "rawResultSHA256": "017356948f3e4da2b108bca86b3a05b840724292964af3c55770b1cb22a52071",
+      "process": null
+    },
+    "accessibilityRemaining": {
+      "result": false,
+      "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n11 !== 0\n",
+      "finalResultWritten": true,
+      "directNativeFetchFailureOutsideCDP": null,
+      "lastRecordedProgress": {},
+      "completedChecks": 35,
+      "actualSourceCount": 0,
+      "artifactFileCount": 0,
+      "fullJSONTextMatches": 0,
+      "MarkdownNotFullTextMatches": 0,
+      "exceptions": 0,
+      "consoleErrors": 0,
+      "HTTPFailures": [
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/workflow?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/workflow?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/workflow?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/workflow?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/workflow?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/workflow?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/workflow?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/workflow?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/workflow?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/workflow?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+          "status": 409
+        },
+        {
+          "url": "http://127.0.0.1:18128/api/v1/projects/repository-a02-candidate-ie2-20261012/workflow?namespace=stage-check-candidate-ie2-20261012&projectUid=fd9505b7-cd78-4fc4-8657-9ffd80cac718",
+          "status": 409
+        }
+      ],
+      "originalFixturePass": false,
+      "acceptedWholeProjectBrowserQualification": false,
+      "rawResultSHA256": "f0accdf2d0edbf0e5efc5e110c0632b017c39823a3f3385aff1c948a689ec859",
+      "process": null
+    },
+    "scopedLiveKeyboardLayout": {
+      "pass": true,
+      "limits": [
+        "Live selected Project only; full accepted artifacts/history/role-source browser remains pending",
+        "Earlier endpoint503 recorded separately",
+        "Visual/AX checks do not prove audible screen-reader behavior"
+      ],
+      "completedChecks": 22
+    },
+    "liveLog": {
+      "source": {
+        "role": "planner",
+        "owner": {
+          "kind": "Stage",
+          "name": "stage-4f1f7f9ba1725797d9503df769bae001b7a398cbb8af0be344f6",
+          "uid": "28f22c3d-3c49-41a1-bcd9-234619ae68da",
+          "parentUid": "e489cfcc-638d-4098-9c77-e94de41cab08"
+        },
+        "JobUID": "a3b24549-2038-4fc2-b51c-54ab35db2054",
+        "PodUID": "62178e2e-e18d-431b-9b76-44384493372b",
+        "container": "subagent"
+      },
+      "logReadExit": 0,
+      "nativeLogBytes": 0,
+      "nativeLogSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "browserMeaningfulPayloadObserved": false,
+      "browserGrowingPayloadObserved": false,
+      "browserSampleFirst": "2026-10-12T18:10:49.426Z",
+      "browserSampleLast": "2026-10-12T18:11:04.526Z",
+      "PodRunningDoesNotProveSubagentStillRunning": true,
+      "fixtureNotModifiedToGeneratePayload": true
+    }
+  },
+  "firstExecutorTokenValidityMetadata": {
+    "capturedUTC": 1791829361.6917062,
+    "observerSnapshotSequence": 376,
+    "observerSnapshotSHA256": "574b1dd93e9c530b59d35df776003f2914c01b5764a8548323dcc162c5c72612",
+    "TaskUID": "6564f308-b24a-4bf0-a052-dee4b41d7f06",
+    "JobUID": "43e938b1-4683-4b3f-8a5b-fc6200ef5ea0",
+    "JobCreatedAt": "2026-10-12T18:15:38Z",
+    "decodedExpiryUTC": "2026-10-12T18:40:47+00:00",
+    "requiredFullRuntimeSeconds": 1260,
+    "latestFullRuntimeActivationUTC": "2026-10-12T18:19:47+00:00",
+    "tokenStillUnexpiredAtCapture": true,
+    "fullRuntimeWouldOutlastTokenAtCapture": true,
+    "credentialValueNotExported": true,
+    "nonceMACAndKeyNotExported": true,
+    "decodeIsMetadataOnlyNotIndependentHMACAuthentication": true,
+    "actualControllerGate": "task Job token lacks authenticated runtime validity: credproxy: token expired",
+    "actualGateSemantics": "VerifyFor checks validity at now plus the whole Job runtime, rather than only current expiry"
+  },
+  "actualRoleDeadlineComparison": {
+    "originalParserRun": [
+      {
+        "childKey": "second",
+        "role": "stageExecution",
+        "JobUID": "25628e58-f157-4cb9-bd38-b588891e036a",
+        "actualJobDeadlineSeconds": 1260
+      },
+      {
+        "childKey": "first",
+        "role": "stageExecution",
+        "JobUID": "b37b240d-8a4f-4730-9d17-6c2145751599",
+        "actualJobDeadlineSeconds": 1260
+      },
+      {
+        "childKey": "first",
+        "role": "stageCheckExecution",
+        "JobUID": "16e9ecbd-726e-4362-98de-450ff627ed03",
+        "actualJobDeadlineSeconds": 461
+      },
+      {
+        "childKey": "third",
+        "role": "stageExecution",
+        "JobUID": "898f46ab-c7e8-44ec-91df-6bb279df6d75",
+        "actualJobDeadlineSeconds": 1260
+      },
+      {
+        "childKey": "third",
+        "role": "stageCheckExecution",
+        "JobUID": "e07c4e5a-accd-4bf5-aed4-24d33bd936ff",
+        "actualJobDeadlineSeconds": 540
+      }
+    ],
+    "currentDependentCheckRun": [
+      {
+        "childKey": "third",
+        "role": "stageExecution",
+        "JobUID": "b90eb7f9-a3ed-458b-9036-faabf48546e9",
+        "actualJobDeadlineSeconds": 1260
+      },
+      {
+        "childKey": "third",
+        "role": "stageCheckExecution",
+        "JobUID": "49ee8c87-d394-4a59-9806-d91266d9e597",
+        "actualJobDeadlineSeconds": 540
+      },
+      {
+        "childKey": "first",
+        "role": "stageExecution",
+        "JobUID": "43e938b1-4683-4b3f-8a5b-fc6200ef5ea0",
+        "actualJobDeadlineSeconds": 1260
+      }
+    ],
+    "TaskExecutorActualOriginalDeadlineUnchanged1260": true,
+    "sameThirdTaskCheckDeadline540": true,
+    "allTaskCheckDeadlinesWithinOriginalMaximum540": true,
+    "limits": [
+      "first comparison incorrectly assumed identical derived check duration sets; retained result shows original first-check Job461 versus current third-check540",
+      "these are actual role-derived durations; original fixture/spec/inference and maximum clock guards remain unchanged",
+      "maximum verification worker480+grace60 differs from executor floor1200+grace60"
+    ]
+  },
+  "liveNativeEvidence": {
+    "dependentPhaseCaptureCount": 0,
+    "dependentPhaseCaptureErrors": [],
+    "dependentCheckNeverRequested": true,
+    "firstSuspendedCapture": {
+      "capturedStartedUTC": 1791829241.955677,
+      "captureFinishedUTC": 1791829242.754299,
+      "originalObserverSnapshotSequence": 339,
+      "snapshotSHA256": "04a901842fc20c5d6ef14f6231490ce50c19fe79f835f06dd70187c37e9bfa58",
+      "firstTaskUID": "6564f308-b24a-4bf0-a052-dee4b41d7f06",
+      "executorID": "tide-stage-task-8ee20fcac647b82f83b03a16533ccd775e39805c",
+      "JobUID": "43e938b1-4683-4b3f-8a5b-fc6200ef5ea0",
+      "JobSuspended": true,
+      "ControllingPodObserved": false,
+      "actualNativeCatalogStableDuringExport": true,
+      "referenceHashesBeforeSHA256": "273aeef584aa26e6552e24be5e1eb6b8c66e9d0a94075e213f30b14120307bcf",
+      "referenceHashesAfterSHA256": "273aeef584aa26e6552e24be5e1eb6b8c66e9d0a94075e213f30b14120307bcf",
+      "nativeArchiveSHA256": "34597798209ced6f7a889f45fb00ad2b0f7c76f99530164d6e8b5570e5347657",
+      "nativeArchiveBytes": 296960,
+      "apiInstantCatalogEqualityClaim": false,
+      "originalObserverClockAltered": false
+    },
+    "referenceCatalogOnlyStabilityDefinition": "before/after references plus HEAD/packed-refs; no separate all-orphan-object membership stability claim"
+  },
+  "preservationAfterRuntime": {
+    "passForDeclaredPreservation": true,
+    "capturedUTC": 1791831852.450885,
+    "clusters": {
+      "tide-stage-check-20261001": {
+        "nodes": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 1,
+          "addedUIDs": 0
+        },
+        "pvcs": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 4,
+          "addedUIDs": 0
+        },
+        "pvs": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 4,
+          "addedUIDs": 0
+        },
+        "crds": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 10,
+          "addedUIDs": 0
+        },
+        "pods": {
+          "allOriginalUIDsSpecsImagesExact": true,
+          "originalCount": 264,
+          "addedUIDs": 0
+        },
+        "nativeGit": {
+          "allOriginalFileHashesExact": true,
+          "fileCount": 2561
+        },
+        "tide-stage-check-20261001-stage-qualified-014c27b3-native": {
+          "UIDSpecAndNonconditionStatusExact": true,
+          "scopeCount": 94
+        }
+      },
+      "tide-host-backed-20261007": {
+        "nodes": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 1,
+          "addedUIDs": 0
+        },
+        "pvcs": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 9,
+          "addedUIDs": 0
+        },
+        "pvs": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 9,
+          "addedUIDs": 0
+        },
+        "crds": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 10,
+          "addedUIDs": 0
+        },
+        "pods": {
+          "allOriginalUIDsSpecsImagesExact": true,
+          "originalCount": 69,
+          "addedUIDs": 6
+        },
+        "nativeGit": {
+          "allOriginalFileHashesExact": true,
+          "fileCount": 861
+        },
+        "tide-host-backed-20261007-stage-candidate-wzl-20261008-native": {
+          "UIDSpecAndNonconditionStatusExact": true,
+          "scopeCount": 8
+        },
+        "tide-host-backed-20261007-stage-candidate-8ld-20261008-native": {
+          "UIDSpecAndNonconditionStatusExact": true,
+          "scopeCount": 8
+        },
+        "tide-host-backed-20261007-stage-candidate-qdh-20261007-native": {
+          "UIDSpecAndNonconditionStatusExact": true,
+          "scopeCount": 8
+        }
+      },
+      "tide-workbench-read": {
+        "nodes": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 1,
+          "addedUIDs": 0
+        },
+        "pvcs": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 0,
+          "addedUIDs": 0
+        },
+        "pvs": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 0,
+          "addedUIDs": 0
+        },
+        "crds": {
+          "allOriginalUIDsAndSpecsExact": true,
+          "originalCount": 10,
+          "addedUIDs": 0
+        },
+        "pods": {
+          "allOriginalUIDsSpecsImagesExact": true,
+          "originalCount": 14,
+          "addedUIDs": 0
+        }
+      }
+    },
+    "allOriginalPodUIDsSpecsImagesExact": true,
+    "actualRestartChanges": [
+      {
+        "cluster": "tide-stage-check-20261001",
+        "PodName": "repo-fixture",
+        "PodUID": "5b110144-e454-4251-880a-52e4c637adc6",
+        "slot": "initContainerStatuses",
+        "container": "seed",
+        "before": 1611,
+        "after": 1623
+      },
+      {
+        "cluster": "tide-host-backed-20261007",
+        "PodName": "repo-fixture",
+        "PodUID": "3647f330-b723-4a3d-b741-e09e1a3adc4c",
+        "slot": "initContainerStatuses",
+        "container": "seed",
+        "before": 68,
+        "after": 81
+      },
+      {
+        "cluster": "tide-host-backed-20261007",
+        "PodName": "repo-fixture",
+        "PodUID": "9479e087-95a7-4b91-b954-59ffd821a048",
+        "slot": "initContainerStatuses",
+        "container": "seed",
+        "before": 68,
+        "after": 80
+      }
+    ],
+    "strictZeroRestartPreservation": false,
+    "actualConditionChanges": [
+      {
+        "cluster": "tide-stage-check-20261001",
+        "uid": "8a19adc0-1d73-475e-a448-c507380f8e8b",
+        "name": "stage-3613a08f02fc57682dd7991a42e8785337ab7d3311ebac463fbc",
+        "change": "condition fields changed; preserved actual snapshots"
+      },
+      {
+        "cluster": "tide-stage-check-20261001",
+        "uid": "c6623067-1264-4ec8-81e2-7f0496991602",
+        "name": "stage-dd84594999d999745fdab04e27867a498aaa5a2936efaac4c999",
+        "change": "condition fields changed; preserved actual snapshots"
+      },
+      {
+        "cluster": "tide-stage-check-20261001",
+        "uid": "bad905b6-ed5a-453b-aa11-fefd082f20ae",
+        "name": "task-be662a76bb6830e0c228556de9cb6244367091d57d43bb5e0e7b",
+        "change": "condition fields changed; preserved actual snapshots"
+      },
+      {
+        "cluster": "tide-host-backed-20261007",
+        "uid": "cef009ac-f755-43af-bd4b-729423ecf337",
+        "name": "task-1ddc026fb1661610823119865f24693a8e91c198ed7f75ef4e17",
+        "change": "condition fields changed; preserved actual snapshots"
+      }
+    ],
+    "unrelatedDirtyHashesExact": true,
+    "defaultKubeconfigsContextExact": true,
+    "allOtherWorktreeRegistrationsAndHEADsExact": true,
+    "approvedSettingsSHA256Exact": "02dadb5b0b4f70e7f53ce1ae693a5e0a5fd6b98d385af1dc76269f30f9d6c3e2",
+    "DiskSizeMiB": 73323,
+    "original2400ResultSHA256Exact": true,
+    "oldSecretsRead": false,
+    "parentDocumentationHEADChange": {
+      "before": "13291c2880432532746c9db9993d159c748004f0",
+      "after": "6bd320bf40638c82ddf0159808687d92b5616eba",
+      "baselineAncestorVerified": true
+    }
+  },
+  "ownedProcesses": {
+    "pass": true,
+    "launcherFinalIterationReceiptGap": [
+      {
+        "role": "port-forward",
+        "persistedState": "terminal",
+        "persistedExit": -15
+      },
+      {
+        "role": "chrome",
+        "persistedState": "running",
+        "persistedExit": null
+      }
+    ],
+    "launcherStateNotEdited": true,
+    "firstClosureCheckerExit": 1,
+    "firstClosureCheckerFailure": "launcher marked terminal after final poll but omitted final Chrome per-handle state/exit; corrected verifier uses actual PID absence and retains absent exit",
+    "capturedUTC": 1791832145.7440388,
+    "recordedPIDsVerifiedAbsent": [
+      35898,
+      36436,
+      36886,
+      36980,
+      37022,
+      37031,
+      37032,
+      37035,
+      37041,
+      37043,
+      37278,
+      37298,
+      37334,
+      37715,
+      37793,
+      38110,
+      38130,
+      38357,
+      38358,
+      38364,
+      38365,
+      38366,
+      38367,
+      38369,
+      38372,
+      38375,
+      38538,
+      38748,
+      38753,
+      38754,
+      38755,
+      38756,
+      38757,
+      38788,
+      38795,
+      39076,
+      39085,
+      39093,
+      39096,
+      39330,
+      39338,
+      39339,
+      39347,
+      39348,
+      39353,
+      39355,
+      43055,
+      43061,
+      43065,
+      43073,
+      43074,
+      43076,
+      43081,
+      43083,
+      43085,
+      43230,
+      43352,
+      43354,
+      43356,
+      44097,
+      50045,
+      52104,
+      52108,
+      54817,
+      54818
+    ],
+    "PIDOnlyScanExit": 1,
+    "ownedChromeDescendantsBeforeClose": [
+      43065,
+      43073,
+      43074,
+      43076,
+      43081,
+      43083,
+      43085,
+      43230,
+      50045
+    ],
+    "browserForwardLauncher": {
+      "parentPID": 43055,
+      "startedUTC": 1791828112.838144,
+      "startupReady": true,
+      "state": "terminal"
+    },
+    "browserForwardExits": [
+      {
+        "role": "port-forward",
+        "pid": 43061,
+        "startedUTC": 1791828112.8450859,
+        "state": "terminal",
+        "taskOwned": true,
+        "exit": -15,
+        "endedUTC": 1791832099.963605,
+        "originalLauncherPersistedState": "terminal",
+        "OSPIDAbsent": true,
+        "exitNotPersisted": false
+      },
+      {
+        "role": "chrome",
+        "pid": 43065,
+        "startedUTC": 1791828113.777431,
+        "state": "terminal",
+        "taskOwned": true,
+        "originalLauncherPersistedState": "running",
+        "exit": null,
+        "OSPIDAbsent": true,
+        "exitNotPersisted": true
+      }
+    ],
+    "originalObserverExit": 1,
+    "artifactAndMainProcesses": [
+      {
+        "phase": "all",
+        "pid": 52108,
+        "parentPID": 52104,
+        "startedUTC": 1791830728.9627159,
+        "deadlineUTC": 1791831628.9627159,
+        "watchdogSeconds": 900,
+        "state": "terminal",
+        "command": [
+          "/Users/justinsearles/.asdf/installs/nodejs/22.22.1/bin/node",
+          "/tmp/tide-dependent-check-candidate-20261012/parent-terminal-browser.mjs"
+        ],
+        "helperSHA256": "a8748c714aa0b7fb483ba2a9bb89f4aef9ca9c3dc27bd201bd9337f7e078c317",
+        "watchdogFailure": true,
+        "exit": -15,
+        "elapsedSeconds": 900.0258350372314
+      },
+      {
+        "phase": "artifacts",
+        "pid": 54818,
+        "parentPID": 54817,
+        "startedUTC": 1791831753.6643882,
+        "deadlineUTC": 1791832653.6643882,
+        "watchdogSeconds": 900,
+        "state": "terminal",
+        "command": [
+          "/Users/justinsearles/.asdf/installs/nodejs/22.22.1/bin/node",
+          "/tmp/tide-dependent-check-candidate-20261012/parent-terminal-browser.mjs"
+        ],
+        "helperSHA256": "a8748c714aa0b7fb483ba2a9bb89f4aef9ca9c3dc27bd201bd9337f7e078c317",
+        "exit": 1,
+        "elapsedSeconds": 166.54707193374634
+      }
+    ],
+    "userChrome574Preserved": true,
+    "onlyOwnedWorktreeAndBranchAbsent": true,
+    "allThreeOtherWorktreeHEADsExact": true,
+    "originalResultImmutable": true,
+    "limit": "Every persisted PID plus owned Chrome descendants checked; transient helper child PIDs without receipts are not claimed individually",
+    "profilesNamespacesPVCsNativeHistoryRetained": true,
+    "noLoopsDetached": true
+  },
+  "manifestOnlyWorktreeCleanup": {
+    "ok": true,
+    "plan": {
+      "action": "cleanup_wave",
+      "discovery": "manifest",
+      "reason": "manifest_entries_present",
+      "entries": 1
+    },
+    "result": {
+      "ok": true,
+      "action": "cleanup_wave",
+      "reason": "ok",
+      "entries": [
+        {
+          "agent_id": "/root/gsd_ie2_preflight",
+          "worktree_path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-ie2-preflight",
+          "branch": "worktree-agent-261012-ie2-preflight",
+          "expected_base": "fd0924aa2644a8841f951225f02c4fc0553d9c35",
+          "status": "merged_removed",
+          "reason": "ok",
+          "stderr": ""
+        }
+      ],
+      "pending": []
+    },
+    "commandExit": 0,
+    "stderr": "",
+    "exactSummaryRescueSHA256": "6f4d09112d23c81da0f4701cfa979f09b1510205358c954791693a392786b36a",
+    "onlyDuplicateSummaryRemoved": true
+  }
 }

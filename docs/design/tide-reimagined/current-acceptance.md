@@ -5,10 +5,12 @@ Snapshot 2026-10-12 UTC; see the dated source and build/browser receipts. PASS a
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
 
+The latest [canonical dependent Task-check candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) ends its sole original window with one accepted Task, a suspended first executor, 10 reserved cents and an unaccepted root/Project. Current layout/accessibility procedures and terminal artifact reads retain HTTP 409 failures; the terminal main browser observer reaches its watchdog.
+
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native and retained-run browser PASS | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. [Retained-run browser checks](evidence/stage-resume-clean-build-20261007.json) pass six panes/dispatches, accounting, second artifact and exact checkout logs; full procedure remains. |
-| A02 | Complete concurrent milestone FAIL | [Current canonical parser candidate](evidence/stage-parser-candidate-runtime-20261012.json): original 2,400s run ends with two Tasks / two Stages accepted. Independent executors have a 22s gap; join ordering passes, but its check stays suspended and settles Unknown. Root/Project remain unaccepted. 22 fixture cents / 240 tokens / one Unknown; zero pending usage, reservations or active work. Different-depth concurrency remains unproven. |
+| A02 | Complete concurrent milestone FAIL | [Current candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json): original 2,400 seconds / 754 snapshots; one Task accepts, first executor stays suspended without a Pod, dependent intent absent and every Stage/Project unaccepted. Six settled fixture cents / 120 tokens and 10 reserved cents; all three native auditors exit 1. Independent overlap and different-depth concurrency remain unproven. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -18,16 +20,16 @@ Full adoption and production deployment remain **unqualified**.
 | A09 | Complete runtime NOT RUN | Simultaneous ancestor/Project limits, restart and Unknown. |
 | A10 | Complete runtime NOT RUN | Write interruptions, TTL cleanup and uniqueness. |
 | A11 | Complete browser NOT RUN | Desktop/eight-agent/narrow viewport procedure. |
-| A12 | Desktop browser PASS on `2ff3fa12` | [37-step real-backend layout procedure](evidence/workbench-layout-acceptance-20261007.json): pointer/keyboard bounds, move/type, presets, hide/restore/minimum, focus/Escape, named save/reload/reset and malformed/old storage recovery preserve exact selection/pins. Current canonical dashboard deployment now passes; full A12 procedure on that deployed candidate remains open. |
+| A12 | Current deployed procedure FAIL; earlier scoped PASS retained | [Current candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json): all 37 layout interactions complete, including pointer/keyboard bounds, movement, presets, pins, save/reload/reset and malformed storage recovery; five inspector/artifact HTTP 409 responses make the overall procedure exit 1. [Earlier 37-step PASS on `2ff3fa12`](evidence/workbench-layout-acceptance-20261007.json) remains historical evidence. |
 | A13 | Scoped Project links/history PASS; complete procedure NOT RUN | [Project-link correction on `2ff3fa12`](evidence/workbench-project-link-resolution-20261007.json): canonical/name-only links, stale/partial rejection, exact Stage/Task/dispatch and Back/Forward with pins/layout; full selection procedure remains. [Earlier roster scope](evidence/workbench-roster-scope.json). |
 | A14 | Complete browser NOT RUN | Delayed switching, stale responses, disconnect/pause/end. |
 | A15 | Complete browser NOT RUN | [Scoped exact streams PASS on `3a1d3c0d`](evidence/workbench-roster-scope.json); all roles and independent Events remain. |
-| A16 | Complete browser NOT RUN | Accounting coverage/attribution, artifacts/checks/gates and command handoffs. |
-| A17 | Scoped browser PASS on `f65f1f9b`; complete coverage open | [52 real-backend keyboard/AX checks](evidence/workbench-accessibility-acceptance-20261007.json): collapse survives polling, independent announcements, exact dependency/wave alternatives, regions, motion, separator bounds and compact access. Explicit separator percentage text, nonempty planning edges and growing live streams remain unqualified. |
+| A16 | Complete browser NOT RUN; current artifact probe FAIL | [Current candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) renders partial native accounting; terminal artifact probe exits 1 after two receipt checks on a direct accepted-Task artifact HTTP 409. Complete artifacts/checks/gates, role attribution and command handoffs remain open. |
+| A17 | Current remaining group FAIL; earlier scoped PASS retained | [Current candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json): 35 remaining keyboard/AX checks complete, but eleven workflow HTTP 409 responses make the overall procedure exit 1. [Earlier 52-check PASS](evidence/workbench-accessibility-acceptance-20261007.json) remains scoped evidence. Explicit separator percentage text, audible assistive technology and growing streams remain unqualified. |
 | A18 | Scoped legacy Project links PASS; coexistence NOT RUN | [Inventory-resolved name-only links](evidence/workbench-project-link-resolution-20261007.json); continuing legacy/Stage coexistence and original evidence preservation remain. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
-Latest deployment uses the parser correction in a clean `b214e39b` archive,
+Previous parser-only deployment used the correction in a clean `b214e39b` archive,
 with [October 12 build/runtime/native/preservation evidence](evidence/stage-parser-candidate-runtime-20261012.json).
 The approved Docker allocation is now 73,323 MiB; recovery preserved all three
 clusters, old accepted evidence and native Git hashes. Canonical manager/dashboard
@@ -48,9 +50,9 @@ browser passes43 sequential main checks and16 earlier keyboard/layout checks;
 failure, absent-attempt probe correction and owned Chrome debugger hang are retained.
 Accepted-root/browser session reliability, growing log payloads and fullA11–A17
 remain unqualified. Old seed init retries continue; strictzeroRestart still fails.
-The [dependent Task-check source correction](evidence/stage-dependent-task-check-admission-source-20261012.json), integrated by `5b1cab3f`, now reduces repeated native reads within each synchronous callback and retains final uncached object/catalog checks before independent financial/Lease fences. Complete reconstructed count3 requested/reserved host medians fall18.103→12.316s and15.729→10.762s; fullAPI458/458 and affected race pass. This source-only diagnostic is not deployed causation or acceptance. One optional Stage wire test skips; six historical outcome-race failures remain unqualified. Next: canonical current-source build and a genuinely fresh unchanged bounded runtime/browser qualification.
+The [dependent Task-check source correction](evidence/stage-dependent-task-check-admission-source-20261012.json), integrated by `5b1cab3f`, now reduces repeated native reads within each synchronous callback and retains final uncached object/catalog checks before independent financial/Lease fences. Complete reconstructed count3 requested/reserved host medians fall18.103→12.316s and15.729→10.762s; fullAPI458/458 and affected race pass. This source-only diagnostic is not deployed causation or acceptance. One optional Stage wire test skips; six historical outcome-race failures remain unqualified. The canonical dependent-check build and failed original runtime above now supersede that next-step build status.
 
-Latest source correction `1e39a5ab`, integrated by `fe5d047b`, has the
+Earlier Stage payload source correction `1e39a5ab`, integrated by `fe5d047b`, has the
 [complete admission source receipt](evidence/stage-full-outcome-admission-source-20261008.json). It combines duplicate-key and exact-field
 inspection of each fresh Stage payload while preserving typed/error/canonical
 semantics and every independent API/native/lease/financial/Job fence. The complete
@@ -66,8 +68,7 @@ failure is independently reproduced on exact baseline. Other failures remain
 coverage limits. One optional actual Python wire test skips. All 1,175 tested
 inputs match committed/integrated bytes. At the October 8 checkpoint this correction was **not yet deployed**; the October 12 canonical deployment and failed original runtime below supersede that build status.
 Manager, dashboard, CLI and native auditors require fresh builds/source authority;
-support image reuse requires full closure authentication. Next: canonical rebuild,
-then the unchanged bounded fixture and deployed browser. **A02 remains FAIL**.
+support image reuse requires full closure authentication. That earlier next step is superseded by the current canonical deployment and failed original runtime. **A02 remains FAIL**.
 
 
 Historical October 8 parser candidate quick task261008-8ld was **capacity-blocked**:
@@ -236,3 +237,18 @@ intervention, elapsed time and complete cost. Coding **NOT RUN**; fixture cents
 do not establish economics. Remaining A01–A19, durable Git seed-init recovery,
 F-93/default-parallel etcd, dependency/bundle findings, coexistence/import/rollback
 and release qualification remain open. Production admission stays gated.
+
+<!-- quick261012-ie2:begin -->
+## 2026-10-12 — canonical dependent Task-check candidate: original runtime FAIL
+
+[Canonical runtime and browser receipt](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) authenticates the clean `fd0924aa` archive, 4,130 Git blobs, 1,175 qualified inputs, fresh manager/dashboard builds, 519 frontend tests, seven OCI/CRI identities and four host tools. Manager/dashboard builds pass in 107.461/82.321 seconds; loaded binaries match the canonical images. Project UID `fd9505b7-cd78-4fc4-8657-9ffd80cac718` in namespace `stage-check-candidate-ie2-20261012` is admitted once. The original observer runs from 18:03:06.980 to its 18:43:06.980 UTC deadline, exits 1 at 2,400.007 seconds and records 754 snapshots. Its immutable result SHA is `bffb6ee01b2b80e88553ad68ecde819c38660bd6768a28304109c1606fe7c0ae`.
+
+Only the third Task accepts. First executor Job `43e938b1-4683-4b3f-8a5b-fc6200ef5ea0` remains suspended without a controlling Pod; the dependent Task never requests execution. All four Stages and the Project remain unaccepted. Seven attempts retain six completed fixture cents, 120 tokens and one outstanding 10-cent reservation. No Unknown or pending usage is observed, but complete accounting, overlap and progression fail. The first token cannot cover the full 1,260-second Job after 18:19:47 UTC; its decoded expiry is 18:40:47 UTC. This is the observed rejecting gate. Callback latency has not been measured. Verification maximum 480+60/540 seconds and executor floor 1200+60/1260 seconds are unchanged; the earlier first check's 461 seconds is a derived shorter duration.
+
+Separate terminal audits have a 600-second bound and finish in 16.231 seconds with authority/history/accounting exits 1/1/1. History identifies the first execution's missing acknowledgement/output; accounting rederives 10 reserved cents and four missing outcome intents. Live and late native exports retain stable reference fingerprints. Neither proves stability of every orphan object or original acceptance.
+
+Live scoped keyboard/layout checks pass 22 assertions. Full layout and remaining accessibility groups complete 37/35 interactions, but both procedures exit 1 on five inspector/artifact HTTP 409 and eleven workflow HTTP 409 responses. Native subagent stdout is empty; growing payloads remain unqualified. Terminal main records 39 checks before its 900-second watchdog terminates it without a final result or complete error census. Terminal artifacts exits 1 after two native-receipt checks when its direct accepted-Task artifact fetch returns HTTP 409; no artifact files receive complete equality/provenance checks. The screenshot shows the UI's separately fetched accepted artifact. Successful follow-up reads do not erase failures. [Terminal observer source](evidence/stage-dependent-task-check-candidate-browser-20261012.mjs) preserves native identities and accepted-attempt assertions. Failed-state presentation does not establish accepted-root reliability.
+
+Retained identities, specs, non-condition financial histories, Git hashes, settings, default configs and unrelated work remain preserved. Three existing seed retry counts advance 1611→1623, 68→81 and 68→80; four condition records change, so strict zero-restart preservation is false. Every recorded owned PID and captured Chrome descendant is absent after closure; user Chrome remains. The launcher omits its final Chrome exit receipt, which stays unknown. Only the manifested executor worktree/branch is removed after exact SUMMARY rescue. Full A01–A19, different-depth concurrency and representative coding remain incomplete. Next: diagnose complete Task executor admission/activation and bounded recovery, preserving original caps, token validity and clocks; investigate browser read reliability separately.
+
+<!-- quick261012-ie2:end -->
