@@ -53,7 +53,7 @@ Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-mana
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: 260910-jvl, 260910-hvk and 260912-kzu COMPLETE; combined M0-M2 evidence closed; M3/live evidence and deployment gates remain; production BLOCKED
-Last activity: 2026-10-08 — quick261008-8ld incomplete: fresh CLI/three auditors, exact1175 archive inputs and five support Linux/OCI closures PASS; shared VM below unchanged capacity guard. Canonical manager/dashboard/import/install/runtime/browser NOT RUN. Proposed4GiB Docker disk increase/any required restart await approval; A02/adoption remain incomplete.
+Last activity: 2026-10-12 — quick261008-8ld resumed after user approval: exact4GiB Docker disk increase69227→73323MiB and shared stop/start completed; VM free507236352→4524437504 bytes. Retained three clusters/storage/native/financial history preserved; additive listeners recovered QDH/WZL Git access after nonidempotent seed init blocked original Pods. Canonical manager/dashboard/import/install/runtime/browser still pending; A02/adoption remain incomplete.
 
 ## Performance Metrics
 

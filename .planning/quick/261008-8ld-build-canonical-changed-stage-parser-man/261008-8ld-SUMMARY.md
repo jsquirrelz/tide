@@ -56,3 +56,13 @@ proposal is NOT APPLIED. Current host free supports that maximum physical increa
 while preserving7GiB, subject to fresh checks; original VM/node/cache guards remain.
 Fresh manager/dashboard build/import/preflight and sole unchanged2400s fixture still
 must run. A02 FAIL and full adoption goal remain incomplete/active.
+
+## Approved capacity recovery, 2026-10-12
+
+The user approved the exact4GiB increase and required shared restart. Plan amendment b214e39b supersedes the earlier prohibition. DiskSizeMiB changed69227→73323; only that key changed, and the private full settings backup is0600. Docker stop/start exited0. Docker.raw retained its inode and grew exactly4294967296 logical bytes. Actual VM free rose507236352→4524437504 bytes; original capacity floors remain intact.
+
+Parent independently checked the settings, backup permissions, raw sizing, actual node filesystem UUID/PVC backing/API readiness, listener identities/pins/readiness, and native before/after comparisons. Three cluster node/PV/PVC/CRD identities, old94 scopes/39 Accepted conditions, QDH/WZL specs/noncondition financial status/Accepted conditions, and3165 native Git object/ref hashes remain exact. Active host-backed ext4 reattached as loop0 with original UUID; the old loop number was not identity. Approved infrastructure restarts are recorded rather than called zero-restart preservation.
+
+Original QDH/WZL repo Pods use Always, correcting the executor's initially incorrect Never diagnosis. Their nonidempotent seed init refuses the retained repository and now CrashLoopBackOffs. New pinned listeners on the same PVCs restore unchanged Service access without deleting/reseeding the original Pods or history. Both read-only Git/main probes and604 host-backed native Git hashes pass. The first wrong-port Git probe was interrupted and retained; corrected port8080 probes exited0. All owned process handles are terminal; builder remains quiesced.
+
+Public receipt: docs/design/tide-reimagined/evidence/stage-candidate-capacity-recovery-20261012.json. Private recovery packet: /tmp/tide-capacity-approved-20261012. Executor worktree ownership remains in its four-field manifest for subsequent scoped continuation/cleanup. No canonical build, fresh Project admission, or original observer began during recovery. Tasks1–3 remain incomplete; full adoption goal is not achieved.

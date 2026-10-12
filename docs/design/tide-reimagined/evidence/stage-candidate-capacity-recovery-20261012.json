@@ -1,0 +1,216 @@
+{
+  "schemaVersion": 1,
+  "recordedUTC": 1791809290.229208,
+  "status": "APPROVED_CAPACITY_INCREASE_AND_RESTORATIVE_LISTENER_RECOVERY_COMPLETED",
+  "authorization": "User approved exact 4 GiB increase and required shared Docker restart on 2026-10-12",
+  "settings": {
+    "timestamp": 1791808331.459069,
+    "previousDiskSizeMiB": 69227,
+    "newDiskSizeMiB": 73323,
+    "increaseBytes": 4294967296,
+    "beforeSHA256": "0e0449b67ebef889ffdea1e41e622c654f11a5e378a021246540165f69d48abb",
+    "afterSHA256": "02dadb5b0b4f70e7f53ce1ae693a5e0a5fd6b98d385af1dc76269f30f9d6c3e2",
+    "onlyChangedKey": "DiskSizeMiB",
+    "hostFreeBytes": 16301678592
+  },
+  "rawDisk": {
+    "logicalBytesBefore": 72589770752,
+    "logicalBytesAfter": 76884738048,
+    "increaseBytes": 4294967296,
+    "inodeRetained": true
+  },
+  "runtimeCapacity": {
+    "vmFreeBeforeBytes": 507236352,
+    "vmFreeAfterBytes": 4524437504,
+    "nodeFreeAfterBytes": 8418656256,
+    "hostFloorBytes": 7516192768,
+    "vmNodeCacheFloorBytes": 625229824
+  },
+  "desktop": {
+    "stopExit": 0,
+    "startExit": 0
+  },
+  "storage": {
+    "ext4UUID": "f147fa72-af06-45f7-a60f-92261f3a4af6",
+    "loopBefore": "/dev/loop1",
+    "loopAfter": "/dev/loop0",
+    "backingFileRetained": true,
+    "actualPVCDevice": 1792,
+    "actualRootDevice": 57,
+    "nodeCPUs": 2,
+    "nodeMemoryBytes": 3221225472
+  },
+  "clusters": {
+    "tide-stage-check-20261001": {
+      "nodeUIDsExact": true,
+      "nodesReadyNoPressure": true,
+      "apiReadyzExit": 0,
+      "apiReadyzIncludesEtcdOK": true,
+      "PVIdentitySpecStatusExact": true,
+      "PVCIdentitySpecStatusExact": true,
+      "beforePodCount": 264,
+      "afterPodCount": 264,
+      "addedPodUIDs": [],
+      "CRDSpecsUIDsExact": true,
+      "nativeGitObjectRefFileHashesExact": true,
+      "nativeGitFilesBefore": 2561,
+      "nativeGitFilesAfter": 2561,
+      "nativeGitBeforeSHA256": "53853c52a0b3e45ca7a4f388db744e87cdb00405e4ab965eff0c9b0e23bd6919",
+      "nativeGitAfterSHA256": "53853c52a0b3e45ca7a4f388db744e87cdb00405e4ab965eff0c9b0e23bd6919"
+    },
+    "tide-host-backed-20261007": {
+      "nodeUIDsExact": true,
+      "nodesReadyNoPressure": true,
+      "apiReadyzExit": 0,
+      "apiReadyzIncludesEtcdOK": true,
+      "PVIdentitySpecStatusExact": true,
+      "PVCIdentitySpecStatusExact": true,
+      "beforePodCount": 47,
+      "afterPodCount": 47,
+      "addedPodUIDs": [],
+      "CRDSpecsUIDsExact": true,
+      "nativeGitObjectRefFileHashesExact": true,
+      "nativeGitFilesBefore": 604,
+      "nativeGitFilesAfter": 604,
+      "nativeGitBeforeSHA256": "9ce03437acf404ed2ffb256e1f1baa3a5bf99485898b02e930ca72400f138100",
+      "nativeGitAfterSHA256": "9ce03437acf404ed2ffb256e1f1baa3a5bf99485898b02e930ca72400f138100"
+    },
+    "tide-workbench-read": {
+      "nodeUIDsExact": true,
+      "nodesReadyNoPressure": true,
+      "apiReadyzExit": 0,
+      "apiReadyzIncludesEtcdOK": true,
+      "PVIdentitySpecStatusExact": true,
+      "PVCIdentitySpecStatusExact": true,
+      "beforePodCount": 14,
+      "afterPodCount": 14,
+      "addedPodUIDs": [],
+      "CRDSpecsUIDsExact": true
+    }
+  },
+  "native": {
+    "stage-qualified-014c27b3": {
+      "scopeCountBefore": 94,
+      "scopeCountAfter": 94,
+      "acceptedBefore": 39,
+      "acceptedAfter": 39,
+      "allSpecsAndNonconditionStatusExact": true,
+      "acceptedConditionsExact": true,
+      "beforeScopesSHA256": "4d10316c3e792d335683285f904cd241df76693591fce1fd5de29f37fdb003cf",
+      "afterScopesSHA256": "4d10316c3e792d335683285f904cd241df76693591fce1fd5de29f37fdb003cf"
+    },
+    "stage-candidate-qdh-20261007": {
+      "scopeCountBefore": 8,
+      "scopeCountAfter": 8,
+      "acceptedBefore": 6,
+      "acceptedAfter": 6,
+      "allSpecsAndNonconditionStatusExact": true,
+      "acceptedConditionsExact": true,
+      "beforeScopesSHA256": "c24f3b4a14b03293694de3612427f1862ec3ae3eec88d555c3dfc75be2dd3037",
+      "afterScopesSHA256": "c24f3b4a14b03293694de3612427f1862ec3ae3eec88d555c3dfc75be2dd3037"
+    },
+    "stage-candidate-wzl-20261008": {
+      "scopeCountBefore": 8,
+      "scopeCountAfter": 8,
+      "acceptedBefore": 6,
+      "acceptedAfter": 6,
+      "allSpecsAndNonconditionStatusExact": true,
+      "acceptedConditionsExact": true,
+      "beforeScopesSHA256": "ed021c9644d1df919ae18f27b57b1099c2a39754b4f0161b31ee02267a8c12e0",
+      "afterScopesSHA256": "ed021c9644d1df919ae18f27b57b1099c2a39754b4f0161b31ee02267a8c12e0"
+    }
+  },
+  "host": {
+    "dirtyHashesExact": true,
+    "defaultKubeconfigHashesExact": true,
+    "defaultContextExact": true,
+    "listedWorktreesExact": true,
+    "freeBytes": 16908861440
+  },
+  "listenerRecovery": {
+    "capturedUTC": 1791809164.522389,
+    "listeners": [
+      {
+        "namespace": "stage-candidate-qdh-20261007",
+        "name": "repo-listener-recovery-20261012",
+        "uid": "1db814f8-994e-4858-87ef-e9c0a7df26f1",
+        "image": "docker.io/library/tide-candidate-git-http@sha256:c5acdc66e776381ee47a7fde7c92e14a1a6db86c597d841768db6dd66fecad22",
+        "imageID": "docker.io/library/tide-candidate-git-http@sha256:c5acdc66e776381ee47a7fde7c92e14a1a6db86c597d841768db6dd66fecad22",
+        "restartCount": 0,
+        "ready": true,
+        "originalPodUID": "3647f330-b723-4a3d-b741-e09e1a3adc4c",
+        "originalUIDExact": true,
+        "originalSpecExact": true,
+        "originalServiceSpecExact": true,
+        "GitServiceMainExact": true,
+        "specsNonconditionStatusAcceptedExact": true
+      },
+      {
+        "namespace": "stage-candidate-wzl-20261008",
+        "name": "repo-listener-recovery-20261012",
+        "uid": "bfc68605-4482-4fc2-adf9-b38ad9d654ea",
+        "image": "docker.io/library/tide-candidate-git-http@sha256:c5acdc66e776381ee47a7fde7c92e14a1a6db86c597d841768db6dd66fecad22",
+        "imageID": "docker.io/library/tide-candidate-git-http@sha256:c5acdc66e776381ee47a7fde7c92e14a1a6db86c597d841768db6dd66fecad22",
+        "restartCount": 0,
+        "ready": true,
+        "originalPodUID": "9479e087-95a7-4b91-b954-59ffd821a048",
+        "originalUIDExact": true,
+        "originalSpecExact": true,
+        "originalServiceSpecExact": true,
+        "GitServiceMainExact": true,
+        "specsNonconditionStatusAcceptedExact": true
+      }
+    ],
+    "604NativeGitObjectRefFileHashesExact": true,
+    "noReseedRepoResetPodDeleteOrServicePatch": true
+  },
+  "diagnosisCorrection": {
+    "timestamp": 1791808901.866631,
+    "previousClaim": "restartPolicy Never blocked recovery",
+    "previousClaimIncorrect": true,
+    "actualRestartPolicy": "Always",
+    "actualFailure": "seed init exits1 when retained /srv/git/repo.git already exists; init CrashLoopBackOff prevents original listener startup",
+    "author": "parent independent observation confirmed by current executor inspection"
+  },
+  "parentIndependentReview": {
+    "capturedUTC": 1791809290.227156,
+    "settingsOnlyDiskIncreaseExact": true,
+    "privateBackup0600": true,
+    "rawDiskLogicalIncreaseBytes": 4294967296,
+    "nativeComparison": {
+      "stage-qualified-014c27b3": {
+        "scopeCount": 94,
+        "acceptedCount": 39,
+        "specsNonconditionStatusAcceptedExact": true
+      },
+      "stage-candidate-qdh-20261007": {
+        "scopeCount": 8,
+        "acceptedCount": 6,
+        "specsNonconditionStatusAcceptedExact": true
+      },
+      "stage-candidate-wzl-20261008": {
+        "scopeCount": 8,
+        "acceptedCount": 6,
+        "specsNonconditionStatusAcceptedExact": true
+      }
+    },
+    "retainedNativeGitHashComparisonsExact": true,
+    "actualStorageAndAPICommandsExit0": true,
+    "actualListenerReadyPinUIDChecksPassed": true,
+    "allOwnedHandlesTerminal": true
+  },
+  "limits": [
+    "first baseline capture had a discarded live session identifier and failed at absent historical before-config.json; corrected complete second baseline exit0 is before-snapshot-terminal.json",
+    "no cache mount/build/import or fresh Project/observer",
+    "private initial after snapshot caught transient dashboard readiness; latest capture shows managers/inference Ready restart1 and dashboards Ready restart2",
+    "known old seed retry failure preserved, no strict zero restart PASS",
+    "Incorrect initial Never diagnosis preserved in original handoff; current actual Always/seed init failure supersedes it",
+    "Original failed repo Pods and nonidempotent seed init remain untouched; added pinned listeners on unchanged PVCs recover original Service access",
+    "First Git probe incorrectly assumed port80; own probe interrupted exit130 and retained, corrected actualport8080 bounded probes exit0"
+  ],
+  "canonicalBuildsNotStarted": true,
+  "freshProjectNotAdmitted": true,
+  "originalObserverNotStarted": true,
+  "fullAdoptionGoalComplete": false,
+  "infrastructureRestartAccounting": "Approved shared interruption; managers/inference restarted once, dashboard twice. Original repo Pods preserved with init seed CrashLoopBackOff; additive listeners restore service access. No strict zero-restart claim."
+}
