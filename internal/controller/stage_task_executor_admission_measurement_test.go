@@ -206,7 +206,7 @@ func TestStageTaskExecutorAdmissionCapturedDiagnostic(t *testing.T) {
 		}
 	}
 	decoder := serializer.NewCodecFactory(scheme).UniversalDeserializer()
-	var objects []client.Object
+	objects := make([]client.Object, 0, len(snapshot.Items))
 	var task *tidev1.Task
 	var job *batchv1.Job
 	for _, entry := range snapshot.Items {
@@ -243,6 +243,20 @@ func TestStageTaskExecutorAdmissionCapturedDiagnostic(t *testing.T) {
 			t.Fatal("genuine expired transport path not reached")
 		}
 		t.Logf("genuine captured original token rejection: elapsedSeconds=%.6f expiry-before-MAC, not signature authentication", time.Since(start).Seconds())
+	}
+
+	for range 3 {
+		checks := 0
+		starter := stageTaskJobStarter{Reader: api, Writer: api, Check: func(context.Context, *tidev1.Task, *tidev1.Project, *batchv1.Job) error {
+			checks++
+			return r.checkStageTaskJobToken(task, input, job)
+		}}
+		start := time.Now()
+		_, err := starter.Start(context.Background(), task, job)
+		if err == nil {
+			t.Fatal("genuine expired original starter gained activation authority")
+		}
+		t.Logf("genuine original complete starter rejecting diagnostic elapsedSeconds=%.6f callbackChecks=%d", time.Since(start).Seconds(), checks)
 	}
 	// Native counter is a separate read-only subset diagnostic. Wrapping changes
 	// concrete storer type and adds catalog validation; timing is not production.

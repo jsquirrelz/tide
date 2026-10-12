@@ -12,13 +12,16 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// Route only new preparation and live suspended Jobs to admission. Activated,
+// Route only new preparation and current-window suspended Jobs to admission. Activated,
 // terminal, deleting and missing Jobs reach completion regardless of this gate.
 func (r *TaskReconciler) reconcileStageTaskDispatch(ctx context.Context, task *tidev1.Task) (bool, ctrl.Result, error) {
+	e := task.Status.StageExecution
+	if stageTaskActivationExpired(e, time.Now()) {
+		return false, ctrl.Result{}, nil
+	}
 	if !r.StageTaskDispatchEnabled {
 		return false, ctrl.Result{}, nil
 	}
-	e := task.Status.StageExecution
 	if e != nil {
 		if e.Output != nil || e.Settled || e.State != stageExecutionRequested && e.State != stageExecutionRunning {
 			return false, ctrl.Result{}, nil

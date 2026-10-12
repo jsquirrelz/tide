@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	batchv1 "k8s.io/api/batch/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -41,7 +43,7 @@ func stageTaskExpiryFixture(t *testing.T) (*TaskReconciler, client.WithWatch, *t
 	if err := c.Get(context.Background(), client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.ProjectRef.Name}, project); err != nil {
 		t.Fatal(err)
 	}
-	api := fake.NewClientBuilder().WithScheme(c.Scheme()).WithStatusSubresource(task, project, &batchv1.Job{}).WithObjects(task, project).Build()
+	api := fake.NewClientBuilder().WithScheme(c.Scheme()).WithInterceptorFuncs(stageDeletionTestInterceptors()).WithStatusSubresource(task, project, &batchv1.Job{}).WithObjects(task, project).Build()
 	job := suspendedStageTaskTestJob(task)
 	job.UID = types.UID(e.JobUID)
 	if err := api.Create(context.Background(), job); err != nil {
@@ -113,11 +115,40 @@ func TestStageTaskActivationExpiryRoutesBeforeNewAdmission(t *testing.T) {
 }
 
 func TestStageTaskActivationExpiryPreservesOtherAuthority(t *testing.T) {
-	for _, mode := range []string{"activated", "resuspended activated", "start evidence", "active evidence", "terminal evidence", "wrong owner", "wrong estimate", "wrong UID", "ambiguous Pod"} {
+	for _, mode := range []string{"current window", "activated", "resuspended activated", "controlling Pod", "retained output", "changed input", "changed parent", "start evidence", "active evidence", "terminal evidence", "wrong owner", "wrong estimate", "wrong UID", "ambiguous Pod"} {
 		t.Run(mode, func(t *testing.T) {
 			r, api, task, project, job, _ := stageTaskExpiryFixture(t)
 			ctx := context.Background()
 			switch mode {
+			case "current window":
+				task.Status.StageExecution.DispatchStartedAt = new(metav1.Now())
+				if err := api.Status().Update(ctx, task); err != nil {
+					t.Fatal(err)
+				}
+			case "changed input":
+				task.Status.StageExecution.Input.SHA256 = strings.Repeat("e", 64)
+				if err := api.Status().Update(ctx, task); err != nil {
+					t.Fatal(err)
+				}
+			case "changed parent":
+				task.Spec.StageRef.UID = "changed-parent"
+				if err := api.Update(ctx, task); err != nil {
+					t.Fatal(err)
+				}
+			case "retained output":
+				out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(task.UID), AttemptID: task.Status.StageExecution.ID, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Now().UTC(), Usage: dispatch.Usage{EstimatedCostCents: 37}}
+				repo, err := openStageRepository(r.StageWorkspaceRoot, task.Spec.ProjectRef.UID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := (stageadmission.TaskOutputWriter{Repository: repo, Task: task, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", CheckCurrent: func(context.Context) error { return nil }}).Persist(ctx, out); err != nil {
+					t.Fatal(err)
+				}
+			case "controlling Pod":
+				pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "original-pod", Namespace: task.Namespace, UID: "pod", OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(job, batchv1.SchemeGroupVersion.WithKind("Job"))}}, Status: corev1.PodStatus{Phase: corev1.PodRunning}}
+				if err := api.Create(ctx, pod); err != nil {
+					t.Fatal(err)
+				}
 			case "activated":
 				job.Spec.Suspend = new(false)
 				job.Annotations = map[string]string{stageJobActivatedAnnotation: string(job.UID)}
@@ -244,5 +275,46 @@ func TestStageTaskActivationExpiryLostWrites(t *testing.T) {
 				t.Fatal("interrupted expiry changed charge uniqueness", err)
 			}
 		})
+	}
+}
+
+func TestStageTaskActivationExpiryBoundary(t *testing.T) {
+	stamp := metav1.NewTime(time.Unix(1000, 0))
+	e := &tidev1.StageTaskExecution{DispatchStartedAt: &stamp}
+	for _, tc := range []struct {
+		name string
+		now  time.Time
+		want bool
+	}{{"before", stamp.Add(stageJobActivationWindow - time.Nanosecond), false}, {"exact", stamp.Add(stageJobActivationWindow), true}, {"after", stamp.Add(stageJobActivationWindow + time.Nanosecond), true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := stageTaskActivationExpired(e, tc.now); got != tc.want {
+				t.Fatal("original five-minute boundary differs", got)
+			}
+		})
+	}
+	if stageTaskActivationExpired(nil, time.Now()) || stageTaskActivationExpired(&tidev1.StageTaskExecution{}, time.Now()) {
+		t.Fatal("absent original clock fabricated expiry")
+	}
+}
+
+func TestStageTaskActivationExpiryLateOutputCannotRevokeUnknown(t *testing.T) {
+	r, api, task, project, _, repo := stageTaskExpiryFixture(t)
+	ctx := context.Background()
+	reconcileTaskExpiry(t, r, api, task, 1)
+	if task.Status.StageExecution.State != stageExecutionUnknown {
+		t.Fatal("expiry did not commit Unknown")
+	}
+	original := task.Status.StageExecution.DeepCopy()
+	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(task.UID), AttemptID: task.Status.StageExecution.ID, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Now().UTC(), Usage: dispatch.Usage{EstimatedCostCents: 1}}
+	if _, err := (stageadmission.TaskOutputWriter{Repository: repo, Task: task, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", CheckCurrent: func(context.Context) error { return nil }}).Persist(ctx, out); err != nil {
+		t.Fatal(err)
+	}
+	reconcileTaskExpiry(t, r, api, task, 4)
+	e := task.Status.StageExecution
+	if e.State != stageExecutionUnknown || e.Output != nil || !e.FinishedAt.Equal(original.FinishedAt) || e.SettledCostCents == nil || *e.SettledCostCents != 250 {
+		t.Fatal("late output revoked immutable conservative decision")
+	}
+	if err := api.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil || project.Status.Budget.CostSpentCents != 250 {
+		t.Fatal("late output fabricated refund", err)
 	}
 }

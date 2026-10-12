@@ -41,7 +41,7 @@ func (r *TaskReconciler) reconcileStageTaskCompletion(ctx context.Context, task 
 		return false, ctrl.Result{}, nil
 	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
-	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
+	if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
 		return true, result, nil
 	}
 	if err != nil {
@@ -77,6 +77,9 @@ func (r *TaskReconciler) reconcileStageTaskCompletion(ctx context.Context, task 
 			return r.archiveStageTaskSettlement(ctx, repo, &current, project, lease)
 		}
 		if found, err := r.recoverStageTaskJobIdentity(ctx, repo, &current, lease); found || err != nil {
+			return err
+		}
+		if handled, err := r.expireStageTaskActivation(ctx, repo, &current, project, lease); handled || err != nil {
 			return err
 		}
 		return r.completeStageTaskOutput(ctx, repo, &current, project, lease)

@@ -3,9 +3,10 @@ package controller
 import (
 	"context"
 	"errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"testing"
 	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	batchv1 "k8s.io/api/batch/v1"
