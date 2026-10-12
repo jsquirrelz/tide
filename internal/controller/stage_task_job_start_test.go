@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	batchv1 "k8s.io/api/batch/v1"
@@ -147,5 +150,50 @@ func TestStageTaskJobStartDoesNotResumeStartedJob(t *testing.T) {
 	}
 	if _, err := starter.Start(ctx, scope, started); err == nil {
 		t.Fatal("started Job was activated again after suspension")
+	}
+}
+
+func TestStageTaskJobStartOriginalActivationDeadline(t *testing.T) {
+	for _, mode := range []string{"expired", "crosses during Check", "valid"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := context.Background()
+			starter, c, task, job := stageTaskStartFixture(t)
+			checks := 0
+			if mode == "expired" {
+				task.Status.StageExecution.DispatchStartedAt = new(metav1.NewTime(time.Now().Add(-stageJobActivationWindow - time.Second)))
+			}
+			if mode == "crosses during Check" {
+				task.Status.StageExecution.DispatchStartedAt = new(metav1.NewTime(time.Now().UTC().Truncate(time.Second).Add(-stageJobActivationWindow + 2*time.Second)))
+			}
+			if err := c.Status().Update(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+			starter.Check = func(context.Context, *tidev1.Task, *tidev1.Project, *batchv1.Job) error {
+				checks++
+				if mode == "crosses during Check" {
+					<-time.After(time.Until(task.Status.StageExecution.DispatchStartedAt.Add(stageJobActivationWindow)) + time.Millisecond)
+				}
+				return nil
+			}
+			_, err := starter.Start(ctx, task, job)
+			if mode == "valid" {
+				if err != nil || checks != 1 {
+					t.Fatal("valid original refused", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("expired original activation clock was ignored")
+			}
+			if mode == "expired" && checks != 0 {
+				t.Fatal("expired work consumed new admission callback")
+			}
+			if mode == "crosses during Check" && checks != 1 {
+				t.Fatal("final deadline control did not reach Check")
+			}
+			if err := c.Get(ctx, client.ObjectKeyFromObject(job), job); err != nil || job.Spec.Suspend == nil || !*job.Spec.Suspend {
+				t.Fatal("expired original unsuspended", err)
+			}
+		})
 	}
 }

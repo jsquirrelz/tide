@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
@@ -55,11 +56,17 @@ func (s stageTaskJobStarter) Start(ctx context.Context, expected *tidev1.Task, e
 	if job.Spec.Suspend == nil || scope.ResourceVersion != expected.ResourceVersion || job.ResourceVersion != expectedJob.ResourceVersion {
 		return nil, fmt.Errorf("task Job start snapshot changed or suspension is missing")
 	}
+	if stageTaskActivationExpired(scope.Status.StageExecution, time.Now()) {
+		return nil, fmt.Errorf("task Job activation window expired")
+	}
 	if err := s.Check(ctx, scope.DeepCopy(), project.DeepCopy(), job.DeepCopy()); err != nil {
 		return nil, err
 	}
 	if err := (stagePlannerJobStarter{Reader: s.Reader}).fence(ctx, &scope, &project, &job); err != nil {
 		return nil, err
+	}
+	if stageTaskActivationExpired(scope.Status.StageExecution, time.Now()) {
+		return nil, fmt.Errorf("task Job activation window expired before activation")
 	}
 	return (stagePlannerJobStarter{Reader: s.Reader, Writer: s.Writer}).activate(ctx, &job)
 }
