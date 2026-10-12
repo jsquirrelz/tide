@@ -1,12 +1,16 @@
 ---
 phase: quick
 plan: 261008-8ld
-status: incomplete
+status: complete
 ---
 
 # 261008-8ld executor SUMMARY
 
-**Tasks 1–2: capacity-blocked. Task 3 remains parent-owned and pending.**
+**Current delivery complete, 2026-10-12: canonical build/install PASS; original runtime qualification FAIL.**
+
+Current created artifacts: `docs/design/tide-reimagined/evidence/stage-parser-candidate-runtime-20261012.json` and `docs/design/tide-reimagined/evidence/stage-parser-candidate-browser-20261012.mjs`.
+
+The October 8 capacity-blocked record below is historical; the dated October 12 continuation supersedes its build/admission status. Full adoption remains incomplete.
 
 Agent `/root/gsd_kind_storage_executor`; worktree `/Users/justinsearles/Projects/tide/.worktrees/agent-261008-8ld`; branch `worktree-agent-261008-8ld`; expected base and unchanged HEAD `43534a14d9a32463b88bbdc4b63da92d965f8590`.
 
@@ -35,7 +39,7 @@ All 17 recorded handles are terminal. No owned build, reader, probe, observer or
 
 Limits: host-only evidence is not deployed causal/runtime/A02 PASS. Existing auditor reconstructions are freshly compiled, not newly runtime-validated; historical source absence and seven missing initial-role loop echoes remain diagnostics, with exact check/outcome contracts unchanged. Prior 324 required non-race/Stage race PASS and six controller real-clock race FAIL (only expiry baseline-proven), optional Python wire SKIP retained. WZL root Unknown, charges/clocks and same-leaf topology remain; different-depth/full A01–A19/adoption unqualified.
 
-Packet `/tmp/tide-stage-candidate-8ld-20261008`. Receipt `/tmp/tide-stage-candidate-8ld-20261008/executor-handoff.json`. Manifest `/tmp/tide-stage-candidate-8ld-20261008/worktree-manifest.json`. Detailed archive, four build records, source membership proof, auditor provenance, support closure, five OCI audits, capacity and preservation evidence remain private. STATE/ROADMAP/public docs and Task 3 remain parent-owned.
+Packet `/tmp/tide-stage-candidate-8ld-20261008`. Receipt "/tmp/tide-stage-candidate-8ld-20261008/executor-handoff.json". Manifest "/tmp/tide-stage-candidate-8ld-20261008/worktree-manifest.json". Detailed archive, four build records, source membership proof, auditor provenance, support closure, five OCI audits, capacity and preservation evidence remain private. STATE/ROADMAP/public docs and Task 3 remain parent-owned.
 
 
 Parent review and record are complete; plan execution remains INCOMPLETE.
@@ -66,3 +70,73 @@ Parent independently checked the settings, backup permissions, raw sizing, actua
 Original QDH/WZL repo Pods use Always, correcting the executor's initially incorrect Never diagnosis. Their nonidempotent seed init refuses the retained repository and now CrashLoopBackOffs. New pinned listeners on the same PVCs restore unchanged Service access without deleting/reseeding the original Pods or history. Both read-only Git/main probes and604 host-backed native Git hashes pass. The first wrong-port Git probe was interrupted and retained; corrected port8080 probes exited0. All owned process handles are terminal; builder remains quiesced.
 
 Public receipt: docs/design/tide-reimagined/evidence/stage-candidate-capacity-recovery-20261012.json. Private recovery packet: /tmp/tide-capacity-approved-20261012. Executor worktree ownership remains in its four-field manifest for subsequent scoped continuation/cleanup. No canonical build, fresh Project admission, or original observer began during recovery. Tasks1–3 remain incomplete; full adoption goal is not achieved.
+
+
+## Parent continuation and completed delivery, 2026-10-12
+
+User explicitly approved the sole4GiB Docker disk increase and required shared restart.
+Capacity recovery is committed and verified; all other settings, retained cluster/storage
+identities, native Git evidence and exact financial/history state are preserved.
+
+Tasks1–2 complete through canonical manager/dashboard builds114.48/206.38s,
+519frontend tests/54files/freshness, sevenOCI/CRI/full support closure proofs,
+current host-binary complete-input reauthentication, fourReadyzero-restart Pods and
+Git/TLS/tenCRD/PVC/node preflight. Archiveb214e39b contains4123blobs; all1175 gate
+inputs match. Build/preflight handle count61 is terminal; builderPID0. Four-field
+ownership remains /root/gsd_capacity_executor, .worktrees/agent-261008-8ld-capacity,
+worktree-agent-261008-8ld-capacity, baseb214e39b8f177d744d68ffc8cc575c9200029bc4.
+Host binary reuse and absent compatible accepted3Task/4Stage authority positive
+follow the explicitly amended plan; neither is silently described as a fresh
+build or successful whole-Project authority check.
+
+Task3 starts only observerPID78190/session35410,13:48:04.473567UTC, deadline
+14:28:04.473567UTC, and admits Project41f4e074-6a1f-44ca-8691-aeec348d539c once.
+Original result exits1 at2400.013179779s after827snapshots. Independent subagents
+have22s gap. Join prerequisite gating passes and executor completes, but its check
+Jobb0d4fc53-b9ab-4cae-afc6-94da457a1dba remains suspended across93snapshots,
+with no Pod/worker and repeated original-window admission exhaustion. It settles
+Unknown10cents; final22fixturecents/240tokens include12completed attempts plus one
+Unknown. TwoTasks/twoStages accept; root/Project remain unaccepted. No pending
+usage/reservation/active work remains. Original source, fixture, caps/windows,
+policies and storage floors are unchanged.
+
+Separate parent600s-bounded native audit exits1 after46.39s, leaving original
+resultSHA988179f246a9f6f2b60c08143dd1cc99cc268119033fe4fe1afd2f584d26ab50 unchanged.
+All three auditors fail their complete obligations: missing join-check output,
+Unknown history and missing dependent/root outcome intents. Production recovery
+rederives0reservations; two existing Stage loops validate. Full accepted-root
+authority positive remains unavailable.
+
+Deployed browser passes16corrected keyboard/layout checks,43sequential terminal
+main checks and22artifact checks/16files. Native22cents/240tokens/Unknown1, exact
+four-role sources, eight scopes and absent root outcome presentation match.
+FirstTask four accepted files and leafStage acceptance/output/charge match; two
+Markdown tabs are visually rendered but full text equivalence is not asserted.
+EarlierHTTP503, hidden-pane probe error, live leaf acceptance regression/artifact
+failure, absent-root probe assumption and two concurrent-contextCDPtimeouts are
+retained. OwnedChrome77392 becomes HTTP-unresponsive and is retired after verified
+SIGTERM10s/SIGKILL; profile and1s AppKit stack sample retained. ReplacementChrome
+89575 runs only sequential phases and closes normally. UserChrome574 is untouched.
+Browser reliability, growing raw logs and audible screen-reader/fullA11–A17 remain
+unqualified.
+
+All old94specs/nonconditionstatuses/39accepted conditions, QDH/WZL eight-scope
+histories,3165Git hashes, CRD/storage/PodUID/spec/imageIDs, default kubeconfig and
+three unrelated dirty files/worktrees match pre-runtime baseline. Known old seed
+init retries1562→1570, QDH19→27 andWZL18→27 remain explicit; strictzeroRestartFAIL.
+Rescued original worktreeSUMMARY SHAecb9517ae353435d18dbeb7e4a86a68427ecac48c96c70a664547803f6389f31
+without overwriting the parent continuation. Manifest-onlySDKcleanup session96618
+exit0 merged_removed only the unchanged owned worktree/branch. Parent verifies65
+recordedPIDs absent; observers/probes/Chrome/PF terminal. New namespace/PVC/node/
+loop0, cacheloop1, archives and browser profiles are retained.
+
+Public receipt: docs/design/tide-reimagined/evidence/stage-parser-candidate-runtime-20261012.json.
+Reusable browser observer: docs/design/tide-reimagined/evidence/stage-parser-candidate-browser-20261012.mjs.
+Current acceptance/development/history record actual bounded failure. Source324
+non-race/Stage race PASS, six controller real-clock race FAIL and optional wireSKIP
+remain qualified limits. This quick delivery is complete as an accurately recorded
+failed qualification, not A02 or full goal completion. Next delivery measures full
+dependent Task-check admission latency, then applies a focused source correction
+without weakening native/API/lease/financial/Job fences, windows, caps or fixture.
+
+Initial SDK SUMMARY verification reported the historical October8 temporary handoff/manifest missing. Those vanished historical paths remain plain quoted text, and current created artifacts are referenced with real repository paths. This changes documentation pointers only; absent historical bytes and provenance limits remain explicit.

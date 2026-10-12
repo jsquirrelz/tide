@@ -1,6 +1,6 @@
 # Current adoption acceptance
 
-Snapshot 2026-10-08 UTC; see the dated source and build/browser receipts. PASS applies only to the stated source and scope.
+Snapshot 2026-10-12 UTC; see the dated source and build/browser receipts. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -8,7 +8,7 @@ Full adoption and production deployment remain **unqualified**.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native and retained-run browser PASS | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. [Retained-run browser checks](evidence/stage-resume-clean-build-20261007.json) pass six panes/dispatches, accounting, second artifact and exact checkout logs; full procedure remains. |
-| A02 | Complete concurrent milestone FAIL | [Changed canonical candidate](evidence/stage-preparation-candidate-runtime-20261008.json): actual same-leaf executor overlap 1s; join ordering passes; three Tasks / three non-root Stages accept. Root settles Unknown with no observed/bound Job or worker; root/Project unaccepted. 24 fixture cents / 280 tokens / one Unknown; zero final reservations. 67 terminal browser records pass for failed-run presentation. Different-depth concurrency remains unproven. |
+| A02 | Complete concurrent milestone FAIL | [Current canonical parser candidate](evidence/stage-parser-candidate-runtime-20261012.json): original 2,400s run ends with two Tasks / two Stages accepted. Independent executors have a 22s gap; join ordering passes, but its check stays suspended and settles Unknown. Root/Project remain unaccepted. 22 fixture cents / 240 tokens / one Unknown; zero pending usage, reservations or active work. Different-depth concurrency remains unproven. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -27,6 +27,30 @@ Full adoption and production deployment remain **unqualified**.
 | A18 | Scoped legacy Project links PASS; coexistence NOT RUN | [Inventory-resolved name-only links](evidence/workbench-project-link-resolution-20261007.json); continuing legacy/Stage coexistence and original evidence preservation remain. |
 | A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
 
+Latest deployment uses the parser correction in a clean `b214e39b` archive,
+with [October 12 build/runtime/native/preservation evidence](evidence/stage-parser-candidate-runtime-20261012.json).
+The approved Docker allocation is now 73,323 MiB; recovery preserved all three
+clusters, old accepted evidence and native Git hashes. Canonical manager/dashboard
+builds, 519 frontend tests, freshness, seven image identities, current host-binary
+input authentication and isolated installation/preflight pass. The original
+observer exits1 at2,400.013s after827 snapshots. The dependent check Job was created
+suspended and never observed unsuspended or with a Pod. Manager logs identify
+original-window admission exhaustion; exact call latency remains uninstrumented.
+Two leaf acceptance observations temporarily became unverified and recovered.
+
+All three separately bounded terminal native audits exit1: dependent-check
+output/acceptance and dependent/root outcome intents are absent. Production
+reservation rederivation recovers0cents, but whole-loop accounting does not pass.
+The terminal catalog retains13 attempts:12 completed cents/240tokens and10 Unknown
+cents. No accepted-root authority positive has been manufactured. The deployed
+browser passes43 sequential main checks and16 earlier keyboard/layout checks;
+22 terminal artifact checks pass across16files, including explicit root outcome absence. A transientHTTP503, live leaf artifact
+failure, absent-attempt probe correction and owned Chrome debugger hang are retained.
+Accepted-root/browser session reliability, growing log payloads and fullA11–A17
+remain unqualified. Old seed init retries continue; strictzeroRestart still fails.
+Next: measure complete dependent-check admission work under the original authority
+fences and windows, then make a focused source correction and qualify a fresh run.
+
 Latest source correction `1e39a5ab`, integrated by `fe5d047b`, has the
 [complete admission source receipt](evidence/stage-full-outcome-admission-source-20261008.json). It combines duplicate-key and exact-field
 inspection of each fresh Stage payload while preserving typed/error/canonical
@@ -41,25 +65,25 @@ pass; the real API suite passes 458/458. Stage/native/lease race passes 41 tests
 Affected controller real-clock race **FAILS** six top-level tests; only the expiry
 failure is independently reproduced on exact baseline. Other failures remain
 coverage limits. One optional actual Python wire test skips. All 1,175 tested
-inputs match committed/integrated bytes. This correction is **not yet deployed**.
+inputs match committed/integrated bytes. At the October 8 checkpoint this correction was **not yet deployed**; the October 12 canonical deployment and failed original runtime below supersede that build status.
 Manager, dashboard, CLI and native auditors require fresh builds/source authority;
 support image reuse requires full closure authentication. Next: canonical rebuild,
 then the unchanged bounded fixture and deployed browser. **A02 remains FAIL**.
 
 
-Canonical parser candidate quick task261008-8ld is **capacity-blocked**:
+Historical October 8 parser candidate quick task261008-8ld was **capacity-blocked**:
 [host/build/capacity receipt](evidence/stage-parser-candidate-runtime-20261008.json).
 Clean archive/all1175 inputs, fresh CLI/three auditors and five support Linux/OCI
 closure proofs pass. Shared VM free616079360 is9150464 bytes below the unchanged
 625229824 floor before new operation footprints. Host and node reserves pass;
 Docker allocation69227MiB/settings hash remain exact. Builder never resumes;
 manager/dashboard/freshness/import/install/preflight/original2400s runtime/browser
-are NOT RUN. No namespace/Project/clock/charge is created. Proposed4GiB disk expansion
-and any required Docker restart remain unapproved; no settings change occurred.
+are NOT RUN. No namespace/Project/clock/charge is created. At that October 8 checkpoint, the proposed4GiB disk expansion
+and required Docker restart were unapproved; no settings change had occurred.
 Historical preservation checks pass with no fresh complete before/after runtime
 qualification. Full adoption remains active and A02 remains FAIL.
 
-Latest deployed candidate is `cfb97890` with preparation source `4e5185dd`:
+The preceding October 8 deployed candidate is `cfb97890` with preparation source `4e5185dd`:
 [build/runtime/browser/preservation receipt](evidence/stage-preparation-candidate-runtime-20261008.json).
 Fresh canonical manager/dashboard builds pass in 95.44/94.20s, with 519 frontend
 tests and exact served assets. Five support images, CLI and 115 authority inputs

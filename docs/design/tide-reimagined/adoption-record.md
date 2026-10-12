@@ -13073,3 +13073,69 @@ prevents a full new runtime preservation PASS. Known old seed retry failure rema
 4GiB proposed disk delta preserves measured host reserve even if fully physical,
 but fresh capacity/storage/cluster validation is required after any approved change.
 Original clocks/caps/fixture/Unknown histories are preserved. No goal completion.
+
+
+## 2026-10-12 — approved capacity recovered; canonical parser run fails before root acceptance
+
+The [capacity recovery](evidence/stage-candidate-capacity-recovery-20261012.json)
+and [canonical build/runtime/native/preservation receipt](evidence/stage-parser-candidate-runtime-20261012.json)
+record the approved 69,227→73,323MiB disk increase and shared Docker restart.
+All other settings, three clusters, storage identities and3,165 retained native
+Git object/ref hashes are preserved. Recovery keeps the original seed failures
+and restores QDH/WZL Git listeners additively, without reseeding or changing history.
+The active node filesystem is nowloop0 with its original UUID; the owned cache
+isloop1. Both remain mounted and retained. Restart increments are explicit.
+
+Clean archive `b214e39b` contains4,123 blobs; all1,175 qualified inputs match.
+Canonical manager/dashboard builds pass114.48/206.38s; frontend519tests/54files and
+freshness pass. Seven OCI/CRI identities, full support Linux/source closure reuse,
+served assets and four Ready zero-restart installation Pods authenticate. October8
+host binaries are reauthenticated against current complete inputs, not called new
+October12 builds. Missing original support archives and launcher bytes remain
+provenance limits; exact rootless BuildKit binaries/330files are recovered.
+
+Parent admits Project `41f4e074-6a1f-44ca-8691-aeec348d539c` exactly once and starts
+one original2,400s observer. It exits1 at2,400.013s with827 snapshots. Independent
+workers run13:55:37–13:56:26 and13:56:48–13:57:38UTC: a22s gap, so concurrency fails.
+The join waits for accepted prerequisites and executes, but its original check is
+requested14:13:58, marked14:15:18, created suspended14:15:57 and settled Unknown
+14:20:43UTC. Across93 original snapshots that Job never unsuspends and no controlling
+Pod appears. Manager logs repeatedly report that the original check window cannot
+contain worker duration and Job grace. Exact per-call latency is not instrumented;
+no clocks/caps/sleeps/source/configuration are changed to manufacture acceptance.
+
+Final native state accepts two Tasks/two Stages, with root and Project unaccepted.
+Thirteen original attempts retain12 completed fixture cents/240tokens plus10 Unknown
+cents:22cents total. Pending usage, reservations and active Jobs/Pods are zero.
+All three separate600s-bounded read-only terminal audits exit1 after46.39s and leave
+the original result unchanged. Authority rejects missing join-check/root acceptance;
+history rejects the Unknown output/archive and exact completed-role total mismatch;
+accounting rederives0reservations but rejects two missing outcome intents. Two
+existing Stage verification loops validate. This is a recorded failure, not a full
+financial/history or root acceptance PASS.
+
+Workbench verification uses the actual deployed assets and exact current UIDs.
+Sixteen keyboard/layout checks pass after correcting the hidden-pane probe to use
+its actual Layout checkbox. Four accepted first-Task files match provenance and
+rendered JSON/text; the live leaf artifact probe fails when native acceptance becomes
+unverified, then native acceptance recovers. The first terminal probe assumes an
+outcome exists and fails on the genuinely unrequested root. Corrected probes require
+explicit UI absence while retaining accepted-scope requirements. Two concurrent
+browser contexts then time out and the owned debugger HTTP endpoint becomes
+unresponsive; failed receipts, original profile and an AppKit keyboard-routing stack
+sample are retained. Only that owned Chrome is replaced. Sequential main verification
+passes43checks; sequential artifact verification passes22checks across16files. No global zero-error,
+growing-log, audible screen-reader, full Markdown-text or session reliability claim.
+
+Retained94 old scopes/39accepted conditions, both eight-scope candidate histories,
+all non-condition statuses,3,165 Git hashes, CRD schemas/storage/Pod UID/spec/image
+identities, default kubeconfig and three unrelated dirty files/worktrees remain
+exact. Original seed init retries advance1562→1570, QDH19→27 andWZL18→27 during the
+run; strictzeroRestart remains failed. Exact owned SUMMARY bytes are rescued and
+manifest-only SDK cleanup removes only the unchanged executor worktree/branch.
+The fullA01–A19 adoption goal, different-depth concurrency, accepted-browser
+reliability and representative coding remain incomplete. Next delivery measures
+and reduces full dependent Task-check admission work while preserving every original
+authority boundary/window, rather than extending deadlines.
+
+Owned original observer, browser profiles/debuggers, port-forward and all recorded probes are terminal. Parent verifies65 recordedPIDs absent; the replacement Chrome closes normally. New candidate namespace/PVCs/node/cache and both browser profiles remain retained. Full adoption remains incomplete.
