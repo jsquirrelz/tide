@@ -48,8 +48,7 @@ browser passes43 sequential main checks and16 earlier keyboard/layout checks;
 failure, absent-attempt probe correction and owned Chrome debugger hang are retained.
 Accepted-root/browser session reliability, growing log payloads and fullA11–A17
 remain unqualified. Old seed init retries continue; strictzeroRestart still fails.
-Next: measure complete dependent-check admission work under the original authority
-fences and windows, then make a focused source correction and qualify a fresh run.
+The [dependent Task-check source correction](evidence/stage-dependent-task-check-admission-source-20261012.json), integrated by `5b1cab3f`, now reduces repeated native reads within each synchronous callback and retains final uncached object/catalog checks before independent financial/Lease fences. Complete reconstructed count3 requested/reserved host medians fall18.103→12.316s and15.729→10.762s; fullAPI458/458 and affected race pass. This source-only diagnostic is not deployed causation or acceptance. One optional Stage wire test skips; six historical outcome-race failures remain unqualified. Next: canonical current-source build and a genuinely fresh unchanged bounded runtime/browser qualification.
 
 Latest source correction `1e39a5ab`, integrated by `fe5d047b`, has the
 [complete admission source receipt](evidence/stage-full-outcome-admission-source-20261008.json). It combines duplicate-key and exact-field

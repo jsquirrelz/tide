@@ -13139,3 +13139,11 @@ and reduces full dependent Task-check admission work while preserving every orig
 authority boundary/window, rather than extending deadlines.
 
 Owned original observer, browser profiles/debuggers, port-forward and all recorded probes are terminal. Parent verifies65 recordedPIDs absent; the replacement Chrome closes normally. New candidate namespace/PVCs/node/cache and both browser profiles remain retained. Full adoption remains incomplete.
+
+## 2026-10-12 — dependent Task-check source admission reduction
+
+The [source delivery](evidence/stage-dependent-task-check-admission-source-20261012.json) authenticates seven original phase snapshots, thirteen attempts, native artifacts and1175 archived source inputs. The terminal catalog correctly rejects its later Unknown acknowledgement; marked missing-Job and bound old-token negatives remain. Separately labeled historical reconstruction reaches complete requested/reserved dispatch with14/12 independent callbacks. CPU/read attribution justifies one synchronous observation in `verifyStageTaskCheckDispatchInput`; final uncached native fencing precedes unchanged headroom/Lease checks.
+
+Normal RED/GREEN commits `9b1b0efb`/`810b3c8a` integrate by `5b1cab3f`. Complete-write count3 medians18.103→12.316s/15.729→10.762s and native reads2366→1400/2030→1202 preserve99objects, non-Lease API-kind counts, all Lists/durable writes and fresh final fences. Every supplemental trial records three Lease Updates. All required gates pass, including fullAPI458/458 and affected race; optional Stage wire SKIP, first lint setup failure, invalid RED attempts, reviewer assumptions and six historical outcome-race failures remain explicit. No live-window causation or runtime acceptance claim follows.
+
+Original failed runtime/history remain exact. Exact executor SUMMARY bytes are rescued, and manifest-only cleanup removes only the reviewed source worktree/branch after its duplicate uncommitted summary is removed. Three unrelated dirty files/worktrees and approved Docker settings hash remain unchanged. FullA01–A19, different-depth concurrency, root/Project/all-role history, accepted-browser reliability and representative coding remain incomplete. Next delivery rebuilds canonical current-source images and runs one genuinely fresh unchanged bounded fixture with deployed-browser/native verification.

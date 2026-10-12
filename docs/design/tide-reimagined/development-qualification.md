@@ -402,3 +402,9 @@ and reduces full dependent Task-check admission work while preserving every orig
 authority boundary/window, rather than extending deadlines.
 
 Owned original observer, browser profiles/debuggers, port-forward and all recorded probes are terminal. Parent verifies65 recordedPIDs absent; the replacement Chrome closes normally. New candidate namespace/PVCs/node/cache and both browser profiles remain retained. Full adoption remains incomplete.
+
+## October 12 dependent Task-check source delivery
+
+The [source receipt](evidence/stage-dependent-task-check-admission-source-20261012.json) records `810b3c8a`, integrated by `5b1cab3f`. Each synchronous input/window proof gets a fresh native observation with final uncached object/catalog fences before unchanged financial and Lease checks. Complete reconstructed count3 requested/reserved paths reduce native reads2366→1400 and2030→1202, with host medians18.103→12.316s and15.729→10.762s. API kind counts, durable write order, object sets and14/12 independent callbacks match; the supplemental counter records all Lease writes. Plain single controls confirm reduction without native profiling hooks.
+
+Discriminating RED, GREEN and reverted-source RED, required lint/unit/protocol gates, fullAPI458/458 and affected race pass. Stage has one optional Python wire SKIP. Six historical outcome-race failures remain unqualified. Catalog reconstruction, fixed historical check clock and local fake API/credentials/PVC/Lease/Job are explicit diagnostic limits; no live API latency or original-window causation is proven. The original827snapshot run remains failed with22seconds executor gap and10-cent Unknown. A canonical current-source build and genuinely fresh unchanged bounded fixture/browser are required next; full adoption remains incomplete.
