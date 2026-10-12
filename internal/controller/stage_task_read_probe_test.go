@@ -64,6 +64,9 @@ func (r *stageTaskReadProbe) List(ctx context.Context, list client.ObjectList, o
 }
 
 func stageTaskAdmissionReadProbe(r *TaskReconciler) func(*tidev1.Task) func(error) {
+	if os.Getenv("TIDE_EXECUTOR_ADMISSION_MEASUREMENT") != "" {
+		return executorAdmissionMeasurement(r)
+	}
 	path := os.Getenv("TIDE_STAGE_TASK_ADMISSION_READ_EVIDENCE")
 	if path == "" {
 		return func(*tidev1.Task) func(error) { return func(error) {} }
