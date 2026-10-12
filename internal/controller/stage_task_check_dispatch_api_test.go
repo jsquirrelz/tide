@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	billy "github.com/go-git/go-billy/v5"
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
@@ -127,6 +128,95 @@ func assertStageTaskCheckNormalDispatch(ctx context.Context, r *TaskReconciler, 
 		advanced = stageTaskCheckBranchFixture(repo, retained.BaseCommit, true)
 	}
 	Expect(repo.Storer.SetReference(plumbing.NewHashReference(branchName, advanced))).To(Succeed())
+	// Every mutation boundary independently validates this input. Its synchronous
+	// read may share native evidence, with uncached final object/reference fences.
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).Acquire(ctx, project, "task-check-read-work")
+	Expect(err).NotTo(HaveOccurred())
+	Expect(lease.Run(ctx, func(ctx context.Context) error {
+		original := repo.Storer
+		counter := &outcomeDispatchObservationCounter{Storer: original, fs: original.(interface{ Filesystem() billy.Filesystem }).Filesystem(), reads: make(map[plumbing.Hash]int)}
+		counted := *repo
+		counted.Storer = counter
+		for range 2 {
+			counter.reads = make(map[plumbing.Hash]int)
+			read, err := r.verifyStageTaskCheckDispatchInput(ctx, &counted, task, project, lease, 250)
+			if err != nil {
+				return err
+			}
+			Expect(read).To(Equal(retained))
+			Expect(counter.reads[plumbing.NewHash(task.Status.StageCheckExecution.Input.Commit)]).To(Equal(1), "one Task check input validation repeated native input traversal")
+			read.Subject.Prompt = "caller mutation"
+		}
+		// Mutation between retained-input authentication and current Project
+		// checks must fail the final native catalog fence before financial use.
+		reader := r.Deps.CompletionReader
+		changed := false
+		injected := &outcomeDispatchAPI{Client: k8sClient, afterGet: func(_ context.Context, object client.Object) error {
+			if _, ok := object.(*tidev1.Project); !ok || changed {
+				return nil
+			}
+			changed = true
+			return repo.Storer.SetReference(plumbing.NewHashReference("refs/tide/test-task-check-read-drift", plumbing.NewHash(task.Status.StageCheckExecution.Input.Commit)))
+		}}
+		r.Deps.CompletionReader = injected
+		_, err := r.verifyStageTaskCheckDispatchInput(ctx, &counted, task, project, lease, 250)
+		r.Deps.CompletionReader = reader
+		Expect(changed).To(BeTrue())
+		Expect(errors.Is(err, stageadmission.ErrNativeReferencesChanged)).To(BeTrue(), "changed native catalog escaped Task check input observation: %v", err)
+		Expect(repo.Storer.RemoveReference("refs/tide/test-task-check-read-drift")).To(Succeed())
+
+		// Every call in the same Lease/context must read current API versions.
+		for _, kind := range []string{"Task", "Project"} {
+			fired := false
+			r.Deps.CompletionReader = &outcomeDispatchAPI{Client: k8sClient, afterGet: func(_ context.Context, object client.Object) error {
+				if kind == "Task" {
+					if _, ok := object.(*tidev1.Task); !ok {
+						return nil
+					}
+				} else if _, ok := object.(*tidev1.Project); !ok {
+					return nil
+				}
+				fired = true
+				object.SetResourceVersion("changed")
+				return nil
+			}}
+			_, err := r.verifyStageTaskCheckDispatchInput(ctx, &counted, task, project, lease, 250)
+			r.Deps.CompletionReader = reader
+			Expect(fired).To(BeTrue(), kind)
+			Expect(err).To(HaveOccurred(), kind)
+		}
+		// An earlier verification error retains priority over a final catalog
+		// drift. A failed verification must never return a reusable input.
+		verificationFailure := errors.New("owned Task check verification failure")
+		r.Deps.CompletionReader = &outcomeDispatchAPI{Client: k8sClient, afterGet: func(_ context.Context, object client.Object) error {
+			if _, ok := object.(*tidev1.Project); !ok {
+				return nil
+			}
+			if err := repo.Storer.SetReference(plumbing.NewHashReference("refs/tide/test-task-check-error-priority", plumbing.NewHash(task.Status.StageCheckExecution.Input.Commit))); err != nil {
+				return err
+			}
+			return verificationFailure
+		}}
+		read, err := r.verifyStageTaskCheckDispatchInput(ctx, &counted, task, project, lease, 250)
+		r.Deps.CompletionReader = reader
+		Expect(read).To(BeNil())
+		Expect(errors.Is(err, verificationFailure)).To(BeTrue())
+		Expect(repo.Storer.RemoveReference("refs/tide/test-task-check-error-priority")).To(Succeed())
+		// Even the original filesystem storer's object cache cannot authorize
+		// a second call after its authentic loose object disappears.
+		hash := task.Status.StageCheckExecution.Input.Commit
+		objectPath := "objects/" + hash[:2] + "/" + hash[2:]
+		Expect(counter.fs.Rename(objectPath, objectPath+".owned-read-test")).To(Succeed())
+		_, err = r.verifyStageTaskCheckDispatchInput(ctx, &counted, task, project, lease, 250)
+		Expect(counter.fs.Rename(objectPath+".owned-read-test", objectPath)).To(Succeed())
+		Expect(err).To(HaveOccurred())
+		// A new validation cannot inherit the previous call's branch proof.
+		Expect(repo.Storer.RemoveReference(branchName)).To(Succeed())
+		_, err = r.verifyStageTaskCheckDispatchInput(ctx, &counted, task, project, lease, 250)
+		Expect(err).To(HaveOccurred())
+		Expect(repo.Storer.SetReference(plumbing.NewHashReference(branchName, advanced))).To(Succeed())
+		return nil
+	})).To(Succeed())
 	for _, boundary := range []string{"reservation", "create", "binding", "activation"} {
 		fault.boundary = boundary
 		_, _, err := stageTaskCheckReconcileFixture(ctx, r, task)
