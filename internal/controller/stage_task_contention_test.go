@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -154,7 +155,7 @@ func TestStageTaskHeldConditionChurn(t *testing.T) {
 			if r.Deps.Reservations.TotalReserved() != 0 {
 				t.Fatal("held observation reserved work")
 			}
-			for _, control := range []string{"first", "stale operation", "stale readiness", "unsafe false", "previous true", "empty hold", "changed error", "wrapped busy", "joined failure", "success", "generation fence", "UID fence", "deletion fence", "write failure"} {
+			for _, control := range []string{"first", "stale operation", "stale readiness", "unsafe false", "previous true", "native invalidation", "empty hold", "changed error", "wrapped busy", "joined failure", "success", "generation fence", "UID fence", "deletion fence", "write failure"} {
 				t.Run(control, func(t *testing.T) {
 					if err := s.Get(ctx, req.NamespacedName, task); err != nil {
 						t.Fatal(err)
@@ -173,6 +174,11 @@ func TestStageTaskHeldConditionChurn(t *testing.T) {
 						ready.Reason = "InconsistentObservation"
 					case "previous true":
 						ready.Status, ready.Reason = metav1.ConditionTrue, stageTaskAcceptedReason
+					case "native invalidation":
+						ready.Status, ready.Reason = metav1.ConditionTrue, stageTaskAcceptedReason
+						if task.Status.StageExecution != nil {
+							task.Status.StageExecution.Output.SHA256 = strings.Repeat("0", 64)
+						}
 					case "empty hold":
 						op.Message = ""
 					}
@@ -180,7 +186,7 @@ func TestStageTaskHeldConditionChurn(t *testing.T) {
 						t.Fatal(err)
 					}
 					expected := task.DeepCopy()
-					workErr := error(stageadmission.ErrAdmissionLeaseBusy)
+					workErr := stageadmission.ErrAdmissionLeaseBusy
 					failure := errors.New("independent cleanup failed")
 					switch control {
 					case "changed error":
@@ -237,8 +243,12 @@ func TestStageTaskHeldConditionChurn(t *testing.T) {
 					} else if condition.Message != workErr.Error() || condition.Status != metav1.ConditionFalse {
 						t.Fatal("real or first held error was hidden", condition)
 					}
-					if meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady") {
-						t.Fatal("prior TRUE without fresh native proof granted acceptance")
+					if control == "previous true" && lane == "independent check" {
+						if !meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady") {
+							t.Fatal("fresh native accepted evidence was hidden")
+						}
+					} else if meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady") {
+						t.Fatal("prior TRUE without valid fresh native proof granted acceptance")
 					}
 				})
 			}

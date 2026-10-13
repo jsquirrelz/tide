@@ -126,6 +126,7 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	if r.PlannerDispatchEnabled {
 		runtimeMessage = "Stage execution and acceptance are not enabled"
 	}
+	runtimeMessage = stageRuntimeReadinessMessage(&scope, condition, runtimeMessage)
 	meta.SetStatusCondition(&scope.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageRuntimeUnavailable", Message: runtimeMessage, ObservedGeneration: scope.Generation})
 	scope.Status.ObservedGeneration = scope.Generation
 	if !reflect.DeepEqual(original.Status, scope.Status) {
@@ -151,6 +152,15 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	// Watches promptly invalidate observations; bounded polling recovers missed
 	// notifications and newly available Git objects. Conditions never authorize Jobs.
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+}
+
+func stageRuntimeReadinessMessage(scope *tidev1.Stage, containing metav1.Condition, fallback string) string {
+	if containing.Status == metav1.ConditionTrue && scope.Spec.Plan != nil {
+		// Outcome observation owns this readiness message on the planned route.
+		// Admission still publishes fail-closed readiness before preparation.
+		return "Independent Stage outcome execution and acceptance await runtime qualification"
+	}
+	return fallback
 }
 
 func (r *StageReconciler) verifyContainingAdmission(ctx context.Context, scope *tidev1.Stage) error {

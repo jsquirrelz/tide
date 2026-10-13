@@ -73,15 +73,54 @@ var _ = Describe("Stage and Task held condition stability", Label("envtest", "st
 		Expect(meta.IsStatusConditionTrue(scope.Status.Conditions, "ContainingAdmissionReady")).To(BeTrue())
 		Expect(meta.FindStatusCondition(scope.Status.Conditions, "OutcomeIntentReady")).NotTo(BeNil())
 		before := scope.DeepCopy()
+		GinkgoWriter.Printf("Stage held publication UID=%s generation=%d RV=%s conditions=%+v\n", scope.UID, scope.Generation, scope.ResourceVersion, scope.Status.Conditions)
 		observed.writes = nil
 		for range 3 {
 			_, err = r.Reconcile(ctx, req)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(k8sClient.Get(ctx, req.NamespacedName, scope)).To(Succeed())
+			GinkgoWriter.Printf("Stage unchanged held UID=%s generation=%d RV=%s statusCalls=%d\n", scope.UID, scope.Generation, scope.ResourceVersion, len(observed.writes))
 			Expect(scope.ResourceVersion).To(Equal(before.ResourceVersion), "unchanged held Stage API resourceVersion churned")
 			Expect(scope.Status).To(Equal(before.Status))
 		}
 		Expect(observed.writes).To(BeEmpty(), "competing Ready writers must not cancel only at the endpoint")
+		// Enabling outcome preparation exposes a genuine configuration hold.
+		// Its plain-Busy sequence must preserve the same observation as well.
+		r.OutcomeDispatchEnabled = true
+		_, err = r.Reconcile(ctx, req)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, req.NamespacedName, scope)).To(Succeed())
+		outcome := meta.FindStatusCondition(scope.Status.Conditions, "OutcomeIntentReady")
+		Expect(outcome.Reason).To(Equal("OutcomeIntentHeld"))
+		Expect(outcome.Message).NotTo(Equal(stageadmission.ErrAdmissionLeaseBusy.Error()))
+		before = scope.DeepCopy()
+		observed.writes = nil
+		competitor, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "held-outcome-competitor")
+		Expect(err).NotTo(HaveOccurred())
+		released := false
+		DeferCleanup(func() {
+			if !released {
+				Expect(competitor.Release(ctx)).To(Succeed())
+			}
+		})
+		for range 3 {
+			_, err = r.Reconcile(ctx, req)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, req.NamespacedName, scope)).To(Succeed())
+			GinkgoWriter.Printf("Stage outcome held through Busy UID=%s generation=%d RV=%s statusCalls=%d\n", scope.UID, scope.Generation, scope.ResourceVersion, len(observed.writes))
+			Expect(scope.ResourceVersion).To(Equal(before.ResourceVersion))
+			Expect(scope.Status).To(Equal(before.Status))
+		}
+		Expect(competitor.Release(ctx)).To(Succeed())
+		released = true
+		_, err = r.Reconcile(ctx, req)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, req.NamespacedName, scope)).To(Succeed())
+		Expect(scope.ResourceVersion).To(Equal(before.ResourceVersion))
+		Expect(scope.Status).To(Equal(before.Status))
+		Expect(observed.writes).To(BeEmpty())
+		Expect(scope.Status.PlannerExecution).To(BeNil())
+		Expect(scope.Status.VerificationExecution).To(BeNil())
 		Expect(r.Deps.Reservations.TotalReserved()).To(BeZero())
 	})
 	for _, lane := range []string{"executor", "independent check"} {
@@ -144,23 +183,32 @@ var _ = Describe("Stage and Task held condition stability", Label("envtest", "st
 			Expect(hold).NotTo(BeNil(), "full public owner must execute")
 			Expect(hold.Message).NotTo(Equal(stageadmission.ErrAdmissionLeaseBusy.Error()))
 			before := task.DeepCopy()
+			GinkgoWriter.Printf("Task %s held publication UID=%s generation=%d RV=%s conditions=%+v\n", lane, task.UID, task.Generation, task.ResourceVersion, task.Status.Conditions)
 			budgetBefore := project.Status.Budget.DeepCopy()
 			observed.writes = nil
 			lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "held-competitor")
 			Expect(err).NotTo(HaveOccurred())
-			DeferCleanup(func() { Expect(lease.Release(ctx)).To(Succeed()) })
+			released := false
+			DeferCleanup(func() {
+				if !released {
+					Expect(lease.Release(ctx)).To(Succeed())
+				}
+			})
 			for range 3 {
 				result, err := r.Reconcile(ctx, req)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(result.RequeueAfter).To(Equal(time.Second))
 				Expect(k8sClient.Get(ctx, req.NamespacedName, task)).To(Succeed())
+				GinkgoWriter.Printf("Task %s held through Busy UID=%s generation=%d RV=%s statusCalls=%d\n", lane, task.UID, task.Generation, task.ResourceVersion, len(observed.writes))
 				Expect(task.ResourceVersion).To(Equal(before.ResourceVersion), "unchanged held Task API resourceVersion churned during LeaseBusy")
 				Expect(task.Status).To(Equal(before.Status))
 			}
 			Expect(lease.Release(ctx)).To(Succeed())
+			released = true
 			_, err = r.Reconcile(ctx, req)
 			Expect(err).To(HaveOccurred())
 			Expect(k8sClient.Get(ctx, req.NamespacedName, task)).To(Succeed())
+			GinkgoWriter.Printf("Task %s substantive hold after release UID=%s generation=%d RV=%s statusCalls=%d\n", lane, task.UID, task.Generation, task.ResourceVersion, len(observed.writes))
 			Expect(task.ResourceVersion).To(Equal(before.ResourceVersion))
 			Expect(task.Status).To(Equal(before.Status))
 			Expect(observed.writes).To(BeEmpty())

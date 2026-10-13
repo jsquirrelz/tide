@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -204,6 +205,20 @@ func TestStageHeldConditionChurn(t *testing.T) {
 		}
 		if len(observed.writes) != 0 || !reflect.DeepEqual(before.Status, scope.Status) || before.ResourceVersion != scope.ResourceVersion {
 			t.Fatalf("unchanged outcome hold/BUSY/hold churned: %d status writes", len(observed.writes))
+		}
+	})
+	t.Run("outcome joined contention failure", func(t *testing.T) {
+		r, _, _, scope, _ := configuredOutcomePreparation(t)
+		ctx := context.Background()
+		scope.Status.PlannerExecution = nil
+		if err := r.Status().Update(ctx, scope); err != nil {
+			t.Fatal(err)
+		}
+		failure := errors.New("independent outcome Lease read failure")
+		r.APIReader = stageContentionReadFailure{Reader: r.APIReader, cause: errors.Join(stageadmission.ErrAdmissionLeaseBusy, failure)}
+		result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
+		if !errors.Is(err, failure) || result.RequeueAfter != 0 {
+			t.Fatalf("joined outcome admission failure was hidden: result=%+v error=%v", result, err)
 		}
 	})
 }
