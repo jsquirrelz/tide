@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -30,7 +31,7 @@ import (
 // Optional diagnostics enclose the actual top-level reconcile/dispatch. Calls
 // retain order and every synchronous client surface, including status writes.
 // Stack witnesses attribute independent callbacks/fences without replacing them.
-// Native attribution comes from the accompanying CPU/count-coverage profiles;
+// Native attribution requires separately authenticated complete-path witnesses;
 // API timings include transport plus this instrumentation and are not additive.
 // Background manager and Lease renewals are not separated from concurrent work.
 type executorAdmissionEvent struct {
@@ -158,12 +159,23 @@ func executorAdmissionMeasurement(r *TaskReconciler) func(*tidev1.Task) func(err
 			r.Deps.EndpointAdmission.Reader = &executorAdmissionReader{Reader: endpoint, events: events, surface: "EndpointReader"}
 		}
 		start := time.Now()
+		var before syscall.Rusage
+		if err := syscall.Getrusage(syscall.RUSAGE_SELF, &before); err != nil {
+			panic(err)
+		}
 		return func(err error) {
 			elapsed := time.Since(start).Seconds()
+			var after syscall.Rusage
+			if err := syscall.Getrusage(syscall.RUSAGE_SELF, &after); err != nil {
+				panic(err)
+			}
+			seconds := func(value syscall.Timeval) float64 {
+				return float64(value.Sec) + float64(value.Usec)/1e6
+			}
 			r.Client, r.Deps.CompletionReader, r.Deps.EndpointAdmission.Reader = original, reader, endpoint
 			events.mu.Lock()
 			defer events.mu.Unlock()
-			raw, encodeErr := json.Marshal(map[string]any{"qualification": "synthetic envtest full synchronous Task reconciliation; no executor or inference", "elapsedSeconds": elapsed, "failed": err != nil, "unwrapped": os.Getenv("TIDE_EXECUTOR_ADMISSION_UNWRAPPED") == "true", "events": events.events, "nativeExactPerCallbackTimingAvailable": false})
+			raw, encodeErr := json.Marshal(map[string]any{"qualification": "synthetic envtest full synchronous Task reconciliation; no executor or inference", "elapsedSeconds": elapsed, "processUserSeconds": seconds(after.Utime) - seconds(before.Utime), "processSystemSeconds": seconds(after.Stime) - seconds(before.Stime), "processCPUIncludesConcurrentWork": true, "failed": err != nil, "unwrapped": os.Getenv("TIDE_EXECUTOR_ADMISSION_UNWRAPPED") == "true", "events": events.events, "nativeExactPerCallbackTimingAvailable": false})
 			if encodeErr != nil {
 				panic(encodeErr)
 			}
