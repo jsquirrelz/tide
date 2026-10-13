@@ -1,0 +1,1606 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-13",
+  "quickTask": "261013-3cm",
+  "status": "READ_ONLY_DIAGNOSIS_DELIVERED_RUNTIME_UNQUALIFIED",
+  "full_goal_complete": false,
+  "requirements_completed": [],
+  "source": {
+    "head": "b3f0c7c55f3d86dcfbd647c8f2e20e21353f62cd",
+    "changed": false,
+    "executorSourceCommit": null,
+    "integrationNewCommit": false
+  },
+  "measurementMatrix": {
+    "observedUTC": 1791873792.170284,
+    "activeWindow": {
+      "startMonotonic": 0.089870776,
+      "endMonotonic": 83.26584188,
+      "elapsedSeconds": 83.17597157,
+      "rounds": 3
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "resourceSampleSeconds": 26.43450140953064,
+        "beforeRaw": "round-1-resource-before.json",
+        "afterRaw": "round-1-resource-after.json",
+        "cpuDelta": {
+          "usage_usec": 52641283,
+          "user_usec": 45202952,
+          "system_usec": 7438332,
+          "nice_usec": 0,
+          "nr_periods": 132,
+          "nr_throttled": 131,
+          "throttled_usec": 96508433,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "throttledPeriodsFraction": 0.9924242424242424,
+        "usageEquivalentCPUs": 1.9913855073135907,
+        "memoryCurrentBytesBefore": 2987065344,
+        "memoryCurrentBytesAfter": 3002793984,
+        "memoryMaxBytes": 3221225472,
+        "memoryEventsDelta": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0
+        },
+        "pressureTotalUsecDelta": {
+          "cpu.pressure": {
+            "some": 14098955,
+            "full": 10549316
+          },
+          "memory.pressure": {
+            "some": 0,
+            "full": 0
+          },
+          "io.pressure": {
+            "some": 74650,
+            "full": 42859
+          }
+        },
+        "pressureSomeFraction": {
+          "cpu.pressure": 0.5333543001842581,
+          "memory.pressure": 0.0,
+          "io.pressure": 0.0028239609608481527
+        },
+        "changedAggregateAPIMetricSeries": {
+          "apiserver_request_duration_seconds_sum{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/livez\",verb=\"GET\",version=\"\"}": 0.008258361000002878,
+          "apiserver_request_duration_seconds_count{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/livez\",verb=\"GET\",version=\"\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/readyz\",verb=\"GET\",version=\"\"}": 0.4728097310000976,
+          "apiserver_request_duration_seconds_count{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/readyz\",verb=\"GET\",version=\"\"}": 24.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"configmaps\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 3127.00377302384,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"configmaps\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"endpoints\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.13366318300001012,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"endpoints\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 3.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumeclaims\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 504.00136730101076,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumeclaims\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumeclaims\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.1852438500000062,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumeclaims\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 12.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumes\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 329.00531882600626,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumes\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumes\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.16155076600006169,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumes\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 8.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 306.0007242439897,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 4.730639581006471,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 81.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 1.2197854030002873,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 55.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"secrets\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.07691182000002073,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"secrets\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 12.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"admissionregistration.k8s.io\",resource=\"validatingadmissionpolicybindings\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 359.0018655820022,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"admissionregistration.k8s.io\",resource=\"validatingadmissionpolicybindings\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 0.3514272540003276,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 13.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 1.2000384180005312,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 120.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 557.1076305690003,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 3.5944659509968915,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 325.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"PUT\",version=\"v1\"}": 4.946930360008992,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"PUT\",version=\"v1\"}": 170.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"discovery.k8s.io\",resource=\"endpointslices\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.006889122999979236,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"discovery.k8s.io\",resource=\"endpointslices\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 3.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"storage.k8s.io\",resource=\"volumeattachments\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 308.00320691100205,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"storage.k8s.io\",resource=\"volumeattachments\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"phases\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 716.0078688810463,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"phases\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 0.9056142249994537,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 40.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 19.372952421967057,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 763.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 0.38670107099994766,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 6.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 4.126557511995998,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 86.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 453.0013546429982,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 32.42136683296121,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 1089.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 0.5178632779998225,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 6.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"status\",verb=\"PUT\",version=\"v1alpha3\"}": 0.03162240200001065,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"status\",verb=\"PUT\",version=\"v1alpha3\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"systemexperiments\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 390.00132129801204,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"systemexperiments\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 2.3468317739980193,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 87.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 9.639245373022277,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 444.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 0.4786936290000767,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 10.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"waves\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 868.2516615489731,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"waves\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"apiServerIPInfo\"}": 0.0111085990000106,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"apiServerIPInfo\"}": 3.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"endpoints\"}": 0.1319077730000089,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"endpoints\"}": 3.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"endpointslices.discovery.k8s.io\"}": 0.005322620000015377,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"endpointslices.discovery.k8s.io\"}": 3.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"jobs.batch\"}": 0.7265933309986394,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"jobs.batch\"}": 133.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"leases.coordination.k8s.io\"}": 2.97013012800835,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"leases.coordination.k8s.io\"}": 325.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"persistentvolumeclaims\"}": 0.05574723900008394,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"persistentvolumeclaims\"}": 12.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"persistentvolumes\"}": 0.1494734510000626,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"persistentvolumes\"}": 8.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"pods\"}": 1.7617686830017192,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"pods\"}": 136.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"projects.tideproject.k8s\"}": 9.808371831968543,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"projects.tideproject.k8s\"}": 809.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"secrets\"}": 0.060827133999964644,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"secrets\"}": 12.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"stages.tideproject.k8s\"}": 12.51893493701209,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"stages.tideproject.k8s\"}": 1184.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"tasks.tideproject.k8s\"}": 5.542656750994865,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"tasks.tideproject.k8s\"}": 529.0,
+          "etcd_request_duration_seconds_sum{operation=\"list\",type=\"apiServerIPInfo\"}": 0.013241241000002901,
+          "etcd_request_duration_seconds_count{operation=\"list\",type=\"apiServerIPInfo\"}": 3.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/csinodes/\"}": 0.002318979999998305,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/csinodes/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/csistoragecapacities/\"}": 0.0027022750000007534,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/csistoragecapacities/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/deployments/\"}": 0.018855758000000833,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/deployments/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/ingress/\"}": 0.0016102559999993105,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/ingress/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/networkpolicies/\"}": 0.010069688999999826,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/networkpolicies/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/persistentvolumeclaims/\"}": 0.008134626000000367,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/persistentvolumeclaims/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/podtemplates/\"}": 0.010707516000000084,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/podtemplates/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/replicasets/\"}": 0.005637241999998821,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/replicasets/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/runtimeclasses/\"}": 0.008215657999999237,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/runtimeclasses/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/milestones/\"}": 0.001814083999999383,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/milestones/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/systemcandidates/\"}": 0.0010181660000014858,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/systemcandidates/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/waves/\"}": 0.010801713999999407,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/waves/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/validatingadmissionpolicybindings/\"}": 0.0034055849999994336,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/validatingadmissionpolicybindings/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/validatingwebhookconfigurations/\"}": 0.0018064240000015275,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/validatingwebhookconfigurations/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"apiServerIPInfo\"}": 0.01591872000000194,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"apiServerIPInfo\"}": 3.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"leases.coordination.k8s.io\"}": 2.942566572000942,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"leases.coordination.k8s.io\"}": 169.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"stages.tideproject.k8s\"}": 0.008761647999996569,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"stages.tideproject.k8s\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"tasks.tideproject.k8s\"}": 0.10888797900003055,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"tasks.tideproject.k8s\"}": 10.0
+        },
+        "ioDeltaByDevice": {
+          "7:3": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "7:2": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "254:16": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "7:1": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "7:0": {
+            "rbytes": 200704,
+            "wbytes": 3833856,
+            "rios": 10,
+            "wios": 1244,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "254:0": {
+            "rbytes": 8192,
+            "wbytes": 0,
+            "rios": 2,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          }
+        },
+        "ioBefore": [
+          "7:3 rbytes=1056768 wbytes=0 rios=45 wios=0 dbytes=0 dios=0",
+          "7:2 rbytes=1069056 wbytes=0 rios=48 wios=0 dbytes=0 dios=0",
+          "254:16 rbytes=1802240 wbytes=0 rios=67 wios=0 dbytes=0 dios=0",
+          "7:1 rbytes=7540736 wbytes=0 rios=340 wios=1 dbytes=0 dios=0",
+          "7:0 rbytes=4320003072 wbytes=8802754560 rios=295240 wios=2588371 dbytes=0 dios=0",
+          "254:0 rbytes=410570752 wbytes=24576 rios=12254 wios=6 dbytes=0 dios=0"
+        ],
+        "ioAfter": [
+          "7:3 rbytes=1056768 wbytes=0 rios=45 wios=0 dbytes=0 dios=0",
+          "7:2 rbytes=1069056 wbytes=0 rios=48 wios=0 dbytes=0 dios=0",
+          "254:16 rbytes=1802240 wbytes=0 rios=67 wios=0 dbytes=0 dios=0",
+          "7:1 rbytes=7540736 wbytes=0 rios=340 wios=1 dbytes=0 dios=0",
+          "7:0 rbytes=4320203776 wbytes=8806588416 rios=295250 wios=2589615 dbytes=0 dios=0",
+          "254:0 rbytes=410578944 wbytes=24576 rios=12256 wios=6 dbytes=0 dios=0"
+        ]
+      },
+      {
+        "round": 2,
+        "resourceSampleSeconds": 25.002907276153564,
+        "beforeRaw": "round-2-resource-before.json",
+        "afterRaw": "round-2-resource-after.json",
+        "cpuDelta": {
+          "usage_usec": 50094708,
+          "user_usec": 42844754,
+          "system_usec": 7249953,
+          "nice_usec": 0,
+          "nr_periods": 126,
+          "nr_throttled": 126,
+          "throttled_usec": 91706891,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "throttledPeriodsFraction": 1.0,
+        "usageEquivalentCPUs": 2.0035553244553146,
+        "memoryCurrentBytesBefore": 3001856000,
+        "memoryCurrentBytesAfter": 3004334080,
+        "memoryMaxBytes": 3221225472,
+        "memoryEventsDelta": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0
+        },
+        "pressureTotalUsecDelta": {
+          "cpu.pressure": {
+            "some": 13298633,
+            "full": 10092909
+          },
+          "memory.pressure": {
+            "some": 0,
+            "full": 0
+          },
+          "io.pressure": {
+            "some": 65421,
+            "full": 30014
+          }
+        },
+        "pressureSomeFraction": {
+          "cpu.pressure": 0.5318834667152298,
+          "memory.pressure": 0.0,
+          "io.pressure": 0.002616535720323814
+        },
+        "changedAggregateAPIMetricSeries": {
+          "apiserver_request_duration_seconds_sum{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/livez\",verb=\"GET\",version=\"\"}": 0.013118302999998832,
+          "apiserver_request_duration_seconds_count{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/livez\",verb=\"GET\",version=\"\"}": 3.0,
+          "apiserver_request_duration_seconds_sum{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/readyz\",verb=\"GET\",version=\"\"}": 0.2608560969995324,
+          "apiserver_request_duration_seconds_count{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/readyz\",verb=\"GET\",version=\"\"}": 23.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"endpoints\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.006992884999988291,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"endpoints\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"nodes\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 416.004967521003,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"nodes\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumeclaims\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.1501758690000088,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumeclaims\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 11.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumes\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.02652749200007065,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumes\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 6.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1102.0074824139592,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 4.809586184997897,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 99.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.7990747170001669,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 64.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"secrets\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.06788883099994791,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"secrets\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 15.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"services\",scope=\"cluster\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 0.004132199000000725,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"services\",scope=\"cluster\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"services\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 855.0134300410282,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"services\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"admissionregistration.k8s.io\",resource=\"validatingadmissionpolicybindings\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 534.001881076998,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"admissionregistration.k8s.io\",resource=\"validatingadmissionpolicybindings\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 0.23843759000010323,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 18.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 2.078492947000541,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 146.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 3.637324389987043,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 301.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"PUT\",version=\"v1\"}": 3.778451825006414,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"PUT\",version=\"v1\"}": 158.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"discovery.k8s.io\",resource=\"endpointslices\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.006877712000004976,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"discovery.k8s.io\",resource=\"endpointslices\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"rbac.authorization.k8s.io\",resource=\"rolebindings\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 530.0007052300061,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"rbac.authorization.k8s.io\",resource=\"rolebindings\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"scheduling.k8s.io\",resource=\"priorityclasses\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 321.00380545099324,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"scheduling.k8s.io\",resource=\"priorityclasses\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"storage.k8s.io\",resource=\"csidrivers\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 558.0009958129958,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"storage.k8s.io\",resource=\"csidrivers\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 1.131000618000371,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 45.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 444.0020334700239,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 14.394172030995833,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 720.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 0.16259557299997596,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 7.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 3.053522301001067,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 91.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 368.00174623099156,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 25.225099250899802,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 1048.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 0.6746345909998581,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 7.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 2.279565633000857,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 91.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 344.0004654179793,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 8.5846002039616,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 393.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 0.36627757899998414,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 6.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"apiServerIPInfo\"}": 0.004026810999988584,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"apiServerIPInfo\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"endpoints\"}": 0.004010071999999809,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"endpoints\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"endpointslices.discovery.k8s.io\"}": 0.004432623999989005,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"endpointslices.discovery.k8s.io\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"jobs.batch\"}": 1.5124837399994249,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"jobs.batch\"}": 163.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"leases.coordination.k8s.io\"}": 2.9546590339896284,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"leases.coordination.k8s.io\"}": 302.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"persistentvolumeclaims\"}": 0.13368234500001108,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"persistentvolumeclaims\"}": 11.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"persistentvolumes\"}": 0.01784207699995477,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"persistentvolumes\"}": 6.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"pods\"}": 0.9556028809984127,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"pods\"}": 163.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"projects.tideproject.k8s\"}": 6.445470527964062,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"projects.tideproject.k8s\"}": 773.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"secrets\"}": 0.049013120000040544,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"secrets\"}": 15.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"servicenodeportallocations\"}": 0.011579350000001654,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"servicenodeportallocations\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"services\"}": 0.000966793999999993,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"services\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"stages.tideproject.k8s\"}": 10.228590608021477,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"stages.tideproject.k8s\"}": 1146.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"tasks.tideproject.k8s\"}": 4.560615518992563,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"tasks.tideproject.k8s\"}": 483.0,
+          "etcd_request_duration_seconds_sum{operation=\"list\",type=\"apiServerIPInfo\"}": 0.004001747000003775,
+          "etcd_request_duration_seconds_count{operation=\"list\",type=\"apiServerIPInfo\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/apiextensions.k8s.io/customresourcedefinitions/\"}": 0.0018992779999997822,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/apiextensions.k8s.io/customresourcedefinitions/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/configmaps/\"}": 0.0033908009999983335,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/configmaps/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/controllers/\"}": 0.011334457000000242,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/controllers/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/cronjobs/\"}": 0.11089955699999976,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/cronjobs/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/endpointslices/\"}": 0.0040706210000003296,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/endpointslices/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/events/\"}": 0.004712153999999913,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/events/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/horizontalpodautoscalers/\"}": 0.001286397999997746,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/horizontalpodautoscalers/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/ingressclasses/\"}": 0.11319036799999971,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/ingressclasses/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/jobs/\"}": 0.0015914109999997095,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/jobs/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/leases/\"}": 0.011090333000000285,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/leases/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/minions/\"}": 0.003654305000001301,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/minions/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/poddisruptionbudgets/\"}": 0.003851783999998304,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/poddisruptionbudgets/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/pods/\"}": 0.006325770000000119,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/pods/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/resourcequotas/\"}": 0.007778016999999693,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/resourcequotas/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/roles/\"}": 0.005125529000000739,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/roles/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/secrets/\"}": 0.0065475110000008385,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/secrets/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/serviceaccounts/\"}": 0.007377403999999643,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/serviceaccounts/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/statefulsets/\"}": 0.011425745000000376,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/statefulsets/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/projects/\"}": 0.004205585000001122,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/projects/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/tasks/\"}": 0.012934584999999998,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/tasks/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/validatingadmissionpolicies/\"}": 0.002347351000000941,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/validatingadmissionpolicies/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/volumeattachments/\"}": 0.00368202099999948,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/volumeattachments/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"apiServerIPInfo\"}": 0.010979719000005161,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"apiServerIPInfo\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"leases.coordination.k8s.io\"}": 2.632099609998477,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"leases.coordination.k8s.io\"}": 157.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"tasks.tideproject.k8s\"}": 0.06370881700001974,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"tasks.tideproject.k8s\"}": 6.0
+        },
+        "ioDeltaByDevice": {
+          "7:3": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "7:2": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "254:16": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "7:1": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "7:0": {
+            "rbytes": 4096,
+            "wbytes": 3530752,
+            "rios": 1,
+            "wios": 1183,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "254:0": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          }
+        },
+        "ioBefore": [
+          "7:3 rbytes=1056768 wbytes=0 rios=45 wios=0 dbytes=0 dios=0",
+          "7:2 rbytes=1069056 wbytes=0 rios=48 wios=0 dbytes=0 dios=0",
+          "254:16 rbytes=1802240 wbytes=0 rios=67 wios=0 dbytes=0 dios=0",
+          "7:1 rbytes=7540736 wbytes=0 rios=340 wios=1 dbytes=0 dios=0",
+          "7:0 rbytes=4320203776 wbytes=8806756352 rios=295250 wios=2589674 dbytes=0 dios=0",
+          "254:0 rbytes=410578944 wbytes=24576 rios=12256 wios=6 dbytes=0 dios=0"
+        ],
+        "ioAfter": [
+          "7:3 rbytes=1056768 wbytes=0 rios=45 wios=0 dbytes=0 dios=0",
+          "7:2 rbytes=1069056 wbytes=0 rios=48 wios=0 dbytes=0 dios=0",
+          "254:16 rbytes=1802240 wbytes=0 rios=67 wios=0 dbytes=0 dios=0",
+          "7:1 rbytes=7540736 wbytes=0 rios=340 wios=1 dbytes=0 dios=0",
+          "7:0 rbytes=4320207872 wbytes=8810287104 rios=295251 wios=2590857 dbytes=0 dios=0",
+          "254:0 rbytes=410578944 wbytes=24576 rios=12256 wios=6 dbytes=0 dios=0"
+        ]
+      },
+      {
+        "round": 3,
+        "resourceSampleSeconds": 24.98694610595703,
+        "beforeRaw": "round-3-resource-before.json",
+        "afterRaw": "round-3-resource-after.json",
+        "cpuDelta": {
+          "usage_usec": 49938753,
+          "user_usec": 42505179,
+          "system_usec": 7433574,
+          "nice_usec": 0,
+          "nr_periods": 125,
+          "nr_throttled": 125,
+          "throttled_usec": 84535446,
+          "nr_bursts": 0,
+          "burst_usec": 0
+        },
+        "throttledPeriodsFraction": 1.0,
+        "usageEquivalentCPUs": 1.9985936972143352,
+        "memoryCurrentBytesBefore": 3008262144,
+        "memoryCurrentBytesAfter": 3022422016,
+        "memoryMaxBytes": 3221225472,
+        "memoryEventsDelta": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0
+        },
+        "pressureTotalUsecDelta": {
+          "cpu.pressure": {
+            "some": 12263303,
+            "full": 9135317
+          },
+          "memory.pressure": {
+            "some": 0,
+            "full": 0
+          },
+          "io.pressure": {
+            "some": 61435,
+            "full": 25580
+          }
+        },
+        "pressureSomeFraction": {
+          "cpu.pressure": 0.4907883879845708,
+          "memory.pressure": 0.0,
+          "io.pressure": 0.002458683815920728
+        },
+        "changedAggregateAPIMetricSeries": {
+          "apiserver_request_duration_seconds_sum{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/livez\",verb=\"GET\",version=\"\"}": 0.0025808869999934814,
+          "apiserver_request_duration_seconds_count{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/livez\",verb=\"GET\",version=\"\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/readyz\",verb=\"GET\",version=\"\"}": 0.3737666820002232,
+          "apiserver_request_duration_seconds_count{component=\"\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"/readyz\",verb=\"GET\",version=\"\"}": 23.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"api\",verb=\"GET\",version=\"\"}": 0.007264962999997238,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"api\",verb=\"GET\",version=\"\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"apis\",verb=\"GET\",version=\"\"}": 0.005603899000000467,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"\",scope=\"\",subresource=\"apis\",verb=\"GET\",version=\"\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"configmaps\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 497.00196234695613,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"configmaps\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"endpoints\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.012183034999992515,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"endpoints\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"namespaces\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 380.0088209689711,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"namespaces\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumeclaims\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 328.00093072498566,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumeclaims\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumeclaims\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.08546491099991727,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumeclaims\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 14.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumes\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.06364813900000854,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"persistentvolumes\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 8.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 4.839515903002393,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 94.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.701059170999315,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 83.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1\"}": 0.18473723599998948,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"pods\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"resourcequotas\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 442.00110690499423,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"resourcequotas\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"secrets\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 596.0012551800028,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"secrets\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"secrets\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.05948776100001396,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"\",resource=\"secrets\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 18.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 0.18876236099981725,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1\"}": 17.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 2.227003263001734,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"batch\",resource=\"jobs\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 159.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 3.0429755129989644,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 303.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"PUT\",version=\"v1\"}": 4.22531308699763,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"coordination.k8s.io\",resource=\"leases\",scope=\"resource\",subresource=\"\",verb=\"PUT\",version=\"v1\"}": 169.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"discovery.k8s.io\",resource=\"endpointslices\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 0.007097543000014639,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"discovery.k8s.io\",resource=\"endpointslices\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"flowcontrol.apiserver.k8s.io\",resource=\"prioritylevelconfigurations\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 393.000410224995,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"flowcontrol.apiserver.k8s.io\",resource=\"prioritylevelconfigurations\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"networking.k8s.io\",resource=\"ingressclasses\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 358.000486888006,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"networking.k8s.io\",resource=\"ingressclasses\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"rbac.authorization.k8s.io\",resource=\"rolebindings\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 457.0010393179982,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"rbac.authorization.k8s.io\",resource=\"rolebindings\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"storage.k8s.io\",resource=\"storageclasses\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 581.0017589649942,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"storage.k8s.io\",resource=\"storageclasses\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"milestones\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 326.002404430008,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"milestones\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"plans\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 892.00602513802,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"plans\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 2.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 0.6242739739996068,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 43.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 16.2535933721083,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 738.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 0.23354742699996223,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"projects\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 7.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 2.533516926999255,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 99.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 27.512338786975306,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 1062.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 0.509998633999885,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 7.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"status\",verb=\"PUT\",version=\"v1alpha3\"}": 0.15861632399997916,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"stages\",scope=\"resource\",subresource=\"status\",verb=\"PUT\",version=\"v1alpha3\"}": 3.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"systemcandidates\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 592.0011629630026,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"systemcandidates\",scope=\"cluster\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 2.2994087850011056,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"namespace\",subresource=\"\",verb=\"LIST\",version=\"v1alpha3\"}": 99.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 350.0006814239896,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"namespace\",subresource=\"\",verb=\"WATCH\",version=\"v1alpha3\"}": 1.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 7.797240947995306,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"\",verb=\"GET\",version=\"v1alpha3\"}": 398.0,
+          "apiserver_request_duration_seconds_sum{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 0.36359949900008814,
+          "apiserver_request_duration_seconds_count{component=\"apiserver\",dry_run=\"\",group=\"tideproject.k8s\",resource=\"tasks\",scope=\"resource\",subresource=\"status\",verb=\"PATCH\",version=\"v1alpha3\"}": 4.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"apiServerIPInfo\"}": 0.002864646999995557,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"apiServerIPInfo\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"endpoints\"}": 0.01071029300000248,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"endpoints\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"endpointslices.discovery.k8s.io\"}": 0.0032990650000073174,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"endpointslices.discovery.k8s.io\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"jobs.batch\"}": 1.634316471001057,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"jobs.batch\"}": 176.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"leases.coordination.k8s.io\"}": 2.2673563569960606,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"leases.coordination.k8s.io\"}": 304.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"persistentvolumeclaims\"}": 0.06821806600021318,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"persistentvolumeclaims\"}": 14.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"persistentvolumes\"}": 0.04180298600005017,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"persistentvolumes\"}": 8.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"pods\"}": 1.4340749219995814,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"pods\"}": 177.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"projects.tideproject.k8s\"}": 6.544913937981619,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"projects.tideproject.k8s\"}": 788.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"secrets\"}": 0.04134244200002968,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"secrets\"}": 18.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"stages.tideproject.k8s\"}": 12.715875312027492,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"stages.tideproject.k8s\"}": 1167.0,
+          "etcd_request_duration_seconds_sum{operation=\"get\",type=\"tasks.tideproject.k8s\"}": 3.746334855004534,
+          "etcd_request_duration_seconds_count{operation=\"get\",type=\"tasks.tideproject.k8s\"}": 497.0,
+          "etcd_request_duration_seconds_sum{operation=\"list\",type=\"apiServerIPInfo\"}": 0.019799352999996245,
+          "etcd_request_duration_seconds_count{operation=\"list\",type=\"apiServerIPInfo\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/certificatesigningrequests/\"}": 0.002861629000001642,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/certificatesigningrequests/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/clusterroles/\"}": 0.11526370200000002,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/clusterroles/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/controllerrevisions/\"}": 0.006274283999999852,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/controllerrevisions/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/csidrivers/\"}": 0.011738489999999047,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/csidrivers/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/events/\"}": 0.013135367000000286,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/events/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/ipaddresses/\"}": 0.0009595309999994583,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/ipaddresses/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/limitranges/\"}": 0.009353364999999059,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/limitranges/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/mutatingwebhookconfigurations/\"}": 0.002068186999999,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/mutatingwebhookconfigurations/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/persistentvolumes/\"}": 0.007562505999999303,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/persistentvolumes/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/replicasets/\"}": 0.008038434999999566,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/replicasets/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/services/specs/\"}": 0.015404527999999473,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/services/specs/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/storageclasses/\"}": 0.01083085600000011,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/storageclasses/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/milestones/\"}": 0.014378723000000093,
+          "etcd_request_duration_seconds_count{operation=\"listWithCount\",type=\"/registry/tideproject.k8s/milestones/\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"apiServerIPInfo\"}": 0.015001764000004414,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"apiServerIPInfo\"}": 2.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"leases.coordination.k8s.io\"}": 2.837876513000083,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"leases.coordination.k8s.io\"}": 168.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"pods\"}": 0.1740803680000056,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"pods\"}": 1.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"stages.tideproject.k8s\"}": 0.02409634700000396,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"stages.tideproject.k8s\"}": 3.0,
+          "etcd_request_duration_seconds_sum{operation=\"update\",type=\"tasks.tideproject.k8s\"}": 0.16739716300003238,
+          "etcd_request_duration_seconds_count{operation=\"update\",type=\"tasks.tideproject.k8s\"}": 4.0
+        },
+        "ioDeltaByDevice": {
+          "7:3": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "7:2": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "254:16": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "7:1": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "7:0": {
+            "rbytes": 77824,
+            "wbytes": 3747840,
+            "rios": 3,
+            "wios": 1203,
+            "dbytes": 0,
+            "dios": 0
+          },
+          "254:0": {
+            "rbytes": 0,
+            "wbytes": 0,
+            "rios": 0,
+            "wios": 0,
+            "dbytes": 0,
+            "dios": 0
+          }
+        },
+        "ioBefore": [
+          "7:3 rbytes=1056768 wbytes=0 rios=45 wios=0 dbytes=0 dios=0",
+          "7:2 rbytes=1069056 wbytes=0 rios=48 wios=0 dbytes=0 dios=0",
+          "254:16 rbytes=1802240 wbytes=0 rios=67 wios=0 dbytes=0 dios=0",
+          "7:1 rbytes=7540736 wbytes=0 rios=340 wios=1 dbytes=0 dios=0",
+          "7:0 rbytes=4320420864 wbytes=8811208704 rios=295300 wios=2591110 dbytes=0 dios=0",
+          "254:0 rbytes=410578944 wbytes=24576 rios=12256 wios=6 dbytes=0 dios=0"
+        ],
+        "ioAfter": [
+          "7:3 rbytes=1056768 wbytes=0 rios=45 wios=0 dbytes=0 dios=0",
+          "7:2 rbytes=1069056 wbytes=0 rios=48 wios=0 dbytes=0 dios=0",
+          "254:16 rbytes=1802240 wbytes=0 rios=67 wios=0 dbytes=0 dios=0",
+          "7:1 rbytes=7540736 wbytes=0 rios=340 wios=1 dbytes=0 dios=0",
+          "7:0 rbytes=4320498688 wbytes=8814956544 rios=295303 wios=2592313 dbytes=0 dios=0",
+          "254:0 rbytes=410578944 wbytes=24576 rios=12256 wios=6 dbytes=0 dios=0"
+        ]
+      }
+    ],
+    "measurements": {
+      "host-client": [
+        {
+          "round": 1,
+          "raw": "round-1-host-client.json",
+          "wallSeconds": 0.11871062900000062,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 340
+        },
+        {
+          "round": 2,
+          "raw": "round-2-host-client.json",
+          "wallSeconds": 0.13299470600000163,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 340
+        },
+        {
+          "round": 3,
+          "raw": "round-3-host-client.json",
+          "wallSeconds": 0.14313479300000154,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 340
+        }
+      ],
+      "node-exec": [
+        {
+          "round": 1,
+          "raw": "round-1-node-exec.json",
+          "wallSeconds": 0.22797591500000003,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 0
+        },
+        {
+          "round": 2,
+          "raw": "round-2-node-exec.json",
+          "wallSeconds": 0.17912043399999789,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 0
+        },
+        {
+          "round": 3,
+          "raw": "round-3-node-exec.json",
+          "wallSeconds": 0.18158203200000145,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 0
+        }
+      ],
+      "api-ready": [
+        {
+          "round": 1,
+          "raw": "round-1-api-ready.json",
+          "wallSeconds": 0.2167414489999997,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 2
+        },
+        {
+          "round": 2,
+          "raw": "round-2-api-ready.json",
+          "wallSeconds": 0.14992278999999797,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 2
+        },
+        {
+          "round": 3,
+          "raw": "round-3-api-ready.json",
+          "wallSeconds": 0.16764367100000044,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 2
+        }
+      ],
+      "api-project": [
+        {
+          "round": 1,
+          "raw": "round-1-api-project.json",
+          "wallSeconds": 0.18917630600000024,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 6503
+        },
+        {
+          "round": 2,
+          "raw": "round-2-api-project.json",
+          "wallSeconds": 0.22691776799999985,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 6503
+        },
+        {
+          "round": 3,
+          "raw": "round-3-api-project.json",
+          "wallSeconds": 0.21002026200000046,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 6503
+        }
+      ],
+      "native-fixed": [
+        {
+          "round": 1,
+          "raw": "round-1-native-fixed.json",
+          "wallSeconds": 0.2410415859999997,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 888
+        },
+        {
+          "round": 2,
+          "raw": "round-2-native-fixed.json",
+          "wallSeconds": 0.2250889359999988,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 888
+        },
+        {
+          "round": 3,
+          "raw": "round-3-native-fixed.json",
+          "wallSeconds": 0.23133492200000205,
+          "actualExit": 0,
+          "responseBytesBeforeProjection": 888
+        }
+      ]
+    },
+    "threeMatchedObservationsEach": true,
+    "allThirtyRoundDirectProbesActualExitZero": true,
+    "nativeFixedOutputExact": true,
+    "limits": [
+      "Current terminal retained workload observation, not original2400-second active-window causation",
+      "Client/exec controls cannot be subtracted as isolated server latency",
+      "Aggregate resource and API metrics include concurrent cluster and observer work",
+      "CPU throttle time is cumulative scheduler accounting and need not be wall bounded",
+      "Fixed native reads may warm caches/update atime; no cold cache, Git decode/iterator, bytes/syscall count or complete native audit",
+      "No profiling, source tests, runtime replay, build/deploy/admit/browser or shared mutation"
+    ]
+  },
+  "parentReview": {
+    "observedUTC": 1791874992.887606,
+    "counts": {
+      "handoff": 7,
+      "proof": 116,
+      "trackedWorkingAndGit": 4154,
+      "tools": 7,
+      "helperStdlib": 65
+    },
+    "roundArithmetic": [
+      {
+        "round": 1,
+        "rawCounterArithmeticExact": true,
+        "resourceSampleSeconds": 26.43450140953064
+      },
+      {
+        "round": 2,
+        "rawCounterArithmeticExact": true,
+        "resourceSampleSeconds": 25.002907276153564
+      },
+      {
+        "round": 3,
+        "rawCounterArithmeticExact": true,
+        "resourceSampleSeconds": 24.98694610595703
+      }
+    ],
+    "thirtyRoundWaitsExact": true,
+    "sixtySixDirectWaitReceiptsExact": true,
+    "nativeFixedThreeOutputsExact": true,
+    "protectedFieldsExact": [
+      ".planning/.continue-here.md",
+      ".planning/debug/chaos-release-writer.md",
+      ".planning/debug/verifier-cap-race.md",
+      "/Users/justinsearles/.kube/config",
+      "/Users/justinsearles/Library/Group Containers/group.com.docker/settings-store.json",
+      "bin/golangci-lint",
+      "bin/golangci-lint-v2.11.4",
+      "bin/controller-gen",
+      "bin/setup-envtest"
+    ],
+    "originalResultExact": true,
+    "originalSummarySHA": "203b4a8b82300ea37be939b4922016cb089ee92089e5ff7e07b4e4b9ea55d831",
+    "rescuedSummarySHA": "203b4a8b82300ea37be939b4922016cb089ee92089e5ff7e07b4e4b9ea55d831",
+    "limitsRetained": [
+      "Current terminal retained workload observation, not original2400-second active-window causation",
+      "Client/exec controls cannot be subtracted as isolated server latency",
+      "Aggregate resource and API metrics include concurrent cluster and observer work",
+      "CPU throttle time is cumulative scheduler accounting and need not be wall bounded",
+      "Fixed native reads may warm caches/update atime; no cold cache, Git decode/iterator, bytes/syscall count or complete native audit",
+      "No profiling, source tests, runtime replay, build/deploy/admit/browser or shared mutation",
+      "Tool binary files and loaded closure-helper Python modules hashed; guest binaries, system dynamic libraries/headers and all earlier helper per-invocation stdlib not separately hashed. No compilation. Original measurement helper archived via exact known one-line suffix change reconstruction; contemporaneous launch hash was not recorded.",
+      "Exact prior bytes reconstructed from one known suffix-edit diff; no contemporaneous invocation hash was recorded. Current and reconstructed helper separately authenticated."
+    ],
+    "fullGoalComplete": false,
+    "requirementsCompleted": []
+  },
+  "executorArtifacts": [
+    {
+      "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-3cm-executor/.planning/quick/261013-3cm-measure-shared-local-cluster-api-and-nat/261013-3cm-SUMMARY.md",
+      "sha256": "203b4a8b82300ea37be939b4922016cb089ee92089e5ff7e07b4e4b9ea55d831",
+      "bytes": 8871
+    },
+    {
+      "path": "/tmp/tide-cluster-read-diagnosis-20261013/executor-proof-manifest.json",
+      "sha256": "4289dc00933b96942dc168673cde050e69a831a2df9823bfcc40f228828ed0b6",
+      "bytes": 23779
+    },
+    {
+      "path": "/tmp/tide-cluster-read-diagnosis-20261013/executor-input-manifest.json",
+      "sha256": "543d1cb810492b74a3f141b157b5d35e79cea1d0e2ba2baf17fe83b1f12eb609",
+      "bytes": 876646
+    },
+    {
+      "path": "/tmp/tide-cluster-read-diagnosis-20261013/executor-process-manifest.json",
+      "sha256": "f0e25829d82b9d073dee0355b36f8d615b3aca6084c0ed936fefd0dd4dd5d9af",
+      "bytes": 8893
+    },
+    {
+      "path": "/tmp/tide-cluster-read-diagnosis-20261013/executor-measurement-matrix.json",
+      "sha256": "09aabb5f03379044badf1a3bbab5a62e15f13e4a0029f02453ce9216a6d67c20",
+      "bytes": 82562
+    },
+    {
+      "path": "/tmp/tide-cluster-read-diagnosis-20261013/executor-next-action.json",
+      "sha256": "20e24377f14f08cb5d118efbdf66d4226fb38f56f8f09403decf2281f63cfc59",
+      "bytes": 3966
+    },
+    {
+      "path": "/tmp/tide-cluster-read-diagnosis-20261013/owned-worktree-manifest.json",
+      "sha256": "01cb83c955c50c5eac3d22af47c876287622b031c0b21386ef2a72b737500f11",
+      "bytes": 299
+    }
+  ],
+  "executorSummaryRescueSHA256": "203b4a8b82300ea37be939b4922016cb089ee92089e5ff7e07b4e4b9ea55d831",
+  "executorProofSHA256": "4289dc00933b96942dc168673cde050e69a831a2df9823bfcc40f228828ed0b6",
+  "processes": {
+    "recordedDirectProbeCount": 66,
+    "directProbes": [
+      {
+        "name": "round-3-metrics-after",
+        "pid": 58293,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-project-identity",
+        "pid": 57581,
+        "actualWaitExit": 1,
+        "timeout": false
+      },
+      {
+        "name": "cap-native-path",
+        "pid": 57768,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "closure-identity-namespace",
+        "pid": 58733,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-source",
+        "pid": 57653,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-native-fixed",
+        "pid": 57865,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "closure-unrelated-head-2",
+        "pid": 58752,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-pvc-identity",
+        "pid": 57677,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-1-node-exec",
+        "pid": 58068,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-builder-inspect",
+        "pid": 57660,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-pvc-identity",
+        "pid": 57580,
+        "actualWaitExit": 1,
+        "timeout": false
+      },
+      {
+        "name": "closure-identity-project",
+        "pid": 58738,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-node-contract",
+        "pid": 57661,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-node-resources",
+        "pid": 57663,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-source",
+        "pid": 57571,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "closure-identity-pvc",
+        "pid": 58736,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-3-passive",
+        "pid": 58240,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "closure-identity-node",
+        "pid": 58732,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-1-resource-before",
+        "pid": 58056,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-3-node-exec",
+        "pid": 58236,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-node-identity",
+        "pid": 57675,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-builder-inspect",
+        "pid": 57574,
+        "actualWaitExit": 1,
+        "timeout": false
+      },
+      {
+        "name": "round-2-passive",
+        "pid": 58156,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-1-api-project",
+        "pid": 58070,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-2-node-exec",
+        "pid": 58149,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-node-resources",
+        "pid": 57577,
+        "actualWaitExit": 1,
+        "timeout": false
+      },
+      {
+        "name": "cap-host-versions",
+        "pid": 57564,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-1-host-client",
+        "pid": 58067,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-3-native-fixed",
+        "pid": 58239,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "closure-source-diff",
+        "pid": 58726,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-retained-identity",
+        "pid": 57579,
+        "actualWaitExit": 1,
+        "timeout": false
+      },
+      {
+        "name": "cap-node-inspect",
+        "pid": 57654,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-host-versions",
+        "pid": 57648,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-2-api-ready",
+        "pid": 58150,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-2-native-fixed",
+        "pid": 58153,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-node-inspect",
+        "pid": 57572,
+        "actualWaitExit": 1,
+        "timeout": false
+      },
+      {
+        "name": "round-3-api-ready",
+        "pid": 58237,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-2-host-client",
+        "pid": 58148,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-2-resource-before",
+        "pid": 58135,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "closure-node-inspect",
+        "pid": 58730,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-1-passive",
+        "pid": 58074,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-2-api-project",
+        "pid": 58151,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-node-identity",
+        "pid": 57578,
+        "actualWaitExit": 1,
+        "timeout": false
+      },
+      {
+        "name": "round-1-native-fixed",
+        "pid": 58073,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-1-resource-after",
+        "pid": 58125,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "closure-builder-inspect",
+        "pid": 58731,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-1-api-ready",
+        "pid": 58069,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-1-metrics-after",
+        "pid": 58124,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-3-resource-after",
+        "pid": 58297,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-project-identity",
+        "pid": 57678,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "closure-unrelated-head-0",
+        "pid": 58750,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-2-resource-after",
+        "pid": 58228,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-native-files",
+        "pid": 57813,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "closure-source-head",
+        "pid": 58729,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-node-contract",
+        "pid": 57576,
+        "actualWaitExit": 1,
+        "timeout": false
+      },
+      {
+        "name": "cap-api-metrics",
+        "pid": 57679,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-2-metrics-before",
+        "pid": 58140,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-3-host-client",
+        "pid": 58235,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-2-metrics-after",
+        "pid": 58224,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "closure-unrelated-head-1",
+        "pid": 58751,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-retained-identity",
+        "pid": 57676,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-3-metrics-before",
+        "pid": 58232,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "cap-api-metrics",
+        "pid": 57584,
+        "actualWaitExit": 1,
+        "timeout": false
+      },
+      {
+        "name": "round-1-metrics-before",
+        "pid": 58061,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-3-api-project",
+        "pid": 58238,
+        "actualWaitExit": 0,
+        "timeout": false
+      },
+      {
+        "name": "round-3-resource-before",
+        "pid": 58231,
+        "actualWaitExit": 0,
+        "timeout": false
+      }
+    ],
+    "everyRecordedDirectProbeActuallyWaited": true,
+    "helperSessions": [
+      {
+        "session": 24402,
+        "actualExit": 0,
+        "scope": "sandbox capability attempts retained"
+      },
+      {
+        "session": 8941,
+        "actualExit": 0,
+        "scope": "approved capabilities"
+      },
+      {
+        "session": 83974,
+        "actualExit": 0,
+        "scope": "native path discovery"
+      },
+      {
+        "session": 43052,
+        "actualExit": 0,
+        "scope": "three measurement rounds"
+      },
+      {
+        "session": 57837,
+        "actualExit": 0,
+        "scope": "read-only closure and input manifest"
+      }
+    ],
+    "ownedProxyBrowserPortForwardCount": 0,
+    "knownLiveOwnedDirectProbeCount": 0,
+    "nestedExits": "UNKNOWN: nonwaitable Docker guest processes, short shell children and per-tool process identities not exposed; no PID absence inference",
+    "descendantCensusCaptured": false,
+    "originalPausedBuilderExcluded": true
+  },
+  "ownedCleanup": {
+    "actualExit": 0,
+    "elapsedSeconds": 2.730241481,
+    "payload": {
+      "ok": true,
+      "plan": {
+        "action": "cleanup_wave",
+        "discovery": "manifest",
+        "reason": "manifest_entries_present",
+        "entries": 1
+      },
+      "result": {
+        "ok": true,
+        "action": "cleanup_wave",
+        "reason": "ok",
+        "entries": [
+          {
+            "agent_id": "/root/gsd_3cm_executor",
+            "worktree_path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-3cm-executor",
+            "branch": "worktree-agent-261013-3cm-executor",
+            "expected_base": "b3f0c7c55f3d86dcfbd647c8f2e20e21353f62cd",
+            "status": "merged_removed",
+            "reason": "ok",
+            "stderr": ""
+          }
+        ],
+        "pending": []
+      }
+    },
+    "headBefore": "b3f0c7c55f3d86dcfbd647c8f2e20e21353f62cd",
+    "headAfter": "b3f0c7c55f3d86dcfbd647c8f2e20e21353f62cd",
+    "newCommit": false,
+    "sourceMergeCommit": null,
+    "manifestSHA256": "01cb83c955c50c5eac3d22af47c876287622b031c0b21386ef2a72b737500f11",
+    "rescuedSummarySHA256": "203b4a8b82300ea37be939b4922016cb089ee92089e5ff7e07b4e4b9ea55d831",
+    "ownedPathBranchRegistrationAbsent": true,
+    "threeUnrelatedHeadsExact": true
+  },
+  "nextAction": {
+    "status": "READ_ONLY_DIAGNOSIS_COMPLETE_NEXT_CPU_ONLY_ISOLATED_EXPERIMENT",
+    "fullGoalComplete": false,
+    "requirementsCompleted": [],
+    "evidence": {
+      "matrix": "executor-measurement-matrix.json",
+      "actualQuotaCPUs": 2,
+      "actualMemoryBytes": 3221225472,
+      "advertisedCPU": 12,
+      "throttledPeriodsFractions": [
+        0.9924242424242424,
+        1.0,
+        1.0
+      ],
+      "usageEquivalentCPUs": [
+        1.9913855073135907,
+        2.0035553244553146,
+        1.9985936972143352
+      ],
+      "cpuSomePressureFractions": [
+        0.5333543001842581,
+        0.5318834667152298,
+        0.4907883879845708
+      ]
+    },
+    "decision": "Prepare a separately reviewable CPU-only quota experiment, comparing two fresh isolated canonical fixture windows at actual2CPU versus actual4CPU with memory held3GiB and all original authority, clocks, caps and worker sleeps unchanged. Do not repeat the unchanged shared candidate as acceptance proof.",
+    "reviewableResourceProposal": {
+      "container": "tide-host-backed-20261007-control-plane",
+      "beforeNanoCPUs": 2000000000,
+      "proposedNanoCPUs": 4000000000,
+      "memoryBytesUnchanged": 3221225472,
+      "mechanism": "docker update --cpus 4 on the named retained node only; do not execute before explicit approval; rollback is docker update --cpus 2 after bounded experiment",
+      "restart": false,
+      "requiresSeparateExplicitApproval": true,
+      "risk": "Changes scheduler allocation for every workload in the retained node, despite namespace-isolated fresh fixtures; original workloads remain untouched but observed conditions could advance. Do not call this full cluster isolation."
+    },
+    "experimentContract": {
+      "baseline": "A new isolated namespace and run IDs at actual2CPU/3GiB; original s7o is immutable historical failure, never the matched control",
+      "comparison": "A second fresh isolated namespace/run at separately approvedactual4CPU/3GiB, serial with baseline and same source/compiler/images/native footprint/workload",
+      "bounds": "Each fresh original2400-second observer window, all original minimum14-role acceptance/finance/history/concurrency assertions. No token/cap/clock/pool/sleep changes or old reapply. Receiving capacity and preserved scopes checked before any builds/imports.",
+      "observations": "Same narrow cgroup/API/native controls plus per-phase dispatch timestamps and finite active callback observations; profile only if explicitly justified as a new isolated experiment, not old s7o rerun",
+      "interpretation": "CPU-pressure fall plus corresponding same-phase dispatch improvement would support quota relevance; failure to improve rejects CPU-only sufficiency and directs investigation to measured active authority/callback boundaries. Any acceptance remains independently required."
+    },
+    "counterEvidence": [
+      "Small current API reads and native filesystem controls are fast including client/exec overhead; no multi-second transport or fixed-read stall observed",
+      "No new memory max/OOM events or memory pressure; IO somepressure below0.3% across current windows",
+      "ux8 synthetic complete callbacks measured10\u201321ms activation locally and established no justified production redundancy"
+    ],
+    "unavailable": [
+      "Original active-window causal attribution",
+      "Isolated server request latency from client overhead",
+      "Cold native decode/iterator/full authority bytes or syscall counts",
+      "Per-controller CPU attribution: matched process scopes are infrastructure only; initial capability observed manager comm/stat but namespace ownership not attributed",
+      "Actual4CPU effect until separately approved experiment"
+    ],
+    "requiredOutstanding": [
+      "A01\u2013A19 different-depth accepted overlap/join/root/Project/full native finance/history",
+      "Accepted browser/session growing streams and representative coding",
+      "Original StageOutcome3top5sub and Stage8top8sub required race failures"
+    ],
+    "approvalOrMutationPerformed": false
+  },
+  "measurementAndPreservationLimits": [
+    "Current terminal retained workload observation, not original2400-second active-window causation",
+    "Client/exec controls cannot be subtracted as isolated server latency",
+    "Aggregate resource and API metrics include concurrent cluster and observer work",
+    "CPU throttle time is cumulative scheduler accounting and need not be wall bounded",
+    "Fixed native reads may warm caches/update atime; no cold cache, Git decode/iterator, bytes/syscall count or complete native audit",
+    "No profiling, source tests, runtime replay, build/deploy/admit/browser or shared mutation",
+    "Tool binary files and loaded closure-helper Python modules hashed; guest binaries, system dynamic libraries/headers and all earlier helper per-invocation stdlib not separately hashed. No compilation. Original measurement helper archived via exact known one-line suffix change reconstruction; contemporaneous launch hash was not recorded.",
+    "Exact prior bytes reconstructed from one known suffix-edit diff; no contemporaneous invocation hash was recorded. Current and reconstructed helper separately authenticated.",
+    "No descendant census; guest, transient and tool-shell child exits UNKNOWN",
+    "Loop UUIDs authenticated at capability discovery only, without final reread",
+    "Initial manager process census lacks namespace attribution; matched rounds infrastructure only"
+  ],
+  "parentIssues": [
+    {
+      "type": "parent-review-assertion",
+      "actualExit": 1,
+      "rawToolOutputAvailable": true,
+      "privateRecord": "transcription",
+      "reason": "Parent tracked source includes three pre-existing dirty documents; compare executor bytes to Git, independently preserve parent dirty hashes"
+    },
+    {
+      "type": "parent-review-assertion",
+      "actualExit": 1,
+      "rawToolOutputAvailable": true,
+      "privateRecord": "transcription",
+      "reason": "Hard-coded cgroup period was wrong; observed quota 400000/period 200000 is two CPUs. Review now checks observed ratio."
+    },
+    {
+      "type": "initial-sdk-summary-verification",
+      "actualCommandExit": 0,
+      "actualPassed": false,
+      "reason": "Inline key-files list misread as a filename; commit reference beyond initial scanned numeric candidates. Corrected block file list and explicit PLAN commit."
+    },
+    {
+      "type": "postcommit-preservation-check",
+      "actualHelperExit": 1,
+      "actualCommitExit": 0,
+      "reason": "Normal hooks restored dirty contents with mode0644 instead of0600; exact bytes preserved; three original modes restored and rechecked."
+    }
+  ],
+  "executorIssuesAndScopeLimits": "- Initial protected-stat helper used lstat against a parent baseline using target stat for two tool symlinks; its direct exit was 1 before probes. Corrected to parent semantics without changing any protected file. The original traceback was exposed by the tool; private issue receipt records it as a transcription, not a fabricated raw file.\n- Initial sandbox Docker socket/loopback probes returned nonzero. Exact receipts are retained as sandbox-capability failures; approved escalation then succeeded. This was not an automatic approval-review rejection.\n- A one-off helper import used an underscore module name for a hyphen filename and exited 1; runpy thereafter loaded the exact path. No cluster operation ran in that failed import.\n- Four JSON receipts initially lacked their `.json` suffix. Exact bytes were renamed after the measurement; measurements were not rerun. Failed reads of the expected suffixed path are documented. The measured helper bytes are reconstructed from the known one-line suffix patch, explicitly without contemporaneous launch-hash proof.\n- Capability shell recorded final exit zero while its Git-version subcommand reported command-not-found; Git absence is explicit, never a successful Git qualification. Initial capability process census included manager comm/stat/IO without namespace attribution; matched rounds selected infrastructure comm only and never read process argv/environment or unrelated workload objects.\n- No current manager-log/Lease classification was needed once the finite resource/read controls identified a discriminating quota hypothesis. No Secret read, credential extraction, new listener, cache forcing, filesystem mutation, old runtime replay or extra sample occurred.\n- Direct helper-child exits are actual waits. Docker guest/transient descendants and per-tool shell children not exposed as wait handles remain UNKNOWN; PID absence does not establish their exit codes. No proxy, browser or port-forward was created.\n- Nine protected bytes/modes/symlinks and exact four host-tool mtime fields match before/final. Explicit kubeconfig hash matches; Docker settings/default config unchanged. Retained node/namespace/Project/PVC identity, builder Running=true/Paused=true/PID108572, original loop UUIDs and three unrelated heads match. Native selected hashes match; no whole native/tree finance preservation claim or unsupplied historical/browser baseline is inferred.\n- Input manifest authenticates all tracked source bytes, host tool binaries and loaded closure-helper Python modules. Guest binaries/system libraries and per-invocation helper stdlib before closure are not separately hashed. No compilation occurred.",
+  "originalRuntime": {
+    "resultSHA256": "39df0b76dce16599237b227b8f8abd3e37bf90e1f2c493d4fb9cf5f66590d96b",
+    "windowSeconds": 2400,
+    "result": "FAIL",
+    "acceptedScopes": 0,
+    "executorOverlap": 0,
+    "unchanged": true
+  },
+  "outstanding": [
+    "A01\u2013A19 and different-depth accepted concurrency/join/root/Project",
+    "Exact complete native history and finance",
+    "Accepted browser/session reliability and growing streams",
+    "Representative coding",
+    "Required StageOutcome3top5sub and Stage8top8sub race failures"
+  ]
+}
