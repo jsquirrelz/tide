@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"time"
@@ -45,11 +46,13 @@ func (r *StageReconciler) reconcileStageOutcomeIntent(ctx context.Context, scope
 	observed := scope
 	dispatchCondition := metav1.Condition{Type: "OutcomeDispatchReady", Status: metav1.ConditionFalse, Reason: "OutcomeDispatchDisabled", Message: "Independent Stage outcome dispatch awaits runtime qualification", ObservedGeneration: scope.Generation}
 	strictFence := true
+	var workErr error
 	if !r.OutcomeDispatchEnabled {
 		condition.Reason = "OutcomeDispatchDisabled"
 		condition.Message = "Independent Stage outcome dispatch awaits runtime qualification"
 	} else if r.stageOutcomeDispatchConfigured() {
 		prepared, bound, _, err := r.prepareAndDispatchStageOutcome(ctx, scope)
+		workErr = err
 		if prepared == nil {
 			condition.Message = err.Error()
 		} else {
@@ -69,6 +72,7 @@ func (r *StageReconciler) reconcileStageOutcomeIntent(ctx context.Context, scope
 			}
 		}
 	} else if prepared, err := r.prepareStageOutcomeIntent(ctx, scope); err != nil {
+		workErr = err
 		condition.Message = err.Error()
 	} else {
 		condition.Status = metav1.ConditionTrue
@@ -87,6 +91,7 @@ func (r *StageReconciler) reconcileStageOutcomeIntent(ctx context.Context, scope
 		return ctrl.Result{}, fmt.Errorf("stage changed after outcome preparation")
 	}
 	before := fresh.DeepCopy()
+	condition, _ = preserveHeldConditionOnContention(fresh.Status.Conditions, condition, "Ready", "StageRuntimeUnavailable", workErr)
 	meta.SetStatusCondition(&fresh.Status.Conditions, condition)
 	meta.SetStatusCondition(&fresh.Status.Conditions, dispatchCondition)
 	meta.SetStatusCondition(&fresh.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageRuntimeUnavailable", Message: "Independent Stage outcome execution and acceptance await runtime qualification", ObservedGeneration: fresh.Generation})
@@ -94,6 +99,9 @@ func (r *StageReconciler) reconcileStageOutcomeIntent(ctx context.Context, scope
 		if err := r.Status().Update(ctx, &fresh); err != nil {
 			return ctrl.Result{}, err
 		}
+	}
+	if workErr != stageadmission.ErrAdmissionLeaseBusy && errors.Is(workErr, stageadmission.ErrAdmissionLeaseBusy) { //nolint:errorlint // only plain contention is cooperative; independent failures remain errors
+		return ctrl.Result{}, workErr
 	}
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 }

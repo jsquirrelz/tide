@@ -228,6 +228,7 @@ func TestNativeTaskLeaseContentionIsARecordedHold(t *testing.T) {
 	}
 	condition = meta.FindStatusCondition(current.Status.Conditions, "StageDispatchReady")
 	condition.Message = "previous hold observation"
+	condition.ObservedGeneration-- // A new-generation publication is required even when plain Busy preserves a safe current hold.
 	if err := c.Status().Update(ctx, &current); err != nil {
 		t.Fatal(err)
 	}

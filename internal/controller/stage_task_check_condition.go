@@ -21,7 +21,7 @@ func (r *TaskReconciler) recordStageTaskCheckCondition(ctx context.Context, expe
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 		return err
 	}
-	if current.UID != expected.UID || !current.DeletionTimestamp.IsZero() {
+	if current.UID != expected.UID || current.Generation != expected.Generation || !current.DeletionTimestamp.IsZero() {
 		return fmt.Errorf("task changed before independent check observation")
 	}
 	before := current.DeepCopy()
@@ -35,8 +35,12 @@ func (r *TaskReconciler) recordStageTaskCheckCondition(ctx context.Context, expe
 		condition.Status, condition.Reason = metav1.ConditionTrue, "StageCheckObserved"
 		condition.Message = "Independent check dispatch or completion was observed; Task acceptance requires its own retained evidence"
 	}
+	condition, preserved := preserveHeldConditionOnContention(current.Status.Conditions, condition, "StageReady", "TaskAcceptancePending", workErr)
 	meta.SetStatusCondition(&current.Status.Conditions, condition)
 	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", Message: "Independent check output and verdict do not establish accepted Task work", ObservedGeneration: current.Generation}
+	if preserved {
+		ready = *meta.FindStatusCondition(before.Status.Conditions, "StageReady")
+	}
 	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskReadyObservation(ctx, &current, ready))
 	if reflect.DeepEqual(before.Status, current.Status) {
 		return nil

@@ -128,7 +128,7 @@ func (r *TaskReconciler) recordStageTaskDispatchCondition(ctx context.Context, e
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 		return err
 	}
-	if current.UID != expected.UID || !current.DeletionTimestamp.IsZero() {
+	if current.UID != expected.UID || current.Generation != expected.Generation || !current.DeletionTimestamp.IsZero() {
 		return fmt.Errorf("task changed before dispatch observation")
 	}
 	before := current.DeepCopy()
@@ -139,13 +139,32 @@ func (r *TaskReconciler) recordStageTaskDispatchCondition(ctx context.Context, e
 		condition.Status, condition.Reason = metav1.ConditionTrue, "StageExecutionObserved"
 		condition.Message = "Executor dispatch or completion was observed; integration and acceptance remain independent"
 	}
+	condition, preserved := preserveHeldConditionOnContention(current.Status.Conditions, condition, "StageReady", "TaskAcceptancePending", workErr)
 	meta.SetStatusCondition(&current.Status.Conditions, condition)
 	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", Message: "Executor dispatch and exit status do not establish accepted Task work", ObservedGeneration: current.Generation}
+	if preserved {
+		ready = *meta.FindStatusCondition(before.Status.Conditions, "StageReady")
+	}
 	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskReadyObservation(ctx, &current, ready))
 	if reflect.DeepEqual(before.Status, current.Status) {
 		return nil
 	}
 	return r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+}
+
+// Contention is not a new work observation. Keep a meaningful held operation
+// only behind fresh identity/generation fences and safe current FALSE readiness.
+// This never grants admission or acceptance and never absorbs an independent error.
+func preserveHeldConditionOnContention(conditions []metav1.Condition, held metav1.Condition, readyType, readyReason string, workErr error) (metav1.Condition, bool) {
+	if workErr != stageadmission.ErrAdmissionLeaseBusy || held.Status != metav1.ConditionFalse { //nolint:errorlint // wrapped and joined failures remain independent observations
+		return held, false
+	}
+	previous := meta.FindStatusCondition(conditions, held.Type)
+	ready := meta.FindStatusCondition(conditions, readyType)
+	if previous == nil || previous.Status != metav1.ConditionFalse || previous.Reason != held.Reason || previous.ObservedGeneration != held.ObservedGeneration || previous.Message == "" || previous.Message == stageadmission.ErrAdmissionLeaseBusy.Error() || ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != readyReason || ready.ObservedGeneration != held.ObservedGeneration || ready.Message == "" {
+		return held, false
+	}
+	return *previous, true
 }
 
 func (r *TaskReconciler) stageTaskApprovalCondition(ctx context.Context, task *tidev1.Task) metav1.Condition {
