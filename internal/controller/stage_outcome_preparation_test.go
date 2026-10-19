@@ -478,7 +478,7 @@ func TestStageOutcomePreparationRuntimeDurationAllocation(t *testing.T) {
 		hold    bool
 	}{
 		{seconds: 80, hold: true}, {seconds: 81, worker: 1}, {seconds: 120, worker: 30},
-		{seconds: 600, worker: 390}, {seconds: 1200, worker: 840},
+		{seconds: 600, worker: 390}, {seconds: 720, worker: 480}, {seconds: 1200, worker: 840},
 		{seconds: 1260, worker: 900}, {seconds: 3600, worker: 900}, {seconds: 86400, worker: 900},
 	} {
 		t.Run(fmt.Sprint(test.seconds), func(t *testing.T) {
