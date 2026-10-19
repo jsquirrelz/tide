@@ -1,0 +1,10 @@
+{
+  "configMapUID": "5d3b18f0-994d-4d4d-afbd-4134a4a43d2f",
+  "resourceVersion": "1274104",
+  "observedRawFieldSHA256": "dffcf42d926c1025431eac0b2c97fdbfef37e5e1c283d0b087eff023e4f04095",
+  "safeNumericValues": {
+    "plannerConcurrency": 1,
+    "executorConcurrency": 2
+  },
+  "representation": "Allowlisted numeric YAML projection, not original full YAML bytes"
+}

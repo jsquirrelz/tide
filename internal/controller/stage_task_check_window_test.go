@@ -60,3 +60,23 @@ func TestStageTaskCheckOriginalWindowBounds(t *testing.T) {
 		}
 	})
 }
+
+// The worker cap is derived from the original request, never an observation clock.
+func TestStageTaskCheckTwelveMinuteCaps(t *testing.T) {
+	start := time.Unix(1000, 0).UTC()
+	window := stageTaskCheckWindow{started: start, deadline: start.Add(720 * time.Second)}
+	for _, tc := range []struct {
+		elapsed time.Duration
+		want    int
+	}{{0, 480}, {120 * time.Second, 390}, {240 * time.Second, 300}} {
+		request := start.Add(tc.elapsed)
+		caps, err := window.runtimeCaps(dispatch.Caps{WallClockSeconds: 900}, request)
+		if err != nil || caps.WallClockSeconds != tc.want {
+			t.Fatalf("elapsed %s: cap=%d error=%v", tc.elapsed, caps.WallClockSeconds, err)
+		}
+		again, err := window.runtimeCaps(dispatch.Caps{WallClockSeconds: 900}, request)
+		if err != nil || again != caps {
+			t.Fatal("original requested-time cap changed", err)
+		}
+	}
+}
