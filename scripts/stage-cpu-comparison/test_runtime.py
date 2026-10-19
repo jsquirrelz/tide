@@ -229,6 +229,8 @@ class ConcreteBackendIntegration(unittest.TestCase):
     with b.bound(b.clock()+180):
      first=b.clock();snapshot=b.snapshot(0,b.next_sequence(0));result=b.native(0,snapshot,1,b.clock()+100);timings.append(dict(phase='positive',seconds=b.clock()-first))
      self.assertTrue(result['pass'],result);self.assertEqual(result['roleCounts'],dict(planner=4,executor=3,taskcheck=3,outcome=4));self.assertEqual((result['costCents'],result['tokens']),(152,28));self.assertFalse(result['publicationWallClockAvailable'])
+     self.assertFalse((receiving/'native-0-1').exists(),'audited working copy must retire after exact CAS preservation')
+     self.assertFalse((receiving/'raw-capture-0-1.tar').exists(),'duplicate spool must retire after exact CAS preservation')
      transport.stale=True;first=b.clock();snapshot=b.snapshot(0,b.next_sequence(0));negative=b.native(0,snapshot,2,b.clock()+90);timings.append(dict(phase='stale-negative',seconds=b.clock()-first));self.assertFalse(negative['pass']);self.assertFalse(negative['temporal'])
     # Prior raw archives/CAS/manifests remain present. Exercise the actual
     # backend quiet collector with its original60s absolute bound.
@@ -245,9 +247,63 @@ class ConcreteBackendIntegration(unittest.TestCase):
    byteproof=[]
    for path in manifest_paths:
     manifest=json.loads(path.read_text());sequence=manifest['phase']['snapshotSequence'];self.assertEqual(manifest['phase']['apiSnapshotSHA256'],run.sha((receiving/('phase-snapshot-0-'+str(sequence)+'.json')).read_bytes()));self.assertEqual(manifest['phase']['referenceBeforeSHA256'],run.sha((receiving/('reference-before-0-'+str(sequence)+'.txt')).read_bytes()));self.assertEqual(manifest['phase']['referenceAfterSHA256'],run.sha((receiving/('reference-after-0-'+str(sequence)+'.txt')).read_bytes()));out=io.BytesIO();next(store for store in b.archive_stores.values() if store.manifests==path.parent.resolve()).reconstruct(manifest,out);self.assertEqual(out.getvalue(),tarpath.read_bytes());byteproof.append(dict(manifestPath=str(path),phaseID=manifest['phaseID'],manifestSHA256=run.sha(path.read_bytes()),archiveSHA256=manifest['archiveSHA256'],archiveBytes=manifest['archiveBytes'],members=len(manifest['members']),reconstructedByteEquality=True))
+   with b.bound(b.clock()+60):
+    first_manifest=next(json.loads(v.read_text()) for v in manifest_paths if json.loads(v.read_text())['phase']['snapshotSequence']==1);store=next(v for v in b.archive_stores.values() if (v.manifests/(first_manifest['phaseID']+'.json')).exists());replay_tar=store.root/'replay.tar';store.reconstruct_file(first_manifest,replay_tar);replay=receiving/'replayed-native';b.extract_native(replay_tar,first_manifest,replay)
+    replayed=json.loads(transport.call([os.environ['TIDE_TEST_AUDIT'],'--repo',str(replay/'repo.git'),'--snapshot',str(receiving/'audit-input-0-1.json')],seconds=30))
+    self.assertEqual(replayed,result,'ordinary CLI replay after retirement must preserve every audit domain and total')
    proof=dict(retainedArtifactsRoot=d,positive=result,staleAcceptanceNegative=negative,postWindowQuiet=quiet_proof,phaseTimings=timings,quietBoundSeconds=60,archiveProofs=byteproof,processes=transport.receipts,auditSHA256=run.sha(pathlib.Path(os.environ['TIDE_TEST_AUDIT']).read_bytes()),snapshotSHA256=run.sha((fixture/'snapshot.json').read_bytes()),fixtureSHA256=run.sha((fixture/'repo.tar.gz').read_bytes()),transport='synthetic; real bounded local producers, Git, receiver, role parsing, serialization, ordinary CLI')
    if os.environ.get('TIDE_TEST_PROOF'):
     destination=pathlib.Path(os.environ['TIDE_TEST_PROOF']);destination.write_bytes(run.raw(proof));destination.chmod(0o600)
+
+class CollectorConcurrencyControls(unittest.TestCase):
+ def test_changed_catalog_is_pending_and_preserves_exact_archive(self):
+  class Transport(run.Processes):
+   def spool(self,args,store,path,*a,**kw):return super().spool([sys.executable,'-c','import sys;sys.stdout.buffer.write(open(sys.argv[1],"rb").read())',str(source)],store,path,*a,**kw)
+  with tempfile.TemporaryDirectory() as d:
+   root=pathlib.Path(d);source=root/'source.tar';blob=archive();source.write_bytes(blob);b=run.KubernetesBackend(root,__file__,Transport());refs=iter([b'refs/heads/main '+b'a'*40+b'\n',b'refs/heads/main '+b'b'*40+b'\n']);b.kubectl=lambda *a,**kw:next(refs)
+   snapshot=dict(project=dict(metadata=dict(uid='project-uid')),stages=[dict(metadata=dict(uid='stage-uid'),spec=dict(parentRef=dict(kind='Project')),status=dict(plannerExecution=dict(id='execution',jobUID='job-uid')))],roles=[],pods=[])
+   with b.bound(b.clock()+10):
+    with self.assertRaisesRegex(run.PendingEvidence,'native catalog changed'):b.native(0,snapshot,1,b.clock()+10)
+    store=next(iter(b.archive_stores.values()));manifest=json.loads(next(store.manifests.glob('*.json')).read_text());self.assertFalse(manifest['phase']['catalogStableDuringExport']);out=io.BytesIO();store.reconstruct(manifest,out);self.assertEqual(out.getvalue(),blob)
+   self.assertFalse(list(root.glob('audit-result-*')));self.assertTrue((root/'raw-capture-0-1.tar').exists())
+ def backend(self,clock,deadline):
+  from types import SimpleNamespace
+  b=object.__new__(run.KubernetesBackend);b.clock=clock;b.sequences={};b.capacity=lambda:None;b.snapshot=lambda *a:{};b.retain=lambda *a:None;b.processes=SimpleNamespace(call=lambda *a,**kw:b'');b.store=SimpleNamespace(deadline=deadline,check_time=lambda:None);return b
+ def test_transient_catalog_after_prior_audit_does_not_renew_or_abort(self):
+  from unittest.mock import patch
+  now=[0.];calls=[];b=self.backend(lambda:now[0],100.)
+  def native(*args):
+   calls.append(args)
+   if len(calls)==2:raise getattr(run,'TransientCapture',run.PendingEvidence)('native catalog changed during capture')
+   return {'pass':len(calls)==3}
+  b.native=native
+  with patch.object(run.time,'sleep',lambda n:now.__setitem__(0,now[0]+n)):result=b._observe(0,100.)
+  self.assertTrue(result['pass']);self.assertEqual(len(calls),3);self.assertEqual(result['originalDeadline'],100.);self.assertLess(now[0],100.)
+ def test_slow_closure_uses_original_reserved_time(self):
+  start=time.monotonic();deadline=start+.6;b=self.backend(time.monotonic,deadline);b.native=lambda *a:{'pass':False}
+  def check():
+   if time.monotonic()>=deadline:raise Refusal('original closing deadline')
+  b.store.check_time=check
+  def retain(name,*a):
+   if name.startswith('window-closed-'):time.sleep(.1);check()
+  b.retain=retain;result=b._observe(0,deadline)
+  self.assertTrue(result['collectionComplete']);self.assertTrue(result['observerBudgetExhausted']);self.assertEqual(result['originalDeadline'],deadline);self.assertLess(time.monotonic(),deadline);self.assertGreater(time.monotonic()-start,.3)
+
+class DerivedRetirementControls(unittest.TestCase):
+ def fixture(self):
+  temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup);root=pathlib.Path(temp.name);b=run.KubernetesBackend(root,__file__);directory=root/'archive-window-0';directory.mkdir(mode=0o700);store=Store(directory,budget_root=root,budget_limit=run.ARTIFACT_BUDGET);blob=archive();meta=metadata();meta.update(ownerKind='Stage',slot='plannerExecution',phase='bounded-observation');manifest=store.receive(io.BytesIO(blob),meta);spool=root/'raw-capture-0-1.tar';spool.write_bytes(blob);extraction=root/'native-0-1';b.extract_native(spool,manifest,extraction);b.retain('audit-result-0-1.json',run.raw(dict(pass_=False,authority=False,history=False,finance=False,temporal=False,terminalDisposition=False,costCents=0,tokens=0,errors=[],roleCounts={})|{'pass':False}));return b,store,manifest,spool,extraction,blob
+ def test_missing_cas_refuses_before_deleting_working_evidence(self):
+  b,s,m,spool,extraction,blob=self.fixture();(s.chunks/m['chunks'][0]['sha256']).unlink()
+  with self.assertRaises((Refusal,OSError)):b.retire_native(0,1,m,s)
+  self.assertTrue(extraction.is_dir());self.assertEqual(spool.read_bytes(),blob)
+ def test_unarchived_working_edit_is_preserved(self):
+  b,s,m,spool,extraction,blob=self.fixture();note=extraction/'unarchived-note.txt';note.write_text('preserve this edit')
+  with self.assertRaises(Refusal):b.retire_native(0,1,m,s)
+  self.assertEqual(note.read_text(),'preserve this edit');self.assertEqual(spool.read_bytes(),blob);self.assertTrue((extraction/'repo.git/objects/ab/object').exists())
+ def test_cancelled_retirement_preserves_both_copies(self):
+  b,s,m,spool,extraction,blob=self.fixture();b.store.cancelled=lambda:True
+  with self.assertRaises(Refusal):b.retire_native(0,1,m,s)
+  self.assertTrue(extraction.is_dir());self.assertEqual(spool.read_bytes(),blob)
 
 class AbsoluteBackendBounds(unittest.TestCase):
  def test_all_constituents_share_one_deadline(self):
@@ -314,7 +370,8 @@ class FailedBaselineObservationControls(unittest.TestCase):
   self.assertEqual(len(b.calls),2);self.assertTrue(value['pass']);self.assertFalse(value['observerBudgetExhausted']);self.assertEqual(value['originalDeadline'],60.)
  def test_complete_failed_window_exhausts_budget_with_honest_closure(self):
   b=self.backend([{'pass':False}]);value=self.observe(b)
-  self.assertFalse(value['pass']);self.assertTrue(value['collectionComplete']);self.assertTrue(value['observerBudgetExhausted']);self.assertEqual(value['originalDeadline'],60.);self.assertEqual(value['collectionFinishedAt'],59.45);self.assertLessEqual(value['lastAuditFinishedAt'],value['collectionFinishedAt']);self.assertIn('window-closed-0.json',[n for n,d in b.retained])
+  self.assertFalse(value['pass']);self.assertTrue(value['collectionComplete']);self.assertTrue(value['observerBudgetExhausted']);self.assertEqual(value['originalDeadline'],60.);self.assertEqual(value['observerFinishedAt'],59.45);self.assertLess(value['collectionFinishedAt'],value['observerFinishedAt']);self.assertLessEqual(value['lastAuditFinishedAt'],value['collectionFinishedAt'])
+  closure=json.loads(dict(b.retained)['window-closed-0.json']);self.assertFalse(closure['observerBudgetExhausted']);self.assertEqual(closure['collectionFinishedAt'],value['collectionFinishedAt']);self.assertNotIn('observerFinishedAt',closure)
  def test_missing_or_unsafe_collection_never_becomes_complete_failure(self):
   for answers in [[run.PendingEvidence('not yet')],[run.Failure('unsafe')],[{'pass':False},run.PendingEvidence('lost original')]]:
    with self.subTest(kind=type(answers[-1]).__name__):

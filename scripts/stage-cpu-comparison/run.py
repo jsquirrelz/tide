@@ -17,6 +17,7 @@ import pathlib
 import select
 import shutil
 import signal
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -52,6 +53,7 @@ def raw(value):return json.dumps(value,separators=(',',':'),sort_keys=True,allow
 def sha(value):return hashlib.sha256(value).hexdigest()
 class Failure(Exception):pass
 class PendingEvidence(Failure):pass
+class TransientCapture(PendingEvidence):pass
 
 def validate_audit_result(value):
  flags=['pass','authority','history','finance','temporal','terminalDisposition']
@@ -489,7 +491,7 @@ class KubernetesBackend:
   finally:os.close(fd)
   if manifest['archiveSHA256']!=identity['sha256'] or manifest['archiveBytes']!=identity['bytes']:raise Failure('raw producer and retained whole bytes differ')
   self.retain('reference-after-'+str(index)+'-'+str(sequence)+'.json',raw(dict(sha256=sha(after),stable=before==after)))
-  if before!=after:raise Failure('native catalog changed during capture')
+  if before!=after:raise TransientCapture('native catalog changed during capture')
   # Only captured content is extracted, with per-write guards and safe native
   # paths already authenticated by the receiver. Raw CAS bytes stay retained.
   archive_path=spool
@@ -522,7 +524,53 @@ class KubernetesBackend:
     snapshot['roles'].append(role)
   path=self.retain('audit-input-'+str(index)+'-'+str(sequence)+'.json',raw(snapshot))
   output=self.processes.call([str(self.audit),'--repo',str(repo),'--snapshot',str(path)],seconds=min(30,max(.001,deadline-self.clock())),limit=1024**2,allow_nonzero=True)
-  result=json.loads(output);validate_audit_result(result);self.retain('audit-result-'+str(index)+'-'+str(sequence)+'.json',output);return result
+  result=json.loads(output);validate_audit_result(result);self.retain('audit-result-'+str(index)+'-'+str(sequence)+'.json',output)
+  self.retire_native(index,sequence,manifest,archive_store)
+  return result
+ def retire_native(self,index,sequence,manifest,archive_store):
+  """Retire verified duplicate working bytes; retain every original CAS phase."""
+  if index not in [0,1] or type(sequence) is not int or sequence<1 or manifest['phase']['snapshotSequence']!=sequence:raise Refusal('retirement phase differs')
+  self.store.check_time();validate_audit_result(json.loads((self.root/('audit-result-'+str(index)+'-'+str(sequence)+'.json')).read_bytes()))
+  manifest_path=archive_store.manifests/(manifest['phaseID']+'.json')
+  if json.loads(manifest_path.read_bytes())!=manifest:raise Refusal('retirement manifest not durably retained')
+  archive_store.verified(manifest)
+  spool=self.root/('raw-capture-'+str(index)+'-'+str(sequence)+'.tar');extraction=self.root/('native-'+str(index)+'-'+str(sequence))
+  if extraction.is_symlink() or not extraction.is_dir() or extraction.resolve().parent!=self.root:raise Refusal('retirement working directory changed')
+  def fingerprint(path,size,digest):
+   self.store.check_time();fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+   try:
+    before=os.fstat(fd)
+    if not stat.S_ISREG(before.st_mode) or before.st_size!=size:raise Refusal('retirement duplicate size/type differs')
+    h=hashlib.sha256()
+    while True:
+     self.store.check_time();data=os.read(fd,65536)
+     if not data:break
+     h.update(data)
+    after=os.fstat(fd)
+    if (before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_ino,after.st_size,after.st_mtime_ns) or h.hexdigest()!=digest:raise Refusal('retirement duplicate bytes changed')
+    return before.st_ino,before.st_size,before.st_mtime_ns
+   finally:os.close(fd)
+  spool_identity=fingerprint(spool,manifest['archiveBytes'],manifest['archiveSHA256']);expected={v['name']:v for v in manifest['members'] if v['type']=='file'};actual={};actual_directories=set()
+  for base,dirs,files in os.walk(extraction,followlinks=False):
+   self.store.check_time();actual_directories.add(pathlib.Path(base).relative_to(extraction).as_posix())
+   if any((pathlib.Path(base)/name).is_symlink() for name in dirs):raise Refusal('retirement directory symlink')
+   for name in files:
+    path=pathlib.Path(base)/name;relative=path.relative_to(extraction).as_posix();row=expected.get(relative)
+    if row is None:raise Refusal('retirement working copy has unarchived data')
+    actual[path]=fingerprint(path,row['bytes'],row['sha256'])
+  directories=extraction_budget(manifest['members'])[1]
+  if {path.relative_to(extraction).as_posix() for path in actual}!=set(expected) or actual_directories!={str(v) for v in directories}:raise Refusal('retirement working census differs')
+  proof=dict(phaseID=manifest['phaseID'],manifest=str(manifest_path),archiveSHA256=manifest['archiveSHA256'],archiveBytes=manifest['archiveBytes'],members=len(manifest['members']),originalCASRetained=True,wholeBytesAndMemberHashesVerified=True,replayable=True)
+  self.retain('retirement-intent-'+str(index)+'-'+str(sequence)+'.json',raw(proof))
+  for base,dirs,files in os.walk(extraction,topdown=False,followlinks=False):
+   for name in files:
+    self.store.check_time();path=pathlib.Path(base)/name;s=path.lstat()
+    if (s.st_ino,s.st_size,s.st_mtime_ns)!=actual[path]:raise Refusal('retirement working file changed before unlink')
+    path.unlink()
+   self.store.check_time();pathlib.Path(base).rmdir()
+  self.store.check_time();s=spool.lstat()
+  if (s.st_ino,s.st_size,s.st_mtime_ns)!=spool_identity:raise Refusal('retirement spool changed before unlink')
+  spool.unlink();self.retain('working-retired-'+str(index)+'-'+str(sequence)+'.json',raw(proof))
  def extract_native(self,archive_path,manifest,extraction):
   unit=max(BLOCK,os.statvfs(self.store.root).f_frsize);overhead=unit+((METADATA+unit-1)//unit)*unit
   limit,directories,files=extraction_budget(manifest['members'],unit);self.store.check_time();self.store.guard(limit)
@@ -571,10 +619,9 @@ class KubernetesBackend:
  def _observe(self,index,deadline):
   # The original 2400s budget includes closure. Do not start a fresh polling
   # interval in its final20s; retain the last complete audit and its actual cut.
-  close_at=self.store.deadline-.05;last_result=None;last_audit_finished=None
+  close_at=self.store.deadline-.05;closure_reserve=min(20,max(.05,(close_at-self.clock())/4));last_result=None;last_audit_finished=None
   while self.clock()<close_at:
-   if last_result is not None and close_at-self.clock()<=20:
-    time.sleep(max(0,close_at-self.clock()));break
+   if last_result is not None and close_at-self.clock()<=closure_reserve:break
    self.capacity();sequence=self.next_sequence(index)
    pressure=self.processes.call(['docker','exec',CONTAINER,'cat','/sys/fs/cgroup/cpu.stat','/sys/fs/cgroup/cpu.pressure','/sys/fs/cgroup/memory.current','/sys/fs/cgroup/memory.events','/proc/pressure/io'],seconds=min(10,max(.001,deadline-self.clock())),limit=65536)
    self.retain('pressure-'+str(index)+'-'+str(sequence)+'.txt',pressure)
@@ -584,15 +631,24 @@ class KubernetesBackend:
     last_result=result;last_audit_finished=self.clock()
     if result['pass']:
      return dict(result,collectionComplete=True,observerBudgetExhausted=False,originalDeadline=deadline,collectionFinishedAt=self.clock(),lastAuditFinishedAt=last_audit_finished)
+   except TransientCapture:
+    # The exact raw archive and both catalogs remain retained, but this
+    # concurrent-write sample confers no acceptance. Retry only within the
+    # same original deadline; malformed/truncated/unsafe captures still abort.
+    pass
    except PendingEvidence:
     # An initial missing native intent is not an audit result. Every raw API
     # observation remains retained; no completed archive/audit is invented.
     if last_result is not None:raise Failure('previously complete native evidence became unavailable')
-   time.sleep(min(20,max(0,close_at-self.clock())))
+   time.sleep(min(20,max(0,close_at-self.clock()-(closure_reserve if last_result is not None else 0))))
   if last_result is None:raise Failure('original observer ended without a complete native audit')
   self.store.check_time()
-  result=dict(last_result,collectionComplete=True,observerBudgetExhausted=True,originalDeadline=deadline,collectionFinishedAt=self.clock(),lastAuditFinishedAt=last_audit_finished)
-  self.retain('window-closed-'+str(index)+'.json',raw(result));return result
+  result=dict(last_result,collectionComplete=True,observerBudgetExhausted=False,originalDeadline=deadline,collectionFinishedAt=self.clock(),lastAuditFinishedAt=last_audit_finished,closureReserveSeconds=closure_reserve)
+  self.retain('window-closed-'+str(index)+'.json',raw(result))
+  # Write while reserved time remains, then spend the same original work
+  # budget without further disk writes. Never advertise exhaustion early.
+  time.sleep(max(0,close_at-self.clock()));self.store.check_time()
+  return dict(result,observerBudgetExhausted=True,observerFinishedAt=self.clock())
 
 def main(argv=None):
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('mode',nargs='?',choices=['plan','validate','execute'],default='plan')
