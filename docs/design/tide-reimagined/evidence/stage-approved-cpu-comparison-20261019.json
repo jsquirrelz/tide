@@ -64,18 +64,379 @@
     "registryCorrectionSkips": 0,
     "registryCorrectionTests": 76
   },
+  "collectorLifecycleCorrection": {
+    "actualOwnedDuplicateRetirement": {
+      "baselineOriginalResult": "FAIL",
+      "helperSHA256": "10aa8ecdfd7c95e2e3193a0e24805ad3e4ffb344e8482721ebd39dbe7b244ece",
+      "originalCASRetained": true,
+      "packageHashes": {
+        "phase_evidence.py": "b3fc9d4f6163a250560a49397fdea94ffcf3d7847a9c1741a563d2327219a83f",
+        "run.py": "d553bdb4cfdc9445e6e4ff07b3759339f05c74ce181ab541b1089c2c0908de9e",
+        "test_phase_evidence.py": "b7b5d1078c904d3f08678ee2b638d66cd7f19b82370e79b18b23c10c11d1b002",
+        "test_runtime.py": "4bfa369fda76aeee3d774419a02db5dd945e1c440a784718b74408de63237078",
+        "testdata/causal-source-binding.json": "9b8e57dc9c171080e47fa3c52a49bc361d2b1ff7453a7971f283f7b9257e7d5a",
+        "testdata/current-manager-config-safe.json": "beeafc2969c02809d4edf94836ed69444f780f5170dd7cdaa881b95ff727ad44",
+        "testdata/current-project-spec.json": "89fc6d977eb4d17fd9996a462549836d420ee31f083915aadf7e95c9b06e6499",
+        "testdata/parent-reviewed-auth-launcher.py": "a9ef9c9d6a8a9873f1939b91b5c51917d638cba8bae00627e213e5a997f17bf8",
+        "testdata/parent-reviewed-server.py": "da7a30a108a4a6287d6bb1452f0f1e978dcb272c98386860823b7d702b8f816b"
+      },
+      "rows": [
+        {
+          "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "05d6f2bfd75e7a728f2f85e324801defbbc4dfe81e7474bb7399478ccdc98af3",
+          "sequence": 7
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "0e206e3c64d27b886b46c0168b3891249d68d2191874b59305fbf0dc89097f8b",
+          "sequence": 22
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "106628c87aa1f2ebdbb90cb3eda3beae3d80dda8d6936a5951039d872ba6b27f",
+          "sequence": 31
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "14417fe71aa9a0fb7369aa3c93c52578bb827240cd18140e9c2f3981c7718004",
+          "sequence": 30
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "14a651b805a8abc1c816b7c96451782ec8bdf1222ac8b05137ca09710bfb1b48",
+          "sequence": 20
+        },
+        {
+          "archiveSHA256": "9d81b5b5e1103deac24ac9698095157705148ec247a3d30b1147d207fb2b13c1",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "17c42a7060ba29d4c227005e1dca6ab2306b546a3043b1363bb73b9857535dff",
+          "sequence": 42
+        },
+        {
+          "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "1f7342b08624de0c15a5a2590736418c33071869a52b34a62093115718d1e511",
+          "sequence": 36
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "2104f8c9e26a2d26dbd87edc16cee69cc371e2b50d9d8085d05883213eb3d06a",
+          "sequence": 23
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "2138090eebdb3fabe84fb3cf938e7fcda80c03bca4c52f5da3b88677e60b15ab",
+          "sequence": 24
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "2c5f0ad7cb5eb3539147e788eef401a63919eec1e6e15a81bb66bf34abf9ffb1",
+          "sequence": 27
+        },
+        {
+          "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "2e81ad66a4147291567612459c3d9f1246e748f0d748107cbf51a0d1616c0513",
+          "sequence": 12
+        },
+        {
+          "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "3f026494cd0f2ef7497f02f9d06123f05a2c789b141f4a1d66f3b40d682e0ae5",
+          "sequence": 15
+        },
+        {
+          "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "4f0f80522a5e036dcad2481a4cb2dd55735171db37cfc4b17afbcc146fcd9f3d",
+          "sequence": 37
+        },
+        {
+          "archiveSHA256": "95f2baba3dc6f2bb9888e76adf98288350d2da104b3b411e6332e5dcb28e657f",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "506e1c073af7d7d32a870ac191d6da8aa82fa180d7a38eeba65d67c4bd496f03",
+          "sequence": 19
+        },
+        {
+          "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "52f704585e86a7a5af9cf58864929f97de847a60841f5a646e67c63ca4975cf0",
+          "sequence": 17
+        },
+        {
+          "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "55f498406cf0c370e3d513a04a299a3ef021e9bc4f0540b91044c896d37c31c4",
+          "sequence": 11
+        },
+        {
+          "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "5c1b09b3ece2b0cf389545ff4725d04634bf7c8d0b472d9582c6363f2306c460",
+          "sequence": 10
+        },
+        {
+          "archiveSHA256": "9a88594f30673cc9cafc3157af1b944762c6416bc49326a9bb93dc47eb09cc56",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "5d15d0c579103cdd124dbaa075731a7ccc25512c1f4b98d91fa1d3b8c1807934",
+          "sequence": 40
+        },
+        {
+          "archiveSHA256": "9d81b5b5e1103deac24ac9698095157705148ec247a3d30b1147d207fb2b13c1",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "6097c8b06437db7ec54da9e131051ee7527c88522742882357435c794943c095",
+          "sequence": 41
+        },
+        {
+          "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "661737e616ee2fee769ac6bc8a3f88f5d735018471eb84d752b12734b3f31573",
+          "sequence": 9
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "6ab803d258868098cff2e5fdb3ac61c3d3b266568939173f00a6c94c4e9edbc3",
+          "sequence": 21
+        },
+        {
+          "disposition": "preserved incomplete forensic phase",
+          "sequence": 44
+        },
+        {
+          "archiveSHA256": "1f8eec62dade34e3b239a7340e273bd226110e4813144422101117e9db937d30",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "73f4637953d531b415e301096bba387a5adc6f78864894d864dd320d5d7a87de",
+          "sequence": 33
+        },
+        {
+          "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "745351552664a681abf3928174655740b07fcdb319b4eaa5090c55b98cdb7f8e",
+          "sequence": 8
+        },
+        {
+          "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "840dae5d27321d15b63a064d9fe538efbb10d81ebe62b1a751bd9a8beadcd001",
+          "sequence": 38
+        },
+        {
+          "archiveSHA256": "8a8ccb20ca41dae0856965a505c4a68181c1819c39ca165df3c0745283d0dbda",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "9cbd6759314b168acd7df24e0665e453a6ecb67b4c3e721551d87a96367dd678",
+          "sequence": 35
+        },
+        {
+          "archiveSHA256": "8a8ccb20ca41dae0856965a505c4a68181c1819c39ca165df3c0745283d0dbda",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "9fda39b09e14fec44693004ea25c59f13a2350205a425b04b5f8ac1253583466",
+          "sequence": 34
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "a3e10e3e73229022003240e840b894304c017d55774dffa86bcebe6e93f601a6",
+          "sequence": 26
+        },
+        {
+          "archiveSHA256": "9d81b5b5e1103deac24ac9698095157705148ec247a3d30b1147d207fb2b13c1",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "a6879f8d6195d07f7190a6399886c580c81e44f1fd5ae0546b79ae8dcc8e277d",
+          "sequence": 43
+        },
+        {
+          "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "a793c9bb49aa394cac68cff95ea7a2044a34bbf1b14bba289a087c2404261b68",
+          "sequence": 5
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "a9f2dc8ca1e7a1b4fe7a218e131a8647d6aa8ed543d83a7a7adb74f3ff558183",
+          "sequence": 28
+        },
+        {
+          "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "aefb57fb10ce238bfd2387618a1b5e807030d0308862b62236b7e02acfb6addb",
+          "sequence": 13
+        },
+        {
+          "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "b67d3dd3ae6e7f16d50795b5ebf941b163b643a241d03916758315b64fc9b778",
+          "sequence": 14
+        },
+        {
+          "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "bfa6aba0c5a6f13b984c6c571786d47c30c5656cef6c81f2c8b9a53485af168d",
+          "sequence": 4
+        },
+        {
+          "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "c5ae0e49cd1f597b9de66ec70f786b0d7c5c3984447a0ec72d08c72339356a3a",
+          "sequence": 16
+        },
+        {
+          "archiveSHA256": "5651b4873a6ee77be6f9cf7a8248e4addbce4d355973c337ff85b3ee1044f15b",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "c5bfb066caed1d971b747a17203e41c45f5168a7ce846e5b3ef1985f4816bc20",
+          "sequence": 32
+        },
+        {
+          "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "c6f3dff462fbfb0c572a6d6207fd68b65a348fd80dc3c4209d41b69626c0cdae",
+          "sequence": 39
+        },
+        {
+          "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "d6c3d7199fefe1a3b0fb75c2e5f8cb12b8b1566ac653a705c4abe06ff3c1e1c6",
+          "sequence": 6
+        },
+        {
+          "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "dc05a5d36d9bc814a6a23098e50d58a5ccf538c02527d03f565da357350e1462",
+          "sequence": 18
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "e95a5e5741880e5a0c5a3b3e1818c3f7f5ef7e6f0c8c72d51f0c255c4db6dfce",
+          "sequence": 29
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "disposition": "verified duplicate working bytes retired",
+          "phaseID": "fdec102b2183d4dcfcbb970e1e7437be734531cf2a7d5d17d7ef5c9992c1e456",
+          "sequence": 25
+        }
+      ],
+      "runtimeMutation": false,
+      "seconds": 161.06094501400366,
+      "state": "PASS",
+      "utc": "2026-10-19T23:32:26.648825+00:00"
+    },
+    "changes": [
+      "retire only verified duplicate extraction/spool bytes after durable exact CAS/member verification; preserve every original phase",
+      "normal concurrent ref changes yield unaccepted transient samples within the same original deadline; malformed/unsafe evidence still aborts",
+      "write honest closing receipt inside reserved time, then spend original budget without further writes"
+    ],
+    "failedIntermediateSuite": {
+      "actualWaitExit": 1,
+      "descendantExits": "UNKNOWN",
+      "logSHA256": "64fa359c30ae2e82b22070ddb52d18233e5fad80b750408c75e0813a4a780c76",
+      "seconds": 66.39056349708699
+    },
+    "independentWholeAndMemberVerification": true,
+    "intermediateFailure": "one obsolete collectionFinishedAt assertion; updated to verify observer completion plus earlier unexhausted receipt",
+    "positiveTransport": "synthetic fixture using actual local producers/receiver/Git/ordinary CLI; not live acceptance",
+    "qualification": {
+      "archiveVerification": [
+        {
+          "archiveSHA256": "fad3628f061ffe6fbfcc2373d6806ad07b12c2df7e8ece34c9dad5ae689e410c",
+          "exactWholeAndMembersVerified": true,
+          "members": 467,
+          "phaseID": "88c5170ab1e1f9a43f8451757ab38f1db81e27d1d9fa0cfb49a88a6e6d4c7cf9"
+        },
+        {
+          "archiveSHA256": "fad3628f061ffe6fbfcc2373d6806ad07b12c2df7e8ece34c9dad5ae689e410c",
+          "exactWholeAndMembersVerified": true,
+          "members": 467,
+          "phaseID": "d7ff34544e2c0c6f54a9198ccd68b0f6573c6d6403ddf3f9df6d73b80c69621f"
+        },
+        {
+          "archiveSHA256": "fad3628f061ffe6fbfcc2373d6806ad07b12c2df7e8ece34c9dad5ae689e410c",
+          "exactWholeAndMembersVerified": true,
+          "members": 467,
+          "phaseID": "c054c487fdb77cc16d2c66bcaebbc3a788035efcc5abd044db1ea86dfaad6344"
+        }
+      ],
+      "auditSHA256": "e55eb66ff3aa916fa52ef0fd045bc52f6dab8d1d101408eab0d0532e893fbc4d",
+      "fullNativePositive": true,
+      "liveBaselineUsedThisCode": false,
+      "materialNegatives": true,
+      "ordinaryCLIReplayAssertedByTest": true,
+      "packageHashes": {
+        "phase_evidence.py": "b3fc9d4f6163a250560a49397fdea94ffcf3d7847a9c1741a563d2327219a83f",
+        "run.py": "d553bdb4cfdc9445e6e4ff07b3759339f05c74ce181ab541b1089c2c0908de9e",
+        "test_phase_evidence.py": "b7b5d1078c904d3f08678ee2b638d66cd7f19b82370e79b18b23c10c11d1b002",
+        "test_runtime.py": "4bfa369fda76aeee3d774419a02db5dd945e1c440a784718b74408de63237078",
+        "testdata/causal-source-binding.json": "9b8e57dc9c171080e47fa3c52a49bc361d2b1ff7453a7971f283f7b9257e7d5a",
+        "testdata/current-manager-config-safe.json": "beeafc2969c02809d4edf94836ed69444f780f5170dd7cdaa881b95ff727ad44",
+        "testdata/current-project-spec.json": "89fc6d977eb4d17fd9996a462549836d420ee31f083915aadf7e95c9b06e6499",
+        "testdata/parent-reviewed-auth-launcher.py": "a9ef9c9d6a8a9873f1939b91b5c51917d638cba8bae00627e213e5a997f17bf8",
+        "testdata/parent-reviewed-server.py": "da7a30a108a4a6287d6bb1452f0f1e978dcb272c98386860823b7d702b8f816b"
+      },
+      "process": {
+        "actualWaitExit": 0,
+        "descendantExits": "UNKNOWN",
+        "logSHA256": "ae7b72240215aee495921dc66ae3ae677323db11a142b116907a04f99ecc01d8",
+        "seconds": 67.88825514400378
+      },
+      "pythonActualWaitExit": 0,
+      "pythonSkips": 0,
+      "pythonTests": 84,
+      "runtimeBackendOffline": true,
+      "utc": "2026-10-19T23:14:10.477056+00:00"
+    },
+    "sourceCommit": {
+      "actualWaitExit": 0,
+      "head": "39c7d34ab539d50ad3520e31c702f11b530e5270",
+      "hooksBypassed": false,
+      "seconds": 1.5507122119888663
+    }
+  },
+  "comparison": {
+    "projectsAdmitted": 0,
+    "quotaRaised": false,
+    "reason": "canonical stopped/settled baseline work was not verified; CPU approval does not waive the serial gate",
+    "state": "NOT RUN"
+  },
   "credentialFreeContinuationRecipes": {
+    "comparison_after_settlement.py": {
+      "bytes": 4829,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/comparison_after_settlement.py",
+      "sha256": "d5284283aec1f6d154832f54b80944823dd32ffaeb2f230adaa5f98d71f55ee3",
+      "source": "#!/usr/bin/env python3\n\"\"\"Use only the still-unused approved comparison admission after strict quiet.\"\"\"\nimport datetime,hashlib,json,os,pathlib,signal,sys\nsys.dont_write_bytecode=True\nP=pathlib.Path('/tmp/tide-approved-cpu-comparison-20261019');R=pathlib.Path('/Users/justinsearles/Projects/tide');sys.path.insert(0,str(R/'scripts/stage-cpu-comparison'))\nimport run\n\ndef load(path):return json.loads(path.read_text())\ndef private(name,value):\n fd=os.open(P/name,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n with os.fdopen(fd,'w') as f:json.dump(value,f,indent=2,sort_keys=True)\n\ndef perform(b):\n result=dict(state='FAIL',originalBaseline='FAIL',comparisonAdmitted=False,quotaRaised=False,fullGoalComplete=False,requirementsCompleted=[])\n try:\n  if not b.quiet(run.NAMESPACES[0],60):raise run.Failure('baseline canonical work remains nonterminal')\n  result['baselineCanonicalQuiet']=True\n  b.quota(4);result['quotaRaised']=True\n  b.setup(1,300);deadline=b.clock()+2400;result['comparisonOriginalDeadline']=deadline\n  value=b.window(1,deadline);result['comparisonAdmissionAttempted']=1 in b.admitted;result['comparisonAdmitted']=1 in b.project_uids;result['comparisonProjectUID']=b.project_uids.get(1);result['comparison']=value\n  if b.clock()>deadline or value.get('collectionComplete') is not True or value.get('originalDeadline')!=deadline or type(value.get('pass')) is not bool:raise run.Failure('original comparison window incomplete')\n  if not value['pass'] and value.get('observerBudgetExhausted') is not True:raise run.Failure('comparison stopped at early negative')\n  result['comparisonState']='PASS' if value['pass'] else 'FAIL'\n except BaseException as error:result['errorType']=type(error).__name__;result['comparisonState']='FAIL'\n finally:\n  result['comparisonAdmissionAttempted']=1 in b.admitted;result['comparisonAdmitted']=1 in b.project_uids;result['comparisonProjectUID']=b.project_uids.get(1)\n  try:b.rollback(60);result['rollback']='verified2CPU3GiB'\n  except BaseException as error:result['rollback']='FAILED';result['rollbackErrorType']=type(error).__name__\n return result\n\ndef main():\n if sys.argv[1:]!=['--execute-approved-unused-comparison']:raise SystemExit('explicit execution argument required')\n tracker=load(P/'settlement-tracker-result.json');assert tracker['state']=='CHEAP_TERMINAL_CANDIDATE_REQUIRES_CANONICAL_AUDIT'\n assert load(P/'observer-stdout.json')['state']=='FAIL' and not load(P/'observer-independent-rollback.json')['comparisonStarted']\n q=load(P/'collector-final-qualification.json');assert q['packageHashes']==run.package_hashes() and q['pythonTests']==84 and q['pythonActualWaitExit']==0 and q['pythonSkips']==0\n a=load(P/'authorization-approved.json');audit=pathlib.Path('/tmp/tide-guarded-runtime-preparation-20261019/tide-stage-audit-finance');assert a['approved'] and a['cpu']==[2,4,2] and a['windowsSeconds']==[2400,2400] and a['sharedNodeAllWorkloads'] and a['auditSHA256']==run.sha(audit.read_bytes())==q['auditSHA256']\n root=P/'execution';ready=load(root/'continuation-repair-ready.json');uid=load(root/'snapshot-0-1.json')['project']['metadata']['uid'];b=run.KubernetesBackend(root,audit);b.identities[0]=ready['namespaceUID'];b.project_uids[0]=uid;b.admitted.add(0);b.started[0]=ready['finishedAt'];b.sequences[0]=1000\n for path in sorted(list(root.glob('snapshot-0-*.json'))+list(root.glob('settlement-snapshot-0-*.json')),key=lambda f:f.stat().st_mtime_ns):\n  snap=load(path);assert snap['project']['metadata']['uid']==uid\n  for kind,cache in [('jobs',b.saved_jobs),('pods',b.saved_pods)]:\n   own=cache.setdefault(0,{})\n   for v in snap.get(kind)or[]:own[v['metadata']['uid']]=(v,dict(snapshot=path.name,sha256=run.sha(path.read_bytes()),resourceVersion=snap['listVersion']))\n with b.bound(b.clock()+60):\n  b.verify(2);b.capacity()\n  assert b.get('namespace',name=run.NAMESPACES[0])['metadata']['uid']==ready['namespaceUID'] and b.get('project',run.NAMESPACES[0],run.PROJECTS[0])['metadata']['uid']==uid\n  assert json.loads(b.kubectl('get','namespace',run.NAMESPACES[1],'--ignore-not-found','-o','json')or b'null') is None\n private('unused-comparison-started.json',dict(pid=os.getpid(),utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),packageHashes=run.package_hashes(),helperSHA256=run.sha(pathlib.Path(__file__).read_bytes()),baselineOriginalResult='FAIL',baselineReadmitted=False))\n def interrupt(*unused):raise KeyboardInterrupt()\n old=signal.signal(signal.SIGTERM,interrupt)\n try:result=perform(b)\n finally:signal.signal(signal.SIGTERM,old)\n for name,value in [('unused-comparison-result.json',result),('unused-comparison-processes.json',b.processes.receipts)]:\n  try:b.retain(name,run.raw(value))\n  except run.Refusal:result['finalReceiptPersisted']=False\n print(json.dumps(result,sort_keys=True));return 1\nif __name__=='__main__':raise SystemExit(main())\n"
+    },
     "continue_unadmitted.py": {
       "bytes": 7852,
       "path": "/tmp/tide-approved-cpu-comparison-20261019/continue_unadmitted.py",
       "sha256": "7f00b7b28ff6793769ff0a58fee15fcd087aa29003d06dd886476c5b3b24cad5",
       "source": "#!/usr/bin/env python3\n\"\"\"One diagnostic continuation; the original setup remains FAIL permanently.\"\"\"\nimport argparse,datetime,hashlib,json,os,pathlib,signal,sys,time\nsys.dont_write_bytecode=True\nP=pathlib.Path('/tmp/tide-approved-cpu-comparison-20261019');R=pathlib.Path('/Users/justinsearles/Projects/tide');OLD=pathlib.Path('/tmp/tide-guarded-runtime-preparation-20261019')\nsys.path.insert(0,str(R/'scripts/stage-cpu-comparison'))\nimport run\n\ndef load(path):return json.loads(path.read_text())\ndef private(name,value):\n data=(json.dumps(value,indent=2,sort_keys=True)+'\\n').encode();fd=os.open(P/name,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n with os.fdopen(fd,'wb') as f:f.write(data)\n\ndef authenticate():\n original=load(P/'runtime-stdout.json');rollback=load(P/'rollback-verification.json');correction=load(P/'correction-handoff.json');approval=load(P/'authorization-approved.json')\n assert original['state']=='FAIL' and original['windows']==[] and rollback['baselineProjects']==0 and rollback['originalWindowsStarted']==0\n assert correction['checks']['fullSuiteWithExistingAudit']['passed']==76 and correction['checks']['fullSuiteWithExistingAudit']['skipped']==0\n assert run.package_hashes()==correction['packageHashes']\n audit=OLD/'tide-stage-audit-finance';assert run.sha(audit.read_bytes())==approval['auditSHA256']\n expected=dict(approved=True,packageHashes=run.package_hashes(),auditSHA256=approval['auditSHA256'],nodeUID=run.NODE_UID,containerID=run.CONTAINER,memoryBytes=run.MEMORY,namespaces=list(run.NAMESPACES),windowsSeconds=[2400,2400],cpu=[2,4,2],sharedNodeAllWorkloads=True)\n old=expected.copy();old['packageHashes']=approval['packageHashes'];assert approval==old\n root=P/'execution';assert root.is_dir() and not list(root.glob('snapshot-*.json')) and not list(root.glob('admission-*.json'))\n prior=next(load(f) for f in sorted(P.glob('monitor-*.json')) if load(f).get('namespaces',{}).get(run.NAMESPACES[0]))\n retained={v['name']:v['uid'] for v in prior['namespaces'][run.NAMESPACES[0]] if v['kind']=='Deployment'};assert set(retained)=={'repo','inference','manager','dashboard'}\n return root,audit,expected,retained\n\nclass Continuation(run.KubernetesBackend):\n def __init__(self,root,audit,retained):super().__init__(root,audit);self.retained=retained\n def preflight(self):\n  with self.bound(self.clock()+300):\n   self.verify(2);capacity=self.capacity();ns=run.NAMESPACES[0];namespace=self.get('namespace',name=ns);self.identities[0]=namespace['metadata']['uid']\n   for kind in ['projects','stages','tasks','jobs']:\n    if self.get(kind,ns).get('items'):raise run.Failure('baseline already has work; no repeated admission allowed')\n   for name,uid in self.retained.items():\n    dep=self.get('deployment',ns,name)\n    if dep['metadata']['uid']!=uid or dep['spec']['template']['spec']['containers'][0]['image']!=run.image('git-http' if name=='repo' else 'worker' if name=='inference' else name):raise run.Failure('original baseline Deployment changed')\n   if json.loads(self.kubectl('get','namespace',run.NAMESPACES[1],'--ignore-not-found','-o','json') or b'null') is not None:raise run.Failure('comparison namespace already exists')\n   for kind in ['mutatingwebhookconfigurations','validatingwebhookconfigurations']:\n    for cfg in self.get(kind)['items']:\n     for hook in cfg.get('webhooks',[]):\n      relevant=any(any(g in ['*','tideproject.k8s'] for g in rule.get('apiGroups',[])) and any(v in ['*','*/*','projects','projects/*','stages','stages/*','tasks','tasks/*'] for v in rule.get('resources',[])) for rule in hook.get('rules',[]))\n      if relevant and any(run.selector_matches(hook.get('namespaceSelector',{}),run.resources(i)[0]['metadata']['labels']) for i in [0,1]):raise run.Failure('existing admission overlaps continuation')\n   for role,digest in run.PINS.items():\n    value=json.loads(self.processes.call(['docker','exec',run.CONTAINER,'crictl','inspecti',run.image(role)],seconds=20))\n    if not any('@sha256:'+digest in x for x in value.get('status',{}).get('repoDigests',[])):raise run.Failure('current image pin absent')\n   self.retain('continuation-preflight.json',run.raw(dict(namespaceUID=self.identities[0],retainedDeployments=self.retained,capacity=capacity,originalSetup='FAIL',originalWindowsStarted=0)))\n def setup(self,index,seconds):\n  if index:return super().setup(index,seconds)\n  deadline=self.clock()+seconds\n  with self.bound(deadline):\n   ns=run.NAMESPACES[0]\n   if self.get('namespace',name=ns)['metadata']['uid']!=self.identities[0]:raise run.Failure('baseline namespace changed')\n   dep=self.get('deployment',ns,'manager');container=dep['spec']['template']['spec']['containers'][0];env=container['env'];position=next(i for i,v in enumerate(env) if v['name']=='TIDE_INFERENCE_ENDPOINTS');old=env[position]['value']\n   if dep['metadata']['uid']!=self.retained['manager'] or json.loads(old)!=[run.endpoint(ns)]:raise run.Failure('registry repair not exact original generated field')\n   new=json.dumps([{k:v for k,v in run.endpoint(ns).items() if k!='digest'}],separators=(',',':'));path='/spec/template/spec/containers/0/env/'+str(position)+'/value'\n   patch=[dict(op='test',path='/metadata/uid',value=dep['metadata']['uid']),dict(op='test',path='/metadata/resourceVersion',value=dep['metadata']['resourceVersion']),dict(op='test',path=path,value=old),dict(op='replace',path=path,value=new)]\n   self.kubectl('patch','deployment','manager','-n',ns,'--type=json','-p',json.dumps(patch,separators=(',',':')))\n   self.retain('continuation-registry-repair.json',run.raw(dict(originalSetup='FAIL',deploymentUID=dep['metadata']['uid'],originalResourceVersion=dep['metadata']['resourceVersion'],patch=patch,onlyChange='omit generated operator-registry digest',repairDeadline=deadline)))\n   for name in ['repo','inference','manager','dashboard']:\n    remaining=deadline-self.clock()\n    if remaining<=0:raise run.Failure('separate bounded repair readiness expired')\n    self.kubectl('rollout','status','deployment/'+name,'-n',ns,'--timeout='+str(int(remaining))+'s',seconds=remaining)\n   ca=(self.root/'tls-0/manager-webhook.crt').read_bytes()\n   for value in run.webhook_resources(0,ca):self.create(value)\n   self.started[0]=self.clock();self.retain('continuation-repair-ready.json',run.raw(dict(namespaceUID=self.identities[0],originalSetup='FAIL',repairDeadline=deadline,finishedAt=self.clock(),firstProjectAdmissionStillUnused=True)))\n\ndef main():\n parser=argparse.ArgumentParser();parser.add_argument('--execute-approved',action='store_true');args=parser.parse_args();root,audit,expected,retained=authenticate()\n if not args.execute_approved:print(json.dumps(dict(mode='INERT',originalSetup='FAIL',windowsStarted=0,namespaces=expected['namespaces'],cpu=expected['cpu'],memoryBytes=expected['memoryBytes'],correctedPackageAuthenticated=True)));return 0\n private('continuation-started.json',dict(pid=os.getpid(),startedUTC=datetime.datetime.now(datetime.timezone.utc).isoformat(),helperSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),correctedAuthorization=expected,originalSetup='FAIL',retainedDeployments=retained))\n backend=Continuation(root,audit,retained)\n def interrupt(*unused):raise KeyboardInterrupt()\n previous=signal.signal(signal.SIGTERM,interrupt)\n try:result=run.Experiment(backend).run()\n finally:signal.signal(signal.SIGTERM,previous)\n result['diagnosticState']=result['state'];result['state']='FAIL';result['originalSetup']='FAIL';result['kind']='supplemental still-unused original observer windows; original setup never promoted'\n for name,value in [('continuation-terminal-result.json',result),('continuation-processes.json',backend.processes.receipts)]:\n  try:backend.retain(name,run.raw(value))\n  except run.Refusal:result['finalReceiptPersisted']=False\n print(json.dumps(result,sort_keys=True));return 1\nif __name__=='__main__':raise SystemExit(main())\n"
     },
+    "late_baseline_audit.py": {
+      "bytes": 2602,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/late_baseline_audit.py",
+      "sha256": "c8acc884d3491ec67c724d2c0048311888f5df39642028aa870f1d286d9934db",
+      "source": "#!/usr/bin/env python3\n\"\"\"One bounded native diagnostic after recovery; never original-window acceptance.\"\"\"\nimport datetime,json,os,pathlib,sys\nsys.dont_write_bytecode=True\nP=pathlib.Path('/tmp/tide-approved-cpu-comparison-20261019');R=pathlib.Path('/Users/justinsearles/Projects/tide');sys.path.insert(0,str(R/'scripts/stage-cpu-comparison'))\nimport run\n\ndef load(p):return json.loads(p.read_text())\ndef main():\n tracker=load(P/'settlement-tracker-result.json');assert tracker['state']!='CHEAP_TERMINAL_CANDIDATE_REQUIRES_CANONICAL_AUDIT'\n assert load(P/'collector-final-qualification.json')['packageHashes']==run.package_hashes()\n X=P/'execution';ready=load(X/'continuation-repair-ready.json');uid=load(X/'snapshot-0-1.json')['project']['metadata']['uid'];b=run.KubernetesBackend(X,pathlib.Path('/tmp/tide-guarded-runtime-preparation-20261019/tide-stage-audit-finance'));b.identities[0]=ready['namespaceUID'];b.project_uids[0]=uid\n for path in sorted(list(X.glob('snapshot-0-*.json'))+list(X.glob('settlement-snapshot-0-*.json')),key=lambda f:f.stat().st_mtime_ns):\n  snap=load(path);assert snap['project']['metadata']['uid']==uid\n  for kind,cache in [('jobs',b.saved_jobs),('pods',b.saved_pods)]:\n   own=cache.setdefault(0,{})\n   for value in snap.get(kind)or[]:own[value['metadata']['uid']]=(value,dict(snapshot=path.name,sha256=run.sha(path.read_bytes()),resourceVersion=snap['listVersion']))\n start=b.clock();out=dict(state='FAIL',scope='one post-window native diagnostic, not original-window acceptance or permission to raise quota',baselineOriginalResult='FAIL',comparisonStarted=False,canonicalQuietVerified=False)\n try:\n  with b.bound(start+60):\n   b.verify(2)\n   assert b.get('namespace',name=run.NAMESPACES[0])['metadata']['uid']==ready['namespaceUID']\n   snapshot=b.snapshot(0,2001);out['cheapTerminalCandidate']=run.candidate_quiet(snapshot);out['audit']=b.native(0,snapshot,2001,start+60,phase='post-window-quiet');out['state']='CAPTURED'\n except BaseException as error:out['errorType']=type(error).__name__\n out.update(seconds=b.clock()-start,originalDeadlineUnchanged=True,packageHashes=run.package_hashes(),helperSHA256=run.sha(pathlib.Path(__file__).read_bytes()),utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),processes=b.processes.receipts)\n fd=os.open(P/'late-baseline-audit-result.json',os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n with os.fdopen(fd,'w') as f:json.dump(out,f,indent=2)\n print(json.dumps({k:v for k,v in out.items()if k not in ['packageHashes','processes']}));return 0 if out['state']=='CAPTURED'else 1\nif __name__=='__main__':raise SystemExit(main())\n"
+    },
     "resume_original_observer.py": {
       "bytes": 5165,
       "path": "/tmp/tide-approved-cpu-comparison-20261019/resume_original_observer.py",
       "sha256": "9a3b6ca0fe44b365b586b511243192173449df99e4b72eb0cf6655abec7a052d",
       "source": "#!/usr/bin/env python3\n\"\"\"Resume read-only collection on the SAME original baseline deadline; never readmit.\"\"\"\nimport contextlib,datetime,hashlib,json,os,pathlib,signal,sys,time\nsys.dont_write_bytecode=True\nP=pathlib.Path('/tmp/tide-approved-cpu-comparison-20261019');R=pathlib.Path('/Users/justinsearles/Projects/tide');OLD=pathlib.Path('/tmp/tide-guarded-runtime-preparation-20261019');sys.path.insert(0,str(R/'scripts/stage-cpu-comparison'))\nimport run\n\ndef load(n):return json.loads((P/n).read_text())\ndef private(n,v):\n fd=os.open(P/n,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n with os.fdopen(fd,'w') as f:json.dump(v,f,indent=2,sort_keys=True)\n\ndef completed(b,value,deadline):\n if b.clock()>deadline or value.get('collectionComplete') is not True or value.get('originalDeadline')!=deadline or type(value.get('pass')) is not bool:raise run.Failure('same original observer collection incomplete')\n if not value['pass'] and value.get('observerBudgetExhausted') is not True:raise run.Failure('early negative cannot end original budget')\n\ndef windows(b,deadline):\n result=dict(state='FAIL',windows=[],originalSetup='FAIL',initialCollector='FAIL',fullGoalComplete=False,requirementsCompleted=[],baselineOriginalDeadline=deadline,continuousCollection=False)\n try:\n  if b.clock()>=deadline:raise run.Failure('original baseline deadline already elapsed')\n  with b.bound(deadline):value=b.observe(0,deadline)\n  completed(b,value,deadline);result['windows'].append(value)\n  if not b.quiet(run.NAMESPACES[0],60):raise run.Failure('baseline canonical work not terminal')\n  b.quota(4);b.setup(1,300);comparison_deadline=b.clock()+2400\n  with b.bound(comparison_deadline):value=b.window(1,comparison_deadline)\n  completed(b,value,comparison_deadline);result['windows'].append(value)\n  result['diagnosticState']='PASS' if all(v['pass'] for v in result['windows']) else 'FAIL'\n except BaseException as error:result['diagnosticState']='FAIL';result['errorType']=type(error).__name__\n finally:\n  try:b.rollback(60);result['rollback']='verified2CPU3GiB'\n  except BaseException as error:result['rollback']='FAILED';result['rollbackErrorType']=type(error).__name__\n return result\n\ndef main():\n if sys.argv[1:]!=['--execute-approved']:raise SystemExit('explicit approved execution argument required')\n original=load('runtime-stdout.json');second=load('continuation-stdout.json');assert original['state']=='FAIL' and second['state']=='FAIL'\n root=P/'execution';ready=json.loads((root/'continuation-repair-ready.json').read_text());snapshot=json.loads((root/'snapshot-0-1.json').read_text());uid=snapshot['project']['metadata']['uid'];deadline=ready['finishedAt']+2400\n qualification=load('post-audit-qualification.json');assert qualification['packageHashes']==run.package_hashes() and qualification['pythonTests']==78 and qualification['pythonActualWaitExit']==0\n audit=OLD/'tide-stage-audit-finance';approval=load('authorization-approved.json');assert approval['approved'] is True and run.sha(audit.read_bytes())==approval['auditSHA256'] and approval['cpu']==[2,4,2] and approval['windowsSeconds']==[2400,2400] and approval['sharedNodeAllWorkloads'] is True\n b=run.KubernetesBackend(root,audit);b.identities[0]=ready['namespaceUID'];b.project_uids[0]=uid;b.sequences[0]=max(int(v.stem.split('-')[-1]) for v in root.glob('snapshot-0-*.json'));b.started[0]=ready['finishedAt'];b.admitted.add(0)\n for kind,cache in [('jobs',b.saved_jobs),('pods',b.saved_pods)]:\n  cache[0]={v['metadata']['uid']:(v,dict(snapshot='snapshot-0-1.json',sha256=run.sha((root/'snapshot-0-1.json').read_bytes()),resourceVersion=snapshot['listVersion'])) for v in snapshot.get(kind) or []}\n with b.bound(b.clock()+60):\n  b.verify(2);b.capacity()\n  if b.get('namespace',name=run.NAMESPACES[0])['metadata']['uid']!=ready['namespaceUID']:raise run.Failure('original namespace replaced')\n  if b.get('project',run.NAMESPACES[0],run.PROJECTS[0])['metadata']['uid']!=uid:raise run.Failure('original Project replaced')\n  if json.loads(b.kubectl('get','namespace',run.NAMESPACES[1],'--ignore-not-found','-o','json') or b'null') is not None:raise run.Failure('comparison already exists')\n private('observer-resume-started.json',dict(pid=os.getpid(),utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),sameProjectUID=uid,namespaceUID=ready['namespaceUID'],baselineOriginalDeadline=deadline,remainingSeconds=deadline-b.clock(),conservativeDeadlineBasis='repair-ready receipt precedes original first admission; no renewed2400s',packageHashes=run.package_hashes(),helperSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),initialSetup='FAIL',initialCollector='FAIL',continuousCollection=False))\n def interrupt(*unused):raise KeyboardInterrupt()\n previous=signal.signal(signal.SIGTERM,interrupt)\n try:result=windows(b,deadline)\n finally:signal.signal(signal.SIGTERM,previous)\n for name,value in [('observer-resume-terminal-result.json',result),('observer-resume-processes.json',b.processes.receipts)]:\n  try:b.retain(name,run.raw(value))\n  except run.Refusal:result['finalReceiptPersisted']=False\n print(json.dumps(result,sort_keys=True));return 1\nif __name__=='__main__':raise SystemExit(main())\n"
+    },
+    "retire_verified_working_copies.py": {
+      "bytes": 2184,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/retire_verified_working_copies.py",
+      "sha256": "10aa8ecdfd7c95e2e3193a0e24805ad3e4ffb344e8482721ebd39dbe7b244ece",
+      "source": "#!/usr/bin/env python3\n\"\"\"Bounded cleanup of exact duplicate audited files; original CAS stays intact.\"\"\"\nimport datetime,json,os,pathlib,sys,time\nsys.dont_write_bytecode=True\nP=pathlib.Path('/tmp/tide-approved-cpu-comparison-20261019');R=pathlib.Path('/Users/justinsearles/Projects/tide');sys.path.insert(0,str(R/'scripts/stage-cpu-comparison'))\nimport run\n\ndef main():\n if sys.argv[1:]!=['--retire-verified-owned-duplicates']:raise SystemExit('explicit argument required')\n assert (P/'settlement-tracker-result.json').is_file()\n assert json.loads((P/'collector-final-qualification.json').read_text())['packageHashes']==run.package_hashes()\n X=P/'execution';b=run.KubernetesBackend(X,pathlib.Path('/tmp/tide-guarded-runtime-preparation-20261019/tide-stage-audit-finance'));start=b.clock();rows=[];state='PASS';store=run.Store(X/'archive-window-0',budget_root=X,budget_limit=run.ARTIFACT_BUDGET,deadline=start+180)\n try:\n  with b.bound(start+180):\n   for path in sorted(store.manifests.glob('*.json')):\n    m=json.loads(path.read_text());seq=m['phase']['snapshotSequence'];index=0\n    assert m['phase']['phase']=='bounded-observation'\n    if not (X/('audit-result-0-'+str(seq)+'.json')).is_file():rows.append(dict(sequence=seq,disposition='preserved incomplete forensic phase'));continue\n    b.retire_native(index,seq,m,store);rows.append(dict(sequence=seq,disposition='verified duplicate working bytes retired',phaseID=m['phaseID'],archiveSHA256=m['archiveSHA256']))\n except BaseException as error:state='FAIL';failure=type(error).__name__\n out=dict(state=state,seconds=b.clock()-start,rows=rows,originalCASRetained=True,baselineOriginalResult='FAIL',runtimeMutation=False,packageHashes=run.package_hashes(),helperSHA256=run.sha(pathlib.Path(__file__).read_bytes()),utc=datetime.datetime.now(datetime.timezone.utc).isoformat())\n if 'failure' in locals():out['errorType']=failure\n fd=os.open(P/'verified-working-retirement.json',os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n with os.fdopen(fd,'w') as f:json.dump(out,f,indent=2)\n print(json.dumps(dict(state=state,seconds=out['seconds'],phases=len(rows))));return 0 if state=='PASS' else 1\nif __name__=='__main__':raise SystemExit(main())\n"
     },
     "test_continuation.py": {
       "bytes": 3568,
@@ -88,9 +449,423 @@
       "path": "/tmp/tide-approved-cpu-comparison-20261019/test_observer_resume.py",
       "sha256": "fa5c172a25f8dc2a3068fc6be34ad82ca8c871df57b3be694deb3c26f6a039e5",
       "source": "import contextlib,importlib.util,pathlib,sys,unittest\nsys.dont_write_bytecode=True\np=pathlib.Path(__file__).with_name('resume_original_observer.py');s=importlib.util.spec_from_file_location('resume',p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)\nfrom test_runtime import Fake\nclass Backend(Fake):\n def bound(self,deadline):return contextlib.nullcontext()\nclass Controls(unittest.TestCase):\n def test_same_deadline_no_baseline_readmission_and_strict_failure(self):\n  b=Backend();r=m.windows(b,200.);self.assertEqual(b.admits,[1]);self.assertIn(('observe',0,200.),b.events);self.assertEqual(r['baselineOriginalDeadline'],200.);self.assertEqual(r['state'],'FAIL');self.assertEqual(r['diagnosticState'],'PASS');self.assertFalse(r['continuousCollection']);self.assertEqual(b.cpu,2)\n def test_late_collection_prevents_comparison_and_rolls_back(self):\n  b=Backend('late');r=m.windows(b,200.);self.assertEqual(b.admits,[]);self.assertNotIn(('quota',4),b.events);self.assertEqual(r['rollback'],'verified2CPU3GiB')\n def test_unsettled_work_prevents_comparison(self):\n  b=Backend('active');r=m.windows(b,200.);self.assertEqual(b.admits,[]);self.assertNotIn(('quota',4),b.events);self.assertEqual(b.cpu,2)\n def test_failed_baseline_remains_failed_after_valid_quiet(self):\n  b=Backend('audit');r=m.windows(b,200.);self.assertEqual(b.admits,[1]);self.assertEqual(r['diagnosticState'],'FAIL');self.assertEqual(r['state'],'FAIL');self.assertEqual(b.cpu,2)\n def test_expired_original_deadline_cannot_restart_observation(self):\n  b=Backend();r=m.windows(b,99.);self.assertFalse(any(e[0]=='observe' for e in b.events));self.assertEqual(b.cpu,2);self.assertEqual(r['rollback'],'verified2CPU3GiB')\nif __name__=='__main__':unittest.main(verbosity=2)\n"
+    },
+    "test_unused_comparison.py": {
+      "bytes": 2771,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/test_unused_comparison.py",
+      "sha256": "6c9be8a905789b248d1b0adf1283513949a634441b6b88ed34d908819261d720",
+      "source": "import importlib.util,pathlib,sys,unittest\nP=pathlib.Path(__file__).resolve().parent\nspec=importlib.util.spec_from_file_location('unused',P/'comparison_after_settlement.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)\nclass Fake:\n def __init__(self,quiet=True,error=None,value=None):self.events=[];self.admitted={0};self.project_uids={0:\"original\"};self.now=10.;self.isquiet=quiet;self.error=error;self.value=value\n def clock(self):return self.now\n def quiet(self,ns,seconds):self.events.append(('quiet',ns,seconds));return self.isquiet\n def quota(self,cpu):self.events.append(('quota',cpu))\n def setup(self,index,seconds):\n  self.events.append(('setup',index,seconds));self.now+=3\n  if self.error=='setup':raise RuntimeError('setup failure')\n def window(self,index,deadline):\n  self.events.append(('window',index,deadline));self.admitted.add(index);self.project_uids[index]='fresh-comparison'\n  if self.error=='observer':raise RuntimeError('observer failure')\n  if self.error=='expired':self.now=deadline+1\n  return dict(self.value or {},originalDeadline=deadline)\n def rollback(self,seconds):self.events.append(('rollback',seconds))\nclass Controls(unittest.TestCase):\n def test_nonterminal_never_raises_quota_or_admits(self):\n  b=Fake(quiet=False);v=m.perform(b);self.assertFalse(v['quotaRaised']);self.assertFalse(v['comparisonAdmitted']);self.assertEqual([e[0]for e in b.events],['quiet','rollback'])\n def test_only_unused_admission_with_unchanged_deadline(self):\n  b=Fake(value=dict(pass_=True,**{'pass':True,'collectionComplete':True}));v=m.perform(b);self.assertEqual(v['state'],'FAIL');self.assertEqual(v['comparisonState'],'PASS');self.assertEqual([e for e in b.events if e[0]=='window'],[('window',1,2413.)]);self.assertEqual([e for e in b.events if e[0]=='setup'],[('setup',1,300)]);self.assertEqual(b.events[-1],('rollback',60))\n def test_early_negative_is_not_complete(self):\n  b=Fake(value={'pass':False,'collectionComplete':True,'observerBudgetExhausted':False});v=m.perform(b);self.assertEqual(v['comparisonState'],'FAIL');self.assertEqual(v['errorType'],'Failure')\n def test_complete_negative_records_failure(self):\n  b=Fake(value={'pass':False,'collectionComplete':True,'observerBudgetExhausted':True});v=m.perform(b);self.assertEqual(v['comparisonState'],'FAIL');self.assertNotIn('errorType',v)\n def test_all_errors_roll_back_without_baseline_readmission(self):\n  for error in ['setup','observer','expired']:\n   with self.subTest(error=error):\n    b=Fake(error=error,value={'pass':True,'collectionComplete':True});v=m.perform(b);self.assertEqual(v['comparisonState'],'FAIL');self.assertEqual(b.events[-1],('rollback',60));self.assertFalse(any(e[0]=='window'and e[1]==0 for e in b.events))\nif __name__=='__main__':unittest.main()\n"
+    },
+    "track_settlement.py": {
+      "bytes": 3560,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/track_settlement.py",
+      "sha256": "27bcb8eda618bdc438cd99de2f25ed4f4a73dbc7de3322da861822db6fcb5a30",
+      "source": "#!/usr/bin/env python3\n\"\"\"Bounded read-only history retention after the FAILED original observer.\"\"\"\nimport datetime,hashlib,json,os,pathlib,signal,sys,time\nsys.dont_write_bytecode=True\nP=pathlib.Path('/tmp/tide-approved-cpu-comparison-20261019');R=pathlib.Path('/Users/justinsearles/Projects/tide');X=P/'execution';sys.path.insert(0,str(R/'scripts/stage-cpu-comparison'))\nimport run\n\ndef load(q):return json.loads(q.read_text())\nclass Tracker(run.KubernetesBackend):\n def retain(self,name,data):return super().retain('settlement-'+name,data)\n\ndef main():\n assert load(P/'observer-stdout.json')['state']=='FAIL' and load(P/'observer-independent-rollback.json')['comparisonStarted'] is False\n original=load(X/'snapshot-0-1.json');uid=original['project']['metadata']['uid'];nsuid=load(X/'continuation-repair-ready.json')['namespaceUID'];b=Tracker(X,pathlib.Path('/tmp/tide-guarded-runtime-preparation-20261019/tide-stage-audit-finance'));b.project_uids[0]=uid;b.identities[0]=nsuid\n for file in sorted(X.glob('snapshot-0-*.json'),key=lambda q:q.stat().st_mtime_ns):\n  snapshot=load(file)\n  for kind,cache in [('jobs',b.saved_jobs),('pods',b.saved_pods)]:\n   own=cache.setdefault(0,{})\n   for value in snapshot.get(kind)or[]:own[value['metadata']['uid']]=(value,dict(snapshot=file.name,sha256=run.sha(file.read_bytes()),resourceVersion=snapshot['listVersion']))\n started=time.monotonic();deadline=started+1800;state='NOT_TERMINAL_WITHIN_RECOVERY_BOUND';count=0\n marker=P/'settlement-tracker-started.json';fd=os.open(marker,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n with os.fdopen(fd,'w') as f:json.dump(dict(pid=os.getpid(),utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),deadline=deadline,scope='read-only post-failure settlement history; not original-window acceptance',baselineProjectUID=uid,namespaceUID=nsuid,packageHashes=run.package_hashes(),helperSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()),f,indent=2)\n print(json.dumps(dict(pid=os.getpid(),state='RUNNING_READ_ONLY_SETTLEMENT_TRACKER',baselineProjectUID=uid)),flush=True)\n def interrupt(*unused):raise KeyboardInterrupt()\n old=signal.signal(signal.SIGTERM,interrupt)\n try:\n  with b.bound(deadline):\n   b.verify(2)\n   if b.get('namespace',name=run.NAMESPACES[0])['metadata']['uid']!=nsuid:raise run.Failure('original namespace changed')\n   while b.clock()<deadline-10:\n    count+=1;snapshot=b.snapshot(0,count);b.retain('scope-'+str(count)+'.json',run.raw(dict(scope='post-failure-settlement-only',originalWindowResult='FAIL',originalDeadlineUnchanged=True,capturedMonotonic=b.clock())))\n    if len(snapshot.get('stages')or[])>=4 and len(snapshot.get('tasks')or[])>=3 and run.candidate_quiet(snapshot):state='CHEAP_TERMINAL_CANDIDATE_REQUIRES_CANONICAL_AUDIT';break\n    time.sleep(min(20,max(0,deadline-10-b.clock())))\n except BaseException as error:state='FAILED_READ_ONLY_TRACKING';failure=type(error).__name__\n finally:signal.signal(signal.SIGTERM,old)\n result=dict(state=state,seconds=b.clock()-started,snapshots=count,originalWindowResult='FAIL',comparisonAdmitted=False,quotaChanged=False,canonicalQuietVerified=False,processes=b.processes.receipts)\n if 'failure' in locals():result['errorType']=failure\n fd=os.open(P/'settlement-tracker-result.json',os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n with os.fdopen(fd,'w') as f:json.dump(result,f,indent=2)\n print(json.dumps({k:v for k,v in result.items() if k!='processes'}),flush=True)\n return 0 if state=='CHEAP_TERMINAL_CANDIDATE_REQUIRES_CANONICAL_AUDIT' else 1\nif __name__=='__main__':raise SystemExit(main())\n"
     }
   },
   "date": "2026-10-19",
+  "deliveryVerification": {
+    "postRetirementOriginalCAS": {
+      "incomplete44SpoolAlsoExact": true,
+      "originalArchives": 41,
+      "passed": true,
+      "rows": [
+        {
+          "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+          "manifestSHA256": "5d69c1feea9827aeb033fdf2ff757c5b0e79b8b418816914fb17032dad1e2ed9",
+          "phaseID": "05d6f2bfd75e7a728f2f85e324801defbbc4dfe81e7474bb7399478ccdc98af3",
+          "sequence": 7,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "manifestSHA256": "c6a381aad46f5c5692f42f9907e4675b1e9b40467c47d8fd1747cdf537323aeb",
+          "phaseID": "0e206e3c64d27b886b46c0168b3891249d68d2191874b59305fbf0dc89097f8b",
+          "sequence": 22,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "manifestSHA256": "6ab189b05dd89721ed14f3c60f259be3afd5dd8618fa416635ba13e95a864e5d",
+          "phaseID": "106628c87aa1f2ebdbb90cb3eda3beae3d80dda8d6936a5951039d872ba6b27f",
+          "sequence": 31,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "manifestSHA256": "e0ceb6cf3c805ce44ebefad4e8da3d3745dd0296effbf6e5214b5a8e9725da72",
+          "phaseID": "14417fe71aa9a0fb7369aa3c93c52578bb827240cd18140e9c2f3981c7718004",
+          "sequence": 30,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "manifestSHA256": "98c055e52c0e3bfa489f8255ae08129d7dab41f7285557edd8e66dfbe3536d83",
+          "phaseID": "14a651b805a8abc1c816b7c96451782ec8bdf1222ac8b05137ca09710bfb1b48",
+          "sequence": 20,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "9d81b5b5e1103deac24ac9698095157705148ec247a3d30b1147d207fb2b13c1",
+          "manifestSHA256": "dba3169c2f8163cb1f109efc3e1756f0e656b12da6873cb0b37e089da722d751",
+          "phaseID": "17c42a7060ba29d4c227005e1dca6ab2306b546a3043b1363bb73b9857535dff",
+          "sequence": 42,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+          "manifestSHA256": "3f804b4255367091e8eb4be6e5b7249a86470de53492d71b8e729ee0d01d81e8",
+          "phaseID": "1f7342b08624de0c15a5a2590736418c33071869a52b34a62093115718d1e511",
+          "sequence": 36,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "manifestSHA256": "7f2cd9f81d6c118ecdc1b02f46989a60f8d7eff056d00efba084bffb2c166bdd",
+          "phaseID": "2104f8c9e26a2d26dbd87edc16cee69cc371e2b50d9d8085d05883213eb3d06a",
+          "sequence": 23,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "manifestSHA256": "bc4e56eea0a10964ecb3e35fb870fa63121054411ed21ea85e1a9df7c1c2e2ce",
+          "phaseID": "2138090eebdb3fabe84fb3cf938e7fcda80c03bca4c52f5da3b88677e60b15ab",
+          "sequence": 24,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "manifestSHA256": "bbd5ee3f97509c7e1cc23f0227f1ca6f76549ec94347ed95c73efcf68d43b7e6",
+          "phaseID": "2c5f0ad7cb5eb3539147e788eef401a63919eec1e6e15a81bb66bf34abf9ffb1",
+          "sequence": 27,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+          "manifestSHA256": "b736365fa5de348dd420eea23fe5beb7d3b517e120aeb12909cbba27bf2c7198",
+          "phaseID": "2e81ad66a4147291567612459c3d9f1246e748f0d748107cbf51a0d1616c0513",
+          "sequence": 12,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+          "manifestSHA256": "536607b3f6b2ba5d2a920d770af218d7e86a93d1150e4b235d08e91ac0b42777",
+          "phaseID": "3f026494cd0f2ef7497f02f9d06123f05a2c789b141f4a1d66f3b40d682e0ae5",
+          "sequence": 15,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+          "manifestSHA256": "470ee0ef116c2675556424647a2ab5768bf44c38c6fab0beb5023161a77f8c3d",
+          "phaseID": "4f0f80522a5e036dcad2481a4cb2dd55735171db37cfc4b17afbcc146fcd9f3d",
+          "sequence": 37,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "95f2baba3dc6f2bb9888e76adf98288350d2da104b3b411e6332e5dcb28e657f",
+          "manifestSHA256": "776ab1e64092af30ad44abf2b0960e65a1ba2579af7479520ee469880563e7cf",
+          "phaseID": "506e1c073af7d7d32a870ac191d6da8aa82fa180d7a38eeba65d67c4bd496f03",
+          "sequence": 19,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+          "manifestSHA256": "2e0320826a7e6ca51f56eb82e6e6338769102f480ddfe6d032c12216b0072aff",
+          "phaseID": "52f704585e86a7a5af9cf58864929f97de847a60841f5a646e67c63ca4975cf0",
+          "sequence": 17,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+          "manifestSHA256": "bc05f3a3f17f0e5f9fefc2bc27853db2db9b3c539fff3ff2d4f04a497462f2d6",
+          "phaseID": "55f498406cf0c370e3d513a04a299a3ef021e9bc4f0540b91044c896d37c31c4",
+          "sequence": 11,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+          "manifestSHA256": "248d19b7bcece3f5e867545dacc1298399605e41720061a49c70b0990fc697e6",
+          "phaseID": "5c1b09b3ece2b0cf389545ff4725d04634bf7c8d0b472d9582c6363f2306c460",
+          "sequence": 10,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "9a88594f30673cc9cafc3157af1b944762c6416bc49326a9bb93dc47eb09cc56",
+          "manifestSHA256": "130ad21e525c5e70545280708f1c78e2114ab6b213ad83a72200f5bd4cb51b01",
+          "phaseID": "5d15d0c579103cdd124dbaa075731a7ccc25512c1f4b98d91fa1d3b8c1807934",
+          "sequence": 40,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "9d81b5b5e1103deac24ac9698095157705148ec247a3d30b1147d207fb2b13c1",
+          "manifestSHA256": "8e0d3891bb4db5d1a2b2f1a601d2f89cd4c2a352093a8d3dde5edac4896ebd83",
+          "phaseID": "6097c8b06437db7ec54da9e131051ee7527c88522742882357435c794943c095",
+          "sequence": 41,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+          "manifestSHA256": "00d4b0e0df6e66a792a2011c39db617d38ac0a4db4055a39e216b6d252bfa474",
+          "phaseID": "661737e616ee2fee769ac6bc8a3f88f5d735018471eb84d752b12734b3f31573",
+          "sequence": 9,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "manifestSHA256": "601ec9e908e2858274c812566da649be3405fce1ad39be359654000eb0053e60",
+          "phaseID": "6ab803d258868098cff2e5fdb3ac61c3d3b266568939173f00a6c94c4e9edbc3",
+          "sequence": 21,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "ae373fd8cca0c34f0cc71ad2ec403deae2edb1687066db7d137dfa39f32bd2a2",
+          "manifestSHA256": "f8efda50509a878099584075c6214fa1bcf4fe266c0fbffb5489ccd905f4d747",
+          "phaseID": "6c849eb41a39bed8d8a67021b494a573ef43f4c702e1df704ca43247fa0fa0aa",
+          "sequence": 44,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "1f8eec62dade34e3b239a7340e273bd226110e4813144422101117e9db937d30",
+          "manifestSHA256": "6039a75ff18ec9fee67085758a0eade79b6d8da0ab8f15d40abf3c36332355dd",
+          "phaseID": "73f4637953d531b415e301096bba387a5adc6f78864894d864dd320d5d7a87de",
+          "sequence": 33,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+          "manifestSHA256": "003de60189c82b74466e073bbcce9729b61acb6c6a33f44542dc8f3ec57ec8e8",
+          "phaseID": "745351552664a681abf3928174655740b07fcdb319b4eaa5090c55b98cdb7f8e",
+          "sequence": 8,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+          "manifestSHA256": "e82b4501c64500d767ef746afde67a00c7ca0cdf07d2c65f9e802b3ba3d2109b",
+          "phaseID": "840dae5d27321d15b63a064d9fe538efbb10d81ebe62b1a751bd9a8beadcd001",
+          "sequence": 38,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "8a8ccb20ca41dae0856965a505c4a68181c1819c39ca165df3c0745283d0dbda",
+          "manifestSHA256": "809551e8dd3472b97205220680a22f1b8c1195a70c619ee8699649ea0fb53e79",
+          "phaseID": "9cbd6759314b168acd7df24e0665e453a6ecb67b4c3e721551d87a96367dd678",
+          "sequence": 35,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "8a8ccb20ca41dae0856965a505c4a68181c1819c39ca165df3c0745283d0dbda",
+          "manifestSHA256": "a02534b9dbd3fc2d1dfe7f3411e0b3be4dbbd6bee7c1ad56c436f71aa42458c4",
+          "phaseID": "9fda39b09e14fec44693004ea25c59f13a2350205a425b04b5f8ac1253583466",
+          "sequence": 34,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "manifestSHA256": "5a589cfda514d44f0991259642c9a512f40f254daafcbf6ac42d1de5ec7c12dc",
+          "phaseID": "a3e10e3e73229022003240e840b894304c017d55774dffa86bcebe6e93f601a6",
+          "sequence": 26,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "9d81b5b5e1103deac24ac9698095157705148ec247a3d30b1147d207fb2b13c1",
+          "manifestSHA256": "de39027a48972a8a104caa360259df8a40e98f8c34ebf12a4e196886dbe6311e",
+          "phaseID": "a6879f8d6195d07f7190a6399886c580c81e44f1fd5ae0546b79ae8dcc8e277d",
+          "sequence": 43,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+          "manifestSHA256": "5d082fc4df38b40c7cd298b71f8b5514c8c33ebeb1b20bc1d31ce86ff9a5a3a2",
+          "phaseID": "a793c9bb49aa394cac68cff95ea7a2044a34bbf1b14bba289a087c2404261b68",
+          "sequence": 5,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "manifestSHA256": "9ba24a05236fa72e91297d1001a09b44474c2418fa025866961a17f37f462c34",
+          "phaseID": "a9f2dc8ca1e7a1b4fe7a218e131a8647d6aa8ed543d83a7a7adb74f3ff558183",
+          "sequence": 28,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+          "manifestSHA256": "9c7c63115a5158f843a8b0b28414673cd70c0bf58b1b0611279d50867a902da2",
+          "phaseID": "aefb57fb10ce238bfd2387618a1b5e807030d0308862b62236b7e02acfb6addb",
+          "sequence": 13,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+          "manifestSHA256": "65fa0cb9cce146477b3581a4b8ed9b3c83e56e7b0110601efbb607c359353ffb",
+          "phaseID": "b67d3dd3ae6e7f16d50795b5ebf941b163b643a241d03916758315b64fc9b778",
+          "sequence": 14,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+          "manifestSHA256": "5a1304bacbe008fd43f70990d2cebeb0dc3894c6e4312266a80f76944a08427d",
+          "phaseID": "bfa6aba0c5a6f13b984c6c571786d47c30c5656cef6c81f2c8b9a53485af168d",
+          "sequence": 4,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+          "manifestSHA256": "6fe73a6659c6530067c5ffc21c1ed36cbc90f8a1b7d71f29d992aea73321ae8f",
+          "phaseID": "c5ae0e49cd1f597b9de66ec70f786b0d7c5c3984447a0ec72d08c72339356a3a",
+          "sequence": 16,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "5651b4873a6ee77be6f9cf7a8248e4addbce4d355973c337ff85b3ee1044f15b",
+          "manifestSHA256": "d82a7e36e798ea6b1ac76fd0a2042ec32494adab2bd016c2b1cfc0024fe10127",
+          "phaseID": "c5bfb066caed1d971b747a17203e41c45f5168a7ce846e5b3ef1985f4816bc20",
+          "sequence": 32,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+          "manifestSHA256": "e2b6ba85a6828474d988f4a8405353d89f0fc60731bea784a51bbcc134df867c",
+          "phaseID": "c6f3dff462fbfb0c572a6d6207fd68b65a348fd80dc3c4209d41b69626c0cdae",
+          "sequence": 39,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+          "manifestSHA256": "cf8cd29c91bd15bdb21adc074921fa322978634e9286c4ac2eb23982e0f8e29a",
+          "phaseID": "d6c3d7199fefe1a3b0fb75c2e5f8cb12b8b1566ac653a705c4abe06ff3c1e1c6",
+          "sequence": 6,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+          "manifestSHA256": "c6fb72b21fd0c6d985458b4f933bbe6a5a6fcb263d94f5798676df70d942808c",
+          "phaseID": "dc05a5d36d9bc814a6a23098e50d58a5ccf538c02527d03f565da357350e1462",
+          "sequence": 18,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+          "manifestSHA256": "88803876be5fb80abb5e540f78bcadee0429534dcbde7d1e785a08382790adbf",
+          "phaseID": "e95a5e5741880e5a0c5a3b3e1818c3f7f5ef7e6f0c8c72d51f0c255c4db6dfce",
+          "sequence": 29,
+          "verified": true
+        },
+        {
+          "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+          "manifestSHA256": "01f7953404aa1711902049b39d5677758db7265b24299f86d5e6369262a4f7e9",
+          "phaseID": "fdec102b2183d4dcfcbb970e1e7437be734531cf2a7d5d17d7ef5c9992c1e456",
+          "sequence": 25,
+          "verified": true
+        }
+      ],
+      "seconds": 1.6338225069921464
+    },
+    "sdk": {
+      "checks": [
+        {
+          "actualWaitExit": 0,
+          "name": "plan-schema",
+          "result": {
+            "missing": [],
+            "present": [
+              "phase",
+              "plan",
+              "type",
+              "wave",
+              "depends_on",
+              "files_modified",
+              "autonomous",
+              "must_haves"
+            ],
+            "schema": "plan",
+            "valid": true
+          }
+        },
+        {
+          "actualWaitExit": 0,
+          "name": "plan-structure",
+          "result": {
+            "errors": [],
+            "frontmatter_fields": [
+              "phase",
+              "plan",
+              "type",
+              "wave",
+              "depends_on",
+              "files_modified",
+              "autonomous",
+              "requirements",
+              "requirements_scope",
+              "user_setup",
+              "must_haves"
+            ],
+            "task_count": 3,
+            "tasks": [
+              {
+                "hasAction": true,
+                "hasDone": true,
+                "hasFiles": true,
+                "hasVerify": true,
+                "name": "Task 1: Authenticate current execution inputs in the isolated mandatory executor"
+              },
+              {
+                "hasAction": true,
+                "hasDone": true,
+                "hasFiles": true,
+                "hasVerify": true,
+                "name": "Task 2: Parent executes the exact reviewed experiment once and monitors verified rollback"
+              },
+              {
+                "hasAction": true,
+                "hasDone": true,
+                "hasFiles": true,
+                "hasVerify": true,
+                "name": "Task 3: Parent publishes actual evidence and closes exact owned workflow"
+              }
+            ],
+            "valid": true,
+            "warnings": []
+          }
+        },
+        {
+          "actualWaitExit": 0,
+          "name": "summary-schema",
+          "result": {
+            "missing": [],
+            "present": [
+              "phase",
+              "plan",
+              "subsystem",
+              "tags",
+              "duration",
+              "completed"
+            ],
+            "schema": "summary",
+            "valid": true
+          }
+        },
+        {
+          "actualWaitExit": 0,
+          "name": "summary-check",
+          "result": {
+            "checks": {
+              "commits_exist": true,
+              "files_created": {
+                "checked": 1,
+                "found": 1,
+                "missing": []
+              },
+              "self_check": "passed",
+              "summary_exists": true
+            },
+            "errors": [],
+            "passed": true
+          }
+        }
+      ],
+      "scope": "delivery schemas/structure/summary; does not promote runtime verdict"
+    }
+  },
   "full_goal_complete": false,
   "interpretation": {
     "cpuCausality": "baseline setup corrections/collection gap confound an end-to-end CPU-only duration comparison; preserve role-level chronology/pressure and do not attribute all elapsed difference to CPU",
@@ -98,28 +873,108 @@
     "originalFailedGatesWaived": false,
     "pressureIsNotAcceptance": true
   },
+  "observedQuotaExperiment": {
+    "comparisonAdmissions": 0,
+    "finalCPUs": 2,
+    "fourCPUApplied": false,
+    "memoryBytes": 3221225472,
+    "nodeRestarted": false
+  },
   "observer": {
     "baselineDeadlineMonotonic": 1048197.12116676,
     "baselineDeadlineUTCApprox": "2026-10-19T22:55:08.089723+00:00",
     "baselineNamespaceUID": "17eaeb3e-4780-49e5-854e-df2b79fbbe1e",
     "baselineProjectUID": "aac2df1a-f268-4229-b8c5-5019f7f710e0",
     "collectionGap": "first collector stopped; resume began later on same deadline; continuous observation NOT claimed",
-    "comparison": "only after original baseline disposition and authenticated terminal quiet; no baseline readmission",
+    "comparison": "NOT RUN; no verified canonical baseline quiet",
+    "comparisonAdmitted": false,
     "continuousCollection": false,
     "deadlineBasis": "repair-ready record precedes first original admission; plus2400 is conservative earlier bound; no reset or renewed baseline budget",
     "directPID": 49315,
+    "failure": "ref catalogs changed across raw export44; original observer stopped before cutoff; no complete original window",
+    "incompleteRawPhase": {
+      "bytes": 92,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/reference-after-0-44.json",
+      "sha256": "e6288f8afe7ec96636588bd79140bcd187e105c8b201abe627c37b274a7552eb"
+    },
+    "lastOriginalAudit": {
+      "authority": false,
+      "costCents": 3,
+      "errors": [
+        "authority Project: root Stage independent acceptance is pending",
+        "authority Stage: stage acceptance requires authoritative observed execution",
+        "authority Stage: stage acceptance requires authoritative observed execution",
+        "authority Stage: stage acceptance requires authoritative observed execution",
+        "authority Stage: stage acceptance requires authoritative observed execution",
+        "authority Task: accepted Task requires authoritative observed execution",
+        "finance Jobs: financial Job lacks its original native role archive",
+        "finance obligations: outstanding original Project obligations remain",
+        "history: current API slot differs from complete native archive",
+        "history: executor coverage 0 below 3",
+        "history: native intent lacks terminal acknowledged role",
+        "history: outcome coverage 0 below 4",
+        "history: planner coverage 3 below 4",
+        "history: taskcheck coverage 0 below 3",
+        "temporal: independent Pod overlap or accepted dependent join missing"
+      ],
+      "finance": false,
+      "history": false,
+      "pass": false,
+      "publicationOrdering": "canonical-source-bound exact immutable prerequisite causal evidence",
+      "publicationWallClockAvailable": false,
+      "roleCounts": {
+        "planner": 3
+      },
+      "temporal": false,
+      "terminalDisposition": false,
+      "tokens": 60
+    },
+    "lastOriginalAuditReceipt": {
+      "bytes": 1245,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-43.json",
+      "sha256": "34561cd068f0ac8ed3d1b9d3efc3ed425a01b414b8707a37fd7c264d0d45de90"
+    },
     "latestSnapshot": {
-      "jobs": 3,
-      "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/snapshot-0-12.json",
-      "pods": 7,
-      "sha256": "0bcbafe314393ad284e27e52015f6f260ea7dd7ff69c17e381cbeabbaa6b289a",
-      "stages": 1,
-      "tasks": 0
+      "bytes": 56538,
+      "jobs": 4,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/snapshot-0-44.json",
+      "pods": 8,
+      "sha256": "31a6fe4d7860d26045099843e550c5a8e2b21122a80d0738f4048a854428be19",
+      "stages": 4,
+      "tasks": 1
     },
     "originalStrictResult": "FAIL irrespective of supplemental audit results",
-    "snapshotCount": 12,
-    "state": "CONFIRMED LIVE at latest tool poll",
-    "terminalResult": null,
+    "process": {
+      "actualWaitExit": 1,
+      "descendantExits": "UNKNOWN",
+      "finishedUTC": "2026-10-19T22:53:27.766594+00:00",
+      "observer-stderr.log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "observer-stdout.json": {
+        "bytes": 302,
+        "sha256": "84b95f5470fb810ce2d09636408a6e0ecc985a5d1affaeed4a7d164119bce0df"
+      },
+      "pid": 49315,
+      "seconds": 1799.6080483889673,
+      "startedUTC": "2026-10-19T22:23:28.203142+00:00"
+    },
+    "snapshotCount": 44,
+    "state": "TERMINAL FAIL",
+    "terminalResult": {
+      "baselineOriginalDeadline": 1048197.12116676,
+      "continuousCollection": false,
+      "diagnosticState": "FAIL",
+      "errorType": "Failure",
+      "fullGoalComplete": false,
+      "initialCollector": "FAIL",
+      "originalSetup": "FAIL",
+      "requirementsCompleted": [],
+      "rollback": "verified2CPU3GiB",
+      "state": "FAIL",
+      "windows": []
+    },
     "toolSession": 20666
   },
   "originalAttempt": {
@@ -194,6 +1049,1275 @@
     },
     "setupFailure": "operator inference registry incorrectly contained computed digest; canonical manager rejected startup"
   },
+  "originalNativeArchives": [
+    {
+      "archiveBytes": 39424,
+      "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+      "auditResult": {
+        "bytes": 925,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-7.json",
+        "sha256": "35b188d239cac9581e04f200b7be28bddf08e455f13dfbcde489a7a7f85f7572"
+      },
+      "manifest": {
+        "bytes": 7030,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/05d6f2bfd75e7a728f2f85e324801defbbc4dfe81e7474bb7399478ccdc98af3.json",
+        "sha256": "5d69c1feea9827aeb033fdf2ff757c5b0e79b8b418816914fb17032dad1e2ed9"
+      },
+      "members": 46,
+      "phase": {
+        "apiSnapshotSHA256": "ac57b2739c2229775e29a2687a3b32abaad54397a7e376f5a306180f85dbf113",
+        "captureFinishedUTC": 1792448741.482539,
+        "captureStartedUTC": 1792448738.827322,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": null,
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "referenceBeforeSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "slot": "plannerExecution",
+        "snapshotSequence": 7
+      },
+      "phaseID": "05d6f2bfd75e7a728f2f85e324801defbbc4dfe81e7474bb7399478ccdc98af3"
+    },
+    {
+      "archiveBytes": 96768,
+      "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+      "auditResult": {
+        "bytes": 1147,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-22.json",
+        "sha256": "d230ab9190e9d8e8aa3e013f050658a5942f369d8030026dbe4b801456cc86c8"
+      },
+      "manifest": {
+        "bytes": 14886,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/0e206e3c64d27b886b46c0168b3891249d68d2191874b59305fbf0dc89097f8b.json",
+        "sha256": "c6a381aad46f5c5692f42f9907e4675b1e9b40467c47d8fd1747cdf537323aeb"
+      },
+      "members": 98,
+      "phase": {
+        "apiSnapshotSHA256": "13ec61d74ea468ce6bc7e0224072e03a72b58f12057d5c9cbd6944aa3c7c79dc",
+        "captureFinishedUTC": 1792449240.861897,
+        "captureStartedUTC": 1792449236.393009,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 22
+      },
+      "phaseID": "0e206e3c64d27b886b46c0168b3891249d68d2191874b59305fbf0dc89097f8b"
+    },
+    {
+      "archiveBytes": 110080,
+      "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+      "auditResult": {
+        "bytes": 1285,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-31.json",
+        "sha256": "459de7abf290ee979645f754b3653017be6f2c0a59e38c4fa7edfae14afafcf6"
+      },
+      "manifest": {
+        "bytes": 16390,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/106628c87aa1f2ebdbb90cb3eda3beae3d80dda8d6936a5951039d872ba6b27f.json",
+        "sha256": "6ab189b05dd89721ed14f3c60f259be3afd5dd8618fa416635ba13e95a864e5d"
+      },
+      "members": 105,
+      "phase": {
+        "apiSnapshotSHA256": "02f383be5a92816601eec170389dd938b0f9c0e4988205bb9f6f9c0aa6914add",
+        "captureFinishedUTC": 1792449644.306265,
+        "captureStartedUTC": 1792449637.42692,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 31
+      },
+      "phaseID": "106628c87aa1f2ebdbb90cb3eda3beae3d80dda8d6936a5951039d872ba6b27f"
+    },
+    {
+      "archiveBytes": 110080,
+      "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+      "auditResult": {
+        "bytes": 1285,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-30.json",
+        "sha256": "459de7abf290ee979645f754b3653017be6f2c0a59e38c4fa7edfae14afafcf6"
+      },
+      "manifest": {
+        "bytes": 16393,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/14417fe71aa9a0fb7369aa3c93c52578bb827240cd18140e9c2f3981c7718004.json",
+        "sha256": "e0ceb6cf3c805ce44ebefad4e8da3d3745dd0296effbf6e5214b5a8e9725da72"
+      },
+      "members": 105,
+      "phase": {
+        "apiSnapshotSHA256": "8be4dac146e2be7d26b6b6e2fd3e22decb3778a44cb8fb30d2e6edecc45a5edd",
+        "captureFinishedUTC": 1792449595.3783748,
+        "captureStartedUTC": 1792449589.7609332,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 30
+      },
+      "phaseID": "14417fe71aa9a0fb7369aa3c93c52578bb827240cd18140e9c2f3981c7718004"
+    },
+    {
+      "archiveBytes": 96768,
+      "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+      "auditResult": {
+        "bytes": 1075,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-20.json",
+        "sha256": "ccb556b8c9f6337462acc58179cf7ac5cddf6d468a14b8317303fc5e27977802"
+      },
+      "manifest": {
+        "bytes": 14885,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/14a651b805a8abc1c816b7c96451782ec8bdf1222ac8b05137ca09710bfb1b48.json",
+        "sha256": "98c055e52c0e3bfa489f8255ae08129d7dab41f7285557edd8e66dfbe3536d83"
+      },
+      "members": 98,
+      "phase": {
+        "apiSnapshotSHA256": "161612d4ae36bd5ba8d9537f328e21da9c968f7fc5a684ecb95098cb07dcd940",
+        "captureFinishedUTC": 1792449162.75137,
+        "captureStartedUTC": 1792449159.125983,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 20
+      },
+      "phaseID": "14a651b805a8abc1c816b7c96451782ec8bdf1222ac8b05137ca09710bfb1b48"
+    },
+    {
+      "archiveBytes": 199168,
+      "archiveSHA256": "9d81b5b5e1103deac24ac9698095157705148ec247a3d30b1147d207fb2b13c1",
+      "auditResult": {
+        "bytes": 1245,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-42.json",
+        "sha256": "34561cd068f0ac8ed3d1b9d3efc3ed425a01b414b8707a37fd7c264d0d45de90"
+      },
+      "manifest": {
+        "bytes": 28411,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/17c42a7060ba29d4c227005e1dca6ab2306b546a3043b1363bb73b9857535dff.json",
+        "sha256": "dba3169c2f8163cb1f109efc3e1756f0e656b12da6873cb0b37e089da722d751"
+      },
+      "members": 181,
+      "phase": {
+        "apiSnapshotSHA256": "d981973d17afdc684694efc6caefb655806876fb1471ef525240ad288090fa94",
+        "captureFinishedUTC": 1792450263.015174,
+        "captureStartedUTC": 1792450256.039648,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "6a64740937b7f4de8ab25c67cda0b87c43d270a71eac2736910e9a87d14fed4c",
+        "referenceBeforeSHA256": "6a64740937b7f4de8ab25c67cda0b87c43d270a71eac2736910e9a87d14fed4c",
+        "slot": "plannerExecution",
+        "snapshotSequence": 42
+      },
+      "phaseID": "17c42a7060ba29d4c227005e1dca6ab2306b546a3043b1363bb73b9857535dff"
+    },
+    {
+      "archiveBytes": 157696,
+      "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+      "auditResult": {
+        "bytes": 1229,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-36.json",
+        "sha256": "dcf5ab76ee5b62af7753a01481d7580ff32b33d846fcd16c7835a3da235f136b"
+      },
+      "manifest": {
+        "bytes": 22799,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/1f7342b08624de0c15a5a2590736418c33071869a52b34a62093115718d1e511.json",
+        "sha256": "3f804b4255367091e8eb4be6e5b7249a86470de53492d71b8e729ee0d01d81e8"
+      },
+      "members": 146,
+      "phase": {
+        "apiSnapshotSHA256": "942a8326b5f6f18ffc3e41982f365f355a69f9dba85def4833176223fa74ed3f",
+        "captureFinishedUTC": 1792449920.7063072,
+        "captureStartedUTC": 1792449913.826402,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b35c1ef357fe1f29fb0914a7cf289bd3258c5fa7a03071b998e4ecefd73052f1",
+        "referenceBeforeSHA256": "b35c1ef357fe1f29fb0914a7cf289bd3258c5fa7a03071b998e4ecefd73052f1",
+        "slot": "plannerExecution",
+        "snapshotSequence": 36
+      },
+      "phaseID": "1f7342b08624de0c15a5a2590736418c33071869a52b34a62093115718d1e511"
+    },
+    {
+      "archiveBytes": 96768,
+      "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+      "auditResult": {
+        "bytes": 1216,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-23.json",
+        "sha256": "371e2809a2ea446df24d37615718cade4a3b08c62a0f3cd6b8b8fffb2b5def67"
+      },
+      "manifest": {
+        "bytes": 14887,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/2104f8c9e26a2d26dbd87edc16cee69cc371e2b50d9d8085d05883213eb3d06a.json",
+        "sha256": "7f2cd9f81d6c118ecdc1b02f46989a60f8d7eff056d00efba084bffb2c166bdd"
+      },
+      "members": 98,
+      "phase": {
+        "apiSnapshotSHA256": "0546536877af53f07070cddae21d2e8bf5e751d44d06684bb298a4885ec4c149",
+        "captureFinishedUTC": 1792449279.2525718,
+        "captureStartedUTC": 1792449275.105291,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 23
+      },
+      "phaseID": "2104f8c9e26a2d26dbd87edc16cee69cc371e2b50d9d8085d05883213eb3d06a"
+    },
+    {
+      "archiveBytes": 96768,
+      "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+      "auditResult": {
+        "bytes": 1216,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-24.json",
+        "sha256": "371e2809a2ea446df24d37615718cade4a3b08c62a0f3cd6b8b8fffb2b5def67"
+      },
+      "manifest": {
+        "bytes": 14887,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/2138090eebdb3fabe84fb3cf938e7fcda80c03bca4c52f5da3b88677e60b15ab.json",
+        "sha256": "bc4e56eea0a10964ecb3e35fb870fa63121054411ed21ea85e1a9df7c1c2e2ce"
+      },
+      "members": 98,
+      "phase": {
+        "apiSnapshotSHA256": "145b41d5592c21393bd96debb51127e6c6b63b0934b4c4950230240953e8d699",
+        "captureFinishedUTC": 1792449321.177635,
+        "captureStartedUTC": 1792449315.9518468,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 24
+      },
+      "phaseID": "2138090eebdb3fabe84fb3cf938e7fcda80c03bca4c52f5da3b88677e60b15ab"
+    },
+    {
+      "archiveBytes": 110080,
+      "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+      "auditResult": {
+        "bytes": 1216,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-27.json",
+        "sha256": "371e2809a2ea446df24d37615718cade4a3b08c62a0f3cd6b8b8fffb2b5def67"
+      },
+      "manifest": {
+        "bytes": 16392,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/2c5f0ad7cb5eb3539147e788eef401a63919eec1e6e15a81bb66bf34abf9ffb1.json",
+        "sha256": "bbd5ee3f97509c7e1cc23f0227f1ca6f76549ec94347ed95c73efcf68d43b7e6"
+      },
+      "members": 105,
+      "phase": {
+        "apiSnapshotSHA256": "698c65556e1f6ac2613fdecfb501960fc2736c03b7a2c18e6d1274bac03b8b65",
+        "captureFinishedUTC": 1792449455.3058681,
+        "captureStartedUTC": 1792449449.391306,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 27
+      },
+      "phaseID": "2c5f0ad7cb5eb3539147e788eef401a63919eec1e6e15a81bb66bf34abf9ffb1"
+    },
+    {
+      "archiveBytes": 52736,
+      "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+      "auditResult": {
+        "bytes": 925,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-12.json",
+        "sha256": "35b188d239cac9581e04f200b7be28bddf08e455f13dfbcde489a7a7f85f7572"
+      },
+      "manifest": {
+        "bytes": 8568,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/2e81ad66a4147291567612459c3d9f1246e748f0d748107cbf51a0d1616c0513.json",
+        "sha256": "b736365fa5de348dd420eea23fe5beb7d3b517e120aeb12909cbba27bf2c7198"
+      },
+      "members": 53,
+      "phase": {
+        "apiSnapshotSHA256": "adfa3b36b57e6ba2f4fa5941ed7f0700a2618cf4f7c4ebfc49b7d02619974438",
+        "captureFinishedUTC": 1792448891.242451,
+        "captureStartedUTC": 1792448887.415333,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "referenceBeforeSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "slot": "plannerExecution",
+        "snapshotSequence": 12
+      },
+      "phaseID": "2e81ad66a4147291567612459c3d9f1246e748f0d748107cbf51a0d1616c0513"
+    },
+    {
+      "archiveBytes": 80384,
+      "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+      "auditResult": {
+        "bytes": 751,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-15.json",
+        "sha256": "5f45214a5524f1d8ecbc5d4aeb2b8b6cfe1ae8acc331311a54828bfbd9ac0187"
+      },
+      "manifest": {
+        "bytes": 12609,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/3f026494cd0f2ef7497f02f9d06123f05a2c789b141f4a1d66f3b40d682e0ae5.json",
+        "sha256": "536607b3f6b2ba5d2a920d770af218d7e86a93d1150e4b235d08e91ac0b42777"
+      },
+      "members": 82,
+      "phase": {
+        "apiSnapshotSHA256": "8e53a286b69f6c98868c241903f142baff2ca9e68121109bd6b0b4367f2a630a",
+        "captureFinishedUTC": 1792448988.667371,
+        "captureStartedUTC": 1792448985.1816409,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "eab0ac1c4c393392d8c61f0633136a590e6be82ed693f22122b5a463a16c8a4a",
+        "referenceBeforeSHA256": "eab0ac1c4c393392d8c61f0633136a590e6be82ed693f22122b5a463a16c8a4a",
+        "slot": "plannerExecution",
+        "snapshotSequence": 15
+      },
+      "phaseID": "3f026494cd0f2ef7497f02f9d06123f05a2c789b141f4a1d66f3b40d682e0ae5"
+    },
+    {
+      "archiveBytes": 157696,
+      "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+      "auditResult": {
+        "bytes": 1294,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-37.json",
+        "sha256": "6a49578039a68c17c40579bc229e8bfdc6b0534e463a9256411e61a0cee7bb04"
+      },
+      "manifest": {
+        "bytes": 22799,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/4f0f80522a5e036dcad2481a4cb2dd55735171db37cfc4b17afbcc146fcd9f3d.json",
+        "sha256": "470ee0ef116c2675556424647a2ab5768bf44c38c6fab0beb5023161a77f8c3d"
+      },
+      "members": 146,
+      "phase": {
+        "apiSnapshotSHA256": "ce8119f5404d7638f40c9329a75cc8d8063728c3b9d6f241b7794270d4c55648",
+        "captureFinishedUTC": 1792449975.296062,
+        "captureStartedUTC": 1792449969.0797582,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b35c1ef357fe1f29fb0914a7cf289bd3258c5fa7a03071b998e4ecefd73052f1",
+        "referenceBeforeSHA256": "b35c1ef357fe1f29fb0914a7cf289bd3258c5fa7a03071b998e4ecefd73052f1",
+        "slot": "plannerExecution",
+        "snapshotSequence": 37
+      },
+      "phaseID": "4f0f80522a5e036dcad2481a4cb2dd55735171db37cfc4b17afbcc146fcd9f3d"
+    },
+    {
+      "archiveBytes": 88576,
+      "archiveSHA256": "95f2baba3dc6f2bb9888e76adf98288350d2da104b3b411e6332e5dcb28e657f",
+      "auditResult": {
+        "bytes": 952,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-19.json",
+        "sha256": "97f91d9fcae51f21659ac4d1c359725708a4c2f6011c537ac0f6d9072b2d05ef"
+      },
+      "manifest": {
+        "bytes": 13749,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/506e1c073af7d7d32a870ac191d6da8aa82fa180d7a38eeba65d67c4bd496f03.json",
+        "sha256": "776ab1e64092af30ad44abf2b0960e65a1ba2579af7479520ee469880563e7cf"
+      },
+      "members": 90,
+      "phase": {
+        "apiSnapshotSHA256": "495ec20f6fefc36366b88277ea7fe07dedb9efa372ddebcbfe01cadf37c1c9dc",
+        "captureFinishedUTC": 1792449125.4589372,
+        "captureStartedUTC": 1792449122.0113862,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "1a4c8e8fc8f52b9d1a2169b76ea4ca9d49427133475e28387546be3a86b48bad",
+        "referenceBeforeSHA256": "1a4c8e8fc8f52b9d1a2169b76ea4ca9d49427133475e28387546be3a86b48bad",
+        "slot": "plannerExecution",
+        "snapshotSequence": 19
+      },
+      "phaseID": "506e1c073af7d7d32a870ac191d6da8aa82fa180d7a38eeba65d67c4bd496f03"
+    },
+    {
+      "archiveBytes": 80384,
+      "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+      "auditResult": {
+        "bytes": 829,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-17.json",
+        "sha256": "4392610f3374c0cf3869b1f38f640cbe817d319495ce9cc4c36ade57baa609eb"
+      },
+      "manifest": {
+        "bytes": 12608,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/52f704585e86a7a5af9cf58864929f97de847a60841f5a646e67c63ca4975cf0.json",
+        "sha256": "2e0320826a7e6ca51f56eb82e6e6338769102f480ddfe6d032c12216b0072aff"
+      },
+      "members": 82,
+      "phase": {
+        "apiSnapshotSHA256": "76d46d50ac1e3df0d2e8b88abd29113f507730e0be201a12045d38f70d18ac5c",
+        "captureFinishedUTC": 1792449057.343206,
+        "captureStartedUTC": 1792449053.684222,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "eab0ac1c4c393392d8c61f0633136a590e6be82ed693f22122b5a463a16c8a4a",
+        "referenceBeforeSHA256": "eab0ac1c4c393392d8c61f0633136a590e6be82ed693f22122b5a463a16c8a4a",
+        "slot": "plannerExecution",
+        "snapshotSequence": 17
+      },
+      "phaseID": "52f704585e86a7a5af9cf58864929f97de847a60841f5a646e67c63ca4975cf0"
+    },
+    {
+      "archiveBytes": 52736,
+      "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+      "auditResult": {
+        "bytes": 925,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-11.json",
+        "sha256": "35b188d239cac9581e04f200b7be28bddf08e455f13dfbcde489a7a7f85f7572"
+      },
+      "manifest": {
+        "bytes": 8568,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/55f498406cf0c370e3d513a04a299a3ef021e9bc4f0540b91044c896d37c31c4.json",
+        "sha256": "bc05f3a3f17f0e5f9fefc2bc27853db2db9b3c539fff3ff2d4f04a497462f2d6"
+      },
+      "members": 53,
+      "phase": {
+        "apiSnapshotSHA256": "bf3be913309a8fd6afeca62c90878a1798ea3dfc145d0afc2a41f83e5506651f",
+        "captureFinishedUTC": 1792448859.606032,
+        "captureStartedUTC": 1792448855.846394,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "referenceBeforeSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "slot": "plannerExecution",
+        "snapshotSequence": 11
+      },
+      "phaseID": "55f498406cf0c370e3d513a04a299a3ef021e9bc4f0540b91044c896d37c31c4"
+    },
+    {
+      "archiveBytes": 52736,
+      "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+      "auditResult": {
+        "bytes": 925,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-10.json",
+        "sha256": "35b188d239cac9581e04f200b7be28bddf08e455f13dfbcde489a7a7f85f7572"
+      },
+      "manifest": {
+        "bytes": 8568,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/5c1b09b3ece2b0cf389545ff4725d04634bf7c8d0b472d9582c6363f2306c460.json",
+        "sha256": "248d19b7bcece3f5e867545dacc1298399605e41720061a49c70b0990fc697e6"
+      },
+      "members": 53,
+      "phase": {
+        "apiSnapshotSHA256": "49bcd557dbb15d32ef661c59f75e2256a7da1b793617647b8cd8dbf174c19b55",
+        "captureFinishedUTC": 1792448828.957868,
+        "captureStartedUTC": 1792448825.522063,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "referenceBeforeSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "slot": "plannerExecution",
+        "snapshotSequence": 10
+      },
+      "phaseID": "5c1b09b3ece2b0cf389545ff4725d04634bf7c8d0b472d9582c6363f2306c460"
+    },
+    {
+      "archiveBytes": 171008,
+      "archiveSHA256": "9a88594f30673cc9cafc3157af1b944762c6416bc49326a9bb93dc47eb09cc56",
+      "auditResult": {
+        "bytes": 1363,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-40.json",
+        "sha256": "522f7210a8b301c2756d9fe0b40a7519263ebb8786c10645377b837e9e17b38a"
+      },
+      "manifest": {
+        "bytes": 24301,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/5d15d0c579103cdd124dbaa075731a7ccc25512c1f4b98d91fa1d3b8c1807934.json",
+        "sha256": "130ad21e525c5e70545280708f1c78e2114ab6b213ad83a72200f5bd4cb51b01"
+      },
+      "members": 153,
+      "phase": {
+        "apiSnapshotSHA256": "e1f0fbd53941ab7af825ccbd734b9def25dd1d7aaf49132f1616d99111e9ee5f",
+        "captureFinishedUTC": 1792450143.785089,
+        "captureStartedUTC": 1792450136.499275,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b35c1ef357fe1f29fb0914a7cf289bd3258c5fa7a03071b998e4ecefd73052f1",
+        "referenceBeforeSHA256": "b35c1ef357fe1f29fb0914a7cf289bd3258c5fa7a03071b998e4ecefd73052f1",
+        "slot": "plannerExecution",
+        "snapshotSequence": 40
+      },
+      "phaseID": "5d15d0c579103cdd124dbaa075731a7ccc25512c1f4b98d91fa1d3b8c1807934"
+    },
+    {
+      "archiveBytes": 199168,
+      "archiveSHA256": "9d81b5b5e1103deac24ac9698095157705148ec247a3d30b1147d207fb2b13c1",
+      "auditResult": {
+        "bytes": 1171,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-41.json",
+        "sha256": "5d03fb9ca5c83d9c8e5c3237e4e39886eeb508e40e6d268a13c894ee83b39c74"
+      },
+      "manifest": {
+        "bytes": 28412,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/6097c8b06437db7ec54da9e131051ee7527c88522742882357435c794943c095.json",
+        "sha256": "8e0d3891bb4db5d1a2b2f1a601d2f89cd4c2a352093a8d3dde5edac4896ebd83"
+      },
+      "members": 181,
+      "phase": {
+        "apiSnapshotSHA256": "26dc25023c4afb9cb711c7ee594c16bbd6eeaea4863c04e377471c7fa57c719c",
+        "captureFinishedUTC": 1792450201.471009,
+        "captureStartedUTC": 1792450193.8038578,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "6a64740937b7f4de8ab25c67cda0b87c43d270a71eac2736910e9a87d14fed4c",
+        "referenceBeforeSHA256": "6a64740937b7f4de8ab25c67cda0b87c43d270a71eac2736910e9a87d14fed4c",
+        "slot": "plannerExecution",
+        "snapshotSequence": 41
+      },
+      "phaseID": "6097c8b06437db7ec54da9e131051ee7527c88522742882357435c794943c095"
+    },
+    {
+      "archiveBytes": 52736,
+      "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+      "auditResult": {
+        "bytes": 925,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-9.json",
+        "sha256": "35b188d239cac9581e04f200b7be28bddf08e455f13dfbcde489a7a7f85f7572"
+      },
+      "manifest": {
+        "bytes": 8567,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/661737e616ee2fee769ac6bc8a3f88f5d735018471eb84d752b12734b3f31573.json",
+        "sha256": "00d4b0e0df6e66a792a2011c39db617d38ac0a4db4055a39e216b6d252bfa474"
+      },
+      "members": 53,
+      "phase": {
+        "apiSnapshotSHA256": "97e3c015f2f2688bdab7618f5a3d84d83eb14c9922c8409137fd70a406a2b0db",
+        "captureFinishedUTC": 1792448798.854683,
+        "captureStartedUTC": 1792448795.004268,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "referenceBeforeSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "slot": "plannerExecution",
+        "snapshotSequence": 9
+      },
+      "phaseID": "661737e616ee2fee769ac6bc8a3f88f5d735018471eb84d752b12734b3f31573"
+    },
+    {
+      "archiveBytes": 96768,
+      "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+      "auditResult": {
+        "bytes": 1147,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-21.json",
+        "sha256": "d230ab9190e9d8e8aa3e013f050658a5942f369d8030026dbe4b801456cc86c8"
+      },
+      "manifest": {
+        "bytes": 14887,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/6ab803d258868098cff2e5fdb3ac61c3d3b266568939173f00a6c94c4e9edbc3.json",
+        "sha256": "601ec9e908e2858274c812566da649be3405fce1ad39be359654000eb0053e60"
+      },
+      "members": 98,
+      "phase": {
+        "apiSnapshotSHA256": "5ba52bb265617e3bea966e0af96d3cdf7832c10abd0ddeaabc104890c87fdbec",
+        "captureFinishedUTC": 1792449201.486778,
+        "captureStartedUTC": 1792449197.3083148,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 21
+      },
+      "phaseID": "6ab803d258868098cff2e5fdb3ac61c3d3b266568939173f00a6c94c4e9edbc3"
+    },
+    {
+      "archiveBytes": 228352,
+      "archiveSHA256": "ae373fd8cca0c34f0cc71ad2ec403deae2edb1687066db7d137dfa39f32bd2a2",
+      "auditResult": null,
+      "manifest": {
+        "bytes": 32694,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/6c849eb41a39bed8d8a67021b494a573ef43f4c702e1df704ca43247fa0fa0aa.json",
+        "sha256": "f8efda50509a878099584075c6214fa1bcf4fe266c0fbffb5489ccd905f4d747"
+      },
+      "members": 210,
+      "phase": {
+        "apiSnapshotSHA256": "76ef3ad630a9e370a748c0ce3a46b900eda58fc19cb4fb8c73032fe7b888bea8",
+        "captureFinishedUTC": 1792450387.882024,
+        "captureStartedUTC": 1792450378.323862,
+        "catalogStableDuringExport": false,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "3b13d88ca2987dd53429d55bcddd272edfa410e2ed62b31c47adbe1804b2047f",
+        "referenceBeforeSHA256": "956fbef767a68164989dc8acaacdb59049881e290f4b922e8d901421ace6b104",
+        "slot": "plannerExecution",
+        "snapshotSequence": 44
+      },
+      "phaseID": "6c849eb41a39bed8d8a67021b494a573ef43f4c702e1df704ca43247fa0fa0aa"
+    },
+    {
+      "archiveBytes": 139776,
+      "archiveSHA256": "1f8eec62dade34e3b239a7340e273bd226110e4813144422101117e9db937d30",
+      "auditResult": {
+        "bytes": 1093,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-33.json",
+        "sha256": "e5b0c96cfef2bca2cb2937bf58f547db9f664d8e536fc17315cee673744e21d1"
+      },
+      "manifest": {
+        "bytes": 20248,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/73f4637953d531b415e301096bba387a5adc6f78864894d864dd320d5d7a87de.json",
+        "sha256": "6039a75ff18ec9fee67085758a0eade79b6d8da0ab8f15d40abf3c36332355dd"
+      },
+      "members": 128,
+      "phase": {
+        "apiSnapshotSHA256": "620432b620e387bb316988431fd4ae42475a2077acfb3bccc7c8fab06cd66c89",
+        "captureFinishedUTC": 1792449752.8192341,
+        "captureStartedUTC": 1792449745.6512718,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "dde7f0a019d4084ca25ef69fb8f94082774e0f013b7efb65480db344b6e41099",
+        "referenceBeforeSHA256": "dde7f0a019d4084ca25ef69fb8f94082774e0f013b7efb65480db344b6e41099",
+        "slot": "plannerExecution",
+        "snapshotSequence": 33
+      },
+      "phaseID": "73f4637953d531b415e301096bba387a5adc6f78864894d864dd320d5d7a87de"
+    },
+    {
+      "archiveBytes": 39424,
+      "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+      "auditResult": {
+        "bytes": 925,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-8.json",
+        "sha256": "35b188d239cac9581e04f200b7be28bddf08e455f13dfbcde489a7a7f85f7572"
+      },
+      "manifest": {
+        "bytes": 7065,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/745351552664a681abf3928174655740b07fcdb319b4eaa5090c55b98cdb7f8e.json",
+        "sha256": "003de60189c82b74466e073bbcce9729b61acb6c6a33f44542dc8f3ec57ec8e8"
+      },
+      "members": 46,
+      "phase": {
+        "apiSnapshotSHA256": "06b056c64b164b00f57908d36b52374ba5477267295ded08a796d1d60aa9ab23",
+        "captureFinishedUTC": 1792448768.711265,
+        "captureStartedUTC": 1792448766.0312278,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "referenceBeforeSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "slot": "plannerExecution",
+        "snapshotSequence": 8
+      },
+      "phaseID": "745351552664a681abf3928174655740b07fcdb319b4eaa5090c55b98cdb7f8e"
+    },
+    {
+      "archiveBytes": 157696,
+      "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+      "auditResult": {
+        "bytes": 1294,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-38.json",
+        "sha256": "6a49578039a68c17c40579bc229e8bfdc6b0534e463a9256411e61a0cee7bb04"
+      },
+      "manifest": {
+        "bytes": 22798,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/840dae5d27321d15b63a064d9fe538efbb10d81ebe62b1a751bd9a8beadcd001.json",
+        "sha256": "e82b4501c64500d767ef746afde67a00c7ca0cdf07d2c65f9e802b3ba3d2109b"
+      },
+      "members": 146,
+      "phase": {
+        "apiSnapshotSHA256": "1e7e56da4b9e245ff1b591330ae1c66fb5429139a8b855675f7cad7a67a0145d",
+        "captureFinishedUTC": 1792450029.151583,
+        "captureStartedUTC": 1792450022.186053,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b35c1ef357fe1f29fb0914a7cf289bd3258c5fa7a03071b998e4ecefd73052f1",
+        "referenceBeforeSHA256": "b35c1ef357fe1f29fb0914a7cf289bd3258c5fa7a03071b998e4ecefd73052f1",
+        "slot": "plannerExecution",
+        "snapshotSequence": 38
+      },
+      "phaseID": "840dae5d27321d15b63a064d9fe538efbb10d81ebe62b1a751bd9a8beadcd001"
+    },
+    {
+      "archiveBytes": 149504,
+      "archiveSHA256": "8a8ccb20ca41dae0856965a505c4a68181c1819c39ca165df3c0745283d0dbda",
+      "auditResult": {
+        "bytes": 1171,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-35.json",
+        "sha256": "a73a6b06391af4a9a322f0aa051e6e54e898e2bea176b5a2bef1238d62a10fda"
+      },
+      "manifest": {
+        "bytes": 21660,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/9cbd6759314b168acd7df24e0665e453a6ecb67b4c3e721551d87a96367dd678.json",
+        "sha256": "809551e8dd3472b97205220680a22f1b8c1195a70c619ee8699649ea0fb53e79"
+      },
+      "members": 138,
+      "phase": {
+        "apiSnapshotSHA256": "f25d9a663df6a4b0f3b56412b0debd75106a9e4f9c6f3b9164fdfc4b200065b6",
+        "captureFinishedUTC": 1792449865.0838552,
+        "captureStartedUTC": 1792449859.358645,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "bbc8e242bac88182e4eacbd65919f3ac8c5f587b11947fcdf5149fa1649a30c0",
+        "referenceBeforeSHA256": "bbc8e242bac88182e4eacbd65919f3ac8c5f587b11947fcdf5149fa1649a30c0",
+        "slot": "plannerExecution",
+        "snapshotSequence": 35
+      },
+      "phaseID": "9cbd6759314b168acd7df24e0665e453a6ecb67b4c3e721551d87a96367dd678"
+    },
+    {
+      "archiveBytes": 149504,
+      "archiveSHA256": "8a8ccb20ca41dae0856965a505c4a68181c1819c39ca165df3c0745283d0dbda",
+      "auditResult": {
+        "bytes": 1093,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-34.json",
+        "sha256": "e5b0c96cfef2bca2cb2937bf58f547db9f664d8e536fc17315cee673744e21d1"
+      },
+      "manifest": {
+        "bytes": 21659,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/9fda39b09e14fec44693004ea25c59f13a2350205a425b04b5f8ac1253583466.json",
+        "sha256": "a02534b9dbd3fc2d1dfe7f3411e0b3be4dbbd6bee7c1ad56c436f71aa42458c4"
+      },
+      "members": 138,
+      "phase": {
+        "apiSnapshotSHA256": "42042e24998a9a92c63596ba660060a360ae3748ce41617220aea00122bba3a8",
+        "captureFinishedUTC": 1792449813.585171,
+        "captureStartedUTC": 1792449805.037872,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "bbc8e242bac88182e4eacbd65919f3ac8c5f587b11947fcdf5149fa1649a30c0",
+        "referenceBeforeSHA256": "bbc8e242bac88182e4eacbd65919f3ac8c5f587b11947fcdf5149fa1649a30c0",
+        "slot": "plannerExecution",
+        "snapshotSequence": 34
+      },
+      "phaseID": "9fda39b09e14fec44693004ea25c59f13a2350205a425b04b5f8ac1253583466"
+    },
+    {
+      "archiveBytes": 110080,
+      "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+      "auditResult": {
+        "bytes": 1216,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-26.json",
+        "sha256": "371e2809a2ea446df24d37615718cade4a3b08c62a0f3cd6b8b8fffb2b5def67"
+      },
+      "manifest": {
+        "bytes": 16391,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/a3e10e3e73229022003240e840b894304c017d55774dffa86bcebe6e93f601a6.json",
+        "sha256": "5a589cfda514d44f0991259642c9a512f40f254daafcbf6ac42d1de5ec7c12dc"
+      },
+      "members": 105,
+      "phase": {
+        "apiSnapshotSHA256": "a97bbb1d939c3d5cf8e872f1a44c2f9351ea0247f0968cabb2b407b1809141e5",
+        "captureFinishedUTC": 1792449408.232495,
+        "captureStartedUTC": 1792449402.645932,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 26
+      },
+      "phaseID": "a3e10e3e73229022003240e840b894304c017d55774dffa86bcebe6e93f601a6"
+    },
+    {
+      "archiveBytes": 199168,
+      "archiveSHA256": "9d81b5b5e1103deac24ac9698095157705148ec247a3d30b1147d207fb2b13c1",
+      "auditResult": {
+        "bytes": 1245,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-43.json",
+        "sha256": "34561cd068f0ac8ed3d1b9d3efc3ed425a01b414b8707a37fd7c264d0d45de90"
+      },
+      "manifest": {
+        "bytes": 28411,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/a6879f8d6195d07f7190a6399886c580c81e44f1fd5ae0546b79ae8dcc8e277d.json",
+        "sha256": "de39027a48972a8a104caa360259df8a40e98f8c34ebf12a4e196886dbe6311e"
+      },
+      "members": 181,
+      "phase": {
+        "apiSnapshotSHA256": "516b7863ddcc49d9da1a7e397356afb496d983da022aca050b853a957ce8c353",
+        "captureFinishedUTC": 1792450324.904703,
+        "captureStartedUTC": 1792450317.444386,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "6a64740937b7f4de8ab25c67cda0b87c43d270a71eac2736910e9a87d14fed4c",
+        "referenceBeforeSHA256": "6a64740937b7f4de8ab25c67cda0b87c43d270a71eac2736910e9a87d14fed4c",
+        "slot": "plannerExecution",
+        "snapshotSequence": 43
+      },
+      "phaseID": "a6879f8d6195d07f7190a6399886c580c81e44f1fd5ae0546b79ae8dcc8e277d"
+    },
+    {
+      "archiveBytes": 39424,
+      "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+      "auditResult": {
+        "bytes": 856,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-5.json",
+        "sha256": "06e76f5198958737a7f54ce1bb88cd571f26e5f3bdaad53948174b854f92ba5f"
+      },
+      "manifest": {
+        "bytes": 7030,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/a793c9bb49aa394cac68cff95ea7a2044a34bbf1b14bba289a087c2404261b68.json",
+        "sha256": "5d082fc4df38b40c7cd298b71f8b5514c8c33ebeb1b20bc1d31ce86ff9a5a3a2"
+      },
+      "members": 46,
+      "phase": {
+        "apiSnapshotSHA256": "4b336ddfa17720d13ae3b5f4d86a5176556acb3fd05aaa7b1dcc2cf743b7c90e",
+        "captureFinishedUTC": 1792448689.006094,
+        "captureStartedUTC": 1792448685.963307,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": null,
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "referenceBeforeSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "slot": "plannerExecution",
+        "snapshotSequence": 5
+      },
+      "phaseID": "a793c9bb49aa394cac68cff95ea7a2044a34bbf1b14bba289a087c2404261b68"
+    },
+    {
+      "archiveBytes": 110080,
+      "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+      "auditResult": {
+        "bytes": 1216,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-28.json",
+        "sha256": "371e2809a2ea446df24d37615718cade4a3b08c62a0f3cd6b8b8fffb2b5def67"
+      },
+      "manifest": {
+        "bytes": 16392,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/a9f2dc8ca1e7a1b4fe7a218e131a8647d6aa8ed543d83a7a7adb74f3ff558183.json",
+        "sha256": "9ba24a05236fa72e91297d1001a09b44474c2418fa025866961a17f37f462c34"
+      },
+      "members": 105,
+      "phase": {
+        "apiSnapshotSHA256": "f2e509efab0c8e1adb08e76f8ff5715a90b287544deae3cae52a9382a284f4e8",
+        "captureFinishedUTC": 1792449501.429782,
+        "captureStartedUTC": 1792449495.7868428,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 28
+      },
+      "phaseID": "a9f2dc8ca1e7a1b4fe7a218e131a8647d6aa8ed543d83a7a7adb74f3ff558183"
+    },
+    {
+      "archiveBytes": 52736,
+      "archiveSHA256": "bc5be857cc7ae28fe3d757233e839795fe258fa96beb9c0c3499d7fd9383335d",
+      "auditResult": {
+        "bytes": 925,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-13.json",
+        "sha256": "35b188d239cac9581e04f200b7be28bddf08e455f13dfbcde489a7a7f85f7572"
+      },
+      "manifest": {
+        "bytes": 8570,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/aefb57fb10ce238bfd2387618a1b5e807030d0308862b62236b7e02acfb6addb.json",
+        "sha256": "9c7c63115a5158f843a8b0b28414673cd70c0bf58b1b0611279d50867a902da2"
+      },
+      "members": 53,
+      "phase": {
+        "apiSnapshotSHA256": "f52081a4f99e31e48164cb5ecf4fa2b6c837f8c3812e838b9c877a9660adf606",
+        "captureFinishedUTC": 1792448924.1624582,
+        "captureStartedUTC": 1792448920.2137768,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "referenceBeforeSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "slot": "plannerExecution",
+        "snapshotSequence": 13
+      },
+      "phaseID": "aefb57fb10ce238bfd2387618a1b5e807030d0308862b62236b7e02acfb6addb"
+    },
+    {
+      "archiveBytes": 80384,
+      "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+      "auditResult": {
+        "bytes": 673,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-14.json",
+        "sha256": "b98af569ced49886236ff905e1ca41fba6ca7b4c9aec7254c6ece163ea3c6449"
+      },
+      "manifest": {
+        "bytes": 12608,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/b67d3dd3ae6e7f16d50795b5ebf941b163b643a241d03916758315b64fc9b778.json",
+        "sha256": "65fa0cb9cce146477b3581a4b8ed9b3c83e56e7b0110601efbb607c359353ffb"
+      },
+      "members": 82,
+      "phase": {
+        "apiSnapshotSHA256": "748711dac62717c25aaab23c6f1457016fa1f3e96edc26715bf41252625afd30",
+        "captureFinishedUTC": 1792448955.274306,
+        "captureStartedUTC": 1792448952.289365,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "eab0ac1c4c393392d8c61f0633136a590e6be82ed693f22122b5a463a16c8a4a",
+        "referenceBeforeSHA256": "eab0ac1c4c393392d8c61f0633136a590e6be82ed693f22122b5a463a16c8a4a",
+        "slot": "plannerExecution",
+        "snapshotSequence": 14
+      },
+      "phaseID": "b67d3dd3ae6e7f16d50795b5ebf941b163b643a241d03916758315b64fc9b778"
+    },
+    {
+      "archiveBytes": 39424,
+      "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+      "auditResult": {
+        "bytes": 856,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-4.json",
+        "sha256": "06e76f5198958737a7f54ce1bb88cd571f26e5f3bdaad53948174b854f92ba5f"
+      },
+      "manifest": {
+        "bytes": 7031,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/bfa6aba0c5a6f13b984c6c571786d47c30c5656cef6c81f2c8b9a53485af168d.json",
+        "sha256": "5a1304bacbe008fd43f70990d2cebeb0dc3894c6e4312266a80f76944a08427d"
+      },
+      "members": 46,
+      "phase": {
+        "apiSnapshotSHA256": "8a048ac5e9ece0e06c4277d7cf8195e447b7ca2fd2ff43564e53d81685513342",
+        "captureFinishedUTC": 1792448662.157933,
+        "captureStartedUTC": 1792448659.3848178,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": null,
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "referenceBeforeSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "slot": "plannerExecution",
+        "snapshotSequence": 4
+      },
+      "phaseID": "bfa6aba0c5a6f13b984c6c571786d47c30c5656cef6c81f2c8b9a53485af168d"
+    },
+    {
+      "archiveBytes": 80384,
+      "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+      "auditResult": {
+        "bytes": 829,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-16.json",
+        "sha256": "4392610f3374c0cf3869b1f38f640cbe817d319495ce9cc4c36ade57baa609eb"
+      },
+      "manifest": {
+        "bytes": 12609,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/c5ae0e49cd1f597b9de66ec70f786b0d7c5c3984447a0ec72d08c72339356a3a.json",
+        "sha256": "6fe73a6659c6530067c5ffc21c1ed36cbc90f8a1b7d71f29d992aea73321ae8f"
+      },
+      "members": 82,
+      "phase": {
+        "apiSnapshotSHA256": "234dc1287522daf6800ec62e6da1d01b7d363f3299ee498799fc3294f96d8edd",
+        "captureFinishedUTC": 1792449023.499512,
+        "captureStartedUTC": 1792449019.3964758,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "eab0ac1c4c393392d8c61f0633136a590e6be82ed693f22122b5a463a16c8a4a",
+        "referenceBeforeSHA256": "eab0ac1c4c393392d8c61f0633136a590e6be82ed693f22122b5a463a16c8a4a",
+        "slot": "plannerExecution",
+        "snapshotSequence": 16
+      },
+      "phaseID": "c5ae0e49cd1f597b9de66ec70f786b0d7c5c3984447a0ec72d08c72339356a3a"
+    },
+    {
+      "archiveBytes": 131072,
+      "archiveSHA256": "5651b4873a6ee77be6f9cf7a8248e4addbce4d355973c337ff85b3ee1044f15b",
+      "auditResult": {
+        "bytes": 1357,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-32.json",
+        "sha256": "ab13659929365152471229bed48638e799b0a4efd11e5ff70d355a0e739dfc55"
+      },
+      "manifest": {
+        "bytes": 19059,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/c5bfb066caed1d971b747a17203e41c45f5168a7ce846e5b3ef1985f4816bc20.json",
+        "sha256": "d82a7e36e798ea6b1ac76fd0a2042ec32494adab2bd016c2b1cfc0024fe10127"
+      },
+      "members": 120,
+      "phase": {
+        "apiSnapshotSHA256": "41d4a3bfea7224447767afcc4088b92400271c3b02a6ce67d1fe2c515ae3f89d",
+        "captureFinishedUTC": 1792449698.011847,
+        "captureStartedUTC": 1792449689.6462789,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "5f137787c197f657be777a7680544853069b31addf8efbeab2c9d9048e89450b",
+        "referenceBeforeSHA256": "5f137787c197f657be777a7680544853069b31addf8efbeab2c9d9048e89450b",
+        "slot": "plannerExecution",
+        "snapshotSequence": 32
+      },
+      "phaseID": "c5bfb066caed1d971b747a17203e41c45f5168a7ce846e5b3ef1985f4816bc20"
+    },
+    {
+      "archiveBytes": 157696,
+      "archiveSHA256": "3277b2c1db33f3a172b412d82c2a791b543d7829a461a6b5959417cc3189e121",
+      "auditResult": {
+        "bytes": 1363,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-39.json",
+        "sha256": "522f7210a8b301c2756d9fe0b40a7519263ebb8786c10645377b837e9e17b38a"
+      },
+      "manifest": {
+        "bytes": 22798,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/c6f3dff462fbfb0c572a6d6207fd68b65a348fd80dc3c4209d41b69626c0cdae.json",
+        "sha256": "e2b6ba85a6828474d988f4a8405353d89f0fc60731bea784a51bbcc134df867c"
+      },
+      "members": 146,
+      "phase": {
+        "apiSnapshotSHA256": "3bae125d123bfa3821b1477a0aa1057dfdbec7ed8fad269d0625d55d04dc0993",
+        "captureFinishedUTC": 1792450085.207227,
+        "captureStartedUTC": 1792450077.976017,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b35c1ef357fe1f29fb0914a7cf289bd3258c5fa7a03071b998e4ecefd73052f1",
+        "referenceBeforeSHA256": "b35c1ef357fe1f29fb0914a7cf289bd3258c5fa7a03071b998e4ecefd73052f1",
+        "slot": "plannerExecution",
+        "snapshotSequence": 39
+      },
+      "phaseID": "c6f3dff462fbfb0c572a6d6207fd68b65a348fd80dc3c4209d41b69626c0cdae"
+    },
+    {
+      "archiveBytes": 39424,
+      "archiveSHA256": "1b7d909840a70bb09da697712999aa8de01c590e0be7961736473ab013934c10",
+      "auditResult": {
+        "bytes": 856,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-6.json",
+        "sha256": "06e76f5198958737a7f54ce1bb88cd571f26e5f3bdaad53948174b854f92ba5f"
+      },
+      "manifest": {
+        "bytes": 7030,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/d6c3d7199fefe1a3b0fb75c2e5f8cb12b8b1566ac653a705c4abe06ff3c1e1c6.json",
+        "sha256": "cf8cd29c91bd15bdb21adc074921fa322978634e9286c4ac2eb23982e0f8e29a"
+      },
+      "members": 46,
+      "phase": {
+        "apiSnapshotSHA256": "63263fbb3661f063766fb97a08aba51713451e7c17030a666a8d28362bca6259",
+        "captureFinishedUTC": 1792448715.03338,
+        "captureStartedUTC": 1792448712.8839722,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": null,
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "referenceBeforeSHA256": "b64a14009c6bb5872a8aad4fd00a6c432520b66e929c6581ce1ffe7ecf99e9de",
+        "slot": "plannerExecution",
+        "snapshotSequence": 6
+      },
+      "phaseID": "d6c3d7199fefe1a3b0fb75c2e5f8cb12b8b1566ac653a705c4abe06ff3c1e1c6"
+    },
+    {
+      "archiveBytes": 80384,
+      "archiveSHA256": "e6de5e14138b92202d30bc44f02cc3fadcaa493e107129bd7df02b9abd74aa9c",
+      "auditResult": {
+        "bytes": 829,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-18.json",
+        "sha256": "4392610f3374c0cf3869b1f38f640cbe817d319495ce9cc4c36ade57baa609eb"
+      },
+      "manifest": {
+        "bytes": 12608,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/dc05a5d36d9bc814a6a23098e50d58a5ccf538c02527d03f565da357350e1462.json",
+        "sha256": "c6fb72b21fd0c6d985458b4f933bbe6a5a6fcb263d94f5798676df70d942808c"
+      },
+      "members": 82,
+      "phase": {
+        "apiSnapshotSHA256": "beff69804613ea67e3a48ed3f9bef7d52c60bf2c896feb8afa15d18b75b315ee",
+        "captureFinishedUTC": 1792449090.571768,
+        "captureStartedUTC": 1792449087.171776,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "eab0ac1c4c393392d8c61f0633136a590e6be82ed693f22122b5a463a16c8a4a",
+        "referenceBeforeSHA256": "eab0ac1c4c393392d8c61f0633136a590e6be82ed693f22122b5a463a16c8a4a",
+        "slot": "plannerExecution",
+        "snapshotSequence": 18
+      },
+      "phaseID": "dc05a5d36d9bc814a6a23098e50d58a5ccf538c02527d03f565da357350e1462"
+    },
+    {
+      "archiveBytes": 110080,
+      "archiveSHA256": "4e57f3804078ee2e9e62c54576bc58338615697048e80e997f2ac8ae95782ffa",
+      "auditResult": {
+        "bytes": 1216,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-29.json",
+        "sha256": "371e2809a2ea446df24d37615718cade4a3b08c62a0f3cd6b8b8fffb2b5def67"
+      },
+      "manifest": {
+        "bytes": 16392,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/e95a5e5741880e5a0c5a3b3e1818c3f7f5ef7e6f0c8c72d51f0c255c4db6dfce.json",
+        "sha256": "88803876be5fb80abb5e540f78bcadee0429534dcbde7d1e785a08382790adbf"
+      },
+      "members": 105,
+      "phase": {
+        "apiSnapshotSHA256": "57f828263115135fa9b11ea4c36d62112ef7a642ae0de96c02c0c722749af3c2",
+        "captureFinishedUTC": 1792449547.1368132,
+        "captureStartedUTC": 1792449542.179693,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 29
+      },
+      "phaseID": "e95a5e5741880e5a0c5a3b3e1818c3f7f5ef7e6f0c8c72d51f0c255c4db6dfce"
+    },
+    {
+      "archiveBytes": 96768,
+      "archiveSHA256": "353dc9b80357ed4943a7ccb09150afde98a5f231647314fd5281bdfe591be596",
+      "auditResult": {
+        "bytes": 1216,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/audit-result-0-25.json",
+        "sha256": "371e2809a2ea446df24d37615718cade4a3b08c62a0f3cd6b8b8fffb2b5def67"
+      },
+      "manifest": {
+        "bytes": 14885,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/archive-window-0/manifests/fdec102b2183d4dcfcbb970e1e7437be734531cf2a7d5d17d7ef5c9992c1e456.json",
+        "sha256": "01f7953404aa1711902049b39d5677758db7265b24299f86d5e6369262a4f7e9"
+      },
+      "members": 98,
+      "phase": {
+        "apiSnapshotSHA256": "2a3c408ddf07c75178b784d3b3a0893a80f2be6f3604eb8122745e18df88d99e",
+        "captureFinishedUTC": 1792449364.722568,
+        "captureStartedUTC": 1792449358.80613,
+        "catalogStableDuringExport": true,
+        "executionID": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+        "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+        "ownerKind": "Stage",
+        "ownerUID": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128",
+        "phase": "bounded-observation",
+        "referenceAfterSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "referenceBeforeSHA256": "4a57ded1837f692a187f43800c1dbff5ee5a289e00ace25328b443a9648f91cf",
+        "slot": "plannerExecution",
+        "snapshotSequence": 25
+      },
+      "phaseID": "fdec102b2183d4dcfcbb970e1e7437be734531cf2a7d5d17d7ef5c9992c1e456"
+    }
+  ],
   "ownership": {
     "correctedSummaryExactSHA256": "bd00e47556dd6f01625dc57cb43bff68c56eb2e784e02c0b61812701bee9bffc",
     "finalSDK": {
@@ -231,13 +2355,779 @@
     "resolution": "replay only tested two-file correction on unchanged manifestbase; all nine qualification bytes match; no manual merge",
     "task1SummaryExactSHA256": "ae167e03bacb5f8bc0511d979a4cfda41da7b3451589d708c13e0d241abdc019"
   },
+  "performanceObservations": {
+    "containerSample": {
+      "bytes": 76070,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/node-container-resource-sample.json",
+      "sha256": "e23b0ef20689d75420c35186610f9f4f37fa7af2d736ed867fe87923ded63e47"
+    },
+    "controllerChangesMade": false,
+    "hostCollectorMetadataTiming": {
+      "allocatedBytes": 22700032,
+      "inventorySeconds": 0.7549590279813856,
+      "inventoryState": "COMPLETE",
+      "representativeNativePhases": [
+        {
+          "sequence": 4,
+          "snapshotToAuditResultSeconds": 4.875
+        },
+        {
+          "sequence": 5,
+          "snapshotToAuditResultSeconds": 5.319
+        },
+        {
+          "sequence": 6,
+          "snapshotToAuditResultSeconds": 4.429
+        },
+        {
+          "sequence": 35,
+          "snapshotToAuditResultSeconds": 26.225
+        },
+        {
+          "sequence": 36,
+          "snapshotToAuditResultSeconds": 30.463
+        },
+        {
+          "sequence": 37,
+          "snapshotToAuditResultSeconds": 27.054
+        }
+      ],
+      "scope": "read-only collector metadata timing; no file content read or runtime mutation"
+    },
+    "independentExecutorOverlapObserved": false,
+    "independentExecutorPods": [
+      {
+        "created": "2026-10-19T23:02:34Z",
+        "exitCode": 0,
+        "finishedAt": "2026-10-19T23:04:55Z",
+        "pod": "tide-stage-task-14056c70dbd6c995bd815824d9f26681b947cdfc-xscp6",
+        "startedAt": "2026-10-19T23:02:49Z",
+        "uid": "9dd69052-0045-4f53-9ee6-25f725519033"
+      },
+      {
+        "created": "2026-10-19T23:11:41Z",
+        "exitCode": 0,
+        "finishedAt": "2026-10-19T23:14:15Z",
+        "pod": "tide-stage-task-b5b5944de81b6ff2a14c0015356dbdb1b5cf1f53-f4hmc",
+        "startedAt": "2026-10-19T23:11:59Z",
+        "uid": "863c0df2-5350-46df-9043-2ef200cca972"
+      }
+    ],
+    "interpretation": "Project admission lease contention across controllers; scoped sample, not sole-cause proof",
+    "largestConsumer": "kube-apiserver about0.773core",
+    "managerLogReceipt": {
+      "bytes": 60505,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/manager-post-window-selected.json",
+      "sha256": "2afebf5165333910255cc8002a1fa2c1e7866a6eca239acfacdbeebf8413a5ed"
+    },
+    "memoryInterpretation": "near3GiB limit with memory stalls; zero recorded OOM kills; CPU and memory pressure both observed",
+    "nextHypothesis": "separate admission/activation work before Pod creation from worker runtime; executor dispatch claims precede Pod creation by231\u2013233s, while creation-to-worker is15\u201318s; no sole cause established",
+    "pressure": {
+      "actualWaitExit": 0,
+      "output": "3220525056\n3221225472\nsome avg10=0.20 avg60=3.40 avg300=2.04 total=19782648267\nfull avg10=0.01 avg60=0.85 avg300=0.48 total=6420243534\nlow 0\nhigh 0\nmax 97657742\noom 0\noom_kill 0\noom_group_kill 0\nusage_usec 1273850097542\nuser_usec 1067700467411\nsystem_usec 206149630130\nnice_usec 0\nnr_periods 3364454\nnr_throttled 3231446\nthrottled_usec 2450574394976\nnr_bursts 1\nburst_usec 194842\nsome avg10=62.55 avg60=63.06 avg300=63.54 total=348987495754\nfull avg10=48.93 avg60=49.38 avg300=49.72 total=267936367746\nsome avg10=0.20 avg60=3.86 avg300=2.32 total=23099503919\nfull avg10=0.02 avg60=1.40 avg300=0.81 total=10363165777\n",
+      "scope": "single read-only cgroup pressure sample after original window",
+      "utc": "2026-10-19T23:14:59.846603+00:00"
+    },
+    "roleLatency": {
+      "originalReceiptSHA256": "11d87559d316a0d5a8af1ef7e4306a2a214462e6a03a1ba3a001b73a7fa5182a",
+      "qualification": "separates observed latency intervals; does not establish cause",
+      "rows": [
+        {
+          "UIDJoinsVerified": true,
+          "dispatchClaimToPodCreationSeconds": 173.0,
+          "dispatchStartedAt": "2026-10-19T22:37:42Z",
+          "jobName": "tide-stage-plan-82f11ceac8fe5545ab63240c32f098cea14ef39c",
+          "jobUID": "31e9cc03-15db-4935-b3b9-a7d3324d480e",
+          "kind": "stages",
+          "name": "stage-16dfc11a8f0bad6a9a7f1a8a0dde786a1e6d13e7cd1aceac4946",
+          "observedFinishedAt": "2026-10-19T22:43:25Z",
+          "pod": "tide-stage-plan-82f11ceac8fe5545ab63240c32f098cea14ef39c-glzxf",
+          "podCreatedAt": "2026-10-19T22:40:35Z",
+          "podCreationToSubagentSeconds": 23.0,
+          "podUID": "b9da38c0-97bd-44ab-bb3d-a66a7652ea4b",
+          "requestedAt": "2026-10-19T22:32:06Z",
+          "settled": true,
+          "slot": "plannerExecution",
+          "subagentFinishedAt": "2026-10-19T22:43:37Z",
+          "subagentRuntimeSeconds": 159.0,
+          "subagentStartedAt": "2026-10-19T22:40:58Z",
+          "uid": "50e76f80-9239-4e77-9ad8-2363c2202837"
+        },
+        {
+          "UIDJoinsVerified": true,
+          "dispatchClaimToPodCreationSeconds": 152.0,
+          "dispatchStartedAt": "2026-10-19T22:33:23Z",
+          "jobName": "tide-stage-plan-d0dc2468e999f77ba399d6f8d03001e696cc1edf",
+          "jobUID": "f470491e-470b-4ac7-979f-2977a936b97f",
+          "kind": "stages",
+          "name": "stage-57e74cfb6bc4955c1eb4d2e4ffd82cc3dace47a015cb5f44962a",
+          "observedFinishedAt": "2026-10-19T22:38:18Z",
+          "pod": "tide-stage-plan-d0dc2468e999f77ba399d6f8d03001e696cc1edf-t7xpx",
+          "podCreatedAt": "2026-10-19T22:35:55Z",
+          "podCreationToSubagentSeconds": 19.0,
+          "podUID": "a31af2c2-b4ae-4b86-bc5a-02140695a664",
+          "requestedAt": "2026-10-19T22:31:26Z",
+          "settled": true,
+          "slot": "plannerExecution",
+          "subagentFinishedAt": "2026-10-19T22:38:29Z",
+          "subagentRuntimeSeconds": 135.0,
+          "subagentStartedAt": "2026-10-19T22:36:14Z",
+          "uid": "abedb6ce-5ad4-4fd0-af54-9985a0f11115"
+        },
+        {
+          "UIDJoinsVerified": true,
+          "dispatchClaimToPodCreationSeconds": 130.0,
+          "dispatchStartedAt": "2026-10-19T22:46:23Z",
+          "jobName": "tide-stage-plan-b371092aa8aed312326bf270ed46e5f781719b61",
+          "jobUID": "e517de7f-def1-4db6-83ab-3c0550cb166a",
+          "kind": "stages",
+          "name": "stage-c95f83dfb29a37c61968eec84ed7a6efa6a85a2583b5a9c8b545",
+          "observedFinishedAt": "2026-10-19T22:50:31Z",
+          "pod": "tide-stage-plan-b371092aa8aed312326bf270ed46e5f781719b61-w5qbw",
+          "podCreatedAt": "2026-10-19T22:48:33Z",
+          "podCreationToSubagentSeconds": 21.0,
+          "podUID": "82f1f82a-641a-464d-be0f-93a9db1a3a0a",
+          "requestedAt": "2026-10-19T22:44:56Z",
+          "settled": true,
+          "slot": "plannerExecution",
+          "subagentFinishedAt": "2026-10-19T22:50:42Z",
+          "subagentRuntimeSeconds": 108.0,
+          "subagentStartedAt": "2026-10-19T22:48:54Z",
+          "uid": "87fa1a00-218d-410c-b084-98f16d33882a"
+        },
+        {
+          "UIDJoinsVerified": true,
+          "dispatchClaimToPodCreationSeconds": 93.0,
+          "dispatchStartedAt": "2026-10-19T22:24:37Z",
+          "jobName": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c",
+          "jobUID": "a4f9b2be-f237-4430-87c0-52bbe7feeb2c",
+          "kind": "stages",
+          "name": "stage-dbaef6fa2adb8a8512a4be535ccbc73701927323fad99467a61f",
+          "observedFinishedAt": "2026-10-19T22:28:33Z",
+          "pod": "tide-stage-plan-7d609822997dca970d0171bc383377d08997762c-q4pnd",
+          "podCreatedAt": "2026-10-19T22:26:10Z",
+          "podCreationToSubagentSeconds": 18.0,
+          "podUID": "b268b2c2-166e-4b00-a8f0-70e008c9b367",
+          "requestedAt": "2026-10-19T22:23:57Z",
+          "settled": true,
+          "slot": "plannerExecution",
+          "subagentFinishedAt": "2026-10-19T22:28:42Z",
+          "subagentRuntimeSeconds": 134.0,
+          "subagentStartedAt": "2026-10-19T22:26:28Z",
+          "uid": "3eab6d0a-f34b-4f51-8ed7-d0e5ca18a128"
+        },
+        {
+          "UIDJoinsVerified": true,
+          "dispatchClaimToPodCreationSeconds": 233.0,
+          "dispatchStartedAt": "2026-10-19T23:07:48Z",
+          "jobName": "tide-stage-task-b5b5944de81b6ff2a14c0015356dbdb1b5cf1f53",
+          "jobUID": "c226d24f-8689-418d-8750-74d12502a7cf",
+          "kind": "tasks",
+          "name": "task-0e9a6d6a819f0b99cd4f2da9e128040b783fbab73434282de069",
+          "observedFinishedAt": "2026-10-19T23:14:08Z",
+          "pod": "tide-stage-task-b5b5944de81b6ff2a14c0015356dbdb1b5cf1f53-f4hmc",
+          "podCreatedAt": "2026-10-19T23:11:41Z",
+          "podCreationToSubagentSeconds": 18.0,
+          "podUID": "863c0df2-5350-46df-9043-2ef200cca972",
+          "requestedAt": "2026-10-19T23:05:11Z",
+          "settled": true,
+          "slot": "stageExecution",
+          "subagentFinishedAt": "2026-10-19T23:14:15Z",
+          "subagentRuntimeSeconds": 136.0,
+          "subagentStartedAt": "2026-10-19T23:11:59Z",
+          "uid": "a6048f19-6eae-4d3a-b132-a08680f5144d"
+        },
+        {
+          "UIDJoinsVerified": true,
+          "dispatchClaimToPodCreationSeconds": 231.0,
+          "dispatchStartedAt": "2026-10-19T22:58:43Z",
+          "jobName": "tide-stage-task-14056c70dbd6c995bd815824d9f26681b947cdfc",
+          "jobUID": "a490ed50-e0fd-4fa5-945f-89f23469cd98",
+          "kind": "tasks",
+          "name": "task-9e223ddd8be3adab4663ead77a292e308c56d6d81958e712d544",
+          "observedFinishedAt": "2026-10-19T23:04:48Z",
+          "pod": "tide-stage-task-14056c70dbd6c995bd815824d9f26681b947cdfc-xscp6",
+          "podCreatedAt": "2026-10-19T23:02:34Z",
+          "podCreationToSubagentSeconds": 15.0,
+          "podUID": "9dd69052-0045-4f53-9ee6-25f725519033",
+          "requestedAt": "2026-10-19T22:56:21Z",
+          "settled": true,
+          "slot": "stageExecution",
+          "subagentFinishedAt": "2026-10-19T23:04:55Z",
+          "subagentRuntimeSeconds": 126.0,
+          "subagentStartedAt": "2026-10-19T23:02:49Z",
+          "uid": "6ac2ed6c-0fc3-4ff4-b7f1-a384460738e7"
+        }
+      ],
+      "scope": "post-window selected API slots joined to original matching Job-named Pod timestamps; dispatch claim is not scheduler start or acceptance",
+      "snapshot": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-46.json",
+      "snapshotSHA256": "39b960b53dd5f7f58340060d16a68e3ed2a51c0da9e725f7143f9be2c6cf619a"
+    },
+    "sampleCores": {
+      "baselineNamespace": 0.059295512,
+      "otherManagers": 0.727758151,
+      "totalReported": 1.805097795
+    },
+    "selectedErrorCounts": {
+      "Project Lease conflicts": 12,
+      "Stage Lease conflicts": 8,
+      "Stage lease held": 26,
+      "Task Lease conflicts": 10
+    },
+    "unqualifiedCPUOnlyCausality": false
+  },
+  "postWindowRecovery": {
+    "baselineReadmissions": 0,
+    "latestAPIObservedBudget": {
+      "costSpentCents": 6,
+      "tokensSpent": 120,
+      "windowStart": "2026-10-19T22:28:55Z"
+    },
+    "latestSnapshot": {
+      "bytes": 81425,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/snapshot-0-2001.json",
+      "sha256": "5c04a7dd63f97a5a9aa054c0d4aa305e16b5f6823c000b9bf769fd74c445d7e9"
+    },
+    "nativeDiagnostic": {
+      "audit": {
+        "authority": false,
+        "costCents": 6,
+        "errors": [
+          "authority Project: root Stage independent acceptance is pending",
+          "authority Stage: stage acceptance requires authoritative observed execution",
+          "authority Stage: stage acceptance requires authoritative observed execution",
+          "authority Stage: stage acceptance requires authoritative observed execution",
+          "authority Stage: stage acceptance requires authoritative observed execution",
+          "authority Task: accepted Task requires authoritative observed execution",
+          "authority Task: task acceptance receipt absent",
+          "authority Task: task acceptance receipt absent",
+          "finance Jobs: native role lacks one original financial Job",
+          "history: current API slot differs from complete native archive",
+          "history: executor coverage 2 below 3",
+          "history: native intent lacks terminal acknowledged role",
+          "history: native role lacks terminal original work or exact acknowledgement",
+          "history: outcome coverage 0 below 4",
+          "history: taskcheck coverage 1 below 3",
+          "temporal: chronology lacks every actual historical role",
+          "temporal: independent Pod overlap or accepted dependent join missing"
+        ],
+        "finance": false,
+        "history": false,
+        "pass": false,
+        "publicationOrdering": "canonical-source-bound exact immutable prerequisite causal evidence",
+        "publicationWallClockAvailable": false,
+        "roleCounts": {
+          "executor": 2,
+          "planner": 4,
+          "taskcheck": 1
+        },
+        "temporal": false,
+        "terminalDisposition": false,
+        "tokens": 120
+      },
+      "baselineOriginalResult": "FAIL",
+      "canonicalQuietVerified": false,
+      "cheapTerminalCandidate": false,
+      "comparisonStarted": false,
+      "helperSHA256": "c8acc884d3491ec67c724d2c0048311888f5df39642028aa870f1d286d9934db",
+      "originalDeadlineUnchanged": true,
+      "packageHashes": {
+        "phase_evidence.py": "b3fc9d4f6163a250560a49397fdea94ffcf3d7847a9c1741a563d2327219a83f",
+        "run.py": "d553bdb4cfdc9445e6e4ff07b3759339f05c74ce181ab541b1089c2c0908de9e",
+        "test_phase_evidence.py": "b7b5d1078c904d3f08678ee2b638d66cd7f19b82370e79b18b23c10c11d1b002",
+        "test_runtime.py": "4bfa369fda76aeee3d774419a02db5dd945e1c440a784718b74408de63237078",
+        "testdata/causal-source-binding.json": "9b8e57dc9c171080e47fa3c52a49bc361d2b1ff7453a7971f283f7b9257e7d5a",
+        "testdata/current-manager-config-safe.json": "beeafc2969c02809d4edf94836ed69444f780f5170dd7cdaa881b95ff727ad44",
+        "testdata/current-project-spec.json": "89fc6d977eb4d17fd9996a462549836d420ee31f083915aadf7e95c9b06e6499",
+        "testdata/parent-reviewed-auth-launcher.py": "a9ef9c9d6a8a9873f1939b91b5c51917d638cba8bae00627e213e5a997f17bf8",
+        "testdata/parent-reviewed-server.py": "da7a30a108a4a6287d6bb1452f0f1e978dcb272c98386860823b7d702b8f816b"
+      },
+      "scope": "one post-window native diagnostic, not original-window acceptance or permission to raise quota",
+      "seconds": 17.082956535974517,
+      "state": "CAPTURED",
+      "utc": "2026-10-19T23:33:12.341196+00:00"
+    },
+    "originalDeadlineUnchanged": true,
+    "process": {
+      "actualWaitExit": 1,
+      "descendantExits": "UNKNOWN",
+      "directPID": 55401,
+      "observedUTC": "2026-10-19T23:29:44.152021+00:00",
+      "reportedTrackerSeconds": 1790.0123278719839,
+      "source": "unified_exec terminal result from session37941"
+    },
+    "rawSnapshotReceipts": [
+      {
+        "bytes": 68414,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-1.json",
+        "sha256": "793bf71825f0e504a7bcea0ba43202a2f9ca97692ddd86f1f3df41df89729813"
+      },
+      {
+        "bytes": 68414,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-2.json",
+        "sha256": "f2c8d20a3be504cfc6b8e2c125915384159d9d4d25976c5caaeab3991f822522"
+      },
+      {
+        "bytes": 69390,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-3.json",
+        "sha256": "ab17c31d54e70f34f42e9347aa0835d824ccbc0859f58f5717f0ee512d76ef90"
+      },
+      {
+        "bytes": 69611,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-4.json",
+        "sha256": "b86bbf79dca5c3dac69f1aea4c6b78074a60b0f774ec1b0fb574a9b95bb35b60"
+      },
+      {
+        "bytes": 69611,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-5.json",
+        "sha256": "48bccdda1e94d1e328570d5c358eba55d58180c212a37ac9695f317b452732a5"
+      },
+      {
+        "bytes": 69671,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-6.json",
+        "sha256": "e8ccaa070f36ce2579abc04385b7ff82c7a2645373e43cc7c9984992d687329d"
+      },
+      {
+        "bytes": 69671,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-7.json",
+        "sha256": "1a6fc4961d298687614967d205896b125263d0efe843536a789c72212e0fea38"
+      },
+      {
+        "bytes": 70332,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-8.json",
+        "sha256": "0baecbda2f90ab4be2609f9939bb4b67b84a1a39af4f090505cbffe95228733f"
+      },
+      {
+        "bytes": 70332,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-9.json",
+        "sha256": "64df93310261dea081b9a071e0672b854fbcfc17ea92f489eff2a6181868b599"
+      },
+      {
+        "bytes": 70332,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-10.json",
+        "sha256": "b612fc0265e0f2159140efc2f1a44f4c0f04d49b328224c81a16a215d8f9e326"
+      },
+      {
+        "bytes": 70453,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-11.json",
+        "sha256": "69ac6e9dc6c0abc3e204517bf2d68fdf38c3fdc0ceab2899c42cb598cff56c89"
+      },
+      {
+        "bytes": 70581,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-12.json",
+        "sha256": "44f40c1200ed79580d8cb0ebb6eb1c762b6e31439143a79fb559988e7306dfce"
+      },
+      {
+        "bytes": 70922,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-13.json",
+        "sha256": "4f33729a0bb783ee8fb2a72af74871aabc8ff965026f2fa89b075bdbd8526b6b"
+      },
+      {
+        "bytes": 70922,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-14.json",
+        "sha256": "d976a8631d672eef69da1c1f52c5543653374eafe1b7400568bcf708a7403172"
+      },
+      {
+        "bytes": 71928,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-15.json",
+        "sha256": "dc7760305af02c7056b43e5aa131016f3b438cb6cc3fde525eee1727d1ca4cd4"
+      },
+      {
+        "bytes": 71928,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-16.json",
+        "sha256": "c4557daf9935e0468c442c637552351f20d5060092e44bd783e3bdfb1c44ea68"
+      },
+      {
+        "bytes": 72047,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-17.json",
+        "sha256": "064e783b822b9ceab7174dc74f3f75df2c6e2928d809e056bd575f2bc1e5ce85"
+      },
+      {
+        "bytes": 72047,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-18.json",
+        "sha256": "1f5691fefcbeab1c181147c082ab57e09cefd736a1efb5fdb662e8c7715eddc4"
+      },
+      {
+        "bytes": 72047,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-19.json",
+        "sha256": "e66c3ce4aa429592c3539c8e1a11fa641129ee49407d17dd0ec29808aae34564"
+      },
+      {
+        "bytes": 72047,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-20.json",
+        "sha256": "8cc9652ae192db28328024570ec70624cde2a1f84ea616fe6d602ec2339512d0"
+      },
+      {
+        "bytes": 72115,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-21.json",
+        "sha256": "be9d304d12832998b705f4c74224100f0ca433e7a94d810cefa9ad0927e3279c"
+      },
+      {
+        "bytes": 73077,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-22.json",
+        "sha256": "48c783ff1549dceedf1bf16bee40a01177aef146f699bd359d42dbd5425e38f3"
+      },
+      {
+        "bytes": 74031,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-23.json",
+        "sha256": "ca1bc8b2ba6f115864647fa801a9b49b66bc67ee986b9fe94f33aa789bc7a5eb"
+      },
+      {
+        "bytes": 74031,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-24.json",
+        "sha256": "2ac056603869bc9731d460735a65cd1759f7ecf4b9dd4b64b0e974095a86de1e"
+      },
+      {
+        "bytes": 74031,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-25.json",
+        "sha256": "b4464ef61cc9b127d0651b7efc00b5bddb6eea4874dfa3ac7e1edc75cdec1f0a"
+      },
+      {
+        "bytes": 74091,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-26.json",
+        "sha256": "92634031ad17655dce84d23e14a4c768eeac31a2f9f4f35cf23e9a344fada0da"
+      },
+      {
+        "bytes": 74973,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-27.json",
+        "sha256": "c7be685e38fc859dfd4d59f677875f5e221db8f45e72864c1be895257a1e664d"
+      },
+      {
+        "bytes": 74973,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-28.json",
+        "sha256": "d80f2d5f6e46b2fdc6db8cb87f006fe55179bc20d50d85d341df72dad3138a85"
+      },
+      {
+        "bytes": 75152,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-29.json",
+        "sha256": "fd098a14396fc63b0bcccab55a65379013d8ecd0d74c6fc03f3fc5a741a4e8da"
+      },
+      {
+        "bytes": 75137,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-30.json",
+        "sha256": "f7c4ff4e1797363eae53c22f04bd5442565dac09a10ce3d7d35dd3bdb1bdf55b"
+      },
+      {
+        "bytes": 75137,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-31.json",
+        "sha256": "e6c796655913af9b309681e8659ffd1ac39a2005fea39c15b7367f6b23bdc362"
+      },
+      {
+        "bytes": 74977,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-32.json",
+        "sha256": "bf85afd0d1493e810c77434b9dce629a68455a7b4b8a8620417696c82ea5aa1d"
+      },
+      {
+        "bytes": 75318,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-33.json",
+        "sha256": "b193ccad5609d0bcc55fc64b0e715750721575b575d5ad834d6efd0bc29d9fb1"
+      },
+      {
+        "bytes": 76441,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-34.json",
+        "sha256": "b92730dc1ef9cfdf20ac61b513868cc51011d53174908b9b5a66077e10675555"
+      },
+      {
+        "bytes": 76441,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-35.json",
+        "sha256": "bd3bc3b87bfb7cf997e4ee5263b730e1533514e403e3b4c07e2789c4bb78401c"
+      },
+      {
+        "bytes": 76441,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-36.json",
+        "sha256": "5fbd7610a70815f8c1a94f135ae22b2110da6917e77afea71de96febe6e35b12"
+      },
+      {
+        "bytes": 76456,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-37.json",
+        "sha256": "228cb3e5ee2ec6ca65602ccb8a37a753895f89b07d3b870a1def0c6e2d74c6f5"
+      },
+      {
+        "bytes": 76620,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-38.json",
+        "sha256": "c85d3d127d4e5a8f6f90ef46f6ac622c9d5e46fecc85fbf37919fd3af551f148"
+      },
+      {
+        "bytes": 76620,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-39.json",
+        "sha256": "82d547ecd18f2ad5a6d143b94e2c367a728f280b155d7caee642384adc605f96"
+      },
+      {
+        "bytes": 76620,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-40.json",
+        "sha256": "322e64a0877b4abd7cb13e26b469aeae6478ec064484f1fb79b7da528c5ac5e4"
+      },
+      {
+        "bytes": 78118,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-41.json",
+        "sha256": "962e1cceb910c3f6df1003f8d7e52298b02eef49541e76c7f0146f524c2c72e6"
+      },
+      {
+        "bytes": 78118,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-42.json",
+        "sha256": "1edeebe0741dbd931a442966e76d2ea5c6927e13eb9f29e5a904bd0e162b17de"
+      },
+      {
+        "bytes": 78237,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-43.json",
+        "sha256": "58bb706c281b8091c920e30b82af685195d9f0cf16f32dd58e5c94a241c8688b"
+      },
+      {
+        "bytes": 78237,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-44.json",
+        "sha256": "ea5a8bf831045bedb407be960d53042b29101251a88887c55c6c9f3c309bef76"
+      },
+      {
+        "bytes": 78233,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-45.json",
+        "sha256": "ded9be3a5017282fcea42a16c6db543091166a277c77098c6225bfbcef4b3497"
+      },
+      {
+        "bytes": 78218,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-46.json",
+        "sha256": "39b960b53dd5f7f58340060d16a68e3ed2a51c0da9e725f7143f9be2c6cf619a"
+      },
+      {
+        "bytes": 78218,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-47.json",
+        "sha256": "e1e2c3d740aba12db3224387fdbbf3f60ccfddcbda021866278948d8a74feb1f"
+      },
+      {
+        "bytes": 78218,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-48.json",
+        "sha256": "4e0304ab2ac03d90a466b2d9c555f0df709d3b7502710d27f940358207d0cadc"
+      },
+      {
+        "bytes": 78218,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-49.json",
+        "sha256": "f6a4e57c5d4c52d18b7490e9647757a4c9a21bbb93467d479868881e237abbb5"
+      },
+      {
+        "bytes": 78218,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-50.json",
+        "sha256": "146d04f7fb3cbcfca3e884ff8ad4592acda0cca2b20a6796aaf06b52a675cdea"
+      },
+      {
+        "bytes": 78218,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-51.json",
+        "sha256": "2b5ee4c8a5ab8d53da41360e54a5ac3f5ebafc300f64c27031bfdd670ab3904a"
+      },
+      {
+        "bytes": 78218,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-52.json",
+        "sha256": "1d8f84a11142410372042fc3265994fe7284835afa2551e35b03ef31f5e5ab4b"
+      },
+      {
+        "bytes": 79716,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-53.json",
+        "sha256": "4a3357dd697acfc9f4dd2a54cdf573ae8a68576a2ad66e840904e95e54e05109"
+      },
+      {
+        "bytes": 79614,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-54.json",
+        "sha256": "21b4c9c825c35f7ea23167e80777722bedb183dea98e27e13ecfa7533ec0d155"
+      },
+      {
+        "bytes": 79552,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-55.json",
+        "sha256": "160bbc9deb9e5424db41905e33e0bccb563750cc8a0d0c7fbcdfd8bea7bdcb80"
+      },
+      {
+        "bytes": 79552,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-56.json",
+        "sha256": "efd62d75a9377db75f2f846c75b253fa8e58ae659b3f16621f8458eda3985b09"
+      },
+      {
+        "bytes": 79552,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-57.json",
+        "sha256": "b15d23643d074b66063b2e86b5ad1c901c6d83cc72a53bec9cb138a921505395"
+      },
+      {
+        "bytes": 79552,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-58.json",
+        "sha256": "aec0536cd90fcc1aa6c9db341f1b9f6fc72b002eab2149bca357f01fc9159ccc"
+      },
+      {
+        "bytes": 79552,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-59.json",
+        "sha256": "8ec2a79efa088388621d68a4687ea9aaa90746a05908b3dd23ebc3feaf9c6eba"
+      },
+      {
+        "bytes": 79552,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-60.json",
+        "sha256": "b28d958183c70fd95b4a648729a4336112db42dfe31b806b93757ae2fa139f84"
+      },
+      {
+        "bytes": 79552,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-61.json",
+        "sha256": "c9844579a34903bf3ae6c208f8b3b901af8065bfb2308b4cbad17bb067a8193e"
+      },
+      {
+        "bytes": 79678,
+        "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/settlement-snapshot-0-62.json",
+        "sha256": "1383c78f6697727878c7594f0384381082812bd9c7ccd5fe5b39d4e29c440184"
+      }
+    ],
+    "scope": "read-only recovery outside original window; cannot promote baseline acceptance",
+    "tracker": {
+      "canonicalQuietVerified": false,
+      "comparisonAdmitted": false,
+      "originalWindowResult": "FAIL",
+      "quotaChanged": false,
+      "seconds": 1790.0123278719839,
+      "snapshots": 62,
+      "state": "NOT_TERMINAL_WITHIN_RECOVERY_BOUND"
+    }
+  },
   "preservation": {
     "baseline": {
       "bytes": 3843,
       "path": "/tmp/tide-approved-cpu-comparison-20261019/protected-before.json",
       "sha256": "bb0d98247449a861d11dd8ccdfa4009fbcfcff196a79e2ad821496b2e386c573"
     },
-    "finalCheck": "pending terminal review",
+    "finalCheck": {
+      "cleanup": {
+        "branchAbsent": true,
+        "branchQueryExit": 1,
+        "ownedPathAbsent": true,
+        "registrationAbsent": true,
+        "worktreeQueryExit": 0
+      },
+      "files": {
+        ".planning/.continue-here.md": {
+          "bytes": 35515,
+          "matches": true,
+          "mode": "0o600",
+          "mtimeNS": 1792451662445912126,
+          "sha256": "43d2cff1c8b17e387ab0a1d41626ddc4953aec8111fff641d255884a2f1c8535",
+          "symlinkTarget": null
+        },
+        ".planning/debug/chaos-release-writer.md": {
+          "bytes": 6693,
+          "matches": true,
+          "mode": "0o600",
+          "mtimeNS": 1792451662446384664,
+          "sha256": "fa1521144a9b4a62389261fa49d8db09a9c02ddc0249bc1da899b27ca69ecf06",
+          "symlinkTarget": null
+        },
+        ".planning/debug/verifier-cap-race.md": {
+          "bytes": 4259,
+          "matches": true,
+          "mode": "0o600",
+          "mtimeNS": 1792451662446789473,
+          "sha256": "9f7ac7a0069d9ca1b2ffee063cdc24fe0ae38a240c355243e712e9e211c5b22d",
+          "symlinkTarget": null
+        },
+        "/Users/justinsearles/.kube/config": {
+          "bytes": 5599,
+          "matches": true,
+          "mode": "0o600",
+          "mtimeNS": 1789373089977642938,
+          "sha256": "cbbad86eb6a40699769f724ca8fed7673d8f31c3bef0505c06dc1c3fb954e7d4",
+          "symlinkTarget": null
+        },
+        "/Users/justinsearles/Library/Group Containers/group.com.docker/settings-store.json": {
+          "bytes": 4016,
+          "matches": true,
+          "mode": "0o644",
+          "mtimeNS": 1791808335928672146,
+          "sha256": "02dadb5b0b4f70e7f53ce1ae693a5e0a5fd6b98d385af1dc76269f30f9d6c3e2",
+          "symlinkTarget": null
+        },
+        "bin/controller-gen": {
+          "bytes": 35757360,
+          "matches": true,
+          "mode": "0o755",
+          "mtimeNS": 1790851370767812107,
+          "sha256": "d4e0fa5f938e9290fb00bf600bc818018eb745ff2ccb42a2359638813985513b",
+          "symlinkTarget": "/Users/justinsearles/Projects/tide/bin/controller-gen-v0.20.1"
+        },
+        "bin/golangci-lint": {
+          "bytes": 46735568,
+          "matches": true,
+          "mode": "0o700",
+          "mtimeNS": 1792413608346449000,
+          "sha256": "cf399063e5ecd0e0b7177037fe2f8a156d960ed2a9522d7e9bd9efd69838a89f",
+          "symlinkTarget": null
+        },
+        "bin/golangci-lint-v2.11.4": {
+          "bytes": 65407880,
+          "matches": true,
+          "mode": "0o700",
+          "mtimeNS": 1791834393094610513,
+          "sha256": "46b5036696375421bb45c5c05d89d19479ad8f253e6243e21cdcb281e90fd1d6",
+          "symlinkTarget": null
+        },
+        "bin/setup-envtest": {
+          "bytes": 11216176,
+          "matches": true,
+          "mode": "0o755",
+          "mtimeNS": 1790850542423697394,
+          "sha256": "59dcb0a0df49c2afd6ec060cb497634008d37f96efc7cd719fe09e54601f0fb9",
+          "symlinkTarget": "/Users/justinsearles/Projects/tide/bin/setup-envtest-release-0.24"
+        }
+      },
+      "originalLinterBytesRecovered": false,
+      "passed": true,
+      "scope": "current disclosed baseline; dirty mtimes not protected",
+      "unrelatedHeads": {
+        ".claude/worktrees/agent-ad4d8739e7daff291": {
+          "actualWaitExit": 0,
+          "expected": "2b718f1f2a34c650c8dc437015db159519e8b629",
+          "head": "2b718f1f2a34c650c8dc437015db159519e8b629",
+          "matches": true
+        },
+        ".claude/worktrees/phase-43-discuss": {
+          "actualWaitExit": 0,
+          "expected": "f6fbda6de178a5932144541698ccf6b2bf029dc7",
+          "head": "f6fbda6de178a5932144541698ccf6b2bf029dc7",
+          "matches": true
+        },
+        ".worktrees/pr3-debug": {
+          "actualWaitExit": 0,
+          "expected": "03568938b0de8876b1e750fee520c4cb704b398e",
+          "head": "03568938b0de8876b1e750fee520c4cb704b398e",
+          "matches": true
+        }
+      },
+      "utc": "2026-10-19T23:30:20.147979+00:00"
+    },
+    "finalIndependentNodeCheck": {
+      "comparisonNamespaceExists": false,
+      "identity": {
+        "id": "22c589d35a039a6ff26fb71e63da4362a10711b2df3d1834aae1eeffeaacfca4",
+        "memoryBytes": 3221225472,
+        "nanoCpus": 2000000000,
+        "paused": false,
+        "running": true,
+        "startedAt": "2026-10-12T12:32:37.953619338Z"
+      },
+      "noMutation": true,
+      "nodeUID": "f0dd12c1-4bfb-4e5a-b1d2-044371ca72fa",
+      "passed": true,
+      "processes": [
+        {
+          "actualWaitExit": 0,
+          "descendantExits": "UNKNOWN",
+          "executable": "docker",
+          "seconds": 0.10880248807370663
+        },
+        {
+          "actualWaitExit": 0,
+          "descendantExits": "UNKNOWN",
+          "executable": "kubectl",
+          "seconds": 0.9761455040425062
+        },
+        {
+          "actualWaitExit": 0,
+          "descendantExits": "UNKNOWN",
+          "executable": "kubectl",
+          "seconds": 0.31815938418731093
+        }
+      ],
+      "seconds": 1.404504972975701,
+      "utc": "2026-10-19T23:30:25.931455+00:00"
+    },
     "functionalLinterSHA256": "cf399063e5ecd0e0b7177037fe2f8a156d960ed2a9522d7e9bd9efd69838a89f",
     "originalLinterBytesRecovered": false,
     "priorIncident": "AA70 original lost in7q1; compatible functional repair is current baseline, not original restoration"
@@ -253,10 +3143,50 @@
       "path": "/tmp/tide-approved-cpu-comparison-20261019/authorization-approved.json",
       "sha256": "3159dfc5cfbe1e72e83dee1cf75f07c04e86f5240ecc9fa4873755041b445808"
     },
+    "collector-concurrency-red-confirmed-process.json": {
+      "bytes": 65,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-concurrency-red-confirmed-process.json",
+      "sha256": "aac8b6031ea23b5345d869f5f4f1beea671fb5fe841274680e0a9bdc45a0d147"
+    },
+    "collector-concurrency-red-process.json": {
+      "bytes": 65,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-concurrency-red-process.json",
+      "sha256": "4ce7197285f57c78bef29f2d21ed3acdc2dd5ca6c14a1c934ea5d77c445a0acd"
+    },
     "collector-correction-proof.json": {
       "bytes": 1371,
       "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-correction-proof.json",
       "sha256": "d651f33b8bc46ae43a7c12af10ae1761a30f4e66b3df7e53a9e757b188d08854"
+    },
+    "collector-final-focused-process.json": {
+      "bytes": 65,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-final-focused-process.json",
+      "sha256": "640f8e94e8bc9870ac82289040443ad40d44530059a177e516edf3af668987be"
+    },
+    "collector-final-full-process.json": {
+      "bytes": 173,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-final-full-process.json",
+      "sha256": "e3376f32ed6db9450405b18987af3348bce0bab455bd6b822580af1ce7d78445"
+    },
+    "collector-final-qualification.json": {
+      "bytes": 2319,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-final-qualification.json",
+      "sha256": "5d47e07563027dbb55c178d209a35570f2993d51e7e5e206463cc8338f04ff5a"
+    },
+    "collector-final-verified-backend-proof.json": {
+      "bytes": 14863,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-final-verified-backend-proof.json",
+      "sha256": "74559c6c634b64cec8c70fb0dacc457c0ec5b6b332901a82e60cbd932337be72"
+    },
+    "collector-final-verified-process.json": {
+      "bytes": 173,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-final-verified-process.json",
+      "sha256": "efec5eff33518b2bc34e600e0873445704c736076b830bbe36cae82e5dc6d1bd"
+    },
+    "collector-source-commit.json": {
+      "bytes": 139,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-source-commit.json",
+      "sha256": "1a2dd863a5c19d86ddf0a46003f4f309b0f8ee3716bfca8c6dd51abea14a1251"
     },
     "collector-startup-full-process.json": {
       "bytes": 173,
@@ -283,10 +3213,50 @@
       "path": "/tmp/tide-approved-cpu-comparison-20261019/correction-handoff.json",
       "sha256": "27e929d254f19038721030478bffa2c49f5b1a88d8621897a96c0d50001daca5"
     },
+    "derived-retirement-full-process.json": {
+      "bytes": 88,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/derived-retirement-full-process.json",
+      "sha256": "99f94f60d140a312f882f6d364112c5457a536a8df2be8e291e1a1902efda225"
+    },
+    "derived-retirement-red-process.json": {
+      "bytes": 53,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/derived-retirement-red-process.json",
+      "sha256": "c1481dc0e2ab00d31305d7c0eb6ad428e4d48ef963d0416ab5a6a779f75456a2"
+    },
     "direct-exit.json": {
       "bytes": 470,
       "path": "/tmp/tide-approved-cpu-comparison-20261019/direct-exit.json",
       "sha256": "01ee17f3e7b9fb36be681769ece68637f87e1af0e0d7de8b9438147d5eca432b"
+    },
+    "final-sdk-checks.json": {
+      "bytes": 2456,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/final-sdk-checks.json",
+      "sha256": "2e716d8e431aab540e99931fe8485cad471d4e0da5e5b25e3d5b56969fba1439"
+    },
+    "late-baseline-audit-direct-exit.json": {
+      "bytes": 261,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/late-baseline-audit-direct-exit.json",
+      "sha256": "6c61c88099e13a87c4b7eb0fcf7cbfedc5ffa1540f373bd761ef0e027c80fd90"
+    },
+    "late-baseline-audit-result.json": {
+      "bytes": 7246,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/late-baseline-audit-result.json",
+      "sha256": "35b36541a9c6f5e54f9bf6f7f25386fa836c9803e1d599732f677a0f5f5e18a0"
+    },
+    "node-final-verification.json": {
+      "bytes": 911,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/node-final-verification.json",
+      "sha256": "47825b0eaff43ae4ce1a599e0c6acd6cc6c6cd7994ef2ca15085723cd3ba4593"
+    },
+    "observer-direct-exit.json": {
+      "bytes": 473,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/observer-direct-exit.json",
+      "sha256": "17761735e4a0b4ca46d4a9821786d14cbdabcac629c8f8b3709f8f47778b1bde"
+    },
+    "observer-independent-rollback.json": {
+      "bytes": 439,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/observer-independent-rollback.json",
+      "sha256": "64e09f8484893eddb5d1467e67f3dca740075def5eafbb53e42e6a4455506a17"
     },
     "observer-resume-controls-process.json": {
       "bytes": 65,
@@ -298,6 +3268,11 @@
       "path": "/tmp/tide-approved-cpu-comparison-20261019/observer-resume-started.json",
       "sha256": "6f1fbecd7de147896dd03cfda1fe49e8ac6aed027b41827cc21198be4614934b"
     },
+    "observer-stdout.json": {
+      "bytes": 302,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/observer-stdout.json",
+      "sha256": "84b95f5470fb810ce2d09636408a6e0ecc985a5d1affaeed4a7d164119bce0df"
+    },
     "owned-base-correction.json": {
       "bytes": 599,
       "path": "/tmp/tide-approved-cpu-comparison-20261019/owned-base-correction.json",
@@ -308,6 +3283,11 @@
       "path": "/tmp/tide-approved-cpu-comparison-20261019/post-audit-qualification.json",
       "sha256": "84ee837d8d8212512cde60ebf677f5d78fee89469dd965aa229d870e2c240ce9"
     },
+    "post-retirement-original-cas-verification.json": {
+      "bytes": 13494,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/post-retirement-original-cas-verification.json",
+      "sha256": "49318c9977203fb0b6a2ed91bd7894b7e6d584c0c30bc9d5342a7163d79b66ca"
+    },
     "preflight.json": {
       "bytes": 12328,
       "path": "/tmp/tide-approved-cpu-comparison-20261019/preflight.json",
@@ -317,6 +3297,16 @@
       "bytes": 3843,
       "path": "/tmp/tide-approved-cpu-comparison-20261019/protected-before.json",
       "sha256": "bb0d98247449a861d11dd8ccdfa4009fbcfcff196a79e2ad821496b2e386c573"
+    },
+    "protected-final.json": {
+      "bytes": 3570,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/protected-final.json",
+      "sha256": "2da7e37a0e695c1e1352deae97146c88e635655f2555e1565246b3d7f30988d0"
+    },
+    "retirement-negative-controls-process.json": {
+      "bytes": 65,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/retirement-negative-controls-process.json",
+      "sha256": "56b0244ac9cb9fefd63f9b3186ad7f3446ff3e0020d3c6df925b93d6b15db554"
     },
     "rollback-verification.json": {
       "bytes": 1063,
@@ -352,16 +3342,52 @@
       "bytes": 75,
       "path": "/tmp/tide-approved-cpu-comparison-20261019/service-identities-red-process.json",
       "sha256": "fa1133f328b5aef9f5b01c094686011a4148cd3e2dea7a22d322409a207cfaee"
+    },
+    "settlement-tracker-direct-exit.json": {
+      "bytes": 242,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/settlement-tracker-direct-exit.json",
+      "sha256": "0576e6c4f4dc29b5a51160ef53b69e6c74d65159fc32502a32c701480ca438b9"
+    },
+    "settlement-tracker-result.json": {
+      "bytes": 15483,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/settlement-tracker-result.json",
+      "sha256": "60ed680d070897a919f0b1db5e6e5771ceeae9e7676d51efcf0164a39c31be05"
+    },
+    "settlement-tracker-started.json": {
+      "bytes": 1346,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/settlement-tracker-started.json",
+      "sha256": "ea46fc27eb6982ab0d918bd624fdf2feeb1fc82d991dbc65b04a1249f1d4682a"
+    },
+    "unused-comparison-controls-final.json": {
+      "bytes": 357,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/unused-comparison-controls-final.json",
+      "sha256": "7fbc2fb88b4a9dc5fe80309733bd53d2fcc7a2d484f83bc7da7f02b64d9215e2"
+    },
+    "verified-working-retirement.json": {
+      "bytes": 12338,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/verified-working-retirement.json",
+      "sha256": "28eefc78d7af3c4a6b4ccbe08615d5cab3deabf99c7cf1f266262760ea40b204"
+    },
+    "working-retirement-direct-exit.json": {
+      "bytes": 263,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/working-retirement-direct-exit.json",
+      "sha256": "65755237f8f7c4bd5d6ade978c5caa6c97877ed3731bbcf18b052a07b02efff3"
     }
   },
   "quick": "261019-ovw",
+  "rawEvidenceStorage": {
+    "originalCASRetained": true,
+    "privateRoot": "/tmp/tide-approved-cpu-comparison-20261019/execution",
+    "publicReceiptContains": "hashes and provenance; binary CAS/raw artifacts remain in private packet"
+  },
   "remaining": [
-    "terminal original-window/quiet/comparison disposition and independent rollback",
+    "comparison not executed unless recorded above; baseline remains strict FAIL",
     "all A01\u2013A19 acceptance requirements",
-    "genuine different-depth independent concurrency and accepted join/root/Project",
+    "different-depth independent concurrency and accepted join/root/Project",
     "accepted browser/session/growing-stream/accessibility procedures",
     "representative coding",
-    "unwaived required source/race/normal gate failures"
+    "unwaived required source/race/normal gate failures",
+    "diagnose shared-node/admission-path latency before another fresh workload"
   ],
   "requirements_completed": [],
   "resourceAudit": {
@@ -392,12 +3418,25 @@
     "applicationImagesRebuilt": false,
     "canonicalApplicationImageSource": "5b972c981429de8b5cb904f9347d212550d7b624",
     "collectorCommit": "4af85fc7",
-    "currentCodeHead": "5ae8f50dd2ac647423924167822507dbd7da6121",
-    "packageHashes": {
+    "collectorLifecycleCommit": "39c7d34ab539d50ad3520e31c702f11b530e5270",
+    "collectorLifecycleLoadedDuringOriginalBaseline": false,
+    "currentCodeHead": "39c7d34ab539d50ad3520e31c702f11b530e5270",
+    "originalObserverPackageHashes": {
       "phase_evidence.py": "b3fc9d4f6163a250560a49397fdea94ffcf3d7847a9c1741a563d2327219a83f",
       "run.py": "1b9e3a040597f3e6295077fdfc4f9a24e436930d71eef91167d29b990cfaad24",
       "test_phase_evidence.py": "b7b5d1078c904d3f08678ee2b638d66cd7f19b82370e79b18b23c10c11d1b002",
       "test_runtime.py": "4a4c24418097553a8f256ff93535b914475ffca4c070b60e2056bafbf359cfff",
+      "testdata/causal-source-binding.json": "9b8e57dc9c171080e47fa3c52a49bc361d2b1ff7453a7971f283f7b9257e7d5a",
+      "testdata/current-manager-config-safe.json": "beeafc2969c02809d4edf94836ed69444f780f5170dd7cdaa881b95ff727ad44",
+      "testdata/current-project-spec.json": "89fc6d977eb4d17fd9996a462549836d420ee31f083915aadf7e95c9b06e6499",
+      "testdata/parent-reviewed-auth-launcher.py": "a9ef9c9d6a8a9873f1939b91b5c51917d638cba8bae00627e213e5a997f17bf8",
+      "testdata/parent-reviewed-server.py": "da7a30a108a4a6287d6bb1452f0f1e978dcb272c98386860823b7d702b8f816b"
+    },
+    "packageHashes": {
+      "phase_evidence.py": "b3fc9d4f6163a250560a49397fdea94ffcf3d7847a9c1741a563d2327219a83f",
+      "run.py": "d553bdb4cfdc9445e6e4ff07b3759339f05c74ce181ab541b1089c2c0908de9e",
+      "test_phase_evidence.py": "b7b5d1078c904d3f08678ee2b638d66cd7f19b82370e79b18b23c10c11d1b002",
+      "test_runtime.py": "4bfa369fda76aeee3d774419a02db5dd945e1c440a784718b74408de63237078",
       "testdata/causal-source-binding.json": "9b8e57dc9c171080e47fa3c52a49bc361d2b1ff7453a7971f283f7b9257e7d5a",
       "testdata/current-manager-config-safe.json": "beeafc2969c02809d4edf94836ed69444f780f5170dd7cdaa881b95ff727ad44",
       "testdata/current-project-spec.json": "89fc6d977eb4d17fd9996a462549836d420ee31f083915aadf7e95c9b06e6499",
@@ -410,6 +3449,6 @@
     "registryTestedCommit": "bcb21b16cef4bb5eaed6048aa5c781bfe277c4f0",
     "serviceIdentitiesCommit": "5ae8f50d"
   },
-  "status": "RUNNING supplemental original baseline; original setup/collector FAIL retained",
-  "updatedUTC": "2026-10-19T22:28:16.905885+00:00"
+  "status": "TERMINAL original baseline FAIL; comparison NOT RUN \u2014 no verified baseline canonical quiet",
+  "updatedUTC": "2026-10-19T23:33:41.309024+00:00"
 }

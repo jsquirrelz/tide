@@ -4,21 +4,33 @@
 ## Approved CPU diagnostic — 2026-10-19
 
 [Runtime evidence](evidence/stage-approved-cpu-comparison-20261019.json) records the
-approved shared-node2→4→2CPU/unchanged3GiB experiment. The initial setup failed
-before admission because generated registry input contained a computed digest.
-The bounded correction admitted one baseline Project; its collector then failed
-by probing Git before a root Stage existed. A resource audit also found missing
-zero-verb Job ServiceAccounts. These defects are reproduced and fixed; all78
-Python/backend tests pass with zero skips. No application Go/image change occurs.
+approved shared-node2→4→2CPU/unchanged3GiB experiment. The original baseline is
+**FAIL**. Setup rejected generated registry input; a bounded correction admitted
+one baseline Project, whose collector then probed Git before initialization.
+Missing Job ServiceAccounts were corrected. The resumed observer kept its
+original deadline and collection gap, then stopped when refs changed across
+export44. Its last complete audit failed authority, history, finance and temporal
+checks. No baseline readmission or deadline extension occurred.
 
-The same baseline Project now runs under its original conservative2400s deadline;
-there is no reapply, readmission or clock renewal. Observation has a recorded gap.
-The original setup/collector results remain FAIL regardless of supplemental native
-audits. Comparison is conditional on authenticated stopped/settled baseline work.
-Setup differences and the collection gap prevent an unqualified end-to-end CPU-only
-causal claim. Full adoption, different-depth acceptance, browser/session/streams,
-coding and required earlier failures remain outstanding. This record is RUNNING;
-terminal results and independent rollback verification will replace this status.
+The4CPU comparison was not admitted because canonical stopped/settled baseline work was not verified. Separate bounded read-only settlement history and any late
+native audit are outside the original window and cannot promote its result.
+The final late native audit also failed all four domains and terminal disposition:
+four planner roles, two executor roles, one check role and no Stage outcomes.
+The two independent executor Pods ran sequentially. Logs show Project admission
+lease contention; a resource sample shows substantial CPU use by retained older
+managers/API server, plus memory pressure near3GiB. These observations do not
+establish a sole cause or an end-to-end CPU-only performance improvement.
+
+Collector fixes preserve changing-ref samples without acceptance, reserve closing
+time inside the original budget, and retire only verified duplicate working bytes
+while retaining exact CAS evidence. All84 Python/backend tests pass with zero
+skips; three archives reconstruct exactly and ordinary native CLI replay reproduces
+the positive synthetic result. These fixes were not loaded by the original
+observer. Application Go/images and business budgets are unchanged. Final node
+CPU/memory/identity verification is in the receipt. Full adoption, different-depth
+acceptance, browser/session/streams, coding and unwaived source/race/normal gates
+remain open. Earlier7q1 preparation approval-pending statements are historical,
+superseded by this approved execution; no accepted requirement ID advances here.
 <!-- ovw-runtime-end -->
 
 Authority: [adoption goal](adoption-goal.md). Started 2026-09-14.
