@@ -22,7 +22,7 @@ import tarfile
 import tempfile
 import time
 
-from phase_evidence import Store, Refusal, HOST_FLOOR, MARGIN
+from phase_evidence import Store, Refusal, HOST_FLOOR, MARGIN, BLOCK, METADATA
 
 HERE = pathlib.Path(__file__).resolve().parent
 CONTEXT = 'kind-tide-host-backed-20261007'
@@ -51,6 +51,60 @@ def image(role):return 'docker.io/library/tide-candidate-'+role+'@sha256:'+PINS[
 def raw(value):return json.dumps(value,separators=(',',':'),sort_keys=True,allow_nan=False).encode()
 def sha(value):return hashlib.sha256(value).hexdigest()
 class Failure(Exception):pass
+class PendingEvidence(Failure):pass
+
+def validate_audit_result(value):
+ flags=['pass','authority','history','finance','temporal','terminalDisposition']
+ if not isinstance(value,dict) or any(type(value.get(k)) is not bool for k in flags):raise Failure('bounded native audit result incomplete')
+ if any(type(value.get(k)) is not int or value[k]<0 for k in ['costCents','tokens']):raise Failure('native numeric totals incomplete')
+ if not isinstance(value.get('errors'),list) or not isinstance(value.get('roleCounts'),dict) or any(type(n) is not int or n<0 for n in value['roleCounts'].values()):raise Failure('native audit coverage incomplete')
+ if value['pass'] and (not all(value[k] for k in ['authority','history','finance','temporal']) or value['errors']):raise Failure('native acceptance result inconsistent')
+ if value['terminalDisposition'] and not (value['history'] and value['finance']):raise Failure('native terminal disposition lacks history/accounting')
+
+def terminal_receipt(e):
+ return isinstance(e,dict) and e.get('state') in ['Completed','Failed'] and e.get('settled') is True and type(e.get('settledCostCents')) is int and bool(e.get('finishedAt'))
+
+def unresolved_admission(pending,admitted):
+ if pending is None:return False
+ if not isinstance(admitted,dict) or not admitted.get('seal') or not admitted.get('admittedAt'):return True
+ return pending!={k:v for k,v in admitted.items() if k not in ['seal','admittedAt']}
+
+def candidate_quiet(snapshot):
+ # A cheap necessary check only. Canonical native disposition is authoritative.
+ status=snapshot.get('project',{}).get('status',{})
+ if unresolved_admission(status.get('stageRootPending'),status.get('stageRootAdmission')) or status.get('budget',{}).get('pendingUsage') or len(snapshot.get('stages',[]))<4 or len(snapshot.get('tasks',[]))<3:return False
+ for stage in snapshot['stages']:
+  s=stage.get('status',{})
+  if unresolved_admission(s.get('pendingRevision'),s.get('admittedRevision')) or not s.get('admittedRevision',{}).get('seal') or not all(terminal_receipt(s.get(k)) for k in ['plannerExecution','verificationExecution']):return False
+ for task in snapshot['tasks']:
+  if not all(terminal_receipt(task.get('status',{}).get(k)) for k in ['stageExecution','stageCheckExecution']):return False
+ for job in snapshot.get('jobs',[]):
+  if not any(c.get('type') in ['Complete','Failed'] and c.get('status')=='True' for c in job.get('status',{}).get('conditions',[])):return False
+ for pod in snapshot.get('pods',[]):
+  if any(o.get('kind')=='Job' for o in pod['metadata'].get('ownerReferences',[])) and pod.get('status',{}).get('phase') not in ['Succeeded','Failed']:return False
+ return True
+
+def current_identities(snapshot):
+ result={}
+ for kind in ['project','stages','tasks','jobs','pods']:
+  objects=[snapshot[kind]] if kind=='project' else snapshot[kind]
+  values=[(v['metadata'].get('uid'),v['metadata'].get('resourceVersion')) for v in objects]
+  if any(not uid or not rv for uid,rv in values) or len({uid for uid,rv in values})!=len(values):raise Failure('quiet identity fence missing or duplicated')
+  result[kind]=sorted(values)
+ return result
+
+def extraction_budget(members,unit=BLOCK):
+ """Bound every file allocation, created ancestor and metadata operation."""
+ directories={pathlib.PurePosixPath('.')};files={}
+ for member in members:
+  name=pathlib.PurePosixPath(member['name'])
+  if member['type']=='directory':directories.add(name)
+  elif member['type']=='file':files[name]=member
+  else:raise Refusal('unsupported validated extraction member')
+  directories.update(name.parents)
+ overhead=unit+((METADATA+unit-1)//unit)*unit
+ limit=overhead*(len(directories)+len(files))+sum(((v['bytes']+unit-1)//unit)*unit for v in files.values())
+ return limit,directories,files
 
 def package_hashes():
  return {str(p.relative_to(HERE)):sha(p.read_bytes()) for p in sorted(HERE.rglob('*')) if p.is_file() and '__pycache__' not in p.parts}
@@ -237,9 +291,10 @@ class Experiment:
     # Exactly one admission and a single immutable original deadline.
     started=b.clock();deadline=started+OBSERVER_SECONDS
     outcome=b.window(index,deadline)
-    if b.clock()>deadline or not outcome.get('pass'):raise Failure('original window or full native audit failed')
     result['windows'].append(outcome)
-   result['state']='PASS'
+    if b.clock()>deadline or outcome.get('collectionComplete') is not True or outcome.get('originalDeadline')!=deadline or type(outcome.get('pass')) is not bool:raise Failure('original window collection incomplete or deadline violated')
+    if not outcome['pass'] and outcome.get('observerBudgetExhausted') is not True:raise Failure('early audit failure cannot end the original observer')
+   result['state']='PASS' if all(w['pass'] for w in result['windows']) else 'FAIL'
   except BaseException as error:
    result['errorType']=type(error).__name__
   finally:
@@ -251,10 +306,18 @@ class Experiment:
 class KubernetesBackend:
  """Explicit execution implementation. Construction launches no process."""
  def __init__(self,root,audit,processes=None):
-  self.root=pathlib.Path(root).resolve();self.audit=pathlib.Path(audit).resolve();self.processes=processes or Processes();self.started={};self.identities={};self.admitted=set();self.project_uids={};self.last={};self.saved_jobs={};self.saved_pods={}
+  self.root=pathlib.Path(root).resolve();self.audit=pathlib.Path(audit).resolve();self.processes=processes or Processes();self.started={};self.identities={};self.admitted=set();self.project_uids={};self.last={};self.saved_jobs={};self.saved_pods={};self.sequences={};self.archive_stores={}
   if not self.root.is_dir() or self.root.stat().st_mode&0o077:raise Failure('execution root must be owned0700')
   self.store=Store(self.root,budget_root=self.root,budget_limit=ARTIFACT_BUDGET)
  def clock(self):return self.processes.clock()
+ def archive_store(self,index,phase):
+  if index not in [0,1] or phase not in ['bounded-observation','post-window-quiet']:raise Failure('invalid archive window scope')
+  if self.store.deadline is None:raise Failure('archive scope requires original absolute deadline')
+  key=('window-' if phase=='bounded-observation' else 'quiet-')+str(index)
+  if key not in self.archive_stores:
+   self.store.guard(8*(BLOCK+METADATA));directory=self.root/('archive-'+key);directory.mkdir(mode=0o700)
+   self.archive_stores[key]=Store(directory,budget_root=self.root,budget_limit=ARTIFACT_BUDGET,deadline=self.store.deadline)
+  scoped=self.archive_stores[key];scoped.deadline=min(scoped.deadline,self.store.deadline);scoped.check_time();return scoped
  @contextlib.contextmanager
  def bound(self,deadline):
   old=self.store.deadline;work=deadline-min(.5,max(0,deadline-self.clock())/4)
@@ -299,15 +362,17 @@ class KubernetesBackend:
  def _capacity(self):
   free=shutil.disk_usage(self.root).free
   if free<HOST_FLOOR+MARGIN+65536:raise Failure('host free floor/margin')
-  # VM/node backing is one shared surface, never add these free values.
-  data=self.processes.call(['docker','exec',CONTAINER,'df','-Pk','/var/local-path-provisioner','/var/log'],seconds=10).decode().splitlines()
+  #754 recovered / as overlay on the VM backing filesystem; /var and PVC
+  # were a distinct loop0 surface. Check each; never sum their free bytes.
   available=[]
-  for line in data[1:]:
-   fields=line.split()
-   if len(fields)>=6:available.append(int(fields[3])*1024)
-  if not available or min(available)<GUEST_FLOOR+MARGIN:raise Failure('guest native/log floor/margin')
-  # Cache is not touched; future native/log growth is monitored, not guaranteed.
-  return dict(hostFreeBytes=free,guestMinimumFreeBytes=min(available),cacheAccessible=False)
+  for path in ['/','/var/local-path-provisioner','/var/log']:
+   lines=self.processes.call(['docker','exec',CONTAINER,'df','-Pk',path],seconds=8).decode().splitlines()
+   if len(lines)!=2 or len(lines[1].split())<6:raise Failure('capacity surface unavailable: '+path)
+   fields=lines[1].split();free_bytes=int(fields[3])*1024
+   if free_bytes<GUEST_FLOOR+MARGIN:raise Failure('capacity floor/margin: '+path)
+   available.append(dict(path=path,filesystem=fields[0],mountedOn=fields[-1],freeBytes=free_bytes))
+  # Overlay is a measured view, not a separately additive capacity guarantee.
+  return dict(hostFreeBytes=free,vmBackingSurface=available[0],nodeNativeLogSurfaces=available[1:],guestMinimumFreeBytes=min(v['freeBytes'] for v in available),cacheAccessible=False)
  def preflight(self):
   with self.bound(self.clock()+SETUP_SECONDS):return self._preflight()
  def _preflight(self):
@@ -371,15 +436,20 @@ class KubernetesBackend:
   end=self.clock()+seconds
   with self.bound(end):return self._quiet(namespace,end)
  def _quiet(self,namespace,end):
+  index=NAMESPACES.index(namespace)
   while self.clock()<end:
-   tasks=self.get('tasks',namespace)['items'];stages=self.get('stages',namespace)['items'];jobs=self.get('jobs',namespace)['items'];pods=self.get('pods',namespace)['items']
-   receipts=[o['status'].get(k) for o in tasks+stages for k in ['stageExecution','stageCheckExecution','plannerExecution','verificationExecution'] if o.get('status',{}).get(k)]
-   active=any(e.get('state') not in ['Completed','Failed','Unknown'] or not e.get('settled') for e in receipts)
-   active|=any(not any(c['type'] in ['Complete','Failed'] and c['status']=='True' for c in j.get('status',{}).get('conditions',[])) for j in jobs)
-   active|=any(any(o.get('kind')=='Job' for o in p['metadata'].get('ownerReferences',[])) and p.get('status',{}).get('phase') not in ['Succeeded','Failed'] for p in pods)
-   if not active:return True
+   sequence=self.next_sequence(index);snapshot=self.snapshot(index,sequence)
+   if candidate_quiet(snapshot):
+    result=self.native(index,snapshot,sequence,end,phase='post-window-quiet')
+    if result['terminalDisposition']:
+     final_sequence=self.next_sequence(index);final=self.snapshot(index,final_sequence)
+     if current_identities(snapshot)==current_identities(final):
+      self.retain('quiet-verified-'+str(index)+'.json',raw(dict(originalWindowUnchanged=True,nativeSequence=sequence,fenceSequence=final_sequence,result=result,finishedAt=self.clock(),deadline=end)))
+      return True
    time.sleep(min(1,max(0,end-self.clock())))
   return False
+ def next_sequence(self,index):
+  sequence=self.sequences.get(index,0)+1;self.sequences[index]=sequence;return sequence
  def snapshot(self,index,sequence):
   namespace=NAMESPACES[index]
   value=json.loads(self.processes.call([str(self.audit),'--capture','--kubeconfig',KUBECONFIG,'--context',CONTEXT,'--namespace',namespace,'--project',PROJECTS[index]],limit=64*1024**2))
@@ -395,23 +465,25 @@ class KubernetesBackend:
    value[kind]=[item[0] for item in own.values()]
   self.retain('history-'+str(index)+'-'+str(sequence)+'.json',raw({kind:{uid:item[1] for uid,item in cache[index].items()} for kind,cache in [('jobs',self.saved_jobs),('pods',self.saved_pods)]}))
   value['catalog']={};value['roles']=[];return value
- def native(self,index,snapshot,sequence,deadline):
+ def native(self,index,snapshot,sequence,deadline,phase='bounded-observation'):
   namespace=NAMESPACES[index];uid=snapshot['project']['metadata']['uid'];workspace='/workspaces/'+uid+'/workspace'
   before=self.kubectl('exec','-n',namespace,'deployment/manager','--','git','--git-dir='+workspace+'/repo.git','for-each-ref','--format=%(refname) %(objectname)')
   self.retain('reference-before-'+str(index)+'-'+str(sequence)+'.txt',before)
   phase_snapshot=self.retain('phase-snapshot-'+str(index)+'-'+str(sequence)+'.json',raw(snapshot))
   catalog=dict(line.split(' ',1) for line in before.decode().splitlines())
   root=next((v for v in snapshot['stages'] if v['spec']['parentRef']['kind']=='Project'),None)
-  if root is None:raise Failure('root Stage identity not yet available')
+  if root is None:raise PendingEvidence('root Stage identity not yet available')
   e=root.get('status',{}).get('verificationExecution') or root.get('status',{}).get('plannerExecution')
-  if not e:raise Failure('root native role intent not available')
+  if not e:raise PendingEvidence('root native role intent not available')
   capture_start=time.time();spool=self.root/('raw-capture-'+str(index)+'-'+str(sequence)+'.tar')
   identity=self.processes.spool(['kubectl','--kubeconfig',KUBECONFIG,'--context',CONTEXT,'--request-timeout=25s','exec','-n',namespace,'deployment/manager','--','tar','cf','-','-C',workspace,'repo.git'],self.store,spool,min(30,max(.001,deadline-self.clock())))
   after=self.kubectl('exec','-n',namespace,'deployment/manager','--','git','--git-dir='+workspace+'/repo.git','for-each-ref','--format=%(refname) %(objectname)')
   self.retain('reference-after-'+str(index)+'-'+str(sequence)+'.txt',after)
-  finished=time.time();meta=dict(ownerKind='Stage',ownerUID=root['metadata']['uid'],slot='verificationExecution' if root.get('status',{}).get('verificationExecution') else 'plannerExecution',phase='bounded-observation',executionID=e['id'],jobUID=e.get('jobUID'),snapshotSequence=sequence,apiSnapshotSHA256=sha(phase_snapshot.read_bytes()),referenceBeforeSHA256=sha(before),referenceAfterSHA256=sha(after),captureStartedUTC=capture_start,captureFinishedUTC=finished,catalogStableDuringExport=before==after)
+  finished=time.time();meta=dict(ownerKind='Stage',ownerUID=root['metadata']['uid'],slot='verificationExecution' if root.get('status',{}).get('verificationExecution') else 'plannerExecution',phase=phase,executionID=e['id'],jobUID=e.get('jobUID'),snapshotSequence=sequence,apiSnapshotSHA256=sha(phase_snapshot.read_bytes()),referenceBeforeSHA256=sha(before),referenceAfterSHA256=sha(after),captureStartedUTC=capture_start,captureFinishedUTC=finished,catalogStableDuringExport=before==after)
+  archive_store=self.archive_store(index,phase)
+  self.retain('archive-scope-'+str(index)+'-'+str(sequence)+'.json',raw(dict(scope=archive_store.root.name,windowIndex=index,phase=phase,projectUID=uid,captureLimit=archive_store.capture_limit,budgetRoot=str(self.root),sharedArtifactBudgetBytes=ARTIFACT_BUDGET)))
   fd=os.open(spool,os.O_RDONLY|os.O_NOFOLLOW)
-  try:manifest=self.store.receive_fd(fd,meta,seconds=min(30,max(.001,deadline-self.clock())))
+  try:manifest=archive_store.receive_fd(fd,meta,seconds=min(30,max(.001,deadline-self.clock())))
   finally:os.close(fd)
   if manifest['archiveSHA256']!=identity['sha256'] or manifest['archiveBytes']!=identity['bytes']:raise Failure('raw producer and retained whole bytes differ')
   self.retain('reference-after-'+str(index)+'-'+str(sequence)+'.json',raw(dict(sha256=sha(after),stable=before==after)))
@@ -419,23 +491,8 @@ class KubernetesBackend:
   # Only captured content is extracted, with per-write guards and safe native
   # paths already authenticated by the receiver. Raw CAS bytes stay retained.
   archive_path=spool
-  extraction=self.root/('native-'+str(index)+'-'+str(sequence));self.store.guard(8192);extraction.mkdir(mode=0o700)
-  with tarfile.open(archive_path,'r:') as archive:
-   for member in archive:
-    destination=extraction/member.name
-    if member.isdir():self.store.guard(8192);destination.mkdir(parents=True,exist_ok=True,mode=0o700);continue
-    source=archive.extractfile(member);self.store.guard(8192);destination.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
-    fd=os.open(destination,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
-    try:
-     while True:
-      data=source.read(65536)
-      if not data:break
-      self.store.check_time();self.store.guard(len(data));view=memoryview(data)
-      while view:
-       n=os.write(fd,view)
-       if n<=0:raise Failure('no extraction write progress')
-       view=view[n:]
-    finally:os.close(fd);source.close()
+  extraction=self.root/('native-'+str(index)+'-'+str(sequence));allocation=self.extract_native(archive_path,manifest,extraction)
+  self.retain('extraction-budget-'+str(index)+'-'+str(sequence)+'.json',raw(allocation))
   repo=extraction/'repo.git'
   head=(repo/'HEAD').read_text().strip();catalog['HEAD']='0'*40 if head.startswith('ref: ') else head
   snapshot['causalSource']=json.loads((HERE/'testdata/causal-source-binding.json').read_text())
@@ -463,25 +520,77 @@ class KubernetesBackend:
     snapshot['roles'].append(role)
   path=self.retain('audit-input-'+str(index)+'-'+str(sequence)+'.json',raw(snapshot))
   output=self.processes.call([str(self.audit),'--repo',str(repo),'--snapshot',str(path)],seconds=min(30,max(.001,deadline-self.clock())),limit=1024**2,allow_nonzero=True)
-  result=json.loads(output);self.retain('audit-result-'+str(index)+'-'+str(sequence)+'.json',output);return result
+  result=json.loads(output);validate_audit_result(result);self.retain('audit-result-'+str(index)+'-'+str(sequence)+'.json',output);return result
+ def extract_native(self,archive_path,manifest,extraction):
+  unit=max(BLOCK,os.statvfs(self.store.root).f_frsize);overhead=unit+((METADATA+unit-1)//unit)*unit
+  limit,directories,files=extraction_budget(manifest['members'],unit);self.store.check_time();self.store.guard(limit)
+  remaining=limit;created=set();seen=set();actual_bytes=0
+  def spend(n):
+   nonlocal remaining
+   self.store.check_time()
+   if n<0 or n>remaining:raise Refusal('validated extraction allowance exhausted before write')
+   self.store.guard_space(n);remaining-=n
+  def directory(name):
+   for part in [*reversed(name.parents),name]:
+    if part in created:continue
+    if part not in directories:raise Refusal('extraction ancestor outside validated census')
+    spend(overhead);(extraction/str(part)).mkdir(mode=0o700);created.add(part)
+  directory(pathlib.PurePosixPath('.'))
+  with tarfile.open(archive_path,'r:') as archive:
+   for member in archive:
+    self.store.check_time();name=pathlib.PurePosixPath(member.name)
+    if name in seen:raise Refusal('duplicate extraction member')
+    seen.add(name)
+    if member.isdir():
+     if name not in directories:raise Refusal('extraction directory outside validated census')
+     directory(name);continue
+    row=files.get(name)
+    if not member.isfile() or row is None or member.size!=row['bytes']:raise Refusal('extraction file differs from validated census')
+    directory(name.parent);spend(overhead);source=archive.extractfile(member)
+    fd=os.open(extraction/member.name,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600);written=0;digest=hashlib.sha256()
+    try:
+     while True:
+      data=source.read(65536)
+      if not data:break
+      if written+len(data)>row['bytes']:raise Refusal('extraction exceeds validated file size')
+      growth=((written+len(data)+unit-1)//unit)*unit-((written+unit-1)//unit)*unit;spend(growth);view=memoryview(data)
+      while view:
+       self.store.check_time();self.store.guard_space(max(len(view),unit));n=os.write(fd,view)
+       if not 0<n<=len(view):raise Failure('no extraction write progress')
+       view=view[n:]
+      digest.update(data);written+=len(data);actual_bytes+=len(data)
+     if written!=row['bytes'] or digest.hexdigest()!=row['sha256']:raise Refusal('extracted member bytes differ from validated hash')
+    finally:os.close(fd);source.close()
+  if seen!={pathlib.PurePosixPath(v['name']) for v in manifest['members']}:raise Refusal('extraction census incomplete')
+  self.store.check_time();self.store.guard(0)
+  return dict(reservedBytes=limit,chargedBytes=limit-remaining,remainingBytes=remaining,allocationUnitBytes=unit,files=len(files),createdDirectories=len(created),expandedBytes=actual_bytes,memberHashesVerified=True,inventoryRechecked=True,sharedSpaceAtomicReservation=False)
  def observe(self,index,deadline):
   with self.bound(deadline):return self._observe(index,deadline)
  def _observe(self,index,deadline):
-  sequence=0;last_error=None
-  while self.clock()<deadline:
-   self.capacity();sequence+=1
+  # The original 2400s budget includes closure. Do not start a fresh polling
+  # interval in its final20s; retain the last complete audit and its actual cut.
+  close_at=self.store.deadline-.05;last_result=None;last_audit_finished=None
+  while self.clock()<close_at:
+   if last_result is not None and close_at-self.clock()<=20:
+    time.sleep(max(0,close_at-self.clock()));break
+   self.capacity();sequence=self.next_sequence(index)
    pressure=self.processes.call(['docker','exec',CONTAINER,'cat','/sys/fs/cgroup/cpu.stat','/sys/fs/cgroup/cpu.pressure','/sys/fs/cgroup/memory.current','/sys/fs/cgroup/memory.events','/proc/pressure/io'],seconds=min(10,max(.001,deadline-self.clock())),limit=65536)
    self.retain('pressure-'+str(index)+'-'+str(sequence)+'.txt',pressure)
    snapshot=self.snapshot(index,sequence)
    try:
     result=self.native(index,snapshot,sequence,deadline)
-    if result.get('pass') and self.clock()<=deadline:return result
-   except (Failure,Refusal) as error:
-    last_error=type(error).__name__
-    # Capacity or receiver failures are terminal, never sampled through.
-    if isinstance(error,Refusal):raise
-   time.sleep(min(20,max(0,deadline-self.clock())))
-  return dict(pass_=False,errorType=last_error or 'original-window-expired')
+    last_result=result;last_audit_finished=self.clock()
+    if result['pass']:
+     return dict(result,collectionComplete=True,observerBudgetExhausted=False,originalDeadline=deadline,collectionFinishedAt=self.clock(),lastAuditFinishedAt=last_audit_finished)
+   except PendingEvidence:
+    # An initial missing native intent is not an audit result. Every raw API
+    # observation remains retained; no completed archive/audit is invented.
+    if last_result is not None:raise Failure('previously complete native evidence became unavailable')
+   time.sleep(min(20,max(0,close_at-self.clock())))
+  if last_result is None:raise Failure('original observer ended without a complete native audit')
+  self.store.check_time()
+  result=dict(last_result,collectionComplete=True,observerBudgetExhausted=True,originalDeadline=deadline,collectionFinishedAt=self.clock(),lastAuditFinishedAt=last_audit_finished)
+  self.retain('window-closed-'+str(index)+'.json',raw(result));return result
 
 def main(argv=None):
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('mode',nargs='?',choices=['plan','validate','execute'],default='plan')

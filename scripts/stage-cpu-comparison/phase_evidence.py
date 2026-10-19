@@ -19,11 +19,13 @@ def regular_bytes(path,expected_size=None):
   if not stat.S_ISREG(s.st_mode) or (expected_size is not None and s.st_size!=expected_size):raise Refusal('nonregular or wrong-size stored file')
   with os.fdopen(fd,'rb',closefd=False) as f:return f.read()
  finally:os.close(fd)
-def inventory(root):
+def inventory(root,check=lambda:None):
  total=0
  for base,dirs,files in os.walk(root,followlinks=False):
+  check()
   total+=BLOCK
   for name in dirs+files:
+   check()
    s=(pathlib.Path(base)/name).lstat()
    if not stat.S_ISDIR(s.st_mode):total+=max(BLOCK,math.ceil(s.st_size/BLOCK)*BLOCK,s.st_blocks*512)
  return total
@@ -44,7 +46,7 @@ class Store:
  def __init__(self,root,chunk_size=262144,archive_limit=MAX_ARCHIVE,capture_limit=MAX_CAPTURES,member_limit=MAX_MEMBERS,expanded_limit=MAX_EXPANDED,budget_limit=PROTOTYPE_BUDGET,budget_root=None,free_bytes=None,writer=os.write,deadline=None,cancelled=lambda:False,hook=lambda stage:None):
   given=pathlib.Path(root)
   if given.is_symlink():raise Refusal('symlink store')
-  self.root=given.resolve();self.budget_root=pathlib.Path(budget_root if budget_root is not None else root).resolve();self.bytes_written=0;self.writer=writer;self.free_bytes=None;self.deadline=deadline;self.cancelled=cancelled;self.hook=hook
+  self.root=given.resolve();self.budget_root=pathlib.Path(budget_root if budget_root is not None else root).resolve();self.bytes_written=0;self.writer=writer;self.free_bytes=None;self.deadline=deadline;self.cancelled=cancelled;self.hook=hook;self.active=False
   if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode & 0o077:raise Refusal('store must be owned0700 directory')
   if self.budget_root not in [self.root]+list(self.root.parents):raise Refusal('store outside private packet budget surface')
   self.budget_limit=budget_limit;self.chunks=self.root/'chunks';self.manifests=self.root/'manifests';self.temps=self.root/'partial'
@@ -55,16 +57,19 @@ class Store:
   if not 0<chunk_size<=1048576:raise Refusal('chunk bound')
   for value,maximum in [(archive_limit,MAX_ARCHIVE),(capture_limit,MAX_CAPTURES),(member_limit,MAX_MEMBERS),(expanded_limit,MAX_EXPANDED),(budget_limit,MAX_ARCHIVE*MAX_CAPTURES)]:
    if not 0<value<=maximum:raise Refusal('limit may not exceed canonical bound')
-  self.chunk_size=chunk_size;self.archive_limit=archive_limit;self.capture_limit=capture_limit;self.member_limit=member_limit;self.expanded_limit=expanded_limit;self.budget_limit=budget_limit;self.free_bytes=free_bytes
+  self.chunk_size=chunk_size;self.archive_limit=archive_limit;self.capture_limit=capture_limit;self.member_limit=member_limit;self.expanded_limit=expanded_limit;self.budget_limit=budget_limit;self.free_bytes=free_bytes;self.active=True
  def check_time(self):
   if self.cancelled() or (self.deadline is not None and time.monotonic()>=self.deadline):raise Refusal('cancelled or deadline expired')
  def safe_dirs(self):
   for d in [self.root,self.chunks,self.manifests,self.temps]:
    if d.is_symlink() or not d.is_dir():raise Refusal('store directory changed')
- def guard(self,n):
+ def guard_space(self,n):
   allocated=math.ceil(n/BLOCK)*BLOCK+METADATA;s=os.statvfs(self.root);actual=s.f_bavail*s.f_frsize;free=min(actual,self.free_bytes()) if self.free_bytes else actual
   if free-allocated<HOST_FLOOR+MARGIN:raise Refusal('host floor plus margin refused before write')
-  if inventory(self.budget_root)+allocated>self.budget_limit:raise Refusal('artifact budget refused before write')
+ def guard(self,n):
+  check=self.check_time if self.active else lambda:None;check();self.guard_space(n)
+  allocated=math.ceil(n/BLOCK)*BLOCK+METADATA
+  if inventory(self.budget_root,check)+allocated>self.budget_limit:raise Refusal('artifact budget refused before write')
  @contextlib.contextmanager
  def serialized(self):
   fd=os.open(str(self.root/'lock'),os.O_RDWR|os.O_NOFOLLOW)
