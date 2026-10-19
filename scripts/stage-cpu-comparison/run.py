@@ -6,6 +6,7 @@ package hashes, namespaces, node/container identity and temporary shared quota.
 No credentials are accepted in arguments or retained in command receipts.
 """
 import argparse
+import contextlib
 import base64
 import copy
 import hashlib
@@ -28,6 +29,7 @@ CONTEXT = 'kind-tide-host-backed-20261007'
 KUBECONFIG = '/tmp/tide-current-cluster-recovery-20261019/retained-cluster-kubeconfig'
 NODE = 'tide-host-backed-20261007-control-plane'
 NODE_UID = 'f0dd12c1-4bfb-4e5a-b1d2-044371ca72fa'
+STARTED_AT = '2026-10-12T12:32:37.953619338Z'
 CONTAINER = '22c589d35a039a6ff26fb71e63da4362a10711b2df3d1834aae1eeffeaacfca4'
 MEMORY = 3221225472
 NAMESPACES = ('stage-cpu-baseline-7q1-20261019', 'stage-cpu-comparison-7q1-20261019')
@@ -78,7 +80,7 @@ def resources(index):
  def mount(name,path):return dict(name=name,mountPath=path)
  def ref(name,key):return dict(valueFrom=dict(secretKeyRef=dict(name=name,key=key)))
  config='plannerConcurrency: 1\nexecutorConcurrency: 2\n'
- items=[dict(apiVersion='v1',kind='Namespace',metadata=dict(name=ns)),obj('ServiceAccount','tide-cpu'),
+ items=[dict(apiVersion='v1',kind='Namespace',metadata=dict(name=ns,labels={'kubernetes.io/metadata.name':ns,'webhooks':'enabled'})),obj('ServiceAccount','tide-cpu'),
  dict(apiVersion='rbac.authorization.k8s.io/v1',kind='Role',metadata=dict(name='tide-cpu',namespace=ns),rules=[dict(apiGroups=['tideproject.k8s'],resources=['*'],verbs=['*']),dict(apiGroups=[''],resources=['pods','pods/log','secrets','configmaps','persistentvolumeclaims','events','serviceaccounts'],verbs=['get','list','watch','create','update','patch','delete']),dict(apiGroups=['batch'],resources=['jobs'],verbs=['*']),dict(apiGroups=['coordination.k8s.io'],resources=['leases'],verbs=['*'])]),
  dict(apiVersion='rbac.authorization.k8s.io/v1',kind='RoleBinding',metadata=dict(name='tide-cpu',namespace=ns),roleRef=dict(apiGroup='rbac.authorization.k8s.io',kind='Role',name='tide-cpu'),subjects=[dict(kind='ServiceAccount',name='tide-cpu',namespace=ns)]),
  obj('PersistentVolumeClaim','tide-projects',spec=dict(accessModes=['ReadWriteOnce'],resources=dict(requests=dict(storage='1Gi')))),
@@ -92,89 +94,133 @@ def resources(index):
  items.append(deploy('inference','worker',dict(command=['python','/script/launcher.py'],env=[dict(name='FIXTURE_API_KEY',**ref('inference-key','api-key'))],volumeMounts=[mount('script','/script'),mount('tls','/tls')]),[dict(name='script',configMap=dict(name='stage-inference-fixture')),dict(name='tls',secret=dict(secretName='inference-tls'))]))
  seed='set -eu; if [ -d /srv/git/repo.git ]; then exit 1; fi; git init -b main /tmp/seed; cd /tmp/seed; git config user.name Fixture; git config user.email fixture@example.invalid; printf "# CPU fixture\\n" > README.md; git add README.md; git commit -m fixture; git clone --bare . /srv/git/repo.git; git --git-dir=/srv/git/repo.git config http.receivepack true'
  items.append(deploy('repo','git-http',dict(volumeMounts=[mount('repo','/srv/git')]),[dict(name='repo',persistentVolumeClaim=dict(claimName='fixture-repo'))],[dict(name='seed',image=image('git-http'),imagePullPolicy='Never',command=['sh','-c',seed],volumeMounts=[mount('repo','/srv/git')])]))
- for name,port in [('repo',8080),('inference',9443),('dashboard',8080)]:items.append(obj('Service',name,spec=dict(selector={'app':name},ports=[dict(port=port,targetPort=port)])))
+ for name,port in [('repo',8080),('inference',9443),('dashboard',8080),('manager-webhook',9443)]:items.append(obj('Service',name,spec=dict(selector={'app':'manager' if name=='manager-webhook' else name},ports=[dict(port=443 if name=='manager-webhook' else port,targetPort=port)])))
  return items
 
+def webhook_resources(index,ca):
+ ns=NAMESPACES[index];result=[]
+ for kind,verb,types in [('MutatingWebhookConfiguration','mutate',['stage','task']),('ValidatingWebhookConfiguration','validate',['project','stage','task'])]:
+  hooks=[]
+  for typ in types:
+   hooks.append(dict(name=verb+'-'+typ+'.'+ns+'.tide.invalid',admissionReviewVersions=['v1'],sideEffects='None',failurePolicy='Fail',timeoutSeconds=10,namespaceSelector=dict(matchLabels={'kubernetes.io/metadata.name':ns}),clientConfig=dict(caBundle=base64.b64encode(ca).decode(),service=dict(name='manager-webhook',namespace=ns,path='/'+verb+'-tideproject-k8s-v1alpha3-'+typ,port=443)),rules=[dict(apiGroups=['tideproject.k8s'],apiVersions=['v1alpha3'],operations=['CREATE','UPDATE'],resources=[typ+'s'],scope='Namespaced')]))
+  result.append(dict(apiVersion='admissionregistration.k8s.io/v1',kind=kind,metadata=dict(name=ns+'-'+verb),webhooks=hooks))
+ return result
+
+def selector_matches(selector,labels):
+ if any(labels.get(k)!=v for k,v in selector.get('matchLabels',{}).items()):return False
+ for term in selector.get('matchExpressions',[]):
+  key=term['key'];op=term['operator'];values=term.get('values',[])
+  if op=='In' and labels.get(key) not in values:return False
+  if op=='NotIn' and key in labels and labels[key] in values:return False
+  if op=='Exists' and key not in labels:return False
+  if op=='DoesNotExist' and key in labels:return False
+  if op not in ['In','NotIn','Exists','DoesNotExist']:raise Failure('unknown webhook selector')
+ return True
+
 def plan():
- return dict(mode='INERT',liveActions='NOT RUN',namespaces=list(NAMESPACES),projects=list(PROJECTS),windowsSeconds=[2400,2400],setupSeconds=300,rollbackSeconds=60,cpu=[2,4,2],memoryBytes=MEMORY,nodeUID=NODE_UID,containerID=CONTAINER,artifactBudgetBytes=ARTIFACT_BUDGET,hostFloorBytes=HOST_FLOOR,marginBytes=MARGIN,guestFloorBytes=GUEST_FLOOR,canonicalApplicationSource='5b972c981429de8b5cb904f9347d212550d7b624',images={k:image(k) for k in PINS},resources=[resources(0),resources(1)],admissions=[project(0),project(1)],packageHashes=package_hashes(),fullGoalComplete=False,requirementsCompleted=[])
+ return dict(mode='INERT',liveActions='NOT RUN',namespaces=list(NAMESPACES),projects=list(PROJECTS),windowsSeconds=[2400,2400],setupSeconds=300,rollbackSeconds=60,cpu=[2,4,2],memoryBytes=MEMORY,nodeUID=NODE_UID,containerID=CONTAINER,artifactBudgetBytes=ARTIFACT_BUDGET,hostFloorBytes=HOST_FLOOR,marginBytes=MARGIN,guestFloorBytes=GUEST_FLOOR,canonicalApplicationSource='5b972c981429de8b5cb904f9347d212550d7b624',images={k:image(k) for k in PINS},resources=[resources(0),resources(1)],webhookRecipes=[webhook_resources(0,b'EXECUTION_ONLY_FRESH_CA'),webhook_resources(1,b'EXECUTION_ONLY_FRESH_CA')],admissions=[project(0),project(1)],packageHashes=package_hashes(),fullGoalComplete=False,requirementsCompleted=[])
 
 class Processes:
- """Direct-child receipts; descendants are explicitly unknown."""
- def __init__(self):self.receipts=[]
- def stop(self,p):
-  if p.poll() is None:
-   p.terminate()
-   try:p.wait(timeout=2)
-   except subprocess.TimeoutExpired:p.kill();p.wait(timeout=2)
-  else:p.wait()
- def call(self,args,seconds=30,input_bytes=None,limit=64*1024**2,allow_nonzero=False):
-  start=time.monotonic();p=subprocess.Popen(args,stdin=subprocess.PIPE if input_bytes is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
-  result=bytearray();state='FAIL'
+ """One absolute caller budget includes work, termination and actual wait."""
+ def __init__(self):self.receipts=[];self.deadline=None
+ def clock(self):return time.monotonic()
+ @contextlib.contextmanager
+ def scope(self,deadline):
+  old=self.deadline;self.deadline=min(old,deadline) if old is not None else deadline
   try:
-   # Inputs are bounded resource JSON, never command-line credential payloads.
+   self.check();yield
+  finally:self.deadline=old
+ def check(self):
+  if self.deadline is not None and self.clock()>=self.deadline:raise Failure('absolute operation deadline')
+ def limits(self,seconds):
+  now=self.clock();hard=min(now+seconds,self.deadline) if self.deadline is not None else now+seconds
+  if hard<=now:raise Failure('absolute process deadline before spawn')
+  return hard,hard-min(.5,(hard-now)/4)
+ def stop(self,p,hard):
+  if p.poll() is not None:p.wait();return
+  # Do not let a second ordinary signal bypass ownership cleanup.
+  handlers={}
+  try:
+   for sig in [signal.SIGINT,signal.SIGTERM]:
+    handlers[sig]=signal.signal(sig,lambda *unused:None)
+   p.terminate()
+   try:p.wait(timeout=max(0,(hard-self.clock())/2))
+   except subprocess.TimeoutExpired:
+    p.kill()
+    try:p.wait(timeout=max(0,hard-self.clock()))
+    except subprocess.TimeoutExpired:raise Failure('child wait UNKNOWN at absolute closure deadline')
+  finally:
+   for sig,handler in handlers.items():signal.signal(sig,handler)
+ def finish(self,p,hard,start,state):
+  try:self.stop(p,hard)
+  finally:
+   if p.stdout:p.stdout.close()
+   if p.stdin is not None and not p.stdin.closed:p.stdin.close()
+   self.receipts.append(dict(pid=p.pid,actualWaitExit=p.returncode,seconds=self.clock()-start,state=state,waitState='observed' if p.returncode is not None else 'UNKNOWN',absoluteDeadline=hard,descendantExits='UNKNOWN'))
+ def call(self,args,seconds=30,input_bytes=None,limit=64*1024**2,allow_nonzero=False):
+  start=self.clock();hard,work=self.limits(seconds);p=None;result=bytearray();state='FAIL'
+  try:
+   p=subprocess.Popen(args,stdin=subprocess.PIPE if input_bytes is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
    if input_bytes is not None:
     if len(input_bytes)>1024**2:raise Failure('bounded command input exceeds1MiB')
     os.set_blocking(p.stdin.fileno(),False);view=memoryview(input_bytes)
     while view:
-     left=start+seconds-time.monotonic()
+     left=work-self.clock()
      if left<=0:raise Failure('direct stdin deadline')
-     _,writable,_=select.select([],[p.stdin],[],min(.1,left))
+     _,writable,_=select.select([],[p.stdin],[],min(.05,left))
      if writable:
       try:n=os.write(p.stdin.fileno(),view[:65536]);view=view[n:]
       except BlockingIOError:continue
     p.stdin.close()
-   deadline=start+seconds
    while True:
-    left=deadline-time.monotonic()
-    if left<=0:raise Failure('direct process deadline')
-    ready,_,_=select.select([p.stdout],[],[],min(.1,left))
-    if ready:
-     b=os.read(p.stdout.fileno(),min(65536,limit+1-len(result)))
-     if not b:break
-     result.extend(b)
+    left=work-self.clock()
+    if left<=0:raise Failure('direct process work deadline')
+    if select.select([p.stdout],[],[],min(.05,left))[0]:
+     data=os.read(p.stdout.fileno(),min(65536,limit+1-len(result)))
+     if not data:break
+     result.extend(data)
      if len(result)>limit:raise Failure('direct output bound')
-   status=p.wait(timeout=max(.001,deadline-time.monotonic()))
+   status=p.wait(timeout=max(0,work-self.clock()))
    if status and not allow_nonzero:raise Failure('direct process nonzero exit')
    state='PASS' if status==0 else 'FAIL';return bytes(result)
   finally:
-   self.stop(p);p.stdout.close()
-   if p.stdin is not None and not p.stdin.closed:p.stdin.close()
-   self.receipts.append(dict(pid=p.pid,actualWaitExit=p.returncode,seconds=time.monotonic()-start,state=state,descendantExits='UNKNOWN'))
+   if p is not None:self.finish(p,hard,start,state)
  def archive(self,args,store,metadata,seconds=30):
-  start=time.monotonic();p=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL);state='FAIL'
+  start=self.clock();hard,work=self.limits(seconds);p=None;state='FAIL'
   try:
-   manifest=store.receive_fd(p.stdout.fileno(),metadata,seconds=seconds)
-   status=p.wait(timeout=max(.001,seconds-(time.monotonic()-start)))
+   p=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+   manifest=store.receive_fd(p.stdout.fileno(),metadata,seconds=max(.001,work-self.clock()))
+   status=p.wait(timeout=max(0,work-self.clock()))
    if status:raise Failure('archive producer nonzero exit')
    state='PASS';return manifest
   finally:
-   self.stop(p);p.stdout.close();self.receipts.append(dict(pid=p.pid,actualWaitExit=p.returncode,seconds=time.monotonic()-start,state=state,descendantExits='UNKNOWN'))
-
-
+   if p is not None:self.finish(p,hard,start,state)
  def spool(self,args,store,path,seconds=30,limit=2*1024**3):
-  """Guard every fixed-size write, then wait the actual raw-tar producer."""
-  start=time.monotonic();deadline=start+max(.001,seconds-min(4,seconds/5));p=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL);state='FAIL';count=0;digest=hashlib.sha256();store.guard(8192);fd=None
+  start=self.clock();hard,work=self.limits(seconds);p=None;fd=None;state='FAIL';count=0;digest=hashlib.sha256()
   try:
+   p=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+   store.guard(8192)
    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
    while True:
-    store.check_time();remaining=deadline-time.monotonic()
-    if remaining<=0:raise Failure('raw producer deadline')
+    store.check_time();remaining=work-self.clock()
+    if remaining<=0:raise Failure('raw producer work deadline')
     if not select.select([p.stdout],[],[],min(.05,remaining))[0]:continue
     data=os.read(p.stdout.fileno(),min(65536,limit-count+1))
     if not data:break
     if count+len(data)>limit:raise Refusal('raw producer archive bound before write')
     view=memoryview(data)
     while view:
+     if self.clock()>=work:raise Failure('raw producer write deadline')
      store.guard(len(view));n=os.write(fd,view)
      if n<=0:raise Failure('raw producer write made no progress')
      view=view[n:]
     digest.update(data);count+=len(data)
-   status=p.wait(timeout=max(.001,deadline-time.monotonic()))
+   status=p.wait(timeout=max(0,work-self.clock()))
    if status:raise Failure('raw producer nonzero exit')
    state='PASS';return dict(bytes=count,sha256=digest.hexdigest())
   finally:
    if fd is not None:os.close(fd)
-   self.stop(p);p.stdout.close();self.receipts.append(dict(pid=p.pid,actualWaitExit=p.returncode,seconds=time.monotonic()-start,state=state,descendantExits='UNKNOWN'))
+   if p is not None:self.finish(p,hard,start,state)
 
 class Experiment:
  """Finite serial protocol, injected backend exercised by offline action fakes."""
@@ -182,22 +228,22 @@ class Experiment:
  def run(self):
   b=self.backend;result=dict(state='FAIL',windows=[],runtimeQuota='execution only',requirementsCompleted=[],fullGoalComplete=False)
   try:
-   b.verify(2);b.capacity();b.preflight()
+   b.preflight()
    for index,cpu in enumerate([2,4]):
     if index:
      if not b.quiet(NAMESPACES[0],60):raise Failure('baseline owned work not terminal; comparison prohibited')
-     b.verify(2);b.quota(4);b.verify(4)
-    b.capacity();b.setup(index,SETUP_SECONDS)
+     b.quota(4)
+    b.setup(index,SETUP_SECONDS)
     # Exactly one admission and a single immutable original deadline.
-    started=b.clock();b.admit(index);deadline=started+OBSERVER_SECONDS
-    outcome=b.observe(index,deadline)
+    started=b.clock();deadline=started+OBSERVER_SECONDS
+    outcome=b.window(index,deadline)
     if b.clock()>deadline or not outcome.get('pass'):raise Failure('original window or full native audit failed')
     result['windows'].append(outcome)
    result['state']='PASS'
   except BaseException as error:
    result['errorType']=type(error).__name__
   finally:
-   try:b.verify_identity();b.quota(2);b.verify(2);result['rollback']='verified2CPU3GiB'
+   try:b.rollback(ROLLBACK_SECONDS);result['rollback']='verified2CPU3GiB'
    except BaseException as error:result['state']='FAIL';result['rollback']='FAILED';result['rollbackErrorType']=type(error).__name__
   return result
 
@@ -205,34 +251,52 @@ class Experiment:
 class KubernetesBackend:
  """Explicit execution implementation. Construction launches no process."""
  def __init__(self,root,audit,processes=None):
-  self.root=pathlib.Path(root).resolve();self.audit=pathlib.Path(audit).resolve();self.processes=processes or Processes();self.started={};self.identities={};self.admitted=set();self.last={};self.saved_jobs={};self.saved_pods={}
+  self.root=pathlib.Path(root).resolve();self.audit=pathlib.Path(audit).resolve();self.processes=processes or Processes();self.started={};self.identities={};self.admitted=set();self.project_uids={};self.last={};self.saved_jobs={};self.saved_pods={}
   if not self.root.is_dir() or self.root.stat().st_mode&0o077:raise Failure('execution root must be owned0700')
   self.store=Store(self.root,budget_root=self.root,budget_limit=ARTIFACT_BUDGET)
- def clock(self):return time.monotonic()
+ def clock(self):return self.processes.clock()
+ @contextlib.contextmanager
+ def bound(self,deadline):
+  old=self.store.deadline;work=deadline-min(.5,max(0,deadline-self.clock())/4)
+  self.store.deadline=min(old,work) if old is not None else work
+  try:
+   with self.processes.scope(deadline):
+    self.store.check_time();yield;self.store.check_time()
+  finally:self.store.deadline=old
+ def window(self,index,deadline):
+  with self.bound(deadline):self.admit(index);return self.observe(index,deadline)
+ def rollback(self,seconds):
+  with self.bound(self.clock()+seconds):self.verify_identity();self.quota(2);self.verify(2)
  def kubectl(self,*args,seconds=30,input_bytes=None):return self.processes.call(['kubectl','--kubeconfig',KUBECONFIG,'--context',CONTEXT,'--request-timeout=25s',*args],seconds=seconds,input_bytes=input_bytes)
  def get(self,kind,namespace=None,name=None):
   args=['get',kind]
   if name:args.append(name)
   if namespace:args+=['-n',namespace]
+  if self.processes.deadline is None:raise Failure('backend read requires absolute caller deadline')
   return json.loads(self.kubectl(*args,'-o','json'))
  def retain(self,name,data):
   destination=self.root/name
   if destination.exists():raise Failure('evidence identity already exists')
-  self.store.put(data,destination,'receipt');return destination
+  self.store.check_time();self.store.put(data,destination,'receipt');return destination
  def verify_identity(self):
   node=self.get('node',name=NODE)
   if node['metadata']['uid']!=NODE_UID:raise Failure('node UID changed')
   projected=json.loads(self.processes.call(['docker','inspect','--format','{{json .HostConfig}}',CONTAINER]))
-  identity=self.processes.call(['docker','inspect','--format','{{.Id}} {{.State.Running}} {{.State.Paused}}',CONTAINER]).decode().strip()
-  if identity!=CONTAINER+' true false' or projected['Memory']!=MEMORY:raise Failure('container identity/state/memory changed')
+  identity=self.processes.call(['docker','inspect','--format','{{.Id}} {{.State.Running}} {{.State.Paused}} {{.State.StartedAt}}',CONTAINER]).decode().strip()
+  if identity!=CONTAINER+' true false '+STARTED_AT or projected['Memory']!=MEMORY:raise Failure('container identity/state/memory changed')
   return projected
  def verify(self,cpu):
   state=self.verify_identity()
   if state['NanoCpus']!=cpu*10**9:raise Failure('actual CPU quota differs')
  def quota(self,cpu):
   if cpu not in [2,4]:raise Failure('quota outside exact reviewed scope')
-  self.verify_identity();self.processes.call(['docker','update','--cpus',str(cpu),CONTAINER],seconds=ROLLBACK_SECONDS);self.verify(cpu)
+  with self.bound(self.clock()+ROLLBACK_SECONDS):
+   if cpu==4:self.verify(2)
+   else:self.verify_identity()
+   self.processes.call(['docker','update','--cpus',str(cpu),CONTAINER],seconds=ROLLBACK_SECONDS);self.verify(cpu)
  def capacity(self):
+  with self.bound(self.clock()+30):return self._capacity()
+ def _capacity(self):
   free=shutil.disk_usage(self.root).free
   if free<HOST_FLOOR+MARGIN+65536:raise Failure('host free floor/margin')
   # VM/node backing is one shared surface, never add these free values.
@@ -245,9 +309,19 @@ class KubernetesBackend:
   # Cache is not touched; future native/log growth is monitored, not guaranteed.
   return dict(hostFreeBytes=free,guestMinimumFreeBytes=min(available),cacheAccessible=False)
  def preflight(self):
+  with self.bound(self.clock()+SETUP_SECONDS):return self._preflight()
+ def _preflight(self):
+  self.verify(2);self.capacity()
   for ns in NAMESPACES:
    result=json.loads(self.kubectl('get','namespace',ns,'--ignore-not-found','-o','json') or b'null')
    if result is not None:raise Failure('fresh namespace already exists')
+  # Existing configurations may still call retained managers. Never modify
+  # them or presume that a new scoped configuration disables old admission.
+  for kind in ['mutatingwebhookconfigurations','validatingwebhookconfigurations']:
+   for configuration in self.get(kind)['items']:
+    for hook in configuration.get('webhooks',[]):
+     relevant=any(any(g in ['*','tideproject.k8s'] for g in rule.get('apiGroups',[])) and any(r in ['*','*/*','projects','projects/*','stages','stages/*','tasks','tasks/*'] for r in rule.get('resources',[])) for rule in hook.get('rules',[]))
+     if relevant and any(selector_matches(hook.get('namespaceSelector',{}),resources(i)[0]['metadata']['labels']) for i in range(2)):raise Failure('retained admission configuration matches fresh namespace; separate reviewed correction required')
   for role in PINS:
    current=json.loads(self.processes.call(['docker','exec',CONTAINER,'crictl','inspecti',image(role)],seconds=20))
    if not any('@sha256:'+PINS[role] in v for v in current.get('status',{}).get('repoDigests',[])):raise Failure('current CRI digest missing')
@@ -258,19 +332,26 @@ class KubernetesBackend:
   # Only called during separately authorized execution. No original key reuse.
   import secrets
   namespace=NAMESPACES[index];directory=self.root/('tls-'+str(index));directory.mkdir(mode=0o700)
-  cert=directory/'tls.crt';key=directory/'tls.key'
-  args=['openssl','req','-x509','-nodes','-newkey','rsa:2048','-days','1','-keyout',str(key),'-out',str(cert),'-subj','/CN=inference.'+namespace+'.svc','-addext','subjectAltName=DNS:inference.'+namespace+'.svc,DNS:inference.'+namespace+'.svc.cluster.local']
-  self.store.guard(65536)
-  self.processes.call(args,seconds=min(30,max(.001,deadline-self.clock())))
-  os.chmod(key,0o600);os.chmod(cert,0o600)
-  # Generated key payloads only flow through bounded stdin into new Secrets.
-  values=[('tide-signing-key',{'TIDE_SIGNING_KEY':secrets.token_hex(32).encode()}),('inference-key',{'api-key':secrets.token_hex(32).encode()}),('inference-ca',{'ca.crt':cert.read_bytes()}),('inference-tls',{'tls.crt':cert.read_bytes(),'tls.key':key.read_bytes()}),('manager-webhook-tls',{'tls.crt':cert.read_bytes(),'tls.key':key.read_bytes()}),('git-fixture',{'username':b'fixture','password':secrets.token_hex(32).encode()})]
-  for name,data in values:self.create(dict(apiVersion='v1',kind='Secret',metadata=dict(name=name,namespace=namespace),data={k:base64.b64encode(v).decode() for k,v in data.items()}))
-  key.unlink()
+  def certificate(service):
+   cert=directory/(service+'.crt');key=directory/(service+'.key')
+   self.store.guard(65536)
+   self.processes.call(['openssl','req','-x509','-nodes','-newkey','rsa:2048','-days','1','-keyout',str(key),'-out',str(cert),'-subj','/CN='+service+'.'+namespace+'.svc','-addext','subjectAltName=DNS:'+service+'.'+namespace+'.svc,DNS:'+service+'.'+namespace+'.svc.cluster.local'],seconds=30)
+   os.chmod(key,0o600);os.chmod(cert,0o600)
+   return cert.read_bytes(),key.read_bytes(),key
+  cert,key,key_path=certificate('inference');manager_cert,manager_key,manager_path=certificate('manager-webhook')
+  try:
+   values=[('tide-signing-key',{'TIDE_SIGNING_KEY':secrets.token_hex(32).encode()}),('inference-key',{'api-key':secrets.token_hex(32).encode()}),('inference-ca',{'ca.crt':cert}),('inference-tls',{'tls.crt':cert,'tls.key':key}),('manager-webhook-tls',{'tls.crt':manager_cert,'tls.key':manager_key}),('git-fixture',{'username':b'fixture','password':secrets.token_hex(32).encode()})]
+   for name,data in values:self.create(dict(apiVersion='v1',kind='Secret',metadata=dict(name=name,namespace=namespace),data={k:base64.b64encode(v).decode() for k,v in data.items()}))
+  finally:
+   key_path.unlink(missing_ok=True);manager_path.unlink(missing_ok=True)
+  return manager_cert
  def setup(self,index,seconds):
+  deadline=self.clock()+seconds
+  with self.bound(deadline):return self._setup(index,deadline)
+ def _setup(self,index,deadline):
   if index in self.started:raise Failure('setup retry prohibited')
-  self.started[index]=self.clock();deadline=self.clock()+seconds;items=resources(index)
-  self.create(items[0]);self.identities[index]=self.get('namespace',name=NAMESPACES[index])['metadata']['uid'];self.secrets(index,deadline)
+  self.started[index]=self.clock();self.capacity();items=resources(index)
+  self.create(items[0]);self.identities[index]=self.get('namespace',name=NAMESPACES[index])['metadata']['uid'];ca=self.secrets(index,deadline)
   for value in items[1:]:
    if self.clock()>=deadline:raise Failure('original setup deadline')
    self.create(value)
@@ -278,14 +359,18 @@ class KubernetesBackend:
    remaining=deadline-self.clock()
    if remaining<=0:raise Failure('setup readiness deadline')
    self.kubectl('rollout','status','deployment/'+name,'-n',NAMESPACES[index],'--timeout='+str(int(remaining))+'s',seconds=remaining)
+  for configuration in webhook_resources(index,ca):self.create(configuration)
   self.retain('setup-'+str(index)+'.json',raw(dict(namespace=NAMESPACES[index],namespaceUID=self.identities[index],resourcesSHA256=sha(raw(items)),projectSHA256=sha(raw(project(index))))))
  def admit(self,index):
   if index in self.admitted:raise Failure('one admission only')
   self.admitted.add(index)
   if self.get('namespace',name=NAMESPACES[index])['metadata']['uid']!=self.identities[index]:raise Failure('namespace replaced before admission')
   self.create(project(index))
+  created=self.get("project",NAMESPACES[index],PROJECTS[index]);self.project_uids[index]=created["metadata"]["uid"]
  def quiet(self,namespace,seconds):
   end=self.clock()+seconds
+  with self.bound(end):return self._quiet(namespace,end)
+ def _quiet(self,namespace,end):
   while self.clock()<end:
    tasks=self.get('tasks',namespace)['items'];stages=self.get('stages',namespace)['items'];jobs=self.get('jobs',namespace)['items'];pods=self.get('pods',namespace)['items']
    receipts=[o['status'].get(k) for o in tasks+stages for k in ['stageExecution','stageCheckExecution','plannerExecution','verificationExecution'] if o.get('status',{}).get(k)]
@@ -296,14 +381,25 @@ class KubernetesBackend:
    time.sleep(min(1,max(0,end-self.clock())))
   return False
  def snapshot(self,index,sequence):
-  namespace=NAMESPACES[index];project_value=self.get('project',namespace,PROJECTS[index]);stages=self.get('stages',namespace);tasks=self.get('tasks',namespace);jobs=self.get('jobs',namespace);pods=self.get('pods',namespace)
-  for job in jobs['items']:self.saved_jobs[job['metadata']['uid']]={k:job[k] for k in ['metadata','status'] if k in job}
-  for pod in pods['items']:self.saved_pods[pod['metadata']['uid']]={k:pod[k] for k in ['metadata','status'] if k in pod}
-  value=dict(project=project_value,stages=stages['items'],tasks=tasks['items'],jobs=list(self.saved_jobs.values()),pods=list(self.saved_pods.values()),listVersion=stages['metadata']['resourceVersion'],catalog={},roles=[])
-  self.retain('snapshot-'+str(index)+'-'+str(sequence)+'.json',raw(value));return value
+  namespace=NAMESPACES[index]
+  value=json.loads(self.processes.call([str(self.audit),'--capture','--kubeconfig',KUBECONFIG,'--context',CONTEXT,'--namespace',namespace,'--project',PROJECTS[index]],limit=64*1024**2))
+  identity=value.get('project',{}).get('metadata',{})
+  if identity.get('namespace')!=namespace or identity.get('name')!=PROJECTS[index] or (index in self.project_uids and identity.get('uid')!=self.project_uids[index]):raise Failure('Project identity changed in pinned snapshot')
+  cuts=value.get('cuts',[]);rv=value.get('listVersion')
+  if [c['resource'] for c in cuts]!=['projects','stages','tasks','jobs','pods'] or not rv or any(c['version']!=rv or (i and c['requestedVersion']!=rv) for i,c in enumerate(cuts)):raise Failure('actual Exact-version API cut proof missing')
+  # Persist every original safe observation before adding retained history.
+  source=self.retain('snapshot-'+str(index)+'-'+str(sequence)+'.json',raw(value));digest=sha(source.read_bytes())
+  for kind,cache in [('jobs',self.saved_jobs),('pods',self.saved_pods)]:
+   own=cache.setdefault(index,{})
+   for obj in value.get(kind) or []:own[obj['metadata']['uid']]=(obj,dict(snapshot=source.name,sha256=digest,resourceVersion=rv))
+   value[kind]=[item[0] for item in own.values()]
+  self.retain('history-'+str(index)+'-'+str(sequence)+'.json',raw({kind:{uid:item[1] for uid,item in cache[index].items()} for kind,cache in [('jobs',self.saved_jobs),('pods',self.saved_pods)]}))
+  value['catalog']={};value['roles']=[];return value
  def native(self,index,snapshot,sequence,deadline):
   namespace=NAMESPACES[index];uid=snapshot['project']['metadata']['uid'];workspace='/workspaces/'+uid+'/workspace'
   before=self.kubectl('exec','-n',namespace,'deployment/manager','--','git','--git-dir='+workspace+'/repo.git','for-each-ref','--format=%(refname) %(objectname)')
+  self.retain('reference-before-'+str(index)+'-'+str(sequence)+'.txt',before)
+  phase_snapshot=self.retain('phase-snapshot-'+str(index)+'-'+str(sequence)+'.json',raw(snapshot))
   catalog=dict(line.split(' ',1) for line in before.decode().splitlines())
   root=next((v for v in snapshot['stages'] if v['spec']['parentRef']['kind']=='Project'),None)
   if root is None:raise Failure('root Stage identity not yet available')
@@ -312,7 +408,8 @@ class KubernetesBackend:
   capture_start=time.time();spool=self.root/('raw-capture-'+str(index)+'-'+str(sequence)+'.tar')
   identity=self.processes.spool(['kubectl','--kubeconfig',KUBECONFIG,'--context',CONTEXT,'--request-timeout=25s','exec','-n',namespace,'deployment/manager','--','tar','cf','-','-C',workspace,'repo.git'],self.store,spool,min(30,max(.001,deadline-self.clock())))
   after=self.kubectl('exec','-n',namespace,'deployment/manager','--','git','--git-dir='+workspace+'/repo.git','for-each-ref','--format=%(refname) %(objectname)')
-  finished=time.time();meta=dict(ownerKind='Stage',ownerUID=root['metadata']['uid'],slot='verificationExecution' if root.get('status',{}).get('verificationExecution') else 'plannerExecution',phase='bounded-observation',executionID=e['id'],jobUID=e.get('jobUID'),snapshotSequence=sequence,apiSnapshotSHA256=sha(raw(snapshot)),referenceBeforeSHA256=sha(before),referenceAfterSHA256=sha(after),captureStartedUTC=capture_start,captureFinishedUTC=finished,catalogStableDuringExport=before==after)
+  self.retain('reference-after-'+str(index)+'-'+str(sequence)+'.txt',after)
+  finished=time.time();meta=dict(ownerKind='Stage',ownerUID=root['metadata']['uid'],slot='verificationExecution' if root.get('status',{}).get('verificationExecution') else 'plannerExecution',phase='bounded-observation',executionID=e['id'],jobUID=e.get('jobUID'),snapshotSequence=sequence,apiSnapshotSHA256=sha(phase_snapshot.read_bytes()),referenceBeforeSHA256=sha(before),referenceAfterSHA256=sha(after),captureStartedUTC=capture_start,captureFinishedUTC=finished,catalogStableDuringExport=before==after)
   fd=os.open(spool,os.O_RDONLY|os.O_NOFOLLOW)
   try:manifest=self.store.receive_fd(fd,meta,seconds=min(30,max(.001,deadline-self.clock())))
   finally:os.close(fd)
@@ -341,6 +438,7 @@ class KubernetesBackend:
     finally:os.close(fd);source.close()
   repo=extraction/'repo.git'
   head=(repo/'HEAD').read_text().strip();catalog['HEAD']='0'*40 if head.startswith('ref: ') else head
+  snapshot['causalSource']=json.loads((HERE/'testdata/causal-source-binding.json').read_text())
   snapshot['catalog']=catalog
   for name,commit in catalog.items():
    kinds={'stage-planner-settlements':('planner','planner-settlement.json','stage'),'stage-outcome-settlements':('outcome','outcome-settlement.json','stage'),'task-settlements':('executor','settlement.json','task'),'task-check-settlements':('taskcheck','check-settlement.json','task')}
@@ -360,14 +458,15 @@ class KubernetesBackend:
      for prerequisite in inp.get('prerequisites',[]):
       ref=prerequisite['acceptance'];target=prerequisite['prerequisite']['target'];objects=snapshot['tasks'] if target['kind']=='Task' else snapshot['stages'];key='stageCheckExecution' if target['kind']=='Task' else 'verificationExecution';accepted=next((o['status'][key] for o in objects if o['metadata']['uid']==target['uid']),None)
       if accepted is None:raise Failure('accepted prerequisite observation missing')
-      prereqs.append(dict(OwnerUID=target['uid'],ExecutionID=accepted['id'],Accepted=timestamp(accepted['finishedAt'])))
+      prereqs.append(dict(OwnerUID=target['uid'],ExecutionID=accepted['id'],Acceptance=ref,IntegratedCommit=prerequisite['integratedCommit']))
      role['Prerequisites']=prereqs
     snapshot['roles'].append(role)
   path=self.retain('audit-input-'+str(index)+'-'+str(sequence)+'.json',raw(snapshot))
   output=self.processes.call([str(self.audit),'--repo',str(repo),'--snapshot',str(path)],seconds=min(30,max(.001,deadline-self.clock())),limit=1024**2,allow_nonzero=True)
   result=json.loads(output);self.retain('audit-result-'+str(index)+'-'+str(sequence)+'.json',output);return result
  def observe(self,index,deadline):
-  self.store.deadline=deadline
+  with self.bound(deadline):return self._observe(index,deadline)
+ def _observe(self,index,deadline):
   sequence=0;last_error=None
   while self.clock()<deadline:
    self.capacity();sequence+=1
