@@ -1,0 +1,415 @@
+{
+  "acceptanceIDsAdvanced": [],
+  "approvedScope": {
+    "affectsAllRetainedNodeWorkloads": true,
+    "appliesTo": "two fresh serial windows<=2400s; shared node CPU2\u21924\u21922, unchanged3GiB/no restart/verified rollback",
+    "containerID": "22c589d35a039a6ff26fb71e63da4362a10711b2df3d1834aae1eeffeaacfca4",
+    "explicitUserStatement": "I approve.",
+    "memoryBytes": 3221225472,
+    "namespaces": [
+      "stage-cpu-baseline-7q1-20261019",
+      "stage-cpu-comparison-7q1-20261019"
+    ],
+    "node": "tide-host-backed-20261007-control-plane",
+    "nodeUID": "f0dd12c1-4bfb-4e5a-b1d2-044371ca72fa",
+    "startedAt": "2026-10-12T12:32:37.953619338Z"
+  },
+  "boundedSetupContinuation": {
+    "baselineObserverDidStart": true,
+    "baselineProjectUID": "aac2df1a-f268-4229-b8c5-5019f7f710e0",
+    "failure": "collector attempted Git before root Stage/repository existed; process exit128",
+    "managerCorrection": "one registry field removed under DeploymentUID/resourceVersion tests; images/business fields unchanged",
+    "originalSetupRemainsFAIL": true,
+    "process": {
+      "actualWaitExit": 1,
+      "continuation-stderr.log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "continuation-stdout.json": {
+        "bytes": 325,
+        "sha256": "1fed53b3163b34497a3c2904a826f4eebb89813cef168b0c90d025601c3eb5de"
+      },
+      "descendantExits": "UNKNOWN",
+      "finishedUTC": "2026-10-19T22:15:15.898214+00:00",
+      "pid": 47690,
+      "seconds": 29.361880918964744,
+      "startedUTC": "2026-10-19T22:14:46.535893+00:00"
+    },
+    "projectAdmissions": 1,
+    "result": {
+      "diagnosticState": "FAIL",
+      "errorType": "Failure",
+      "fullGoalComplete": false,
+      "kind": "supplemental still-unused original observer windows; original setup never promoted",
+      "originalSetup": "FAIL",
+      "requirementsCompleted": [],
+      "rollback": "verified2CPU3GiB",
+      "runtimeQuota": "execution only",
+      "state": "FAIL",
+      "windows": []
+    }
+  },
+  "collectorCorrection": {
+    "behavior": "initial absent root/intent yields PendingEvidence before Git; genuine materialized repository errors still fail closed",
+    "finalResourceActualWaitExit": 0,
+    "finalResourceFullTests": 78,
+    "finalResourceSeconds": 71.1490184799768,
+    "finalResourceSkips": 0,
+    "firstRegistrySuiteSkip": "retained initial76-case exit0 with1missing-audit skip; audited repeat76/76 actually passed",
+    "greenFullActualWaitExit": 0,
+    "greenFullTests": 77,
+    "redActualWaitExit": 1,
+    "redSubtestsFailed": 2,
+    "registryCorrectionSkips": 0,
+    "registryCorrectionTests": 76
+  },
+  "credentialFreeContinuationRecipes": {
+    "continue_unadmitted.py": {
+      "bytes": 7852,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/continue_unadmitted.py",
+      "sha256": "7f00b7b28ff6793769ff0a58fee15fcd087aa29003d06dd886476c5b3b24cad5",
+      "source": "#!/usr/bin/env python3\n\"\"\"One diagnostic continuation; the original setup remains FAIL permanently.\"\"\"\nimport argparse,datetime,hashlib,json,os,pathlib,signal,sys,time\nsys.dont_write_bytecode=True\nP=pathlib.Path('/tmp/tide-approved-cpu-comparison-20261019');R=pathlib.Path('/Users/justinsearles/Projects/tide');OLD=pathlib.Path('/tmp/tide-guarded-runtime-preparation-20261019')\nsys.path.insert(0,str(R/'scripts/stage-cpu-comparison'))\nimport run\n\ndef load(path):return json.loads(path.read_text())\ndef private(name,value):\n data=(json.dumps(value,indent=2,sort_keys=True)+'\\n').encode();fd=os.open(P/name,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n with os.fdopen(fd,'wb') as f:f.write(data)\n\ndef authenticate():\n original=load(P/'runtime-stdout.json');rollback=load(P/'rollback-verification.json');correction=load(P/'correction-handoff.json');approval=load(P/'authorization-approved.json')\n assert original['state']=='FAIL' and original['windows']==[] and rollback['baselineProjects']==0 and rollback['originalWindowsStarted']==0\n assert correction['checks']['fullSuiteWithExistingAudit']['passed']==76 and correction['checks']['fullSuiteWithExistingAudit']['skipped']==0\n assert run.package_hashes()==correction['packageHashes']\n audit=OLD/'tide-stage-audit-finance';assert run.sha(audit.read_bytes())==approval['auditSHA256']\n expected=dict(approved=True,packageHashes=run.package_hashes(),auditSHA256=approval['auditSHA256'],nodeUID=run.NODE_UID,containerID=run.CONTAINER,memoryBytes=run.MEMORY,namespaces=list(run.NAMESPACES),windowsSeconds=[2400,2400],cpu=[2,4,2],sharedNodeAllWorkloads=True)\n old=expected.copy();old['packageHashes']=approval['packageHashes'];assert approval==old\n root=P/'execution';assert root.is_dir() and not list(root.glob('snapshot-*.json')) and not list(root.glob('admission-*.json'))\n prior=next(load(f) for f in sorted(P.glob('monitor-*.json')) if load(f).get('namespaces',{}).get(run.NAMESPACES[0]))\n retained={v['name']:v['uid'] for v in prior['namespaces'][run.NAMESPACES[0]] if v['kind']=='Deployment'};assert set(retained)=={'repo','inference','manager','dashboard'}\n return root,audit,expected,retained\n\nclass Continuation(run.KubernetesBackend):\n def __init__(self,root,audit,retained):super().__init__(root,audit);self.retained=retained\n def preflight(self):\n  with self.bound(self.clock()+300):\n   self.verify(2);capacity=self.capacity();ns=run.NAMESPACES[0];namespace=self.get('namespace',name=ns);self.identities[0]=namespace['metadata']['uid']\n   for kind in ['projects','stages','tasks','jobs']:\n    if self.get(kind,ns).get('items'):raise run.Failure('baseline already has work; no repeated admission allowed')\n   for name,uid in self.retained.items():\n    dep=self.get('deployment',ns,name)\n    if dep['metadata']['uid']!=uid or dep['spec']['template']['spec']['containers'][0]['image']!=run.image('git-http' if name=='repo' else 'worker' if name=='inference' else name):raise run.Failure('original baseline Deployment changed')\n   if json.loads(self.kubectl('get','namespace',run.NAMESPACES[1],'--ignore-not-found','-o','json') or b'null') is not None:raise run.Failure('comparison namespace already exists')\n   for kind in ['mutatingwebhookconfigurations','validatingwebhookconfigurations']:\n    for cfg in self.get(kind)['items']:\n     for hook in cfg.get('webhooks',[]):\n      relevant=any(any(g in ['*','tideproject.k8s'] for g in rule.get('apiGroups',[])) and any(v in ['*','*/*','projects','projects/*','stages','stages/*','tasks','tasks/*'] for v in rule.get('resources',[])) for rule in hook.get('rules',[]))\n      if relevant and any(run.selector_matches(hook.get('namespaceSelector',{}),run.resources(i)[0]['metadata']['labels']) for i in [0,1]):raise run.Failure('existing admission overlaps continuation')\n   for role,digest in run.PINS.items():\n    value=json.loads(self.processes.call(['docker','exec',run.CONTAINER,'crictl','inspecti',run.image(role)],seconds=20))\n    if not any('@sha256:'+digest in x for x in value.get('status',{}).get('repoDigests',[])):raise run.Failure('current image pin absent')\n   self.retain('continuation-preflight.json',run.raw(dict(namespaceUID=self.identities[0],retainedDeployments=self.retained,capacity=capacity,originalSetup='FAIL',originalWindowsStarted=0)))\n def setup(self,index,seconds):\n  if index:return super().setup(index,seconds)\n  deadline=self.clock()+seconds\n  with self.bound(deadline):\n   ns=run.NAMESPACES[0]\n   if self.get('namespace',name=ns)['metadata']['uid']!=self.identities[0]:raise run.Failure('baseline namespace changed')\n   dep=self.get('deployment',ns,'manager');container=dep['spec']['template']['spec']['containers'][0];env=container['env'];position=next(i for i,v in enumerate(env) if v['name']=='TIDE_INFERENCE_ENDPOINTS');old=env[position]['value']\n   if dep['metadata']['uid']!=self.retained['manager'] or json.loads(old)!=[run.endpoint(ns)]:raise run.Failure('registry repair not exact original generated field')\n   new=json.dumps([{k:v for k,v in run.endpoint(ns).items() if k!='digest'}],separators=(',',':'));path='/spec/template/spec/containers/0/env/'+str(position)+'/value'\n   patch=[dict(op='test',path='/metadata/uid',value=dep['metadata']['uid']),dict(op='test',path='/metadata/resourceVersion',value=dep['metadata']['resourceVersion']),dict(op='test',path=path,value=old),dict(op='replace',path=path,value=new)]\n   self.kubectl('patch','deployment','manager','-n',ns,'--type=json','-p',json.dumps(patch,separators=(',',':')))\n   self.retain('continuation-registry-repair.json',run.raw(dict(originalSetup='FAIL',deploymentUID=dep['metadata']['uid'],originalResourceVersion=dep['metadata']['resourceVersion'],patch=patch,onlyChange='omit generated operator-registry digest',repairDeadline=deadline)))\n   for name in ['repo','inference','manager','dashboard']:\n    remaining=deadline-self.clock()\n    if remaining<=0:raise run.Failure('separate bounded repair readiness expired')\n    self.kubectl('rollout','status','deployment/'+name,'-n',ns,'--timeout='+str(int(remaining))+'s',seconds=remaining)\n   ca=(self.root/'tls-0/manager-webhook.crt').read_bytes()\n   for value in run.webhook_resources(0,ca):self.create(value)\n   self.started[0]=self.clock();self.retain('continuation-repair-ready.json',run.raw(dict(namespaceUID=self.identities[0],originalSetup='FAIL',repairDeadline=deadline,finishedAt=self.clock(),firstProjectAdmissionStillUnused=True)))\n\ndef main():\n parser=argparse.ArgumentParser();parser.add_argument('--execute-approved',action='store_true');args=parser.parse_args();root,audit,expected,retained=authenticate()\n if not args.execute_approved:print(json.dumps(dict(mode='INERT',originalSetup='FAIL',windowsStarted=0,namespaces=expected['namespaces'],cpu=expected['cpu'],memoryBytes=expected['memoryBytes'],correctedPackageAuthenticated=True)));return 0\n private('continuation-started.json',dict(pid=os.getpid(),startedUTC=datetime.datetime.now(datetime.timezone.utc).isoformat(),helperSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),correctedAuthorization=expected,originalSetup='FAIL',retainedDeployments=retained))\n backend=Continuation(root,audit,retained)\n def interrupt(*unused):raise KeyboardInterrupt()\n previous=signal.signal(signal.SIGTERM,interrupt)\n try:result=run.Experiment(backend).run()\n finally:signal.signal(signal.SIGTERM,previous)\n result['diagnosticState']=result['state'];result['state']='FAIL';result['originalSetup']='FAIL';result['kind']='supplemental still-unused original observer windows; original setup never promoted'\n for name,value in [('continuation-terminal-result.json',result),('continuation-processes.json',backend.processes.receipts)]:\n  try:backend.retain(name,run.raw(value))\n  except run.Refusal:result['finalReceiptPersisted']=False\n print(json.dumps(result,sort_keys=True));return 1\nif __name__=='__main__':raise SystemExit(main())\n"
+    },
+    "resume_original_observer.py": {
+      "bytes": 5165,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/resume_original_observer.py",
+      "sha256": "9a3b6ca0fe44b365b586b511243192173449df99e4b72eb0cf6655abec7a052d",
+      "source": "#!/usr/bin/env python3\n\"\"\"Resume read-only collection on the SAME original baseline deadline; never readmit.\"\"\"\nimport contextlib,datetime,hashlib,json,os,pathlib,signal,sys,time\nsys.dont_write_bytecode=True\nP=pathlib.Path('/tmp/tide-approved-cpu-comparison-20261019');R=pathlib.Path('/Users/justinsearles/Projects/tide');OLD=pathlib.Path('/tmp/tide-guarded-runtime-preparation-20261019');sys.path.insert(0,str(R/'scripts/stage-cpu-comparison'))\nimport run\n\ndef load(n):return json.loads((P/n).read_text())\ndef private(n,v):\n fd=os.open(P/n,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n with os.fdopen(fd,'w') as f:json.dump(v,f,indent=2,sort_keys=True)\n\ndef completed(b,value,deadline):\n if b.clock()>deadline or value.get('collectionComplete') is not True or value.get('originalDeadline')!=deadline or type(value.get('pass')) is not bool:raise run.Failure('same original observer collection incomplete')\n if not value['pass'] and value.get('observerBudgetExhausted') is not True:raise run.Failure('early negative cannot end original budget')\n\ndef windows(b,deadline):\n result=dict(state='FAIL',windows=[],originalSetup='FAIL',initialCollector='FAIL',fullGoalComplete=False,requirementsCompleted=[],baselineOriginalDeadline=deadline,continuousCollection=False)\n try:\n  if b.clock()>=deadline:raise run.Failure('original baseline deadline already elapsed')\n  with b.bound(deadline):value=b.observe(0,deadline)\n  completed(b,value,deadline);result['windows'].append(value)\n  if not b.quiet(run.NAMESPACES[0],60):raise run.Failure('baseline canonical work not terminal')\n  b.quota(4);b.setup(1,300);comparison_deadline=b.clock()+2400\n  with b.bound(comparison_deadline):value=b.window(1,comparison_deadline)\n  completed(b,value,comparison_deadline);result['windows'].append(value)\n  result['diagnosticState']='PASS' if all(v['pass'] for v in result['windows']) else 'FAIL'\n except BaseException as error:result['diagnosticState']='FAIL';result['errorType']=type(error).__name__\n finally:\n  try:b.rollback(60);result['rollback']='verified2CPU3GiB'\n  except BaseException as error:result['rollback']='FAILED';result['rollbackErrorType']=type(error).__name__\n return result\n\ndef main():\n if sys.argv[1:]!=['--execute-approved']:raise SystemExit('explicit approved execution argument required')\n original=load('runtime-stdout.json');second=load('continuation-stdout.json');assert original['state']=='FAIL' and second['state']=='FAIL'\n root=P/'execution';ready=json.loads((root/'continuation-repair-ready.json').read_text());snapshot=json.loads((root/'snapshot-0-1.json').read_text());uid=snapshot['project']['metadata']['uid'];deadline=ready['finishedAt']+2400\n qualification=load('post-audit-qualification.json');assert qualification['packageHashes']==run.package_hashes() and qualification['pythonTests']==78 and qualification['pythonActualWaitExit']==0\n audit=OLD/'tide-stage-audit-finance';approval=load('authorization-approved.json');assert approval['approved'] is True and run.sha(audit.read_bytes())==approval['auditSHA256'] and approval['cpu']==[2,4,2] and approval['windowsSeconds']==[2400,2400] and approval['sharedNodeAllWorkloads'] is True\n b=run.KubernetesBackend(root,audit);b.identities[0]=ready['namespaceUID'];b.project_uids[0]=uid;b.sequences[0]=max(int(v.stem.split('-')[-1]) for v in root.glob('snapshot-0-*.json'));b.started[0]=ready['finishedAt'];b.admitted.add(0)\n for kind,cache in [('jobs',b.saved_jobs),('pods',b.saved_pods)]:\n  cache[0]={v['metadata']['uid']:(v,dict(snapshot='snapshot-0-1.json',sha256=run.sha((root/'snapshot-0-1.json').read_bytes()),resourceVersion=snapshot['listVersion'])) for v in snapshot.get(kind) or []}\n with b.bound(b.clock()+60):\n  b.verify(2);b.capacity()\n  if b.get('namespace',name=run.NAMESPACES[0])['metadata']['uid']!=ready['namespaceUID']:raise run.Failure('original namespace replaced')\n  if b.get('project',run.NAMESPACES[0],run.PROJECTS[0])['metadata']['uid']!=uid:raise run.Failure('original Project replaced')\n  if json.loads(b.kubectl('get','namespace',run.NAMESPACES[1],'--ignore-not-found','-o','json') or b'null') is not None:raise run.Failure('comparison already exists')\n private('observer-resume-started.json',dict(pid=os.getpid(),utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),sameProjectUID=uid,namespaceUID=ready['namespaceUID'],baselineOriginalDeadline=deadline,remainingSeconds=deadline-b.clock(),conservativeDeadlineBasis='repair-ready receipt precedes original first admission; no renewed2400s',packageHashes=run.package_hashes(),helperSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),initialSetup='FAIL',initialCollector='FAIL',continuousCollection=False))\n def interrupt(*unused):raise KeyboardInterrupt()\n previous=signal.signal(signal.SIGTERM,interrupt)\n try:result=windows(b,deadline)\n finally:signal.signal(signal.SIGTERM,previous)\n for name,value in [('observer-resume-terminal-result.json',result),('observer-resume-processes.json',b.processes.receipts)]:\n  try:b.retain(name,run.raw(value))\n  except run.Refusal:result['finalReceiptPersisted']=False\n print(json.dumps(result,sort_keys=True));return 1\nif __name__=='__main__':raise SystemExit(main())\n"
+    },
+    "test_continuation.py": {
+      "bytes": 3568,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/test_continuation.py",
+      "sha256": "13878017f4901705a08717e23d7520f8d5781fae70b00d902fa73bd72fe406ef",
+      "source": "import contextlib,copy,importlib.util,io,json,pathlib,sys,unittest\nfrom unittest.mock import Mock,patch\nsys.dont_write_bytecode=True\nspec=importlib.util.spec_from_file_location('continuation',pathlib.Path(__file__).with_name('continue_unadmitted.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)\nclass Controls(unittest.TestCase):\n def backend(self):\n  b=object.__new__(m.Continuation);b.clock=lambda:1.;b.bound=lambda deadline:contextlib.nullcontext();b.identities={0:'ns-uid'};b.retained={'manager':'manager-uid'};b.started={};b.root=m.P/'execution';b.kubectl=Mock(return_value=b'{}');b.create=Mock();b.retain=Mock();b.verify=Mock();b.capacity=Mock(return_value={})\n  env=json.dumps([m.run.endpoint(m.run.NAMESPACES[0])],separators=(',',':'));dep={'metadata':{'uid':'manager-uid','resourceVersion':'17'},'spec':{'template':{'spec':{'containers':[{'env':[{'name':'TIDE_INFERENCE_ENDPOINTS','value':env}]}]}}}}\n  b.get=Mock(side_effect=lambda kind,*args,**kw: {'metadata':{'uid':'ns-uid'}} if kind=='namespace' else copy.deepcopy(dep));return b,dep\n def test_existing_project_refuses_before_repair(self):\n  b,_=self.backend();b.get=Mock(side_effect=[{'metadata':{'uid':'ns-uid'}},{'items':[{}]}])\n  with self.assertRaises(m.run.Failure):b.preflight()\n  b.kubectl.assert_not_called();b.create.assert_not_called()\n def test_namespace_replacement_refuses_before_patch(self):\n  b,_=self.backend();b.get=Mock(return_value={'metadata':{'uid':'changed'}})\n  with self.assertRaises(m.run.Failure):b.setup(0,300)\n  b.kubectl.assert_not_called()\n def test_deployment_replacement_refuses_before_patch(self):\n  b,dep=self.backend();dep['metadata']['uid']='changed';b.get=Mock(side_effect=[{'metadata':{'uid':'ns-uid'}},dep])\n  with self.assertRaises(m.run.Failure):b.setup(0,300)\n  b.kubectl.assert_not_called()\n def test_already_corrected_registry_cannot_repeat_patch(self):\n  b,dep=self.backend();profile=m.run.endpoint(m.run.NAMESPACES[0]);profile.pop('digest');dep['spec']['template']['spec']['containers'][0]['env'][0]['value']=json.dumps([profile]);b.get=Mock(side_effect=[{'metadata':{'uid':'ns-uid'}},dep])\n  with self.assertRaises(m.run.Failure):b.setup(0,300)\n  b.kubectl.assert_not_called()\n def test_only_digest_changes_and_original_failure_retained(self):\n  b,_=self.backend();b.setup(0,300);calls=b.kubectl.call_args_list;self.assertEqual(len(calls),5);args=calls[0].args;self.assertEqual(args[:3],('patch','deployment','manager'));ops=json.loads(args[-1]);self.assertEqual([v['op'] for v in ops],['test','test','test','replace']);profile=json.loads(ops[-1]['value'])[0];expected=m.run.endpoint(m.run.NAMESPACES[0]);expected.pop('digest');self.assertEqual(profile,expected);self.assertEqual(b.create.call_count,2);self.assertTrue(all(json.loads(c.args[1])['originalSetup']=='FAIL' for c in b.retain.call_args_list));self.assertEqual(b.started,{0:1.})\n def test_diagnostic_pass_cannot_promote_original_failure(self):\n  b,_=self.backend();b.processes=Mock(receipts=[]);output=io.StringIO()\n  with patch.object(sys,'argv',['continue','--execute-approved']),patch.object(m,'private'),patch.object(m,'Continuation',return_value=b),patch.object(m.run,'Experiment') as experiment,contextlib.redirect_stdout(output):\n   experiment.return_value.run.return_value={'state':'PASS','windows':[]};self.assertEqual(m.main(),1)\n  result=json.loads(output.getvalue());self.assertEqual(result['state'],'FAIL');self.assertEqual(result['diagnosticState'],'PASS');self.assertEqual(result['originalSetup'],'FAIL')\nif __name__=='__main__':unittest.main(verbosity=2)\n"
+    },
+    "test_observer_resume.py": {
+      "bytes": 1745,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/test_observer_resume.py",
+      "sha256": "fa5c172a25f8dc2a3068fc6be34ad82ca8c871df57b3be694deb3c26f6a039e5",
+      "source": "import contextlib,importlib.util,pathlib,sys,unittest\nsys.dont_write_bytecode=True\np=pathlib.Path(__file__).with_name('resume_original_observer.py');s=importlib.util.spec_from_file_location('resume',p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)\nfrom test_runtime import Fake\nclass Backend(Fake):\n def bound(self,deadline):return contextlib.nullcontext()\nclass Controls(unittest.TestCase):\n def test_same_deadline_no_baseline_readmission_and_strict_failure(self):\n  b=Backend();r=m.windows(b,200.);self.assertEqual(b.admits,[1]);self.assertIn(('observe',0,200.),b.events);self.assertEqual(r['baselineOriginalDeadline'],200.);self.assertEqual(r['state'],'FAIL');self.assertEqual(r['diagnosticState'],'PASS');self.assertFalse(r['continuousCollection']);self.assertEqual(b.cpu,2)\n def test_late_collection_prevents_comparison_and_rolls_back(self):\n  b=Backend('late');r=m.windows(b,200.);self.assertEqual(b.admits,[]);self.assertNotIn(('quota',4),b.events);self.assertEqual(r['rollback'],'verified2CPU3GiB')\n def test_unsettled_work_prevents_comparison(self):\n  b=Backend('active');r=m.windows(b,200.);self.assertEqual(b.admits,[]);self.assertNotIn(('quota',4),b.events);self.assertEqual(b.cpu,2)\n def test_failed_baseline_remains_failed_after_valid_quiet(self):\n  b=Backend('audit');r=m.windows(b,200.);self.assertEqual(b.admits,[1]);self.assertEqual(r['diagnosticState'],'FAIL');self.assertEqual(r['state'],'FAIL');self.assertEqual(b.cpu,2)\n def test_expired_original_deadline_cannot_restart_observation(self):\n  b=Backend();r=m.windows(b,99.);self.assertFalse(any(e[0]=='observe' for e in b.events));self.assertEqual(b.cpu,2);self.assertEqual(r['rollback'],'verified2CPU3GiB')\nif __name__=='__main__':unittest.main(verbosity=2)\n"
+    }
+  },
+  "date": "2026-10-19",
+  "full_goal_complete": false,
+  "interpretation": {
+    "cpuCausality": "baseline setup corrections/collection gap confound an end-to-end CPU-only duration comparison; preserve role-level chronology/pressure and do not attribute all elapsed difference to CPU",
+    "kind": "same-depth diagnostic contribution, not complete A02/different-depth/full adoption",
+    "originalFailedGatesWaived": false,
+    "pressureIsNotAcceptance": true
+  },
+  "observer": {
+    "baselineDeadlineMonotonic": 1048197.12116676,
+    "baselineDeadlineUTCApprox": "2026-10-19T22:55:08.089723+00:00",
+    "baselineNamespaceUID": "17eaeb3e-4780-49e5-854e-df2b79fbbe1e",
+    "baselineProjectUID": "aac2df1a-f268-4229-b8c5-5019f7f710e0",
+    "collectionGap": "first collector stopped; resume began later on same deadline; continuous observation NOT claimed",
+    "comparison": "only after original baseline disposition and authenticated terminal quiet; no baseline readmission",
+    "continuousCollection": false,
+    "deadlineBasis": "repair-ready record precedes first original admission; plus2400 is conservative earlier bound; no reset or renewed baseline budget",
+    "directPID": 49315,
+    "latestSnapshot": {
+      "jobs": 3,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/execution/snapshot-0-12.json",
+      "pods": 7,
+      "sha256": "0bcbafe314393ad284e27e52015f6f260ea7dd7ff69c17e381cbeabbaa6b289a",
+      "stages": 1,
+      "tasks": 0
+    },
+    "originalStrictResult": "FAIL irrespective of supplemental audit results",
+    "snapshotCount": 12,
+    "state": "CONFIRMED LIVE at latest tool poll",
+    "terminalResult": null,
+    "toolSession": 20666
+  },
+  "originalAttempt": {
+    "independentRollback": {
+      "baselineProjects": 0,
+      "identity": {
+        "id": "22c589d35a039a6ff26fb71e63da4362a10711b2df3d1834aae1eeffeaacfca4",
+        "memoryBytes": 3221225472,
+        "nanoCpus": 2000000000,
+        "paused": false,
+        "running": true,
+        "startedAt": "2026-10-12T12:32:37.953619338Z"
+      },
+      "nodeUID": "f0dd12c1-4bfb-4e5a-b1d2-044371ca72fa",
+      "originalResult": {
+        "errorType": "Failure",
+        "fullGoalComplete": false,
+        "requirementsCompleted": [],
+        "rollback": "verified2CPU3GiB",
+        "runtimeQuota": "execution only",
+        "state": "FAIL",
+        "windows": []
+      },
+      "originalWindowsStarted": 0,
+      "processes": [
+        {
+          "actualWaitExit": 0,
+          "descendantExits": "UNKNOWN",
+          "seconds": 0.11172460799571127
+        },
+        {
+          "actualWaitExit": 0,
+          "descendantExits": "UNKNOWN",
+          "seconds": 1.0050475939642638
+        },
+        {
+          "actualWaitExit": 0,
+          "descendantExits": "UNKNOWN",
+          "seconds": 0.5056315279798582
+        }
+      ],
+      "rollback": "independently verified2CPU3GiB/no restart",
+      "verifiedAt": "2026-10-19T22:05:38.848300+00:00"
+    },
+    "observerWindowsStarted": 0,
+    "originalResultNeverPromoted": true,
+    "process": {
+      "actualWaitExit": 1,
+      "descendantExits": "UNKNOWN",
+      "finishedUTC": "2026-10-19T22:05:16.072810+00:00",
+      "pid": 44871,
+      "runtime-stderr.log": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "runtime-stdout.json": {
+        "bytes": 179,
+        "sha256": "9518c833b13bf427f3483b0e88e5edb080faaaa93520f754b198bd22e71b8817"
+      },
+      "seconds": 317.0071115910541,
+      "startedUTC": "2026-10-19T21:59:59.057724+00:00"
+    },
+    "projectsAdmitted": 0,
+    "result": {
+      "errorType": "Failure",
+      "fullGoalComplete": false,
+      "requirementsCompleted": [],
+      "rollback": "verified2CPU3GiB",
+      "runtimeQuota": "execution only",
+      "state": "FAIL",
+      "windows": []
+    },
+    "setupFailure": "operator inference registry incorrectly contained computed digest; canonical manager rejected startup"
+  },
+  "ownership": {
+    "correctedSummaryExactSHA256": "bd00e47556dd6f01625dc57cb43bff68c56eb2e784e02c0b61812701bee9bffc",
+    "finalSDK": {
+      "ok": true,
+      "plan": {
+        "action": "cleanup_wave",
+        "discovery": "manifest",
+        "entries": 1,
+        "reason": "manifest_entries_present"
+      },
+      "result": {
+        "action": "cleanup_wave",
+        "entries": [
+          {
+            "agent_id": "/root/gsd_ovw_executor",
+            "branch": "worktree-agent-261019-ovw-executor",
+            "expected_base": "d82f77be046cf34995a0af5e64f1bb691fe5d402",
+            "reason": "ok",
+            "status": "merged_removed",
+            "stderr": "",
+            "worktree_path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-ovw-executor"
+          }
+        ],
+        "ok": true,
+        "pending": [],
+        "reason": "ok"
+      }
+    },
+    "initialSDKRefusal": "base_mismatch: root created owned branch at PLAN while manifest expected precedingbase",
+    "originalManifest": {
+      "bytes": 299,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/owned-worktree-manifest.json",
+      "sha256": "5b83e0f2cc49c607ff8301bad5eb8c22357cd729abaed56fba4b5b5e7018f438"
+    },
+    "resolution": "replay only tested two-file correction on unchanged manifestbase; all nine qualification bytes match; no manual merge",
+    "task1SummaryExactSHA256": "ae167e03bacb5f8bc0511d979a4cfda41da7b3451589d708c13e0d241abdc019"
+  },
+  "preservation": {
+    "baseline": {
+      "bytes": 3843,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/protected-before.json",
+      "sha256": "bb0d98247449a861d11dd8ccdfa4009fbcfcff196a79e2ad821496b2e386c573"
+    },
+    "finalCheck": "pending terminal review",
+    "functionalLinterSHA256": "cf399063e5ecd0e0b7177037fe2f8a156d960ed2a9522d7e9bd9efd69838a89f",
+    "originalLinterBytesRecovered": false,
+    "priorIncident": "AA70 original lost in7q1; compatible functional repair is current baseline, not original restoration"
+  },
+  "privateReceipts": {
+    "approval-record.json": {
+      "bytes": 1855,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/approval-record.json",
+      "sha256": "b482428c3887cb60d26f95246137c8ecad8b5711fcc5b48cf70a6967fc125574"
+    },
+    "authorization-approved.json": {
+      "bytes": 1447,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/authorization-approved.json",
+      "sha256": "3159dfc5cfbe1e72e83dee1cf75f07c04e86f5240ecc9fa4873755041b445808"
+    },
+    "collector-correction-proof.json": {
+      "bytes": 1371,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-correction-proof.json",
+      "sha256": "d651f33b8bc46ae43a7c12af10ae1761a30f4e66b3df7e53a9e757b188d08854"
+    },
+    "collector-startup-full-process.json": {
+      "bytes": 173,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-startup-full-process.json",
+      "sha256": "e10c8df162fd2e60ef7d3795cb14c838a5f00388d6bd79fcd2aede33d4dd7181"
+    },
+    "collector-startup-red-process.json": {
+      "bytes": 136,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/collector-startup-red-process.json",
+      "sha256": "3b4a4613bd72581fa6ec5e22a23e748d5518b70dc8a88507497444183d425bc8"
+    },
+    "continuation-direct-exit.json": {
+      "bytes": 481,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/continuation-direct-exit.json",
+      "sha256": "2a16790d5162420185e8310770a9019b2ff0cf44c0b6d6de623e2f85e622288c"
+    },
+    "continuation-stdout.json": {
+      "bytes": 325,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/continuation-stdout.json",
+      "sha256": "1fed53b3163b34497a3c2904a826f4eebb89813cef168b0c90d025601c3eb5de"
+    },
+    "correction-handoff.json": {
+      "bytes": 7884,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/correction-handoff.json",
+      "sha256": "27e929d254f19038721030478bffa2c49f5b1a88d8621897a96c0d50001daca5"
+    },
+    "direct-exit.json": {
+      "bytes": 470,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/direct-exit.json",
+      "sha256": "01ee17f3e7b9fb36be681769ece68637f87e1af0e0d7de8b9438147d5eca432b"
+    },
+    "observer-resume-controls-process.json": {
+      "bytes": 65,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/observer-resume-controls-process.json",
+      "sha256": "1d2af08cd2ba88cd26dd7114ece3ba01da47e2101fd8533812dc52871111ed70"
+    },
+    "observer-resume-started.json": {
+      "bytes": 1505,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/observer-resume-started.json",
+      "sha256": "6f1fbecd7de147896dd03cfda1fe49e8ac6aed027b41827cc21198be4614934b"
+    },
+    "owned-base-correction.json": {
+      "bytes": 599,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/owned-base-correction.json",
+      "sha256": "409268c20981d9477312dd45c239fb12c23124638acd9c57a1eb3d145667c7cf"
+    },
+    "post-audit-qualification.json": {
+      "bytes": 1455,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/post-audit-qualification.json",
+      "sha256": "84ee837d8d8212512cde60ebf677f5d78fee89469dd965aa229d870e2c240ce9"
+    },
+    "preflight.json": {
+      "bytes": 12328,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/preflight.json",
+      "sha256": "1611b4d17ed419e2d7667696879612867a71b70d4b7b18ece0b941e9a608062e"
+    },
+    "protected-before.json": {
+      "bytes": 3843,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/protected-before.json",
+      "sha256": "bb0d98247449a861d11dd8ccdfa4009fbcfcff196a79e2ad821496b2e386c573"
+    },
+    "rollback-verification.json": {
+      "bytes": 1063,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/rollback-verification.json",
+      "sha256": "d85c7290355ee6975171452ba17b80d39b81ce4a1df424442cdcaf52f6b4b3cb"
+    },
+    "runtime-stdout.json": {
+      "bytes": 179,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/runtime-stdout.json",
+      "sha256": "9518c833b13bf427f3483b0e88e5edb080faaaa93520f754b198bd22e71b8817"
+    },
+    "sdk-cleanup-initial-base-mismatch.json": {
+      "bytes": 666,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/sdk-cleanup-initial-base-mismatch.json",
+      "sha256": "98b78e667d7b6d808e4510869eb8174c51dec5c9c1d312ebececc0482fc365cf"
+    },
+    "sdk-cleanup.json": {
+      "bytes": 647,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/sdk-cleanup.json",
+      "sha256": "82774f554d6a1562e559cfd5f048af94c56d431dad1b6a5623660ceddda6805b"
+    },
+    "service-identities-created.json": {
+      "bytes": 942,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/service-identities-created.json",
+      "sha256": "41fb2581566129cfefecb6e3969c614962a5cadbf365a8ef46a1dd96f2779674"
+    },
+    "service-identities-full-process.json": {
+      "bytes": 172,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/service-identities-full-process.json",
+      "sha256": "292617298a4b30b04d1484452df4866b8df2433d566b49068204b764da387225"
+    },
+    "service-identities-red-process.json": {
+      "bytes": 75,
+      "path": "/tmp/tide-approved-cpu-comparison-20261019/service-identities-red-process.json",
+      "sha256": "fa1133f328b5aef9f5b01c094686011a4148cd3e2dea7a22d322409a207cfaee"
+    }
+  },
+  "quick": "261019-ovw",
+  "remaining": [
+    "terminal original-window/quiet/comparison disposition and independent rollback",
+    "all A01\u2013A19 acceptance requirements",
+    "genuine different-depth independent concurrency and accepted join/root/Project",
+    "accepted browser/session/growing-stream/accessibility procedures",
+    "representative coding",
+    "unwaived required source/race/normal gate failures"
+  ],
+  "requirements_completed": [],
+  "resourceAudit": {
+    "actualWarning": "initial Job Pod forbidden: tide-subagent ServiceAccount not found",
+    "bothAlreadyResident": true,
+    "canonicalReference": [
+      "charts/tide/templates/serviceaccount-subagent.yaml",
+      "charts/tide/templates/push-rbac.yaml",
+      "retained s7o namespace service identities"
+    ],
+    "correction": "create exactly two zero-verb identities; no Role/RoleBinding added; current Project/init Job unchanged",
+    "helperImageAliases": [
+      "busybox:1.36",
+      "busybox:stable"
+    ],
+    "helperResidentDigest": "sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
+    "missingIdentities": [
+      "tide-subagent",
+      "tide-push"
+    ],
+    "noImageBuildImportOrPullByTask": true,
+    "remainingLimitation": "support Deployments share the reviewed manager ServiceAccount; no broader RBAC qualification claimed",
+    "subagentSecretsGet": "actual DENIED"
+  },
+  "schema": "tide.approved-cpu-comparison.v1",
+  "source": {
+    "GoFilesChangedSincePreparation": [],
+    "applicationImagesRebuilt": false,
+    "canonicalApplicationImageSource": "5b972c981429de8b5cb904f9347d212550d7b624",
+    "collectorCommit": "4af85fc7",
+    "currentCodeHead": "5ae8f50dd2ac647423924167822507dbd7da6121",
+    "packageHashes": {
+      "phase_evidence.py": "b3fc9d4f6163a250560a49397fdea94ffcf3d7847a9c1741a563d2327219a83f",
+      "run.py": "1b9e3a040597f3e6295077fdfc4f9a24e436930d71eef91167d29b990cfaad24",
+      "test_phase_evidence.py": "b7b5d1078c904d3f08678ee2b638d66cd7f19b82370e79b18b23c10c11d1b002",
+      "test_runtime.py": "4a4c24418097553a8f256ff93535b914475ffca4c070b60e2056bafbf359cfff",
+      "testdata/causal-source-binding.json": "9b8e57dc9c171080e47fa3c52a49bc361d2b1ff7453a7971f283f7b9257e7d5a",
+      "testdata/current-manager-config-safe.json": "beeafc2969c02809d4edf94836ed69444f780f5170dd7cdaa881b95ff727ad44",
+      "testdata/current-project-spec.json": "89fc6d977eb4d17fd9996a462549836d420ee31f083915aadf7e95c9b06e6499",
+      "testdata/parent-reviewed-auth-launcher.py": "a9ef9c9d6a8a9873f1939b91b5c51917d638cba8bae00627e213e5a997f17bf8",
+      "testdata/parent-reviewed-server.py": "da7a30a108a4a6287d6bb1452f0f1e978dcb272c98386860823b7d702b8f816b"
+    },
+    "preparationHead": "d82f77be046cf34995a0af5e64f1bb691fe5d402",
+    "registryIntegration": "b6b5df7c151ddd78a0dc7de81834debc880e9f94",
+    "registryReplayedCommit": "550e603f5b591061f1f5844aead4e8a9352cb602",
+    "registryTestedCommit": "bcb21b16cef4bb5eaed6048aa5c781bfe277c4f0",
+    "serviceIdentitiesCommit": "5ae8f50d"
+  },
+  "status": "RUNNING supplemental original baseline; original setup/collector FAIL retained",
+  "updatedUTC": "2026-10-19T22:28:16.905885+00:00"
+}

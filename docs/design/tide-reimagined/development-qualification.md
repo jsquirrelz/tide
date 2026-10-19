@@ -1,5 +1,26 @@
 # Repository development qualification
 
+<!-- ovw-runtime-start -->
+## Approved CPU diagnostic — 2026-10-19
+
+[Runtime evidence](evidence/stage-approved-cpu-comparison-20261019.json) records the
+approved shared-node2→4→2CPU/unchanged3GiB experiment. The initial setup failed
+before admission because generated registry input contained a computed digest.
+The bounded correction admitted one baseline Project; its collector then failed
+by probing Git before a root Stage existed. A resource audit also found missing
+zero-verb Job ServiceAccounts. These defects are reproduced and fixed; all78
+Python/backend tests pass with zero skips. No application Go/image change occurs.
+
+The same baseline Project now runs under its original conservative2400s deadline;
+there is no reapply, readmission or clock renewal. Observation has a recorded gap.
+The original setup/collector results remain FAIL regardless of supplemental native
+audits. Comparison is conditional on authenticated stopped/settled baseline work.
+Setup differences and the collection gap prevent an unqualified end-to-end CPU-only
+causal claim. Full adoption, different-depth acceptance, browser/session/streams,
+coding and required earlier failures remain outstanding. This record is RUNNING;
+terminal results and independent rollback verification will replace this status.
+<!-- ovw-runtime-end -->
+
 Stage adoption remains unqualified for production. The manager defaults continue
 to disable new Stage admission, planning, Task execution and independent outcome
 dispatch. Existing completion and accounting recovery retain their separate paths.
