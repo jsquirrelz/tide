@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	gogit "github.com/go-git/go-git/v5"
-	"github.com/jsquirrelz/tide/test/qualification/stagecpu/nativeaudit"
 	"io"
-	"k8s.io/client-go/rest"
-	"k8s.io/client-go/tools/clientcmd"
 	"os"
 	"time"
+
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/jsquirrelz/tide/test/qualification/stagecpu/nativeaudit"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
 )
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -29,10 +30,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *capture {
-		if *kubeconfig == "" || *contextName == "" || *namespace == "" || *project == "" || f.NArg() != 0 || *repoPath != "" || *snapshot != "" {
+		if *kubeconfig == "" ||
+			*contextName == "" ||
+			*namespace == "" ||
+			*project == "" ||
+			f.NArg() != 0 ||
+			*repoPath != "" ||
+			*snapshot != "" {
 			return 2
 		}
-		config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(&clientcmd.ClientConfigLoadingRules{ExplicitPath: *kubeconfig}, &clientcmd.ConfigOverrides{CurrentContext: *contextName}).ClientConfig()
+		loading := &clientcmd.ClientConfigLoadingRules{ExplicitPath: *kubeconfig}
+		overrides := &clientcmd.ConfigOverrides{CurrentContext: *contextName}
+		config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loading, overrides).ClientConfig()
 		if err != nil {
 			fmt.Fprintln(stderr, "explicit capture configuration unavailable")
 			return 2

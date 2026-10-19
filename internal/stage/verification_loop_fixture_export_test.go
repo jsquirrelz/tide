@@ -6,21 +6,22 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
 	billy "github.com/go-git/go-billy/v5"
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/cache"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
-	"io"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"os"
-	"path/filepath"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
-	"testing"
-	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	batchv1 "k8s.io/api/batch/v1"
@@ -434,7 +435,8 @@ func TestExportStageCPUFullFixture(t *testing.T) {
 	t.Setenv("TIDE_EXPORT_VERIFICATION_COHORT", dest)
 	f := &loopFixture{api: api, repo: repo, scope: root, event: &VerificationLoopEvent{Namespace: project.Namespace, Project: projectScope(project)}}
 	exportVerificationLoopCohortFixture(t, f)
-	objects := []any{project}
+	objects := make([]any, 0, 1+len(stages)+len(tasks))
+	objects = append(objects, project)
 	for _, v := range stages {
 		cohortCheck(t, api.Get(ctx, client.ObjectKeyFromObject(v), v))
 		objects = append(objects, v)
@@ -464,7 +466,7 @@ func TestExportStageCPUFullFixture(t *testing.T) {
 		started := e.DispatchStartedAt.Add(time.Second)
 		finished := e.FinishedAt.Add(-time.Second)
 		jobs = append(jobs, batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: e.JobName, Namespace: project.Namespace, UID: types.UID(e.JobUID)}})
-		pods = append(pods, corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: podID, Namespace: project.Namespace, UID: types.UID(podID), OwnerReferences: []metav1.OwnerReference{{Kind: "Job", Name: e.JobName, UID: types.UID(e.JobUID)}}}, Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: "subagent", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{StartedAt: metav1.NewTime(started), FinishedAt: metav1.NewTime(finished)}}}}}})
+		pods = append(pods, corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: podID, Namespace: project.Namespace, UID: types.UID(podID), OwnerReferences: []metav1.OwnerReference{{Kind: "Job", Name: e.JobName, UID: types.UID(e.JobUID)}}}, Status: corev1.PodStatus{Phase: corev1.PodSucceeded, ContainerStatuses: []corev1.ContainerStatus{{Name: "subagent", State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{StartedAt: metav1.NewTime(started), FinishedAt: metav1.NewTime(finished)}}}}}})
 		role := map[string]any{"Kind": kind, "OwnerUID": string(owner), "ID": e.ID, "JobUID": e.JobUID, "PodUID": podID, "Requested": e.RequestedAt.Unix(), "Reserved": e.Reservation.ReservedAt.Unix(), "Dispatched": e.DispatchStartedAt.Unix(), "Started": started.Unix(), "Finished": finished.Unix()}
 		if kind == "executor" && owner == "cpu-task-join" {
 			prereqs := []map[string]any{}

@@ -19,10 +19,12 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	tide "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/stage"
 	batch "k8s.io/api/batch/v1"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -49,7 +51,20 @@ type SourceBinding struct {
 }
 
 func ExpectedSourceBinding() SourceBinding {
-	return SourceBinding{ApplicationSource: "5b972c981429de8b5cb904f9347d212550d7b624", ManagerImage: "docker.io/library/tide-candidate-manager@sha256:8b2a46ccb019cccb7521cfd367c2be26582c99987f9ad2761055d6955ba72a09", Files: map[string]string{"internal/controller/stage_task_preparation.go": "f6ccf9e2940b291692cd80465ebef63ed33879851e12a39480a6a11ec26b498e", "internal/stage/task_input.go": "0e30bc637c3ed6a473979eb507c069d6f7fdbef1de641dd857354dee4ceee1f5", "internal/stage/task_prerequisites.go": "29985766f41c1c992fc2bb40b57d768c758f77f42b8b9391d0c5e0235194e0eb", "internal/stage/task_intent.go": "00f67cdaadf0c5cbcfcee172df7f5f3ea5f046457aad33a122f2d2b5533ec034", "internal/stage/task_input_artifact.go": "2be1287ee3160e135af5e417a7c9d37f8c20a7069a30a584de0cfbd651718136", "internal/stage/task_acceptance_artifact.go": "91ce571c758fbc2d60af7d34603a111196b967c90369ca558b983ced5563c9f0", "internal/stage/stage_acceptance_artifact.go": "7c799058b2a645d9da511eb34412ee97f3c85cb6a7e4685f7dbcc267e497be83"}}
+	return SourceBinding{
+		ApplicationSource: "5b972c981429de8b5cb904f9347d212550d7b624",
+		ManagerImage: "docker.io/library/tide-candidate-manager@sha256:" +
+			"8b2a46ccb019cccb7521cfd367c2be26582c99987f9ad2761055d6955ba72a09",
+		Files: map[string]string{
+			"internal/controller/stage_task_preparation.go": "f6ccf9e2940b291692cd80465ebef63ed33879851e12a39480a6a11ec26b498e",
+			"internal/stage/task_input.go":                  "0e30bc637c3ed6a473979eb507c069d6f7fdbef1de641dd857354dee4ceee1f5",
+			"internal/stage/task_prerequisites.go":          "29985766f41c1c992fc2bb40b57d768c758f77f42b8b9391d0c5e0235194e0eb",
+			"internal/stage/task_intent.go":                 "00f67cdaadf0c5cbcfcee172df7f5f3ea5f046457aad33a122f2d2b5533ec034",
+			"internal/stage/task_input_artifact.go":         "2be1287ee3160e135af5e417a7c9d37f8c20a7069a30a584de0cfbd651718136",
+			"internal/stage/task_acceptance_artifact.go":    "91ce571c758fbc2d60af7d34603a111196b967c90369ca558b983ced5563c9f0",
+			"internal/stage/stage_acceptance_artifact.go":   "7c799058b2a645d9da511eb34412ee97f3c85cb6a7e4685f7dbcc267e497be83",
+		},
+	}
 }
 
 // Cut records an actual server collection version, not an inferred shared cut.
@@ -65,13 +80,20 @@ type HTTPDoer interface {
 }
 
 // Capture uses one collection RV and Exact matching across all five kinds.
-// Job/Pod specs, annotations and labels are discarded before serialization.
+// Jobs retain only bounded financial identity metadata and Suspend; Pods retain
+// only original identity and terminated intervals. Other payloads are discarded.
 func Capture(ctx context.Context, h HTTPDoer, server, namespace, project string) (Snapshot, error) {
 	var s Snapshot
 	if namespace == "" || project == "" {
 		return s, errors.New("capture requires exact namespace and Project")
 	}
-	paths := []string{"/apis/tideproject.k8s/v1alpha3/namespaces/" + url.PathEscape(namespace) + "/projects", "/apis/tideproject.k8s/v1alpha3/namespaces/" + url.PathEscape(namespace) + "/stages", "/apis/tideproject.k8s/v1alpha3/namespaces/" + url.PathEscape(namespace) + "/tasks", "/apis/batch/v1/namespaces/" + url.PathEscape(namespace) + "/jobs", "/api/v1/namespaces/" + url.PathEscape(namespace) + "/pods"}
+	paths := []string{
+		"/apis/tideproject.k8s/v1alpha3/namespaces/" + url.PathEscape(namespace) + "/projects",
+		"/apis/tideproject.k8s/v1alpha3/namespaces/" + url.PathEscape(namespace) + "/stages",
+		"/apis/tideproject.k8s/v1alpha3/namespaces/" + url.PathEscape(namespace) + "/tasks",
+		"/apis/batch/v1/namespaces/" + url.PathEscape(namespace) + "/jobs",
+		"/api/v1/namespaces/" + url.PathEscape(namespace) + "/pods",
+	}
 	for i, path := range paths {
 		q := url.Values{"limit": {"4096"}}
 		requested := s.ListVersion
@@ -101,72 +123,22 @@ func Capture(ctx context.Context, h HTTPDoer, server, namespace, project string)
 			} `json:"metadata"`
 			Items []json.RawMessage `json:"items"`
 		}
-		if json.Unmarshal(b, &list) != nil || list.Metadata.ResourceVersion == "" || list.Metadata.Continue != "" || len(list.Items) > 4096 {
+		if json.Unmarshal(b,
+			&list) != nil ||
+			list.Metadata.ResourceVersion == "" ||
+			list.Metadata.Continue != "" ||
+			len(list.Items) > 4096 {
 			return Snapshot{}, errors.New("capture is incomplete or unversioned")
 		}
 		if i > 0 && list.Metadata.ResourceVersion != requested {
-			return Snapshot{}, errors.New("Exact collection cut mismatch")
+			return Snapshot{}, errors.New("exact collection cut mismatch")
 		}
 		if _, err := http.ParseTime(response.Header.Get("Date")); err != nil {
 			return Snapshot{}, errors.New("capture server Date missing")
 		}
-		projections := []any{}
-		for _, item := range list.Items {
-			switch i {
-			case 0:
-				var v tide.Project
-				if json.Unmarshal(item, &v) != nil || v.Name != project || v.Namespace != namespace || v.UID == "" {
-					return Snapshot{}, errors.New("Project identity mismatch")
-				}
-				s.Project = &v
-				projections = append(projections, v)
-			case 1:
-				var v tide.Stage
-				if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
-					return Snapshot{}, errors.New("Stage capture invalid")
-				}
-				s.Stages = append(s.Stages, v)
-				projections = append(projections, v)
-			case 2:
-				var v tide.Task
-				if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
-					return Snapshot{}, errors.New("Task capture invalid")
-				}
-				s.Tasks = append(s.Tasks, v)
-				projections = append(projections, v)
-			case 3:
-				var v batch.Job
-				if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
-					return Snapshot{}, errors.New("Job capture invalid")
-				}
-				v.Spec = batch.JobSpec{}
-				v.Annotations = nil
-				v.Labels = nil
-				v.ManagedFields = nil
-				s.Jobs = append(s.Jobs, v)
-				projections = append(projections, v)
-			case 4:
-				var v core.Pod
-				if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
-					return Snapshot{}, errors.New("Pod capture invalid")
-				}
-				v.Spec = core.PodSpec{}
-				v.Annotations = nil
-				v.Labels = nil
-				v.ManagedFields = nil
-				safe := core.PodStatus{Phase: v.Status.Phase}
-				for _, c := range v.Status.ContainerStatuses {
-					projected := core.ContainerStatus{Name: c.Name}
-					if c.State.Terminated != nil {
-						t := c.State.Terminated
-						projected.State.Terminated = &core.ContainerStateTerminated{StartedAt: t.StartedAt, FinishedAt: t.FinishedAt, ExitCode: t.ExitCode}
-					}
-					safe.ContainerStatuses = append(safe.ContainerStatuses, projected)
-				}
-				v.Status = safe
-				s.Pods = append(s.Pods, v)
-				projections = append(projections, v)
-			}
+		projections, err := captureItems(&s, i, list.Items, namespace, project)
+		if err != nil {
+			return Snapshot{}, err
 		}
 		if i == 0 {
 			if len(list.Items) != 1 {
@@ -175,9 +147,85 @@ func Capture(ctx context.Context, h HTTPDoer, server, namespace, project string)
 			s.ListVersion = list.Metadata.ResourceVersion
 		}
 		projected, _ := json.Marshal(projections)
-		s.Cuts = append(s.Cuts, Cut{Resource: []string{"projects", "stages", "tasks", "jobs", "pods"}[i], RequestedVersion: requested, Version: list.Metadata.ResourceVersion, ServerDate: response.Header.Get("Date"), ProjectionSHA256: fmt.Sprintf("%x", sha256.Sum256(projected))})
+		s.Cuts = append(s.Cuts,
+			Cut{Resource: []string{"projects",
+				"stages",
+				"tasks",
+				"jobs",
+				"pods"}[i],
+				RequestedVersion: requested,
+				Version:          list.Metadata.ResourceVersion,
+				ServerDate:       response.Header.Get("Date"),
+				ProjectionSHA256: fmt.Sprintf("%x",
+					sha256.Sum256(projected))})
 	}
 	return s, nil
+}
+
+func captureItems(s *Snapshot, i int, items []json.RawMessage, namespace, project string) ([]any, error) {
+	projections := []any{}
+	for _, item := range items {
+		switch i {
+		case 0:
+			var v tide.Project
+			if json.Unmarshal(item, &v) != nil || v.Name != project || v.Namespace != namespace || v.UID == "" {
+				return nil, errors.New("project identity mismatch")
+			}
+			s.Project = &v
+			projections = append(projections, v)
+		case 1:
+			var v tide.Stage
+			if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
+				return nil, errors.New("stage capture invalid")
+			}
+			s.Stages = append(s.Stages, v)
+			projections = append(projections, v)
+		case 2:
+			var v tide.Task
+			if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
+				return nil, errors.New("task capture invalid")
+			}
+			s.Tasks = append(s.Tasks, v)
+			projections = append(projections, v)
+		case 3:
+			var v batch.Job
+			if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
+				return nil, errors.New("job capture invalid")
+			}
+			suspend := v.Spec.Suspend
+			v.Spec = batch.JobSpec{Suspend: suspend}
+			if err := projectFinancialMetadata(&v); err != nil {
+				return nil, err
+			}
+			v.ManagedFields = nil
+			s.Jobs = append(s.Jobs, v)
+			projections = append(projections, v)
+		case 4:
+			var v core.Pod
+			if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
+				return nil, errors.New("pod capture invalid")
+			}
+			v.Spec = core.PodSpec{}
+			v.Annotations = nil
+			v.Labels = nil
+			v.ManagedFields = nil
+			safe := core.PodStatus{Phase: v.Status.Phase}
+			for _, c := range v.Status.ContainerStatuses {
+				projected := core.ContainerStatus{Name: c.Name}
+				if c.State.Terminated != nil {
+					t := c.State.Terminated
+					projected.State.Terminated = &core.ContainerStateTerminated{StartedAt: t.StartedAt,
+						FinishedAt: t.FinishedAt,
+						ExitCode:   t.ExitCode}
+				}
+				safe.ContainerStatuses = append(safe.ContainerStatuses, projected)
+			}
+			v.Status = safe
+			s.Pods = append(s.Pods, v)
+			projections = append(projections, v)
+		}
+	}
+	return projections, nil
 }
 
 type Prerequisite struct {
@@ -211,6 +259,7 @@ type Result struct {
 	Errors                        []string       `json:"errors"`
 	PublicationOrdering           string         `json:"publicationOrdering"`
 	PublicationWallClockAvailable bool           `json:"publicationWallClockAvailable"`
+	TerminalDisposition           bool           `json:"terminalDisposition"`
 }
 
 // Reader exposes only Get/List. It never creates a mutable client or authority.
@@ -268,6 +317,14 @@ func (r Reader) List(_ context.Context, out client.ObjectList, opts ...client.Li
 		}
 	}
 	switch v := out.(type) {
+	case *tide.ProjectList:
+		if start > 1 {
+			return errors.New("invalid snapshot continuation")
+		}
+		if start == 0 {
+			v.Items = []tide.Project{*r.Snapshot.Project.DeepCopy()}
+		}
+		v.ResourceVersion = r.Snapshot.ListVersion
 	case *tide.StageList:
 		if start > len(r.Snapshot.Stages) {
 			return errors.New("invalid snapshot continuation")
@@ -312,14 +369,33 @@ func CheckTemporal(roles []Role) error {
 		if r.Kind != "executor" {
 			continue
 		}
-		if r.OwnerUID == "" || r.ID == "" || r.JobUID == "" || r.PodUID == "" || seenPods[r.PodUID] || r.Started <= 0 || r.Finished <= r.Started || math.IsNaN(r.Started) || math.IsNaN(r.Finished) || math.IsInf(r.Started, 0) || math.IsInf(r.Finished, 0) {
+		if r.OwnerUID == "" ||
+			r.ID == "" ||
+			r.JobUID == "" ||
+			r.PodUID == "" ||
+			seenPods[r.PodUID] ||
+			r.Started <= 0 ||
+			r.Finished <= r.Started ||
+			math.IsNaN(r.Started) ||
+			math.IsNaN(r.Finished) ||
+			math.IsInf(r.Started,
+				0) ||
+			math.IsInf(r.Finished,
+				0) {
 			return errors.New("executor lacks unique original Pod interval")
 		}
 		seenPods[r.PodUID] = true
 		if len(r.Prerequisites) > 0 {
 			joins++
 			for _, p := range r.Prerequisites {
-				if p.OwnerUID == "" || p.ExecutionID == "" || p.Acceptance.Commit == "" || p.IntegratedCommit == "" || r.Requested <= 0 || r.Reserved < r.Requested || r.Dispatched < r.Reserved || r.Started < r.Dispatched {
+				if p.OwnerUID == "" ||
+					p.ExecutionID == "" ||
+					p.Acceptance.Commit == "" ||
+					p.IntegratedCommit == "" ||
+					r.Requested <= 0 ||
+					r.Reserved < r.Requested ||
+					r.Dispatched < r.Reserved ||
+					r.Started < r.Dispatched {
 					return errors.New("join preceded exact accepted prerequisites")
 				}
 			}
@@ -343,119 +419,179 @@ func CheckTemporal(roles []Role) error {
 
 // Audit never emits native input/envelope contents. Missing evidence fails closed.
 func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
-	r := Result{RoleCounts: map[string]int{}, Errors: []string{}, PublicationOrdering: "canonical-source-bound exact immutable prerequisite causal evidence"}
-	fail := func(domain string, err error) { r.Errors = append(r.Errors, domain+": "+err.Error()) }
-	if repo == nil || s.Project == nil || s.ListVersion == "" || len(s.Stages) > 4096 || len(s.Tasks) > 4096 || len(s.Jobs) > 4096 || len(s.Pods) > 4096 || len(s.Roles) > 4096 {
-		fail("input", errors.New("missing or excessive bounded evidence"))
-		return r
+	a := auditState{
+		ctx: ctx, repo: repo, snapshot: s, reader: Reader{s}, project: s.Project,
+		result: Result{RoleCounts: map[string]int{}, Errors: []string{},
+			PublicationOrdering: "canonical-source-bound exact immutable prerequisite causal evidence"},
+		history: true, finance: true,
+		actual: map[string]tide.StagePlannerExecution{}, kinds: map[string]string{},
+		owners: map[string]string{}, ownerNames: map[string]tide.ScopeRef{},
 	}
-	reader := Reader{s}
-	project := s.Project
-	scope := tide.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
-	authority := true
-	if _, err := stage.ObserveAcceptedProject(ctx, reader, repo, project); err != nil {
-		authority = false
-		fail("authority Project", err)
+	if repo == nil || s.Project == nil || s.ListVersion == "" ||
+		len(s.Stages) > 4096 || len(s.Tasks) > 4096 || len(s.Jobs) > 4096 ||
+		len(s.Pods) > 4096 || len(s.Roles) > 4096 {
+		a.fail("input", errors.New("missing or excessive bounded evidence"))
+		return a.result
 	}
-	for i := range s.Stages {
-		if _, _, err := stage.VerifyAcceptedStage(ctx, reader, repo, &s.Stages[i]); err != nil {
-			authority = false
-			fail("authority Stage", err)
+	a.scope = tide.ScopeRef{Kind: "Project", Name: s.Project.Name, UID: string(s.Project.UID)}
+	a.observeAuthority()
+	a.collectTaskSettlements()
+	a.collectCheckSettlements()
+	a.collectOutcomeSettlements()
+	a.collectPlannerCatalog()
+	a.checkRetainedReferences()
+	a.checkCurrentSlots()
+	a.checkObligations()
+	a.checkFinancialJobs()
+	a.checkAcknowledgedCosts()
+	a.checkUsage()
+	a.checkChronology()
+	a.result.TerminalDisposition = a.terminalDisposition()
+	a.result.History, a.result.Finance, a.result.Temporal = a.history, a.finance, a.temporal
+	a.result.Pass = a.result.Authority && a.result.History && a.result.Finance &&
+		a.result.Temporal && len(a.result.Errors) == 0
+	sort.Strings(a.result.Errors)
+	return a.result
+}
+
+type auditState struct {
+	ctx                        context.Context
+	repo                       *gogit.Repository
+	snapshot                   Snapshot
+	reader                     Reader
+	project                    *tide.Project
+	scope                      tide.ScopeRef
+	result                     Result
+	history, finance, temporal bool
+	actual                     map[string]tide.StagePlannerExecution
+	kinds, owners              map[string]string
+	ownerNames                 map[string]tide.ScopeRef
+	catalog                    map[string]string
+}
+
+func (a *auditState) fail(domain string, err error) {
+	a.result.Errors = append(a.result.Errors, domain+": "+err.Error())
+}
+
+func (a *auditState) observeAuthority() {
+	a.result.Authority = true
+	if _, err := stage.ObserveAcceptedProject(a.ctx, a.reader, a.repo, a.project); err != nil {
+		a.result.Authority = false
+		a.fail("authority Project", err)
+	}
+	for i := range a.snapshot.Stages {
+		if _, _, err := stage.VerifyAcceptedStage(a.ctx, a.reader, a.repo, &a.snapshot.Stages[i]); err != nil {
+			a.result.Authority = false
+			a.fail("authority Stage", err)
 		}
 	}
-	for i := range s.Tasks {
-		if _, _, err := stage.ObserveAcceptedTask(ctx, reader, repo, &s.Tasks[i]); err != nil {
-			authority = false
-			fail("authority Task", err)
+	for i := range a.snapshot.Tasks {
+		if _, _, err := stage.ObserveAcceptedTask(a.ctx, a.reader, a.repo, &a.snapshot.Tasks[i]); err != nil {
+			a.result.Authority = false
+			a.fail("authority Task", err)
 		}
 	}
-	r.Authority = authority
-	history := true
-	finance := true
-	actual := map[string]tide.StagePlannerExecution{}
-	kinds := map[string]string{}
-	owners := map[string]string{}
-	ownerNames := map[string]tide.ScopeRef{}
-	add := func(kind, owner string, e tide.StagePlannerExecution) {
-		key := owner + "/" + e.ID
-		if _, ok := actual[key]; ok {
-			history = false
-			fail("history", errors.New("duplicate native attempt"))
-			return
-		}
-		actual[key] = e
-		kinds[key] = kind
-		owners[key] = owner
-		r.RoleCounts[kind]++
-		if e.State == "Unknown" || !e.Settled || e.SettledCostCents == nil || e.Output == nil || e.JobUID == "" || e.FinishedAt == nil || e.DispatchStartedAt == nil || e.Reservation == nil {
-			history = false
-			finance = false
-			fail("history", errors.New("native role lacks terminal original work or exact acknowledgement"))
-			return
-		}
-		if *e.SettledCostCents < 0 || *e.SettledCostCents > math.MaxInt64-r.CostCents {
-			finance = false
-			fail("finance", errors.New("invalid aggregate charge"))
-			return
-		}
-		r.CostCents += *e.SettledCostCents
+}
+
+func (a *auditState) add(kind, owner string, e tide.StagePlannerExecution) {
+
+	key := owner + "/" + e.ID
+	if _, ok := a.actual[key]; ok {
+		a.history = false
+		a.fail("history", errors.New("duplicate native attempt"))
+		return
 	}
-	taskInv, err := stage.ReadTaskSettlementInventory(ctx, repo, project.Namespace, scope, 4096)
+	a.actual[key] = e
+	a.kinds[key] = kind
+	a.owners[key] = owner
+	a.result.RoleCounts[kind]++
+	if e.State == "Unknown" ||
+		!e.Settled ||
+		e.SettledCostCents == nil ||
+		e.Output == nil ||
+		e.JobUID == "" ||
+		e.FinishedAt == nil ||
+		e.DispatchStartedAt == nil ||
+		e.Reservation == nil {
+		a.history = false
+		a.finance = false
+		a.fail("history", errors.New("native role lacks terminal original work or exact acknowledgement"))
+		return
+	}
+	if *e.SettledCostCents < 0 || *e.SettledCostCents > math.MaxInt64-a.result.CostCents {
+		a.finance = false
+		a.fail("finance", errors.New("invalid aggregate charge"))
+		return
+	}
+	a.result.CostCents += *e.SettledCostCents
+}
+
+func (a *auditState) collectTaskSettlements() {
+	taskInv, err := stage.ReadTaskSettlementInventory(a.ctx, a.repo, a.project.Namespace, a.scope, 4096)
 	if err != nil {
-		history = false
-		fail("history executor", err)
+		a.history = false
+		a.fail("history executor", err)
 	} else {
 		for _, v := range taskInv.Settlements() {
 			b, _ := json.Marshal(v.Execution)
 			var e tide.StagePlannerExecution
 			_ = json.Unmarshal(b, &e)
-			ownerNames[v.Task.UID] = v.Task
-			add("executor", v.Task.UID, e)
+			a.ownerNames[v.Task.UID] = v.Task
+			a.add("executor", v.Task.UID, e)
 		}
 	}
-	checkInv, err := stage.ReadTaskCheckSettlementInventory(ctx, repo, project.Namespace, scope, 4096)
+}
+
+func (a *auditState) collectCheckSettlements() {
+	checkInv, err := stage.ReadTaskCheckSettlementInventory(a.ctx, a.repo, a.project.Namespace, a.scope, 4096)
 	if err != nil {
-		history = false
-		fail("history taskcheck", err)
+		a.history = false
+		a.fail("history taskcheck", err)
 	} else {
 		for _, v := range checkInv.Settlements() {
 			b, _ := json.Marshal(v.Execution)
 			var e tide.StagePlannerExecution
 			_ = json.Unmarshal(b, &e)
-			ownerNames[v.Task.UID] = v.Task
-			add("taskcheck", v.Task.UID, e)
+			a.ownerNames[v.Task.UID] = v.Task
+			a.add("taskcheck", v.Task.UID, e)
 		}
 	}
-	outcomeInv, err := stage.ReadOutcomeSettlementInventory(ctx, repo, project.Namespace, scope, 4096)
+}
+
+func (a *auditState) collectOutcomeSettlements() {
+	outcomeInv, err := stage.ReadOutcomeSettlementInventory(a.ctx, a.repo, a.project.Namespace, a.scope, 4096)
 	if err != nil {
-		history = false
-		fail("history outcome", err)
+		a.history = false
+		a.fail("history outcome", err)
 	} else {
 		for _, v := range outcomeInv.Settlements() {
-			ownerNames[v.Stage.UID] = v.Stage
-			add("outcome", v.Stage.UID, v.Execution.StagePlannerExecution)
+			a.ownerNames[v.Stage.UID] = v.Stage
+			a.add("outcome", v.Stage.UID, v.Execution.StagePlannerExecution)
 		}
 	}
+}
+
+func (a *auditState) collectPlannerCatalog() {
 	// The canonical package has no planner inventory export. Bound the complete
 	// captured reference catalog, then delegate validation to ReadPlannerSettlement.
-	refs, err := repo.References()
-	catalog := map[string]string{}
+	refs, err := a.repo.References()
+	a.catalog = map[string]string{}
 	if err != nil {
-		history = false
-		fail("catalog", err)
+		a.history = false
+		a.fail("catalog", err)
 	} else {
 		err = refs.ForEach(func(ref *plumbing.Reference) error {
-			if len(catalog) >= 16384 {
+			if len(a.catalog) >= 16384 {
 				return errors.New("reference inventory exceeds canonical scan bound")
 			}
-			if err := ctx.Err(); err != nil {
+			if err := a.ctx.Err(); err != nil {
 				return err
 			}
-			catalog[ref.Name().String()] = ref.Hash().String()
+			a.catalog[ref.Name().String()] = ref.Hash().String()
 			if !strings.HasPrefix(ref.Name().String(), "refs/tide/stage-planner-settlements/") {
 				return nil
 			}
-			commit, err := repo.CommitObject(ref.Hash())
+			commit, err := a.repo.CommitObject(ref.Hash())
 			if err != nil {
 				return err
 			}
@@ -482,70 +618,106 @@ func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
 			if err := json.Unmarshal(b, &identity); err != nil {
 				return errors.New("planner settlement identity malformed")
 			}
-			_, v, err := stage.ReadPlannerSettlement(ctx, repo, project.Namespace, scope, identity.Stage, identity.Execution.ID)
+			_,
+				v,
+				err := stage.ReadPlannerSettlement(a.ctx,
+				a.repo,
+				a.project.Namespace,
+				a.scope,
+				identity.Stage,
+				identity.Execution.ID)
 			if err != nil {
 				return err
 			}
-			ownerNames[v.Stage.UID] = v.Stage
-			add("planner", v.Stage.UID, v.Execution)
+			a.ownerNames[v.Stage.UID] = v.Stage
+			a.add("planner", v.Stage.UID, v.Execution)
 			return nil
 		})
 		refs.Close()
 		if err != nil {
-			history = false
-			fail("catalog", err)
+			a.history = false
+			a.fail("catalog", err)
 		}
 	}
-	if !reflect.DeepEqual(catalog, s.Catalog) {
-		history = false
-		fail("catalog", errors.New("captured full reference catalog differs"))
+	if !reflect.DeepEqual(a.catalog, a.snapshot.Catalog) {
+		a.history = false
+		a.fail("catalog", errors.New("captured full reference catalog differs"))
 	}
+}
+
+func (a *auditState) checkRetainedReferences() {
 	// Every retained intent must have an acknowledged terminal receipt, even if
 	// its API slot or owner was subsequently deleted. This catches missing tails.
 	inputCommits := map[string]bool{}
 	outputRefs := map[string]string{}
-	for key, e := range actual {
+	for key, e := range a.actual {
 		inputCommits[e.Input.Commit] = true
-		namespaces := map[string]string{"planner": "stage-outputs", "executor": "task-outputs", "taskcheck": "task-check-outputs", "outcome": "stage-outcome-outputs"}
+		namespaces := map[string]string{"planner": "stage-outputs",
+			"executor":  "task-outputs",
+			"taskcheck": "task-check-outputs",
+			"outcome":   "stage-outcome-outputs"}
 		if e.Output != nil {
-			name := fmt.Sprintf("refs/tide/%s/%x/%x", namespaces[kinds[key]], sha256.Sum256([]byte(owners[key])), sha256.Sum256([]byte(e.ID)))
+			name := fmt.Sprintf("refs/tide/%s/%x/%x",
+				namespaces[a.kinds[key]],
+				sha256.Sum256([]byte(a.owners[key])),
+				sha256.Sum256([]byte(e.ID)))
 			outputRefs[name] = e.Output.Commit
-			if catalog[name] != e.Output.Commit {
-				history = false
-				finance = false
-				fail("history", errors.New("acknowledged output retention reference missing"))
+			if a.catalog[name] != e.Output.Commit {
+				a.history = false
+				a.finance = false
+				a.fail("history", errors.New("acknowledged output retention reference missing"))
 			}
 		}
-		prefixes := map[string]string{"planner": "stage-inputs", "executor": "task-inputs", "taskcheck": "task-check-inputs", "outcome": "stage-outcome-inputs"}
+		prefixes := map[string]string{"planner": "stage-inputs",
+			"executor":  "task-inputs",
+			"taskcheck": "task-check-inputs",
+			"outcome":   "stage-outcome-inputs"}
 		suffix := e.Input.Commit
-		if kinds[key] == "taskcheck" || kinds[key] == "outcome" {
+		if a.kinds[key] == "taskcheck" || a.kinds[key] == "outcome" {
 			suffix = e.Input.SHA256
 		}
-		name := fmt.Sprintf("refs/tide/%s/%x/%s", prefixes[kinds[key]], sha256.Sum256([]byte(owners[key])), suffix)
-		if catalog[name] != e.Input.Commit {
-			history = false
-			fail("history", errors.New("original immutable intent retention reference missing"))
+		name := fmt.Sprintf("refs/tide/%s/%x/%s", prefixes[a.kinds[key]], sha256.Sum256([]byte(a.owners[key])), suffix)
+		if a.catalog[name] != e.Input.Commit {
+			a.history = false
+			a.fail("history", errors.New("original immutable intent retention reference missing"))
 		}
 	}
-	for name, hash := range catalog {
-		if strings.HasPrefix(name, "refs/tide/stage-outputs/") || strings.HasPrefix(name, "refs/tide/task-outputs/") || strings.HasPrefix(name, "refs/tide/task-check-outputs/") || strings.HasPrefix(name, "refs/tide/stage-outcome-outputs/") {
+	for name, hash := range a.catalog {
+		if strings.HasPrefix(name,
+			"refs/tide/stage-outputs/") ||
+			strings.HasPrefix(name,
+				"refs/tide/task-outputs/") ||
+			strings.HasPrefix(name,
+				"refs/tide/task-check-outputs/") ||
+			strings.HasPrefix(name,
+				"refs/tide/stage-outcome-outputs/") {
 			if outputRefs[name] != hash {
-				history = false
-				finance = false
-				fail("history", errors.New("published native output lacks exact terminal acknowledgement"))
+				a.history = false
+				a.finance = false
+				a.fail("history", errors.New("published native output lacks exact terminal acknowledgement"))
 			}
 		}
-		if strings.HasPrefix(name, "refs/tide/stage-inputs/") || strings.HasPrefix(name, "refs/tide/task-inputs/") || strings.HasPrefix(name, "refs/tide/task-check-inputs/") || strings.HasPrefix(name, "refs/tide/stage-outcome-inputs/") {
+		if strings.HasPrefix(name,
+			"refs/tide/stage-inputs/") ||
+			strings.HasPrefix(name,
+				"refs/tide/task-inputs/") ||
+			strings.HasPrefix(name,
+				"refs/tide/task-check-inputs/") ||
+			strings.HasPrefix(name,
+				"refs/tide/stage-outcome-inputs/") {
 			if !inputCommits[hash] {
-				history = false
-				fail("history", errors.New("native intent lacks terminal acknowledged role"))
+				a.history = false
+				a.fail("history", errors.New("native intent lacks terminal acknowledged role"))
 			}
 		}
 	}
+}
+
+func (a *auditState) checkCurrentSlots() {
 	checkSlot := func(owner string, value any) {
 		b, err := json.Marshal(value)
 		if err != nil {
-			history = false
+			a.history = false
 			return
 		}
 		if string(b) == "null" {
@@ -553,86 +725,167 @@ func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
 		}
 		var e tide.StagePlannerExecution
 		if json.Unmarshal(b, &e) != nil {
-			history = false
+			a.history = false
 			return
 		}
-		if original, ok := actual[owner+"/"+e.ID]; !ok || !reflect.DeepEqual(original, e) {
-			history = false
-			fail("history", errors.New("current API slot differs from complete native archive"))
+		if original, ok := a.actual[owner+"/"+e.ID]; !ok || !reflect.DeepEqual(original, e) {
+			a.history = false
+			a.fail("history", errors.New("current API slot differs from complete native archive"))
 		}
 	}
-	for _, v := range s.Stages {
+	for _, v := range a.snapshot.Stages {
 		checkSlot(string(v.UID), v.Status.PlannerExecution)
 		checkSlot(string(v.UID), v.Status.VerificationExecution)
 	}
-	for _, v := range s.Tasks {
+	for _, v := range a.snapshot.Tasks {
 		checkSlot(string(v.UID), v.Status.StageExecution)
 		checkSlot(string(v.UID), v.Status.StageCheckExecution)
 	}
 	for kind, minimum := range map[string]int{"planner": 4, "executor": 3, "taskcheck": 3, "outcome": 4} {
-		if r.RoleCounts[kind] < minimum {
-			history = false
-			fail("history", fmt.Errorf("%s coverage %d below %d", kind, r.RoleCounts[kind], minimum))
+		if a.result.RoleCounts[kind] < minimum {
+			a.history = false
+			a.fail("history", fmt.Errorf("%s coverage %d below %d", kind, a.result.RoleCounts[kind], minimum))
 		}
 	}
-	costs, err := stage.ReadTaskAcknowledgedCosts(ctx, reader, repo, project, 4096)
+}
+
+func (a *auditState) checkObligations() {
+	obligations, obligationErr := budget.ReadProjectObligations(a.ctx, a.reader, a.project, a.snapshot.Jobs)
+	if obligationErr != nil {
+		a.finance = false
+		a.fail("finance obligations", obligationErr)
+	} else if len(obligations) != 0 {
+		a.finance = false
+		a.fail("finance obligations", errors.New("outstanding original Project obligations remain"))
+	}
+}
+
+func (a *auditState) checkFinancialJobs() {
+	// Every native paid role retains its original financial Job identity. A
+	// retained acknowledgement may outlive its current source slot; it cannot
+	// substitute a missing native original attempt in this complete audit.
+	nativeJobs := map[string]bool{}
+	for key, e := range a.actual {
+		matches := 0
+		for _, job := range a.snapshot.Jobs {
+			if string(job.UID) != e.JobUID {
+				continue
+			}
+			matches++
+			nativeJobs[string(job.UID)] = true
+			owner := a.ownerNames[a.owners[key]]
+			controller := metav1.GetControllerOf(&job)
+			lane := map[string]string{"planner": "planner",
+				"executor":  "executor",
+				"taskcheck": "verifier",
+				"outcome":   "verifier"}[a.kinds[key]]
+			labels := job.Labels
+			if controller == nil ||
+				controller.APIVersion != tide.GroupVersion.String() ||
+				controller.Kind != owner.Kind ||
+				controller.Name != owner.Name ||
+				string(controller.UID) != owner.UID ||
+				job.Name != e.JobName ||
+				job.Namespace != a.project.Namespace ||
+				labels["tideproject.k8s/project-uid"] != string(a.project.UID) ||
+				labels["tideproject.k8s/task-uid"] != owner.UID ||
+				labels["tideproject.k8s/role"] != lane ||
+				labels["tideproject.k8s/attempt"] != strconv.FormatInt(int64(e.Attempt),
+					10) ||
+				e.Reservation == nil ||
+				labels["tideproject.k8s/estimated-cost"] != strconv.FormatInt(e.Reservation.Cents,
+					10) ||
+				labels["tideproject.k8s/level"] == "system" {
+				a.finance = false
+				a.fail("finance Jobs", errors.New("native role financial Job metadata differs from original receipt"))
+			}
+		}
+		if matches != 1 {
+			a.finance = false
+			a.fail("finance Jobs", errors.New("native role lacks one original financial Job"))
+		}
+	}
+	for _, job := range a.snapshot.Jobs {
+		role := job.Labels["tideproject.k8s/role"]
+		financial := role == "planner" ||
+			role == "executor" ||
+			role == "verifier" ||
+			job.Labels["tideproject.k8s/estimated-cost"] != "" ||
+			job.Labels["tideproject.k8s/task-uid"] != "" ||
+			strings.HasPrefix(job.Name,
+				"tide-stage-")
+		if financial && !nativeJobs[string(job.UID)] {
+			a.history = false
+			a.finance = false
+			a.fail("finance Jobs", errors.New("financial Job lacks its original native role archive"))
+		}
+	}
+}
+
+func (a *auditState) checkAcknowledgedCosts() {
+	costs, err := stage.ReadTaskAcknowledgedCosts(a.ctx, a.reader, a.repo, a.project, 4096)
 	if err == nil {
 		err = costs.VerifyCoverage()
 	}
 	if err != nil {
-		finance = false
-		fail("finance Task coverage", err)
+		a.finance = false
+		a.fail("finance Task coverage", err)
 	}
-	if project.Status.Budget.PendingUsage != nil || project.Status.Budget.UnknownCostDispatches != 0 || project.Status.Budget.CostSpentCents != r.CostCents {
-		finance = false
-		fail("finance", errors.New("Project pending/Unknown/total differs from full native charges"))
+	if a.project.Status.Budget.PendingUsage != nil ||
+		a.project.Status.Budget.UnknownCostDispatches != 0 ||
+		a.project.Status.Budget.CostSpentCents != a.result.CostCents {
+		a.finance = false
+		a.fail("finance", errors.New("project pending/Unknown/total differs from full native charges"))
 	}
+}
+
+func (a *auditState) checkUsage() {
 	// Numeric usage is independently reconciled from each canonical output.
-	for key, e := range actual {
-		owner := ownerNames[owners[key]]
-		for _, v := range s.Stages {
+	for key, e := range a.actual {
+		owner := a.ownerNames[a.owners[key]]
+		for _, v := range a.snapshot.Stages {
 			if string(v.UID) == owner.UID {
 				owner.Name = v.Name
 			}
 		}
-		for _, v := range s.Tasks {
+		for _, v := range a.snapshot.Tasks {
 			if string(v.UID) == owner.UID {
 				owner.Kind = "Task"
 				owner.Name = v.Name
 			}
 		}
 		if owner.Name == "" {
-			history = false
-			fail("history", errors.New("historical owner name witness missing"))
+			a.history = false
+			a.fail("history", errors.New("historical owner name witness missing"))
 			continue
 		}
 		if e.Output == nil {
 			continue
 		}
-		commit, err := repo.CommitObject(plumbing.NewHash(e.Output.Commit))
+		commit, err := a.repo.CommitObject(plumbing.NewHash(e.Output.Commit))
 		if err != nil {
-			finance = false
+			a.finance = false
 			continue
 		}
 		file, err := commit.File(e.Output.Path)
 		if err != nil || file.Size > 16<<20 {
-			finance = false
+			a.finance = false
 			continue
 		}
 		stream, err := file.Reader()
 		if err != nil {
-			finance = false
+			a.finance = false
 			continue
 		}
 		b, readErr := io.ReadAll(io.LimitReader(stream, 16<<20+1))
 		closeErr := stream.Close()
 		if readErr != nil || closeErr != nil {
-			finance = false
+			a.finance = false
 			continue
 		}
 		if err := requireUsageNumbers(b); err != nil {
-			finance = false
-			fail("finance", err)
+			a.finance = false
+			a.fail("finance", err)
 			continue
 		}
 		var out struct {
@@ -643,132 +896,193 @@ func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
 				EstimatedCostCents int64 `json:"estimatedCostCents"`
 			} `json:"usage"`
 		}
-		if json.Unmarshal(b, &out) != nil || out.Usage.CostUnknown || e.SettledCostCents == nil || out.Usage.EstimatedCostCents != *e.SettledCostCents || out.Usage.InputTokens < 0 || out.Usage.OutputTokens < 0 || out.Usage.InputTokens > math.MaxInt64-r.Tokens || out.Usage.OutputTokens > math.MaxInt64-r.Tokens-out.Usage.InputTokens {
-			finance = false
-			fail("finance", errors.New("native usage differs from acknowledged charge"))
+		if json.Unmarshal(b,
+			&out) != nil ||
+			out.Usage.CostUnknown ||
+			e.SettledCostCents == nil ||
+			out.Usage.EstimatedCostCents != *e.SettledCostCents ||
+			out.Usage.InputTokens < 0 ||
+			out.Usage.OutputTokens < 0 ||
+			out.Usage.InputTokens > math.MaxInt64-a.result.Tokens ||
+			out.Usage.OutputTokens > math.MaxInt64-a.result.Tokens-out.Usage.InputTokens {
+			a.finance = false
+			a.fail("finance", errors.New("native usage differs from acknowledged charge"))
 			continue
 		}
-		r.Tokens += out.Usage.InputTokens + out.Usage.OutputTokens
+		a.result.Tokens += out.Usage.InputTokens + out.Usage.OutputTokens
 	}
-	if project.Status.Budget.TokensSpent != r.Tokens {
-		finance = false
-		fail("finance", errors.New("Project token total differs from all native usage"))
+	if a.project.Status.Budget.TokensSpent != a.result.Tokens {
+		a.finance = false
+		a.fail("finance", errors.New("project token total differs from all native usage"))
 	}
-	temporal := reflect.DeepEqual(s.CausalSource, ExpectedSourceBinding())
-	if !temporal {
-		fail("temporal", errors.New("pinned canonical application source/image ordering contract differs"))
+}
+
+func (a *auditState) checkOriginalIntent(v Role, seen map[string]bool) (tide.StagePlannerExecution, bool) {
+	key := v.OwnerUID + "/" + v.ID
+	e, ok := a.actual[key]
+	if !ok ||
+		seen[key] ||
+		a.kinds[key] != v.Kind ||
+		e.JobUID != v.JobUID ||
+		e.DispatchStartedAt == nil ||
+		e.Reservation == nil ||
+		v.Requested != float64(e.RequestedAt.UnixNano())/1e9 ||
+		v.Reserved != float64(e.Reservation.ReservedAt.UnixNano())/1e9 ||
+		v.Dispatched != float64(e.DispatchStartedAt.UnixNano())/1e9 {
+		a.temporal = false
+		a.fail("temporal", errors.New("chronology differs from native original intent"))
+		return tide.StagePlannerExecution{}, false
+	}
+	seen[key] = true
+	return e, true
+}
+
+func (a *auditState) checkOriginalJobAndPod(v Role, e tide.StagePlannerExecution) {
+	jobs := 0
+	for _, j := range a.snapshot.Jobs {
+		if string(j.UID) == v.JobUID && j.Name == e.JobName && j.Namespace == a.project.Namespace {
+			jobs++
+		}
+	}
+	pods := 0
+	for _, p := range a.snapshot.Pods {
+		if string(p.UID) != v.PodUID || p.Namespace != a.project.Namespace {
+			continue
+		}
+		owned := false
+		for _, o := range p.OwnerReferences {
+			if o.Kind == "Job" && string(o.UID) == v.JobUID {
+				owned = true
+			}
+		}
+		for _, c := range p.Status.ContainerStatuses {
+			if owned &&
+				c.State.Terminated != nil &&
+				v.Started == float64(c.State.Terminated.StartedAt.UnixNano())/1e9 &&
+				v.Finished == float64(c.State.Terminated.FinishedAt.UnixNano())/1e9 {
+				pods++
+			}
+		}
+	}
+	if jobs != 1 || pods != 1 {
+		a.temporal = false
+		a.fail("temporal", errors.New("exact original Job and terminated Pod interval missing"))
+	}
+}
+
+func (a *auditState) checkPrerequisiteInputs(v Role, e tide.StagePlannerExecution) {
+	if v.Kind == "executor" {
+		input, err := stage.ReadTaskInputArtifact(a.ctx, a.repo, a.ownerNames[v.OwnerUID], e.Input)
+		if err != nil || input == nil || len(input.Prerequisites) != len(v.Prerequisites) {
+			a.temporal = false
+			a.fail("temporal", errors.New("join prerequisite coverage differs from immutable input"))
+		} else {
+			for _, native := range input.Prerequisites {
+				matched := false
+				expectedID := native.Acceptance.ExecutionID
+				switch native.Prerequisite.Target.Kind {
+				case "Task":
+					ref,
+						accepted,
+						readErr := stage.ReadTaskAcceptance(a.ctx,
+						a.repo,
+						a.project.Namespace,
+						a.scope,
+						native.Prerequisite.Target,
+						native.Acceptance.ExecutionID)
+					if readErr != nil || ref == nil || *ref != native.Acceptance {
+						a.temporal = false
+						a.fail("temporal", errors.New("join exact acceptance record unavailable"))
+					} else {
+						expectedID = accepted.Verification.ID
+						if accepted.Integration.IntegratedCommit != native.IntegratedCommit {
+							a.temporal = false
+							a.fail("temporal", errors.New("prerequisite integrated commit differs"))
+						}
+					}
+				case "Stage":
+					ref,
+						accepted,
+						readErr := stage.ReadStageAcceptance(a.ctx,
+						a.repo,
+						a.project.Namespace,
+						a.scope,
+						native.Prerequisite.Target,
+						native.Acceptance.ExecutionID)
+					if readErr != nil ||
+						ref == nil ||
+						*ref != native.Acceptance ||
+						accepted.CheckedCommit != native.IntegratedCommit {
+						a.temporal = false
+						a.fail("temporal", errors.New("exact Stage prerequisite acceptance differs"))
+					}
+				default:
+					a.temporal = false
+					a.fail("temporal", errors.New("unsupported prerequisite kind"))
+				}
+				for _, p := range v.Prerequisites {
+					if p.OwnerUID == native.Prerequisite.Target.UID &&
+						p.ExecutionID == expectedID &&
+						p.Acceptance == native.Acceptance &&
+						p.IntegratedCommit == native.IntegratedCommit {
+						matched = true
+					}
+				}
+				if !matched {
+					a.temporal = false
+					a.fail("temporal", errors.New("join lost exact native prerequisite identity"))
+				}
+			}
+		}
+	}
+}
+
+func (a *auditState) checkPrerequisiteLowerBounds(v Role) {
+	// The controller reads and fences exact accepted prerequisites before it
+	// samples RequestedAt and publishes TaskIntent. Immutable input binding
+	// proves that causal order under the pinned application source contract.
+	// FinishedAt is only a necessary lower bound, never publication time.
+	for _, p := range v.Prerequisites {
+		matched := false
+		for key, e := range a.actual {
+			if a.owners[key] == p.OwnerUID &&
+				e.ID == p.ExecutionID &&
+				e.FinishedAt != nil &&
+				v.Requested >= float64(e.FinishedAt.UnixNano())/1e9 {
+				matched = true
+			}
+		}
+		if !matched {
+			a.temporal = false
+			a.fail("temporal", errors.New("join intent precedes prerequisite terminal lower bound or identity is absent"))
+		}
+	}
+}
+
+func (a *auditState) checkChronology() {
+	a.temporal = reflect.DeepEqual(a.snapshot.CausalSource, ExpectedSourceBinding())
+	if !a.temporal {
+		a.fail("temporal", errors.New("pinned canonical application source/image ordering contract differs"))
 	}
 	seen := map[string]bool{}
-	for _, v := range s.Roles {
-		key := v.OwnerUID + "/" + v.ID
-		e, ok := actual[key]
-		if !ok || seen[key] || kinds[key] != v.Kind || e.JobUID != v.JobUID || e.DispatchStartedAt == nil || e.Reservation == nil || v.Requested != float64(e.RequestedAt.UnixNano())/1e9 || v.Reserved != float64(e.Reservation.ReservedAt.UnixNano())/1e9 || v.Dispatched != float64(e.DispatchStartedAt.UnixNano())/1e9 {
-			temporal = false
-			fail("temporal", errors.New("chronology differs from native original intent"))
+
+	for _, v := range a.snapshot.Roles {
+		e, ok := a.checkOriginalIntent(v, seen)
+		if !ok {
 			continue
 		}
-		seen[key] = true
-		jobs := 0
-		for _, j := range s.Jobs {
-			if string(j.UID) == v.JobUID && j.Name == e.JobName && j.Namespace == project.Namespace {
-				jobs++
-			}
-		}
-		pods := 0
-		for _, p := range s.Pods {
-			if string(p.UID) != v.PodUID || p.Namespace != project.Namespace {
-				continue
-			}
-			owned := false
-			for _, o := range p.OwnerReferences {
-				if o.Kind == "Job" && string(o.UID) == v.JobUID {
-					owned = true
-				}
-			}
-			for _, c := range p.Status.ContainerStatuses {
-				if owned && c.State.Terminated != nil && v.Started == float64(c.State.Terminated.StartedAt.UnixNano())/1e9 && v.Finished == float64(c.State.Terminated.FinishedAt.UnixNano())/1e9 {
-					pods++
-				}
-			}
-		}
-		if jobs != 1 || pods != 1 {
-			temporal = false
-			fail("temporal", errors.New("exact original Job and terminated Pod interval missing"))
-		}
-		if v.Kind == "executor" {
-			input, err := stage.ReadTaskInputArtifact(ctx, repo, ownerNames[v.OwnerUID], e.Input)
-			if err != nil || input == nil || len(input.Prerequisites) != len(v.Prerequisites) {
-				temporal = false
-				fail("temporal", errors.New("join prerequisite coverage differs from immutable input"))
-			} else {
-				for _, native := range input.Prerequisites {
-					matched := false
-					expectedID := native.Acceptance.ExecutionID
-					if native.Prerequisite.Target.Kind == "Task" {
-						ref, accepted, readErr := stage.ReadTaskAcceptance(ctx, repo, project.Namespace, scope, native.Prerequisite.Target, native.Acceptance.ExecutionID)
-						if readErr != nil || ref == nil || *ref != native.Acceptance {
-							temporal = false
-							fail("temporal", errors.New("join exact acceptance record unavailable"))
-						} else {
-							expectedID = accepted.Verification.ID
-							if accepted.Integration.IntegratedCommit != native.IntegratedCommit {
-								temporal = false
-								fail("temporal", errors.New("prerequisite integrated commit differs"))
-							}
-						}
-					} else if native.Prerequisite.Target.Kind == "Stage" {
-						ref, accepted, readErr := stage.ReadStageAcceptance(ctx, repo, project.Namespace, scope, native.Prerequisite.Target, native.Acceptance.ExecutionID)
-						if readErr != nil || ref == nil || *ref != native.Acceptance || accepted.CheckedCommit != native.IntegratedCommit {
-							temporal = false
-							fail("temporal", errors.New("exact Stage prerequisite acceptance differs"))
-						}
-					} else {
-						temporal = false
-						fail("temporal", errors.New("unsupported prerequisite kind"))
-					}
-					for _, p := range v.Prerequisites {
-						if p.OwnerUID == native.Prerequisite.Target.UID && p.ExecutionID == expectedID && p.Acceptance == native.Acceptance && p.IntegratedCommit == native.IntegratedCommit {
-							matched = true
-						}
-					}
-					if !matched {
-						temporal = false
-						fail("temporal", errors.New("join lost exact native prerequisite identity"))
-					}
-				}
-			}
-		}
-		// The controller reads and fences exact accepted prerequisites before it
-		// samples RequestedAt and publishes TaskIntent. Immutable input binding
-		// proves that causal order under the pinned application source contract.
-		// FinishedAt is only a necessary lower bound, never publication time.
-		for _, p := range v.Prerequisites {
-			matched := false
-			for key, e := range actual {
-				if owners[key] == p.OwnerUID && e.ID == p.ExecutionID && e.FinishedAt != nil && v.Requested >= float64(e.FinishedAt.UnixNano())/1e9 {
-					matched = true
-				}
-			}
-			if !matched {
-				temporal = false
-				fail("temporal", errors.New("join intent precedes prerequisite terminal lower bound or identity is absent"))
-			}
-		}
+		a.checkOriginalJobAndPod(v, e)
+		a.checkPrerequisiteInputs(v, e)
+		a.checkPrerequisiteLowerBounds(v)
 	}
-	if len(seen) != len(actual) {
-		temporal = false
-		fail("temporal", errors.New("chronology lacks every actual historical role"))
+	if len(seen) != len(a.actual) {
+		a.temporal = false
+		a.fail("temporal", errors.New("chronology lacks every actual historical role"))
 	}
-	if err := CheckTemporal(s.Roles); err != nil {
-		temporal = false
-		fail("temporal", err)
+	if err := CheckTemporal(a.snapshot.Roles); err != nil {
+		a.temporal = false
+		a.fail("temporal", err)
 	}
-	r.History = history
-	r.Finance = finance
-	r.Temporal = temporal
-	r.Pass = r.Authority && r.History && r.Finance && r.Temporal && len(r.Errors) == 0
-	sort.Strings(r.Errors)
-	return r
 }
 
 func requireUsageNumbers(b []byte) error {
@@ -778,12 +1092,97 @@ func requireUsageNumbers(b []byte) error {
 	if json.Unmarshal(b, &out) != nil || out.Usage == nil {
 		return errors.New("explicit usage object missing")
 	}
-	for _, key := range []string{"inputTokens", "outputTokens", "estimatedCostCents", "iterations", "cacheReadTokens", "cacheCreationTokens"} {
+	for _, key := range []string{"inputTokens",
+		"outputTokens",
+		"estimatedCostCents",
+		"iterations",
+		"cacheReadTokens",
+		"cacheCreationTokens"} {
 		value, ok := out.Usage[key]
 		var number int64
 		if !ok || string(value) == "null" || json.Unmarshal(value, &number) != nil || number < 0 {
 			return errors.New("explicit canonical numeric usage missing or invalid")
 		}
 	}
+	return nil
+}
+
+// projectFinancialMetadata retains only nonsecret classifier identity fields.
+// Invalid bounded acknowledgement identity refuses capture rather than emitting
+// arbitrary annotation values. Suspend is preserved separately from Pod specs.
+func projectFinancialMetadata(job *batch.Job) error {
+	labels := map[string]string{}
+	for _, key := range []string{"project-uid",
+		"task-uid",
+		"stage-uid",
+		"attempt",
+		"role",
+		"estimated-cost",
+		"level",
+		"verify-seat",
+		"filter-verifier"} {
+		name := "tideproject.k8s/" + key
+		if value, ok := job.Labels[name]; ok {
+			if len(value) > 253 || strings.ContainsAny(value, "\r\n\x00") {
+				return errors.New("financial Job label exceeds safe bound")
+			}
+			labels[name] = value
+		}
+	}
+	annotations := map[string]string{}
+	for _, name := range []string{"tideproject.k8s/usage-acknowledgement", budget.ReduceDispatchAnnotation} {
+		if value, ok := job.Annotations[name]; ok {
+			if len(value) > 1024 || strings.ContainsAny(value, "\r\n\x00") {
+				return errors.New("financial Job acknowledgement exceeds safe bound")
+			}
+			annotations[name] = value
+		}
+	}
+	controller := metav1.GetControllerOf(job)
+	if reduced := annotations[budget.ReduceDispatchAnnotation]; reduced != "" {
+		if controller == nil {
+			return errors.New("reduce acknowledgement lacks owner")
+		}
+		prefix := "tide-reduce-" + string(controller.UID) + "-"
+		suffix := strings.TrimPrefix(reduced, prefix)
+		n, err := strconv.Atoi(suffix)
+		if !strings.HasPrefix(reduced, prefix) || err != nil || n < 0 || strconv.Itoa(n) != suffix {
+			return errors.New("reduce acknowledgement identity invalid")
+		}
+	}
+	if ack := annotations["tideproject.k8s/usage-acknowledgement"]; ack != "" {
+		if controller == nil || job.UID == "" || labels["tideproject.k8s/project-uid"] == "" {
+			return errors.New("financial acknowledgement identity missing")
+		}
+		dispatch := job.Name
+		if labels["tideproject.k8s/filter-verifier"] == "true" {
+			dispatch = annotations[budget.ReduceDispatchAnnotation]
+		}
+		expected := string(job.UID) +
+			"/" +
+			labels["tideproject.k8s/project-uid"] +
+			"/" +
+			string(controller.UID) +
+			"/" +
+			dispatch
+		if dispatch == "" || ack != expected {
+			return errors.New("financial acknowledgement identity invalid")
+		}
+	}
+	job.Labels = labels
+	job.Annotations = annotations
+	safe := batch.JobStatus{Active: job.Status.Active,
+		Succeeded:      job.Status.Succeeded,
+		Failed:         job.Status.Failed,
+		StartTime:      job.Status.StartTime,
+		CompletionTime: job.Status.CompletionTime}
+	for _, c := range job.Status.Conditions {
+		safe.Conditions = append(safe.Conditions,
+			batch.JobCondition{Type: c.Type,
+				Status:             c.Status,
+				LastProbeTime:      c.LastProbeTime,
+				LastTransitionTime: c.LastTransitionTime})
+	}
+	job.Status = safe
 	return nil
 }
