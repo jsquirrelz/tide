@@ -5,6 +5,8 @@ type: execute
 wave: 1
 depends_on: []
 files_modified:
+  - scripts/stage-cpu-comparison/run.py
+  - scripts/stage-cpu-comparison/test_runtime.py
   - .planning/quick/261019-ovw-execute-approved-exact-two-fresh-serial-/261019-ovw-PLAN.md
   - .planning/quick/261019-ovw-execute-approved-exact-two-fresh-serial-/261019-ovw-SUMMARY.md
   - docs/design/tide-reimagined/evidence/stage-approved-cpu-comparison-20261019.json
@@ -66,6 +68,14 @@ Node tide-host-backed-20261007-control-plane; UID f0dd12c1-4bfb-4e5a-b1d2-044371
 
 Namespaces are exactly stage-cpu-baseline-7q1-20261019 and stage-cpu-comparison-7q1-20261019; corresponding Projects are repository-a02-cpu-baseline-7q1-20261019 and repository-a02-cpu-comparison-7q1-20261019. Built audit is /tmp/tide-guarded-runtime-preparation-20261019/tide-stage-audit-finance, SHA256e55eb66ff3aa916fa52ef0fd045bc52f6dab8d1d101408eab0d0532e893fbc4d. Use reviewed qualification JSON and exact CLI: python3 scripts/stage-cpu-comparison/run.py execute --authorization /tmp/tide-approved-cpu-comparison-20261019/authorization-approved.json --qualification /tmp/tide-guarded-runtime-preparation-20261019/qualification-reviewed.json --audit /tmp/tide-guarded-runtime-preparation-20261019/tide-stage-audit-finance --root /tmp/tide-approved-cpu-comparison-20261019/execution. The execution root must not exist before this sole invocation.
 </context>
+
+<observed_deviation>
+The sole original command ended exit1 after317.007s, setup FAIL, zero observer windows and zero admitted Projects. Manager startup rejected the generated pre-digested inference registry; canonical ParseInferenceEndpoints forbids an input digest and computes it internally. Independent rollback verifies2CPU/3221225472bytes, original node/container/StartedAt, no baseline Project. Preserve this original command/root/authorization/result unchanged.
+
+Necessary reversible correction: isolated executor changes only generated operator-registry input to omit its computed digest, proves a new meaningful RED/GREEN and reruns the bounded Python qualification. No business policy, endpoint identity, canonical application/image, credential authority, quota or observer clock changes. Parent integrates exact qualified correction using the original manifest, preserving Task1 SUMMARY rescue and new SUMMARY before cleanup.
+
+After correction, parent may perform one bounded diagnostic continuation using the SAME baseline namespace/resources and still-unused two Project admissions; comparison namespace must remain absent until its original setup. This is not a second original command or a successful original setup. A credential-free, hashed continuation recipe must authenticate original terminal FAIL/zero admissions, retained baseline Deployment UIDs, current namespace identity, exact corrected package/audit and approved same quota/identities. Repair only the generated manager registry field under UID/resourceVersion tests, finish only missing fresh webhook creation, and bound this separate repair/readiness phase to300s. Reuse current experiment-only credentials/PVCs, not old retained workloads. No namespace deletion/recreation, duplicate Project, original-window reset, extra fresh namespace or additional quota scope is permitted. Each observer starts ONCE on its first admission and keeps2400s; existing Experiment/Backend controls still own quiet, comparison and rollback. Preserve initial setup FAIL in overall evidence even if supplemental native audits pass; no acceptance-ID completion or original strict PASS may be inferred. If correction/continuation fails, retain exact failure and reassess instead of repeatedly reapplying or reopening clocks. Authorization for the actual two-window/shared-node action persists; this narrow fixture correction does not require redundant permission.
+</observed_deviation>
 
 <tasks>
 
