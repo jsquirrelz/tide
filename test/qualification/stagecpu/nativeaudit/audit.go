@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/http"
+	"net/url"
 	"reflect"
 	"sort"
 	"strconv"
@@ -28,19 +30,161 @@ import (
 // Snapshot is one pinned API observation; Jobs/Pods must include retained history.
 // Catalog is the exact complete captured Git reference name/hash inventory.
 type Snapshot struct {
-	Project     *tide.Project     `json:"project"`
-	Stages      []tide.Stage      `json:"stages"`
-	Tasks       []tide.Task       `json:"tasks"`
-	Jobs        []batch.Job       `json:"jobs"`
-	Pods        []core.Pod        `json:"pods"`
-	Catalog     map[string]string `json:"catalog"`
-	Roles       []Role            `json:"roles"`
-	ListVersion string            `json:"listVersion"`
+	Project      *tide.Project     `json:"project"`
+	Stages       []tide.Stage      `json:"stages"`
+	Tasks        []tide.Task       `json:"tasks"`
+	Jobs         []batch.Job       `json:"jobs"`
+	Pods         []core.Pod        `json:"pods"`
+	Catalog      map[string]string `json:"catalog"`
+	Roles        []Role            `json:"roles"`
+	ListVersion  string            `json:"listVersion"`
+	Cuts         []Cut             `json:"cuts,omitempty"`
+	CausalSource SourceBinding     `json:"causalSource"`
 }
+
+type SourceBinding struct {
+	ApplicationSource string            `json:"applicationSource"`
+	ManagerImage      string            `json:"managerImage"`
+	Files             map[string]string `json:"files"`
+}
+
+func ExpectedSourceBinding() SourceBinding {
+	return SourceBinding{ApplicationSource: "5b972c981429de8b5cb904f9347d212550d7b624", ManagerImage: "docker.io/library/tide-candidate-manager@sha256:8b2a46ccb019cccb7521cfd367c2be26582c99987f9ad2761055d6955ba72a09", Files: map[string]string{"internal/controller/stage_task_preparation.go": "f6ccf9e2940b291692cd80465ebef63ed33879851e12a39480a6a11ec26b498e", "internal/stage/task_input.go": "0e30bc637c3ed6a473979eb507c069d6f7fdbef1de641dd857354dee4ceee1f5", "internal/stage/task_prerequisites.go": "29985766f41c1c992fc2bb40b57d768c758f77f42b8b9391d0c5e0235194e0eb", "internal/stage/task_intent.go": "00f67cdaadf0c5cbcfcee172df7f5f3ea5f046457aad33a122f2d2b5533ec034", "internal/stage/task_input_artifact.go": "2be1287ee3160e135af5e417a7c9d37f8c20a7069a30a584de0cfbd651718136", "internal/stage/task_acceptance_artifact.go": "91ce571c758fbc2d60af7d34603a111196b967c90369ca558b983ced5563c9f0", "internal/stage/stage_acceptance_artifact.go": "7c799058b2a645d9da511eb34412ee97f3c85cb6a7e4685f7dbcc267e497be83"}}
+}
+
+// Cut records an actual server collection version, not an inferred shared cut.
+type Cut struct {
+	Resource         string `json:"resource"`
+	RequestedVersion string `json:"requestedVersion"`
+	Version          string `json:"version"`
+	ServerDate       string `json:"serverDate"`
+	ProjectionSHA256 string `json:"projectionSHA256"`
+}
+type HTTPDoer interface {
+	Do(*http.Request) (*http.Response, error)
+}
+
+// Capture uses one collection RV and Exact matching across all five kinds.
+// Job/Pod specs, annotations and labels are discarded before serialization.
+func Capture(ctx context.Context, h HTTPDoer, server, namespace, project string) (Snapshot, error) {
+	var s Snapshot
+	if namespace == "" || project == "" {
+		return s, errors.New("capture requires exact namespace and Project")
+	}
+	paths := []string{"/apis/tideproject.k8s/v1alpha3/namespaces/" + url.PathEscape(namespace) + "/projects", "/apis/tideproject.k8s/v1alpha3/namespaces/" + url.PathEscape(namespace) + "/stages", "/apis/tideproject.k8s/v1alpha3/namespaces/" + url.PathEscape(namespace) + "/tasks", "/apis/batch/v1/namespaces/" + url.PathEscape(namespace) + "/jobs", "/api/v1/namespaces/" + url.PathEscape(namespace) + "/pods"}
+	for i, path := range paths {
+		q := url.Values{"limit": {"4096"}}
+		requested := s.ListVersion
+		if i == 0 {
+			q.Set("fieldSelector", "metadata.name="+project)
+		} else {
+			q.Set("resourceVersion", requested)
+			q.Set("resourceVersionMatch", "Exact")
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(server, "/")+path+"?"+q.Encode(), nil)
+		if err != nil {
+			return Snapshot{}, errors.New("invalid capture request")
+		}
+		response, err := h.Do(req)
+		if err != nil {
+			return Snapshot{}, errors.New("capture request failed")
+		}
+		b, readErr := io.ReadAll(io.LimitReader(response.Body, 64<<20+1))
+		closeErr := response.Body.Close()
+		if readErr != nil || closeErr != nil || response.StatusCode != 200 || len(b) > 64<<20 {
+			return Snapshot{}, errors.New("capture response failed or exceeded bound")
+		}
+		var list struct {
+			Metadata struct {
+				ResourceVersion string `json:"resourceVersion"`
+				Continue        string `json:"continue"`
+			} `json:"metadata"`
+			Items []json.RawMessage `json:"items"`
+		}
+		if json.Unmarshal(b, &list) != nil || list.Metadata.ResourceVersion == "" || list.Metadata.Continue != "" || len(list.Items) > 4096 {
+			return Snapshot{}, errors.New("capture is incomplete or unversioned")
+		}
+		if i > 0 && list.Metadata.ResourceVersion != requested {
+			return Snapshot{}, errors.New("Exact collection cut mismatch")
+		}
+		if _, err := http.ParseTime(response.Header.Get("Date")); err != nil {
+			return Snapshot{}, errors.New("capture server Date missing")
+		}
+		projections := []any{}
+		for _, item := range list.Items {
+			switch i {
+			case 0:
+				var v tide.Project
+				if json.Unmarshal(item, &v) != nil || v.Name != project || v.Namespace != namespace || v.UID == "" {
+					return Snapshot{}, errors.New("Project identity mismatch")
+				}
+				s.Project = &v
+				projections = append(projections, v)
+			case 1:
+				var v tide.Stage
+				if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
+					return Snapshot{}, errors.New("Stage capture invalid")
+				}
+				s.Stages = append(s.Stages, v)
+				projections = append(projections, v)
+			case 2:
+				var v tide.Task
+				if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
+					return Snapshot{}, errors.New("Task capture invalid")
+				}
+				s.Tasks = append(s.Tasks, v)
+				projections = append(projections, v)
+			case 3:
+				var v batch.Job
+				if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
+					return Snapshot{}, errors.New("Job capture invalid")
+				}
+				v.Spec = batch.JobSpec{}
+				v.Annotations = nil
+				v.Labels = nil
+				v.ManagedFields = nil
+				s.Jobs = append(s.Jobs, v)
+				projections = append(projections, v)
+			case 4:
+				var v core.Pod
+				if json.Unmarshal(item, &v) != nil || v.Namespace != namespace {
+					return Snapshot{}, errors.New("Pod capture invalid")
+				}
+				v.Spec = core.PodSpec{}
+				v.Annotations = nil
+				v.Labels = nil
+				v.ManagedFields = nil
+				safe := core.PodStatus{Phase: v.Status.Phase}
+				for _, c := range v.Status.ContainerStatuses {
+					projected := core.ContainerStatus{Name: c.Name}
+					if c.State.Terminated != nil {
+						t := c.State.Terminated
+						projected.State.Terminated = &core.ContainerStateTerminated{StartedAt: t.StartedAt, FinishedAt: t.FinishedAt, ExitCode: t.ExitCode}
+					}
+					safe.ContainerStatuses = append(safe.ContainerStatuses, projected)
+				}
+				v.Status = safe
+				s.Pods = append(s.Pods, v)
+				projections = append(projections, v)
+			}
+		}
+		if i == 0 {
+			if len(list.Items) != 1 {
+				return Snapshot{}, errors.New("exact Project missing")
+			}
+			s.ListVersion = list.Metadata.ResourceVersion
+		}
+		projected, _ := json.Marshal(projections)
+		s.Cuts = append(s.Cuts, Cut{Resource: []string{"projects", "stages", "tasks", "jobs", "pods"}[i], RequestedVersion: requested, Version: list.Metadata.ResourceVersion, ServerDate: response.Header.Get("Date"), ProjectionSHA256: fmt.Sprintf("%x", sha256.Sum256(projected))})
+	}
+	return s, nil
+}
+
 type Prerequisite struct {
-	OwnerUID    string
-	ExecutionID string
-	Accepted    float64
+	OwnerUID         string
+	ExecutionID      string
+	Acceptance       tide.StageArtifactRef
+	IntegratedCommit string
 }
 type Role struct {
 	Kind          string
@@ -56,15 +200,17 @@ type Role struct {
 	Prerequisites []Prerequisite
 }
 type Result struct {
-	Pass       bool           `json:"pass"`
-	Authority  bool           `json:"authority"`
-	History    bool           `json:"history"`
-	Finance    bool           `json:"finance"`
-	Temporal   bool           `json:"temporal"`
-	RoleCounts map[string]int `json:"roleCounts"`
-	CostCents  int64          `json:"costCents"`
-	Tokens     int64          `json:"tokens"`
-	Errors     []string       `json:"errors"`
+	Pass                          bool           `json:"pass"`
+	Authority                     bool           `json:"authority"`
+	History                       bool           `json:"history"`
+	Finance                       bool           `json:"finance"`
+	Temporal                      bool           `json:"temporal"`
+	RoleCounts                    map[string]int `json:"roleCounts"`
+	CostCents                     int64          `json:"costCents"`
+	Tokens                        int64          `json:"tokens"`
+	Errors                        []string       `json:"errors"`
+	PublicationOrdering           string         `json:"publicationOrdering"`
+	PublicationWallClockAvailable bool           `json:"publicationWallClockAvailable"`
 }
 
 // Reader exposes only Get/List. It never creates a mutable client or authority.
@@ -173,7 +319,7 @@ func CheckTemporal(roles []Role) error {
 		if len(r.Prerequisites) > 0 {
 			joins++
 			for _, p := range r.Prerequisites {
-				if p.OwnerUID == "" || p.ExecutionID == "" || p.Accepted <= 0 || r.Requested < p.Accepted || r.Reserved < r.Requested || r.Dispatched < r.Reserved || r.Started < r.Dispatched {
+				if p.OwnerUID == "" || p.ExecutionID == "" || p.Acceptance.Commit == "" || p.IntegratedCommit == "" || r.Requested <= 0 || r.Reserved < r.Requested || r.Dispatched < r.Reserved || r.Started < r.Dispatched {
 					return errors.New("join preceded exact accepted prerequisites")
 				}
 			}
@@ -197,7 +343,7 @@ func CheckTemporal(roles []Role) error {
 
 // Audit never emits native input/envelope contents. Missing evidence fails closed.
 func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
-	r := Result{RoleCounts: map[string]int{}, Errors: []string{}}
+	r := Result{RoleCounts: map[string]int{}, Errors: []string{}, PublicationOrdering: "canonical-source-bound exact immutable prerequisite causal evidence"}
 	fail := func(domain string, err error) { r.Errors = append(r.Errors, domain+": "+err.Error()) }
 	if repo == nil || s.Project == nil || s.ListVersion == "" || len(s.Stages) > 4096 || len(s.Tasks) > 4096 || len(s.Jobs) > 4096 || len(s.Pods) > 4096 || len(s.Roles) > 4096 {
 		fail("input", errors.New("missing or excessive bounded evidence"))
@@ -357,8 +503,19 @@ func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
 	// Every retained intent must have an acknowledged terminal receipt, even if
 	// its API slot or owner was subsequently deleted. This catches missing tails.
 	inputCommits := map[string]bool{}
+	outputRefs := map[string]string{}
 	for key, e := range actual {
 		inputCommits[e.Input.Commit] = true
+		namespaces := map[string]string{"planner": "stage-outputs", "executor": "task-outputs", "taskcheck": "task-check-outputs", "outcome": "stage-outcome-outputs"}
+		if e.Output != nil {
+			name := fmt.Sprintf("refs/tide/%s/%x/%x", namespaces[kinds[key]], sha256.Sum256([]byte(owners[key])), sha256.Sum256([]byte(e.ID)))
+			outputRefs[name] = e.Output.Commit
+			if catalog[name] != e.Output.Commit {
+				history = false
+				finance = false
+				fail("history", errors.New("acknowledged output retention reference missing"))
+			}
+		}
 		prefixes := map[string]string{"planner": "stage-inputs", "executor": "task-inputs", "taskcheck": "task-check-inputs", "outcome": "stage-outcome-inputs"}
 		suffix := e.Input.Commit
 		if kinds[key] == "taskcheck" || kinds[key] == "outcome" {
@@ -371,6 +528,13 @@ func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
 		}
 	}
 	for name, hash := range catalog {
+		if strings.HasPrefix(name, "refs/tide/stage-outputs/") || strings.HasPrefix(name, "refs/tide/task-outputs/") || strings.HasPrefix(name, "refs/tide/task-check-outputs/") || strings.HasPrefix(name, "refs/tide/stage-outcome-outputs/") {
+			if outputRefs[name] != hash {
+				history = false
+				finance = false
+				fail("history", errors.New("published native output lacks exact terminal acknowledgement"))
+			}
+		}
 		if strings.HasPrefix(name, "refs/tide/stage-inputs/") || strings.HasPrefix(name, "refs/tide/task-inputs/") || strings.HasPrefix(name, "refs/tide/task-check-inputs/") || strings.HasPrefix(name, "refs/tide/stage-outcome-inputs/") {
 			if !inputCommits[hash] {
 				history = false
@@ -466,6 +630,11 @@ func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
 			finance = false
 			continue
 		}
+		if err := requireUsageNumbers(b); err != nil {
+			finance = false
+			fail("finance", err)
+			continue
+		}
 		var out struct {
 			Usage struct {
 				InputTokens        int64 `json:"inputTokens"`
@@ -485,7 +654,10 @@ func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
 		finance = false
 		fail("finance", errors.New("Project token total differs from all native usage"))
 	}
-	temporal := true
+	temporal := reflect.DeepEqual(s.CausalSource, ExpectedSourceBinding())
+	if !temporal {
+		fail("temporal", errors.New("pinned canonical application source/image ordering contract differs"))
+	}
 	seen := map[string]bool{}
 	for _, v := range s.Roles {
 		key := v.OwnerUID + "/" + v.ID
@@ -539,10 +711,23 @@ func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
 							fail("temporal", errors.New("join exact acceptance record unavailable"))
 						} else {
 							expectedID = accepted.Verification.ID
+							if accepted.Integration.IntegratedCommit != native.IntegratedCommit {
+								temporal = false
+								fail("temporal", errors.New("prerequisite integrated commit differs"))
+							}
 						}
+					} else if native.Prerequisite.Target.Kind == "Stage" {
+						ref, accepted, readErr := stage.ReadStageAcceptance(ctx, repo, project.Namespace, scope, native.Prerequisite.Target, native.Acceptance.ExecutionID)
+						if readErr != nil || ref == nil || *ref != native.Acceptance || accepted.CheckedCommit != native.IntegratedCommit {
+							temporal = false
+							fail("temporal", errors.New("exact Stage prerequisite acceptance differs"))
+						}
+					} else {
+						temporal = false
+						fail("temporal", errors.New("unsupported prerequisite kind"))
 					}
 					for _, p := range v.Prerequisites {
-						if p.OwnerUID == native.Prerequisite.Target.UID && p.ExecutionID == expectedID {
+						if p.OwnerUID == native.Prerequisite.Target.UID && p.ExecutionID == expectedID && p.Acceptance == native.Acceptance && p.IntegratedCommit == native.IntegratedCommit {
 							matched = true
 						}
 					}
@@ -553,21 +738,20 @@ func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
 				}
 			}
 		}
+		// The controller reads and fences exact accepted prerequisites before it
+		// samples RequestedAt and publishes TaskIntent. Immutable input binding
+		// proves that causal order under the pinned application source contract.
+		// FinishedAt is only a necessary lower bound, never publication time.
 		for _, p := range v.Prerequisites {
 			matched := false
-			for _, t := range s.Tasks {
-				if string(t.UID) == p.OwnerUID && t.Status.StageCheckExecution != nil && t.Status.StageCheckExecution.ID == p.ExecutionID && t.Status.StageCheckExecution.FinishedAt != nil && p.Accepted >= float64(t.Status.StageCheckExecution.FinishedAt.UnixNano())/1e9 {
-					matched = true
-				}
-			}
-			for _, scope := range s.Stages {
-				if string(scope.UID) == p.OwnerUID && scope.Status.VerificationExecution != nil && scope.Status.VerificationExecution.ID == p.ExecutionID && scope.Status.VerificationExecution.FinishedAt != nil && p.Accepted >= float64(scope.Status.VerificationExecution.FinishedAt.UnixNano())/1e9 {
+			for key, e := range actual {
+				if owners[key] == p.OwnerUID && e.ID == p.ExecutionID && e.FinishedAt != nil && v.Requested >= float64(e.FinishedAt.UnixNano())/1e9 {
 					matched = true
 				}
 			}
 			if !matched {
 				temporal = false
-				fail("temporal", errors.New("join prerequisite identity not accepted in pinned API/native proof"))
+				fail("temporal", errors.New("join intent precedes prerequisite terminal lower bound or identity is absent"))
 			}
 		}
 	}
@@ -585,4 +769,21 @@ func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
 	r.Pass = r.Authority && r.History && r.Finance && r.Temporal && len(r.Errors) == 0
 	sort.Strings(r.Errors)
 	return r
+}
+
+func requireUsageNumbers(b []byte) error {
+	var out struct {
+		Usage map[string]json.RawMessage `json:"usage"`
+	}
+	if json.Unmarshal(b, &out) != nil || out.Usage == nil {
+		return errors.New("explicit usage object missing")
+	}
+	for _, key := range []string{"inputTokens", "outputTokens", "estimatedCostCents", "iterations", "cacheReadTokens", "cacheCreationTokens"} {
+		value, ok := out.Usage[key]
+		var number int64
+		if !ok || string(value) == "null" || json.Unmarshal(value, &number) != nil || number < 0 {
+			return errors.New("explicit canonical numeric usage missing or invalid")
+		}
+	}
+	return nil
 }

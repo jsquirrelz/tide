@@ -9,6 +9,8 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/jsquirrelz/tide/test/qualification/stagecpu/nativeaudit"
 	"io"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
 	"os"
 	"time"
 )
@@ -18,8 +20,39 @@ func run(args []string, stdout, stderr io.Writer) int {
 	f.SetOutput(stderr)
 	repoPath := f.String("repo", "", "captured native bare repository (read only)")
 	snapshot := f.String("snapshot", "", "typed pinned API/Job/Pod/chronology JSON (max64MiB)")
+	capture := f.Bool("capture", false, "read five Exact-version API collections; no mutation")
+	kubeconfig := f.String("kubeconfig", "", "explicit credential file (never emitted)")
+	contextName := f.String("context", "", "explicit context")
+	namespace := f.String("namespace", "", "exact fresh namespace")
+	project := f.String("project", "", "exact Project")
 	if f.Parse(args) != nil {
 		return 2
+	}
+	if *capture {
+		if *kubeconfig == "" || *contextName == "" || *namespace == "" || *project == "" || f.NArg() != 0 || *repoPath != "" || *snapshot != "" {
+			return 2
+		}
+		config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(&clientcmd.ClientConfigLoadingRules{ExplicitPath: *kubeconfig}, &clientcmd.ConfigOverrides{CurrentContext: *contextName}).ClientConfig()
+		if err != nil {
+			fmt.Fprintln(stderr, "explicit capture configuration unavailable")
+			return 2
+		}
+		config.Timeout = 25 * time.Second
+		httpClient, err := rest.HTTPClientFor(config)
+		if err != nil {
+			return 2
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+		s, err := nativeaudit.Capture(ctx, httpClient, config.Host, *namespace, *project)
+		if err != nil {
+			fmt.Fprintln(stderr, "pinned capture failed")
+			return 1
+		}
+		if json.NewEncoder(stdout).Encode(s) != nil {
+			return 2
+		}
+		return 0
 	}
 	if *repoPath == "" || *snapshot == "" || f.NArg() != 0 {
 		fmt.Fprintln(stderr, "--repo and --snapshot are required")

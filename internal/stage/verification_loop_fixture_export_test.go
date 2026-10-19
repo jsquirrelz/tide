@@ -414,7 +414,7 @@ func TestExportStageCPUFullFixture(t *testing.T) {
 		for i, task := range localTasks {
 			start := int64(1000)
 			if i == 2 {
-				start = 1300
+				start = 1150 // accepted prerequisite terminal lower bound; no observer-poll delay
 			}
 			cpuExecuteAndCheckTask(t, &loopFixture{api: api, repo: repo, input: &OutcomeCheckInput{Provider: runtimeInput.Provider, Image: runtimeInput.Image, Caps: runtimeInput.Caps}}, task, start)
 		}
@@ -470,7 +470,21 @@ func TestExportStageCPUFullFixture(t *testing.T) {
 			prereqs := []map[string]any{}
 			for _, task := range tasks {
 				if task.UID == "cpu-task-first" || task.UID == "cpu-task-third" {
-					prereqs = append(prereqs, map[string]any{"OwnerUID": string(task.UID), "ExecutionID": task.Status.StageCheckExecution.ID, "Accepted": task.Status.StageCheckExecution.FinishedAt.Unix()})
+					input, err := ReadTaskInputArtifact(ctx, repo, tidev1.ScopeRef{Kind: "Task", Name: "join", UID: string(owner)}, e.Input)
+					// Use the actual immutable join input target identity.
+					if err != nil {
+						for _, candidate := range tasks {
+							if candidate.UID == owner {
+								input, err = ReadTaskInputArtifact(ctx, repo, tidev1.ScopeRef{Kind: "Task", Name: candidate.Name, UID: string(owner)}, e.Input)
+							}
+						}
+					}
+					cohortCheck(t, err)
+					for _, native := range input.Prerequisites {
+						if native.Prerequisite.Target.UID == string(task.UID) {
+							prereqs = append(prereqs, map[string]any{"OwnerUID": string(task.UID), "ExecutionID": task.Status.StageCheckExecution.ID, "Acceptance": native.Acceptance, "IntegratedCommit": native.IntegratedCommit})
+						}
+					}
 				}
 			}
 			role["Prerequisites"] = prereqs
@@ -485,7 +499,11 @@ func TestExportStageCPUFullFixture(t *testing.T) {
 		add("executor", v.UID, v.Status.StageExecution)
 		add("taskcheck", v.UID, v.Status.StageCheckExecution)
 	}
-	snapshot := map[string]any{"project": project, "stages": stages, "tasks": tasks, "jobs": jobs, "pods": pods, "roles": roles, "catalog": catalog, "listVersion": "synthetic-pinned-list"}
+	sourceBindingRaw, err := os.ReadFile("../../scripts/stage-cpu-comparison/testdata/causal-source-binding.json")
+	cohortCheck(t, err)
+	var sourceBinding any
+	cohortCheck(t, json.Unmarshal(sourceBindingRaw, &sourceBinding))
+	snapshot := map[string]any{"causalSource": sourceBinding, "project": project, "stages": stages, "tasks": tasks, "jobs": jobs, "pods": pods, "roles": roles, "catalog": catalog, "listVersion": "synthetic-pinned-list"}
 	raw, err = json.Marshal(snapshot)
 	cohortCheck(t, err)
 	cohortCheck(t, os.WriteFile(filepath.Join(dest, "snapshot.json"), raw, 0600))
