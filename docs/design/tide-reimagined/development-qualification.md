@@ -4,6 +4,56 @@ Stage adoption remains unqualified for production. The manager defaults continue
 to disable new Stage admission, planning, Task execution and independent outcome
 dispatch. Existing completion and accounting recovery retain their separate paths.
 
+The [2026-10-19 guarded CPU preparation receipt](evidence/stage-guarded-runtime-preparation-20261019.json)
+qualifies the new audit/observer tooling offline for a bounded diagnostic run.
+It does not qualify production adoption. Full unfiltered lint and normal tests
+remain unqualified; their actual failures, host permission limitation and the
+original custom-linter preservation failure are retained in the receipt.
+
+`python3 scripts/stage-cpu-comparison/run.py` emits an inert resource/command plan;
+`validate` checks the two reviewed fresh resource identities without live actions.
+Execution requires an exact separately approved authorization, the reviewed
+qualification JSON, built audit hash and a fresh private output root. The private
+review packet contains `qualification-reviewed.json` and
+`authorization-proposal-NOT-APPROVED.json`; the latter has `approved: false` and
+cannot authorize execution. Package hashes are bound to all nine script/fixture
+files. Runtime credentials/certificates are generated only during approved setup.
+
+The proposal targets `tide-host-backed-20261007-control-plane`, pinned node UID,
+container ID and StartedAt. It creates `stage-cpu-baseline-7q1-20261019` and then
+`stage-cpu-comparison-7q1-20261019`. Setup is bounded to 300 seconds per namespace,
+each original observer to 2400 seconds, quiet capture and rollback to 60 seconds
+each. CPU follows 2 → 4 → 2, memory stays 3221225472 bytes, and all retained node
+workloads share the temporary CPU quota. Identity and memory are fenced before
+quota changes and verified afterward; rollback runs on every terminal path.
+
+The original three-Task/four-Stage policy stays intact: planner/executor pools
+1/2, inference concurrency 3, reserve 10 cents, Project 200 cents, verification
+20 cents/12 minutes, and worker/other sleeps 12/2 seconds. Actual source tests
+prove 720 seconds nominal check policy yields 480 worker seconds after 180
+activation and 60 stop grace, while later requests retain smaller remaining caps.
+No original request or observer clock is renewed. All actual historical roles
+are audited, with fourteen as a minimum. Exact native acceptance/history/finance
+and real independent Pod overlap are required; CPU-pressure improvement alone
+does not qualify acceptance. A complete exhausted failed baseline can proceed
+only after independently authenticated stopped and settled work. It remains FAIL
+in the final comparison; missing or unsafe evidence aborts before 4 CPU.
+
+The receiver preserves 128 captures per original window, with a separate quiet
+scope sharing the same 2 GiB execution budget. Original 2 GiB archive/expanded
+and 100000-member bounds remain. Conservative extraction allowances are consumed
+before file/directory growth, with per-write free-space/deadline checks and final
+actual inventory. Host free floor 7516192768 bytes plus margin 625229824 bytes is
+checked separately from VM `/` overlay and node `/var` PVC/log capacity, each of
+which retains floor plus margin of 625229824 bytes apiece. Free values are never
+added. Shared free-space checks are not atomic reservations, and unknown future
+growth is not guaranteed to fit: guard refusal records FAIL/partial evidence.
+
+Default plan and validation were independently rerun after integration. Seven
+resident image pins/56 blobs and fresh-namespace exclusion from 25 retained
+webhooks were authenticated without build, import or live mutation. Full
+different-depth/runtime/browser/coding acceptance remains a separate obligation.
+
 The development configuration replaces the six retained Go source overlays:
 
 - `--development-stage-runtime` explicitly enables the development Stage runtime.

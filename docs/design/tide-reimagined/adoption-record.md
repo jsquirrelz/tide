@@ -4,6 +4,53 @@ Authority: [adoption goal](adoption-goal.md). Started 2026-09-14.
 Status: full goal active; Stage execution has qualified development slices, while
 production Stage creation/admission/dispatch remain gated.
 
+## Guarded CPU experiment preparation — 2026-10-19
+
+[Quick 261019-7q1](../../../.planning/quick/261019-7q1-prepare-executable-fresh-canonical-cpu-c/261019-7q1-SUMMARY.md)
+delivers functioning qualification tools and a reviewed execution proposal.
+[Evidence](evidence/stage-guarded-runtime-preparation-20261019.json) binds the six
+owned source commits through `3b8a58ac`, integration `8a2f3399`, built audit,
+fixtures, current images, actual check outcomes and exact owned cleanup. Parent
+authentication matched 137 referenced files, all 21 qualified Git blobs and all
+568 unchanged application Go files. The original executor SUMMARY was rescued
+exactly before the SDK merged and removed only its owned worktree and branch.
+
+The native audit uses canonical Project/Task/Stage readers, complete settlement
+history, financial Job acknowledgements and `ReadProjectObligations`. It checks
+all actual roles, exact finance, independent Pod overlap and immutable join
+prerequisite bindings. Publication ordering uses authenticated canonical source
+causality; an independently measured publication wall-clock is unavailable.
+Synthetic acceptance is tooling qualification only. Focused Go passes 54 events
+with one explicit export skip, scoped lint has zero issues, and all 75 Python
+controls pass. The final concrete quiet capture completes in 19.987 of 60 seconds;
+three 402432-byte archives, each with 467 members, reconstruct exactly.
+
+Preparation exceeded its original 45-minute target. The original 2 GiB build
+allowance failures remain recorded; an explicit parent planning amendment allowed
+4 GiB for isolated preparation caches/tmp/tools with host floor and margin held.
+Runtime evidence remains capped at 2 GiB. Full unfiltered lint timed out; normal
+tests retain partial failures and ended at their allocation reserve. The current
+host drops setgid despite successful chmod, as an independent POSIX control shows;
+Linux shared-permission qualification remains open. Required earlier race/runtime/
+browser failures retain their original results.
+
+An executor Make prerequisite mistake removed the protected root custom linter
+before an offline reinstall failed. Its exact original binary was not recovered.
+Parent repaired functionality from the existing compatible custom linter using
+an atomic creation that could not overwrite a restored file, then verified its
+version and hash. This repair does not turn original preservation into PASS.
+The other eight protected files/tool stats and three unrelated heads match.
+
+The proposed run creates exactly two fresh serial namespaces, keeps 3 GiB memory
+and original 2400-second observers, changes the shared node from 2 to 4 CPU only
+after authenticated terminal baseline disposition/quiet, and verifies rollback
+to 2 CPU on every terminal path. An exhausted, completely captured failed baseline
+remains FAIL; unsafe or incomplete evidence aborts before comparison. The CPU
+change affects every retained node workload. Fresh approval is pending; prior
+disk/restart approval is consumed. No setup, deployment, admission or quota change
+occurred here. Full A01–A19 adoption, genuine different-depth acceptance, accepted
+browser/session/growing streams and representative coding remain outstanding.
+
 ## Latest delivery status — 2026-10-04
 
 This summary distinguishes implemented and observed slices from complete

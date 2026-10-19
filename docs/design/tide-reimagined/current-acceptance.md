@@ -5,6 +5,30 @@ Snapshot 2026-10-12 UTC; see the dated source and build/browser receipts. PASS a
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
 
+The [2026-10-19 guarded runtime preparation](evidence/stage-guarded-runtime-preparation-20261019.json)
+delivers a built canonical native audit and executable, default-inert CPU comparison
+tools. Parent review qualifies a bounded diagnostic experiment pending fresh CPU
+approval. Setup, admission, quota changes and both runtime windows are **NOT RUN**;
+no acceptance ID advances. This same-depth three-Task/four-Stage fixture remains
+separate from genuine different-depth concurrency and full adoption.
+
+Focused Go qualification records 54 pass events, one export-only skip and no
+failures; scoped lint reports zero issues and Python/backend qualification passes
+75 tests. Three native archives reconstruct exactly; the accumulated-artifact
+quiet capture takes 19.987 seconds within its original 60-second limit. The full
+unfiltered lint and normal test gates have **not passed**. The installed-only
+normal test run stopped at the 4 GiB preparation allowance reserve and retains
+real host shared-permission/setgid failures. Required historical race, native,
+runtime and browser failures remain unwaived.
+
+All 568 existing application Go files match the original preparation base; no
+application image was rebuilt. Seven current resident image pins and 56 content
+blobs match, and none of 25 relevant retained webhooks matches the two fresh
+namespaces. Preservation has one recorded failure: an executor Make invocation
+removed the original custom linter. Functionality is repaired with an existing
+compatible custom binary; the original bytes remain unrecovered. The other eight
+protected files and three unrelated worktree heads match.
+
 The latest [canonical dependent Task-check candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) ends its sole original window with one accepted Task, a suspended first executor, 10 reserved cents and an unaccepted root/Project. Current layout/accessibility procedures and terminal artifact reads retain HTTP 409 failures; the terminal main browser observer reaches its watchdog.
 
 | ID | Current result | Proven scope / remaining acceptance |
