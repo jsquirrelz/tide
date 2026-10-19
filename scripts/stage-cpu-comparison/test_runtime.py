@@ -24,6 +24,19 @@ class Fake:
   self.action('observe',i,deadline);self.now=deadline+(1 if self.fault=='late' else -1)
   return {'pass':self.fault!='audit' or i==1,'originalDeadline':deadline,'collectionComplete':True,'observerBudgetExhausted':self.fault=='audit' and i==0}
 class RuntimeTests(unittest.TestCase):
+ def test_generated_manager_registry_is_operator_input_without_digest(self):
+  for index,namespace in enumerate(run.NAMESPACES):
+   with self.subTest(namespace=namespace):
+    manager=next(v for v in run.resources(index) if v['kind']=='Deployment' and v['metadata']['name']=='manager')
+    env=manager['spec']['template']['spec']['containers'][0]['env']
+    registry=json.loads(next(v['value'] for v in env if v['name']=='TIDE_INFERENCE_ENDPOINTS'))
+    self.assertEqual(len(registry),1)
+    profile=registry[0]
+    # ParseInferenceEndpoints rejects pre-digested operator input, then uses WithDigest.
+    self.assertNotIn('digest',profile)
+    canonical=run.endpoint(namespace)
+    self.assertEqual(profile,{k:v for k,v in canonical.items() if k!='digest'})
+    self.assertEqual(canonical['digest'],run.sha(json.dumps(profile,separators=(',',':'),ensure_ascii=False).encode()))
  def test_complete_serial_protocol_and_rollback(self):
   f=Fake();r=run.Experiment(f).run();self.assertEqual(r['state'],'PASS');self.assertEqual(f.admits,[0,1]);self.assertEqual(f.cpu,2);self.assertEqual([e[1] for e in f.events if e[0]=='quota'],[4,2])
  def test_failures_never_re_admit_or_extend(self):
