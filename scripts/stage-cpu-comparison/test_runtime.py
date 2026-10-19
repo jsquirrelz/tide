@@ -24,6 +24,14 @@ class Fake:
   self.action('observe',i,deadline);self.now=deadline+(1 if self.fault=='late' else -1)
   return {'pass':self.fault!='audit' or i==1,'originalDeadline':deadline,'collectionComplete':True,'observerBudgetExhausted':self.fault=='audit' and i==0}
 class RuntimeTests(unittest.TestCase):
+ def test_initial_native_materialization_waits_before_git_probe(self):
+  for stages in [None,[dict(spec=dict(parentRef=dict(kind='Project')),status={})]]:
+   with self.subTest(stages=stages):
+    backend=object.__new__(run.KubernetesBackend)
+    def unexpected(*args,**kwargs):self.fail('initial pending evidence probed a missing Git repository')
+    backend.kubectl=unexpected
+    snapshot=dict(project=dict(metadata=dict(uid='project-uid')),stages=stages)
+    with self.assertRaises(run.PendingEvidence):backend.native(0,snapshot,1,time.monotonic()+10)
  def test_generated_manager_registry_is_operator_input_without_digest(self):
   for index,namespace in enumerate(run.NAMESPACES):
    with self.subTest(namespace=namespace):

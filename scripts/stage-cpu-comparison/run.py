@@ -467,15 +467,15 @@ class KubernetesBackend:
   self.retain('history-'+str(index)+'-'+str(sequence)+'.json',raw({kind:{uid:item[1] for uid,item in cache[index].items()} for kind,cache in [('jobs',self.saved_jobs),('pods',self.saved_pods)]}))
   value['catalog']={};value['roles']=[];return value
  def native(self,index,snapshot,sequence,deadline,phase='bounded-observation'):
+  root=next((v for v in (snapshot.get('stages') or []) if v['spec']['parentRef']['kind']=='Project'),None)
+  if root is None:raise PendingEvidence('root Stage identity not yet available')
+  e=root.get('status',{}).get('verificationExecution') or root.get('status',{}).get('plannerExecution')
+  if not e:raise PendingEvidence('root native role intent not available')
   namespace=NAMESPACES[index];uid=snapshot['project']['metadata']['uid'];workspace='/workspaces/'+uid+'/workspace'
   before=self.kubectl('exec','-n',namespace,'deployment/manager','--','git','--git-dir='+workspace+'/repo.git','for-each-ref','--format=%(refname) %(objectname)')
   self.retain('reference-before-'+str(index)+'-'+str(sequence)+'.txt',before)
   phase_snapshot=self.retain('phase-snapshot-'+str(index)+'-'+str(sequence)+'.json',raw(snapshot))
   catalog=dict(line.split(' ',1) for line in before.decode().splitlines())
-  root=next((v for v in snapshot['stages'] if v['spec']['parentRef']['kind']=='Project'),None)
-  if root is None:raise PendingEvidence('root Stage identity not yet available')
-  e=root.get('status',{}).get('verificationExecution') or root.get('status',{}).get('plannerExecution')
-  if not e:raise PendingEvidence('root native role intent not available')
   capture_start=time.time();spool=self.root/('raw-capture-'+str(index)+'-'+str(sequence)+'.tar')
   identity=self.processes.spool(['kubectl','--kubeconfig',KUBECONFIG,'--context',CONTEXT,'--request-timeout=25s','exec','-n',namespace,'deployment/manager','--','tar','cf','-','-C',workspace,'repo.git'],self.store,spool,min(30,max(.001,deadline-self.clock())))
   after=self.kubectl('exec','-n',namespace,'deployment/manager','--','git','--git-dir='+workspace+'/repo.git','for-each-ref','--format=%(refname) %(objectname)')
