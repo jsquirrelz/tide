@@ -24,6 +24,13 @@ class Fake:
   self.action('observe',i,deadline);self.now=deadline+(1 if self.fault=='late' else -1)
   return {'pass':self.fault!='audit' or i==1,'originalDeadline':deadline,'collectionComplete':True,'observerBudgetExhausted':self.fault=='audit' and i==0}
 class RuntimeTests(unittest.TestCase):
+ def test_native_job_service_accounts_exist_without_api_bindings(self):
+  for index in [0,1]:
+   with self.subTest(index=index):
+    values=run.resources(index);required={'tide-subagent','tide-push'}
+    self.assertTrue(required<={v['metadata']['name'] for v in values if v['kind']=='ServiceAccount'})
+    subjects={s['name'] for v in values if v['kind']=='RoleBinding' for s in v.get('subjects',[]) if s['kind']=='ServiceAccount'}
+    self.assertFalse(required&subjects,'native Job identities must retain zero API verbs')
  def test_initial_native_materialization_waits_before_git_probe(self):
   for stages in [None,[dict(spec=dict(parentRef=dict(kind='Project')),status={})]]:
    with self.subTest(stages=stages):

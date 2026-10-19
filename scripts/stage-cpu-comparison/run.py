@@ -135,6 +135,7 @@ def resources(index):
  def ref(name,key):return dict(valueFrom=dict(secretKeyRef=dict(name=name,key=key)))
  config='plannerConcurrency: 1\nexecutorConcurrency: 2\n'
  items=[dict(apiVersion='v1',kind='Namespace',metadata=dict(name=ns,labels={'kubernetes.io/metadata.name':ns,'webhooks':'enabled'})),obj('ServiceAccount','tide-cpu'),
+ obj('ServiceAccount','tide-subagent',automountServiceAccountToken=True),obj('ServiceAccount','tide-push',automountServiceAccountToken=True),
  dict(apiVersion='rbac.authorization.k8s.io/v1',kind='Role',metadata=dict(name='tide-cpu',namespace=ns),rules=[dict(apiGroups=['tideproject.k8s'],resources=['*'],verbs=['*']),dict(apiGroups=[''],resources=['pods','pods/log','secrets','configmaps','persistentvolumeclaims','events','serviceaccounts'],verbs=['get','list','watch','create','update','patch','delete']),dict(apiGroups=['batch'],resources=['jobs'],verbs=['*']),dict(apiGroups=['coordination.k8s.io'],resources=['leases'],verbs=['*'])]),
  dict(apiVersion='rbac.authorization.k8s.io/v1',kind='RoleBinding',metadata=dict(name='tide-cpu',namespace=ns),roleRef=dict(apiGroup='rbac.authorization.k8s.io',kind='Role',name='tide-cpu'),subjects=[dict(kind='ServiceAccount',name='tide-cpu',namespace=ns)]),
  obj('PersistentVolumeClaim','tide-projects',spec=dict(accessModes=['ReadWriteOnce'],resources=dict(requests=dict(storage='1Gi')))),
