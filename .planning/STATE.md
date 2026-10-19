@@ -53,7 +53,7 @@ Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-mana
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: 260910-jvl, 260910-hvk and 260912-kzu COMPLETE; combined M0-M2 evidence closed; M3/live evidence and deployment gates remain; production BLOCKED
-Last activity: 2026-10-19 — quick261013-582 guarded receiver offline evidence delivered:34 tests and synthetic byte proof; historical archive/predicate proof PARTIAL after private-file loss, runtime/quota NOT RUN. Next read-only current-cluster/fixture recovery and operational integration; full adoption INCOMPLETE.
+Last activity: 2026-10-19 — quick261019-754 current retained cluster/spec/config/image metadata recovered; safe review inputs durable; runtime/quota NOT RUN. Next concrete guarded observer/setup with role-cap and storage/producer provenance; adoption INCOMPLETE.
 
 ## Performance Metrics
 
@@ -138,6 +138,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 | 261012-l54 | Recover original expired suspended Task executors and diagnose complete admission | 2026-10-12 | 4bdbe7eb RED;1379b674 GREEN;3046d614 integration | [261012-l54](quick/261012-l54-measure-complete-stage-task-executor-adm/) | COMPLETE source delivery; per-callback measurement partial; runtime/A02 FAIL unchanged; full adoption INCOMPLETE |
 | 261012-o6q | Suppress proven held Stage and Task condition churn with native authority preserved | 2026-10-12 | fc039d54 RED;63741d1d GREEN;2204bbce integration | [261012-o6q](quick/261012-o6q-prove-and-suppress-self-induced-stage-an/) | COMPLETE source delivery; two required race groups FAIL, exact-base reproduced; runtime/browser unqualified; full adoption INCOMPLETE |
 | 261012-s7o | Canonical expiry/condition candidate and sole original runtime/native/browser qualification | 2026-10-13 | 5b972c98 plan; a11096fa RUNNING receipt; dated terminal receipt | [261012-s7o](quick/261012-s7o-build-canonical-expiry-and-condition-sta/) | COMPLETE delivery; original runtime/native FAIL; scoped browser PASS and failures retained; full adoption INCOMPLETE |
+| 261019-754 | Recover current retained cluster and safe fixture/effective-config inputs | 2026-10-19 | 6e7698a8 plan; current recovery evidence | [261019-754](quick/261019-754-revalidate-retained-local-tide-cluster-r/) | COMPLETE scoped read-only recovery; effective/runtime gates open; quota NOT RUN; adoption INCOMPLETE |
 | 261013-582 | Guard phase evidence writes and preserve exact reconstruction | 2026-10-19 | 1d845900 plan; offline receiver evidence | [261013-582](quick/261013-582-correct-fresh-qualification-phase-eviden/) | PARTIAL historical proof; offline34-test contribution DELIVERED; runtime/quota NOT RUN; adoption INCOMPLETE |
 | 261013-4gw | Prepare exact fresh serial CPU comparison and identify gating gaps | 2026-10-13 | 38a073cd plan; preparation receipt | [261013-4gw](quick/261013-4gw-prepare-exact-two-fresh-serial-2cpu-vers/) | COMPLETE evidence/gap delivery; operational preparation BLOCKED; quota/runtime NOT RUN; adoption INCOMPLETE |
 | 261013-3cm | Measure shared cluster API/native reads and resource limits | 2026-10-13 | b3f0c7c5 plan; diagnostic receipt | [261013-3cm](quick/261013-3cm-measure-shared-local-cluster-api-and-nat/) | COMPLETE diagnostic delivery; production unchanged; full adoption INCOMPLETE; separate quota approval required |
