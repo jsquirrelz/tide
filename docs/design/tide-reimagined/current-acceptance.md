@@ -1,5 +1,19 @@
 # Current adoption acceptance
 
+<!-- quick261019-uix:begin -->
+## 2026-10-20 — isolated admission diagnostic passes
+
+[Isolated admission evidence](evidence/stage-isolated-admission-20261020.json) records two fresh same-depth four-Stage/three-Task runs on a dedicated Kind node with verified **4 CPU/6 GiB** cgroup limits. Both original finite windows pass canonical authority, complete history, finance and temporal checks, including dependent join, root and Project acceptance. They finish in839.472/936.133seconds; independent executor containers overlap25/9seconds. Each run accounts for15 settled attempts,15 simulated cents and300tokens, including one check retry. Setup300seconds, observer2400seconds, pools, prices, reserves and worker rules remain unchanged; no Project is readmitted.
+
+The first run's timing collector remains **INCOMPLETE** because it rejected the deployed logger's ISO timestamps. A tested parser correction is validated by the distinct second run:4,314 safe records across all24operations and all four roles. Original native PASS, failed timing capture, supplemental observations and earlier failed experiments remain separate. Parent independently verifies all74 retained phase archives and reproduces both accepted native results through the ordinary CLI after reconstruction.
+
+Independent claim→Pod creation measures11/21seconds in the first run and5/7seconds in validation; the prior shared-node diagnostic measured231–233seconds. This is an observed resource-bundle improvement, not controlled CPU-only attribution. Inclusive timing scopes are non-additive wall durations. Validation still shows expensive outcome admission: maximum90.856seconds total,43.919seconds in binding and30.994seconds in preparation. No semantic performance optimization or authority bypass is introduced.
+
+Default-inert timing source is integrated and the manager image is source-bound to`fc6f4f2a`; a build-bound reader retains all seven canonical file hashes and rejects wrong source/image/file identities. Lint,91 Python/backend tests with zero skips, four parser controls,23 API tests and focused43-top/64-subcase race checks pass. The normal target remains **FAIL**:44 packages pass; dashboard API and import CLI shared-permission/setgid checks fail. Historical full-race and other unwaived gates remain open.
+
+All five original Docker containers stay stopped with images/mounts/volumes preserved. The first accepted fixture's four support deployments are scaled to zero after canonical quiet; its data remains. The validated namespace stays available on`tide-isolated-uix-20261020-r1` through its private kubeconfig. Nine protected paths and three unrelated worktree heads verify; default configuration is unchanged. Different-depth concurrency, complete A01–A19, browser/session/growing streams/accessibility and representative coding remain unqualified. **No complete acceptance ID advances.**
+<!-- quick261019-uix:end -->
+
 <!-- ovw-runtime-start -->
 ## Approved CPU diagnostic — 2026-10-19
 
@@ -33,7 +47,7 @@ remain open. Earlier7q1 preparation approval-pending statements are historical,
 superseded by this approved execution; no accepted requirement ID advances here.
 <!-- ovw-runtime-end -->
 
-Snapshot 2026-10-12 UTC; see the dated source and build/browser receipts. PASS applies only to the stated source and scope.
+Snapshot 2026-10-20 UTC; see the dated source, runtime and build/browser receipts. PASS applies only to the stated source and scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -67,7 +81,7 @@ The latest [canonical dependent Task-check candidate](evidence/stage-dependent-t
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native and retained-run browser PASS | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. [Retained-run browser checks](evidence/stage-resume-clean-build-20261007.json) pass six panes/dispatches, accounting, second artifact and exact checkout logs; full procedure remains. |
-| A02 | Complete concurrent milestone FAIL | [Current candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json): original 2,400 seconds / 754 snapshots; one Task accepts, first executor stays suspended without a Pod, dependent intent absent and every Stage/Project unaccepted. Six settled fixture cents / 120 tokens and 10 reserved cents; all three native auditors exit 1. Independent overlap and different-depth concurrency remain unproven. |
+| A02 | Same-depth isolated native diagnostic PASS; complete milestone unqualified | [October20 isolated evidence](evidence/stage-isolated-admission-20261020.json): three Tasks, four Stages, root/Project and complete native history/finance accept in two finite runs; independent overlap25/9seconds. Genuine different-depth work and the full procedure remain unqualified. The [October12 candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) retains its original FAIL. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |

@@ -53,7 +53,7 @@ Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-mana
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: 260910-jvl, 260910-hvk and 260912-kzu COMPLETE; combined M0-M2 evidence closed; M3/live evidence and deployment gates remain; production BLOCKED
-Last activity: 2026-10-19 — quick261019-ovw approved diagnostic baseline FAIL; original clocks preserved; comparison NOT RUN without canonical quiet; collector84/84; full adoption INCOMPLETE.
+Last activity: 2026-10-20 — quick261019-uix isolated4CPU/6GiB diagnostic PASS in two finite native windows; timing4314records/24operations; normal gate FAIL; full adoption INCOMPLETE.
 
 ## Performance Metrics
 
@@ -132,6 +132,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory | Status |
 |---|-------------|------|--------|-----------|--------|
+| 261019-uix | Instrument admission and qualify an isolated local fixture; preserve stopped resources and failed capture | 2026-10-20 | e88a060e timing; fc6f4f2a source; dated evidence | [261019-uix](quick/261019-uix-instrument-admission-latency-and-qualify/) | COMPLETE scoped diagnostic; two native PASS, corrected timing PASS; same-depth only; normal/full adoption INCOMPLETE |
 | 261008-8ld | Approved capacity/recovery; canonical parser build/install and original runtime/browser qualification | 2026-10-12 | b214e39b plan; a3a8f132 build; dated terminal receipt | [261008-8ld](quick/261008-8ld-build-canonical-changed-stage-parser-man/) | COMPLETE delivery; runtime/native FAIL, scoped browser PASS; full adoption INCOMPLETE |
 | 261012-f97 | Measure and reduce full dependent Task-check admission with fresh native fencing | 2026-10-12 | 9b1b0efb RED; 810b3c8a GREEN; 5b1cab3f integration | [261012-f97](quick/261012-f97-measure-and-reduce-full-dependent-task-c/) | COMPLETE source; deployment NOT RUN; full adoption INCOMPLETE |
 | 261012-ie2 | Canonical dependent Task-check build and sole original runtime/browser qualification | 2026-10-12 | fd0924aa plan;13291c28 leader clarification;6bd320bf RUNNING receipt;dated terminal receipt | [261012-ie2](quick/261012-ie2-build-canonical-dependent-task-check-can/) | COMPLETE delivery; runtime/native FAIL; full browser session failures retained; full adoption INCOMPLETE |

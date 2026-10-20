@@ -1,5 +1,19 @@
 # Adoption implementation record
 
+<!-- quick261019-uix:begin -->
+## 2026-10-20 — isolated admission diagnostic passes
+
+[Isolated admission evidence](evidence/stage-isolated-admission-20261020.json) records two fresh same-depth four-Stage/three-Task runs on a dedicated Kind node with verified **4 CPU/6 GiB** cgroup limits. Both original finite windows pass canonical authority, complete history, finance and temporal checks, including dependent join, root and Project acceptance. They finish in839.472/936.133seconds; independent executor containers overlap25/9seconds. Each run accounts for15 settled attempts,15 simulated cents and300tokens, including one check retry. Setup300seconds, observer2400seconds, pools, prices, reserves and worker rules remain unchanged; no Project is readmitted.
+
+The first run's timing collector remains **INCOMPLETE** because it rejected the deployed logger's ISO timestamps. A tested parser correction is validated by the distinct second run:4,314 safe records across all24operations and all four roles. Original native PASS, failed timing capture, supplemental observations and earlier failed experiments remain separate. Parent independently verifies all74 retained phase archives and reproduces both accepted native results through the ordinary CLI after reconstruction.
+
+Independent claim→Pod creation measures11/21seconds in the first run and5/7seconds in validation; the prior shared-node diagnostic measured231–233seconds. This is an observed resource-bundle improvement, not controlled CPU-only attribution. Inclusive timing scopes are non-additive wall durations. Validation still shows expensive outcome admission: maximum90.856seconds total,43.919seconds in binding and30.994seconds in preparation. No semantic performance optimization or authority bypass is introduced.
+
+Default-inert timing source is integrated and the manager image is source-bound to`fc6f4f2a`; a build-bound reader retains all seven canonical file hashes and rejects wrong source/image/file identities. Lint,91 Python/backend tests with zero skips, four parser controls,23 API tests and focused43-top/64-subcase race checks pass. The normal target remains **FAIL**:44 packages pass; dashboard API and import CLI shared-permission/setgid checks fail. Historical full-race and other unwaived gates remain open.
+
+All five original Docker containers stay stopped with images/mounts/volumes preserved. The first accepted fixture's four support deployments are scaled to zero after canonical quiet; its data remains. The validated namespace stays available on`tide-isolated-uix-20261020-r1` through its private kubeconfig. Nine protected paths and three unrelated worktree heads verify; default configuration is unchanged. Different-depth concurrency, complete A01–A19, browser/session/growing streams/accessibility and representative coding remain unqualified. **No complete acceptance ID advances.**
+<!-- quick261019-uix:end -->
+
 <!-- ovw-runtime-start -->
 ## Approved CPU diagnostic — 2026-10-19
 
