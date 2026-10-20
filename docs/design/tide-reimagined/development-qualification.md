@@ -1,5 +1,15 @@
 # Repository development qualification
 
+<!-- quick261020-m9s:begin -->
+## 2026-10-20 — Linux reproduces the admission timing failure
+
+[Linux reference evidence](evidence/linux-stage-race-reference-20261020.json) records one unchanged race-enabled acceptance test at `8288821f`, using Go1.26.3 on a dedicated2CPU/3GiB Linux/ext4 worker. The real nonroot TempDir/setgid control **passes**. `TestStageAcceptanceObservationDoesNotAcquireWriterLease` then **fails** with the original worker/Job-grace admission rejection: test31.09seconds, package31.23seconds, launcher536.545seconds including cold compilation. Docker and inside-Go both exit1; no resource guard, OOM or DATA RACE report occurs. Inventories and both full race groups are **NOT RUN** after that prerequisite failure.
+
+The same assertion now occurs on both platforms. A Darwin filesystem explanation alone is insufficient, but this does not isolate CPU, filesystem or post-RequestedAt cost. The120-second retained loop must cover its30-second worker and60-second Job grace. The exact elapsed admission interval remains unmeasured; no clock, budget, freshness check or assertion changed. Initial detached-launcher capture and the later incorrect TMPDIR probe remain separately preserved; the corrected probe uses the actual GOTMPDIR.
+
+Parent authenticates71 artifacts and the exact SUMMARY, then rescues it before manifest-scoped cleanup. Only the new worker/filesystem/loop are closed; the accepted node, nine protected files and three unrelated heads remain unchanged. The ordinary normal gate remains PASS. Full race/native qualification and all uncompleted different-depth/browser/session/streams/accessibility/coding/adoption requirements remain open.
+<!-- quick261020-m9s:end -->
+
 <!-- quick261020-ls3:begin -->
 ## 2026-10-20 — focused native admission profile captured
 

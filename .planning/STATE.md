@@ -53,7 +53,7 @@ Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-mana
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: 260910-jvl, 260910-hvk and 260912-kzu COMPLETE; combined M0-M2 evidence closed; M3/live evidence and deployment gates remain; production BLOCKED
-Last activity: 2026-10-20 — quick261020-ls3 one focused race/profile test PASS; native-read CPU hotspots measured, RequestedAt boundary unresolved; full race/adoption remain open.
+Last activity: 2026-10-20 — quick261020-m9s Linux TempDir/setgid control PASS; original admission-headroom reference FAIL; complete race groups NOT RUN, full adoption remains open.
 
 ## Performance Metrics
 
@@ -132,6 +132,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory | Status |
 |---|-------------|------|--------|-----------|--------|
+| 261020-m9s | Qualify Linux race environment and reproduce original outcome admission failure | 2026-10-20 | 8288821f source; dated evidence | [261020-m9s](quick/261020-m9s-qualify-the-complete-stage-race-groups-o/) | COMPLETE diagnostic; Linux control PASS, reference FAIL, both full groups NOT RUN; full adoption open |
 | 261020-ls3 | Profile one native outcome admission test without changing timing or authority semantics | 2026-10-20 | 199bb40e source; dated evidence | [261020-ls3](quick/261020-ls3-profile-the-reproducible-native-outcome-/) | COMPLETE profile; selected test PASS, cumulative hotspots measured; original full-race failures and boundary uncertainty retained |
 | 261020-kfn | Requalify complete Stage and Stage/Native controller race groups with corrected Go temp environment | 2026-10-20 | 7d83fa3b source; dated evidence | [261020-kfn](quick/261020-kfn-diagnose-and-requalify-full-stage-and-co/) | COMPLETE diagnostic; both race gates INCOMPLETE at original watchdogs, controller timing assertions; full adoption open |
 | 261020-jo7 | Verify normal test environment and preserve actual Go1.26 TempDir permission provenance | 2026-10-20 | 1d19e64d source; dated evidence | [261020-jo7](quick/261020-jo7-verify-the-normal-test-gate-outside-sand/) | COMPLETE scoped normal gate PASS; 47 packages (24 new/23 cached), both recipes/coverage merge; full adoption open |
