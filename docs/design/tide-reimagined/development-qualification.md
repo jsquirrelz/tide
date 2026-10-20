@@ -1,5 +1,15 @@
 # Repository development qualification
 
+<!-- quick261020-kfn:begin -->
+## 2026-10-20 — broader race qualification remains incomplete
+
+[Full Stage race evidence](evidence/full-stage-race-20261020.json) records two uncached groups at `7d83fa3b`, using the verified staff-group Go temporary directories. Both exit **1** at their unchanged **20-minute package watchdog**; neither resource guard fires. Stage completes **281 top-level / 1,330 subtest passes**, with one disclosed optional Python-wire skip, one unfinished test and25 unstarted tests. Controller completes **30 top-level /129 subtest passes** and **16 top-level /25 subtest assertion failures**, with one unfinished top-level test and140 unstarted tests, including69 Task tests. Neither emits a DATA RACE report; incomplete execution does not establish race cleanliness.
+
+The repeated controller setup assertion rejects remaining time that cannot contain the original worker and Job grace. Its120-second loop,30-second worker and60-second grace leave30seconds for admission; observed leaves take about31–32seconds before rejecting, before their intended acceptance/expiry scenarios. Source proves the original clock starts after fixture restoration, so a simple stale pre-fixture clock explanation is refuted. Individual phase costs are unmeasured. Next work is a bounded focused profile of admission with original clocks, caps and authority checks preserved. Stage's active test had run only8seconds when the aggregate deadline fired; no individual hang is established.
+
+Parent independently authenticates46 input/evidence/summary witnesses and reconciles every raw event, missing inventory and actual process exit. Source, tools, nine protected paths, three unrelated worktree heads and runtime state are unchanged. The ordinary normal target remains **PASS** in its separate receipt. Broader race gates and full runtime/browser/different-depth/adoption qualification remain open; no complete acceptance ID advances.
+<!-- quick261020-kfn:end -->
+
 <!-- quick261020-jo7:begin -->
 ## 2026-10-20 — ordinary normal test gate passes
 

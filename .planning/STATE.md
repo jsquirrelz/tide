@@ -53,7 +53,7 @@ Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-mana
 Phase: Milestone v1.0.10 complete
 Plan: —
 Status: 260910-jvl, 260910-hvk and 260912-kzu COMPLETE; combined M0-M2 evidence closed; M3/live evidence and deployment gates remain; production BLOCKED
-Last activity: 2026-10-20 — quick261020-jo7 ordinary normal gate PASS (47 packages; both recipes/coverage merge); corrected Go1.26 GOTMPDIR group; broader adoption remains open.
+Last activity: 2026-10-20 — quick261020-kfn broader race gates INCOMPLETE at original watchdogs; controller admission setup exceeds30s headroom; normal gate PASS; focused profile next.
 
 ## Performance Metrics
 
@@ -132,6 +132,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory | Status |
 |---|-------------|------|--------|-----------|--------|
+| 261020-kfn | Requalify complete Stage and Stage/Native controller race groups with corrected Go temp environment | 2026-10-20 | 7d83fa3b source; dated evidence | [261020-kfn](quick/261020-kfn-diagnose-and-requalify-full-stage-and-co/) | COMPLETE diagnostic; both race gates INCOMPLETE at original watchdogs, controller timing assertions; full adoption open |
 | 261020-jo7 | Verify normal test environment and preserve actual Go1.26 TempDir permission provenance | 2026-10-20 | 1d19e64d source; dated evidence | [261020-jo7](quick/261020-jo7-verify-the-normal-test-gate-outside-sand/) | COMPLETE scoped normal gate PASS; 47 packages (24 new/23 cached), both recipes/coverage merge; full adoption open |
 | 261019-uix | Instrument admission and qualify an isolated local fixture; preserve stopped resources and failed capture | 2026-10-20 | e88a060e timing; fc6f4f2a source; dated evidence | [261019-uix](quick/261019-uix-instrument-admission-latency-and-qualify/) | COMPLETE scoped diagnostic; two native PASS, corrected timing PASS; same-depth only; normal/full adoption INCOMPLETE |
 | 261008-8ld | Approved capacity/recovery; canonical parser build/install and original runtime/browser qualification | 2026-10-12 | b214e39b plan; a3a8f132 build; dated terminal receipt | [261008-8ld](quick/261008-8ld-build-canonical-changed-stage-parser-man/) | COMPLETE delivery; runtime/native FAIL, scoped browser PASS; full adoption INCOMPLETE |
