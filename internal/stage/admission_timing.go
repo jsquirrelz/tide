@@ -1,0 +1,99 @@
+package stage
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// AdmissionTiming contains no caller payloads or errors. Durations are inclusive,
+// overlap across nested operations and concurrent renewal, and are non-additive.
+type AdmissionTiming struct {
+	Operation string
+	Status    string
+	Seconds   float64
+}
+
+type admissionTimingKey struct{}
+type admissionTimingObserver func(AdmissionTiming)
+
+// WithAdmissionTiming opts this context into synchronous completion observations.
+// The observer must be concurrency-safe and must not panic. No global sink exists.
+func WithAdmissionTiming(ctx context.Context, observe func(AdmissionTiming)) context.Context {
+	return context.WithValue(ctx, admissionTimingKey{}, admissionTimingObserver(observe))
+}
+
+func validAdmissionOperation(op string) bool {
+	switch op {
+	case "dispatch", "current-read", "ancestry-read", "lease-acquire", "lease-session", "lease-initial-read", "lease-initial-refresh", "lease-work", "lease-renew", "lease-release", "repository-open", "prepare", "input-read", "verify-input", "reservation-check", "reserve", "claim", "job-check", "job-build", "job-create", "job-bind", "activate", "native-observation", "native-revalidation":
+		return true
+	}
+	return false
+}
+
+// MeasureAdmission calls work exactly once, forwarding its value/error unchanged.
+// Completion observation also runs during panic unwinding without recovering it.
+// Unknown operation text is never sent to the observer.
+func MeasureAdmission[T any](ctx context.Context, operation string, work func() (T, error)) (value T, err error) {
+	observe, _ := ctx.Value(admissionTimingKey{}).(admissionTimingObserver)
+	if observe == nil || !validAdmissionOperation(operation) {
+		return work()
+	}
+	start := time.Now()
+	completed := false
+	defer func() {
+		status := "panic"
+		if completed {
+			switch {
+			case errors.Is(err, ErrAdmissionLeaseBusy):
+				status = "busy"
+			case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+				status = "cancelled"
+			case err != nil:
+				status = "error"
+			default:
+				status = "success"
+			}
+		}
+		observe(AdmissionTiming{Operation: operation, Status: status, Seconds: time.Since(start).Seconds()})
+	}()
+	value, err = work()
+	completed = true
+	return value, err
+}
+
+// MeasureAdmissionError is the error-only form of MeasureAdmission.
+func MeasureAdmissionError(ctx context.Context, operation string, work func() error) error {
+	_, err := MeasureAdmission(ctx, operation, func() (struct{}, error) { return struct{}{}, work() })
+	return err
+}
+
+// BeginAdmission observes a scope on return or panic. Defer the returned closure
+// directly; a recovered panic is immediately rethrown with its original value.
+func BeginAdmission(ctx context.Context, operation string) func(*error) {
+	observe, _ := ctx.Value(admissionTimingKey{}).(admissionTimingObserver)
+	if observe == nil || !validAdmissionOperation(operation) {
+		return func(*error) {}
+	}
+	start := time.Now()
+	return func(err *error) {
+		failure := recover()
+		status := "success"
+		if failure != nil {
+			status = "panic"
+		} else if err != nil {
+			switch {
+			case errors.Is(*err, ErrAdmissionLeaseBusy):
+				status = "busy"
+			case errors.Is(*err, context.Canceled), errors.Is(*err, context.DeadlineExceeded):
+				status = "cancelled"
+			case *err != nil:
+				status = "error"
+			}
+		}
+		observe(AdmissionTiming{Operation: operation, Status: status, Seconds: time.Since(start).Seconds()})
+		if failure != nil {
+			panic(failure)
+		}
+	}
+}

@@ -21,6 +21,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	coordinationv1 "k8s.io/api/coordination/v1"
 )
 
 var errAdmissionWorkFinished = errors.New("admission work finished")
@@ -34,17 +36,18 @@ var errAdmissionWorkFinished = errors.New("admission work finished")
 // using a separately bounded context even if the caller was cancelled. Initial
 // read/refresh failures leave the claim to the caller or expiry; no work starts.
 // Cooperative cancellation cannot revoke requests already accepted by the API.
-func (l *AdmissionLease) Run(ctx context.Context, work func(context.Context) error) error {
+func (l *AdmissionLease) Run(ctx context.Context, work func(context.Context) error) (result error) {
+	defer BeginAdmission(ctx, "lease-session")(&result)
 	if work == nil {
 		return fmt.Errorf("admission work callback is required")
 	}
-	current, err := l.read(ctx)
+	current, err := MeasureAdmission(ctx, "lease-initial-read", func() (*coordinationv1.Lease, error) { return l.read(ctx) })
 	if err != nil {
 		return err
 	}
 	interval := time.Duration(*current.Spec.LeaseDurationSeconds) * time.Second / 3
 	refreshCtx, stop := context.WithTimeout(ctx, interval)
-	err = l.Renew(refreshCtx)
+	err = MeasureAdmissionError(refreshCtx, "lease-initial-refresh", func() error { return l.Renew(refreshCtx) })
 	stop()
 	if err != nil {
 		return fmt.Errorf("refresh admission lease before work: %w", err)
@@ -65,7 +68,7 @@ func (l *AdmissionLease) runWithRenewals(ctx context.Context, interval time.Dura
 				return
 			case <-ticks:
 				renewalCtx, stop := context.WithTimeout(workCtx, interval)
-				err := l.Renew(renewalCtx)
+				err := MeasureAdmissionError(renewalCtx, "lease-renew", func() error { return l.Renew(renewalCtx) })
 				stop()
 				if err != nil {
 					if workCtx.Err() == nil {
@@ -85,7 +88,7 @@ func (l *AdmissionLease) runWithRenewals(ctx context.Context, interval time.Dura
 		}
 		cleanupCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), interval)
 		defer stop()
-		result = errors.Join(result, cause, l.Release(cleanupCtx))
+		result = errors.Join(result, cause, MeasureAdmissionError(cleanupCtx, "lease-release", func() error { return l.Release(cleanupCtx) }))
 	}()
-	return work(workCtx)
+	return MeasureAdmissionError(workCtx, "lease-work", func() error { return work(workCtx) })
 }

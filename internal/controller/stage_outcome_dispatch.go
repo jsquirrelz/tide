@@ -26,22 +26,29 @@ func (r *StageReconciler) dispatchStageOutcome(ctx context.Context, expected *ti
 // Normal reconciliation keeps initial preparation and dispatch under one Lease.
 // The prepared result remains available after a later dispatch interruption;
 // callers must observe durable status without undoing protected work.
-func (r *StageReconciler) prepareAndDispatchStageOutcome(ctx context.Context, expected *tidev1.Stage) (*tidev1.Stage, *tidev1.Stage, *batchv1.Job, error) {
+func (r *StageReconciler) prepareAndDispatchStageOutcome(ctx context.Context, expected *tidev1.Stage) (_ *tidev1.Stage, _ *tidev1.Stage, _ *batchv1.Job, resultErr error) {
+	ctx = admissionTimingContext(ctx, admissionTimingOutcomeRole, expected)
+	defer stageadmission.BeginAdmission(ctx, "dispatch")(&resultErr)
+
 	if !r.stageOutcomeDispatchConfigured() || expected == nil || expected.UID == "" {
 		return nil, nil, nil, fmt.Errorf("stage outcome dispatch requires recovered accounting and configured worker admission")
 	}
 	var current tidev1.Stage
-	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+	if err := stageadmission.MeasureAdmissionError(ctx, "current-read", func() error { return r.APIReader.Get(ctx, client.ObjectKeyFromObject(expected), &current) }); err != nil {
 		return nil, nil, nil, err
 	}
 	if current.UID != expected.UID || !current.DeletionTimestamp.IsZero() || !sameStageOutcomeAttempt(expected, &current) {
 		return nil, nil, nil, fmt.Errorf("stage outcome dispatch identity changed")
 	}
-	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &current)
+	ancestry, err := stageadmission.MeasureAdmission(ctx, "ancestry-read", func() (*stageadmission.Ancestry, error) {
+		return stageadmission.ReadAncestry(ctx, r.APIReader, &current)
+	})
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, ancestry.Project, string(uuid.NewUUID()))
+	lease, err := stageadmission.MeasureAdmission(ctx, "lease-acquire", func() (*stageadmission.AdmissionLease, error) {
+		return (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, ancestry.Project, string(uuid.NewUUID()))
+	})
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -49,7 +56,7 @@ func (r *StageReconciler) prepareAndDispatchStageOutcome(ctx context.Context, ex
 	var scope *tidev1.Stage
 	var job *batchv1.Job
 	err = lease.Run(ctx, func(ctx context.Context) error {
-		repo, err := r.stageRepository(&current)
+		repo, err := stageadmission.MeasureAdmission(ctx, "repository-open", func() (*gogit.Repository, error) { return r.stageRepository(&current) })
 		if err != nil {
 			return err
 		}
@@ -69,11 +76,13 @@ func sameStageOutcomeAttempt(expected, current *tidev1.Stage) bool {
 }
 
 func (r *StageReconciler) dispatchStageOutcomeWithLease(ctx context.Context, repo *gogit.Repository, current *tidev1.Stage, lease *stageadmission.AdmissionLease) (*tidev1.Stage, *tidev1.Stage, *batchv1.Job, error) {
-	prepared, err := r.prepareStageOutcomeWithLease(ctx, repo, current, lease)
+	prepared, err := stageadmission.MeasureAdmission(ctx, "prepare", func() (*tidev1.Stage, error) { return r.prepareStageOutcomeWithLease(ctx, repo, current, lease) })
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, prepared)
+	input, err := stageadmission.MeasureAdmission(ctx, "input-read", func() (*stageadmission.OutcomeCheckInput, error) {
+		return stageadmission.ReadOutcomeExecutionInput(ctx, repo, prepared)
+	})
 	if err != nil {
 		return prepared, nil, nil, err
 	}
@@ -81,21 +90,29 @@ func (r *StageReconciler) dispatchStageOutcomeWithLease(ctx context.Context, rep
 	if endpoint := input.Provider.Endpoint; endpoint != nil {
 		estimate = max(estimate, endpoint.ReserveCents)
 	}
-	admission := budget.StageOutcomeReservationAdmission{Reader: r.APIReader, Client: r.Client, Store: r.Deps.Reservations, Check: func(ctx context.Context, p *tidev1.Project, s *tidev1.Stage) error {
-		_, err := r.verifyStageOutcomeDispatchInput(ctx, repo, s, p, lease, false)
+	admission := budget.StageOutcomeReservationAdmission{Reader: r.APIReader, Client: r.Client, Store: r.Deps.Reservations, Check: func(ctx context.Context, p *tidev1.Project, s *tidev1.Stage) (timingErr error) {
+		defer stageadmission.BeginAdmission(ctx, "reservation-check")(&timingErr)
+
+		_, err := stageadmission.MeasureAdmission(ctx, "verify-input", func() (*stageadmission.OutcomeCheckInput, error) {
+			return r.verifyStageOutcomeDispatchInput(ctx, repo, s, p, lease, false)
+		})
 		return err
 	}}
-	reserved, err := admission.Reserve(ctx, prepared, estimate)
+	reserved, err := stageadmission.MeasureAdmission(ctx, "reserve", func() (*tidev1.Stage, error) { return admission.Reserve(ctx, prepared, estimate) })
 	if err != nil {
 		return prepared, nil, nil, err
 	}
 	if e := reserved.Status.VerificationExecution; e.State == stageExecutionRequested && e.DispatchStartedAt == nil {
-		if _, err := admission.ClaimBypass(ctx, reserved); err != nil {
+		if _, err := stageadmission.MeasureAdmission(ctx, "claim", func() (*tidev1.Project, error) { return admission.ClaimBypass(ctx, reserved) }); err != nil {
 			return prepared, nil, nil, err
 		}
 	}
-	check := func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project, j *batchv1.Job) error {
-		input, err := r.verifyStageOutcomeDispatchInput(ctx, repo, s, p, lease, true)
+	check := func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project, j *batchv1.Job) (timingErr error) {
+		defer stageadmission.BeginAdmission(ctx, "job-check")(&timingErr)
+
+		input, err := stageadmission.MeasureAdmission(ctx, "verify-input", func() (*stageadmission.OutcomeCheckInput, error) {
+			return r.verifyStageOutcomeDispatchInput(ctx, repo, s, p, lease, true)
+		})
 		if err != nil {
 			return err
 		}
@@ -110,20 +127,28 @@ func (r *StageReconciler) dispatchStageOutcomeWithLease(ctx context.Context, rep
 		return lease.Check(ctx)
 	}
 	binder := stageOutcomeJobBinder{Reader: r.APIReader, Client: r.Client, Check: check,
-		Build: func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project) (*batchv1.Job, error) {
-			input, err := r.verifyStageOutcomeDispatchInput(ctx, repo, s, p, lease, true)
+		Build: func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project) (_ *batchv1.Job, timingErr error) {
+			defer stageadmission.BeginAdmission(ctx, "job-build")(&timingErr)
+
+			input, err := stageadmission.MeasureAdmission(ctx, "verify-input", func() (*stageadmission.OutcomeCheckInput, error) {
+				return r.verifyStageOutcomeDispatchInput(ctx, repo, s, p, lease, true)
+			})
 			if err != nil {
 				return nil, err
 			}
 			return r.buildStageOutcomeJobWithCredentials(ctx, s, p, input, r.SharedPVCName)
-		}, Create: func(ctx context.Context, j *batchv1.Job) error {
+		}, Create: func(ctx context.Context, j *batchv1.Job) (timingErr error) {
+			defer stageadmission.BeginAdmission(ctx, "job-create")(&timingErr)
+
 			return r.Deps.EndpointAdmission.Create(ctx, r.Client, j)
 		}}
-	bound, job, err := binder.Ensure(ctx, reserved)
+	bound, job, err := timedAdmissionPair(ctx, "job-bind", func() (*tidev1.Stage, *batchv1.Job, error) { return binder.Ensure(ctx, reserved) })
 	if err != nil {
 		return prepared, nil, nil, err
 	}
-	started, err := (stageOutcomeJobStarter{Reader: r.APIReader, Writer: r.Client, Check: check}).Start(ctx, bound, job)
+	started, err := stageadmission.MeasureAdmission(ctx, "activate", func() (*batchv1.Job, error) {
+		return (stageOutcomeJobStarter{Reader: r.APIReader, Writer: r.Client, Check: check}).Start(ctx, bound, job)
+	})
 	return prepared, bound, started, err
 }
 
@@ -144,7 +169,9 @@ func (r *StageReconciler) verifyStageOutcomeDispatchInput(ctx context.Context, r
 	}
 	accounting := budget.StageVerificationLoopAccounting{Reader: r.APIReader, Repository: repo, Store: r.Deps.Reservations,
 		Now: r.stageOutcomeNow, WorkerGraceSeconds: new(int64(podjob.DefaultWallClockGraceSeconds)),
-		Check: func(ctx context.Context, original *tidev1.Project, _ *tidev1.Stage) error {
+		Check: func(ctx context.Context, original *tidev1.Project, _ *tidev1.Stage) (timingErr error) {
+			defer stageadmission.BeginAdmission(ctx, "reservation-check")(&timingErr)
+
 			if original.UID != project.UID || original.ResourceVersion != project.ResourceVersion {
 				return fmt.Errorf("stage outcome loop Project changed during financial admission")
 			}
@@ -174,7 +201,9 @@ type stageOutcomeDispatchRead struct {
 // observations; no proof survives a mutation or another dispatch validation.
 func (r *StageReconciler) readStageOutcomeDispatchInput(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) (*stageOutcomeDispatchRead, error) {
 	return stageadmission.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (*stageOutcomeDispatchRead, error) {
-		stored, err := stageadmission.ReadOutcomeExecutionInput(ctx, observed, scope)
+		stored, err := stageadmission.MeasureAdmission(ctx, "input-read", func() (*stageadmission.OutcomeCheckInput, error) {
+			return stageadmission.ReadOutcomeExecutionInput(ctx, observed, scope)
+		})
 		if err != nil {
 			return nil, err
 		}

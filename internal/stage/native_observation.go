@@ -89,7 +89,7 @@ func ObserveNativeRead[T any](ctx context.Context, repo *gogit.Repository, read 
 		original.Storer = scoped.nativeObjectObservation().Storer
 		repo = &original
 	}
-	return observeNativeRead(ctx, repo, read)
+	return MeasureAdmission(ctx, "native-observation", func() (T, error) { return observeNativeRead(ctx, repo, read) })
 }
 
 // Within one observation, recursive native reads share a bounded proof buffer.
@@ -124,7 +124,7 @@ func observeNativeRead[T any](ctx context.Context, repo *gogit.Repository, read 
 	if err != nil {
 		return zero, err
 	}
-	if err := s.check(ctx); err != nil {
+	if err := MeasureAdmissionError(ctx, "native-revalidation", func() error { return s.check(ctx) }); err != nil {
 		return zero, err
 	}
 	return value, nil

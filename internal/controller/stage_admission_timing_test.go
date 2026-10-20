@@ -2,8 +2,14 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/go-logr/logr/funcr"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -23,7 +29,11 @@ func TestAdmissionTimingDispatchOptIn(t *testing.T) {
 				var err error
 				switch role {
 				case "planner":
-					_, _, err = (&StageReconciler{}).dispatchStagePlanner(ctx, nil, "")
+					scope, job, dispatchErr := (&StageReconciler{}).dispatchStagePlanner(ctx, nil, "")
+					if scope != nil || job != nil {
+						t.Fatal("invalid dispatch returned work")
+					}
+					err = dispatchErr
 				case "executor":
 					_, _, err = (&TaskReconciler{}).dispatchStageTask(ctx, nil)
 				case "check":
@@ -42,5 +52,27 @@ func TestAdmissionTimingDispatchOptIn(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAdmissionTimingLogRejectsPayloads(t *testing.T) {
+	sentinel := "TOKEN_SECRET_ARGS_ENV_SENTINEL"
+	var records []string
+	logger := funcr.New(func(prefix, args string) { records = append(records, prefix+args) }, funcr.Options{Verbosity: 1})
+	object := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{UID: "11111111-1111-4111-8111-111111111111", Name: sentinel, Annotations: map[string]string{"secret": sentinel}}, Status: tidev1.StageStatus{PlannerExecution: &tidev1.StagePlannerExecution{ID: sentinel}}}
+	ctx := admissionTimingContext(log.IntoContext(context.Background(), logger), "planner", object)
+	failure := errors.New(sentinel)
+	if err := stageadmission.MeasureAdmissionError(ctx, "job-check", func() error { return failure }); err != failure {
+		t.Fatal("error identity changed")
+	}
+	if len(records) != 1 || strings.Contains(records[0], sentinel) || !strings.Contains(records[0], string(object.UID)) {
+		t.Fatalf("unsafe or uncorrelated timing: %v", records)
+	}
+	object.UID = "TOKEN_SECRET_ARGS_ENV_SENTINEL"
+	ctx = admissionTimingContext(log.IntoContext(context.Background(), logger), "planner", object)
+	stageadmission.MeasureAdmissionError(ctx, "job-check", func() error { return nil })
+	raw, _ := json.Marshal(records)
+	if strings.Contains(string(raw), sentinel) {
+		t.Fatal("unsafe identifier leaked")
 	}
 }
