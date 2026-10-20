@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"reflect"
 	"runtime"
@@ -11,6 +12,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/go-logr/logr/funcr"
+	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	billy "github.com/go-git/go-billy/v5"
 	gogit "github.com/go-git/go-git/v5"
@@ -289,4 +293,47 @@ func TestStageTaskExecutorAdmissionCapturedDiagnostic(t *testing.T) {
 		total += n
 	}
 	t.Logf("subset native initial uniqueObjects=%d reads=%d finalLooseObjects=%d finalCatalogTraversals=%d", len(counter.reads), total, len(final.objects), final.catalogs.Load())
+}
+
+// Extend the existing measurement controls with the real executor entry point:
+// debug observation must not change its current-read count or error identity.
+type executorAdmissionFailureReader struct {
+	client.Reader
+	calls   int
+	failure error
+}
+
+func (r *executorAdmissionFailureReader) Get(context.Context, client.ObjectKey, client.Object, ...client.GetOption) error {
+	r.calls++
+	return r.failure
+}
+func TestAdmissionTimingExecutorCurrentReadParity(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		scheme := k8sruntime.NewScheme()
+		if err := tidev1.AddToScheme(scheme); err != nil {
+			t.Fatal(err)
+		}
+		api := fake.NewClientBuilder().WithScheme(scheme).Build()
+		sentinel := errors.New("TOKEN_SECRET_ARGS_ENV_SENTINEL")
+		reader := &executorAdmissionFailureReader{Reader: api, failure: sentinel}
+		r := &TaskReconciler{Client: api, Deps: TaskReconcilerDeps{CompletionReader: reader, Reservations: budget.NewReservationStore(), ReserveEstimateCents: 10, EndpointAdmission: &podjob.EndpointAdmission{ExecutorCapacity: 1, ReadyForDispatch: func() bool { return true }}}}
+		task := &tidev1.Task{}
+		task.UID = "11111111-1111-4111-8111-111111111111"
+		verbosity := 0
+		if enabled {
+			verbosity = 1
+		}
+		var records []string
+		ctx := log.IntoContext(context.Background(), funcr.New(func(prefix, args string) { records = append(records, prefix+args) }, funcr.Options{Verbosity: verbosity}))
+		_, _, err := r.dispatchStageTask(ctx, task)
+		if err != sentinel || reader.calls != 1 {
+			t.Fatal("current-read callback or error identity changed", err, reader.calls)
+		}
+		if !enabled && len(records) != 0 {
+			t.Fatal("default observation emitted")
+		}
+		if enabled && (len(records) != 2 || strings.Contains(strings.Join(records, ""), sentinel.Error())) {
+			t.Fatal("unsafe or duplicate timing", records)
+		}
+	}
 }
