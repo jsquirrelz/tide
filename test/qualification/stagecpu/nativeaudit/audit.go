@@ -50,11 +50,26 @@ type SourceBinding struct {
 	Files             map[string]string `json:"files"`
 }
 
+// These defaults preserve the original qualified reader. A separately built
+// reader may bind an authenticated application/image with -ldflags -X; callers
+// cannot supply an acceptance override at runtime.
+var applicationSource = "5b972c981429de8b5cb904f9347d212550d7b624"
+var managerImage = "docker.io/library/tide-candidate-manager@sha256:" +
+	"8b2a46ccb019cccb7521cfd367c2be26582c99987f9ad2761055d6955ba72a09"
+
+const (
+	auditTaskCheckRole = "taskcheck"
+	auditStageKind     = "Stage"
+)
+
 func ExpectedSourceBinding() SourceBinding {
+	return sourceBinding(applicationSource, managerImage)
+}
+
+func sourceBinding(source, image string) SourceBinding {
 	return SourceBinding{
-		ApplicationSource: "5b972c981429de8b5cb904f9347d212550d7b624",
-		ManagerImage: "docker.io/library/tide-candidate-manager@sha256:" +
-			"8b2a46ccb019cccb7521cfd367c2be26582c99987f9ad2761055d6955ba72a09",
+		ApplicationSource: source,
+		ManagerImage:      image,
 		Files: map[string]string{
 			"internal/controller/stage_task_preparation.go": "f6ccf9e2940b291692cd80465ebef63ed33879851e12a39480a6a11ec26b498e",
 			"internal/stage/task_input.go":                  "0e30bc637c3ed6a473979eb507c069d6f7fdbef1de641dd857354dee4ceee1f5",
@@ -553,7 +568,7 @@ func (a *auditState) collectCheckSettlements() {
 			var e tide.StagePlannerExecution
 			_ = json.Unmarshal(b, &e)
 			a.ownerNames[v.Task.UID] = v.Task
-			a.add("taskcheck", v.Task.UID, e)
+			a.add(auditTaskCheckRole, v.Task.UID, e)
 		}
 	}
 }
@@ -653,9 +668,9 @@ func (a *auditState) checkRetainedReferences() {
 	for key, e := range a.actual {
 		inputCommits[e.Input.Commit] = true
 		namespaces := map[string]string{"planner": "stage-outputs",
-			"executor":  "task-outputs",
-			"taskcheck": "task-check-outputs",
-			"outcome":   "stage-outcome-outputs"}
+			"executor":         "task-outputs",
+			auditTaskCheckRole: "task-check-outputs",
+			"outcome":          "stage-outcome-outputs"}
 		if e.Output != nil {
 			name := fmt.Sprintf("refs/tide/%s/%x/%x",
 				namespaces[a.kinds[key]],
@@ -669,11 +684,11 @@ func (a *auditState) checkRetainedReferences() {
 			}
 		}
 		prefixes := map[string]string{"planner": "stage-inputs",
-			"executor":  "task-inputs",
-			"taskcheck": "task-check-inputs",
-			"outcome":   "stage-outcome-inputs"}
+			"executor":         "task-inputs",
+			auditTaskCheckRole: "task-check-inputs",
+			"outcome":          "stage-outcome-inputs"}
 		suffix := e.Input.Commit
-		if a.kinds[key] == "taskcheck" || a.kinds[key] == "outcome" {
+		if a.kinds[key] == auditTaskCheckRole || a.kinds[key] == "outcome" {
 			suffix = e.Input.SHA256
 		}
 		name := fmt.Sprintf("refs/tide/%s/%x/%s", prefixes[a.kinds[key]], sha256.Sum256([]byte(a.owners[key])), suffix)
@@ -741,7 +756,7 @@ func (a *auditState) checkCurrentSlots() {
 		checkSlot(string(v.UID), v.Status.StageExecution)
 		checkSlot(string(v.UID), v.Status.StageCheckExecution)
 	}
-	for kind, minimum := range map[string]int{"planner": 4, "executor": 3, "taskcheck": 3, "outcome": 4} {
+	for kind, minimum := range map[string]int{"planner": 4, "executor": 3, auditTaskCheckRole: 3, "outcome": 4} {
 		if a.result.RoleCounts[kind] < minimum {
 			a.history = false
 			a.fail("history", fmt.Errorf("%s coverage %d below %d", kind, a.result.RoleCounts[kind], minimum))
@@ -776,9 +791,9 @@ func (a *auditState) checkFinancialJobs() {
 			owner := a.ownerNames[a.owners[key]]
 			controller := metav1.GetControllerOf(&job)
 			lane := map[string]string{"planner": "planner",
-				"executor":  "executor",
-				"taskcheck": "verifier",
-				"outcome":   "verifier"}[a.kinds[key]]
+				"executor":         "executor",
+				auditTaskCheckRole: "verifier",
+				"outcome":          "verifier"}[a.kinds[key]]
 			labels := job.Labels
 			if controller == nil ||
 				controller.APIVersion != tide.GroupVersion.String() ||
@@ -1000,7 +1015,7 @@ func (a *auditState) checkPrerequisiteInputs(v Role, e tide.StagePlannerExecutio
 							a.fail("temporal", errors.New("prerequisite integrated commit differs"))
 						}
 					}
-				case "Stage":
+				case auditStageKind:
 					ref,
 						accepted,
 						readErr := stage.ReadStageAcceptance(a.ctx,

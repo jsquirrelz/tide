@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""One finite admission diagnostic on an explicitly bound isolated target.
+
+Import and the default command are inert. The retained-cluster module and its
+authorization are never modified. A fresh module copy reuses its bounded
+capture, history, CAS, exact cuts, finance and canonical audit implementation.
+"""
+import argparse
+import copy
+import hashlib
+import json
+import pathlib
+import re
+import signal
+import types
+
+import run as legacy
+
+HERE = pathlib.Path(__file__).resolve().parent
+
+
+def package_hashes():
+    return {str(p.relative_to(HERE)): legacy.sha(p.read_bytes())
+            for p in sorted(HERE.rglob('*'))
+            if p.is_file() and '__pycache__' not in p.parts}
+
+
+def validate_target(target, binding):
+    keys = {'context', 'kubeconfig', 'node', 'nodeUID', 'containerID',
+            'startedAt', 'memoryBytes', 'cpu', 'namespaces', 'projects',
+            'applicationSource', 'managerImage', 'dataDirectory'}
+    if not isinstance(target, dict) or set(target) != keys:
+        raise legacy.Failure('isolated target schema differs')
+    if target['cpu'] != 4 or target['memoryBytes'] != 6 * 1024**3:
+        raise legacy.Failure('isolated quota differs')
+    if not target['context'].startswith('kind-tide-isolated-uix-') or target['node'] != target['context'][5:] + '-control-plane':
+        raise legacy.Failure('isolated node/context differs')
+    for key, pattern in [('nodeUID', r'[0-9a-f-]{36}'),
+                         ('containerID', r'[0-9a-f]{64}'),
+                         ('applicationSource', r'[0-9a-f]{40}'),
+                         ('managerImage', r'docker.io/library/tide-candidate-manager@sha256:[0-9a-f]{64}'),
+                         ('startedAt', r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z')]:
+        if not isinstance(target[key], str) or not re.fullmatch(pattern, target[key]):
+            raise legacy.Failure('isolated identity invalid: ' + key)
+    for key in ['kubeconfig', 'dataDirectory']:
+        path = pathlib.Path(target[key])
+        if not path.is_absolute() or path.is_symlink() or '..' in path.parts:
+            raise legacy.Failure('isolated path invalid')
+    for key, prefix in [('namespaces', 'stage-isolated-uix-'), ('projects', 'repository-a02-isolated-uix-')]:
+        values = target[key]
+        if not isinstance(values, list) or len(values) != 2 or len(set(values)) != 2 or any(not isinstance(v, str) or not re.fullmatch(prefix + r'[a-z0-9-]+', v) or len(v) > 63 for v in values):
+            raise legacy.Failure('isolated fixture identities differ')
+    canonical = json.loads((HERE / 'testdata/causal-source-binding.json').read_text())
+    if (set(binding) != set(canonical) or binding['files'] != canonical['files'] or
+            binding['applicationSource'] != target['applicationSource'] or
+            binding['managerImage'] != target['managerImage']):
+        raise legacy.Failure('compiled reader/source/image binding differs')
+    return copy.deepcopy(target)
+
+
+def bind_module(target, binding):
+    target = validate_target(target, binding)
+    data = pathlib.Path(target['dataDirectory'])
+    if json.loads((data / 'testdata/causal-source-binding.json').read_text()) != binding:
+        raise legacy.Failure('isolated native binding file differs')
+    expected = {p.name: p.read_bytes() for p in (HERE / 'testdata').iterdir() if p.is_file() and p.name != 'causal-source-binding.json'}
+    if {p.name: p.read_bytes() for p in (data / 'testdata').iterdir() if p.is_file() and p.name != 'causal-source-binding.json'} != expected:
+        raise legacy.Failure('isolated fixture payload differs')
+    module = types.ModuleType('tide_isolated_runtime')
+    module.__file__ = str(HERE / 'run.py')
+    exec(compile((HERE / 'run.py').read_bytes(), module.__file__, 'exec'), module.__dict__)
+    module.HERE = data
+    for key, constant in [('context', 'CONTEXT'), ('kubeconfig', 'KUBECONFIG'),
+                          ('node', 'NODE'), ('nodeUID', 'NODE_UID'),
+                          ('containerID', 'CONTAINER'), ('startedAt', 'STARTED_AT'),
+                          ('memoryBytes', 'MEMORY'), ('namespaces', 'NAMESPACES'),
+                          ('projects', 'PROJECTS')]:
+        setattr(module, constant, copy.deepcopy(target[key]))
+    module.PINS['manager'] = target['managerImage'].split('@sha256:')[1]
+    original_resources = module.resources
+
+    def resources(index):
+        values = original_resources(index)
+        manager = next(v for v in values if v['kind'] == 'Deployment' and v['metadata']['name'] == 'manager')
+        manager['spec']['template']['spec']['containers'][0]['args'].append('--zap-log-level=debug')
+        return values
+
+    module.resources = resources
+    return module
+
+
+def backend_type(module):
+    class IsolatedBackend(module.KubernetesBackend):
+        def _preflight(self):
+            self.verify(4)
+            self.capacity()
+            for ns in module.NAMESPACES:
+                if json.loads(self.kubectl('get', 'namespace', ns, '--ignore-not-found', '-o', 'json') or b'null') is not None:
+                    raise module.Failure('fresh namespace already exists')
+            for kind in ['mutatingwebhookconfigurations', 'validatingwebhookconfigurations']:
+                for configuration in self.get(kind)['items']:
+                    for hook in configuration.get('webhooks', []):
+                        relevant = any(any(g in ['*', 'tideproject.k8s'] for g in rule.get('apiGroups', [])) and any(r in ['*', '*/*', 'projects', 'projects/*', 'stages', 'stages/*', 'tasks', 'tasks/*'] for r in rule.get('resources', [])) for rule in hook.get('rules', []))
+                        if relevant and any(module.selector_matches(hook.get('namespaceSelector', {}), module.resources(i)[0]['metadata']['labels']) for i in range(2)):
+                            raise module.Failure('admission configuration matches fresh namespace')
+            for role in module.PINS:
+                image = json.loads(self.processes.call(['docker', 'exec', module.CONTAINER, 'crictl', 'inspecti', module.image(role)], seconds=20))
+                if not any('@sha256:' + module.PINS[role] in v for v in image.get('status', {}).get('repoDigests', [])):
+                    raise module.Failure('current CRI digest missing')
+            if not self.audit.is_file():
+                raise module.Failure('built native audit missing')
+
+        def rollback(self, seconds):
+            # No CPU mutation is made in this single-window diagnostic.
+            with self.bound(self.clock() + seconds):
+                self.verify(4)
+
+    return IsolatedBackend
+
+
+def experiment(backend):
+    result = dict(state='FAIL', windows=[], requirementsCompleted=[], fullGoalComplete=False)
+    try:
+        backend.preflight()
+        backend.setup(0, 300)
+        deadline = backend.clock() + 2400
+        outcome = backend.window(0, deadline)
+        result['windows'].append(outcome)
+        if (backend.clock() > deadline or outcome.get('collectionComplete') is not True or
+                outcome.get('originalDeadline') != deadline or type(outcome.get('pass')) is not bool or
+                (not outcome['pass'] and outcome.get('observerBudgetExhausted') is not True)):
+            raise legacy.Failure('original window incomplete or deadline violated')
+        result['state'] = 'PASS' if outcome['pass'] else 'FAIL'
+    except BaseException as error:
+        result['errorType'] = type(error).__name__
+    finally:
+        try:
+            backend.rollback(60)
+            result['rollback'] = 'verified4CPU6GiB'
+        except BaseException as error:
+            result.update(state='FAIL', rollback='FAILED', rollbackErrorType=type(error).__name__)
+    return result
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('mode', nargs='?', choices=['plan', 'execute'], default='plan')
+    for key in ['target', 'authorization', 'qualification', 'audit', 'root']:
+        parser.add_argument('--' + key)
+    args = parser.parse_args(argv)
+    if args.mode == 'plan':
+        print(json.dumps(dict(mode='INERT', setupSeconds=300, observerSeconds=2400,
+                              cpu=4, memoryBytes=6*1024**3, packageHashes=package_hashes())))
+        return 0
+    if not all(getattr(args, key) for key in ['target', 'authorization', 'qualification', 'audit', 'root']):
+        raise legacy.Failure('explicit isolated execution inputs required')
+    target = json.loads(pathlib.Path(args.target).read_bytes())
+    audit = pathlib.Path(args.audit).resolve()
+    processes = legacy.Processes()
+    binding = json.loads(processes.call([str(audit), '--expected-source-binding'], seconds=8, limit=16384))
+    validate_target(target, binding)
+    repo = HERE.parent.parent
+    for path, digest in binding['files'].items():
+        if hashlib.sha256((repo / path).read_bytes()).hexdigest() != digest:
+            raise legacy.Failure('canonical source file changed')
+    expected = dict(approved=True, target=target, packageHashes=package_hashes(),
+                    auditSHA256=legacy.sha(audit.read_bytes()), causalSource=binding,
+                    setupSeconds=300, observerSeconds=2400, admissions=1,
+                    artifactBudgetBytes=2*1024**3)
+    if json.loads(pathlib.Path(args.authorization).read_bytes()) != expected:
+        raise legacy.Failure('authorization differs from exact isolated inputs')
+    qualification = json.loads(pathlib.Path(args.qualification).read_bytes())
+    if (qualification.get('packageHashes') != expected['packageHashes'] or
+            qualification.get('auditSHA256') != expected['auditSHA256'] or
+            any(qualification.get(k) is not True for k in ['fullNativePositive', 'materialNegatives', 'runtimeBackendOffline', 'isolatedControls'])):
+        raise legacy.Failure('isolated source qualification incomplete')
+    module = bind_module(target, binding)
+    root = pathlib.Path(args.root)
+    if root.exists():
+        raise legacy.Failure('execution root must be fresh')
+    root.mkdir(mode=0o700)
+    backend = backend_type(module)(root, audit)
+
+    def interrupt(*unused):
+        raise KeyboardInterrupt()
+
+    old = signal.signal(signal.SIGTERM, interrupt)
+    try:
+        result = experiment(backend)
+    finally:
+        signal.signal(signal.SIGTERM, old)
+    try:
+        backend.retain('terminal-result.json', module.raw(result))
+        backend.retain('processes.json', module.raw(backend.processes.receipts))
+    except module.Refusal:
+        result['finalReceiptPersisted'] = False
+    print(json.dumps(result, sort_keys=True))
+    return 0 if result['state'] == 'PASS' else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

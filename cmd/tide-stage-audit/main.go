@@ -26,8 +26,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 	contextName := f.String("context", "", "explicit context")
 	namespace := f.String("namespace", "", "exact fresh namespace")
 	project := f.String("project", "", "exact Project")
+	expectedBinding := f.Bool("expected-source-binding", false,
+		"print this reader's compiled source binding without accessing evidence")
 	if f.Parse(args) != nil {
 		return 2
+	}
+	if *expectedBinding {
+		if f.NArg() != 0 || f.NFlag() != 1 {
+			return 2
+		}
+		if json.NewEncoder(stdout).Encode(nativeaudit.ExpectedSourceBinding()) != nil {
+			return 2
+		}
+		return 0
 	}
 	if *capture {
 		if *kubeconfig == "" ||
