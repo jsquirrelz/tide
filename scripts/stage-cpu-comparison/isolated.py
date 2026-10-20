@@ -28,7 +28,7 @@ def package_hashes():
 def validate_target(target, binding):
     keys = {'context', 'kubeconfig', 'node', 'nodeUID', 'containerID',
             'startedAt', 'memoryBytes', 'cpu', 'namespaces', 'projects',
-            'applicationSource', 'managerImage', 'dataDirectory'}
+            'applicationSource', 'managerImage', 'managerConfigID', 'dataDirectory'}
     if not isinstance(target, dict) or set(target) != keys:
         raise legacy.Failure('isolated target schema differs')
     if target['cpu'] != 4 or target['memoryBytes'] != 6 * 1024**3:
@@ -39,6 +39,7 @@ def validate_target(target, binding):
                          ('containerID', r'[0-9a-f]{64}'),
                          ('applicationSource', r'[0-9a-f]{40}'),
                          ('managerImage', r'docker.io/library/tide-candidate-manager@sha256:[0-9a-f]{64}'),
+                         ('managerConfigID', r'sha256:[0-9a-f]{64}'),
                          ('startedAt', r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z')]:
         if not isinstance(target[key], str) or not re.fullmatch(pattern, target[key]):
             raise legacy.Failure('isolated identity invalid: ' + key)
@@ -77,6 +78,7 @@ def bind_module(target, binding):
                           ('projects', 'PROJECTS')]:
         setattr(module, constant, copy.deepcopy(target[key]))
     module.PINS['manager'] = target['managerImage'].split('@sha256:')[1]
+    module.ISOLATED_MANAGER_CONFIG_ID = target['managerConfigID']
     original_resources = module.resources
 
     def resources(index):
@@ -107,8 +109,32 @@ def backend_type(module):
                 image = json.loads(self.processes.call(['docker', 'exec', module.CONTAINER, 'crictl', 'inspecti', module.image(role)], seconds=20))
                 if not any('@sha256:' + module.PINS[role] in v for v in image.get('status', {}).get('repoDigests', [])):
                     raise module.Failure('current CRI digest missing')
+                if role == 'manager' and image['status']['id'] != module.ISOLATED_MANAGER_CONFIG_ID:
+                    raise module.Failure('manager config identity differs')
             if not self.audit.is_file():
                 raise module.Failure('built native audit missing')
+
+        def _setup(self, index, deadline):
+            super()._setup(index, deadline)
+            pods = self.get('pods', module.NAMESPACES[index])['items']
+            managers = [v for v in pods if v['metadata'].get('labels', {}).get('app') == 'manager']
+            if len(managers) != 1:
+                raise module.Failure('new manager Pod identity ambiguous')
+            pod = managers[0]
+            containers = pod['spec']['containers']
+            states = pod.get('status', {}).get('containerStatuses', [])
+            expected = module.image('manager')
+            allowed_ids = {expected, module.ISOLATED_MANAGER_CONFIG_ID,
+                           'docker.io/library/tide-candidate-manager@' + module.ISOLATED_MANAGER_CONFIG_ID}
+            if (len(containers) != 1 or containers[0]['image'] != expected or
+                    len(states) != 1 or states[0].get('ready') is not True or
+                    not states[0].get('state', {}).get('running') or
+                    states[0].get('imageID') not in allowed_ids or
+                    pod.get('status', {}).get('phase') != 'Running' or not pod['metadata'].get('uid')):
+                raise module.Failure('new ready manager image identity differs')
+            self.retain('manager-authentication-' + str(index) + '.json', module.raw(dict(
+                namespaceUID=self.identities[index], podUID=pod['metadata']['uid'],
+                expectedImage=expected, actualImageID=states[0]['imageID'], ready=True)))
 
         def rollback(self, seconds):
             # No CPU mutation is made in this single-window diagnostic.

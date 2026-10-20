@@ -27,7 +27,8 @@ class IsolatedControls(unittest.TestCase):
                            namespaces=['stage-isolated-uix-control-a', 'stage-isolated-uix-control-b'],
                            projects=['repository-a02-isolated-uix-control-a', 'repository-a02-isolated-uix-control-b'],
                            applicationSource=self.binding['applicationSource'],
-                           managerImage=self.binding['managerImage'], dataDirectory=str(self.data))
+                           managerImage=self.binding['managerImage'], managerConfigID='sha256:'+'b'*64,
+                           dataDirectory=str(self.data))
 
     def test_wrong_target_binding_and_quota_refuse(self):
         for key, value in [('context', run.CONTEXT), ('cpu', 2), ('memoryBytes', run.MEMORY),
@@ -95,6 +96,27 @@ class IsolatedControls(unittest.TestCase):
         self.assertEqual(isolated.experiment(backend)['state'], 'FAIL')
         backend.rollback = lambda *args: (_ for _ in ()).throw(run.Failure('rollback failed'))
         self.assertEqual(isolated.experiment(backend)['rollback'], 'FAILED')
+
+    def test_setup_authenticates_actual_ready_manager_before_admission(self):
+        module = isolated.bind_module(self.target, self.binding)
+        root = self.data / 'run'
+        root.mkdir(mode=0o700)
+        backend = isolated.backend_type(module)(root, self.data / 'audit')
+        backend.identities[0] = 'namespace-uid'
+        pod = dict(metadata=dict(uid='new-pod-uid', labels={'app': 'manager'}),
+                   spec=dict(containers=[dict(image=module.image('manager'))]),
+                   status=dict(phase='Running', containerStatuses=[dict(ready=True,
+                               state={'running': {'startedAt': 'actual'}}, imageID='wrong')]))
+        with patch.object(module.KubernetesBackend, '_setup'), patch.object(backend, 'get', return_value={'items': [pod]}):
+            with backend.bound(backend.clock()+10):
+                with self.assertRaises(module.Failure):
+                    backend._setup(0, backend.clock()+8)
+                self.assertFalse(backend.admitted)
+                pod['status']['containerStatuses'][0]['imageID'] = module.image('manager')
+                backend._setup(0, backend.clock()+8)
+        receipt = json.loads((root / 'manager-authentication-0.json').read_text())
+        self.assertEqual(receipt['podUID'], 'new-pod-uid')
+        self.assertTrue(receipt['ready'])
 
     @unittest.skipUnless(os.environ.get('TIDE_ISOLATED_AUDIT'), 'requires the explicitly built bound reader')
     def test_bound_reader_real_collector_and_cli_replay(self):
