@@ -1,5 +1,15 @@
 # Current adoption acceptance
 
+<!-- quick261020-ls3:begin -->
+## 2026-10-20 — focused native admission profile captured
+
+[Profile evidence](evidence/outcome-admission-profile-20261020.json) records one unchanged, uncached race-enabled acceptance test at `199bb40e`. It **passes** in42.27seconds; the Go launcher exits0 after109.238seconds. Root/owned inputs match, allowing the existing parent-path cache; all outputs stay private. This isolated PASS does not reproduce or supersede the earlier full-group assertion failures and timeouts. No repeated attempt, source edit, clock injection or budget increase occurred.
+
+CPU/block and runtime-trace syscall/sync/scheduler views parse. Whole-test application hotspots include dispatch14.01 cumulative CPU-seconds, input verification9.97, outcome artifact reading9.40 and Task acceptance8.33; these overlap. Native reference scanning accounts for5.63 cumulative CPU-seconds and1.35 aggregate syscall-seconds. Goroutine blocking totals are not critical-path wall. The trace lacks an explicit RequestedAt boundary, so whole-test timing cannot locate the earlier post-request failure or justify removing an authority check. Further work must preserve that uncertainty.
+
+Parent independently verifies58 artifact/summary witnesses and the exact one-test PASS event. Nine protected paths, three unrelated heads and runtime state remain unchanged. The ordinary normal gate remains PASS; broader race/native, different-depth, browser/session/streams/accessibility and complete adoption remain open.
+<!-- quick261020-ls3:end -->
+
 <!-- quick261020-kfn:begin -->
 ## 2026-10-20 — broader race qualification remains incomplete
 
