@@ -18,6 +18,10 @@ files_modified:
   - internal/stage/native_observation.go
   - scripts/stage-cpu-comparison/isolated.py
   - scripts/stage-cpu-comparison/test_isolated.py
+  - test/qualification/stagecpu/nativeaudit/audit.go
+  - test/qualification/stagecpu/nativeaudit/source_binding_test.go
+  - cmd/tide-stage-audit/main.go
+  - cmd/tide-stage-audit/main_test.go
   - docs/design/tide-reimagined/evidence/stage-isolated-admission-20261020.json
   - docs/design/tide-reimagined/current-acceptance.md
   - docs/design/tide-reimagined/adoption-record.md
@@ -95,6 +99,10 @@ Original diagnostic remains FAIL: same-depth independent executor Pods ran seque
 
 Private packet is /tmp/tide-isolated-admission-20261020 (0700; receipts0600). DockerVM has12CPU and8218746880bytes RAM; initial host free≈24.6GB. Three retained Kind nodes run, the candidate builder is paused, minikube already stopped. Preserve every retained container/volume/image/mount and prior evidence. Initial dedicated node budget is4CPU/6GiB. Use an explicit private kubeconfig; default kubeconfig/context and Docker Desktop settings remain unchanged. Parent chooses and records unique cluster/namespace identities from quick ID uix before mutation.
 </context>
+
+<observed_provenance_requirement>
+The existing native auditor hardcodes the original application revision and manager image in ExpectedSourceBinding. An instrumented manager has a different truthful source/image identity. Parent Task3 may add narrowly tested build-time application/image binding plus an inert print-binding CLI mode, preserving the default original binding and all seven canonical authority-file hashes. Before building the bound reader, verify those seven files remain exact; bind its binary hash, committed instrumentation source and actual deployed manager digest in the isolated authorization. Wrong source/image/file bindings must remain strict temporal negatives. No runtime-supplied acceptance override or audit-domain relaxation is permitted. This necessary reader/adapter provenance wiring is owned by parent after Task2, before the manager/reader source freeze and live run.
+</observed_provenance_requirement>
 
 <tasks>
 
