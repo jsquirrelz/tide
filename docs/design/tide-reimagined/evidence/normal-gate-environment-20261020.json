@@ -1,0 +1,176 @@
+{
+  "source": "1d19e64d8aaeafa1ab52cf8bbc8cfc29aa91d36f",
+  "scope": "ordinary Make test target; existing selectors and watchdogs",
+  "disposition": "PASS",
+  "actualWaitExit": 0,
+  "seconds": 722.3842523400672,
+  "stopReason": null,
+  "packageResults": {
+    "passed": 47,
+    "newlyExecuted": 24,
+    "cached": 23,
+    "failed": 0,
+    "noTests": 2
+  },
+  "bothMakeRecipes": true,
+  "coverageMerge": true,
+  "correctedGOTMPDIR": "/private/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-normal-jo7-build-uazxbpcw",
+  "provenance": {
+    "finalHandoffSHA256": "3dd5dfff95c379e2f2998c4c456317a027a9ca187e64061be392530079bc57c9",
+    "logSHA256": "768908264b7df22223d665469278f9fe40f2daf5f25cc88e02245fee3cef711d",
+    "receiptSHA256": "f55e5878514e754ffc9d2d23c1dd69c7b44625a3b54baab52713e6d9c9a89e73",
+    "initialFailedHandoffSHA256": "56b59f852bb461b50e1732d4e96299ad619517d018b4405d135977479caa82ea",
+    "summaryRescueSHA256": "dcdd1112a6a3ec206993ec9515cb1ac97cc8014bc5d15166aa23fd2cc466b41c"
+  },
+  "independentlyAuthenticatedArtifacts": 20,
+  "protectedFilesVerified": 9,
+  "unrelatedHeadsVerified": 3,
+  "productionEdits": false,
+  "testWaivers": false,
+  "remainingGates": "A01-A19, different-depth, broader race/native, browser/session/growing stream/accessibility, representative coding and adoption remain open",
+  "schema": "tide.normal-gate-environment.v1",
+  "date": "2026-10-20",
+  "cause": {
+    "goVersion": "go1.26.3 darwin/amd64",
+    "installedTestingSourceSHA256": "bb48f8fd36ad46a7d67dfe720dd367a25cdac91739f568830d1b0863ae0255ce",
+    "TempDirImplementation": "os.MkdirTemp(os.Getenv(\"GOTMPDIR\"), pattern)",
+    "failedGOTMPDIRGroup": 0,
+    "correctedGOTMPDIRGroup": 20,
+    "effectiveUser": 501,
+    "effectiveGroup": 20,
+    "outsideSandbox": true,
+    "assertionsUnchanged": true
+  },
+  "priorAttempt": {
+    "actualWaitExit": 2,
+    "seconds": 527.934,
+    "passedPackages": 44,
+    "failedPackages": 2,
+    "failures": [
+      "TestStageArtifactsExposeOwnOutcomeEvidenceWithoutAcceptance",
+      "TestRunEnvelopesBaseSetgid"
+    ],
+    "interpretation": "failed attempt preserved verbatim; its TMPDIR probe did not cover the actual GOTMPDIR used by Go1.26 tests"
+  },
+  "newControls": {
+    "realTestingTempDirSetgid": "PASS",
+    "twoExactRegressionsUncached": "PASS"
+  },
+  "privatePacket": "/tmp/tide-normal-gate-20261020-jo7",
+  "artifacts": [
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/check-normal.py",
+      "sha256": "2d1eee4b73b8bf3d6e19a73a9689b9d58be3024278a089a74d11544703b16d18",
+      "bytes": 14032,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/closure-verification.json",
+      "sha256": "a95daa1e900af1b269fb16a0868ef99d2dbe0735e3e588a02f4e2e3407163a68",
+      "bytes": 1682,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/cover-controller-unit.out",
+      "sha256": "23a1d57618d45d3cad6d7eb99c0f3a018424c13e175d2b2fe625751c5f06beab",
+      "bytes": 1017193,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/cover-merged.out",
+      "sha256": "ce1c23cfec2f819e2acd8ef52fa61e1b9633c3699ad3b6c2a298876c6b4e483b",
+      "bytes": 1884192,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/exact-regressions-control-process.json",
+      "sha256": "5d9ef4a18ad9c22499adc186338ed4f03b205967f0be0520c6cf56efd385e278",
+      "bytes": 794,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/exact-regressions-control.log",
+      "sha256": "f958255d2334396269c6947e31f9b666614b8ddc233e1e755f5da85fa9921c52",
+      "bytes": 352,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/handoff.json",
+      "sha256": "74095f96889d61c580e367b55486f49ec64124de3f3cb2c89cfb0800b5aaa85f",
+      "bytes": 5213,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/make-dry-run.log",
+      "sha256": "c172e6f237491c6b59d5acc1248f2151154798a7023056f3b6f86a7b940a2ccc",
+      "bytes": 2357,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/normal-make-test-launch.json",
+      "sha256": "b1cda0d007d6005358c8bf494322bf238ce7e7b70bc18885d1f7277dddee2f45",
+      "bytes": 764,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/normal-make-test-process.json",
+      "sha256": "f55e5878514e754ffc9d2d23c1dd69c7b44625a3b54baab52713e6d9c9a89e73",
+      "bytes": 46422,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/normal-make-test.log",
+      "sha256": "768908264b7df22223d665469278f9fe40f2daf5f25cc88e02245fee3cef711d",
+      "bytes": 7547,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/package-inventory.json",
+      "sha256": "00357e5284bd1c0621e27669dda610c1aa528ebfa6a9401dfe2b5bbac5db48d6",
+      "bytes": 8420,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/preflight.json",
+      "sha256": "e200b74459ce6b8c128635c64fd5696279de00ca612896e857fef68b1c58ca44",
+      "bytes": 9299,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/real-tempdir-control-process.json",
+      "sha256": "3573b663d03e3eb5056cb97f5d9e6252818d91b39c3f6741add0618f97cea501",
+      "bytes": 716,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/real-tempdir-control.log",
+      "sha256": "d7610355681f8137aa36400e3abe3c5ab2bee22a9f7f997eaada9f0819dd4b98",
+      "bytes": 457,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/result-summary.json",
+      "sha256": "7a43684e73f30f58f8558c964649348fd2271d247a2212a0d07b5ee5349bb9a2",
+      "bytes": 12129,
+      "mode": "0o600"
+    },
+    {
+      "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-gotmpdir/tempdir-control_test.go",
+      "sha256": "c63cdad11444fec2d7f199a7f16a1f41b26a4ed3bb642bc4b9c94fb82af11c8d",
+      "bytes": 989,
+      "mode": "0o600"
+    }
+  ],
+  "summaryOriginal": {
+    "path": "/tmp/tide-normal-gate-20261020-jo7/corrected-attempt-SUMMARY-original.md",
+    "sha256": "dcdd1112a6a3ec206993ec9515cb1ac97cc8014bc5d15166aa23fd2cc466b41c",
+    "bytes": 8506
+  },
+  "limitations": [
+    "Existing make selectors preserved; normal target excludes Stage/pkgGit/full controller native suites",
+    "23 cached package results are not freshly executed assertions",
+    "Historical broader race/native failures remain unwaived",
+    "No A01-A19 acceptance ID advances; same-depth runtime evidence is not different-depth qualification",
+    "No cluster/image/default configuration changes"
+  ]
+}

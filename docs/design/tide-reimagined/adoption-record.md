@@ -1,5 +1,15 @@
 # Adoption implementation record
 
+<!-- quick261020-jo7:begin -->
+## 2026-10-20 — ordinary normal test gate passes
+
+[Normal-gate evidence](evidence/normal-gate-environment-20261020.json) records the complete installed-only `make test` target at source `1d19e64d`: exit **0** in **722.384 seconds**, both test invocations and the final coverage merge completed. All **47** package results pass (**24 newly executed, 23 cached**); no failing package or resource-guard stop occurred. Both previously failing permission tests also pass uncached under the same environment.
+
+Installed Go 1.26.3 implements `testing.T.TempDir` beneath `GOTMPDIR`. Earlier private build directories inherited wheel group 0, outside this user's groups; setting only `TMPDIR` left the actual test directories there. The corrected attempt uses an owned `GOTMPDIR` in the user's staff group 20, with a real TempDir/setgid control before the full run. No source change, assertion change, new skip or installed-tool replacement was needed. The first outside-sandbox attempt still fails exactly those two tests and remains preserved, along with the earlier failures.
+
+Parent independently verifies logs, both recipe invocations, exact merged coverage suffix, all 20 handoff witnesses, nine protected paths and three unrelated worktree heads. This supersedes the current ordinary-target FAIL disposition below. The target's existing exclusions remain; broader Stage/native/race gates, different-depth concurrency, browser/session/growing streams/accessibility, representative coding and complete A01–A19 adoption remain open. Runtime images and cluster state are unchanged.
+<!-- quick261020-jo7:end -->
+
 <!-- quick261019-uix:begin -->
 ## 2026-10-20 — isolated admission diagnostic passes
 
