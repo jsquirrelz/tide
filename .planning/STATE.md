@@ -16,6 +16,12 @@ progress:
 
 # Project State
 
+## Latest continuation — 2026-10-20
+
+Quick task 261020-ssx delivers bounded canonical Task proof reuse within one synchronous native observation, with measured admission of 26.818 → 18.237 seconds and fresh authority checks preserved. Required lint-fix and normal make test pass; the unchanged acceptance regression passes. Both exact full race groups ran on final source. Both groups timed out: Stage left 21 tests unstarted and controller left 140. Full race qualification remains incomplete. See [source delivery](quick/261020-ssx-measure-and-reduce-outcome-admission-lat/261020-ssx-SUMMARY.md) and [current qualification](../docs/design/tide-reimagined/development-qualification.md). No acceptance requirement is completed. Next work must close remaining source qualification and local runtime/workbench requirements without increasing original watchdogs or weakening authority. No runtime change was made; unrelated work is preserved. Runtime images have not been updated to this source.
+
+All continuation blocks below are historical. Historical milestone percentages do not describe Stage adoption completion.
+
 ## Latest continuation — 2026-09-13
 
 F-92 verifier admission is fixed and passed mutation, race, unit, lint and the
@@ -52,8 +58,8 @@ Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-mana
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: 260910-jvl, 260910-hvk and 260912-kzu COMPLETE; combined M0-M2 evidence closed; M3/live evidence and deployment gates remain; production BLOCKED
-Last activity: 2026-10-20 — quick261020-m9s Linux TempDir/setgid control PASS; original admission-headroom reference FAIL; complete race groups NOT RUN, full adoption remains open.
+Status: Stage adoption INCOMPLETE; quick261020-ssx source improvement delivered; normal/lint PASS; complete race qualification remains INCOMPLETE; production gates remain separate.
+Last activity: 2026-10-20 — quick261020-ssx source optimization delivered; normal/lint pass; complete race qualification and full Stage adoption remain incomplete.
 
 ## Performance Metrics
 
@@ -132,6 +138,7 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory | Status |
 |---|-------------|------|--------|-----------|--------|
+| 261020-ssx | Reduce measured outcome admission with bounded immutable Task proof reuse | 2026-10-20 | 8efeb56f;22c48b3a;bb745a43;be544f8e | [261020-ssx](quick/261020-ssx-measure-and-reduce-outcome-admission-lat/) | SOURCE DELIVERED; measured 26.818 → 18.237s; normal/lint PASS; complete race qualification and adoption INCOMPLETE |
 | 261020-m9s | Qualify Linux race environment and reproduce original outcome admission failure | 2026-10-20 | 8288821f source; dated evidence | [261020-m9s](quick/261020-m9s-qualify-the-complete-stage-race-groups-o/) | COMPLETE diagnostic; Linux control PASS, reference FAIL, both full groups NOT RUN; full adoption open |
 | 261020-ls3 | Profile one native outcome admission test without changing timing or authority semantics | 2026-10-20 | 199bb40e source; dated evidence | [261020-ls3](quick/261020-ls3-profile-the-reproducible-native-outcome-/) | COMPLETE profile; selected test PASS, cumulative hotspots measured; original full-race failures and boundary uncertainty retained |
 | 261020-kfn | Requalify complete Stage and Stage/Native controller race groups with corrected Go temp environment | 2026-10-20 | 7d83fa3b source; dated evidence | [261020-kfn](quick/261020-kfn-diagnose-and-requalify-full-stage-and-co/) | COMPLETE diagnostic; both race gates INCOMPLETE at original watchdogs, controller timing assertions; full adoption open |

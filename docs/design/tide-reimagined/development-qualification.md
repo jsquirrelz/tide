@@ -1,5 +1,19 @@
 # Repository development qualification
 
+<!-- quick261020-ssx:begin -->
+## 2026-10-20 — bounded Task proof reuse reduces measured admission
+
+[Source evidence](evidence/outcome-admission-optimization-20261020.json) and [integration checks](evidence/outcome-admission-integration-20261020.json) record the change at `be544f8e`, merged as `aa18d510`. Within one synchronous native observation, canonical immutable Task receipt proofs share a bounded inventory and return independently owned inputs. Fresh API/resourceVersion, Git object/reference, approval, branch/policy, writer, Lease and financial checks remain. Regressions cover mutations, cancellation, inventory conflicts, forwarding wrappers and observation closure. The original acceptance test is unchanged.
+
+One comparable race-enabled pair measures admission **26.818 → 18.237 seconds (32.0%)**, with fourteen independent input-verification calls taking **19.016 → 10.931 inclusive seconds**. Activation completes 26.858/18.311 seconds after stored RequestedAt; its second-precision rounding is disclosed. Fixture restoration is measured separately. The warm baseline already passed; overlapping inclusive durations are not additive, and a single pair does not establish repeatable performance or erase historical failures. The original 120-second loop, 30-second worker, 60-second grace and assertions remain unchanged.
+
+Required `make lint-fix` passes with zero issues. Required `make test` exits 0 with 47 uncached package successes and its existing heavy exclusions. Focused native, mutation and controller checks pass; the unchanged acceptance regression also passes in the complete controller attempt. Final production inputs match the measurements and focused checks.
+
+Both complete race groups ran serially with the original 20-minute watchdog and 1,500-second outer bound. **Both remain INCOMPLETE**. Stage exits 1 on its watchdog with 292 top-level and 1,341 subtest passes, one existing optional Python-worker skip, one unfinished top-level test and 21 unstarted tests. Controller exits 1 on its watchdog with 47 top-level and 154 subtest passes, one unfinished top-level test and 140 unstarted tests. Neither reports assertion failures or DATA RACE findings; incomplete coverage does not establish race cleanliness. Complete raw logs, skips and exact coverage omissions are retained.
+
+Both owned process groups are closed. All 604 controller/Stage Go inputs match the tested source; nine protected records, installed tool identities and three unrelated heads match their recorded state. Only the original manifested executor worktree was removed after exact SUMMARY rescue. No runtime image or Docker/Kind change was made; current cluster internals were not reaudited. No A01–A19 criterion advances. Complete source qualification, different-depth accepted concurrency, accepted browser sessions, growing streams, accessibility and representative coding remain open.
+<!-- quick261020-ssx:end -->
+
 <!-- quick261020-m9s:begin -->
 ## 2026-10-20 — Linux reproduces the admission timing failure
 
