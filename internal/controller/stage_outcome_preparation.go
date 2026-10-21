@@ -31,7 +31,9 @@ func (r *StageReconciler) prepareStageOutcomeWithLease(ctx context.Context, repo
 		// Recover missing membership through the original checked writer. No
 		// read-only proof grants permission to publish or reserve work.
 	}
-	input, project, err := r.stageOutcomePreparationInput(ctx, repo, scope, lease)
+	input, project, err := timedAdmissionPair(ctx, "preparation-input", func() (*stageadmission.OutcomeCheckInput, *tidev1.Project, error) {
+		return r.stageOutcomePreparationInput(ctx, repo, scope, lease)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +50,8 @@ func (r *StageReconciler) prepareStageOutcomeWithLease(ctx context.Context, repo
 			return lease.Check(ctx)
 		},
 	}
-	prepared, err := writer.Ensure(ctx, scope, input, 1, metav1.NewTime(r.stageOutcomeNow()))
+	requestedAt := metav1.NewTime(r.stageOutcomeNow())
+	prepared, err := stageadmission.MeasureAdmission(ctx, "intent-persist", func() (*tidev1.Stage, error) { return writer.Ensure(ctx, scope, input, 1, requestedAt) })
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +63,7 @@ func (r *StageReconciler) prepareStageOutcomeWithLease(ctx context.Context, repo
 		Check: func(ctx context.Context, current *tidev1.Stage, _ *stageadmission.VerificationLoopEvent) error {
 			return writer.Check(ctx, current, input)
 		}}
-	if _, err := loopWriter.Append(ctx, prepared, event); err != nil {
+	if _, err := stageadmission.MeasureAdmission(ctx, "loop-append", func() (*tidev1.StageArtifactRef, error) { return loopWriter.Append(ctx, prepared, event) }); err != nil {
 		return nil, err
 	}
 	return prepared, nil
