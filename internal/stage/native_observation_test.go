@@ -572,3 +572,76 @@ func TestNativeObservationDoesNotInheritWrappedReferences(t *testing.T) {
 		t.Fatal("outer observation accepted deleted reference", outerValue, outerErr)
 	}
 }
+
+// Immutable acceptance validation is shared by the historical receipt and the
+// current membership reader inside one proof. API membership remains fresh.
+func TestNativeObservationTaskProofReuse(t *testing.T) {
+	_, repo, project, _, tasks := outcomeSubjectFixture(t)
+	task := tasks[0]
+	ctx, _ := withAcceptanceReads(context.Background())
+	_, record, err := ReadTaskAcceptance(ctx, repo, task.Namespace, tidev1.ScopeRef{Kind: kindProject, Name: project.Name, UID: string(project.UID)}, tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, task.Status.StageExecution.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (bool, error) {
+		state := view.Storer.(interface{ nativeObjectObservation() *nativeObservation }).nativeObjectObservation()
+		counter := &nativeAcceptanceReadCounter{Storer: view.Storer, state: state, fs: view.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()}
+		counted := *view
+		counted.Storer = counter
+		input, err := validateTaskAcceptance(ctx, &counted, record)
+		if err != nil {
+			return false, err
+		}
+		first := counter.reads
+		counter.reads = 0
+		goal := input.Spec.PromptPath
+		input.Spec.PromptPath = "mutated returned input"
+		again, err := validateTaskAcceptance(ctx, &counted, record)
+		if err != nil {
+			return false, err
+		}
+		if again.Spec.PromptPath != goal {
+			t.Fatal("immutable proof returned aliased input")
+		}
+		t.Logf("historical Task proof traversals: first=%d repeated=%d", first, counter.reads)
+		if first <= 8 || counter.reads > 8 {
+			t.Errorf("duplicate immutable Task proof traversed %d objects after initial %d", counter.reads, first)
+		}
+		changed := *record
+		changed.Verification.CheckedCommit = "1111111111111111111111111111111111111111"
+		if value, err := validateTaskAcceptance(ctx, &counted, &changed); err == nil || value != nil {
+			t.Fatal("changed complete receipt inherited original proof", err)
+		}
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		if value, err := validateTaskAcceptance(cancelled, &counted, record); err == nil || value != nil {
+			t.Fatal("cancelled read inherited immutable proof", err)
+		}
+		return true, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNativeObservationTaskProofStillChecksCurrentAPI(t *testing.T) {
+	api, repo, _, _, tasks := outcomeSubjectFixture(t)
+	ctx, _ := withAcceptanceReads(context.Background())
+	task := tasks[0]
+	_, err := ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (bool, error) {
+		if _, _, err := ObserveAcceptedTask(ctx, api, view, task); err != nil {
+			return false, err
+		}
+		task.Spec.PromptPath = "changed after immutable proof"
+		if err := api.Update(ctx, task); err != nil {
+			return false, err
+		}
+		if ref, record, err := ObserveAcceptedTask(ctx, api, view, task); err == nil || ref != nil || record != nil {
+			t.Fatal("cached immutable proof concealed current API change", err)
+		}
+		return true, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
