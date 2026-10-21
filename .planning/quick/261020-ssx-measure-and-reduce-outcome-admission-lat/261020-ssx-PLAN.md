@@ -13,6 +13,7 @@ files_modified:
   - internal/stage/native_observation_test.go
   - internal/stage/outcome_input_artifact.go
   - internal/stage/task_acceptance_artifact.go
+  - internal/stage/task_acceptance.go
   - .planning/quick/261020-ssx-measure-and-reduce-outcome-admission-lat/261020-ssx-SUMMARY.md
 autonomous: true
 requirements:
@@ -97,7 +98,7 @@ Capture a source-bound before-fix run with -race -count=1 and the original20m wa
 
 <task type="auto" tdd="true">
   <name>Reduce measured validation work while retaining independent mutation fences</name>
-  <files>internal/controller/stage_outcome_preparation.go, internal/stage/native_observation.go, internal/stage/native_observation_test.go, internal/stage/outcome_input_artifact.go, internal/stage/task_acceptance_artifact.go</files>
+  <files>internal/controller/stage_outcome_preparation.go, internal/stage/native_observation.go, internal/stage/native_observation_test.go, internal/stage/outcome_input_artifact.go, internal/stage/task_acceptance_artifact.go, internal/stage/task_acceptance.go</files>
   <read_first>internal/stage/outcome_input_test.go, internal/stage/task_acceptance_test.go, internal/stage/outcome_intent_test.go, internal/controller/stage_outcome_preparation_test.go</read_first>
   <behavior>
     - The measured valid native outcome produces the same authenticated input and reaches original admission without extending its window.
@@ -107,6 +108,8 @@ Capture a source-bound before-fix run with -race -count=1 and the original20m wa
   </behavior>
   <action>
 Implement the measured source optimization, concentrating on repeated bulk/ref/object validation inside one synchronous read rather than eliminating fresh checks. Before editing production code, add a meaningful regression for the observed redundant work or resulting admission defect and a mutation case that would expose an unsafe version of the proposed change; observe the intended red behavior where applicable. Reuse existing adversarial tests instead of duplicating implementation-shaped assertions. Preserve independent current API checks, current filesystem object bytes/hash authentication, full reference catalog checks and every lease/financial/writer fence. If batching, scoped sharing or bounded inventory reuse is supported by measurements, keep it entirely inside a single synchronous read-only observation and invalidate it on return, errors and panic; public ObserveNativeRead must still begin an independent proof even for wrapped views. Preserve original bounds/fallback and forwarding-storer defenses. Do not turn fs metadata, an old API resourceVersion, cached Git objects or a prior success into authority for new mutation. Do not change exact existing log strings, chart/config contracts, generated files or any original regression assertions. Only modify the candidate reader files actually justified by measurement; leave unused candidates untouched. If the safe fix requires a materially different source path, retain the measurement and return its exact required scope for parent plan amendment rather than making an unreviewed broad rewrite.
+
+Reviewed measured scope amendment: baseline.json records26.8seconds dispatch,14 independent verify-input calls taking19.016 inclusive seconds, and targeted validateTaskAcceptance cost5.58 cumulative CPU-seconds. Root inspected validateTaskAcceptance and the faithful profile helper. Add task_acceptance.go to the candidate scope to avoid repeating the fully validated immutable Task receipt proof within one nativeObservation. Any memo must be keyed by the complete canonical receipt and inventory/path validation context, bounded by the existing shared observation limits, return independently owned TaskInput data and cease on observation closure. Preserve context cancellation and recursive inventory obligations on hits. All current membership, API identity/resourceVersion, approval, branch and policy checks still execute, as do uncached Git object/catalog final fences and independent observation/writer-callback boundaries. Tests must cover receipt mutation, returned-input mutation, independent/wrapped boundaries and fresh API mutation so reuse cannot hide a changed proof. Preserve baseline and profile artifacts; do not claim their overlapping CPU totals as wall savings. Parent-only PLAN revision does not change the immutable executor baseaac63a88e8417c62d115664f827026e073d7f146.
 
 Run focused adversarial checks, then the unchanged TestStageAcceptanceObservationDoesNotAcquireWriterLease and the faithful profile case with identical race/compiler/platform/limits. Preserve both original failures and any new failures; no retry-to-green. Compare completed RequestedAt-relative phases and operation counts, disclose instrumentation overhead and require an actual reduction in the selected cost plus unchanged authority behavior. An isolated green original test without this comparison is insufficient. Commit scoped source/test changes with normal hooks. If a safe optimization is not established, do not label an instrumentation-only commit as the source fix or declare the initiative complete.
   </action>
