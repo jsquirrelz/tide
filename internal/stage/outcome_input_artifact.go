@@ -25,6 +25,7 @@ const outcomeCheckInputPath = "stage-outcome-input.json"
 // independent runtime. Callers must hold the original Project Lease and repeat
 // admission gates before persisting input, intent, reservation or a Job.
 func NewOutcomeCheckInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, scope *tidev1.Stage, provider dispatch.ProviderSpec, image string, caps dispatch.Caps) (*OutcomeCheckInput, error) {
+	ctx = nativeAcceptanceContext(ctx, repo)
 	subject, err := ReadOutcomeSubject(ctx, reader, repo, scope)
 	if err != nil {
 		return nil, err
@@ -169,6 +170,7 @@ func (w OutcomeCheckInputWriter) persist(ctx context.Context, input *OutcomeChec
 // every accepted child and retained authored evidence. It supplies no current
 // acceptance, dispatch or financial authority.
 func ReadOutcomeCheckInputArtifact(ctx context.Context, repo *gogit.Repository, owner tidev1.ScopeRef, ref tidev1.StageArtifactRef) (*OutcomeCheckInput, error) {
+	ctx = nativeAcceptanceContext(ctx, repo)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

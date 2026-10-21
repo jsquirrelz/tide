@@ -133,6 +133,11 @@ func taskFromAcceptance(record *TaskAcceptance) *tidev1.Task {
 }
 
 func validateTaskAcceptance(ctx context.Context, repo *gogit.Repository, record *TaskAcceptance) (*TaskInput, error) {
+	ctx = nativeAcceptanceContext(ctx, repo)
+	return observeTaskAcceptanceProof(ctx, repo, record, func() (*TaskInput, error) { return validateObservedTaskAcceptance(ctx, repo, record) })
+}
+
+func validateObservedTaskAcceptance(ctx context.Context, repo *gogit.Repository, record *TaskAcceptance) (*TaskInput, error) {
 	if record == nil || record.Version != 1 || record.Task.Kind != kindTask || record.Project.Kind != kindProject {
 		return nil, fmt.Errorf("invalid Task acceptance identity")
 	}

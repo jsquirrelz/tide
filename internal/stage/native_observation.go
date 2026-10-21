@@ -3,6 +3,7 @@ package stage
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,7 @@ type nativeInputObservationKey struct {
 	reads          *acceptanceReads
 	historicalPath string
 	currentPath    string
+	taskProof      bool
 }
 
 type nativeAcceptanceObservationKey struct {
@@ -58,14 +60,15 @@ type nativeObservedObject struct {
 }
 type nativeObservation struct {
 	storage.Storer
-	fresh       storage.Storer
-	objects     map[plumbing.Hash]nativeObservedObject
-	references  map[plumbing.ReferenceName]*plumbing.Reference
-	bytes       int64
-	active      bool
-	inputs      map[nativeInputObservationKey][]byte
-	acceptances map[nativeAcceptanceObservationKey][]byte
-	exhausted   bool
+	fresh        storage.Storer
+	objects      map[plumbing.Hash]nativeObservedObject
+	references   map[plumbing.ReferenceName]*plumbing.Reference
+	bytes        int64
+	active       bool
+	inputs       map[nativeInputObservationKey][]byte
+	acceptances  map[nativeAcceptanceObservationKey][]byte
+	exhausted    bool
+	defaultReads *acceptanceReads
 }
 type filesystemNativeObservation struct {
 	*nativeObservation
@@ -112,14 +115,22 @@ func observeNativeRead[T any](ctx context.Context, repo *gogit.Repository, read 
 	if !within {
 		return read(repo)
 	}
-	s := &nativeObservation{Storer: repo.Storer, fresh: repo.Storer, objects: make(map[plumbing.Hash]nativeObservedObject), references: refs, active: true, inputs: make(map[nativeInputObservationKey][]byte), acceptances: make(map[nativeAcceptanceObservationKey][]byte)}
+	_, defaultReads := withAcceptanceReads(ctx)
+	s := &nativeObservation{Storer: repo.Storer, fresh: repo.Storer, objects: make(map[plumbing.Hash]nativeObservedObject), references: refs, active: true, defaultReads: defaultReads, inputs: make(map[nativeInputObservationKey][]byte), acceptances: make(map[nativeAcceptanceObservationKey][]byte)}
 	observed := *repo
 	observed.Storer = s
 	if disk, ok := repo.Storer.(interface{ Filesystem() billy.Filesystem }); ok {
 		s.fresh = filesystem.NewStorage(disk.Filesystem(), cache.NewObjectLRU(0))
 		observed.Storer = &filesystemNativeObservation{nativeObservation: s, fs: disk.Filesystem()}
 	}
-	defer func() { s.active = false; s.objects = nil; s.references = nil; s.inputs = nil; s.acceptances = nil }()
+	defer func() {
+		s.active = false
+		s.objects = nil
+		s.references = nil
+		s.inputs = nil
+		s.acceptances = nil
+		s.defaultReads = nil
+	}()
 	value, err := read(&observed)
 	if err != nil {
 		return zero, err
@@ -321,4 +332,107 @@ func (s *nativeObservation) check(ctx context.Context) error {
 		}
 	}
 	return ctx.Err()
+}
+
+// Only immutable history is shared here. Current Task membership, approvals,
+// policy and API fences still execute in the caller. Reusing this entry never
+// extends the enclosing synchronous observation or its shared memory bounds.
+func observeTaskAcceptanceProof(ctx context.Context, repo *gogit.Repository, record *TaskAcceptance, read func() (*TaskInput, error)) (*TaskInput, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if repo == nil || record == nil {
+		return MeasureAdmission(ctx, "task-proof-unbuffered", read)
+	}
+	scoped, ok := repo.Storer.(interface{ nativeObjectObservation() *nativeObservation })
+	if !ok {
+		return MeasureAdmission(ctx, "task-proof-unbuffered", read)
+	}
+	state := scoped.nativeObjectObservation()
+	if !state.active || state.exhausted {
+		return MeasureAdmission(ctx, "task-proof-unbuffered", read)
+	}
+	raw, err := canonicalJSON(record)
+	if err != nil || len(raw) > plannerInputMaxBytes {
+		return MeasureAdmission(ctx, "task-proof-unbuffered", read)
+	}
+
+	// Kubernetes JSON timestamps omit subsecond precision. The key may represent
+	// only the canonical value that was actually validated, never a different
+	// in-memory receipt that happens to serialize identically.
+	var canonical TaskAcceptance
+	if err := json.Unmarshal(raw, &canonical); err != nil || !reflect.DeepEqual(record, &canonical) {
+		return MeasureAdmission(ctx, "task-proof-noncanonical", read)
+	}
+	_, reads := withAcceptanceReads(ctx)
+	historicalPath, _ := ctx.Value(acceptancePathKey{}).([]string)
+	currentPath, _ := ctx.Value(currentAcceptancePathKey{}).([]string)
+	key := nativeInputObservationKey{owner: record.Task, artifact: tidev1.StageArtifactRef{SHA256: fmt.Sprintf("%x", sha256.Sum256(raw))}, reads: reads, historicalPath: fmt.Sprintf("%q", historicalPath), currentPath: fmt.Sprintf("%q", currentPath), taskProof: true}
+	if cached, found := state.inputs[key]; found {
+		return MeasureAdmission(ctx, "task-proof-reuse", func() (*TaskInput, error) {
+			var proof nativeAcceptedReceipt
+			if err := json.Unmarshal(cached, &proof); err != nil {
+				return nil, err
+			}
+			for _, ref := range proof.Stages {
+				if err := reads.observe(ref); err != nil {
+					return nil, err
+				}
+			}
+			for _, ref := range proof.Tasks {
+				if err := reads.observeTask(ref); err != nil {
+					return nil, err
+				}
+			}
+			var input TaskInput
+			if err := json.Unmarshal(proof.Record, &input); err != nil {
+				return nil, err
+			}
+			return &input, nil
+		})
+	}
+	input, err := MeasureAdmission(ctx, "task-proof-read", read)
+	if err != nil {
+		return nil, err
+	}
+	if state.exhausted || len(state.inputs)+len(state.acceptances) >= nativeObservationObjectLimit {
+		return input, nil
+	}
+	raw, err = canonicalJSON(input)
+	if err != nil {
+		return nil, err
+	}
+	proof := nativeAcceptedReceipt{Record: raw}
+	for _, ref := range reads.owners {
+		proof.Stages = append(proof.Stages, ref)
+	}
+	for _, ref := range reads.tasks {
+		proof.Tasks = append(proof.Tasks, ref)
+	}
+	raw, err = canonicalJSON(proof)
+	if err != nil {
+		return nil, err
+	}
+	if state.bytes+int64(len(raw)) <= nativeObservationByteLimit {
+		state.inputs[key] = raw
+		state.bytes += int64(len(raw))
+	}
+	return input, nil
+}
+
+// Independent reader calls with no explicit inventory still share the bounded
+// inventory owned by this synchronous observation. Explicit validation contexts
+// retain their own inventory and path. This context holds no proof across a
+// public observation boundary: every new observation owns a new proof buffer.
+func nativeAcceptanceContext(ctx context.Context, repo *gogit.Repository) context.Context {
+	if _, ok := ctx.Value(acceptanceReadsKey{}).(*acceptanceReads); ok || repo == nil {
+		return ctx
+	}
+	if scoped, ok := repo.Storer.(interface{ nativeObjectObservation() *nativeObservation }); ok {
+		state := scoped.nativeObjectObservation()
+		if state.active && !state.exhausted {
+			return context.WithValue(ctx, acceptanceReadsKey{}, state.defaultReads)
+		}
+	}
+	return ctx
 }

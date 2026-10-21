@@ -262,3 +262,24 @@ func TestAdmissionTimingNativeCancellation(t *testing.T) {
 	r.require(t, "native-revalidation", "cancelled")
 	r.require(t, "native-observation", "cancelled")
 }
+
+func TestAdmissionTimingPreparationPhases(t *testing.T) {
+	for _, op := range []string{"preparation-input", "intent-persist", "loop-append", "task-proof-unbuffered", "task-proof-noncanonical", "task-proof-reuse", "task-proof-read"} {
+		records := &timingRecords{}
+		ctx := WithAdmissionTiming(context.Background(), records.add)
+		failure := errors.New("fixture failure")
+		if err := MeasureAdmissionError(ctx, op, func() error { return failure }); err != failure {
+			t.Fatal("changed failure")
+		}
+		records.require(t, op, "error")
+		func() {
+			defer func() {
+				if recover() != failure {
+					t.Fatal("changed panic")
+				}
+			}()
+			MeasureAdmissionError(ctx, op, func() error { panic(failure) })
+		}()
+		records.require(t, op, "panic")
+	}
+}

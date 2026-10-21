@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	billy "github.com/go-git/go-billy/v5"
 	gogit "github.com/go-git/go-git/v5"
@@ -570,5 +571,230 @@ func TestNativeObservationDoesNotInheritWrappedReferences(t *testing.T) {
 	})
 	if outerErr == nil || outerValue {
 		t.Fatal("outer observation accepted deleted reference", outerValue, outerErr)
+	}
+}
+
+// Immutable acceptance validation is shared by the historical receipt and the
+// current membership reader inside one proof. API membership remains fresh.
+func TestNativeObservationTaskProofReuse(t *testing.T) {
+	_, repo, project, _, tasks := outcomeSubjectFixture(t)
+	task := tasks[0]
+	ctx, _ := withAcceptanceReads(context.Background())
+	_, record, err := ReadTaskAcceptance(ctx, repo, task.Namespace, tidev1.ScopeRef{Kind: kindProject, Name: project.Name, UID: string(project.UID)}, tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, task.Status.StageExecution.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (bool, error) {
+		state := view.Storer.(interface{ nativeObjectObservation() *nativeObservation }).nativeObjectObservation()
+		counter := &nativeAcceptanceReadCounter{Storer: view.Storer, state: state, fs: view.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()}
+		counted := *view
+		counted.Storer = counter
+		input, err := validateTaskAcceptance(ctx, &counted, record)
+		if err != nil {
+			return false, err
+		}
+		first := counter.reads
+		counter.reads = 0
+		goal := input.Spec.PromptPath
+		input.Spec.PromptPath = "mutated returned input"
+		again, err := validateTaskAcceptance(ctx, &counted, record)
+		if err != nil {
+			return false, err
+		}
+		if again.Spec.PromptPath != goal {
+			t.Fatal("immutable proof returned aliased input")
+		}
+		t.Logf("historical Task proof traversals: first=%d repeated=%d", first, counter.reads)
+		if first <= 8 || counter.reads > 8 {
+			t.Errorf("duplicate immutable Task proof traversed %d objects after initial %d", counter.reads, first)
+		}
+		changed := *record
+		changed.Verification.CheckedCommit = "1111111111111111111111111111111111111111"
+		if value, err := validateTaskAcceptance(ctx, &counted, &changed); err == nil || value != nil {
+			t.Fatal("changed complete receipt inherited original proof", err)
+		}
+
+		changed = *record
+		changed.Execution.RequestedAt.Time = changed.Execution.RequestedAt.Add(time.Nanosecond)
+		if value, err := validateTaskAcceptance(ctx, &counted, &changed); err == nil || value != nil {
+			t.Fatal("lossy timestamp serialization concealed changed receipt", err)
+		}
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		if value, err := validateTaskAcceptance(cancelled, &counted, record); err == nil || value != nil {
+			t.Fatal("cancelled read inherited immutable proof", err)
+		}
+		return true, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNativeObservationTaskProofStillChecksCurrentAPI(t *testing.T) {
+	api, repo, _, _, tasks := outcomeSubjectFixture(t)
+	ctx, _ := withAcceptanceReads(context.Background())
+	task := tasks[0]
+	_, err := ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (bool, error) {
+		if _, _, err := ObserveAcceptedTask(ctx, api, view, task); err != nil {
+			return false, err
+		}
+		task.Spec.PromptPath = "changed after immutable proof"
+		if err := api.Update(ctx, task); err != nil {
+			return false, err
+		}
+		if ref, record, err := ObserveAcceptedTask(ctx, api, view, task); err == nil || ref != nil || record != nil {
+			t.Fatal("cached immutable proof concealed current API change", err)
+		}
+		return true, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNativeObservationTaskProofRetainsBoundaries(t *testing.T) {
+	for _, wrapped := range []bool{false, true} {
+		t.Run(fmt.Sprint(wrapped), func(t *testing.T) {
+			_, repo, project, _, tasks := outcomeSubjectFixture(t)
+			task := tasks[0]
+			ctx, _ := withAcceptanceReads(context.Background())
+			_, record, err := ReadTaskAcceptance(ctx, repo, task.Namespace, tidev1.ScopeRef{Kind: kindProject, Name: project.Name, UID: string(project.UID)}, tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, task.Status.StageExecution.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			value, err := ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (bool, error) {
+				if _, err := validateTaskAcceptance(ctx, view, record); err != nil {
+					return false, err
+				}
+				fs := view.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()
+				hash := plumbing.NewHash(record.Execution.Input.Commit)
+				if err := fs.Remove(filepath.Join("objects", hash.String()[:2], hash.String()[2:])); err != nil {
+					return false, err
+				}
+				fresh := *view
+				if wrapped {
+					fresh.Storer = &nestedInputReadCounter{Storer: view.Storer, fs: fs}
+				}
+				if proof, err := ObserveNativeRead(ctx, &fresh, func(independent *gogit.Repository) (*TaskInput, error) {
+					return validateTaskAcceptance(ctx, independent, record)
+				}); err == nil || proof != nil {
+					t.Fatal("independent observation inherited deleted immutable Task proof", err)
+				}
+				return true, nil
+			})
+			if err == nil || value {
+				t.Fatal("outer final fence accepted deleted Task input", value, err)
+			}
+		})
+	}
+}
+
+// The production current-membership caller does not receive the historical
+// reader's locally derived context. Both still belong to one native proof.
+func TestNativeObservationTaskProofSharesBackgroundInventory(t *testing.T) {
+	_, repo, project, _, tasks := outcomeSubjectFixture(t)
+	task := tasks[0]
+	ctx := context.Background()
+	_, err := ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (bool, error) {
+		state := view.Storer.(interface{ nativeObjectObservation() *nativeObservation }).nativeObjectObservation()
+		counter := &nativeAcceptanceReadCounter{Storer: view.Storer, state: state, fs: view.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()}
+		counted := *view
+		counted.Storer = counter
+		_, record, err := ReadTaskAcceptance(ctx, &counted, task.Namespace, tidev1.ScopeRef{Kind: kindProject, Name: project.Name, UID: string(project.UID)}, tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, task.Status.StageExecution.ID)
+		if err != nil {
+			return false, err
+		}
+		first := counter.reads
+		counter.reads = 0
+		if _, err := validateTaskAcceptance(ctx, &counted, record); err != nil {
+			return false, err
+		}
+		t.Logf("background historical/current Task proof: first=%d repeated=%d", first, counter.reads)
+		if counter.reads > 8 {
+			t.Errorf("local reader context fragmented synchronous proof: %d repeated object reads", counter.reads)
+		}
+		return true, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNativeObservationTaskProofReplaysDefaultInventory(t *testing.T) {
+	_, repo, project, _, tasks := outcomeSubjectFixture(t)
+	task := tasks[0]
+	ctx := context.Background()
+	ref, record, err := ReadTaskAcceptance(ctx, repo, task.Namespace, tidev1.ScopeRef{Kind: kindProject, Name: project.Name, UID: string(project.UID)}, tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, task.Status.StageExecution.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (bool, error) {
+		state := view.Storer.(interface{ nativeObjectObservation() *nativeObservation }).nativeObjectObservation()
+		state.defaultReads.tasks[string(task.UID)] = *ref
+		if _, err := validateTaskAcceptance(ctx, view, record); err != nil {
+			return false, err
+		}
+		changed := *ref
+		changed.Commit = "1111111111111111111111111111111111111111"
+		state.defaultReads.tasks[string(task.UID)] = changed
+		if input, err := validateTaskAcceptance(ctx, view, record); err == nil || input != nil {
+			t.Fatal("shared default inventory hid a conflicting receipt", err)
+		}
+		return true, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNativeObservationDefaultInventoryLifetime(t *testing.T) {
+	for _, finish := range []string{"success", "error", "panic"} {
+		t.Run(finish, func(t *testing.T) {
+			repo, _, _, _ := observationFixture(t)
+			ctx := context.Background()
+			var escaped *gogit.Repository
+			var state *nativeObservation
+			func() {
+				defer func() {
+					if v := recover(); finish == "panic" && v != "fixture panic" || finish != "panic" && v != nil {
+						t.Fatal("changed panic", v)
+					}
+				}()
+				_, _ = ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (bool, error) {
+					escaped = view
+					state = view.Storer.(interface{ nativeObjectObservation() *nativeObservation }).nativeObjectObservation()
+					inherited := state.defaultReads
+					for _, wrapped := range []bool{false, true} {
+						fresh := *view
+						if wrapped {
+							fresh.Storer = &nestedInputReadCounter{Storer: view.Storer, fs: view.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()}
+						}
+						if _, err := ObserveNativeRead(ctx, &fresh, func(independent *gogit.Repository) (bool, error) {
+							own := independent.Storer.(interface{ nativeObjectObservation() *nativeObservation }).nativeObjectObservation()
+							if own.defaultReads == inherited {
+								t.Fatal("independent public observation inherited implicit inventory")
+							}
+							return true, nil
+						}); err != nil {
+							return false, err
+						}
+					}
+					switch finish {
+					case "error":
+						return false, fmt.Errorf("fixture error")
+					case "panic":
+						panic("fixture panic")
+					}
+					return true, nil
+				})
+			}()
+			if state == nil || state.active || state.defaultReads != nil || state.inputs != nil || state.acceptances != nil {
+				t.Fatal("observation retained default inventory or proofs after exit")
+			}
+			if nativeAcceptanceContext(ctx, escaped).Value(acceptanceReadsKey{}) != nil {
+				t.Fatal("escaped view supplied an expired default inventory")
+			}
+		})
 	}
 }
