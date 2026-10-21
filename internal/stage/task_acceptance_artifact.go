@@ -181,6 +181,7 @@ func decodeTaskAcceptance(raw []byte) (*TaskAcceptance, error) {
 // direct retention ref, content, exact input/output/charge and check provenance.
 // It reads historical acceptance; current membership/approval are separate.
 func ReadTaskAcceptance(ctx context.Context, repo *gogit.Repository, namespace string, project, task tidev1.ScopeRef, id string) (*tidev1.StageArtifactRef, *TaskAcceptance, error) {
+	ctx = nativeAcceptanceContext(ctx, repo)
 	if repo == nil || !boundedText(namespace, 63) || project.Kind != kindProject || task.Kind != kindTask || !boundedText(project.UID, 128) || !boundedText(task.UID, 128) || !boundedText(id, 253) {
 		return nil, nil, fmt.Errorf("invalid Task acceptance identity")
 	}
