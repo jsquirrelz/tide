@@ -615,7 +615,7 @@ func TestNativeObservationTaskProofReuse(t *testing.T) {
 		}
 
 		changed = *record
-		changed.Execution.RequestedAt.Time = changed.Execution.RequestedAt.Time.Add(time.Nanosecond)
+		changed.Execution.RequestedAt.Time = changed.Execution.RequestedAt.Add(time.Nanosecond)
 		if value, err := validateTaskAcceptance(ctx, &counted, &changed); err == nil || value != nil {
 			t.Fatal("lossy timestamp serialization concealed changed receipt", err)
 		}
