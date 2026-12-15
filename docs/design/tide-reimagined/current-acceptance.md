@@ -1,5 +1,22 @@
 # Current adoption acceptance
 
+## 2026-12-14 — source and browser fixture qualification
+
+[Source checks and limitations](evidence/stage-source-qualification-20261214.json)
+and the [adoption record](adoption-record.md#december-14-source-qualification)
+distinguish local results from deployed acceptance. The different-depth fixture
+and read-only browser observer are available. Neither has qualified a live
+different-depth run. The [coding regression](evidence/stage-coding-20261214.json)
+reproduces on the pinned base. No provider run or accepted coding commit exists.
+Stage admission and dispatch remain separate opt-ins.
+
+On December 15 the final controller race run passed in 938.729 seconds.
+The Stage race run passed in 822.423 seconds. Both kept the original
+watchdogs. Uncached unit tests, all nine fast integration groups and the
+affected reruns passed. The Docker verifier probe failed to create a user
+namespace. The cluster, shipping images, live browser and coding gates
+remain open. No full A01–A19 row is promoted on local test results alone.
+
 <!-- quick261020-ssx:begin -->
 ## 2026-10-20 — bounded Task proof reuse reduces measured admission
 
@@ -101,7 +118,7 @@ remain open. Earlier7q1 preparation approval-pending statements are historical,
 superseded by this approved execution; no accepted requirement ID advances here.
 <!-- ovw-runtime-end -->
 
-Snapshot 2026-10-20 UTC; see the dated source, runtime and build/browser receipts. PASS applies only to the stated source and scope.
+The following October 20 snapshot preserves the source, runtime and browser results for that revision. PASS applies only to the stated scope.
 [History](adoption-record.md) retains full results and failures;
 [procedures](acceptance-verification.md) define acceptance.
 Full adoption and production deployment remain **unqualified**.
@@ -132,10 +149,14 @@ protected files and three unrelated worktree heads match.
 
 The latest [canonical dependent Task-check candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) ends its sole original window with one accepted Task, a suspended first executor, 10 reserved cents and an unaccepted root/Project. Current layout/accessibility procedures and terminal artifact reads retain HTTP 409 failures; the terminal main browser observer reaches its watchdog.
 
+## Acceptance matrix updated December 14
+
+The [December evidence](evidence/stage-source-qualification-20261214.json) adds source, envtest and browser fixture results. Historical failures remain open until the deployed procedure passes.
+
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Scoped native and retained-run browser PASS | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. [Retained-run browser checks](evidence/stage-resume-clean-build-20261007.json) pass six panes/dispatches, accounting, second artifact and exact checkout logs; full procedure remains. |
-| A02 | Same-depth isolated native diagnostic PASS; complete milestone unqualified | [October20 isolated evidence](evidence/stage-isolated-admission-20261020.json): three Tasks, four Stages, root/Project and complete native history/finance accept in two finite runs; independent overlap25/9seconds. Genuine different-depth work and the full procedure remain unqualified. The [October12 candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) retains its original FAIL. |
+| A02 | Same-depth isolated native diagnostic PASS; complete milestone unqualified | [October20 isolated evidence](evidence/stage-isolated-admission-20261020.json): three Tasks, four Stages, root/Project and complete native history/finance accept in two finite runs; independent overlap25/9seconds. The depth-two and depth-four fixture and join controls pass offline. Live overlap, acceptance and accounting remain unqualified. The [October12 candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) retains its original FAIL. |
 | A03 | Complete runtime NOT RUN | Topology/reference rejection, races and no partial dispatch. |
 | A04 | Complete runtime NOT RUN | Interrupted child reporting/materialization and restart. |
 | A05 | Complete runtime NOT RUN | Stale/ambiguous/current revision-bound approval. |
@@ -144,15 +165,15 @@ The latest [canonical dependent Task-check candidate](evidence/stage-dependent-t
 | A08 | Complete runtime NOT RUN | Rescope, independent continuation and pinned dependencies. |
 | A09 | Complete runtime NOT RUN | Simultaneous ancestor/Project limits, restart and Unknown. |
 | A10 | Complete runtime NOT RUN | Write interruptions, TTL cleanup and uniqueness. |
-| A11 | Complete browser NOT RUN | Desktop/eight-agent/narrow viewport procedure. |
+| A11 | Eight-agent fixture PASS | [1440×960](evidence/workbench-fixture-20261214-1440.png), [1280×800](evidence/workbench-fixture-20261214-1280.png) and [390×844](evidence/workbench-fixture-20261214-390.png) passed viewport checks. Keyboard navigation reached all eight sources. A real Project is still required. |
 | A12 | Current deployed procedure FAIL; earlier scoped PASS retained | [Current candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json): all 37 layout interactions complete, including pointer/keyboard bounds, movement, presets, pins, save/reload/reset and malformed storage recovery; five inspector/artifact HTTP 409 responses make the overall procedure exit 1. [Earlier 37-step PASS on `2ff3fa12`](evidence/workbench-layout-acceptance-20261007.json) remains historical evidence. |
 | A13 | Scoped Project links/history PASS; complete procedure NOT RUN | [Project-link correction on `2ff3fa12`](evidence/workbench-project-link-resolution-20261007.json): canonical/name-only links, stale/partial rejection, exact Stage/Task/dispatch and Back/Forward with pins/layout; full selection procedure remains. [Earlier roster scope](evidence/workbench-roster-scope.json). |
-| A14 | Complete browser NOT RUN | Delayed switching, stale responses, disconnect/pause/end. |
+| A14 | Scoped stream checks PASS | Chrome observed a growing fixture stream. Reconnect tests reject late frames and terminal events. Live switching, disconnect, pause and end still require the complete procedure. |
 | A15 | Complete browser NOT RUN | [Scoped exact streams PASS on `3a1d3c0d`](evidence/workbench-roster-scope.json); all roles and independent Events remain. |
 | A16 | Complete browser NOT RUN; current artifact probe FAIL | [Current candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) renders partial native accounting; terminal artifact probe exits 1 after two receipt checks on a direct accepted-Task artifact HTTP 409. Complete artifacts/checks/gates, role attribution and command handoffs remain open. |
-| A17 | Current remaining group FAIL; earlier scoped PASS retained | [Current candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json): 35 remaining keyboard/AX checks complete, but eleven workflow HTTP 409 responses make the overall procedure exit 1. [Earlier 52-check PASS](evidence/workbench-accessibility-acceptance-20261007.json) remains scoped evidence. Explicit separator percentage text, audible assistive technology and growing streams remain unqualified. |
+| A17 | Current remaining group FAIL; earlier scoped PASS retained | [Current candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json): 35 remaining keyboard/AX checks complete, but eleven workflow HTTP 409 responses make the overall procedure exit 1. [Earlier 52-check PASS](evidence/workbench-accessibility-acceptance-20261007.json) remains scoped evidence. The December fixture exposes separator percentages and a growing stream. Audible assistive technology and the live procedure remain unqualified. |
 | A18 | Scoped legacy Project links PASS; coexistence NOT RUN | [Inventory-resolved name-only links](evidence/workbench-project-link-resolution-20261007.json); continuing legacy/Stage coexistence and original evidence preservation remain. |
-| A19 | NOT RUN | Distinct-run import lineage and rollback with settlement/continuing legacy work. |
+| A19 | CLI import and root seal recovery PASS in envtest | The new Project has a distinct UID and zero inherited spend. A second Lease holder recovered the same seal and one root with the exact source artifact as context. Fresh execution IDs, independent verification, a manager restart, settlement and continued legacy operation remain unqualified. |
 
 Previous parser-only deployment used the correction in a clean `b214e39b` archive,
 with [October 12 build/runtime/native/preservation evidence](evidence/stage-parser-candidate-runtime-20261012.json).

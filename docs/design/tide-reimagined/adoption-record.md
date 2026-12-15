@@ -1,5 +1,149 @@
 # Adoption implementation record
 
+## December 14 source qualification
+
+This run began on December 14, 2026 in America/New_York. It preserves the
+October evidence and the historical same-depth replay. See the
+[source results](evidence/stage-source-qualification-20261214.json) and
+[acceptance matrix](current-acceptance.md) for the scope of each observation.
+The different-depth milestone, rollout and representative coding acceptance
+remain open.
+
+### Code and source checks
+
+The implementation at `2c6d4780` separates admission from dispatch. Both are
+off in the default chart. The Project reports each gate separately, including
+when retained work is observed. Stage Projects can pin an explicit root
+manifest, consume supplied plans and require accepted planning inputs. The
+reviewed [import command](../../cli.md) creates a fresh Project. Even a
+candidate output enters as context for a new decision. Neither approvals nor
+settled costs transfer. Production enablement and legacy API removal are
+separate decisions.
+
+The CLI integration test first refused an altered review. After creation it
+used the fixture checkout as the new clone and admitted the root through
+the Kubernetes API and Stage webhook. A second Lease holder saw the original
+seal and exactly one root. The Stage referenced the source artifact as
+context and had no planner execution or admitted plan. The legacy Project
+kept 39 cents spent. The imported Project had zero. This exercises root
+recovery without simulating a manager process restart.
+
+Both install and upgrade renders covered the default and all four explicit
+gate combinations. The chart refused each enabled gate without a namespace
+and rejected non-boolean values. The per-namespace binding test and read-only
+dashboard role assertions passed.
+
+The acceptance observation regression counted six reference inventory walks
+before the change and two afterward through the instrumented Git store. The
+independent filesystem check still runs. The scope of immutable proof reuse is
+one observation. A subsequent read must detect a removed reference. Outcome
+interruption tests restore separate Git repositories and API objects from
+common inputs. Recovery still compares the original request time, execution
+identity, Job, reservation and receipts. Each of the seven write boundaries
+runs its before/after cases as a pair, outside unrelated parallel tests.
+The 20-minute race watchdogs and runtime grace periods were retained.
+
+The first isolated controller rerun exposed a fixture that acquired a Lease
+without renewing it during preparation. The failed shared setup affected
+six test groups. At `498c9fb8` that fixture uses `AdmissionLease.Run` through
+the reservation and readback. A later caller can identify which test
+reported the setup failure. The other timed dispatch cases now run at most
+two at a time, with independent state. Lint, unit tests, the test inventory
+and both affected controller integration groups passed after this change.
+
+| Uncached race suite | Top-level passes | Opt-in skips | Failures | Seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Stage | 316 | 2 | 0 | 822.423 |
+| Controller, Stage and Native selectors | 189 | 3 | 0 | 938.729 |
+
+Neither suite reported a data race. The Stage tree stayed unchanged after
+its passing run. The controller run includes the final fixture cleanup.
+The skipped tests export fixtures, use a worker round trip or require
+opt-in profiling and private captures. See the JSON record for their names.
+The commands ran directly and serially. The new `make test-stage-race`
+target in [CONTRIBUTING.md](../../../CONTRIBUTING.md) reproduces the
+selectors and budgets. Seven offline demonstrations exercised its runner.
+Replaying both successful event streams through its summary reader also
+reproduced these counts. These results qualify the source checks only.
+
+The clean build used an archive of committed files, `make demo-fixture`,
+`go mod tidy -diff` and `go build -o <output-directory>/ ./cmd/...`.
+The archive requires the generated fixture for the embedded demo. Local Go
+binaries were built. No current manager or dashboard image passed a live
+qualification in this run.
+
+The power interruption affected controller Lease observations and an SSE
+idle-timeout test. The unchanged SSE test passed 20 fresh iterations. The
+clean archive of `e1cab7d5` passed uncached `make test` (47 packages) and
+the checkout passed all nine `make test-int-fast` groups, including 63
+envtest cases and 466 controller API cases with no skips. The outcome
+completion selector finished in 42.827 seconds after the fixture changes,
+compared with 119.726 seconds in an earlier passing run. Load differed
+between runs. The results are individual observations.
+
+The dashboard suite passed 522 tests and the embedded assets matched a
+fresh build. All 677 local verifier tests passed. The available September
+verifier image passed container probes a–f. Probe g failed when Bubblewrap
+could not create a user namespace in Docker. No sandbox setting was relaxed.
+The verifier image gate remains open.
+
+### What a different-depth run must prove
+
+The additional harness checks landed in `8390e8a5`. The shallow executor is
+under a depth-two Stage and the deep executor is under a depth-four Stage on
+a separate branch. The named `subagent` containers must overlap for a
+positive interval. The accepted join must consume the exact accepted outputs
+through the corresponding sealed ancestors. The audit rejects an unrelated
+overlap, a missing prerequisite and overlap attributable only to a sidecar.
+An offline replay cannot establish that these branches actually ran together.
+
+For a fresh isolated run, build `./cmd/tide-stage-audit` from the same source
+as the manager. Use the seven digests emitted by
+`python3 -B scripts/stage-cpu-comparison/isolated.py reader-flags` in the
+Go linker flags. Also set `applicationSource` and `managerImage` in
+`github.com/jsquirrelz/tide/test/qualification/stagecpu/nativeaudit` with
+`-X` to the exact source revision and immutable image reference. Check the
+result with `--expected-source-binding`. The default reader retains historical
+bindings for replay.
+
+Use `topology: different-depth` in the isolated target. Its `workbench`
+object binds the dashboard `image`, CRI `configID`, and distinct loopback
+`debugPort` and `dashboardPort` values. Use a dedicated Chrome profile and
+forward the fresh namespace's dashboard service when it becomes ready.
+Include `dashboardRulesSHA256` in the exact execution authorization, computed
+over the canonical JSON of `isolated.dashboard_rules()`. The diagnostic
+renders the shipped read-only dashboard rules into that namespace. It checks
+the running image, service account and read-only workspace mount. Manager
+permissions in this diagnostic still belong to the fixture. Final shipping
+qualification requires the actual Helm installation and restart tests.
+
+Capture the growing stream before the executor exits. Retain the original
+2,400-second window for the live visit, native audit, Task and ancestor
+acceptance, Project acceptance and reconciliation of each reservation and
+charge. A fixture screenshot or configured worker count cannot close A02.
+
+### Scope and limitations
+
+The local Chrome run used the built workbench and eight deterministic
+dispatches. It checked desktop and mobile layout, keyboard reachability,
+log activation, history and persisted separator positions. A separate local
+stream grew from two to three rendered lines. The deployed conflict and
+artifact failures recorded below still require a live rerun. The API retries
+only a bounded, confirmed same-identity change. A replacement or continuously
+changing snapshot still fails.
+
+No dedicated running Kind cluster was available. During image preparation
+Docker free space fell to about 426 MiB. Preparation stopped before cluster
+creation and the five affected local image tags were restored. A later
+read-only check measured 871,604 KiB free on the backing filesystem, below
+the runner's 1,250,459,648-byte minimum. Retained clusters and their evidence
+were left in place. No production changes were made.
+
+The [frozen coding case](evidence/stage-coding-20261214.json) reproduces three
+duplicate node declarations that the base scheduler silently merges. No
+provider call, accepted patch or cost result is recorded. The provider
+reference, exact model and maximum total spend remain unspecified.
+
 <!-- quick261020-m9s:begin -->
 ## 2026-10-20 — Linux reproduces the admission timing failure
 
