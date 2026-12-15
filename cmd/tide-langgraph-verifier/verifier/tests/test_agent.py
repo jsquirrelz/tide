@@ -74,6 +74,24 @@ def test_run_agent_one_tool_call_then_final_answer(monkeypatch, fixture_worktree
     assert result_text == "gate passed"
 
 
+def test_executor_reports_live_rounds_without_payloads(fixture_worktree: Path, capsys) -> None:
+    model = _fake_model([
+        AIMessage(content="", tool_calls=[{
+            "name": "write_file", "args": {"path": "out.txt", "content": "private content"}, "id": "call-1",
+        }]),
+        AIMessage(content="private answer"),
+    ])
+    usage: dict[str, int] = {}
+    assert agent.run_agent(model, "private prompt", role="executor", usage_sink=usage) == "private answer"
+    assert usage["iterations"] == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err.splitlines() == [
+        "started executor model request", "received executor model response",
+        "started executor model request", "received executor model response",
+    ]
+
+
 def test_run_agent_sums_usage_across_rounds(monkeypatch, fixture_worktree: Path) -> None:
     """D-1: a multi-round tool-calling loop must SUM usage_metadata across
     every AIMessage, not sample only the last one — the same two-message
@@ -419,7 +437,8 @@ def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
     result = agent.run_agent(_fake_model(["unused"]), "go")
 
     assert result == "final answer"
-    assert captured["config"] == {"recursion_limit": agent.RECURSION_LIMIT}
+    assert captured["config"]["recursion_limit"] == agent.RECURSION_LIMIT
+    assert len(captured["config"]["callbacks"]) == 1
     assert agent.RECURSION_LIMIT < 9999
 
 

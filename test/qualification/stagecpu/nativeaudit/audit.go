@@ -250,6 +250,9 @@ func captureItems(s *Snapshot, i int, items []json.RawMessage, namespace, projec
 			safe := core.PodStatus{Phase: v.Status.Phase}
 			for _, c := range v.Status.ContainerStatuses {
 				projected := core.ContainerStatus{Name: c.Name}
+				if running := c.State.Running; running != nil && !running.StartedAt.IsZero() {
+					projected.State.Running = &core.ContainerStateRunning{StartedAt: running.StartedAt}
+				}
 				if c.State.Terminated != nil {
 					t := c.State.Terminated
 					projected.State.Terminated = &core.ContainerStateTerminated{StartedAt: t.StartedAt,
@@ -537,6 +540,19 @@ func AuditDifferentDepth(ctx context.Context, repo *gogit.Repository, s Snapshot
 }
 
 func audit(ctx context.Context, repo *gogit.Repository, s Snapshot, differentDepth bool) Result {
+	// One exact API cut and one retained Git archive form a single read.
+	// ObserveNativeRead independently checks the objects and references again
+	// before publishing any result. Project acceptance retains its own fence.
+	result, err := stage.ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (Result, error) {
+		return auditSnapshot(ctx, view, s, differentDepth), nil
+	})
+	if err != nil {
+		return Result{RoleCounts: map[string]int{}, Errors: []string{"native archive observation failed"}}
+	}
+	return result
+}
+
+func auditSnapshot(ctx context.Context, repo *gogit.Repository, s Snapshot, differentDepth bool) Result {
 	a := auditState{
 		ctx: ctx, repo: repo, snapshot: s, reader: Reader{s}, project: s.Project,
 		result: Result{RoleCounts: map[string]int{}, Errors: []string{},

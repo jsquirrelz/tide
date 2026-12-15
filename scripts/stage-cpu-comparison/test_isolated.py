@@ -69,7 +69,8 @@ class IsolatedControls(unittest.TestCase):
         module = isolated.bind_module(self.target, self.binding)
         self.assertTrue(module.DIFFERENT_DEPTH)
         self.assertEqual(run.project(0)['spec']['outcomePrompt'], 'PARALLEL_ROOT')
-        emit = runpy.run_path(str(self.data / 'testdata/parent-reviewed-server.py'))['parallel_emission']
+        server = runpy.run_path(str(self.data / 'testdata/parent-reviewed-server.py'))
+        emit = server['parallel_emission']
         root = emit(module.project(0)['spec']['outcomePrompt'])['manifest']
         children = {v['childKey']: v['spec'] for v in root['children']}
         self.assertEqual(set(children), {'deep', 'shallow', 'join'})
@@ -85,6 +86,15 @@ class IsolatedControls(unittest.TestCase):
                 self.assertEqual(manifest['childMode'], 'tasks' if level == depth else 'stages')
             self.assertEqual(child['childKey'], key)
             self.assertEqual(spec['declaredOutputPaths'], [key + '.txt'])
+        # Only the shallow fixture has extra repository inspection rounds.
+        for goal in ('PARALLEL_LEAF', 'PARALLEL_DEPTH_FIRST', 'PARALLEL_DEPTH_THIRD', 'PARALLEL_DEPENDENT'):
+            plan = emit(goal)
+            for prompt in plan['taskPrompts'].values():
+                self.assertEqual('INSPECT_WORKTREE' in prompt, goal == 'PARALLEL_DEPTH_FIRST')
+        steps = server['SHALLOW_STEPS']
+        writes = [args for tool, args in steps if tool == 'write_file']
+        self.assertEqual(writes, [dict(path='first.txt', content='fixture first')])
+        self.assertEqual(steps[-1], ('git_read', {'git_args': 'status --short'}))
         self.target['topology'] = 'unknown'
         with self.assertRaises(run.Failure):
             isolated.bind_module(self.target, self.binding)
@@ -175,6 +185,23 @@ class IsolatedControls(unittest.TestCase):
         restored['git']['repoURL'] = original['git']['repoURL']
         self.assertEqual(restored, original)
         self.assertEqual((run.CONTEXT, run.CONTAINER, run.PINS, run.resources(0)), before)
+
+    def test_isolated_support_images_must_be_complete_and_role_bound(self):
+        pins = copy.deepcopy(run.PINS)
+        support = {role: dict(image=f'docker.io/library/tide-candidate-{role}@sha256:'+'c'*64,
+                              configID='sha256:'+'d'*64)
+                   for role in ('worker', 'push', 'credproxy', 'reporter', 'git-http')}
+        self.target['supportImages'] = support
+        module = isolated.bind_module(self.target, self.binding)
+        self.assertEqual(module.project(0)['spec']['subagent']['image'], support['worker']['image'])
+        for role, pin in support.items():
+            self.assertEqual(module.image(role), pin['image'])
+        self.assertEqual(run.PINS, pins)
+        for invalid in ({}, dict(support, manager=support['push']), dict(support, push=support['worker']),
+                        dict(support, worker=dict(support['worker'], image='worker:latest')),
+                        dict(support, worker=dict(support['worker'], configID=''))):
+            with self.assertRaises(run.Failure):
+                isolated.bind_module(dict(self.target, supportImages=invalid), self.binding)
 
     def test_real_backend_duplicate_admission_and_wrong_node_refuse(self):
         module = isolated.bind_module(self.target, self.binding)

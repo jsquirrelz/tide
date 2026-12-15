@@ -34,8 +34,11 @@ import (
 	"testing"
 	"time"
 
+	billy "github.com/go-git/go-billy/v5"
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/cache"
+	"github.com/go-git/go-git/v5/storage/filesystem"
 	tide "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	batch "k8s.io/api/batch/v1"
@@ -87,7 +90,7 @@ func TestTemporalRequiresOriginalPodOverlapAndJoin(t *testing.T) {
 }
 
 func TestTemporalRejectsSidecarOnlyInterval(t *testing.T) {
-	_, s := fixture(t)
+	s := fixtureSnapshot(t)
 	for _, role := range s.Roles {
 		if role.Kind != "executor" {
 			continue
@@ -159,6 +162,11 @@ func TestTemporalRequiresSealedDepthAndExactBranchReceipts(t *testing.T) {
 
 func fixture(t *testing.T) (*gogit.Repository, Snapshot) {
 	t.Helper()
+	return fixtureRepo(t), fixtureSnapshot(t)
+}
+
+func fixtureRepo(t *testing.T) *gogit.Repository {
+	t.Helper()
 	dir := t.TempDir()
 	f, err := os.Open("../testdata/full-positive/repo.tar.gz")
 	if err != nil {
@@ -204,6 +212,11 @@ func fixture(t *testing.T) (*gogit.Repository, Snapshot) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return repo
+}
+
+func fixtureSnapshot(t *testing.T) Snapshot {
+	t.Helper()
 	b, err := os.ReadFile("../testdata/full-positive/snapshot.json")
 	if err != nil {
 		t.Fatal(err)
@@ -212,15 +225,35 @@ func fixture(t *testing.T) (*gogit.Repository, Snapshot) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		t.Fatal(err)
 	}
-	return repo, s
+	return s
 }
+
+type auditFilesystem struct {
+	billy.Filesystem
+	catalogs int
+}
+
+func (f *auditFilesystem) ReadDir(path string) ([]os.FileInfo, error) {
+	if filepath.Clean(path) == "refs" {
+		f.catalogs++
+	}
+	return f.Filesystem.ReadDir(path)
+}
+
 func TestFullNativeAcceptedPositive(t *testing.T) {
 	repo, s := fixture(t)
+	fs := &auditFilesystem{Filesystem: repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()}
+	repo.Storer = filesystem.NewStorage(fs, cache.NewObjectLRU(0))
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	r := Audit(ctx, repo, s)
+	t.Logf("complete reference catalog walks: %d", fs.catalogs)
 	if !r.Pass || !r.TerminalDisposition {
 		t.Fatalf("genuine accepted full evidence failed: %+v", r)
+	}
+	// The outer audit and Project acceptance each read and revalidate once.
+	if fs.catalogs != 4 {
+		t.Fatalf("expected independent Project and archive reference checks, got %d walks", fs.catalogs)
 	}
 	if r.CostCents != 152 || r.Tokens != 28 || r.RoleCounts["planner"] != 4 || r.RoleCounts["executor"] != 3 || r.RoleCounts["taskcheck"] != 3 || r.RoleCounts["outcome"] != 4 {
 		t.Fatal("full accounting/count mismatch", r)
@@ -256,7 +289,7 @@ func TestTerminalDispositionDoesNotRequireAcceptancePass(t *testing.T) {
 }
 
 func TestTerminalDispositionRejectsAdmissionGaps(t *testing.T) {
-	_, s := fixture(t)
+	s := fixtureSnapshot(t)
 	v := s.Stages[0].DeepCopy()
 	if !terminalStageSlots(v) {
 		t.Fatal("full fixture lacks terminal Stage slots")
@@ -281,11 +314,13 @@ func TestTerminalDispositionRejectsAdmissionGaps(t *testing.T) {
 	}
 }
 func TestFullNativeMaterialNegatives(t *testing.T) {
+	readonly := fixtureRepo(t)
 	for _, fault := range []string{"deleted historical role", "forged accepted condition", "wrong loop", "wrong charge", "wrong count", "missing Pod", "zero overlap", "early join", "missing intent", "pending accounting", "missing acceptance", "changed acceptance", "stale acceptance identity", "changed integrated commit", "orphan output", "missing output", "unknown accounting", "wrong source contract"} {
 		t.Run(fault, func(t *testing.T) {
-			repo, s := fixture(t)
+			repo, s := readonly, fixtureSnapshot(t)
 			switch fault {
 			case "deleted historical role", "missing intent":
+				repo = fixtureRepo(t)
 				prefix := "refs/tide/task-settlements/"
 				if fault == "missing intent" {
 					prefix = "refs/tide/task-inputs/"
@@ -300,6 +335,7 @@ func TestFullNativeMaterialNegatives(t *testing.T) {
 					}
 				}
 			case "forged accepted condition":
+				repo = fixtureRepo(t)
 				for name := range s.Catalog {
 					if strings.HasPrefix(name, "refs/tide/stage-acceptances/") {
 						if err := repo.Storer.RemoveReference(plumbing.ReferenceName(name)); err != nil {
@@ -335,6 +371,7 @@ func TestFullNativeMaterialNegatives(t *testing.T) {
 			case "unknown accounting":
 				s.Project.Status.Budget.UnknownCostDispatches = 1
 			case "orphan output", "missing output":
+				repo = fixtureRepo(t)
 				for name, hash := range s.Catalog {
 					if strings.HasPrefix(name, "refs/tide/task-outputs/") {
 						if fault == "missing output" {
@@ -375,6 +412,9 @@ func TestFullNativeMaterialNegatives(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			r := Audit(ctx, repo, s)
+			if ctx.Err() != nil {
+				t.Fatal("audit timeout cannot establish a negative control", ctx.Err())
+			}
 			if r.Pass {
 				t.Fatal("material fault passed", fault)
 			}
@@ -447,6 +487,12 @@ func TestCapturePinsActualServerCutAndProjectsCredentials(t *testing.T) {
 					delete(item, "spec")
 					delete(item["metadata"].(map[string]any), "annotations")
 				}
+				if i == 4 {
+					item["status"] = json.RawMessage(`{"phase":"Running","containerStatuses":[
+						{"name":"subagent","state":{"running":{"startedAt":"2026-10-19T11:59:59Z"}},"containerID":"SYNTHETIC_CREDENTIAL"},
+						{"name":"push","state":{"waiting":{"message":"SYNTHETIC_CREDENTIAL"}}}
+					]}`)
+				}
 				b, _ := json.Marshal(map[string]any{"metadata": map[string]string{"resourceVersion": rv, "continue": continuation}, "items": []any{item}})
 				header := http.Header{"Date": []string{"Mon, 19 Oct 2026 12:00:00 GMT"}}
 				if fault == "missing Date" {
@@ -464,6 +510,12 @@ func TestCapturePinsActualServerCutAndProjectsCredentials(t *testing.T) {
 			if err != nil || calls != 5 || len(s.Cuts) != 5 {
 				t.Fatal("complete pinned capture failed", err, calls)
 			}
+			states := s.Pods[0].Status.ContainerStatuses
+			if len(states) != 2 || states[0].State.Running == nil ||
+				states[0].State.Running.StartedAt.UTC().Format(time.RFC3339) != "2026-10-19T11:59:59Z" ||
+				states[1].State.Running != nil {
+				t.Fatal("live executor start lost or attributed to the wrong container")
+			}
 			b, _ := json.Marshal(s)
 			if strings.Contains(string(b), "SYNTHETIC_CREDENTIAL") {
 				t.Fatal("credential-prone spec/annotation projected")
@@ -473,9 +525,10 @@ func TestCapturePinsActualServerCutAndProjectsCredentials(t *testing.T) {
 }
 
 func TestFinancialJobsCannotEscapeNativeAndObligationAudit(t *testing.T) {
+	repo := fixtureRepo(t)
 	for _, fault := range []string{"active missing source", "terminal unacknowledged", "active existing source", "invalid source kind", "wrong estimate", "missing estimate", "wrong role", "missing labels", "wrong acknowledgement", "terminal acknowledged without archive", "outstanding source without Job"} {
 		t.Run(fault, func(t *testing.T) {
-			repo, s := fixture(t)
+			s := fixtureSnapshot(t)
 			job := batch.Job{ObjectMeta: metav1.ObjectMeta{Name: "tide-project-" + string(s.Project.UID) + "-1", Namespace: s.Project.Namespace, UID: "orphan-job", Labels: map[string]string{"tideproject.k8s/project-uid": string(s.Project.UID), "tideproject.k8s/task-uid": string(s.Project.UID), "tideproject.k8s/attempt": "1", "tideproject.k8s/role": "planner", "tideproject.k8s/estimated-cost": "10"}, OwnerReferences: []metav1.OwnerReference{{APIVersion: tide.GroupVersion.String(), Kind: "Project", Name: "missing-original", UID: s.Project.UID, Controller: new(true)}}}}
 			switch fault {
 			case "outstanding source without Job":
@@ -545,7 +598,7 @@ func TestExportCanonicalFinancialSnapshot(t *testing.T) {
 	if !filepath.IsAbs(destination) {
 		t.Fatal("absolute export path required")
 	}
-	_, s := fixture(t)
+	s := fixtureSnapshot(t)
 	scheme := runtime.NewScheme()
 	if err := tide.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
@@ -679,7 +732,7 @@ func TestExportCanonicalFinancialSnapshot(t *testing.T) {
 }
 
 func TestRetainedFinancialAcknowledgementSurvivesDeletedSource(t *testing.T) {
-	_, s := fixture(t)
+	s := fixtureSnapshot(t)
 	var removed tide.Stage
 	for _, v := range s.Stages {
 		if v.Status.PlannerExecution != nil {

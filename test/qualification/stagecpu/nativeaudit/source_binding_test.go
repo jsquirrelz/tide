@@ -38,9 +38,10 @@ func TestCompiledSourceBindingIsExactAndIndependent(t *testing.T) {
 }
 
 func TestSourceBindingMismatchCannotPassTemporal(t *testing.T) {
+	repo := fixtureRepo(t)
 	for _, fault := range []string{"source", "image", "file"} {
 		t.Run(fault, func(t *testing.T) {
-			repo, snapshot := fixture(t)
+			snapshot := fixtureSnapshot(t)
 			snapshot.CausalSource = ExpectedSourceBinding()
 			switch fault {
 			case "source":

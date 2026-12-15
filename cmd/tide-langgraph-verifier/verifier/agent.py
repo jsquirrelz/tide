@@ -15,12 +15,13 @@ defaulted mid-run.
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING, Any
 
 import pydantic
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
-from langchain_core.callbacks import get_usage_metadata_callback
+from langchain_core.callbacks import BaseCallbackHandler, get_usage_metadata_callback
 from langchain_core.messages import AIMessage
 from langgraph.errors import GraphRecursionError
 
@@ -301,6 +302,22 @@ def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int
     return {**totals, "iterations": iterations, "usage_complete": complete}
 
 
+class _ModelProgress(BaseCallbackHandler):
+    """Publish only request boundaries and the registered role to the Pod log."""
+
+    def __init__(self, role: str) -> None:
+        self.role = role if role in ROLE_REGISTRY else "agent"
+
+    def on_chat_model_start(self, serialized: Any, messages: Any, **kwargs: Any) -> None:
+        print(f"started {self.role} model request", file=sys.stderr, flush=True)
+
+    def on_llm_end(self, response: Any, **kwargs: Any) -> None:
+        print(f"received {self.role} model response", file=sys.stderr, flush=True)
+
+    def on_llm_error(self, error: BaseException, **kwargs: Any) -> None:
+        print(f"{self.role} model request failed", file=sys.stderr, flush=True)
+
+
 def run_agent(
     model: BaseChatModel,
     prompt: str,
@@ -404,7 +421,7 @@ def run_agent(
                 try:
                     result = compiled.invoke(
                         {"messages": [{"role": "user", "content": prompt}]},
-                        config={"recursion_limit": RECURSION_LIMIT},
+                        config={"recursion_limit": RECURSION_LIMIT, "callbacks": [_ModelProgress(role)]},
                     )
                 except GraphRecursionError as exc:
                     if role == "planner":

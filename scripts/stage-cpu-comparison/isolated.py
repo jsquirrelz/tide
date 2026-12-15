@@ -41,9 +41,18 @@ def validate_target(target, binding):
     keys = {'context', 'kubeconfig', 'node', 'nodeUID', 'containerID',
             'startedAt', 'memoryBytes', 'cpu', 'namespaces', 'projects',
             'applicationSource', 'managerImage', 'managerConfigID', 'dataDirectory'}
-    if (not isinstance(target, dict) or set(target) - {'topology', 'workbench'} != keys or
+    if (not isinstance(target, dict) or set(target) - {'topology', 'workbench', 'supportImages'} != keys or
             target.get('topology', 'same-depth') not in ('same-depth', 'different-depth')):
         raise legacy.Failure('isolated target schema differs')
+    if 'supportImages' in target:
+        support = target['supportImages']
+        if not isinstance(support, dict) or set(support) != set(legacy.PINS) - {'manager', 'dashboard'}:
+            raise legacy.Failure('incomplete isolated support images')
+        for role, pin in support.items():
+            if (not isinstance(pin, dict) or set(pin) != {'image', 'configID'} or
+                    not re.fullmatch(r'docker\.io/library/tide-candidate-'+role+r'@sha256:[0-9a-f]{64}', str(pin['image'])) or
+                    not re.fullmatch(r'sha256:[0-9a-f]{64}', str(pin['configID']))):
+                raise legacy.Failure('invalid isolated image binding: '+role)
     if 'workbench' in target:
         ports = target['workbench']
         if (not isinstance(ports, dict) or set(ports) != {'debugPort', 'dashboardPort', 'image', 'configID'} or
@@ -119,6 +128,18 @@ def bind_module(target, binding):
         setattr(module, constant, copy.deepcopy(target[key]))
     module.PINS['manager'] = target['managerImage'].split('@sha256:')[1]
     module.ISOLATED_MANAGER_CONFIG_ID = target['managerConfigID']
+    module.SUPPORT_IMAGES = target.get('supportImages', {})
+    for role, pin in module.SUPPORT_IMAGES.items():
+        module.PINS[role] = pin['image'].split('@sha256:')[1]
+    if module.SUPPORT_IMAGES:
+        original_project = module.project
+
+        def project(index):
+            value = original_project(index)
+            value['spec']['subagent']['image'] = module.image('worker')
+            return value
+
+        module.project = project
     if module.WORKBENCH:
         module.PINS['dashboard'] = module.WORKBENCH['image'].split('@sha256:')[1]
         module.DASHBOARD_RULES = dashboard_rules()
@@ -235,6 +256,8 @@ def backend_type(module):
                     raise module.Failure('manager config identity differs')
                 if role == 'dashboard' and module.WORKBENCH and image['status']['id'] != module.WORKBENCH['configID']:
                     raise module.Failure('dashboard config identity differs')
+                if role in module.SUPPORT_IMAGES and image['status']['id'] != module.SUPPORT_IMAGES[role]['configID']:
+                    raise module.Failure(role+' config identity differs')
             if not self.audit.is_file():
                 raise module.Failure('built native audit missing')
 

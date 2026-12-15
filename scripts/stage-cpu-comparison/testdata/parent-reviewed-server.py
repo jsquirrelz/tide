@@ -5,6 +5,18 @@ import ssl
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+# The shallow branch does real work while the deeper branch plans. It never
+# receives a signal from the other branch or reads its files or status.
+SHALLOW_STEPS = [
+    ('git_read', {'git_args': 'rev-parse HEAD'}),
+    ('git_read', {'git_args': 'ls-tree HEAD'}),
+    ('git_read', {'git_args': 'show HEAD:README.md'}),
+    ('read_file', {'path': 'README.md'}),
+    ('write_file', {'path': 'first.txt', 'content': 'fixture first'}),
+    ('read_file', {'path': 'first.txt'}),
+    ('git_read', {'git_args': 'status --short'}),
+]
+
 def two_task_emission():
     (children, prompts) = ([], {})
     for (key, path, content) in [('first', 'result.txt', 'fixture result'), ('second', 'second.txt', 'fixture second')]:
@@ -58,6 +70,8 @@ def parallel_emission(goal):
                 spec['verification']['commands'] = ['test "$(cat first.txt)" = "fixture first"', 'test "$(cat third.txt)" = "fixture third"']
             children.append({'childKey': key, 'spec': spec})
             prompts[spec['promptPath']] = f'PARALLEL_{key.upper()}_TASK: Write {path} containing exactly {content}, with no other file changes.'
+            if goal == 'PARALLEL_DEPTH_FIRST':
+                prompts[spec['promptPath']] += ' INSPECT_WORKTREE: Inspect the base and README, then verify the file and worktree status.'
     else:
         raise ValueError('unknown parallel fixture goal')
     return {'version': 1, 'planningMarkdown': f'# Concurrent nested Stage fixture\nAssigned goal: {goal}.\n', 'manifest': {'manifestVersion': 1, 'childMode': mode, 'children': children}, 'acceptance': [{'id': 'parallel-' + goal.removeprefix('PARALLEL_').lower(), 'description': 'All assigned files pass independent checks and all children have original native acceptance.'}], 'taskPrompts': prompts}
@@ -105,10 +119,13 @@ class Handler(BaseHTTPRequestHandler):
         two_tasks = self.path == '/api/two/v1/chat/completions'
         parallel = self.path == '/api/parallel/v1/chat/completions'
         nested = self.path in ('/api/nested/v1/chat/completions', '/api/parallel/v1/chat/completions')
-        if two_tasks or nested:
-            time.sleep(12 if parallel and (not {'StagePlannerEmission', 'StageOutcomeDecision', 'GateDecision', 'ChildCRDEmission'} & {t['function']['name'] for t in body.get('tools', [])}) else 2)
         tools = {t['function']['name'] for t in body.get('tools', [])}
-        completed_tool = any((m.get('role') == 'tool' for m in body['messages']))
+        executor = not {'StagePlannerEmission', 'StageOutcomeDecision', 'GateDecision', 'ChildCRDEmission'} & tools
+        inspect = parallel and executor and 'INSPECT_WORKTREE' in json.dumps(body['messages'])
+        if two_tasks or nested:
+            time.sleep(17 if inspect else 12 if parallel and executor else 2)
+        rounds = sum(m.get('role') == 'tool' for m in body['messages'])
+        completed_tool = rounds > 0
         call = None
         if not completed_tool:
             call = ('git_read', {'git_args': 'show HEAD:README.md'})
@@ -126,7 +143,9 @@ class Handler(BaseHTTPRequestHandler):
         if two_tasks and completed_tool and ('StagePlannerEmission' in tools):
             call = ('StagePlannerEmission', two_task_emission())
         if nested:
-            if not completed_tool and 'write_file' in tools:
+            if inspect:
+                call = SHALLOW_STEPS[rounds] if rounds < len(SHALLOW_STEPS) else None
+            elif not completed_tool and 'write_file' in tools:
                 first = 'NESTED_FIRST_TASK' in json.dumps(body['messages']) or 'PARALLEL_FIRST_TASK' in json.dumps(body['messages'])
                 third = parallel and 'PARALLEL_THIRD_TASK' in json.dumps(body['messages'])
                 key = 'first' if first else 'third' if third else 'second'
@@ -140,7 +159,8 @@ class Handler(BaseHTTPRequestHandler):
         message = {'role': 'assistant', 'content': 'completed'}
         if call:
             (name, args) = call
-            message = {'role': 'assistant', 'content': None, 'tool_calls': [{'id': 'fixture_call', 'type': 'function', 'function': {'name': name, 'arguments': json.dumps(args)}}]}
+            call_id = f'fixture_call_{rounds}' if inspect else 'fixture_call'
+            message = {'role': 'assistant', 'content': None, 'tool_calls': [{'id': call_id, 'type': 'function', 'function': {'name': name, 'arguments': json.dumps(args)}}]}
         response = {'id': 'fixture', 'object': 'chat.completion', 'created': 1, 'model': 'fixture-coder', 'choices': [{'index': 0, 'message': message, 'finish_reason': 'tool_calls' if call else 'stop'}], 'usage': {'prompt_tokens': 8, 'completion_tokens': 2, 'total_tokens': 10}}
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
