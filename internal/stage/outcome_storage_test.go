@@ -110,14 +110,18 @@ func TestOutcomeInputRetainsExactSnapshotAndHistoricalEvidence(t *testing.T) {
 
 func TestOutcomeInputRejectsChangedProvenanceAndPublicationCuts(t *testing.T) {
 	t.Parallel()
+	seed, original, parent, input, base := outcomeStorageFixture(t)
+	published, err := base.Persist(context.Background(), parent, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := prepareOutcomeCopies(t, seed, original, parent)
 	for _, fault := range []string{"hash", "commit", "owner", "path", "execution", "indirect ref", "missing child ref", "stale version", "lost lease"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()
-			api, repo, scope, input, writer := outcomeStorageFixture(t)
-			ref, err := writer.Persist(ctx, scope, input)
-			if err != nil {
-				t.Fatal(err)
-			}
+			api, repo, scope := fixture(t)
+			writer, ref := base, published
+			writer.Reader, writer.Repository = api, repo
 			switch fault {
 			case "hash":
 				ref.SHA256 = strings.Repeat("f", 64)

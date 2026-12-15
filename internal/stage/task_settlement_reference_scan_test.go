@@ -274,12 +274,16 @@ func TestTaskSettlementNativeDirectoryBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	parent := filepath.Join(dir, taskSettlementReferencePrefix)
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
 	for n := 0; n <= taskSettlementReferenceScanMax; n++ {
-		if err := os.MkdirAll(filepath.Join(dir, taskSettlementReferencePrefix, fmt.Sprintf("%064x", n)), 0700); err != nil {
+		if err := os.Mkdir(filepath.Join(parent, fmt.Sprintf("%064x", n)), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if refs, err := scanTaskSettlementReferences(context.Background(), repo, 4); err == nil || refs != nil {
-		t.Fatal("directory scan exceeded its bound without error")
+	if refs, err := scanTaskSettlementReferences(context.Background(), repo, 4); err == nil || !strings.Contains(err.Error(), "directory scan exceeds bound") || refs != nil {
+		t.Fatal("directory scan did not reject the oversized inventory at its bound", err)
 	}
 }

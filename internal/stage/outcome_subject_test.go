@@ -35,6 +35,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
@@ -133,6 +134,11 @@ func outcomeSubjectObjects(t *testing.T) (client.Client, *tidev1.Project, *tidev
 		}
 		objects = append(objects, object)
 	}
+	return outcomeSubjectClient(t, objects), project, scope, tasks
+}
+
+func outcomeSubjectClient(t *testing.T, objects []client.Object) client.Client {
+	t.Helper()
 	scheme := runtime.NewScheme()
 	if err := tidev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
@@ -144,7 +150,36 @@ func outcomeSubjectObjects(t *testing.T) (client.Client, *tidev1.Project, *tidev
 			t.Fatal(err)
 		}
 	}
-	return &containingFixtureReader{Client: api}, project, scope, tasks
+	return &containingFixtureReader{Client: api}
+}
+
+// Prepare a table's common prefix once. Clone the entire inventory and Git
+// directory for each fault so no mutable status, reference or writer is shared.
+func prepareOutcomeCopies(t *testing.T, api client.Client, repo *gogit.Repository, scope *tidev1.Stage) func(*testing.T) (client.Client, *gogit.Repository, *tidev1.Stage) {
+	t.Helper()
+	ref := scope.Spec.ProjectRef
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: ref.Name, Namespace: scope.Namespace, UID: types.UID(ref.UID)}}
+	inventory, err := ReadProjectInventory(context.Background(), api, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inventory.Stages) != 1 || !reflect.DeepEqual(&inventory.Stages[0], scope) {
+		t.Fatal("expected exactly the original Stage in the fixture inventory")
+	}
+	return func(t *testing.T) (client.Client, *gogit.Repository, *tidev1.Stage) {
+		t.Helper()
+		stage := inventory.Stages[0].DeepCopy()
+		objects := make([]client.Object, 0, 2+len(inventory.Tasks))
+		objects = append(objects, inventory.Project.DeepCopy(), stage)
+		for i := range inventory.Tasks {
+			objects = append(objects, inventory.Tasks[i].DeepCopy())
+		}
+		client := outcomeSubjectClient(t, objects)
+		if !reflect.DeepEqual(stage, scope) {
+			t.Fatal("copy changed the original Stage")
+		}
+		return client, copyEvidenceRepo(t, repo), stage
+	}
 }
 
 func TestReadOutcomeSubjectRetainsAcceptedChildrenWithoutAcceptingStage(t *testing.T) {

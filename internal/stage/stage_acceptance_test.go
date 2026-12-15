@@ -36,14 +36,14 @@ import (
 // The accepted children are retained runtime evidence. Own verifier output,
 // charge, API and Lease callback remain explicitly synthetic component evidence.
 func stageAcceptanceFixture(t *testing.T) (client.Client, *gogit.Repository, *tidev1.Stage, StageAcceptanceWriter) {
-	return stageAcceptanceOutputFixture(t, nil)
+	return stageAcceptanceOutputFixture(t, outcomeOutputFixture, nil)
 }
 
-func stageAcceptanceOutputFixture(t *testing.T, change func(*dispatch.EnvelopeOut)) (client.Client, *gogit.Repository, *tidev1.Stage, StageAcceptanceWriter) {
+func stageAcceptanceOutputFixture(t *testing.T, fixture outcomeOutputFactory, change func(*dispatch.EnvelopeOut)) (client.Client, *gogit.Repository, *tidev1.Stage, StageAcceptanceWriter) {
 	t.Helper()
 	ctx := context.Background()
 	api, _, _, _ := outcomeSubjectObjects(t)
-	repo, scope, _, out, outputWriter := outcomeOutputFixture(t)
+	repo, scope, _, out, outputWriter := fixture(t)
 	e := scope.Status.VerificationExecution.DeepCopy()
 	scope.Status.VerificationExecution.State = plannerRequested
 	scope.Status.VerificationExecution.JobUID = ""
@@ -87,9 +87,10 @@ func stageAcceptanceOutputFixture(t *testing.T, change func(*dispatch.EnvelopeOu
 
 func TestStageAcceptanceHonorsOriginalLoopAndVerdict(t *testing.T) {
 	t.Parallel()
+	fixture := prepareOutcomeOutputs(t)
 	for _, fault := range []string{"deadline", "subsecond deadline", "budget", "unknown cost", "repairable", "blocked", "exact boundaries"} {
 		t.Run(fault, func(t *testing.T) {
-			_, repo, scope, writer := stageAcceptanceOutputFixture(t, func(out *dispatch.EnvelopeOut) {
+			_, repo, scope, writer := stageAcceptanceOutputFixture(t, fixture, func(out *dispatch.EnvelopeOut) {
 				switch fault {
 				case "deadline":
 					out.CompletedAt = time.Unix(1121, 0)
@@ -208,10 +209,26 @@ func TestStageAcceptanceFencesNativeInputAfterCallback(t *testing.T) {
 
 func TestStageAcceptanceHoldsChangedAuthority(t *testing.T) {
 	t.Parallel()
+	seed, original, parent, base := stageAcceptanceFixture(t)
+	fixture := prepareOutcomeCopies(t, seed, original, parent)
+	t.Run("unchanged authority", func(t *testing.T) {
+		api, repo, scope := fixture(t)
+		writer := base
+		writer.Reader, writer.Repository = api, repo
+		if ref, err := writer.Persist(context.Background(), scope); err != nil || ref == nil {
+			t.Fatal("copied fixture lost original authority", err)
+		}
+		name := stageAcceptanceReference(string(parent.UID), parent.Status.VerificationExecution.ID)
+		if _, err := original.Reference(name, false); !errors.Is(err, plumbing.ErrReferenceNotFound) {
+			t.Fatal("copy published into the seed repository", err)
+		}
+	})
 	for _, fault := range []string{"nil callback", "lost lease", "stale version", "changed policy", "missing settlement", "missing loop", "missing child", "branch rollback", "Stage hold", "unsettled", "failed"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()
-			api, repo, scope, writer := stageAcceptanceFixture(t)
+			api, repo, scope := fixture(t)
+			writer := base
+			writer.Reader, writer.Repository = api, repo
 			owner := tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}
 			e := scope.Status.VerificationExecution
 			switch fault {

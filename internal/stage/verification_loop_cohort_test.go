@@ -433,18 +433,36 @@ func TestVerificationLoopOriginalZeroRepairLimitHoldsPlanner(t *testing.T) {
 	}
 }
 
+// Prepare all five executions and verify the original charges once per table.
+// Each case rereads the complete ledger from its own writable copy before
+// removing any evidence or rewinding status.
+func prepareRepairMembership(t *testing.T) func(*testing.T) (*loopFixture, *VerificationLoop) {
+	t.Helper()
+	seed := retainedRepairCohortFixture(t)
+	copyFixture := prepareOutcomeCopies(t, seed.api, seed.repo, seed.scope)
+	return func(t *testing.T) (*loopFixture, *VerificationLoop) {
+		t.Helper()
+		api, repo, scope := copyFixture(t)
+		writer := seed.writer
+		writer.Reader, writer.Repository = api, repo
+		event := *seed.event
+		loop, err := ReadVerificationLoop(context.Background(), repo, event.Namespace, event.Project, event.Stage, event.LoopID)
+		cohortCheck(t, err)
+		return &loopFixture{api: api, repo: repo, scope: scope, writer: writer, event: &event}, loop
+	}
+}
+
 // Rewind only the synthetic API publication and loop membership. Native output
 // or settlement remains, modeling interrupted observation/reconstruction. Such
 // evidence must never allow a previously absent member to be appended late.
 func TestVerificationLoopRejectsLateRepairMembership(t *testing.T) {
 	t.Parallel()
+	fixture := prepareRepairMembership(t)
 	for index, role := range []string{"planner", "executor", "task-check", "outcome"} {
 		for _, evidence := range []string{"output", "archive"} {
 			t.Run(role+"/"+evidence, func(t *testing.T) {
 				ctx := context.Background()
-				f := retainedRepairCohortFixture(t)
-				loop, err := ReadVerificationLoop(ctx, f.repo, f.event.Namespace, f.event.Project, f.event.Stage, f.event.LoopID)
-				cohortCheck(t, err)
+				f, loop := fixture(t)
 				event := loop.events[index+1]
 				for n := event.Sequence; n <= len(loop.events); n++ {
 					cohortCheck(t, f.repo.Storer.RemoveReference(verificationLoopReference(event.Stage.UID, event.LoopID, n)))
@@ -492,7 +510,7 @@ func TestVerificationLoopRejectsLateRepairMembership(t *testing.T) {
 				}
 				// Prove identity, retained inputs and the surviving prefix are otherwise
 				// valid. A failure here would hide the new-member publication defect.
-				_, err = verifyVerificationLoopSource(ctx, f.api, &event, true)
+				_, err := verifyVerificationLoopSource(ctx, f.api, &event, true)
 				cohortCheck(t, err)
 				prefix, err := ReadVerificationLoop(ctx, f.repo, event.Namespace, event.Project, event.Stage, event.LoopID)
 				cohortCheck(t, err)
@@ -534,12 +552,11 @@ func TestVerificationLoopRepairMemberRetryPreservesChargedHistory(t *testing.T) 
 
 func TestVerificationLoopRefencesNewMemberAfterAuthority(t *testing.T) {
 	t.Parallel()
+	fixture := prepareRepairMembership(t)
 	for _, boundary := range []int{1, 2} {
 		t.Run(fmt.Sprint(boundary), func(t *testing.T) {
 			ctx := context.Background()
-			f := retainedRepairCohortFixture(t)
-			loop, err := ReadVerificationLoop(ctx, f.repo, f.event.Namespace, f.event.Project, f.event.Stage, f.event.LoopID)
-			cohortCheck(t, err)
+			f, loop := fixture(t)
 			event := loop.events[1]
 			for n := 2; n <= len(loop.events); n++ {
 				cohortCheck(t, f.repo.Storer.RemoveReference(verificationLoopReference(event.Stage.UID, event.LoopID, n)))

@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -38,8 +39,9 @@ def summarize(log, stderr, code):
             first_error = first_error or f"{name} {text}".strip()
         elif action == "build-output" and not text.startswith("# "):
             build_error = build_error or text
-        elif action == "output" and name and ".go:" in text:
+        elif action == "output" and name and re.match(r"\S+\.go:\d+: ", text):
             # Parallel tests interleave output. Only report diagnostics for a failed test.
+            # Stack frames (file.go:line +offset) can precede the assertion.
             diagnostics.setdefault(name, text)
         elif action == "fail" and name:
             if "/" not in name:
