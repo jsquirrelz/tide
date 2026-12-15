@@ -24,8 +24,31 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
+
+func TestStageRootAdmissionNotifications(t *testing.T) {
+	pending := &tidev1.Project{Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
+	sealed := pending.DeepCopy()
+	sealed.Status.StageRootAdmission = &tidev1.StageAdmissionRecord{Seal: "seal"}
+	for _, change := range []event.UpdateEvent{{ObjectOld: pending, ObjectNew: sealed}, {ObjectOld: sealed, ObjectNew: pending}} {
+		if !stageRootAdmissionChanged(change) {
+			t.Error("missed a root admission change")
+		}
+	}
+	ready := sealed.DeepCopy()
+	ready.Status.Conditions = []metav1.Condition{{Type: "StageReady", Status: metav1.ConditionTrue}}
+	ready.Status.Budget.CostSpentCents = 1
+	if stageRootAdmissionChanged(event.UpdateEvent{ObjectOld: sealed, ObjectNew: ready}) {
+		t.Error("readiness or accounting retriggered root admission")
+	}
+	legacy := pending.DeepCopy()
+	legacy.Spec.TopologyMode = ""
+	if stageRootAdmissionChanged(event.UpdateEvent{ObjectOld: sealed, ObjectNew: legacy}) {
+		t.Error("Stage admission watch selected a legacy Project")
+	}
+}
 
 func TestStageMembersNotifyExactProjectIncarnation(t *testing.T) {
 	ctx := context.Background()

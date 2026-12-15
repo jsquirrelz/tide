@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -29,7 +30,18 @@ import (
 	"k8s.io/apimachinery/pkg/util/uuid"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 )
+
+// Member events can arrive before the root seal is written. Observe that
+// status transition without feeding readiness and accounting writes back
+// into Project acceptance.
+func stageRootAdmissionChanged(e event.UpdateEvent) bool {
+	before, oldOK := e.ObjectOld.(*tidev1.Project)
+	after, newOK := e.ObjectNew.(*tidev1.Project)
+	return oldOK && newOK && after.Spec.TopologyMode == tidev1.TopologyModeStages &&
+		!reflect.DeepEqual(before.Status.StageRootAdmission, after.Status.StageRootAdmission)
+}
 
 const stageProjectAcceptedReason = "StageProjectAccepted"
 const stageRuntimeUnavailableReason = "StageRuntimeUnavailable"

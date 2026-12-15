@@ -20,6 +20,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -32,8 +33,10 @@ import (
 	stage "github.com/jsquirrelz/tide/internal/stage"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/tools/clientcmd"
 	configapi "k8s.io/client-go/tools/clientcmd/api"
@@ -41,6 +44,34 @@ import (
 )
 
 const stageImportNamespace = "stage-import-test"
+
+func stageTestNamespace() *corev1.Namespace {
+	GinkgoHelper()
+	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: stageImportNamespace}}
+	if err := k8sClient.Create(ctx, ns); !apierrors.IsAlreadyExists(err) {
+		Expect(err).NotTo(HaveOccurred())
+	}
+	return ns
+}
+
+func stageHistory(checkout string, source *tidev1.Project) (*gogit.Repository, func(string, any) tidev1.StageArtifactRef) {
+	GinkgoHelper()
+	repo, err := gogit.PlainInit(checkout, false)
+	Expect(err).NotTo(HaveOccurred())
+	tree, err := repo.Worktree()
+	Expect(err).NotTo(HaveOccurred())
+	save := func(path string, value any) tidev1.StageArtifactRef {
+		raw, err := json.Marshal(value)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(os.WriteFile(filepath.Join(checkout, path), raw, 0600)).To(Succeed())
+		_, err = tree.Add(path)
+		Expect(err).NotTo(HaveOccurred())
+		hash, err := tree.Commit(path, &gogit.CommitOptions{Author: &object.Signature{Name: "Test", Email: "fixture@example.invalid", When: time.Unix(1, 0)}})
+		Expect(err).NotTo(HaveOccurred())
+		return tidev1.StageArtifactRef{Path: path, Commit: hash.String(), SHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), SourceUID: string(source.UID)}
+	}
+	return repo, save
+}
 
 // The compiled operator CLI uses only this suite's temporary API server.
 var _ = Describe("Stage import", Label("envtest", "stage-import"), func() {
@@ -56,25 +87,11 @@ var _ = Describe("Stage import", Label("envtest", "stage-import"), func() {
 			AuthInfos:      map[string]*configapi.AuthInfo{"test": {ClientCertificateData: cfg.CertData, ClientKeyData: cfg.KeyData}},
 			Contexts:       map[string]*configapi.Context{"test": {Cluster: "test", AuthInfo: "test", Namespace: stageImportNamespace}},
 			CurrentContext: "test"}, kubeconfig)).To(Succeed())
-		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: stageImportNamespace}}
-		Expect(k8sClient.Create(ctx, ns)).To(Succeed())
+		ns := stageTestNamespace()
 		source := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "existing", Namespace: ns.Name}, Spec: tidev1.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://example.invalid/code.git"}}
 		Expect(k8sClient.Create(ctx, source)).To(Succeed())
 		checkout := filepath.Join(dir, "history")
-		repo, err := gogit.PlainInit(checkout, false)
-		Expect(err).NotTo(HaveOccurred())
-		tree, err := repo.Worktree()
-		Expect(err).NotTo(HaveOccurred())
-		save := func(path string, value any) tidev1.StageArtifactRef {
-			raw, err := json.Marshal(value)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(os.WriteFile(filepath.Join(checkout, path), raw, 0600)).To(Succeed())
-			_, err = tree.Add(path)
-			Expect(err).NotTo(HaveOccurred())
-			hash, err := tree.Commit(path, &gogit.CommitOptions{Author: &object.Signature{Name: "Test", Email: "fixture@example.invalid", When: time.Unix(1, 0)}})
-			Expect(err).NotTo(HaveOccurred())
-			return tidev1.StageArtifactRef{Path: path, Commit: hash.String(), SHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), SourceUID: string(source.UID)}
-		}
+		_, save := stageHistory(checkout, source)
 		artifact := save("candidate.json", map[string]int{"answer": 42})
 		roots := save("roots.json", json.RawMessage(`{"manifestVersion":1,"childMode":"stages","children":[{"childKey":"review","spec":{"title":"Review","goal":"Verify the candidate independently"}}]}`))
 		sourceKey := client.ObjectKeyFromObject(source)
@@ -132,6 +149,8 @@ var _ = Describe("Stage import", Label("envtest", "stage-import"), func() {
 		Expect(fresh.Status.StageRootAdmission).To(BeNil())
 		_, err = run("--create", proposal.ReviewSHA256)
 		Expect(err).To(HaveOccurred())
+		repo, err := gogit.PlainCloneContext(ctx, stageRepositoryPath(&fresh), true, &gogit.CloneOptions{URL: checkout})
+		Expect(err).NotTo(HaveOccurred())
 		verifyImportedRoot(repo, &fresh, artifact, review.Commit)
 		Expect(k8sClient.Get(ctx, sourceKey, &existing)).To(Succeed())
 		Expect(existing.UID).To(Equal(source.UID))
@@ -140,10 +159,68 @@ var _ = Describe("Stage import", Label("envtest", "stage-import"), func() {
 	})
 })
 
-// Exercise the same Lease, Git publication and API readback used by the
-// controller. The clone result is supplied by the test's local Git checkout.
-func verifyImportedRoot(repo *gogit.Repository, project *tidev1.Project, artifact tidev1.StageArtifactRef, base string) {
+func stageRepositoryPath(project *tidev1.Project) string {
+	return filepath.Join(stageWorkspaceRoot, string(project.UID), "workspace", "repo.git")
+}
+
+func awaitRootObservation(project *tidev1.Project) {
+	GinkgoHelper()
 	key := client.ObjectKeyFromObject(project)
+	Eventually(func() string {
+		var observed tidev1.Project
+		if err := k8sClient.Get(ctx, key, &observed); err != nil {
+			return err.Error()
+		}
+		ready := meta.FindStatusCondition(observed.Status.Conditions, "StageReady")
+		if observed.UID != project.UID || ready == nil || ready.Status != metav1.ConditionFalse || ready.ObservedGeneration != observed.Generation {
+			return ""
+		}
+		// The controller publishes the condition under the Project Lease.
+		// Do not race its release with the next admission attempt.
+		var leases coordinationv1.LeaseList
+		if err := k8sClient.List(ctx, &leases, client.InNamespace(project.Namespace)); err != nil {
+			return err.Error()
+		}
+		for i := range leases.Items {
+			lease := &leases.Items[i]
+			if metav1.IsControlledBy(lease, project) && lease.Spec.HolderIdentity == nil {
+				return ready.Reason
+			}
+		}
+		return "waiting for Project Lease release"
+	}, "10s", "100ms").Should(Equal("RootStagesPending"))
+}
+
+func projectRoots(project *tidev1.Project) []tidev1.Stage {
+	GinkgoHelper()
+	var stages tidev1.StageList
+	Expect(k8sClient.List(ctx, &stages, client.InNamespace(project.Namespace))).To(Succeed())
+	var roots []tidev1.Stage
+	for _, child := range stages.Items {
+		if child.Spec.ProjectRef.UID == string(project.UID) && child.Spec.ParentRef.Kind == "Project" {
+			roots = append(roots, child)
+		}
+	}
+	return roots
+}
+
+func bindStageWorkspace(project *tidev1.Project, base string) {
+	GinkgoHelper()
+	key := client.ObjectKeyFromObject(project)
+	// Observe both manager writes for this generation before publishing
+	// the local checkout. Their optimistic updates fence root admission.
+	Eventually(func() bool {
+		if err := k8sClient.Get(ctx, key, project); err != nil {
+			return false
+		}
+		for _, kind := range []string{"StageReady", "WorkspaceReady"} {
+			c := meta.FindStatusCondition(project.Status.Conditions, kind)
+			if c == nil || c.ObservedGeneration != project.Generation {
+				return false
+			}
+		}
+		return true
+	}, "10s", "100ms").Should(BeTrue())
 	Eventually(func() error {
 		if err := k8sClient.Get(ctx, key, project); err != nil {
 			return err
@@ -151,39 +228,165 @@ func verifyImportedRoot(repo *gogit.Repository, project *tidev1.Project, artifac
 		project.Status.Git = tidev1.GitStatus{CloneComplete: true, BaseSHA: base, BranchName: "fresh"}
 		return k8sClient.Status().Update(ctx, project)
 	}, "10s", "100ms").Should(Succeed())
+}
+
+func rootIntent(repo *gogit.Repository, lease *stage.AdmissionLease) stage.RootIntentWriter {
+	return stage.RootIntentWriter{
+		Reader: k8sClient, Status: k8sClient.Status(), Repository: repo, CheckExclusive: lease.Check,
+		Author: func(*tidev1.Project) (string, string) { return "Test", "fixture@example.invalid" },
+		Policy: func(context.Context, *tidev1.Project) (stage.ResolvedPolicy, error) {
+			return stage.ResolvePolicy(), nil
+		},
+	}
+}
+
+// Faults bracket actual API writes. Each retry uses another Lease holder
+// and starts from the persisted Project, child and Git evidence.
+type interruptedChildCreate struct {
+	client.Client
+	before bool
+	fault  error
+}
+
+func (w interruptedChildCreate) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	switch obj.(type) {
+	case *tidev1.Stage, *tidev1.Task:
+	default:
+		return w.Client.Create(ctx, obj, opts...)
+	}
+	if w.before {
+		return w.fault
+	}
+	if err := w.Client.Create(ctx, obj, opts...); err != nil {
+		return err
+	}
+	return w.fault
+}
+
+type interruptedStageStatus struct {
+	client.Client
+	before bool
+	fault  error
+}
+
+func (w interruptedStageStatus) Status() client.SubResourceWriter {
+	return interruptedSeal{SubResourceWriter: w.Client.Status(), before: w.before, fault: w.fault}
+}
+
+type interruptedSeal struct {
+	client.SubResourceWriter
+	before bool
+	fault  error
+}
+
+func (w interruptedSeal) Update(ctx context.Context, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+	var sealing bool
+	switch parent := obj.(type) {
+	case *tidev1.Project:
+		sealing = parent.Status.StageRootAdmission != nil
+	case *tidev1.Stage:
+		sealing = parent.Status.AdmittedRevision != nil
+	}
+	if sealing && w.before {
+		return w.fault
+	}
+	if err := w.SubResourceWriter.Update(ctx, obj, opts...); err != nil {
+		return err
+	}
+	if sealing {
+		return w.fault
+	}
+	return nil
+}
+
+// Exercise the same Lease, Git publication and API readback used by the
+// controller. The clone result is supplied by the test's local Git checkout.
+func verifyImportedRoot(repo *gogit.Repository, project *tidev1.Project, artifact tidev1.StageArtifactRef, base string) {
+	bindStageWorkspace(project, base)
+	key := client.ObjectKeyFromObject(project)
 	store := stage.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}
 	var sealed *tidev1.StageAdmissionRecord
-	for _, holder := range []string{"import", "restart"} {
+	var pending *tidev1.StageAdmissionRecord
+	var originalUID string
+	for _, holder := range []string{"before-create", "lost-create", "lost-seal", "restart"} {
+		By("reconciling the reviewed root with holder " + holder)
+		if holder == "restart" {
+			awaitRootObservation(project)
+			Expect(k8sClient.Get(ctx, key, project)).To(Succeed())
+		}
+		fault := errors.New("interrupted " + holder)
 		lease, err := store.Acquire(ctx, project, holder)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(lease.Run(ctx, func(work context.Context) error {
-			intent := stage.RootIntentWriter{
-				Reader: k8sClient, Status: k8sClient.Status(), Repository: repo, CheckExclusive: lease.Check,
-				Author: func(*tidev1.Project) (string, string) { return "Test", "fixture@example.invalid" },
-				Policy: func(context.Context, *tidev1.Project) (stage.ResolvedPolicy, error) {
-					return stage.ResolvePolicy(), nil
-				},
+		err = lease.Run(ctx, func(work context.Context) error {
+			intent := rootIntent(repo, lease)
+			admission := stage.DefaultRootAdmission{Intent: intent, Children: k8sClient}
+			switch holder {
+			case "before-create", "lost-create":
+				admission.Children = interruptedChildCreate{Client: k8sClient, before: holder == "before-create", fault: fault}
+			case "lost-seal":
+				admission.Intent.Status = interruptedSeal{SubResourceWriter: k8sClient.Status(), fault: fault}
 			}
-			_, err := (stage.DefaultRootAdmission{Intent: intent, Children: k8sClient}).Admit(work, project)
+			_, err := admission.Admit(work, project)
 			return err
-		})).To(Succeed())
+		})
+		if holder == "restart" {
+			Expect(err).NotTo(HaveOccurred())
+		} else {
+			Expect(err).To(MatchError(fault))
+		}
 		Expect(k8sClient.Get(ctx, key, project)).To(Succeed())
+		Expect(project.Status.Budget.CostSpentCents).To(BeZero())
+		Expect(project.Status.StageRootPending).NotTo(BeNil())
+		if pending == nil {
+			pending = project.Status.StageRootPending.DeepCopy()
+		}
+		Expect(project.Status.StageRootPending).To(Equal(pending))
+		children := projectRoots(project)
+		if holder == "before-create" {
+			Expect(children).To(BeEmpty())
+			Expect(project.Status.StageRootAdmission).To(BeNil())
+			continue
+		}
+		Expect(children).To(HaveLen(1))
+		child := &children[0]
+		Expect(child.Status.PlannerExecution).To(BeNil())
+		if holder == "lost-create" {
+			Expect(project.Status.StageRootAdmission).To(BeNil())
+			Expect(stage.VerifyContainingAdmission(ctx, k8sClient, repo, child)).To(HaveOccurred())
+			originalUID = string(child.UID)
+			By("rejecting invalid dependency patches while the root batch is pending")
+			proposed := child.DeepCopy()
+			proposed.Spec.ExecutionDependencies = []tidev1.StagePrerequisite{{
+				Target:   tidev1.ScopeRef{Kind: "Stage", Name: child.Name, UID: originalUID},
+				Revision: 1, Evidence: "accepted",
+			}}
+			Expect(k8sClient.Update(ctx, proposed, client.DryRunAll)).To(MatchError(ContainSubstring("cannot depend on itself")))
+			proposed.Spec.ExecutionDependencies[0].Target.UID = "replaced-stage"
+			Expect(k8sClient.Update(ctx, proposed, client.DryRunAll)).To(MatchError(ContainSubstring("dependency target identity")))
+			continue
+		}
+		Expect(string(child.UID)).To(Equal(originalUID))
 		Expect(project.Status.StageRootAdmission).NotTo(BeNil())
 		if sealed == nil {
 			sealed = project.Status.StageRootAdmission.DeepCopy()
 		} else {
 			Expect(project.Status.StageRootAdmission).To(Equal(sealed))
 		}
-		Expect(project.Status.Budget.CostSpentCents).To(BeZero())
 	}
-	var roots tidev1.StageList
-	Expect(k8sClient.List(ctx, &roots, client.InNamespace(key.Namespace))).To(Succeed())
-	Expect(roots.Items).To(HaveLen(1))
-	root := &roots.Items[0]
+	roots := projectRoots(project)
+	Expect(roots).To(HaveLen(1))
+	root := &roots[0]
 	Expect(root.UID).NotTo(BeEmpty())
 	Expect(root.Spec.ProjectRef.UID).To(Equal(string(project.UID)))
 	Expect(root.Spec.ContextRefs).To(Equal([]tidev1.StageArtifactRef{artifact}))
 	Expect(root.Status.PlannerExecution).To(BeNil())
 	Expect(root.Status.AdmittedRevision).To(BeNil())
 	Expect(stage.VerifyContainingAdmission(ctx, k8sClient, repo, root)).To(Succeed())
+	By("keeping the imported proposal immutable without blocking display edits")
+	rename := root.DeepCopy()
+	rename.Spec.Title = "Reviewed outcome"
+	Expect(k8sClient.Update(ctx, rename, client.DryRunAll)).To(Succeed())
+	change := root.DeepCopy()
+	change.Spec.Goal = "Replace the reviewed task"
+	Expect(k8sClient.Update(ctx, change, client.DryRunAll)).To(MatchError(ContainSubstring("sealed")))
 }

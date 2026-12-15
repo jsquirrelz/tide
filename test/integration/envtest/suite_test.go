@@ -66,11 +66,12 @@ import (
 // http://onsi.github.io/ginkgo/ to learn more about Ginkgo.
 
 var (
-	ctx       context.Context
-	cancel    context.CancelFunc
-	testEnv   *envtest.Environment
-	cfg       *rest.Config
-	k8sClient client.Client
+	ctx                context.Context
+	cancel             context.CancelFunc
+	testEnv            *envtest.Environment
+	cfg                *rest.Config
+	k8sClient          client.Client
+	stageWorkspaceRoot string
 	// mgrClient is the manager's cached client; it supports custom field indexers
 	// registered via mgr.GetFieldIndexer(). Use mgrClient in tests that call
 	// MatchingFields on custom indexes (e.g., .spec.planRef).
@@ -191,6 +192,7 @@ var _ = BeforeSuite(func() {
 	utilruntime.Must(admissionv1.AddToScheme(scheme.Scheme))
 
 	By("bootstrapping envtest environment for Layer A integration tests")
+	stageWorkspaceRoot = GinkgoT().TempDir()
 	testEnv = &envtest.Environment{
 		// Path is three levels up from test/integration/envtest/
 		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "..", "config", "crd", "bases")},
@@ -235,7 +237,7 @@ var _ = BeforeSuite(func() {
 	// Phase 04.1 P4.2 — Project AllowedRoutes denylist webhook.
 	Expect(webhookv1alpha3.SetupProjectWebhookWithManager(mgr, stageImportNamespace)).To(Succeed())
 	Expect(webhookv1alpha3.SetupStageWebhookWithManager(mgr, stageImportNamespace)).To(Succeed())
-	Expect(webhookv1alpha3.SetupTaskWebhookWithManager(mgr, "")).To(Succeed())
+	Expect(webhookv1alpha3.SetupTaskWebhookWithManager(mgr, stageImportNamespace)).To(Succeed())
 
 	mgrClient = mgr.GetClient()
 
@@ -358,8 +360,9 @@ func newPhase2ReconcilersForTest(mgr ctrl.Manager) error {
 	}
 
 	if err := (&controller.ProjectReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		StageWorkspaceRoot: stageWorkspaceRoot,
+		Client:             mgr.GetClient(),
+		Scheme:             mgr.GetScheme(),
 		Deps: controller.PlannerReconcilerDeps{
 			Dispatcher:           &stubDispatcher{},
 			HelmProviderDefaults: controller.ProviderDefaults{Image: testSubagentImage},

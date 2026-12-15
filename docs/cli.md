@@ -146,8 +146,16 @@ tide watch my-project
 tide watch my-project -n tide-system
 ```
 
-Polls `Project.Status.Phase` + active-Milestone count every second, printing
-a one-line update when state changes:
+The CLI polls every second and prints a line when status changes. For Stage
+Projects it reports the Project UID and the manager's last observed readiness,
+admission and dispatch conditions. Missing or older-generation observations
+show `Unknown`. A switch can be disabled while completed work stays accepted.
+
+```
+default/my-project uid=7e6c54ec-cc15-4e10-b372-e379da7d2640 topology=stages ready=True(StageProjectAccepted) admission=False(DisabledByManager) dispatch=True(EnabledByManager)
+```
+
+Legacy Projects retain the phase and active Milestone count.
 
 ```
 default/my-project phase=Running active_milestones=2

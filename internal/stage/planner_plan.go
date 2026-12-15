@@ -49,7 +49,7 @@ func (s PlannerPlanStore) Publish(ctx context.Context, expected *tidev1.Stage, b
 	if !reflect.DeepEqual(current.Status.PlannerExecution, expected.Status.PlannerExecution) {
 		return nil, fmt.Errorf("planner execution changed before plan publication")
 	}
-	if err := validatePlannerPlan(current, binding); err != nil {
+	if err := ValidatePlannerPlan(current, binding); err != nil {
 		return nil, err
 	}
 	if err := s.Validate(ctx, current.DeepCopy(), binding.DeepCopy()); err != nil {
@@ -100,7 +100,12 @@ func (s PlannerPlanStore) read(ctx context.Context, expected *tidev1.Stage) (*ti
 	return &current, nil
 }
 
-func validatePlannerPlan(scope *tidev1.Stage, binding *tidev1.StagePlanBinding) error {
+// ValidatePlannerPlan binds a proposed publication to the observed, settled
+// planner. The publisher must still verify the committed content and policy.
+func ValidatePlannerPlan(scope *tidev1.Stage, binding *tidev1.StagePlanBinding) error {
+	if scope == nil || binding == nil {
+		return fmt.Errorf("planner plan requires a Stage and binding")
+	}
 	e := scope.Status.PlannerExecution
 	if e == nil || e.State != plannerCompleted || !e.Settled || e.Output == nil || e.FinishedAt == nil || e.JobUID == "" || e.DispatchStartedAt == nil || e.Reservation == nil || e.OwnerUID != string(scope.UID) || e.ID == "" || binding.Revision < 1 || binding.Revision != e.TargetRevision {
 		return fmt.Errorf("planner plan requires the completed settled producer and target revision")

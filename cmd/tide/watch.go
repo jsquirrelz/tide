@@ -24,6 +24,7 @@ import (
 
 	"github.com/spf13/cobra"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -105,6 +106,19 @@ func readAndRender(ctx context.Context, k client.Client, ns, name string) string
 			return fmt.Sprintf("project/%s/%s: not found", ns, name)
 		}
 		return ""
+	}
+	if p.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
+		// Read all three observations from the same Project version. A
+		// missing switch does not imply permission or an operator hold.
+		condition := func(name string) string {
+			c := meta.FindStatusCondition(p.Status.Conditions, name)
+			if c == nil || c.ObservedGeneration != p.Generation {
+				return "Unknown"
+			}
+			return fmt.Sprintf("%s(%s)", c.Status, c.Reason)
+		}
+		return fmt.Sprintf("%s/%s uid=%s topology=stages ready=%s admission=%s dispatch=%s",
+			ns, name, p.UID, condition("StageReady"), condition("StageAdmissionEnabled"), condition("StageDispatchEnabled"))
 	}
 	phase := p.Status.Phase
 	if phase == "" {

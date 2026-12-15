@@ -115,3 +115,42 @@ func TestStageDevelopmentWebhookNamespaceBoundary(t *testing.T) {
 		}
 	})
 }
+
+func TestSealedStagePlannerPublication(t *testing.T) {
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "scope", UID: "p"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
+	ref := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+	digest := strings.Repeat("a", 64)
+	project.Status.StageRootAdmission = &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: 1, PlanDigest: digest}, Seal: strings.Repeat("b", 64)}
+	root := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "root", Namespace: project.Namespace, UID: "r"}, Spec: tidev1.StageSpec{
+		ProjectRef: ref, ParentRef: ref, ParentAdmission: tidev1.StageParentAdmission{Revision: 1, PlanDigest: digest, ChildKey: "root"}, Goal: "Review",
+	}}
+	artifact := func(path string) tidev1.StageArtifactRef {
+		return tidev1.StageArtifactRef{Path: path, Commit: strings.Repeat("c", 40), SHA256: strings.Repeat("d", 64), SourceUID: string(root.UID), ExecutionID: "producer"}
+	}
+	now := metav1.Now()
+	root.Status.PlannerExecution = &tidev1.StagePlannerExecution{ID: "producer", OwnerUID: string(root.UID), TargetRevision: 1,
+		State: "Completed", Settled: true, Reservation: &tidev1.StagePlannerReservation{}, JobUID: "job", DispatchStartedAt: &now, FinishedAt: &now, Output: new(artifact("output.json"))}
+	scheme := runtime.NewScheme()
+	if err := tidev1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root).Build()
+	v := StageCustomValidator{Reader: reader, StageAdmissionEnabled: true, StageAdmissionNamespace: project.Namespace}
+	proposed := root.DeepCopy()
+	proposed.Spec.Plan = &tidev1.StagePlanBinding{Revision: 1, Digest: strings.Repeat("e", 64), ChildMode: "tasks", Artifact: artifact("plan.md"),
+		ChildrenManifest: artifact("manifest.json"), Acceptance: []tidev1.StageAcceptanceCriterion{{ID: "review", Description: "Verify output"}}}
+	if _, err := v.ValidateUpdate(t.Context(), root, proposed); err != nil {
+		t.Fatalf("legitimate planner publication blocked: %v", err)
+	}
+	for _, mutate := range []func(*tidev1.Stage){
+		func(s *tidev1.Stage) { s.Spec.Goal = "Changed" },
+		func(s *tidev1.Stage) { s.Spec.Plan.Revision++ },
+		func(s *tidev1.Stage) { s.Spec.Plan.ChildrenManifest.ExecutionID = "other" },
+	} {
+		changed := proposed.DeepCopy()
+		mutate(changed)
+		if _, err := v.ValidateUpdate(t.Context(), root, changed); err == nil {
+			t.Errorf("accepted changed publication %+v", changed.Spec)
+		}
+	}
+}

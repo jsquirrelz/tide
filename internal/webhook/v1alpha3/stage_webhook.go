@@ -72,8 +72,17 @@ func (v *StageCustomValidator) ValidateCreate(ctx context.Context, obj *tideproj
 	// existing-child incarnation checks remain on the update/runtime paths.
 	proposed := obj.DeepCopy()
 	proposed.UID = ""
-	_, err := stage.ReadAncestry(ctx, v.Reader, proposed)
-	return nil, err
+	ancestry, err := stage.ReadAncestry(ctx, v.Reader, proposed)
+	if err != nil {
+		return nil, err
+	}
+	if sealedStageParent(ancestry, obj) {
+		return nil, fmt.Errorf("cannot add a child to a sealed Stage batch")
+	}
+	if len(obj.Spec.PlanningPrerequisites)+len(obj.Spec.ExecutionDependencies) == 0 {
+		return nil, nil
+	}
+	return nil, validateDependencyWrite(ctx, v.Reader, ancestry.Project, obj)
 }
 
 func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newObj *tideprojectv1alpha3.Stage) (admission.Warnings, error) {
@@ -97,8 +106,95 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, newObj.Namespace) {
 		return nil, fmt.Errorf("stage admission is disabled")
 	}
-	_, err := stage.ReadAncestry(ctx, v.Reader, newObj)
-	return nil, err
+	ancestry, err := stage.ReadAncestry(ctx, v.Reader, newObj)
+	if err != nil {
+		return nil, err
+	}
+	if sealedStageParent(ancestry, newObj) {
+		// A child can publish its own first plan after its parent seals.
+		// A supplied plan is already part of the sealed proposal.
+		if oldSpec.Plan == nil && newSpec.Plan != nil {
+			if err := stage.ValidatePlannerPlan(oldObj, newSpec.Plan); err != nil {
+				return nil, err
+			}
+			newSpec.Plan = nil
+		}
+		if !reflect.DeepEqual(oldSpec, newSpec) {
+			return nil, fmt.Errorf("sealed Stage proposal is immutable")
+		}
+		return nil, nil
+	}
+	if reflect.DeepEqual(oldSpec.PlanningPrerequisites, newSpec.PlanningPrerequisites) &&
+		reflect.DeepEqual(oldSpec.ExecutionDependencies, newSpec.ExecutionDependencies) {
+		return nil, nil
+	}
+	return nil, validateDependencyWrite(ctx, v.Reader, ancestry.Project, newObj)
+}
+
+func sealedStageParent(ancestry *stage.Ancestry, obj *tideprojectv1alpha3.Stage) bool {
+	record := ancestry.Project.Status.StageRootAdmission
+	if n := len(ancestry.Stages); n > 1 {
+		record = ancestry.Stages[n-2].Status.AdmittedRevision
+	}
+	return sealedMembership(record, obj.Spec.ParentAdmission.Revision)
+}
+
+func sealedMembership(record *tideprojectv1alpha3.StageAdmissionRecord, revision int64) bool {
+	return record != nil && record.Seal != "" && record.Key.Revision >= revision
+}
+
+// Validate the candidate in the same expanded graph as materialization. The
+// API check catches invalid direct writes. Only the serialized batch check
+// can guard concurrent writers and grant admission.
+func validateDependencyWrite(ctx context.Context, reader client.Reader, project *tideprojectv1alpha3.Project, obj client.Object) error {
+	inventory, err := stage.ReadProjectInventory(ctx, reader, project)
+	if err != nil {
+		return err
+	}
+	switch proposed := obj.(type) {
+	case *tideprojectv1alpha3.Stage:
+		inventory.Stages, err = overlayDependencyWrite(inventory.Stages, proposed)
+	case *tideprojectv1alpha3.Task:
+		inventory.Tasks, err = overlayDependencyWrite(inventory.Tasks, proposed)
+	default:
+		return fmt.Errorf("unsupported dependency owner")
+	}
+	if err != nil {
+		return err
+	}
+	graph, err := inventory.CurrentGraph()
+	if err != nil {
+		return err
+	}
+	if _, ok := graph.ResourceVersions[string(obj.GetUID())]; !ok {
+		return fmt.Errorf("dependency owner is outside the current Project revision")
+	}
+	return nil
+}
+
+func overlayDependencyWrite[T any, P interface {
+	*T
+	client.Object
+}](items []T, obj P) ([]T, error) {
+	for i := range items {
+		current := P(&items[i])
+		if current.GetName() != obj.GetName() {
+			continue
+		}
+		if current.GetUID() != obj.GetUID() || current.GetResourceVersion() != obj.GetResourceVersion() {
+			return nil, fmt.Errorf("dependency owner changed during validation")
+		}
+		items[i] = *obj
+		return items, nil
+	}
+	if obj.GetResourceVersion() != "" || obj.GetUID() == "" {
+		return nil, fmt.Errorf("dependency owner is missing")
+	}
+	// CREATE has an assigned UID but no stored resourceVersion. This value
+	// lives only in the private graph projection, never in the admission object.
+	candidate := *obj
+	P(&candidate).SetResourceVersion("proposed")
+	return append(items, candidate), nil
 }
 
 func (*StageCustomValidator) ValidateDelete(_ context.Context, _ *tideprojectv1alpha3.Stage) (admission.Warnings, error) {

@@ -3284,6 +3284,7 @@ func (r *ProjectReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			builder.WithPredicates(predicate.Or(
 				predicate.GenerationChangedPredicate{},
 				predicate.AnnotationChangedPredicate{},
+				predicate.Funcs{UpdateFunc: stageRootAdmissionChanged},
 				// Pending settlement must recover even when its source disappears
 				// and no child completion remains available to retry it.
 				predicate.NewPredicateFuncs(func(obj client.Object) bool {

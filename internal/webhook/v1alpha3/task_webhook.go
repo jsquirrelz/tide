@@ -70,8 +70,18 @@ func (v *TaskCustomValidator) ValidateCreate(ctx context.Context, obj *tideproje
 	// validation still apply, and the admission object is left unchanged.
 	proposed := obj.DeepCopy()
 	proposed.UID = ""
-	_, err := stage.ReadTaskAncestry(ctx, v.Reader, proposed)
-	return nil, err
+	ancestry, err := stage.ReadTaskAncestry(ctx, v.Reader, proposed)
+	if err != nil {
+		return nil, err
+	}
+	parent := ancestry.Stages[len(ancestry.Stages)-1]
+	if sealedMembership(parent.Status.AdmittedRevision, obj.Spec.StageRef.Revision) {
+		return nil, fmt.Errorf("cannot add a Task to a sealed Stage batch")
+	}
+	if len(obj.Spec.ExecutionDependencies) == 0 {
+		return nil, nil
+	}
+	return nil, validateDependencyWrite(ctx, v.Reader, ancestry.Project, obj)
 }
 
 func (v *TaskCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newObj *tideprojectv1alpha3.Task) (admission.Warnings, error) {
@@ -100,8 +110,11 @@ func (v *TaskCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newObj
 		return nil, err
 	}
 	parent := ancestry.Stages[len(ancestry.Stages)-1]
-	if parent.Status.AdmittedRevision != nil && parent.Status.AdmittedRevision.Key.Revision == newObj.Spec.StageRef.Revision && parent.Status.AdmittedRevision.Key.PlanDigest == newObj.Spec.StageRef.PlanDigest {
+	if admitted := parent.Status.AdmittedRevision; admitted != nil && admitted.Key.Revision >= newObj.Spec.StageRef.Revision {
 		return nil, fmt.Errorf("admitted task proposal is immutable; rescope its parent Stage")
+	}
+	if !reflect.DeepEqual(oldSpec.ExecutionDependencies, newSpec.ExecutionDependencies) {
+		return nil, validateDependencyWrite(ctx, v.Reader, ancestry.Project, newObj)
 	}
 	return nil, nil
 }
