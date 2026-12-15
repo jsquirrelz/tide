@@ -1,0 +1,213 @@
+{
+  "steps": [
+    {
+      "label": "desktop",
+      "width": 1440,
+      "scroll": 1440,
+      "totals": {
+        "Project recorded charges": "$0.18",
+        "Project reserved": "$0.00",
+        "Explicit Project cap": "$2.00",
+        "Headroom against explicit cap": "$1.82",
+        "Unknown-cost dispatches": "0",
+        "Tokens charged": "420"
+      },
+      "roles": {
+        "Executor": "$0.03",
+        "Stage outcome": "$0.06",
+        "Planner": "$0.06",
+        "Task check": "$0.03",
+        "Unattributed": "$0.00"
+      },
+      "uid": "aec32142-ddff-4471-a472-06cde8b2d459",
+      "reserved": true,
+      "count": true,
+      "nodes": [
+        [
+          "1",
+          " Accepted \u00b7 9 descendants"
+        ],
+        [
+          "2",
+          " Accepted \u00b7 8 descendants"
+        ],
+        [
+          "3",
+          " Accepted \u00b7 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted \u00b7 3 descendants"
+        ],
+        [
+          "4",
+          " Accepted \u00b7 2 descendants"
+        ],
+        [
+          "5",
+          " Accepted \u00b7 1 descendants"
+        ],
+        [
+          "6",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted \u00b7 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ]
+      ]
+    },
+    {
+      "label": "accounting",
+      "width": 1440,
+      "scroll": 1440,
+      "totals": {
+        "Project recorded charges": "$0.18",
+        "Project reserved": "$0.00",
+        "Explicit Project cap": "$2.00",
+        "Headroom against explicit cap": "$1.82",
+        "Unknown-cost dispatches": "0",
+        "Tokens charged": "420"
+      },
+      "roles": {
+        "Executor": "$0.03",
+        "Stage outcome": "$0.06",
+        "Planner": "$0.06",
+        "Task check": "$0.03",
+        "Unattributed": "$0.00"
+      },
+      "uid": "aec32142-ddff-4471-a472-06cde8b2d459",
+      "reserved": true,
+      "count": true,
+      "nodes": [
+        [
+          "1",
+          " Accepted \u00b7 9 descendants"
+        ],
+        [
+          "2",
+          " Accepted \u00b7 8 descendants"
+        ],
+        [
+          "3",
+          " Accepted \u00b7 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted \u00b7 3 descendants"
+        ],
+        [
+          "4",
+          " Accepted \u00b7 2 descendants"
+        ],
+        [
+          "5",
+          " Accepted \u00b7 1 descendants"
+        ],
+        [
+          "6",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted \u00b7 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ]
+      ]
+    },
+    {
+      "label": "mobile",
+      "width": 390,
+      "scroll": 390,
+      "totals": {
+        "Project recorded charges": "$0.18",
+        "Project reserved": "$0.00",
+        "Explicit Project cap": "$2.00",
+        "Headroom against explicit cap": "$1.82",
+        "Unknown-cost dispatches": "0",
+        "Tokens charged": "420"
+      },
+      "roles": {
+        "Executor": "$0.03",
+        "Stage outcome": "$0.06",
+        "Planner": "$0.06",
+        "Task check": "$0.03",
+        "Unattributed": "$0.00"
+      },
+      "uid": "aec32142-ddff-4471-a472-06cde8b2d459",
+      "reserved": true,
+      "count": true,
+      "nodes": [
+        [
+          "1",
+          " Accepted \u00b7 9 descendants"
+        ],
+        [
+          "2",
+          " Accepted \u00b7 8 descendants"
+        ],
+        [
+          "3",
+          " Accepted \u00b7 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted \u00b7 3 descendants"
+        ],
+        [
+          "4",
+          " Accepted \u00b7 2 descendants"
+        ],
+        [
+          "5",
+          " Accepted \u00b7 1 descendants"
+        ],
+        [
+          "6",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted \u00b7 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ]
+      ]
+    }
+  ],
+  "errors": [],
+  "visible": [
+    "explorer",
+    "workflow",
+    "agents",
+    "logs",
+    "activity",
+    "budget"
+  ],
+  "project": "aec32142-ddff-4471-a472-06cde8b2d459",
+  "at": "2026-12-15T22:47:57.101Z",
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}

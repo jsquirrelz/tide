@@ -1,5 +1,102 @@
 # Adoption implementation record
 
+## December 15 accepted different-depth diagnostic
+
+The [independent audit](evidence/stage-a02-integrated-20261215/run.json) on
+`11c058ca` passed in the original 2,400-second window. The
+[41 observations](evidence/stage-a02-integrated-20261215/observations.json)
+cover one Project UID and one admission on the dedicated four-CPU, six-GiB
+Kind node. The manager and read-only dashboard ran locally packaged
+digest-bound builds with Stage admission and dispatch explicitly enabled.
+The planner and worker used deterministic fixture responses. No provider
+was billed.
+
+### Execution and acceptance
+
+The [operator review](evidence/stage-a02-integrated-20261215/overlap.json) rejected
+a wrong digest, then approved both sealed proposals against the current
+revision, digest, UIDs and resource versions. The [policy sources](evidence/stage-a02-integrated-20261215/policies.json)
+show where each Stage and Task resolved its settings. The two task-owning
+branch Stages required approval. Both used single planning.
+
+The named `subagent` containers ran from 22:32:18 to 22:34:40 UTC at
+depth two and 22:32:36 to 22:33:07 at depth four. Their overlap was 31
+seconds. The first live browser visit bound the correct Job and Pod UIDs
+and grew from one to two messages during execution. The [join's immutable
+input](evidence/stage-a02-integrated-20261215/prerequisites.json) carried the two exact accepted
+Stage revisions, their acceptance digests and integrated commits. The
+deeper prerequisite covered the leaf through its containing Stages. Both
+expected files were present in the starting tree and the independent check
+required both contents. Publication order follows the immutable receipts.
+There is no publication wall-clock timestamp.
+
+The primary collector stopped after observation 21 with an unclassified
+failure and verified the original node limits. It could not persist its
+terminal receipt. A separate read-only observer explicitly hit the host
+free-space floor after observation 23. The original failure is retained.
+After freeing disposable scratch space, reads continued on the same
+Project with the original stream evidence and an earlier stop time. No
+work was readmitted. Observation 40 passed native authority, history,
+finance and causal ordering while the API still marked the deep Stage
+and Project unverified. Observation 41 passed those checks again with
+all three Tasks, six Stages including the root, and the Project reporting
+current-generation acceptance. The final audit finished at 22:48:31 UTC,
+within 1,372 seconds of the conservative start.
+
+### Workbench and settlement
+
+[All 18 records](evidence/stage-a02-integrated-20261215/inventory.json) matched the
+owner, Job and Pod UIDs. The [desktop](evidence/stage-a02-integrated-20261215/reconciled-desktop.png)
+and [mobile](evidence/stage-a02-integrated-20261215/reconciled-mobile.png) views agreed
+on 18 fixture cents and 420 tokens. Six planner, three executor, three
+Task check and six Stage outcome receipts accounted for all charges.
+There were no reservations, Unknown costs or unattributed charges.
+
+The three widths exposed all 18 sources. Selecting each exact Pod loaded
+a terminal stream, with 84 frames in total. Activity stayed paused during
+log selection and resumed independently. The activity endpoint returned
+zero events. Separate visits covered the [CLI handoff](evidence/stage-a02-integrated-20261215/pending.json),
+[live reconnect](evidence/stage-a02-integrated-20261215/reconnect.json), [22 layout steps](evidence/stage-a02-integrated-20261215/layout2.json),
+[72 keyboard inputs](evidence/stage-a02-integrated-20261215/access.json) and
+[accepted join artifact](evidence/stage-a02-integrated-20261215/join-provenance.png).
+No visit recorded a browser exception, HTTP error or non-GET request.
+The private browser and loopback forward were closed.
+
+This is a scoped diagnostic pass. The failed primary collection, shipping
+images and Helm permissions, identical explicit policies across all depths,
+nonempty Event selection, reducer and reporter coverage, and the remaining
+adoption procedures still require qualification.
+
+## December 15 source requalification
+
+[Source evidence](evidence/stage-source-qualification-20261215.json) records
+six attempts. At `11c058ca` the two complete uncached race groups passed
+separately. Both used the same 1,157 compared inputs, a 20-minute Go
+deadline and the original 1,500-second outer watchdog.
+
+| Group | Platform | Elapsed | Top-level passes | Existing opt-in skips |
+| --- | --- | --- | --- | --- |
+| Stage | Linux amd64, Git 2.47.3, temporary fixtures on tmpfs | 891.8 s | 317 | 2 |
+| Stage and Native controllers | macOS amd64, Apple Git 2.50.1, minimal offline environment | 865.9 s | 196 | 3 |
+
+The preceding Linux controller run timed out after 171 passes and three
+failures around dispatch recovery and deadlines. A complete Mac attempt
+passed those cases but failed a deletion test when a Git subprocess crashed.
+The crash cause remains unresolved. No attempt extended worker time,
+restarted the verification clock or relaxed financial checks. The focused
+admission probe retained 44 independent catalog traversals and 44 pack opens.
+
+Common preparations for five fault tables now preserve real Git evidence
+and give each case independent writable files and API objects. The directory
+limit test creates all 16,385 directories and checks the specific refusal.
+The race report now distinguishes an assertion from a stack frame.
+
+Both lint targets reported zero issues. The tier inventory assigned all
+2,752 tests exactly once. `make test` passed 47 packages, 45 from cache.
+`make test-int-fast` passed nine uncached groups, including 63 envtest and
+466 controller API specs. The three Linux controller failures also passed
+in this integration run. These results cover source qualification only.
+
 ## December 15 gated different-depth qualification
 
 **A02 failed.** Two independent executors overlapped for **75 seconds**.

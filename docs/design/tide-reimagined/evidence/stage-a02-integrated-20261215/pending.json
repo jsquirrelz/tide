@@ -1,0 +1,72 @@
+{
+  "switched": "evidence",
+  "entered": true,
+  "exact": true,
+  "fields": {
+    "project": "repository-a02-isolated-uix-1215-e",
+    "namespace": "stage-isolated-uix-1215-e",
+    "projectUid": "aec32142-ddff-4471-a472-06cde8b2d459",
+    "kind": "Stage",
+    "resource": "stage-730fcaac23aade389c30c8ab468d47cc8e6d61783cd59a725a92",
+    "uid": "16d9dbeb-4b55-4eb1-a82d-9fa34f1b6bcd"
+  },
+  "monitor": {
+    "ready": "complete",
+    "title": "TIDE Dashboard",
+    "width": 1440,
+    "scroll": 1440,
+    "identity": "aec32142-ddff-4471-a472-06cde8b2d459",
+    "levels": [
+      "1",
+      "2",
+      "3",
+      "3",
+      "4",
+      "3",
+      "4"
+    ],
+    "selected": "shallow\nStage \u00b7 ApprovalRequired",
+    "focus": [
+      "BODY",
+      null,
+      null
+    ],
+    "buttons": [
+      "Refresh",
+      "Layout",
+      "explorer",
+      "workflow",
+      "agents",
+      "logs",
+      "activity",
+      "budget",
+      "Pin explorer scope",
+      "Move explorer earlier",
+      "Focus explorer",
+      "Hide explorer",
+      "\u25be repository-a02-isolated-uix-1215-eProject \u00b7 Root",
+      "\u25be Project outcomeStage \u00b7 StageAcceptancePending \u00b7 ",
+      "shallowStage \u00b7 ApprovalRequired",
+      "\u25be deepStage \u00b7 StageAcceptancePending \u00b7 1 descendan",
+      "innerStage \u00b7 StagePlanPending",
+      "\u25be joinStage \u00b7 StageAcceptancePending \u00b7 1 descendan",
+      "task-5c7ef9b7eec2ef3734774c94f5e463cd7b52d1c28b9c5",
+      "Pin workflow scope",
+      "Move workflow earlier",
+      "Focus workflow",
+      "Hide workflow",
+      "Containment",
+      "Planning"
+    ],
+    "status": [
+      "Scope selection",
+      null,
+      "Log stream state",
+      "Activity state"
+    ]
+  },
+  "command": "'tide' 'approve' 'stage/stage-730fcaac23aade389c30c8ab468d47cc8e6d61783cd59a725a92' '--namespace' 'stage-isolated-uix-1215-e' '--revision' '1' '--digest' '080fda81f4c088474655fea55ee562c4e1347bbfff3e75e01b8fb1bdcbe5a011' '--expected-uid' '16d9dbeb-4b55-4eb1-a82d-9fa34f1b6bcd' '--project-uid' 'aec32142-ddff-4471-a472-06cde8b2d459' '--resource-version' '20419' '--actor' 'tide-fixture-review'",
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}
