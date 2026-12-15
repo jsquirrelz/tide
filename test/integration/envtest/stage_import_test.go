@@ -29,6 +29,7 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stage "github.com/jsquirrelz/tide/internal/stage"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
@@ -131,9 +132,58 @@ var _ = Describe("Stage import", Label("envtest", "stage-import"), func() {
 		Expect(fresh.Status.StageRootAdmission).To(BeNil())
 		_, err = run("--create", proposal.ReviewSHA256)
 		Expect(err).To(HaveOccurred())
+		verifyImportedRoot(repo, &fresh, artifact, review.Commit)
 		Expect(k8sClient.Get(ctx, sourceKey, &existing)).To(Succeed())
 		Expect(existing.UID).To(Equal(source.UID))
 		Expect(existing.Status.Budget.CostSpentCents).To(Equal(int64(39)))
 		Expect(existing.Status.Git.BaseSHA).To(Equal(artifact.Commit))
 	})
 })
+
+// Exercise the same Lease, Git publication and API readback used by the
+// controller. The clone result is supplied by the test's local Git checkout.
+func verifyImportedRoot(repo *gogit.Repository, project *tidev1.Project, artifact tidev1.StageArtifactRef, base string) {
+	key := client.ObjectKeyFromObject(project)
+	Eventually(func() error {
+		if err := k8sClient.Get(ctx, key, project); err != nil {
+			return err
+		}
+		project.Status.Git = tidev1.GitStatus{CloneComplete: true, BaseSHA: base, BranchName: "fresh"}
+		return k8sClient.Status().Update(ctx, project)
+	}, "10s", "100ms").Should(Succeed())
+	store := stage.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}
+	var sealed *tidev1.StageAdmissionRecord
+	for _, holder := range []string{"import", "restart"} {
+		lease, err := store.Acquire(ctx, project, holder)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(lease.Run(ctx, func(work context.Context) error {
+			intent := stage.RootIntentWriter{
+				Reader: k8sClient, Status: k8sClient.Status(), Repository: repo, CheckExclusive: lease.Check,
+				Author: func(*tidev1.Project) (string, string) { return "Test", "fixture@example.invalid" },
+				Policy: func(context.Context, *tidev1.Project) (stage.ResolvedPolicy, error) {
+					return stage.ResolvePolicy(), nil
+				},
+			}
+			_, err := (stage.DefaultRootAdmission{Intent: intent, Children: k8sClient}).Admit(work, project)
+			return err
+		})).To(Succeed())
+		Expect(k8sClient.Get(ctx, key, project)).To(Succeed())
+		Expect(project.Status.StageRootAdmission).NotTo(BeNil())
+		if sealed == nil {
+			sealed = project.Status.StageRootAdmission.DeepCopy()
+		} else {
+			Expect(project.Status.StageRootAdmission).To(Equal(sealed))
+		}
+		Expect(project.Status.Budget.CostSpentCents).To(BeZero())
+	}
+	var roots tidev1.StageList
+	Expect(k8sClient.List(ctx, &roots, client.InNamespace(key.Namespace))).To(Succeed())
+	Expect(roots.Items).To(HaveLen(1))
+	root := &roots.Items[0]
+	Expect(root.UID).NotTo(BeEmpty())
+	Expect(root.Spec.ProjectRef.UID).To(Equal(string(project.UID)))
+	Expect(root.Spec.ContextRefs).To(Equal([]tidev1.StageArtifactRef{artifact}))
+	Expect(root.Status.PlannerExecution).To(BeNil())
+	Expect(root.Status.AdmittedRevision).To(BeNil())
+	Expect(stage.VerifyContainingAdmission(ctx, k8sClient, repo, root)).To(Succeed())
+}

@@ -142,8 +142,10 @@ func TestStageOutcomeDispatchComposesOriginalAuthority(t *testing.T) {
 	}
 }
 
+// Recovery, deadline and loop-coverage tests use the real admission clock.
+// Run them outside the general parallel pool: under -race an unrelated native
+// read can otherwise consume the worker grace before the tested write.
 func TestStageOutcomeDispatchRecoversRetainedLoopBeforeReservation(t *testing.T) {
-	t.Parallel()
 	r, p, s, api := configuredSyntheticOutcomeDispatch(t)
 	ctx := context.Background()
 	repo, err := r.stageRepository(s)
@@ -269,56 +271,59 @@ func TestStageOutcomeDispatchLostResponses(t *testing.T) {
 	// A lost response and its recovery must both fit the same original
 	// activation window. Do not race the clock against unrelated fixtures.
 	for _, step := range []string{"requested", "reservation", "creation intent", "create", "binding", "activation", "bypass claim"} {
-		for _, after := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s after=%v", step, after), func(t *testing.T) {
-				r, p, s, api := configuredSyntheticOutcomeDispatch(t)
-				ctx := context.Background()
-				planner := s.Status.PlannerExecution.DeepCopy()
-				if step == "bypass claim" {
-					p.Spec.Budget.AbsoluteCapCents = 1
-					p.Annotations = map[string]string{"tideproject.k8s/bypass-budget": "true"}
-					if err := api.Update(ctx, p); err != nil {
+		t.Run(step, func(t *testing.T) {
+			for _, after := range []bool{false, true} {
+				t.Run(fmt.Sprintf("after=%v", after), func(t *testing.T) {
+					t.Parallel()
+					r, p, s, api := configuredSyntheticOutcomeDispatch(t)
+					ctx := context.Background()
+					planner := s.Status.PlannerExecution.DeepCopy()
+					if step == "bypass claim" {
+						p.Spec.Budget.AbsoluteCapCents = 1
+						p.Annotations = map[string]string{"tideproject.k8s/bypass-budget": "true"}
+						if err := api.Update(ctx, p); err != nil {
+							t.Fatal(err)
+						}
+					}
+					lost := errors.New("lost outcome dispatch response")
+					fault := &outcomeDispatchFaultAPI{Client: api, step: step, after: after, failure: lost}
+					r.Client = fault
+					if _, _, err := r.dispatchStageOutcome(ctx, s); !errors.Is(err, lost) || !fault.fired {
+						t.Fatal("expected write-boundary interruption", err)
+					}
+					var current tidev1.Stage
+					if err := api.Get(ctx, client.ObjectKeyFromObject(s), &current); err != nil {
 						t.Fatal(err)
 					}
-				}
-				lost := errors.New("lost outcome dispatch response")
-				fault := &outcomeDispatchFaultAPI{Client: api, step: step, after: after, failure: lost}
-				r.Client = fault
-				if _, _, err := r.dispatchStageOutcome(ctx, s); !errors.Is(err, lost) || !fault.fired {
-					t.Fatal("expected write-boundary interruption", err)
-				}
-				var current tidev1.Stage
-				if err := api.Get(ctx, client.ObjectKeyFromObject(s), &current); err != nil {
-					t.Fatal(err)
-				}
-				recorded := current.Status.VerificationExecution.DeepCopy()
-				r.Client = api
-				bound, job, err := r.dispatchStageOutcome(ctx, &current)
-				unrecoverable := step == "creation intent" && after || step == "create" && !after
-				if unrecoverable {
-					if err == nil || api.creates != 0 {
-						t.Fatal("durable creation intent recreated missing unbound Job", err)
+					recorded := current.Status.VerificationExecution.DeepCopy()
+					r.Client = api
+					bound, job, err := r.dispatchStageOutcome(ctx, &current)
+					unrecoverable := step == "creation intent" && after || step == "create" && !after
+					if unrecoverable {
+						if err == nil || api.creates != 0 {
+							t.Fatal("durable creation intent recreated missing unbound Job", err)
+						}
+					} else {
+						if err != nil {
+							t.Fatal(err)
+						}
+						e := bound.Status.VerificationExecution
+						if api.creates != 1 || e.Reservation == nil || e.Reservation.Cents != 10 || e.JobUID != string(job.UID) || *job.Spec.Suspend || r.Deps.Reservations.TotalReservedForProject(p) != 10 {
+							t.Fatal("retry lost own receipt or doubled money/Job")
+						}
+						if recorded != nil && (e.ID != recorded.ID || e.Input != recorded.Input || !e.RequestedAt.Equal(&recorded.RequestedAt)) {
+							t.Fatal("retry changed retained outcome identity")
+						}
 					}
-				} else {
-					if err != nil {
+					if err := api.Get(ctx, client.ObjectKeyFromObject(s), &current); err != nil {
 						t.Fatal(err)
 					}
-					e := bound.Status.VerificationExecution
-					if api.creates != 1 || e.Reservation == nil || e.Reservation.Cents != 10 || e.JobUID != string(job.UID) || *job.Spec.Suspend || r.Deps.Reservations.TotalReservedForProject(p) != 10 {
-						t.Fatal("retry lost own receipt or doubled money/Job")
+					if !reflect.DeepEqual(current.Status.PlannerExecution, planner) {
+						t.Fatal("outcome recovery modified planner receipt")
 					}
-					if recorded != nil && (e.ID != recorded.ID || e.Input != recorded.Input || !e.RequestedAt.Equal(&recorded.RequestedAt)) {
-						t.Fatal("retry changed retained outcome identity")
-					}
-				}
-				if err := api.Get(ctx, client.ObjectKeyFromObject(s), &current); err != nil {
-					t.Fatal(err)
-				}
-				if !reflect.DeepEqual(current.Status.PlannerExecution, planner) {
-					t.Fatal("outcome recovery modified planner receipt")
-				}
-			})
-		}
+				})
+			}
+		})
 	}
 }
 
@@ -401,7 +406,6 @@ func TestStageOutcomeReconcileUsesOneProjectLease(t *testing.T) {
 }
 
 func TestStageOutcomeReconcileSingleLease(t *testing.T) {
-	t.Parallel()
 	for _, step := range []string{"preparation only", "requested", "reservation", "creation intent", "create", "activation"} {
 		t.Run(step, func(t *testing.T) {
 			r, p, s, original := configuredSyntheticOutcomeDispatch(t)
@@ -528,7 +532,6 @@ func TestStageOutcomeDispatchFinancialAndWorkerGates(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchHoldsOriginalLoopDeadline(t *testing.T) {
-	t.Parallel()
 	for _, boundary := range []string{"before reservation", "after reservation", "after creation intent", "after binding"} {
 		t.Run(boundary, func(t *testing.T) {
 			r, p, s, api := configuredSyntheticOutcomeDispatch(t)
@@ -585,7 +588,6 @@ func TestStageOutcomeDispatchHoldsOriginalLoopDeadline(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchComposesOriginalLoopCoverage(t *testing.T) {
-	t.Parallel()
 	for _, scenario := range []string{"equality", "over loop budget", "bypass over loop budget", "insufficient remaining", "other member reserve"} {
 		t.Run(scenario, func(t *testing.T) {
 			r, p, s, api := configuredSyntheticOutcomeDispatch(t)
