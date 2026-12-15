@@ -86,10 +86,11 @@ func dispatchTerminalSyntheticOutcome(t *testing.T) (*StageReconciler, *tidev1.P
 var stoppedOutcome, dispatchedOutcome outcomeFixture
 
 type outcomeFixture struct {
-	once  sync.Once
-	files fstest.MapFS
-	scope *tidev1.Stage
-	job   *batchv1.Job
+	once      sync.Once
+	setupTest string
+	files     fstest.MapFS
+	scope     *tidev1.Stage
+	job       *batchv1.Job
 }
 
 func terminalSyntheticOutcome(t *testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job) {
@@ -100,6 +101,9 @@ func terminalSyntheticOutcome(t *testing.T) (*StageReconciler, *tidev1.Project, 
 func (fixture *outcomeFixture) restore(t *testing.T, prepare func(*testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job)) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job) {
 	t.Helper()
 	fixture.once.Do(func() {
+		// Fatal exits the preparing goroutine and completes Once. Other
+		// callers need the name of the test that reported the original fault.
+		fixture.setupTest = t.Name()
 		seed, _, scope, job := prepare(t)
 		files := fstest.MapFS{}
 		disk := os.DirFS(seed.WorkspaceRoot)
@@ -131,7 +135,7 @@ func (fixture *outcomeFixture) restore(t *testing.T, prepare func(*testing.T) (*
 	})
 	scope, job := fixture.scope, fixture.job
 	if scope == nil || scope.Status.VerificationExecution == nil || (job == nil) != (scope.Status.VerificationExecution.JobUID == "") {
-		t.Fatal("outcome preparation failed")
+		t.Fatalf("outcome fixture unavailable, see setup in %s", fixture.setupTest)
 	}
 	ctx := context.Background()
 	r, p, s, api := configuredSyntheticOutcomeDispatch(t)

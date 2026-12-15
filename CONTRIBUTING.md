@@ -39,6 +39,14 @@ The canonical targets cover the test pyramid. Use them so CI and local runs conv
 
 Run `make test`, `make test-int-fast`, `make verify-test-tiers`, and `make lint` before sending a PR. CI runs these checks on pull requests; the heavier Kind integration and E2E suites run nightly and on demand.
 
+For Stage changes, `make test-stage-race` runs the Stage package and then all
+`TestStage` and `TestNative` controller tests under the race detector, once each.
+This optional check needs Python 3 and GNU `timeout` or `gtimeout`. Allow up to
+25 minutes per group, including the 20-minute Go test deadline. Both groups run
+even if the first fails. Each invocation prints its directory under
+`.acceptance-runs/` with live JSONL logs, stderr and a `summary.txt` listing
+skipped tests and the first error per failing group.
+
 ## Branch naming
 
 Use a typed prefix that matches the change shape:

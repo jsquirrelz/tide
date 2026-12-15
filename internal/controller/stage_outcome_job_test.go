@@ -45,20 +45,31 @@ func stageOutcomeJobFixture(t *testing.T) (*StageReconciler, *tidev1.Stage, *tid
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = lease.Release(ctx) }()
-	s, err = r.prepareStageOutcomeWithLease(ctx, repo, s, lease)
+	// Keep the same acquisition through all native reads and the reservation,
+	// including production renewal, cancellation and release checks.
+	var input *stageadmission.OutcomeCheckInput
+	err = lease.Run(ctx, func(work context.Context) error {
+		prepared, err := r.prepareStageOutcomeWithLease(work, repo, s, lease)
+		if err != nil {
+			return err
+		}
+		admission := budget.StageOutcomeReservationAdmission{
+			Reader: r.APIReader, Client: r.Client, Store: r.Deps.Reservations,
+			Check: func(ctx context.Context, project *tidev1.Project, _ *tidev1.Stage) error {
+				return lease.CheckProject(ctx, project)
+			},
+		}
+		s, err = admission.Reserve(work, prepared, 10)
+		if err != nil {
+			return err
+		}
+		input, err = stageadmission.ReadOutcomeExecutionInput(work, repo, s)
+		if err != nil {
+			return err
+		}
+		return r.Get(work, client.ObjectKeyFromObject(p), p)
+	})
 	if err != nil {
-		t.Fatal(err)
-	}
-	s, err = (budget.StageOutcomeReservationAdmission{Reader: r.APIReader, Client: r.Client, Store: r.Deps.Reservations, Check: func(ctx context.Context, p *tidev1.Project, _ *tidev1.Stage) error { return lease.CheckProject(ctx, p) }}).Reserve(ctx, s, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
 		t.Fatal(err)
 	}
 	return r, s, p, input

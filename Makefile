@@ -113,6 +113,10 @@ test-only: ## Run TEST-01 with its existing watchdog; preserve controller helper
 verify-test-tiers: ## Verify complete, disjoint TEST-01/TEST-02 routing from Go's test inventory and the actual Makefile selectors.
 	python3 hack/scripts/check_test_tiers.py
 
+.PHONY: test-stage-race
+test-stage-race: ## Run uncached Stage and Stage/Native controller race tests serially and save both logs.
+	@python3 hack/scripts/run_stage_race.py
+
 .PHONY: test-leader-election
 test-leader-election: manifests generate fmt vet setup-envtest ## Run the slow CTRL-03 leader-election envtest (~60s; excluded from `make test`).
 	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -run '^TestControllers$$' -timeout 180s -v -ginkgo.focus="Leader Election"
