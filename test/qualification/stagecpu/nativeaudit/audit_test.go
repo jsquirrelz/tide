@@ -228,6 +228,53 @@ func fixtureSnapshot(t *testing.T) Snapshot {
 	return s
 }
 
+func TestSnapshotReaderIsolatesEvidenceAndReplacesPriorResults(t *testing.T) {
+	s := fixtureSnapshot(t)
+	reader := Reader{s}
+	ctx := context.Background()
+	scope, task := &s.Stages[0], &s.Tasks[0]
+	scope.Annotations = map[string]string{"source": "sealed"}
+	task.Labels = map[string]string{"source": "sealed"}
+	for _, item := range []client.Object{s.Project, scope, task} {
+		dst := item.DeepCopyObject().(client.Object)
+		dst.SetAnnotations(map[string]string{"stale": "older cut"})
+		if err := reader.Get(ctx, client.ObjectKeyFromObject(item), dst); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(item, dst) {
+			t.Errorf("%T retained fields from an earlier read", dst)
+		}
+	}
+
+	ns := client.InNamespace(s.Project.Namespace)
+	var stages tide.StageList
+	var tasks tide.TaskList
+	if err := reader.List(ctx, &stages, ns, client.Limit(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.List(ctx, &tasks, ns, client.Limit(1)); err != nil {
+		t.Fatal(err)
+	}
+	if stages.Continue != "1" || tasks.Continue != "1" {
+		t.Fatal("expected paginated lists")
+	}
+	stages.Items[0].Annotations["source"] = "changed"
+	tasks.Items[0].Labels["source"] = "changed"
+	if scope.Annotations["source"] != "sealed" || task.Labels["source"] != "sealed" {
+		t.Error("list caller mutated the original evidence")
+	}
+	if err := reader.List(ctx, &stages, ns, client.Continue(stages.Continue)); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.List(ctx, &tasks, ns, client.Continue(tasks.Continue)); err != nil {
+		t.Fatal(err)
+	}
+	if stages.Continue != "" || tasks.Continue != "" || stages.ResourceVersion != s.ListVersion ||
+		tasks.ResourceVersion != s.ListVersion || len(stages.Items) != len(s.Stages)-1 || len(tasks.Items) != len(s.Tasks)-1 {
+		t.Error("last page retained an earlier continuation or lost its exact cut")
+	}
+}
+
 type auditFilesystem struct {
 	billy.Filesystem
 	catalogs int

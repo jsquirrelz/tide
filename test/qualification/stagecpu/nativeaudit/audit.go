@@ -307,40 +307,36 @@ type Result struct {
 type Reader struct{ Snapshot Snapshot }
 
 func (r Reader) Get(_ context.Context, key client.ObjectKey, out client.Object, _ ...client.GetOption) error {
-	var source client.Object
-	switch out.(type) {
+	// Replace the entire destination. Decoding JSON into a reused object
+	// retains omitted fields and merges maps from an unrelated observation.
+	switch dst := out.(type) {
 	case *tide.Project:
 		if r.Snapshot.Project != nil && key == client.ObjectKeyFromObject(r.Snapshot.Project) {
-			source = r.Snapshot.Project
+			r.Snapshot.Project.DeepCopyInto(dst)
+			return nil
 		}
 	case *tide.Stage:
 		for i := range r.Snapshot.Stages {
 			v := &r.Snapshot.Stages[i]
 			if key == client.ObjectKeyFromObject(v) {
-				source = v
-				break
+				v.DeepCopyInto(dst)
+				return nil
 			}
 		}
 	case *tide.Task:
 		for i := range r.Snapshot.Tasks {
 			v := &r.Snapshot.Tasks[i]
 			if key == client.ObjectKeyFromObject(v) {
-				source = v
-				break
+				v.DeepCopyInto(dst)
+				return nil
 			}
 		}
 	default:
 		return errors.New("snapshot Get type not allowed")
 	}
-	if source == nil {
-		return apierrors.NewNotFound(schema.GroupResource{Group: tide.GroupVersion.Group, Resource: "snapshot"}, key.Name)
-	}
-	b, err := json.Marshal(source)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, out)
+	return apierrors.NewNotFound(schema.GroupResource{Group: tide.GroupVersion.Group, Resource: "snapshot"}, key.Name)
 }
+
 func (r Reader) List(_ context.Context, out client.ObjectList, opts ...client.ListOption) error {
 	o := &client.ListOptions{}
 	for _, v := range opts {
@@ -357,15 +353,16 @@ func (r Reader) List(_ context.Context, out client.ObjectList, opts ...client.Li
 			return errors.New("invalid snapshot continuation")
 		}
 	}
+	meta := metav1.ListMeta{ResourceVersion: r.Snapshot.ListVersion}
 	switch v := out.(type) {
 	case *tide.ProjectList:
 		if start > 1 {
 			return errors.New("invalid snapshot continuation")
 		}
+		*v = tide.ProjectList{ListMeta: meta}
 		if start == 0 {
 			v.Items = []tide.Project{*r.Snapshot.Project.DeepCopy()}
 		}
-		v.ResourceVersion = r.Snapshot.ListVersion
 	case *tide.StageList:
 		if start > len(r.Snapshot.Stages) {
 			return errors.New("invalid snapshot continuation")
@@ -374,11 +371,11 @@ func (r Reader) List(_ context.Context, out client.ObjectList, opts ...client.Li
 		if o.Limit > 0 && int64(end-start) > o.Limit {
 			end = start + int(o.Limit)
 		}
-		v.Items = append([]tide.Stage(nil), r.Snapshot.Stages[start:end]...)
-		v.ResourceVersion = r.Snapshot.ListVersion
 		if end < len(r.Snapshot.Stages) {
-			v.Continue = strconv.Itoa(end)
+			meta.Continue = strconv.Itoa(end)
 		}
+		page := tide.StageList{ListMeta: meta, Items: r.Snapshot.Stages[start:end]}
+		page.DeepCopyInto(v)
 	case *tide.TaskList:
 		if start > len(r.Snapshot.Tasks) {
 			return errors.New("invalid snapshot continuation")
@@ -387,11 +384,11 @@ func (r Reader) List(_ context.Context, out client.ObjectList, opts ...client.Li
 		if o.Limit > 0 && int64(end-start) > o.Limit {
 			end = start + int(o.Limit)
 		}
-		v.Items = append([]tide.Task(nil), r.Snapshot.Tasks[start:end]...)
-		v.ResourceVersion = r.Snapshot.ListVersion
 		if end < len(r.Snapshot.Tasks) {
-			v.Continue = strconv.Itoa(end)
+			meta.Continue = strconv.Itoa(end)
 		}
+		page := tide.TaskList{ListMeta: meta, Items: r.Snapshot.Tasks[start:end]}
+		page.DeepCopyInto(v)
 	default:
 		return errors.New("snapshot List type not allowed")
 	}
