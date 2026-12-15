@@ -46,10 +46,12 @@ def validate_target(target, binding):
         raise legacy.Failure('isolated target schema differs')
     if 'workbench' in target:
         ports = target['workbench']
-        if (not isinstance(ports, dict) or set(ports) != {'debugPort', 'dashboardPort'} or
-                any(type(port) is not int or not 0 < port < 65536 for port in ports.values()) or
-                ports['debugPort'] == ports['dashboardPort']):
-            raise legacy.Failure('private workbench ports required')
+        if (not isinstance(ports, dict) or set(ports) != {'debugPort', 'dashboardPort', 'image', 'configID'} or
+                any(type(ports[k]) is not int or not 0 < ports[k] < 65536 for k in ('debugPort', 'dashboardPort')) or
+                ports['debugPort'] == ports['dashboardPort'] or
+                not re.fullmatch(r'docker\.io/library/tide-candidate-dashboard@sha256:[0-9a-f]{64}', str(ports['image'])) or
+                not re.fullmatch(r'sha256:[0-9a-f]{64}', str(ports['configID']))):
+            raise legacy.Failure('private workbench ports and immutable dashboard identity required')
     if target['cpu'] != 4 or target['memoryBytes'] != 6 * 1024**3:
         raise legacy.Failure('isolated quota differs')
     if not target['context'].startswith('kind-tide-isolated-uix-') or target['node'] != target['context'][5:] + '-control-plane':
@@ -57,7 +59,7 @@ def validate_target(target, binding):
     for key, pattern in [('nodeUID', r'[0-9a-f-]{36}'),
                          ('containerID', r'[0-9a-f]{64}'),
                          ('applicationSource', r'[0-9a-f]{40}'),
-                         ('managerImage', r'docker.io/library/tide-candidate-manager@sha256:[0-9a-f]{64}'),
+                         ('managerImage', r'docker\.io/library/tide-candidate-manager@sha256:[0-9a-f]{64}'),
                          ('managerConfigID', r'sha256:[0-9a-f]{64}'),
                          ('startedAt', r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+Z')]:
         if not isinstance(target[key], str) or not re.fullmatch(pattern, target[key]):
@@ -79,6 +81,20 @@ def validate_target(target, binding):
             binding['managerImage'] != target['managerImage']):
         raise legacy.Failure('compiled reader/source/image binding differs')
     return copy.deepcopy(target)
+
+
+def dashboard_rules():
+    """Use the shipped permissions, limited to this fixture namespace."""
+    import yaml
+    chart = HERE.parent.parent / 'charts/tide'
+    rendered = legacy.Processes().call(
+        ['helm', 'template', 'isolated', str(chart), '--set', 'dashboard.enabled=true',
+         '--show-only', 'templates/dashboard-rbac.yaml'], seconds=15, limit=131072)
+    roles = [o for o in yaml.safe_load_all(rendered) if o and o['kind'] == 'ClusterRole']
+    if (len(roles) != 1 or not roles[0].get('rules') or
+            any(not set(rule['verbs']) <= {'get', 'list', 'watch'} for rule in roles[0]['rules'])):
+        raise legacy.Failure('expected one read-only dashboard role')
+    return roles[0]['rules']
 
 
 def bind_module(target, binding):
@@ -103,12 +119,32 @@ def bind_module(target, binding):
         setattr(module, constant, copy.deepcopy(target[key]))
     module.PINS['manager'] = target['managerImage'].split('@sha256:')[1]
     module.ISOLATED_MANAGER_CONFIG_ID = target['managerConfigID']
+    if module.WORKBENCH:
+        module.PINS['dashboard'] = module.WORKBENCH['image'].split('@sha256:')[1]
+        module.DASHBOARD_RULES = dashboard_rules()
     original_resources = module.resources
 
     def resources(index):
         values = original_resources(index)
         manager = next(v for v in values if v['kind'] == 'Deployment' and v['metadata']['name'] == 'manager')
-        manager['spec']['template']['spec']['containers'][0]['args'].append('--zap-log-level=debug')
+        args = manager['spec']['template']['spec']['containers'][0]['args']
+        if module.WORKBENCH:
+            args.remove('--development-stage-runtime')
+            args.extend(['--stage-admission-enabled=true', '--stage-dispatch-enabled=true'])
+            dashboard = next(v['spec']['template']['spec'] for v in values
+                             if v['kind'] == 'Deployment' and v['metadata']['name'] == 'dashboard')
+            name, ns = 'tide-dashboard', module.NAMESPACES[index]
+            dashboard['serviceAccountName'] = name
+            dashboard['containers'][0]['volumeMounts'][0]['readOnly'] = True
+            group = 'rbac.authorization.k8s.io'
+            metadata = dict(namespace=ns, name=name)
+            values[1:1] = [
+                dict(apiVersion='v1', kind='ServiceAccount', metadata=metadata),
+                dict(apiVersion=group+'/v1', kind='Role', metadata=metadata, rules=module.DASHBOARD_RULES),
+                dict(apiVersion=group+'/v1', kind='RoleBinding', metadata=metadata,
+                     roleRef=dict(apiGroup=group, kind='Role', name=name),
+                     subjects=[dict(kind='ServiceAccount', name=name, namespace=ns)])]
+        args.append('--zap-log-level=debug')
         return values
 
     module.resources = resources
@@ -127,6 +163,9 @@ def live_source(snapshot):
             meta = pod['metadata']
             if pod.get('status', {}).get('phase') != 'Running' or meta['namespace'] != project['namespace']:
                 continue
+            executors = [c for c in pod['status'].get('containerStatuses', []) if c['name'] == 'subagent']
+            if len(executors) != 1 or not executors[0].get('state', {}).get('running', {}).get('startedAt'):
+                continue
             if any(o.get('kind') == 'Job' and o.get('uid') == job and o.get('name') == execution['jobName']
                    and o.get('controller') is True for o in meta.get('ownerReferences', [])):
                 return dict(project=project['name'], projectUid=project['uid'], namespace=project['namespace'],
@@ -140,7 +179,8 @@ def matches_stream(visit, roles):
         return False
     fields, evidence = visit['fields'], visit['evidence']
     first, last = evidence.get('first'), evidence.get('last')
-    if (not first or not last or evidence['exceptions'] or evidence['mutations'] or evidence['httpErrors'] or
+    if (fields.get('container') != 'subagent' or not first or not last or
+            evidence['exceptions'] or evidence['mutations'] or evidence['httpErrors'] or
             not (0 < first['lines'] < last['lines'] <= 1000 and 0 < first['frames'] < last['frames'] and
                  first['last'] <= first['time'] < last['last'] <= last['time']) or
             any(v['width'] != v['scrollWidth'] for v in (first, last))):
@@ -148,7 +188,7 @@ def matches_stream(visit, roles):
     # Pod timestamps have second precision. Require the first sample while
     # the real container ran and the new log timestamp within its final second.
     return any(r['Kind'] == 'executor' and r['OwnerUID'] == fields['uid'] and r['JobUID'] == fields['jobUid']
-               and r['PodUID'] == fields['podUid'] and r['Started'] <= first['time'] < r['Finished']
+               and r['PodUID'] == fields['podUid'] and r['Started'] <= first['last'] <= first['time'] < r['Finished']
                and last['last'] < r['Finished'] + 1 for r in roles)
 
 
@@ -193,28 +233,38 @@ def backend_type(module):
                     raise module.Failure('current CRI digest missing')
                 if role == 'manager' and image['status']['id'] != module.ISOLATED_MANAGER_CONFIG_ID:
                     raise module.Failure('manager config identity differs')
+                if role == 'dashboard' and module.WORKBENCH and image['status']['id'] != module.WORKBENCH['configID']:
+                    raise module.Failure('dashboard config identity differs')
             if not self.audit.is_file():
                 raise module.Failure('built native audit missing')
 
         def _setup(self, index, deadline):
             super()._setup(index, deadline)
             pods = self.get('pods', module.NAMESPACES[index])['items']
-            managers = [v for v in pods if v['metadata'].get('labels', {}).get('app') == 'manager']
-            if len(managers) != 1:
-                raise module.Failure('new manager Pod identity ambiguous')
-            pod = managers[0]
+            self.authenticate_pod(index, pods, 'manager', module.ISOLATED_MANAGER_CONFIG_ID)
+            if module.WORKBENCH:
+                self.authenticate_pod(index, pods, 'dashboard', module.WORKBENCH['configID'])
+
+        def authenticate_pod(self, index, pods, role, config_id):
+            candidates = [v for v in pods if v['metadata'].get('labels', {}).get('app') == role]
+            if len(candidates) != 1:
+                raise module.Failure('new '+role+' Pod identity ambiguous')
+            pod = candidates[0]
             containers = pod['spec']['containers']
             states = pod.get('status', {}).get('containerStatuses', [])
-            expected = module.image('manager')
-            allowed_ids = {expected, module.ISOLATED_MANAGER_CONFIG_ID,
-                           'docker.io/library/tide-candidate-manager@' + module.ISOLATED_MANAGER_CONFIG_ID}
+            expected = module.image(role)
+            allowed_ids = {expected, config_id, expected.split('@')[0]+'@'+config_id}
+            if role == 'dashboard' and (pod['spec'].get('serviceAccountName') != 'tide-dashboard' or
+                    not any(v.get('mountPath') == '/workspaces' and v.get('readOnly') is True
+                            for c in containers for v in c.get('volumeMounts', []))):
+                raise module.Failure('read-only dashboard identity differs')
             if (len(containers) != 1 or containers[0]['image'] != expected or
                     len(states) != 1 or states[0].get('ready') is not True or
                     not states[0].get('state', {}).get('running') or
                     states[0].get('imageID') not in allowed_ids or
                     pod.get('status', {}).get('phase') != 'Running' or not pod['metadata'].get('uid')):
-                raise module.Failure('new ready manager image identity differs')
-            self.retain('manager-authentication-' + str(index) + '.json', module.raw(dict(
+                raise module.Failure('new ready '+role+' image identity differs')
+            self.retain(role+'-authentication-' + str(index) + '.json', module.raw(dict(
                 namespaceUID=self.identities[index], podUID=pod['metadata']['uid'],
                 expectedImage=expected, actualImageID=states[0]['imageID'], ready=True)))
 
@@ -280,6 +330,9 @@ def main(argv=None):
                     auditSHA256=legacy.sha(audit.read_bytes()), causalSource=binding,
                     setupSeconds=300, observerSeconds=2400, admissions=1,
                     artifactBudgetBytes=2*1024**3)
+    module = bind_module(target, binding)
+    if module.WORKBENCH:
+        expected['dashboardRulesSHA256'] = legacy.sha(legacy.raw(module.DASHBOARD_RULES))
     if json.loads(pathlib.Path(args.authorization).read_bytes()) != expected:
         raise legacy.Failure('authorization differs from exact isolated inputs')
     qualification = json.loads(pathlib.Path(args.qualification).read_bytes())
@@ -287,7 +340,6 @@ def main(argv=None):
             qualification.get('auditSHA256') != expected['auditSHA256'] or
             any(qualification.get(k) is not True for k in ['fullNativePositive', 'materialNegatives', 'runtimeBackendOffline', 'isolatedControls'])):
         raise legacy.Failure('isolated source qualification incomplete')
-    module = bind_module(target, binding)
     root = pathlib.Path(args.root)
     if root.exists():
         raise legacy.Failure('execution root must be fresh')

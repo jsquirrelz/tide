@@ -25,6 +25,10 @@ class IsolatedControls(unittest.TestCase):
         pod['status']['phase'] = 'Running'
         self.assertIsNone(isolated.live_source(snapshot))
         pod['metadata']['ownerReferences'][0]['controller'] = True
+        states = pod['status']['containerStatuses']
+        states.append(dict(name='push', state={'running': {'startedAt': 'now'}}))
+        self.assertIsNone(isolated.live_source(snapshot))
+        next(c for c in states if c['name'] == 'subagent')['state'] = {'running': {'startedAt': 'now'}}
         fields = isolated.live_source(snapshot)
         self.assertEqual(fields['container'], 'subagent')
         self.assertEqual(fields['podUid'], role['PodUID'])
@@ -95,6 +99,59 @@ class IsolatedControls(unittest.TestCase):
                 target[key] = value
                 with self.assertRaises(run.Failure):
                     isolated.validate_target(target, self.binding)
+
+    def test_live_dashboard_uses_reviewed_image_and_read_only_chart_permissions(self):
+        target = dict(self.target, topology='different-depth', workbench=dict(
+            dashboardPort=9090, debugPort=9222,
+            image='docker.io/library/tide-candidate-dashboard@sha256:'+'c'*64,
+            configID='sha256:'+'d'*64))
+        module = isolated.bind_module(target, self.binding)
+        objects = module.resources(0)
+        def spec(name):
+            return next(o['spec']['template']['spec'] for o in objects
+                        if o['kind'] == 'Deployment' and o['metadata']['name'] == name)
+        dashboard = spec('dashboard')
+        identity = dashboard['serviceAccountName']
+        self.assertNotEqual(identity, spec('manager')['serviceAccountName'])
+        self.assertEqual(dashboard['containers'][0]['image'], target['workbench']['image'])
+        self.assertTrue(dashboard['containers'][0]['volumeMounts'][0]['readOnly'])
+        bindings = [o for o in objects if o['kind'] == 'RoleBinding'
+                    and any(s['name'] == identity for s in o['subjects'])]
+        self.assertEqual(len(bindings), 1)
+        rules = next(o['rules'] for o in objects if o['kind'] == 'Role'
+                     and o['metadata']['name'] == bindings[0]['roleRef']['name'])
+        self.assertEqual({v for r in rules for v in r['verbs']}, {'get', 'list', 'watch'})
+        self.assertTrue(any('pods/log' in r['resources'] for r in rules))
+        args = spec('manager')['containers'][0]['args']
+        self.assertNotIn('--development-stage-runtime', args)
+        self.assertIn('--stage-dispatch-enabled=true', args)
+        self.assertIn('--stage-admission-enabled=true', args)
+        root = self.data / 'run'
+        root.mkdir(mode=0o700)
+        backend = isolated.backend_type(module)(root, self.data / 'audit')
+        backend.identities[0] = 'namespace-uid'
+        state = dict(ready=True, state={'running': {'startedAt': 'now'}}, imageID=run.image('dashboard'))
+        pod = dict(metadata=dict(uid='dashboard-uid', labels={'app': 'dashboard'}), spec=dashboard,
+                   status=dict(phase='Running', containerStatuses=[state]))
+        with backend.bound(backend.clock()+10):
+            def authenticate():
+                backend.authenticate_pod(0, [pod], 'dashboard', target['workbench']['configID'])
+            with self.assertRaises(module.Failure):
+                authenticate()
+            state['imageID'] = module.image('dashboard')
+            dashboard['serviceAccountName'] = 'tide-cpu'
+            with self.assertRaises(module.Failure):
+                authenticate()
+            dashboard['serviceAccountName'] = identity
+            authenticate()
+        receipt = json.loads((root / 'dashboard-authentication-0.json').read_text())
+        self.assertEqual(receipt['actualImageID'], target['workbench']['image'])
+        for key, invalid in [('image', 'dashboard:latest'), ('configID', 'unknown'),
+                             ('debugPort', 9090), ('dashboardPort', 0)]:
+            broken = copy.deepcopy(target)
+            broken['workbench'][key] = invalid
+            with self.assertRaises(run.Failure):
+                isolated.validate_target(broken, self.binding)
 
     def test_binding_and_fixture_mutations_refuse(self):
         for name in ['causal-source-binding.json', 'current-project-spec.json']:
