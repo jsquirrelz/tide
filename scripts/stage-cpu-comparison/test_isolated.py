@@ -299,6 +299,55 @@ class IsolatedControls(unittest.TestCase):
         backend.rollback = lambda *args: (_ for _ in ()).throw(run.Failure('rollback failed'))
         self.assertEqual(isolated.experiment(backend)['rollback'], 'FAILED')
 
+    def test_depth_audit_waits_for_current_acceptance_in_the_same_snapshot(self):
+        module = isolated.bind_module(dict(self.target, topology='different-depth-gated'), self.binding)
+        root = self.data / 'run'
+        root.mkdir(mode=0o700)
+        backend = isolated.backend_type(module)(root, self.data / 'audit')
+
+        def accepted(kind, reason):
+            condition = dict(type=kind, status='True', reason=reason, observedGeneration=2)
+            return dict(metadata=dict(generation=2), status=dict(conditions=[condition]))
+
+        snapshot = dict(project=accepted('StageReady', 'StageProjectAccepted'),
+                        stages=[accepted('Ready', 'StageAccepted') for _ in range(6)],
+                        tasks=[accepted('StageReady', 'TaskAccepted') for _ in range(3)])
+        raw = {'pass': True, 'authority': True}
+        with patch.object(module.KubernetesBackend, 'native', return_value=raw):
+            for group, field, value in [('project', 'reason', 'StageProjectAcceptanceUnverified'),
+                                        ('stages', 'status', 'False'), ('tasks', 'observedGeneration', 1),
+                                        ('stages', 'type', 'StageReady')]:
+                with self.subTest(group=group, field=field):
+                    pending = copy.deepcopy(snapshot)
+                    obj = pending[group] if group == 'project' else pending[group][-1]
+                    obj['status']['conditions'][0][field] = value
+                    self.assertFalse(backend.native(0, pending, 40, 2400)['pass'])
+            self.assertTrue(backend.native(0, snapshot, 41, 2400)['pass'])
+            raw['pass'] = False
+            self.assertFalse(backend.native(0, snapshot, 42, 2400)['pass'])
+
+    def test_capacity_refusals_have_safe_diagnostics_and_never_retry(self):
+        module = isolated.bind_module(self.target, self.binding)
+        root = self.data / 'run'
+        root.mkdir(mode=0o700)
+        backend = isolated.backend_type(module)(root, self.data / 'audit')
+        with patch.object(backend, 'preflight'), patch.object(backend, 'setup'), \
+             patch.object(backend, 'window') as window, patch.object(backend, 'rollback') as rollback:
+            for failure, code in [(module.Failure('host free floor/margin'), 'host-capacity'),
+                                  (module.Refusal('host floor plus margin refused before write'), 'host-capacity'),
+                                  (module.Failure('capacity floor/margin: /var/log'), 'guest-capacity'),
+                                  (module.Refusal('artifact budget refused before write'), 'artifact-budget'),
+                                  (module.Failure('host free floor/margin: private data'), None)]:
+                window.reset_mock()
+                rollback.reset_mock()
+                window.side_effect = failure
+                result = isolated.experiment(backend)
+                self.assertEqual(result['state'], 'FAIL')
+                self.assertEqual(result.get('errorCode'), code)
+                self.assertNotIn('private data', json.dumps(result))
+                window.assert_called_once()
+                rollback.assert_called_once_with(60)
+
     def test_setup_authenticates_actual_ready_manager_before_admission(self):
         module = isolated.bind_module(self.target, self.binding)
         root = self.data / 'run'

@@ -223,6 +223,19 @@ def matches_stream(visit, roles):
                and last['last'] < r['Finished'] + 1 for r in roles)
 
 
+def current_acceptance(snapshot):
+    """Native receipts can precede the API observations for this same cut."""
+    def accepted(resource, kind, reason):
+        generation = resource['metadata']['generation']
+        conditions = [c for c in resource.get('status', {}).get('conditions', []) if c['type'] == kind]
+        return (len(conditions) == 1 and conditions[0]['status'] == 'True' and
+                conditions[0]['reason'] == reason and conditions[0].get('observedGeneration') == generation)
+
+    return (accepted(snapshot['project'], 'StageReady', 'StageProjectAccepted') and
+            all(accepted(s, 'Ready', 'StageAccepted') for s in snapshot['stages']) and
+            all(accepted(t, 'StageReady', 'TaskAccepted') for t in snapshot['tasks']))
+
+
 def backend_type(module):
     class IsolatedBackend(module.KubernetesBackend):
         visit = None
@@ -254,6 +267,11 @@ def backend_type(module):
                         self.visit = dict(fields=fields, evidence=evidence, sequence=sequence, finishedAt=self.clock())
                         self.retain('workbench-' + str(index) + '.json', module.raw(self.visit))
             result = super().native(index, snapshot, sequence, deadline, phase)
+            if module.DIFFERENT_DEPTH and result['pass']:
+                # Keep the original native report. The enclosing observer can
+                # wait for convergence only within its existing deadline.
+                ready = current_acceptance(snapshot)
+                result = {**result, 'apiAccepted': ready, 'pass': ready}
             if module.WORKBENCH:
                 result['liveStream'] = matches_stream(self.visit, snapshot['roles'])
             return result
@@ -321,6 +339,22 @@ def backend_type(module):
     return IsolatedBackend
 
 
+def capacity_error_code(error):
+    # The bound runtime has its own Failure class. Only expose known,
+    # fixed messages, including when storage prevents the final receipt.
+    if len(error.args) != 1 or not isinstance(error.args[0], str):
+        return None
+    message = error.args[0]
+    if message in ('host free floor/margin', 'host floor plus margin refused before write'):
+        return 'host-capacity'
+    if message in ('capacity floor/margin: /', 'capacity floor/margin: /var/local-path-provisioner',
+                   'capacity floor/margin: /var/log'):
+        return 'guest-capacity'
+    if message == 'artifact budget refused before write':
+        return 'artifact-budget'
+    return None
+
+
 def experiment(backend):
     result = dict(state='FAIL', windows=[], requirementsCompleted=[], fullGoalComplete=False)
     try:
@@ -336,6 +370,9 @@ def experiment(backend):
         result['state'] = 'PASS' if outcome['pass'] and outcome.get('liveStream', True) else 'FAIL'
     except BaseException as error:
         result['errorType'] = type(error).__name__
+        code = capacity_error_code(error)
+        if code:
+            result['errorCode'] = code
     finally:
         try:
             backend.rollback(60)
@@ -402,8 +439,11 @@ def main(argv=None):
     try:
         backend.retain('terminal-result.json', module.raw(result))
         backend.retain('processes.json', module.raw(backend.processes.receipts))
-    except module.Refusal:
+    except module.Refusal as error:
         result['finalReceiptPersisted'] = False
+        code = capacity_error_code(error)
+        if code:
+            result['finalReceiptErrorCode'] = code
     print(json.dumps(result, sort_keys=True))
     return 0 if result['state'] == 'PASS' else 1
 
