@@ -1,0 +1,37 @@
+{
+  "reclaimed": "1.29 GB",
+  "scope": "Unused build cache only, before the new isolated Kind node was created.",
+  "dockerReportSHA256": "776da82cb92f8f097e2678dcf166055165b5e31e691fff7a49d558a8abfda3de",
+  "identicalInventories": {
+    "images": {
+      "lines": 322,
+      "beforeSHA256": "2e523ea014f7f128020bbaa699eed3e985cd9e227dc996d161fb498bef42c193",
+      "afterSHA256": "2e523ea014f7f128020bbaa699eed3e985cd9e227dc996d161fb498bef42c193"
+    },
+    "volumes": {
+      "lines": 17,
+      "beforeSHA256": "1c4773cad2f2c0d3ba26f4181450880c699590673bb00d9520d0f08f3b01bb6c",
+      "afterSHA256": "1c4773cad2f2c0d3ba26f4181450880c699590673bb00d9520d0f08f3b01bb6c"
+    },
+    "containers": {
+      "lines": 12,
+      "beforeSHA256": "c612e8353bb89415c2f9b962f8b9452a774354c68aaa65a79be61b2f7a931d10",
+      "afterSHA256": "c612e8353bb89415c2f9b962f8b9452a774354c68aaa65a79be61b2f7a931d10"
+    },
+    "clusters": {
+      "lines": 3,
+      "beforeSHA256": "11fd3ff0680681cd5713bb096a371f9ba41357c19cbb5f917ddea068bf55d2e1",
+      "afterSHA256": "11fd3ff0680681cd5713bb096a371f9ba41357c19cbb5f917ddea068bf55d2e1"
+    },
+    "evidence-files": {
+      "lines": 2037,
+      "beforeSHA256": "85e92c9d2cabec054f58c6a90d532a20569f29154cfe40056fa7cd3f062c4743",
+      "afterSHA256": "85e92c9d2cabec054f58c6a90d532a20569f29154cfe40056fa7cd3f062c4743"
+    },
+    "evidence-shas": {
+      "lines": 2073,
+      "beforeSHA256": "37635a9add60149a0bb0876c947c35b8ee0c5c7ef55b0a5bf5cd8a61321228ba",
+      "afterSHA256": "37635a9add60149a0bb0876c947c35b8ee0c5c7ef55b0a5bf5cd8a61321228ba"
+    }
+  }
+}

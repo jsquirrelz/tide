@@ -1,5 +1,58 @@
 # Adoption implementation record
 
+## December 15 uninterrupted different-depth qualification
+
+The [primary run](evidence/stage-a02-primary-20261215/run.json) passed after 1,124.67 seconds of
+the original 2,400-second allowance. The operator admitted one new
+Project in a fresh namespace. The application remained at `11c058ca`.
+Observer `29b0b189` now requires simultaneous current-generation
+acceptance and native proof, and identifies storage failures without
+printing raw errors. Both native readers passed the 100-test offline
+suite. Earlier failed runs retain their original results.
+
+* The CLI refused the wrong digest and approved the two reviewed
+  revision-one proposals. The [independent observation](evidence/stage-a02-primary-20261215/overlap.json)
+  matched each executor to its Task, controlling Job, Pod and sealed
+  ancestry. The depth-two container ran from 23:00:18 to 23:02:41 UTC.
+  The depth-four container ran from 23:00:38 to 23:01:13, giving 35
+  seconds of overlap. The original live visit grew from three to five
+  frames and lines on the depth-two executor.
+* The join had no execution intent during the overlap. Its [pinned
+  input](evidence/stage-a02-primary-20261215/prerequisites.json) referenced both accepted Stage
+  revisions, each exact receipt and both integrated commits. Its starting
+  tree contained both expected files. The independent check required
+  both contents. [Policy sources](evidence/stage-a02-primary-20261215/policies.json) distinguish the
+  two gated branches from the automatic ancestors.
+* [Observation 47](evidence/stage-a02-primary-20261215/observations.json) captured acceptance of the
+  three Tasks, all six Stages and the Project. The primary runner exited
+  successfully, persisted both receipts and verified four CPUs and six GiB.
+  A subsequent display command requested a nonexistent elapsed field and
+  failed. The duration above uses the recorded collection finish and
+  original deadline. Saved stdout and the terminal receipt matched.
+* The [accepted desktop](evidence/stage-a02-primary-20261215/reconciled-desktop.png) and
+  [mobile accounting](evidence/stage-a02-primary-20261215/reconciled-mobile.png) showed 18 fixture cents
+  and 420 tokens, with no outstanding, unattributed or Unknown costs.
+  [All 18 streams](evidence/stage-a02-primary-20261215/inventory.json) matched the owner, Job, Pod
+  and container and reached Ended with 84 total frames. The [join
+  artifact](evidence/stage-a02-primary-20261215/join-provenance.png) matched its check attempt and
+  content digest. Post-run visits recorded no writes, HTTP errors or
+  browser exceptions. No retained Event was available.
+* The diagnostic API allowed dry-run changes to a sealed goal, a self
+  dependency and a nonexistent target UID. The stored spec and generation
+  remained unchanged. This finding requires separate admission fixes.
+  The manager was subsequently scaled to zero after a fresh check of the
+  18 executions, budget and successful Jobs. The cluster, images and
+  evidence remain available.
+
+[Cache inventories](evidence/stage-a02-primary-20261215/cache.json) confirm identical image,
+volume, container, cluster and evidence records across the earlier
+1.29 GB build-cache reclamation. This diagnostic used locally packaged
+images and namespace-scoped dashboard rules from the chart. Full release
+qualification still requires the shipping packages and permissions. The
+Helm gates at `28adc2ff` passed all four explicit switch combinations,
+scope refusals, manager grants, read-only dashboard rules and namespace
+bindings. These checks rendered templates only. No provider was billed.
+
 ## December 15 accepted different-depth diagnostic
 
 The [independent audit](evidence/stage-a02-integrated-20261215/run.json) on
