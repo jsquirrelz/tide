@@ -27,6 +27,93 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+func TestStageTaskJobBindingRechecksStatusRace(t *testing.T) {
+	for _, lane := range []string{"executor", "check"} {
+		for _, fault := range []string{"suspension", "repeated", "held", "changed spec"} {
+			t.Run(lane+"/"+fault, func(t *testing.T) {
+				ctx := context.Background()
+				var c client.WithWatch
+				var task *tidev1.Task
+				checks := 0
+				changed := errors.New("endpoint Job changed or is no longer active")
+				held := errors.New("dispatch held on recheck")
+				check := func(ctx context.Context, _ *tidev1.Task, _ *tidev1.Project, j *batchv1.Job) error {
+					if j.UID == "" {
+						return nil
+					}
+					checks++
+					if checks == 1 || fault == "repeated" {
+						if fault == "changed spec" {
+							j.Spec.Template.Spec.Containers[0].Image = "changed"
+							if err := c.Update(ctx, j); err != nil {
+								return err
+							}
+						}
+						j.Status.Ready = new(int32(checks))
+						j.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuspended, Status: corev1.ConditionTrue}}
+						if err := c.Status().Update(ctx, j); err != nil {
+							return err
+						}
+						return changed
+					}
+					if fault == "held" {
+						return held
+					}
+					if j.Status.Ready == nil || *j.Status.Ready != 1 {
+						t.Fatal("authority did not receive the fresh suspended Job")
+					}
+					return nil
+				}
+				var ensure func(context.Context, *tidev1.Task) (*tidev1.Task, *batchv1.Job, error)
+				if lane == "executor" {
+					var b stageTaskJobBinder
+					b, c, task = stageTaskBindFixture(t)
+					b.Check = check
+					ensure = b.Ensure
+				} else {
+					var b stageTaskCheckJobBinder
+					b, c, task = stageTaskCheckBindFixture(t)
+					b.Check = check
+					ensure = b.Ensure
+				}
+				_, _, err := ensure(ctx, task)
+				var jobs batchv1.JobList
+				if err := c.List(ctx, &jobs); err != nil {
+					t.Fatal(err)
+				}
+				if len(jobs.Items) != 1 || jobs.Items[0].Spec.Suspend == nil || !*jobs.Items[0].Spec.Suspend {
+					t.Fatal("binding replaced or activated the original suspended Job")
+				}
+				if err := c.Get(ctx, client.ObjectKeyFromObject(task), task); err != nil {
+					t.Fatal(err)
+				}
+				var uid string
+				if lane == "executor" {
+					uid = task.Status.StageExecution.JobUID
+				} else {
+					uid = task.Status.StageCheckExecution.JobUID
+				}
+				if fault == "suspension" {
+					if err != nil || checks < 2 || uid == "" || uid != string(jobs.Items[0].UID) {
+						t.Fatalf("status change prevented original binding: uid=%q checks=%d err=%v", uid, checks, err)
+					}
+					return
+				}
+				want, count := changed, 2
+				if fault == "held" {
+					want = held
+				}
+				if fault == "changed spec" {
+					count = 1
+				}
+				if !errors.Is(err, want) || uid != "" || checks != count {
+					t.Fatalf("unsafe or unbounded status retry: uid=%q checks=%d err=%v", uid, checks, err)
+				}
+			})
+		}
+	}
+}
+
 func TestStageJobBindingRechecksStatusRace(t *testing.T) {
 	for _, scenario := range []string{"status", "repeated status", "held", "transport", "labels", "annotations", "ownership", "terminal", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {

@@ -53,6 +53,10 @@ func NewOutcomeCheckInput(ctx context.Context, reader client.Reader, repo *gogit
 	return DecodeOutcomeCheckInput(raw)
 }
 
+// OutcomeInputCheck receives the read-only Git observation for one publication
+// check. It must return before the observation is fenced and must not retain it.
+type OutcomeInputCheck func(context.Context, *gogit.Repository, *tidev1.Stage, *OutcomeCheckInput) error
+
 // OutcomeCheckInputWriter retains exact input before financial or worker
 // admission. Check must fence runtime configuration, all holds and Lease
 // ownership. Current child acceptance and Git tip are re-read at each boundary.
@@ -60,7 +64,7 @@ type OutcomeCheckInputWriter struct {
 	Reader                  client.Reader
 	Repository              *gogit.Repository
 	AuthorName, AuthorEmail string
-	Check                   func(context.Context, *tidev1.Stage, *OutcomeCheckInput) error
+	Check                   OutcomeInputCheck
 }
 
 func (w OutcomeCheckInputWriter) Persist(ctx context.Context, expected *tidev1.Stage, input *OutcomeCheckInput) (tidev1.StageArtifactRef, error) {
@@ -104,13 +108,6 @@ func (w OutcomeCheckInputWriter) check(ctx context.Context, expected *tidev1.Sta
 	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || current.Namespace != input.Subject.Namespace || current.Name != input.Subject.Stage.Name || string(current.UID) != input.Subject.Stage.UID {
 		return fmt.Errorf("stage changed during outcome input publication")
 	}
-	actual, err := ReadOutcomeSubject(ctx, w.Reader, w.Repository, &current)
-	if err != nil {
-		return err
-	}
-	if !reflect.DeepEqual(actual, input.Subject) {
-		return fmt.Errorf("stage outcome subject changed during input publication")
-	}
 	raw, err := encodeOutcomeCheckInput(input)
 	if err != nil {
 		return err
@@ -119,7 +116,20 @@ func (w OutcomeCheckInputWriter) check(ctx context.Context, expected *tidev1.Sta
 	if err != nil {
 		return err
 	}
-	return w.Check(ctx, current.DeepCopy(), copy)
+	// Both checks still read live API authority. Share immutable evidence only
+	// until the callback returns, then revalidate the objects and reference set.
+	_, err = ObserveNativeRead(ctx, w.Repository, func(observed *gogit.Repository) (struct{}, error) {
+		ctx := nativeAcceptanceContext(ctx, observed)
+		actual, err := ReadOutcomeSubject(ctx, w.Reader, observed, &current)
+		if err != nil {
+			return struct{}{}, err
+		}
+		if !reflect.DeepEqual(actual, input.Subject) {
+			return struct{}{}, fmt.Errorf("stage outcome subject changed during input publication")
+		}
+		return struct{}{}, w.Check(ctx, observed, current.DeepCopy(), copy)
+	})
+	return err
 }
 
 func outcomeCheckInputReference(owner, digest string) plumbing.ReferenceName {

@@ -330,6 +330,55 @@ func TestStagePlanningRequiresExactAcceptedTask(t *testing.T) {
 	}
 }
 
+func TestStagePlanningPublishedRevisionWaitsForApproval(t *testing.T) {
+	ctx := context.Background()
+	r, repo, project, scope, _ := configuredOutcomePreparation(t)
+	scope.Spec.Policy = &tidev1.StagePolicy{Approval: &tidev1.StageApprovalPolicy{Mode: new("required")}}
+	scope.Generation++
+	if err := r.Update(ctx, scope); err != nil {
+		t.Fatal(err)
+	}
+	chain := stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{scope}}
+	policy := stageadmission.ResolvePolicy(chain.PolicyLayers()...)
+	digest, err := stageadmission.PolicyDigest(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope.Status.PendingRevision.EffectivePolicyDigest = digest
+	scope.Status.AdmittedRevision = nil
+	scope.Status.Approval = nil
+	meta.SetStatusCondition(&scope.Status.Conditions, metav1.Condition{
+		Type: "Ready", Status: metav1.ConditionFalse, Reason: "StagePlanPending", ObservedGeneration: scope.Generation - 1,
+	})
+	if err := r.Status().Update(ctx, scope); err != nil {
+		t.Fatal(err)
+	}
+	start := scope.DeepCopy()
+	for attempt := range 2 {
+		version := scope.ResourceVersion
+		err := r.materializeStageChildren(ctx, repo, project, scope, policy, func(context.Context, *tidev1.Stage) error {
+			t.Fatal("unapproved plan reached child admission")
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
+			t.Fatal(err)
+		}
+		ready := meta.FindStatusCondition(scope.Status.Conditions, "Ready")
+		if ready == nil || ready.Reason != "ApprovalRequired" || ready.ObservedGeneration != scope.Generation || ready.Status != metav1.ConditionFalse {
+			t.Fatal("operator cannot distinguish pending approval from planning", ready)
+		}
+		if scope.Status.AdmittedRevision != nil || scope.Status.Approval != nil || !reflect.DeepEqual(scope.Status.PendingRevision, start.Status.PendingRevision) {
+			t.Fatal("approval hold changed revision authority")
+		}
+		if attempt != 0 && scope.ResourceVersion != version {
+			t.Fatal("unchanged hold caused a repeated status write")
+		}
+	}
+}
+
 func TestStageAdmissionRollbackRetainsSettledPlanner(t *testing.T) {
 	ctx := context.Background()
 	_, c, scope := stageBindFixture(t)

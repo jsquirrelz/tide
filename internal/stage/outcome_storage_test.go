@@ -42,8 +42,21 @@ func outcomeStorageFixture(t *testing.T) (client.Client, *gogit.Repository, *tid
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer := OutcomeCheckInputWriter{Reader: api, Repository: repo, AuthorName: "Tide outcome storage test", AuthorEmail: "outcome@example.invalid", Check: func(context.Context, *tidev1.Stage, *OutcomeCheckInput) error { return nil }}
+	writer := OutcomeCheckInputWriter{Reader: api, Repository: repo, AuthorName: "Tide outcome storage test", AuthorEmail: "outcome@example.invalid", Check: func(context.Context, *gogit.Repository, *tidev1.Stage, *OutcomeCheckInput) error { return nil }}
 	return api, repo, scope, input, writer
+}
+
+func TestOutcomeInputCheckFencesGitDuringAuthorityCallback(t *testing.T) {
+	ctx := context.Background()
+	_, repo, scope, input, writer := outcomeStorageFixture(t)
+	child := input.Subject.Children[0]
+	ref := taskAcceptanceReference(child.Binding.Scope.UID, child.Acceptance.ExecutionID)
+	writer.Check = func(context.Context, *gogit.Repository, *tidev1.Stage, *OutcomeCheckInput) error {
+		return repo.Storer.RemoveReference(ref)
+	}
+	if err := writer.check(ctx, scope, input); !errors.Is(err, ErrNativeReferencesChanged) {
+		t.Fatal("Git evidence changed during the publication check", err)
+	}
 }
 
 func TestOutcomeInputRetainsExactSnapshotAndHistoricalEvidence(t *testing.T) {
@@ -134,7 +147,7 @@ func TestOutcomeInputRejectsChangedProvenanceAndPublicationCuts(t *testing.T) {
 				}
 			case "lost lease":
 				calls := 0
-				writer.Check = func(context.Context, *tidev1.Stage, *OutcomeCheckInput) error {
+				writer.Check = func(context.Context, *gogit.Repository, *tidev1.Stage, *OutcomeCheckInput) error {
 					calls++
 					if calls >= 2 {
 						return errors.New("original Project Lease lost")

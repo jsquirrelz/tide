@@ -93,6 +93,39 @@ func configuredSyntheticOutcomeDispatch(t *testing.T) (*StageReconciler, *tidev1
 	return r, p, s, api
 }
 
+func TestStageOutcomePendingChildAvoidsLease(t *testing.T) {
+	ctx := context.Background()
+	r, project, parent, api := configuredSyntheticOutcomeDispatch(t)
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: api, Writer: api}).Acquire(ctx, project, "other-eligible-worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lease.Release(ctx) }()
+	var tasks tidev1.TaskList
+	if err := api.List(ctx, &tasks, client.InNamespace(parent.Namespace)); err != nil || len(tasks.Items) == 0 {
+		t.Fatal("missing fixture Tasks", err)
+	}
+	child := &tasks.Items[0]
+	check := child.Status.StageCheckExecution
+	child.Status.StageCheckExecution = nil
+	if err := api.Status().Update(ctx, child); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.dispatchStageOutcome(ctx, parent); !errors.Is(err, stageadmission.ErrTaskAcceptancePending) {
+		t.Fatal("a parent lacking independent child evidence competed for the Project Lease", err)
+	}
+	child.Status.StageCheckExecution = check
+	if err := api.Status().Update(ctx, child); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.dispatchStageOutcome(ctx, parent); !errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
+		t.Fatal("presence of child evidence must still require original admission authority", err)
+	}
+	if api.creates != 0 {
+		t.Fatal("preflight dispatched a Job")
+	}
+}
+
 // Full admissions exercise the real worker and Job deadlines. Keep them
 // outside the general parallel pool, including when running under -race.
 func TestStageOutcomeDispatchComposesOriginalAuthority(t *testing.T) {

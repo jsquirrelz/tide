@@ -188,7 +188,9 @@ func TestStageArtifactsExposeOwnOutcomeEvidenceWithoutAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, err := (stageadmission.OutcomeCheckInputWriter{Reader: h.Client, Repository: repo, AuthorName: "Outcome read test", AuthorEmail: "read@example.invalid", Check: func(context.Context, *tidev1.Stage, *stageadmission.OutcomeCheckInput) error { return nil }}).Persist(ctx, s, input)
+	ref, err := (stageadmission.OutcomeCheckInputWriter{Reader: h.Client, Repository: repo, AuthorName: "Outcome read test", AuthorEmail: "read@example.invalid", Check: func(context.Context, *gogit.Repository, *tidev1.Stage, *stageadmission.OutcomeCheckInput) error {
+		return nil
+	}}).Persist(ctx, s, input)
 	if err != nil {
 		t.Fatal(err)
 	}

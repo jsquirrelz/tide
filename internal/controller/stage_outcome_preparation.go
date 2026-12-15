@@ -55,8 +55,8 @@ func (r *StageReconciler) prepareStageOutcomeWithLease(ctx context.Context, repo
 	}
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	writer := stageadmission.OutcomeIntentWriter{Reader: r.APIReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email,
-		Check: func(ctx context.Context, current *tidev1.Stage, expected *stageadmission.OutcomeCheckInput) error {
-			actual, _, err := r.stageOutcomePreparationInput(ctx, repo, current, lease)
+		Check: func(ctx context.Context, observed *gogit.Repository, current *tidev1.Stage, expected *stageadmission.OutcomeCheckInput) error {
+			actual, _, err := r.stageOutcomePreparationInput(ctx, observed, current, lease)
 			if err != nil {
 				return err
 			}
@@ -77,7 +77,7 @@ func (r *StageReconciler) prepareStageOutcomeWithLease(ctx context.Context, repo
 	}
 	loopWriter := stageadmission.VerificationLoopWriter{Reader: r.APIReader, Repository: repo, AuthorName: name, AuthorEmail: email,
 		Check: func(ctx context.Context, current *tidev1.Stage, _ *stageadmission.VerificationLoopEvent) error {
-			return writer.Check(ctx, current, input)
+			return writer.Check(ctx, repo, current, input)
 		}}
 	if _, err := stageadmission.MeasureAdmission(ctx, "loop-append", func() (*tidev1.StageArtifactRef, error) { return loopWriter.Append(ctx, prepared, event) }); err != nil {
 		return nil, err

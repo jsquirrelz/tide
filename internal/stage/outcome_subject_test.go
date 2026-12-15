@@ -88,6 +88,14 @@ func outcomeSubjectFixture(t *testing.T) (client.Client, *gogit.Repository, *tid
 	if err != nil {
 		t.Fatal(err)
 	}
+	api, project, scope, tasks := outcomeSubjectObjects(t)
+	return api, repo, project, scope, tasks
+}
+
+// Tests that already own a repository or exercise only capacity still need
+// independent, API-normalized objects. Avoid extracting a second Git archive.
+func outcomeSubjectObjects(t *testing.T) (client.Client, *tidev1.Project, *tidev1.Stage, []*tidev1.Task) {
+	t.Helper()
 	raw, err := os.ReadFile("testdata/outcome-subject/objects.json")
 	if err != nil {
 		t.Fatal(err)
@@ -136,7 +144,7 @@ func outcomeSubjectFixture(t *testing.T) (client.Client, *gogit.Repository, *tid
 			t.Fatal(err)
 		}
 	}
-	return &containingFixtureReader{Client: api}, repo, project, scope, tasks
+	return &containingFixtureReader{Client: api}, project, scope, tasks
 }
 
 func TestReadOutcomeSubjectRetainsAcceptedChildrenWithoutAcceptingStage(t *testing.T) {

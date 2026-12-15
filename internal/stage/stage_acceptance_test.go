@@ -42,7 +42,7 @@ func stageAcceptanceFixture(t *testing.T) (client.Client, *gogit.Repository, *ti
 func stageAcceptanceOutputFixture(t *testing.T, change func(*dispatch.EnvelopeOut)) (client.Client, *gogit.Repository, *tidev1.Stage, StageAcceptanceWriter) {
 	t.Helper()
 	ctx := context.Background()
-	api, _, _, _, _ := outcomeSubjectFixture(t)
+	api, _, _, _ := outcomeSubjectObjects(t)
 	repo, scope, _, out, outputWriter := outcomeOutputFixture(t)
 	e := scope.Status.VerificationExecution.DeepCopy()
 	scope.Status.VerificationExecution.State = plannerRequested

@@ -36,7 +36,7 @@ type OutcomeIntentWriter struct {
 	Status                  client.SubResourceWriter
 	Repository              *gogit.Repository
 	AuthorName, AuthorEmail string
-	Check                   func(context.Context, *tidev1.Stage, *OutcomeCheckInput) error
+	Check                   OutcomeInputCheck
 	// Replacement also requires the exact immutable predecessor charge archive
 	// and fresh original-Lease/stopped-work authority through this callback.
 	CheckReplacement func(context.Context, *tidev1.Stage, *tidev1.StageOutcomeExecution) error

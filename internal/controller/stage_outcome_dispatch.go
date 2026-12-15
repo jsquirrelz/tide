@@ -62,6 +62,11 @@ func (r *StageReconciler) prepareAndDispatchStageOutcome(ctx context.Context, ex
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	if current.Status.VerificationExecution == nil && current.Status.AdmittedRevision != nil {
+		if err := checkPendingOutcomeChildren(ctx, r.APIReader, ancestry.Project, &current); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	lease, err := stageadmission.MeasureAdmission(ctx, "lease-acquire", func() (*stageadmission.AdmissionLease, error) {
 		return (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, ancestry.Project, string(uuid.NewUUID()))
 	})
@@ -80,6 +85,39 @@ func (r *StageReconciler) prepareAndDispatchStageOutcome(ctx context.Context, ex
 		return err
 	})
 	return prepared, scope, job, err
+}
+
+// Avoid competing with the workers needed to make this parent eligible.
+// Only absence can hold initial work here. Admission still authenticates the
+// complete sealed batch and every acceptance under the original Project Lease.
+func checkPendingOutcomeChildren(ctx context.Context, reader client.Reader, project *tidev1.Project, parent *tidev1.Stage) error {
+	inventory, err := stageadmission.ReadProjectInventory(ctx, reader, project)
+	if err != nil {
+		return err
+	}
+	record := parent.Status.AdmittedRevision
+	switch record.ChildMode {
+	case "tasks":
+		for i := range inventory.Tasks {
+			task := &inventory.Tasks[i]
+			ref := task.Spec.StageRef
+			if ref != nil && ref.Name == parent.Name && ref.UID == string(parent.UID) && ref.Revision == record.Key.Revision &&
+				ref.PlanDigest == record.Key.PlanDigest && task.Status.StageCheckExecution == nil {
+				return fmt.Errorf("stage outcome child %s UID %s revision %d: %w", task.Name, task.UID, ref.Revision, stageadmission.ErrTaskAcceptancePending)
+			}
+		}
+	case "stages":
+		target := tidev1.ScopeRef{Kind: stageAccountingKind, Name: parent.Name, UID: string(parent.UID)}
+		for i := range inventory.Stages {
+			child := &inventory.Stages[i]
+			ref := child.Spec.ParentAdmission
+			if child.Spec.ParentRef == target && ref.Revision == record.Key.Revision && ref.PlanDigest == record.Key.PlanDigest &&
+				child.Status.VerificationExecution == nil {
+				return fmt.Errorf("stage outcome child %s UID %s revision %d: %w", child.Name, child.UID, ref.Revision, stageadmission.ErrStageAcceptancePending)
+			}
+		}
+	}
+	return nil
 }
 func (r *StageReconciler) stageOutcomeDispatchConfigured() bool {
 	return r.OutcomeDispatchEnabled && r.Client != nil && r.APIReader != nil && r.Scheme != nil && r.SharedPVCName != "" && r.Deps.CredproxyImage != "" && r.Deps.TidePushImage != "" && r.Deps.Reservations != nil && r.Deps.Reservations.RecoveryReady() && r.Deps.ReserveEstimateCents > 0 && r.Deps.EndpointAdmission != nil && r.Deps.EndpointAdmission.Reader != nil && r.Deps.EndpointAdmission.ReadyForDispatch != nil && r.Deps.EndpointAdmission.ReadyForDispatch()

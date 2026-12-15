@@ -32,6 +32,14 @@ class IsolatedControls(unittest.TestCase):
         fields = isolated.live_source(snapshot)
         self.assertEqual(fields['container'], 'subagent')
         self.assertEqual(fields['podUid'], role['PodUID'])
+        # Only the gated diagnostic has a designated inspection executor.
+        gated = copy.deepcopy(snapshot)
+        gated['project']['spec']['outcomePrompt'] = 'PARALLEL_GATED_ROOT'
+        self.assertEqual(isolated.live_source(gated), fields)
+        gated['tasks'][0]['spec']['stageRef']['childKey'] = 'third'
+        self.assertIsNone(isolated.live_source(gated))
+        gated['project']['spec']['outcomePrompt'] = 'PARALLEL_LEAF'
+        self.assertEqual(isolated.live_source(gated), fields)
         start = role['Started']
         first = dict(lines=1, frames=1, time=start + .2, last=start, width=1440, scrollWidth=1440)
         last = dict(first, lines=2, frames=2, time=start + .6, last=start + .5)

@@ -18,12 +18,15 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -31,6 +34,16 @@ import (
 // batch passes independent verification under the same Project Lease.
 func (r *StageReconciler) materializeStageChildren(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, parent *tidev1.Stage, policy stageadmission.ResolvedPolicy, check func(context.Context, *tidev1.Stage) error) error {
 	proposals, err := stageadmission.ReadPendingPlanChildren(ctx, repo, project, parent, policy)
+	if errors.Is(err, stageadmission.ErrApprovalRequired) {
+		before := parent.DeepCopy()
+		if !meta.SetStatusCondition(&parent.Status.Conditions, metav1.Condition{
+			Type: "Ready", Status: metav1.ConditionFalse, Reason: "ApprovalRequired",
+			Message: "The current revision requires approval before child admission", ObservedGeneration: parent.Generation,
+		}) {
+			return nil
+		}
+		return r.Status().Patch(ctx, parent, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+	}
 	if err != nil {
 		return err
 	}

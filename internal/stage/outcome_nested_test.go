@@ -190,7 +190,7 @@ func acceptSyntheticNestedStage(t *testing.T, api client.Client, repo *gogit.Rep
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, err := (OutcomeCheckInputWriter{Reader: api, Repository: repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *tidev1.Stage, *OutcomeCheckInput) error { return nil }}).Persist(ctx, scope, input)
+	ref, err := (OutcomeCheckInputWriter{Reader: api, Repository: repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *gogit.Repository, *tidev1.Stage, *OutcomeCheckInput) error { return nil }}).Persist(ctx, scope, input)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -182,7 +182,8 @@ func (b stageTaskCheckJobBinder) bind(ctx context.Context, scope *tidev1.Task, p
 		}
 		return scope, job, nil
 	}
-	if err := b.check(ctx, scope, project, job); err != nil {
+	job, err := checkStageBindingJob(ctx, b.Reader, scope, project, job, b.check)
+	if err != nil {
 		return nil, nil, err
 	}
 	obligations, err := budget.OutstandingObligations(ctx, b.Reader, []batchv1.Job{*job})

@@ -203,7 +203,9 @@ func TestOutcomeIntentRejectsChangedCurrentAuthority(t *testing.T) {
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
 			case "lost Lease":
-				writer.Check = func(context.Context, *tidev1.Stage, *OutcomeCheckInput) error { return errors.New("Lease lost") }
+				writer.Check = func(context.Context, *gogit.Repository, *tidev1.Stage, *OutcomeCheckInput) error {
+					return errors.New("Lease lost")
+				}
 			case "changed accepted child":
 				child := input.Subject.Children[0]
 				var task tidev1.Task

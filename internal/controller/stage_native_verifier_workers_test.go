@@ -111,6 +111,57 @@ func (r nativeVerifierRaceReader) List(ctx context.Context, out client.ObjectLis
 	}
 	return nil
 }
+
+func TestNativeVerifierWorkerInventoryRechecksWorkerStatus(t *testing.T) {
+	for _, scenario := range []string{"once", "twice", "late orphan", "pod", "pod labels"} {
+		t.Run(scenario, func(t *testing.T) {
+			api, project, _, job := nativeVerifierWorkerInventoryFixture(t)
+			ctx := context.Background()
+			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+				Name: "worker", UID: "worker", Namespace: project.Namespace,
+				OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(job, batchv1.SchemeGroupVersion.WithKind("Job"))},
+			}, Status: corev1.PodStatus{Phase: corev1.PodRunning}}
+			if err := api.Create(ctx, pod); err != nil {
+				t.Fatal(err)
+			}
+			lists := 0
+			reader := nativeVerifierRaceReader{Reader: api, afterPods: func() error {
+				lists++
+				if lists != 1 && scenario != "twice" {
+					return nil
+				}
+				switch scenario {
+				case "pod":
+					pod.Status.Message = "progress"
+					return api.Status().Update(ctx, pod)
+				case "pod labels":
+					pod.Labels = map[string]string{"observed": "changed"}
+					return api.Update(ctx, pod)
+				}
+				job.Status.Ready = new(int32(lists))
+				if err := api.Status().Update(ctx, job); err != nil {
+					return err
+				}
+				if scenario == "late orphan" {
+					return api.Create(ctx, &corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+						Name: "orphan", UID: "late", Namespace: project.Namespace,
+						Labels: map[string]string{"tideproject.k8s/project-uid": string(project.UID), "tideproject.k8s/role": "verifier"},
+					}, Status: corev1.PodStatus{Phase: corev1.PodRunning}})
+				}
+				return nil
+			}}
+			err := verifyNativeVerifierWorkers(ctx, reader, project)
+			wantLists := 2
+			if scenario == "pod labels" {
+				wantLists = 1
+			}
+			if lists != wantLists || (err == nil) != (scenario == "once" || scenario == "pod") {
+				t.Fatalf("expected one fresh inventory and no bypass: lists=%d err=%v", lists, err)
+			}
+		})
+	}
+}
+
 func TestNativeVerifierWorkerInventoryFencesAndStoppedHistory(t *testing.T) {
 	for _, scenario := range []string{"current Job and Pod", "terminal inactive history", "Job changed after Pod list", "Project changed after Pod list", "cancelled after Pod list", "missing list version", "conflicting Pod UID label", "current Job disappeared"} {
 		t.Run(scenario, func(t *testing.T) {

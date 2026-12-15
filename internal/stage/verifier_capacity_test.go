@@ -138,7 +138,7 @@ func TestOutcomeCapacityAuthoritativeReadFence(t *testing.T) {
 	for _, name := range []string{"available", "existing candidate", "stale candidate", "Project changed", "Stage changed", "Task changed", "list failed", "missing list version", "cancelled", "deleting candidate"} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
-			api, _, _, scope, tasks := outcomeSubjectFixture(t)
+			api, _, scope, tasks := outcomeSubjectObjects(t)
 			if name == "existing candidate" {
 				scope.Status.VerificationExecution = outcomeCapacityExecution(t, scope)
 				if err := api.Status().Update(ctx, scope); err != nil {

@@ -27,7 +27,6 @@ import (
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
-	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -173,7 +172,7 @@ func (b stagePlannerJobBinder) bind(ctx context.Context, scope *tidev1.Stage, pr
 		}
 		return scope, job, nil
 	}
-	job, err := b.checkBindingJob(ctx, scope, project, job)
+	job, err := checkStageBindingJob(ctx, b.Reader, scope, project, job, b.check)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -204,8 +203,8 @@ func (b stagePlannerJobBinder) observeActivated(ctx context.Context, scope *tide
 // The Job controller can publish suspension status after our first Get. Recheck
 // that same incarnation once with current status, then repeat full authority.
 // All specification/metadata changes and later write failures still escape.
-func (b stagePlannerJobBinder) checkBindingJob(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, observed *batchv1.Job) (*batchv1.Job, error) {
-	originalErr := b.check(ctx, scope, project, observed)
+func checkStageBindingJob[T any](ctx context.Context, reader client.Reader, scope *T, project *tidev1.Project, observed *batchv1.Job, check func(context.Context, *T, *tidev1.Project, *batchv1.Job) error) (*batchv1.Job, error) {
+	originalErr := check(ctx, scope, project, observed)
 	if originalErr == nil {
 		return observed, nil
 	}
@@ -213,17 +212,13 @@ func (b stagePlannerJobBinder) checkBindingJob(ctx context.Context, scope *tidev
 		return nil, originalErr
 	}
 	var current batchv1.Job
-	if err := b.Reader.Get(ctx, client.ObjectKeyFromObject(observed), &current); err != nil {
+	if err := reader.Get(ctx, client.ObjectKeyFromObject(observed), &current); err != nil {
 		return nil, originalErr
 	}
-	expected := observed.DeepCopy()
-	expected.ResourceVersion = current.ResourceVersion
-	expected.ManagedFields = current.ManagedFields
-	expected.Status = current.Status
-	if current.ResourceVersion == "" || current.ResourceVersion == observed.ResourceVersion || !current.DeletionTimestamp.IsZero() || isJobSucceeded(&current) || isJobFailed(&current) || !apiequality.Semantic.DeepEqual(expected, &current) {
+	if isJobSucceeded(&current) || isJobFailed(&current) || !workerStatusOnlyChanged(observed, &current) {
 		return nil, originalErr
 	}
-	if err := b.check(ctx, scope, project, &current); err != nil {
+	if err := check(ctx, scope, project, &current); err != nil {
 		return nil, err
 	}
 	return &current, nil

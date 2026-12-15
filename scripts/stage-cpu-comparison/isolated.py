@@ -180,7 +180,12 @@ def bind_module(target, binding):
 def live_source(snapshot):
     """Bind a browser visit to a currently running executor from the API capture."""
     project = snapshot['project']['metadata']
+    gated = snapshot['project'].get('spec', {}).get('outcomePrompt') == 'PARALLEL_GATED_ROOT'
     for task in snapshot.get('tasks') or []:
+        # Preselect the worktree inspection branch before the single visit.
+        # API list order can otherwise select the short write-only branch.
+        if gated and task.get('spec', {}).get('stageRef', {}).get('childKey') != 'first':
+            continue
         execution = task.get('status', {}).get('stageExecution') or {}
         job = execution.get('jobUID')
         if not job or execution.get('finishedAt') or execution.get('ownerUID') != task['metadata']['uid']:

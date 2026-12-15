@@ -26,6 +26,7 @@ import (
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -48,6 +49,10 @@ func verifyNativeVerifierWorkers(ctx context.Context, reader client.Reader, proj
 	if reader == nil || project == nil || project.UID == "" || project.ResourceVersion == "" {
 		return fmt.Errorf("native verifier inventory requires authoritative Project identity")
 	}
+	return observeNativeVerifierWorkers(ctx, reader, project, true)
+}
+
+func observeNativeVerifierWorkers(ctx context.Context, reader client.Reader, project *tidev1.Project, allowRefresh bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -62,16 +67,50 @@ func verifyNativeVerifierWorkers(ctx context.Context, reader client.Reader, proj
 		return err
 	}
 	for _, object := range inventory.observed {
-		fresh := object.DeepCopyObject().(client.Object)
+		var fresh client.Object
+		switch object.(type) {
+		case *batchv1.Job:
+			fresh = &batchv1.Job{}
+		case *corev1.Pod:
+			fresh = &corev1.Pod{}
+		default:
+			fresh = object.DeepCopyObject().(client.Object)
+		}
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(object), fresh); err != nil {
 			return err
 		}
 		if fresh.GetUID() != object.GetUID() || fresh.GetResourceVersion() != object.GetResourceVersion() {
-			return fmt.Errorf("native verifier inventory changed during observation")
+			// A worker can report progress between List and Get. Never
+			// splice its new status into the old capacity observation.
+			// Relist members, obligations, Jobs and Pods once under this Lease.
+			if allowRefresh && workerStatusOnlyChanged(object, fresh) {
+				return observeNativeVerifierWorkers(ctx, reader, project, false)
+			}
+			return fmt.Errorf("native verifier inventory changed during observation: %T", object)
 		}
 	}
 	return ctx.Err()
 }
+
+func workerStatusOnlyChanged(observed, current client.Object) bool {
+	if observed.GetUID() == "" || current.GetUID() != observed.GetUID() || current.GetResourceVersion() == "" ||
+		current.GetResourceVersion() == observed.GetResourceVersion() || !current.GetDeletionTimestamp().IsZero() {
+		return false
+	}
+	expected := observed.DeepCopyObject().(client.Object)
+	expected.SetResourceVersion(current.GetResourceVersion())
+	expected.SetManagedFields(current.GetManagedFields())
+	switch worker := expected.(type) {
+	case *batchv1.Job:
+		worker.Status = current.(*batchv1.Job).Status
+	case *corev1.Pod:
+		worker.Status = current.(*corev1.Pod).Status
+	default:
+		return false
+	}
+	return apiequality.Semantic.DeepEqual(expected, current)
+}
+
 func readNativeVerifierMembers(ctx context.Context, reader client.Reader, project *tidev1.Project) (*nativeVerifierInventory, error) {
 	members, err := stageadmission.ReadProjectInventory(ctx, reader, project)
 	if err != nil {

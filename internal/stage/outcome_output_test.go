@@ -486,7 +486,7 @@ func TestOutcomeOutputPublicationSurvivesLostResponseAndRescope(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
 			repo, scope, _, out, writer := fixture(t)
-			api, _, _, _, _ := outcomeSubjectFixture(t)
+			api, _, _, _ := outcomeSubjectObjects(t)
 			var current tidev1.Stage
 			if err := api.Get(ctx, client.ObjectKeyFromObject(scope), &current); err != nil {
 				t.Fatal(err)
