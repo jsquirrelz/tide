@@ -75,6 +75,44 @@ func assertTaskEnvelope(t *testing.T, input *TaskInput) {
 			}
 		})
 	}
+	for _, kind := range []string{"bound", "image", "model", "vendor"} {
+		t.Run("dispatch-override/"+kind, func(t *testing.T) {
+			copied, err := DecodeTaskInput(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			override := &tidev1.DispatchOverride{Vendor: copied.Provider.Vendor, Model: copied.Provider.Model, Image: copied.Image}
+			switch kind {
+			case "image":
+				override.Image = "stale"
+			case "model":
+				override.Model = "stale"
+			case "vendor":
+				override.Vendor = "stale"
+			}
+			copied.Spec.DispatchOverride = override
+			updated, err := encodeTaskInput(copied)
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner := task.DeepCopy()
+			owner.Spec = copied.Spec
+			reference := ref
+			reference.SHA256 = plannerInputDigest(updated)
+			e, err := NewTaskExecution(owner, reference, 1, execution.RequestedAt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			envelope, err := copied.Envelope(e)
+			if kind == "bound" {
+				if err != nil || envelope.Provider.Model != override.Model || envelope.Provider.Vendor != override.Vendor {
+					t.Fatalf("override lost: %v", err)
+				}
+			} else if err == nil {
+				t.Fatal("accepted mismatched override")
+			}
+		})
+	}
 	for _, kind := range []string{"rung", "tidepool", "override"} {
 		t.Run("unsupported/"+kind, func(t *testing.T) {
 			copied, err := DecodeTaskInput(raw)

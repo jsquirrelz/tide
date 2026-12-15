@@ -34,9 +34,10 @@ const dispatchReducerRole = "reducer"
 
 // DispatchesHandler projects current retained Jobs, never synthetic task attempts.
 type DispatchesHandler struct {
-	Client         client.Client
-	JobsReader     client.Reader
-	BudgetDefaults *budget.Defaults
+	Client             client.Client
+	JobsReader         client.Reader
+	BudgetDefaults     *budget.Defaults
+	StageWorkspaceRoot string
 }
 type dispatchOwner struct {
 	Kind      string `json:"kind"`

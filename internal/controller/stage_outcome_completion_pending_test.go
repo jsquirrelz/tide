@@ -28,6 +28,7 @@ import (
 )
 
 func TestStageOutcomeCompletionPendingWaitsForRetainedInput(t *testing.T) {
+	t.Parallel()
 	r, p, s, _ := terminalSyntheticOutcome(t)
 	ctx := context.Background()
 	base := r.Client

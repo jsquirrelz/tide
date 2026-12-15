@@ -17,6 +17,7 @@ limitations under the License.
 package stage
 
 import (
+	"encoding/json"
 	"fmt"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -41,12 +42,17 @@ func (input *TaskInput) Envelope(execution *tidev1.StageTaskExecution) (dispatch
 	if err := validateTaskExecution(task, execution); err != nil {
 		return dispatch.EnvelopeIn{}, err
 	}
-	if input.Spec.Tidepool != nil || input.Spec.Rung != "" && input.Spec.Rung != "task" || input.Spec.DispatchOverride != nil {
+	if input.Spec.Tidepool != nil || input.Spec.Rung != "" && input.Spec.Rung != "task" {
 		return dispatch.EnvelopeIn{}, fmt.Errorf("task auxiliary execution transport remains unqualified")
+	}
+	if override := input.Spec.DispatchOverride; override != nil {
+		if *override == (tidev1.DispatchOverride{}) || override.Image != "" && override.Image != input.Image || override.Vendor != "" && override.Vendor != input.Provider.Vendor || override.Model != "" && override.Model != input.Provider.Model {
+			return dispatch.EnvelopeIn{}, fmt.Errorf("task auxiliary override differs from immutable runtime")
+		}
 	}
 	// Decode gives the transport its own slices and provider maps. The admitted
 	// prompt bytes travel inline, avoiding a fresh mutable PVC prompt read.
-	copied, err := DecodeTaskInput(raw)
+	copied, err := copyEncodedInput(raw, validateTaskInput)
 	if err != nil {
 		return dispatch.EnvelopeIn{}, err
 	}
@@ -55,4 +61,19 @@ func (input *TaskInput) Envelope(execution *tidev1.StageTaskExecution) (dispatch
 		dev = &dispatch.Dev{TestMode: copied.Spec.Dev.TestMode}
 	}
 	return dispatch.EnvelopeIn{Dev: dev, APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn, TaskUID: copied.Task.UID, Role: "executor", Level: "task", Prompt: copied.Prompt, Branch: copied.Branch, FilesTouched: copied.Spec.FilesTouched, DependsOn: copied.Spec.DependsOn, DeclaredOutputPaths: copied.Spec.DeclaredOutputPaths, SharedContext: copied.Spec.SharedContext, Provider: copied.Provider, Caps: copied.Caps, LoopRunID: copied.Task.UID, AttemptID: execution.ID}, nil
+}
+
+// copyEncodedInput is only for bytes just produced by a validated canonical
+// encoder in this call. It preserves omitempty normalization, independent maps
+// and slices, and typed validation without tokenizing the same JSON again.
+// Persisted or external bytes always go through the strict Decode* readers.
+func copyEncodedInput[T any](raw []byte, validate func(*T) error) (*T, error) {
+	var copy T
+	if err := json.Unmarshal(raw, &copy); err != nil {
+		return nil, err
+	}
+	if err := validate(&copy); err != nil {
+		return nil, err
+	}
+	return &copy, nil
 }

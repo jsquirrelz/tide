@@ -89,6 +89,7 @@ webhooks:
     - UPDATE
     resources:
     - projects
+    - projects/status
   sideEffects: None
 - admissionReviewVersions:
   - v1
@@ -109,6 +110,7 @@ webhooks:
     - UPDATE
     resources:
     - stages
+    - stages/status
   sideEffects: None
 - admissionReviewVersions:
   - v1

@@ -29,6 +29,7 @@ import (
 )
 
 func TestProjectAcceptanceRequiresIndependentRootEvidence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, project, stages := nestedOutcomeFixture(t)
 	root := stages[0]
@@ -71,12 +72,14 @@ func TestProjectAcceptanceRequiresIndependentRootEvidence(t *testing.T) {
 }
 
 func TestProjectAcceptanceRejectsChangedRootMembership(t *testing.T) {
+	t.Parallel()
+	seed, original, owner, scopes := nestedOutcomeFixture(t)
+	acceptSyntheticNestedStage(t, seed, original, scopes[0], syntheticNestedRuntime())
 	for _, fault := range []string{"missing root", "wrong root UID", "changed root key", "changed policy", "changed child", "pending accounting", "missing charge"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()
-			api, repo, project, stages := nestedOutcomeFixture(t)
+			api, repo, project, stages := copyNestedOutcome(t, original, owner, scopes)
 			root := stages[0]
-			acceptSyntheticNestedStage(t, api, repo, root, syntheticNestedRuntime())
 			if _, err := ObserveAcceptedProject(ctx, api, repo, project); err != nil {
 				t.Fatal("fixture lacks accepted root", err)
 			}

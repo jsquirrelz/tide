@@ -96,6 +96,34 @@ func readStageTaskExecutorReservations(ctx context.Context, reader client.Reader
 	return view, nil
 }
 
+// ObserveStageExecutorReservations projects durable obligations for the
+// read-only dashboard. Admission also needs manager-local reservations and
+// must use ReadStageTaskExecutorReservations and its independent recheck.
+func ObserveStageExecutorReservations(ctx context.Context, repo *gogit.Repository, tasks map[string]*tidev1.Task, obligations []Obligation) (*StageTaskExecutorReservations, error) {
+	view := &StageTaskExecutorReservations{costs: make(map[tidev1.ScopeRef]int64)}
+	seen := make(map[string]bool)
+	for _, obligation := range obligations {
+		if !obligation.LeafExecutor {
+			continue
+		}
+		task := tasks[obligation.SourceUID]
+		if task == nil || task.Spec.ProjectRef == nil || task.Spec.ProjectRef.UID != obligation.ProjectUID ||
+			task.Namespace != obligation.Namespace || string(task.UID) != obligation.SourceUID {
+			return nil, fmt.Errorf("executor reservation owner unavailable")
+		}
+		e := task.Status.StageExecution
+		if e == nil || e.ID == "" || seen[e.ID] || e.ID != obligation.DispatchID || e.Settled ||
+			e.Reservation == nil || e.Reservation.Cents != obligation.Cents || obligation.Cents <= 0 {
+			return nil, fmt.Errorf("executor reservation attempt unavailable")
+		}
+		seen[e.ID] = true
+		if err := view.attribute(ctx, repo, task, obligation.Cents); err != nil {
+			return nil, err
+		}
+	}
+	return view, nil
+}
+
 func (v *StageTaskExecutorReservations) attribute(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, cents int64) error {
 	if task == nil || task.Status.StageExecution.Reservation == nil {
 		return fmt.Errorf("leaf reservation lacks durable Task attribution")

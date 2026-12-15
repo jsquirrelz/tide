@@ -250,7 +250,7 @@ func (input *OutcomeCheckInput) Envelope(execution *tidev1.StageOutcomeExecution
 	if err != nil {
 		return nil, err
 	}
-	input, err = DecodeOutcomeCheckInput(raw)
+	input, err = copyEncodedInput(raw, validateOutcomeCheckInput)
 	if err != nil {
 		return nil, err
 	}

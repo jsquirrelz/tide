@@ -26,6 +26,7 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/uuid"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -40,6 +41,17 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 	}
 	e := current.Status.PlannerExecution
 	if e == nil || e.State != stageExecutionCompleted || !e.Settled {
+		return nil
+	}
+	if !r.StageAdmissionEnabled && current.Status.AdmittedRevision == nil {
+		before := current.DeepCopy()
+		if meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{
+			Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageAdmissionDisabled",
+			Message:            "Planner settlement is retained. New revision admission is disabled in this manager",
+			ObservedGeneration: current.Generation,
+		}) {
+			return r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+		}
 		return nil
 	}
 	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &current)
@@ -100,7 +112,9 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 		if err != nil {
 			return err
 		}
-		return r.materializeStageChildren(ctx, repo, ancestry.Project, pending, retainedInput, publisher.Check)
+		return r.materializeStageChildren(ctx, repo, ancestry.Project, pending, retainedInput.Policy, func(ctx context.Context, current *tidev1.Stage) error {
+			return publisher.Check(ctx, current, ancestry.Project, retainedInput)
+		})
 	})
 }
 

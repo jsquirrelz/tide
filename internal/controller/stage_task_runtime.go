@@ -31,11 +31,11 @@ import (
 // defaults without modifying authored Task caps or consulting retained input.
 func resolveStageTaskRuntime(project *tidev1.Project, task *tidev1.Task, defaults ProviderDefaults) (dispatch.ProviderSpec, string, dispatch.Caps, error) {
 	empty := dispatch.ProviderSpec{}
-	if project == nil || task == nil || task.Spec.Tidepool != nil || task.Spec.DispatchOverride != nil || task.Spec.Rung != "" && task.Spec.Rung != "task" {
+	if project == nil || task == nil || task.Spec.Tidepool != nil || task.Spec.DispatchOverride != nil && *task.Spec.DispatchOverride == (tidev1.DispatchOverride{}) || task.Spec.Rung != "" && task.Spec.Rung != "task" {
 		return empty, "", dispatch.Caps{}, fmt.Errorf("stage Task runtime requires a supported executor shape")
 	}
 	provider := resolveTaskProvider(project, task, defaults)
-	if !vendorOverrideModelSatisfied(project, "task", provider.Vendor, defaults) {
+	if override := task.Spec.DispatchOverride; (override == nil || override.Model == "") && !vendorOverrideModelSatisfied(project, "task", provider.Vendor, defaults) {
 		return empty, "", dispatch.Caps{}, fmt.Errorf("stage Task vendor requires a matching explicit model")
 	}
 	if err := stageadmission.ValidateProvider(task.Namespace, provider); err != nil {

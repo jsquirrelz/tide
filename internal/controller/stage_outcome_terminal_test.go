@@ -61,6 +61,7 @@ func (w outcomeTerminalPatchStatus) Patch(ctx context.Context, obj client.Object
 }
 
 func TestStageOutcomeTerminalObservationLostResponse(t *testing.T) {
+	t.Parallel()
 	for _, after := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before write", true: "after write"}[after], func(t *testing.T) {
 			r, p, s, _ := terminalSyntheticOutcome(t)
@@ -100,6 +101,7 @@ func TestStageOutcomeTerminalObservationLostResponse(t *testing.T) {
 }
 
 func TestStageOutcomeSettledAttemptDoesNotReadmit(t *testing.T) {
+	t.Parallel()
 	for _, unknown := range []bool{false, true} {
 		t.Run(map[bool]string{false: "failed", true: "unknown"}[unknown], func(t *testing.T) {
 			r, p, s, job := terminalSyntheticOutcome(t)

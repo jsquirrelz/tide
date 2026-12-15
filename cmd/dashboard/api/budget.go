@@ -39,6 +39,7 @@ type projectBudgetLimit struct {
 }
 
 type projectBudgetSnapshot struct {
+	Attribution              *stageAttribution     `json:"attribution,omitempty"`
 	ScopeUID                 string                `json:"scopeUid,omitempty"`
 	Envelopes                []scopeBudgetEnvelope `json:"envelopes,omitempty"`
 	AncestorCoverage         string                `json:"ancestorCoverage,omitempty"`
@@ -133,6 +134,7 @@ func (h *DispatchesHandler) GetBudget(w http.ResponseWriter, r *http.Request) {
 	scopeUID := r.URL.Query().Get("scopeUid")
 	var envelopes []scopeBudgetEnvelope
 	var coverage string
+	var attribution *stageAttribution
 	if scopeUID != "" {
 		members, objects, readErr := h.scopeMembers(ctx, &project)
 		if readErr != nil {
@@ -143,10 +145,15 @@ func (h *DispatchesHandler) GetBudget(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 409, "selected scope identity changed")
 			return
 		}
-		envelopes, coverage, readErr = scopeBudgetEnvelopes(scopeUID, members, objects, obligations)
-		if readErr != nil {
-			writeError(w, 503, "budget ancestor accounting unavailable")
-			return
+		if project.Spec.TopologyMode.Effective() == tidev1.TopologyModeStages {
+			attribution = currentStageCharges(project.Status.Budget.CostSpentCents, members, objects)
+			envelopes, coverage = h.stageBudgetEnvelopes(ctx, reader, &project, scopeUID, members, objects, obligations)
+		} else {
+			envelopes, coverage, readErr = scopeBudgetEnvelopes(scopeUID, members, objects, obligations)
+			if readErr != nil {
+				writeError(w, 503, "budget ancestor accounting unavailable")
+				return
+			}
 		}
 	}
 	var latest tidev1.Project
@@ -168,6 +175,7 @@ func (h *DispatchesHandler) GetBudget(w http.ResponseWriter, r *http.Request) {
 		result.ExplicitCapHeadroomCents = &headroom
 	}
 	result.ScopeUID, result.Envelopes, result.AncestorCoverage = scopeUID, envelopes, coverage
+	result.Attribution = attribution
 	result.Limits = projectBudgetLimits(&project, h.BudgetDefaults, reserved)
 	writeJSON(w, 200, result)
 }

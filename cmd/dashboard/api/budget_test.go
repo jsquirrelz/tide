@@ -36,6 +36,56 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
+func TestBudgetStageAttribution(t *testing.T) {
+	fixture, project, scope, task := stageArtifactFixture(t)
+	if err := batchv1.AddToScheme(fixture.Client.Scheme()); err != nil {
+		t.Fatal(err)
+	}
+	scope.Spec.Budget = &tidev1.BudgetEnvelope{AllocatedCents: 20}
+	if err := fixture.Client.Update(context.Background(), scope); err != nil {
+		t.Fatal(err)
+	}
+	h := DispatchesHandler{Client: fixture.Client, JobsReader: fixture.JobsReader, StageWorkspaceRoot: fixture.StageWorkspaceRoot}
+	router := chi.NewRouter()
+	router.Get("/projects/{name}/budget", h.GetBudget)
+	response := httptest.NewRecorder()
+	path := "/projects/" + project.Name + "/budget?namespace=" + project.Namespace + "&projectUid=" + string(project.UID) + "&scopeUid=" + string(task.UID)
+	router.ServeHTTP(response, httptest.NewRequest("GET", path, nil))
+	var result projectBudgetSnapshot
+	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &result) != nil {
+		t.Fatalf("budget status %d: %s", response.Code, response.Body.String())
+	}
+	if len(result.Envelopes) != 1 || result.Envelopes[0].SettledCents != 1 || result.Envelopes[0].HeadroomCents != 19 || result.RecordedCents != 3 {
+		t.Fatalf("executor and independent check must be counted separately: %+v", result)
+	}
+	if result.Attribution == nil || result.Attribution.Roles["executor"] != 1 || result.Attribution.Roles["taskCheck"] != 1 || result.Attribution.Unattributed != 1 {
+		t.Fatalf("planner without a retained amount must remain unattributed: %+v", result.Attribution)
+	}
+	h.StageWorkspaceRoot = t.TempDir()
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest("GET", path, nil))
+	result = projectBudgetSnapshot{}
+	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &result) != nil ||
+		len(result.Envelopes) != 0 || result.AncestorCoverage == "" || result.RecordedCents != 3 {
+		t.Fatalf("missing archive must hide envelope headroom and preserve Project accounting: %+v", result)
+	}
+}
+
+func TestStageChargeAttributionRejectsAmbiguity(t *testing.T) {
+	_, _, _, task := stageArtifactFixture(t)
+	uid := string(task.UID)
+	members := map[string]dispatchOwner{uid: {Name: task.Name, Kind: "Task", UID: uid}}
+	entries := []dispatchMemberObject{{kind: "Task", object: task}}
+	if currentStageCharges(1, members, entries) != nil ||
+		currentStageCharges(100, members, append(entries, entries...)) != nil {
+		t.Fatal("published charges in excess of the ledger or repeated an execution")
+	}
+	task.Status.StageExecution.OwnerUID = "foreign"
+	if currentStageCharges(100, members, entries) != nil {
+		t.Fatal("published a foreign charge")
+	}
+}
+
 func TestBudgetIncludesPreJobNativeReservations(t *testing.T) {
 	for _, state := range []string{"requested", "unknown", "settled", "missing-protection", "foreign-project", "executor", "check"} {
 		t.Run(state, func(t *testing.T) {

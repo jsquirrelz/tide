@@ -65,6 +65,7 @@ func stageOutcomeJobFixture(t *testing.T) (*StageReconciler, *tidev1.Stage, *tid
 }
 
 func TestStageOutcomeJobUsesOwnReservedReadonlyTransport(t *testing.T) {
+	t.Parallel()
 	r, s, p, input := stageOutcomeJobFixture(t)
 	planner := s.Status.PlannerExecution.DeepCopy()
 	job, err := r.buildStageOutcomeJobWithCredentials(context.Background(), s, p, input, r.SharedPVCName)
@@ -94,6 +95,7 @@ func TestStageOutcomeJobUsesOwnReservedReadonlyTransport(t *testing.T) {
 }
 
 func TestStageOutcomeJobRejectsChangedTransport(t *testing.T) {
+	t.Parallel()
 	r, s, p, input := stageOutcomeJobFixture(t)
 	job, err := r.buildStageOutcomeJobWithCredentials(context.Background(), s, p, input, r.SharedPVCName)
 	if err != nil {
@@ -140,6 +142,7 @@ func createSyntheticOutcomeJob(ctx context.Context, c client.Client, j *batchv1.
 }
 
 func TestStageOutcomeJobBindStartPreservesPlanner(t *testing.T) {
+	t.Parallel()
 	r, s, p, input := stageOutcomeJobFixture(t)
 	ctx := context.Background()
 	planner := s.Status.PlannerExecution.DeepCopy()

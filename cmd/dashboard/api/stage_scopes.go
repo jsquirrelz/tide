@@ -18,6 +18,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -161,4 +162,30 @@ func stageTaskScopeState(task *tidev1.Task) string {
 		return scopeStateAwaitingAcceptance
 	}
 	return "Pending"
+}
+
+const stageSnapshotAttempts = 3
+
+var errStageSnapshotAdvanced = errors.New("stage snapshot advanced")
+
+// An inconsistent final read must never release a partial response. Only a
+// confirmed change on the same live object permits rebuilding from scratch.
+func checkStageSnapshot(ctx context.Context, reader client.Reader, before, after client.Object) error {
+	sameObject := func(obj client.Object) bool {
+		return obj.GetUID() != "" && obj.GetUID() == before.GetUID() && client.ObjectKeyFromObject(obj) == client.ObjectKeyFromObject(before) && obj.GetResourceVersion() != "" && obj.GetDeletionTimestamp().IsZero()
+	}
+	if !sameObject(before) || !sameObject(after) {
+		return fmt.Errorf("invalid Stage snapshot identity")
+	}
+	if before.GetResourceVersion() == after.GetResourceVersion() {
+		return nil
+	}
+	fresh := after.DeepCopyObject().(client.Object)
+	if err := reader.Get(ctx, client.ObjectKeyFromObject(after), fresh); err != nil {
+		return err
+	}
+	if !sameObject(fresh) || fresh.GetResourceVersion() != after.GetResourceVersion() {
+		return fmt.Errorf("inconsistent Stage snapshot version")
+	}
+	return errStageSnapshotAdvanced
 }

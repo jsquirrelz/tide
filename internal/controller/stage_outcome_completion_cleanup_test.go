@@ -33,6 +33,7 @@ import (
 )
 
 func TestStageOutcomeCompletionStopsLateUnknownWork(t *testing.T) {
+	t.Parallel()
 	for _, unbound := range []bool{false, true} {
 		t.Run(map[bool]string{false: "bound", true: "unbound"}[unbound], func(t *testing.T) {
 			r, p, s, job := terminalSyntheticOutcome(t)
@@ -101,6 +102,7 @@ func TestStageOutcomeCompletionStopsLateUnknownWork(t *testing.T) {
 }
 
 func TestStageOutcomeCompletionStopsDeletingStartedWork(t *testing.T) {
+	t.Parallel()
 	r, p, s, job := terminalSyntheticOutcome(t)
 	ctx := context.Background()
 	job.Status = batchv1.JobStatus{Active: 1}

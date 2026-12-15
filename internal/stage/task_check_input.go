@@ -193,7 +193,7 @@ func (input *TaskCheckInput) Envelope(e *tidev1.StageTaskCheckExecution) (*dispa
 	if err != nil || e.Input.SHA256 != plannerInputDigest(raw) {
 		return nil, fmt.Errorf("task check intent input digest differs from saved bytes")
 	}
-	input, err = DecodeTaskCheckInput(raw)
+	input, err = copyEncodedInput(raw, validateTaskCheckInput)
 	if err != nil {
 		return nil, err
 	}

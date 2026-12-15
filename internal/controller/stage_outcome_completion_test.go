@@ -19,13 +19,18 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 	batchv1 "k8s.io/api/batch/v1"
@@ -37,7 +42,7 @@ import (
 
 // Job identity and output are explicitly synthetic; the retained child Git
 // evidence is original. This proves controller composition, not live execution.
-func terminalSyntheticOutcome(t *testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job) {
+func dispatchTerminalSyntheticOutcome(t *testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job) {
 	t.Helper()
 	r, p, s, api := configuredSyntheticOutcomeDispatch(t)
 	ctx := context.Background()
@@ -73,6 +78,104 @@ func terminalSyntheticOutcome(t *testing.T) (*StageReconciler, *tidev1.Project, 
 		t.Fatal(err)
 	}
 	return r, p, s, job
+}
+
+// Capture real dispatch once per starting state. Each recovery still gets
+// its own API, on-disk Git repository, Job, reservation and worker output.
+// Dispatch fault and live reactivation cases always exercise fresh admission.
+var stoppedOutcome, dispatchedOutcome outcomeFixture
+
+type outcomeFixture struct {
+	once  sync.Once
+	files fstest.MapFS
+	scope *tidev1.Stage
+	job   *batchv1.Job
+}
+
+func terminalSyntheticOutcome(t *testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job) {
+	t.Helper()
+	return stoppedOutcome.restore(t, dispatchTerminalSyntheticOutcome)
+}
+
+func (fixture *outcomeFixture) restore(t *testing.T, prepare func(*testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job)) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job) {
+	t.Helper()
+	fixture.once.Do(func() {
+		seed, _, scope, job := prepare(t)
+		files := fstest.MapFS{}
+		disk := os.DirFS(seed.WorkspaceRoot)
+		err := fs.WalkDir(disk, ".", func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || path == "." {
+				return err
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			file := &fstest.MapFile{Mode: info.Mode()}
+			if !entry.IsDir() {
+				if !info.Mode().IsRegular() {
+					return errors.New("unexpected outcome fixture file")
+				}
+				file.Data, err = fs.ReadFile(disk, path)
+				if err != nil {
+					return err
+				}
+			}
+			files[path] = file
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixture.files, fixture.scope, fixture.job = files, scope.DeepCopy(), job.DeepCopy()
+	})
+	scope, job := fixture.scope, fixture.job
+	if scope == nil || scope.Status.VerificationExecution == nil || (job == nil) != (scope.Status.VerificationExecution.JobUID == "") {
+		t.Fatal("outcome preparation failed")
+	}
+	ctx := context.Background()
+	r, p, s, api := configuredSyntheticOutcomeDispatch(t)
+	r.WorkspaceRoot = t.TempDir()
+	if err := os.CopyFS(r.WorkspaceRoot, fixture.files); err != nil {
+		t.Fatal(err)
+	}
+	if scope.UID != s.UID || !reflect.DeepEqual(scope.Spec, s.Spec) {
+		t.Fatal("completion fixture identity changed")
+	}
+	s.Status = *scope.Status.DeepCopy()
+	if err := api.Status().Update(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	var restored *batchv1.Job
+	if job != nil {
+		restored = job.DeepCopy()
+		restored.ResourceVersion = ""
+		if err := api.Client.Create(ctx, restored); err != nil {
+			t.Fatal(err)
+		}
+		if err := api.Get(ctx, client.ObjectKeyFromObject(job), restored); err != nil {
+			t.Fatal(err)
+		}
+		if restored.UID != job.UID || !reflect.DeepEqual(restored.Status, job.Status) {
+			t.Fatal("original Job changed during restart")
+		}
+	} else {
+		// The reservation-only fixture previously used the plain fake
+		// client. Fault tests create and default their own synthetic Jobs.
+		r.Client, r.APIReader = api.Client, api.Client
+		r.Deps.EndpointAdmission = nil
+	}
+	admission := budget.StageOutcomeReservationAdmission{Reader: api, Client: api, Store: r.Deps.Reservations, Check: func(context.Context, *tidev1.Project, *tidev1.Stage) error {
+		return errors.New("restart attempted a new reservation")
+	}}
+	e := s.Status.VerificationExecution
+	if _, err := admission.Reserve(ctx, s, e.Reservation.Cents); err != nil {
+		t.Fatal(err)
+	}
+	if r.Deps.Reservations.ReservedFor(e.ID) != e.Reservation.Cents {
+		t.Fatal("original reservation was not restored")
+	}
+	return r, p, s, restored
 }
 
 func TestStageOutcomeCompletionWhileDispatchDisabled(t *testing.T) {
@@ -118,6 +221,7 @@ func TestStageOutcomeCompletionWhileDispatchDisabled(t *testing.T) {
 }
 
 func TestStageOutcomeCompletionAfterOriginalLoopExpiry(t *testing.T) {
+	t.Parallel()
 	r, p, s, _ := terminalSyntheticOutcome(t)
 	ctx := context.Background()
 	expired := s.Status.VerificationExecution.RequestedAt.Add(24 * time.Hour)

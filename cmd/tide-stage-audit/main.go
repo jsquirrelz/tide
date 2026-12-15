@@ -37,6 +37,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	f.SetOutput(stderr)
 	repoPath := f.String("repo", "", "captured native bare repository (read only)")
 	snapshot := f.String("snapshot", "", "typed pinned API/Job/Pod/chronology JSON (max64MiB)")
+	differentDepth := f.Bool("different-depth", false,
+		"require the depth-two and depth-four executor branches and their exact join")
 	capture := f.Bool("capture", false, "read five Exact-version API collections; no mutation")
 	kubeconfig := f.String("kubeconfig", "", "explicit credential file (never emitted)")
 	contextName := f.String("context", "", "explicit context")
@@ -57,7 +59,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if *capture {
-		if *kubeconfig == "" ||
+		if *differentDepth || *kubeconfig == "" ||
 			*contextName == "" ||
 			*namespace == "" ||
 			*project == "" ||
@@ -119,7 +121,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	result := nativeaudit.Audit(ctx, repo, s)
+	audit := nativeaudit.Audit
+	if *differentDepth {
+		audit = nativeaudit.AuditDifferentDepth
+	}
+	result := audit(ctx, repo, s)
 	if json.NewEncoder(stdout).Encode(result) != nil {
 		return 2
 	}

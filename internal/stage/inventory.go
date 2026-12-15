@@ -18,11 +18,16 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+// ErrInventoryVersionChanged indicates a concurrent write to the same live
+// Project. Identity changes, deletion and failed reads are separate errors.
+var ErrInventoryVersionChanged = errors.New("project version changed during inventory read")
 
 const inventoryReadLimit = 4096
 const inventoryPageSize = 128
@@ -52,11 +57,14 @@ func ReadProjectInventory(ctx context.Context, reader client.Reader, expected *t
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &project); err != nil {
 		return nil, err
 	}
-	if project.UID != expected.UID || project.Name != expected.Name || project.Namespace != expected.Namespace || (expected.ResourceVersion != "" && project.ResourceVersion != expected.ResourceVersion) {
+	if project.UID != expected.UID || project.Name != expected.Name || project.Namespace != expected.Namespace {
 		return nil, fmt.Errorf("project identity or resourceVersion changed")
 	}
 	if project.ResourceVersion == "" || !project.DeletionTimestamp.IsZero() || project.Spec.TopologyMode.Effective() != tidev1alpha3.TopologyModeStages {
 		return nil, fmt.Errorf("inventory requires an active Stage-mode Project")
+	}
+	if expected.ResourceVersion != "" && expected.ResourceVersion != project.ResourceVersion {
+		return nil, ErrInventoryVersionChanged
 	}
 	inventory := &ProjectInventory{Project: &project}
 	seen := make(map[string]bool)
@@ -70,8 +78,11 @@ func ReadProjectInventory(ctx context.Context, reader client.Reader, expected *t
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &final); err != nil {
 		return nil, err
 	}
-	if final.UID != project.UID || final.ResourceVersion != project.ResourceVersion || !final.DeletionTimestamp.IsZero() {
+	if final.UID != project.UID || final.Name != project.Name || final.Namespace != project.Namespace || final.ResourceVersion == "" || !final.DeletionTimestamp.IsZero() || final.Spec.TopologyMode.Effective() != tidev1alpha3.TopologyModeStages {
 		return nil, fmt.Errorf("project changed during inventory read")
+	}
+	if final.ResourceVersion != project.ResourceVersion {
+		return nil, ErrInventoryVersionChanged
 	}
 	return inventory, nil
 }

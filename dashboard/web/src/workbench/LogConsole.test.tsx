@@ -19,6 +19,26 @@ const selection: WorkbenchSelection = { resource, dispatch: { owner: resource, j
 beforeEach(() => { Source.instances = []; vi.stubGlobal("EventSource", Source); vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+it("ignores late log, terminal and transport callbacks from the previous connection", () => {
+  render(<LogConsole selection={selection} onSelect={vi.fn()} />);
+  const previous = Source.instances[0];
+  fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+  const current = Source.instances[1];
+  act(() => {
+    current.onopen?.();
+    current.onmessage?.(new MessageEvent("message", { data: "fresh line" }));
+    previous.onmessage?.(new MessageEvent("message", { data: "stale line" }));
+    previous.terminal("ended");
+    previous.onerror?.();
+    vi.advanceTimersByTime(60000);
+  });
+  expect(screen.getByLabelText("Logs from pod/subagent").textContent).toBe("fresh line");
+  expect(screen.getByRole("status", { name: "Log stream state" })).toHaveTextContent("connected");
+  expect(previous.close).toHaveBeenCalledOnce();
+  expect(current.close).not.toHaveBeenCalled();
+  expect(Source.instances).toHaveLength(2);
+});
+
 it("bounds long lines and aggregate retention while keeping the newest output", () => {
   let lines: string[] = [];
   for (let i = 0; i < 1100; i++) lines = appendLog(lines, `${i}`);

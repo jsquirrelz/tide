@@ -18,6 +18,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -69,24 +70,33 @@ func (h *DispatchesHandler) GetInspector(w http.ResponseWriter, r *http.Request)
 	if reader == nil {
 		reader = h.Client
 	}
+	for range stageSnapshotAttempts {
+		if !h.readInspection(w, ctx, reader, client.ObjectKey{Namespace: ns, Name: chi.URLParam(r, "name")}, uid, scopeUID) {
+			return
+		}
+	}
+	writeError(w, 409, "Stage inspection changed during read")
+}
+
+func (h *DispatchesHandler) readInspection(w http.ResponseWriter, ctx context.Context, reader client.Reader, key client.ObjectKey, uid, scopeUID string) bool {
 	var project tidev1.Project
-	if err := reader.Get(ctx, client.ObjectKey{Namespace: ns, Name: chi.URLParam(r, "name")}, &project); err != nil {
+	if err := reader.Get(ctx, key, &project); err != nil {
 		writeError(w, 503, "Project inspection unavailable")
-		return
+		return false
 	}
 	if string(project.UID) != uid {
 		writeError(w, 409, "project identity changed")
-		return
+		return false
 	}
 	members, objects, err := h.scopeMembers(ctx, &project)
 	if err != nil {
 		writeError(w, 503, "scope inspection inventory unavailable")
-		return
+		return false
 	}
 	member, ok := members[scopeUID]
 	if !ok {
 		writeError(w, 409, "selected scope identity changed")
-		return
+		return false
 	}
 	var obj client.Object = &project
 	for _, entry := range objects {
@@ -97,14 +107,18 @@ func (h *DispatchesHandler) GetInspector(w http.ResponseWriter, r *http.Request)
 	}
 	if project.Spec.TopologyMode.Effective() == tidev1.TopologyModeStages {
 		result, err := inspectStageScope(ctx, reader, &project, obj, member)
+		if errors.Is(err, errStageSnapshotAdvanced) {
+			return true
+		}
 		if err != nil {
 			writeError(w, 409, "Stage inspection identities or ancestry changed; inspect again")
-			return
+			return false
 		}
 		writeJSON(w, 200, result)
-		return
+		return false
 	}
 	writeJSON(w, 200, inspectNativeScope(&project, obj, member))
+	return false
 }
 
 func inspectNativeScope(project *tidev1.Project, obj client.Object, member dispatchOwner) scopeInspection {

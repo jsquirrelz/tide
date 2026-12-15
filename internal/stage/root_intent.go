@@ -28,7 +28,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// RootIntentWriter records the default root proposal before any child writes.
+// RootIntentWriter records the complete root proposal before any child writes.
 // Reader must bypass caches; Policy must resolve current installation/Project
 // policy and reject applicable holds. CheckExclusive must guard the same Project
 // admission acquisition throughout artifact persistence and status publication.
@@ -59,7 +59,7 @@ func (w RootIntentWriter) Ensure(ctx context.Context, expected *tidev1.Project) 
 	if !current.Status.Git.CloneComplete || current.Status.Git.BranchName == "" || !validRootCommit(current.Status.Git.BaseSHA) {
 		return nil, fmt.Errorf("root intent requires initialized workspace provenance")
 	}
-	manifest, err := DefaultRootManifest(current)
+	manifest, err := readRootManifest(ctx, w.Repository, current)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func (w RootIntentWriter) Ensure(ctx context.Context, expected *tidev1.Project) 
 		return nil, err
 	}
 	name, email := w.Author(current)
-	artifact, err := PersistDefaultRootManifest(ctx, w.Repository, current, name, email)
+	artifact, err := persistRootManifest(ctx, w.Repository, current, manifest, name, email)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func (w RootIntentWriter) verifyPending(ctx context.Context, project *tidev1.Pro
 		return err
 	}
 	if record.Key.Revision != 1 || record.Key.PlanDigest != digest || record.EffectivePolicyDigest != policyDigest || record.ChildMode != childModeStages || record.Artifact != record.Manifest || record.Manifest.SourceUID != string(project.UID) || record.Manifest.ExecutionID != "" {
-		return fmt.Errorf("pending root intent differs from current default proposal")
+		return fmt.Errorf("pending root intent differs from current root proposal")
 	}
 	if !validRootCommit(record.Manifest.Commit) {
 		return fmt.Errorf("invalid pending root artifact commit")
@@ -177,7 +177,44 @@ func (w RootIntentWriter) verifyPending(ctx context.Context, project *tidev1.Pro
 		return err
 	}
 	if string(raw) != string(expected) {
-		return fmt.Errorf("pending root artifact differs from current default proposal")
+		return fmt.Errorf("pending root artifact differs from current root proposal")
 	}
 	return nil
+}
+
+// Explicit roots must be readable at the initialized Project base. A digest
+// alone cannot authorize unrelated objects in a shared Git object database.
+func readRootManifest(ctx context.Context, repo *gogit.Repository, project *tidev1.Project) (*ChildManifest[StageProposal], error) {
+	ref := project.Spec.StageRootManifest
+	if ref == nil {
+		return DefaultRootManifest(project)
+	}
+	if err := validateRootProject(project); err != nil {
+		return nil, err
+	}
+	if !project.Status.Git.CloneComplete || !validRootCommit(project.Status.Git.BaseSHA) || ref.Commit != project.Status.Git.BaseSHA {
+		return nil, fmt.Errorf("explicit root manifest must be pinned to the initialized Project base")
+	}
+	raw, err := ReadGitManifest(ctx, repo, *ref, project.Spec.StageLimits)
+	if err != nil {
+		return nil, err
+	}
+	var header struct {
+		APIVersion string `json:"apiVersion"`
+	}
+	if err := json.Unmarshal(raw, &header); err != nil {
+		return nil, err
+	}
+	if header.APIVersion == importVersion {
+		_, roots, err := decodeImportReview(ctx, repo, project, raw)
+		return roots, err
+	}
+	return DecodeStageProposalsWithLimits(raw, project.Spec.StageLimits, func(p *StageProposal) error {
+		for _, contextRef := range p.ContextRefs {
+			if _, err := ReadRetainedArtifact(ctx, repo, contextRef); err != nil {
+				return fmt.Errorf("root context reference: %w", err)
+			}
+		}
+		return nil
+	})
 }

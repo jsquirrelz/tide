@@ -59,18 +59,34 @@ func ReadPendingPlanChildren(ctx context.Context, repo *gogit.Repository, projec
 	if *policy.Policy.Approval.Mode == approvalModeRequired && !ApprovalMatches(scope, digest) {
 		return nil, ErrApprovalRequired
 	}
-	if err := validatePlannerAcceptance(plan.Acceptance, plan.NoWork); err != nil {
+	proposal, raw, err := readPlanContent(ctx, repo, project, scope, policy)
+	if err != nil {
 		return nil, err
+	}
+	children, err := plannerGraphChildren(project, scope, proposal, raw)
+	if err != nil {
+		return nil, err
+	}
+	if (len(children) == 0) != (plan.NoWork != nil) {
+		return nil, fmt.Errorf("pending empty outcome does not match no-work proposal")
+	}
+	return children, nil
+}
+
+func readPlanContent(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, scope *tidev1.Stage, policy ResolvedPolicy) (*PlannerProposal, []byte, error) {
+	plan := scope.Spec.Plan
+	if err := validatePlannerAcceptance(plan.Acceptance, plan.NoWork); err != nil {
+		return nil, nil, err
 	}
 	if plan.Artifact.Commit != plan.ChildrenManifest.Commit {
-		return nil, fmt.Errorf("pending plan artifacts have different commits")
+		return nil, nil, fmt.Errorf("pending plan artifacts have different commits")
 	}
 	if _, err := ReadGitManifest(ctx, repo, plan.Artifact, nil); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	raw, err := ReadGitManifest(ctx, repo, plan.ChildrenManifest, project.Spec.StageLimits)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	proposal := &PlannerProposal{Acceptance: plan.Acceptance, NoWork: plan.NoWork}
 	var actual string
@@ -86,27 +102,61 @@ func ReadPendingPlanChildren(ctx context.Context, repo *gogit.Repository, projec
 			actual, err = ManifestPlanDigest(scope, proposal.Tasks, policy)
 		}
 	default:
-		return nil, fmt.Errorf("invalid pending child mode")
+		return nil, nil, fmt.Errorf("invalid pending child mode")
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if actual != plan.Digest {
-		return nil, fmt.Errorf("pending plan content digest changed")
+		return nil, nil, fmt.Errorf("pending plan content digest changed")
 	}
 	if proposal.Tasks != nil {
 		if err := checkPendingTaskPrompts(ctx, repo, plan.ChildrenManifest.Commit, proposal.Tasks); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	children, err := plannerGraphChildren(project, scope, proposal, raw)
+
+	return proposal, raw, nil
+}
+
+// ReadSuppliedPlan authenticates a plan authored in the sealed parent
+// manifest. The caller separately checks the containing seal and current
+// policy under the Project Lease. No planner identity is synthesized.
+func ReadSuppliedPlan(ctx context.Context, repo *gogit.Repository, chain *Ancestry) (*PlannerProposal, error) {
+	if chain == nil || chain.Project == nil || len(chain.Stages) == 0 {
+		return nil, fmt.Errorf("supplied plan requires a current Stage")
+	}
+	scope := chain.Stages[len(chain.Stages)-1]
+	if scope.Spec.Plan == nil || scope.Spec.Plan.Revision != 1 || scope.Status.PlannerExecution != nil {
+		return nil, fmt.Errorf("supplied plan requires an initial authored revision")
+	}
+	containing := chain.Project.Status.StageRootAdmission
+	if len(chain.Stages) > 1 {
+		containing = chain.Stages[len(chain.Stages)-2].Status.AdmittedRevision
+	}
+	if containing == nil || containing.Seal == "" || containing.Key.Revision != scope.Spec.ParentAdmission.Revision || containing.Key.PlanDigest != scope.Spec.ParentAdmission.PlanDigest {
+		return nil, fmt.Errorf("supplied plan lacks its containing revision")
+	}
+	raw, err := ReadGitManifest(ctx, repo, containing.Manifest, chain.Project.Spec.StageLimits)
 	if err != nil {
 		return nil, err
 	}
-	if (len(children) == 0) != (plan.NoWork != nil) {
-		return nil, fmt.Errorf("pending empty outcome does not match no-work proposal")
+	manifest, err := DecodeStageProposalsWithLimits(raw, chain.Project.Spec.StageLimits, func(*StageProposal) error { return nil })
+	if err != nil {
+		return nil, err
 	}
-	return children, nil
+	for _, child := range manifest.Children {
+		if child.ChildKey != scope.Spec.ParentAdmission.ChildKey {
+			continue
+		}
+		if !reflect.DeepEqual(child.Spec.Plan, scope.Spec.Plan) {
+			break
+		}
+		policy := ResolvePolicy(chain.PolicyLayers()...)
+		proposal, _, err := readPlanContent(ctx, repo, chain.Project, scope, policy)
+		return proposal, err
+	}
+	return nil, fmt.Errorf("supplied plan differs from the sealed parent manifest")
 }
 
 func checkPendingTaskPrompts(ctx context.Context, repo *gogit.Repository, commit string, manifest *ChildManifest[TaskProposal]) error {

@@ -25,12 +25,31 @@ def package_hashes():
             if p.is_file() and '__pycache__' not in p.parts}
 
 
+def reader_flags():
+    """Compile the exact seven file digests without changing the retained replay reader."""
+    canonical = json.loads((HERE / 'testdata/causal-source-binding.json').read_bytes())
+    package = 'github.com/jsquirrelz/tide/test/qualification/stagecpu/nativeaudit'
+    flags = []
+    for path in sorted(canonical['files']):
+        first, *rest = pathlib.Path(path).stem.split('_')
+        variable = first + ''.join(word.title() for word in rest) + 'SHA'
+        flags.append(f'-X {package}.{variable}={legacy.sha((HERE.parent.parent / path).read_bytes())}')
+    return ' '.join(flags)
+
+
 def validate_target(target, binding):
     keys = {'context', 'kubeconfig', 'node', 'nodeUID', 'containerID',
             'startedAt', 'memoryBytes', 'cpu', 'namespaces', 'projects',
             'applicationSource', 'managerImage', 'managerConfigID', 'dataDirectory'}
-    if not isinstance(target, dict) or set(target) != keys:
+    if (not isinstance(target, dict) or set(target) - {'topology', 'workbench'} != keys or
+            target.get('topology', 'same-depth') not in ('same-depth', 'different-depth')):
         raise legacy.Failure('isolated target schema differs')
+    if 'workbench' in target:
+        ports = target['workbench']
+        if (not isinstance(ports, dict) or set(ports) != {'debugPort', 'dashboardPort'} or
+                any(type(port) is not int or not 0 < port < 65536 for port in ports.values()) or
+                ports['debugPort'] == ports['dashboardPort']):
+            raise legacy.Failure('private workbench ports required')
     if target['cpu'] != 4 or target['memoryBytes'] != 6 * 1024**3:
         raise legacy.Failure('isolated quota differs')
     if not target['context'].startswith('kind-tide-isolated-uix-') or target['node'] != target['context'][5:] + '-control-plane':
@@ -52,7 +71,10 @@ def validate_target(target, binding):
         if not isinstance(values, list) or len(values) != 2 or len(set(values)) != 2 or any(not isinstance(v, str) or not re.fullmatch(prefix + r'[a-z0-9-]+', v) or len(v) > 63 for v in values):
             raise legacy.Failure('isolated fixture identities differ')
     canonical = json.loads((HERE / 'testdata/causal-source-binding.json').read_text())
-    if (set(binding) != set(canonical) or binding['files'] != canonical['files'] or
+    current_files = {path: legacy.sha((HERE.parent.parent / path).read_bytes()) for path in canonical['files']}
+    # Historical offline replay carries its original binding. Live execution
+    # independently verifies every compiled digest against the checkout.
+    if (set(binding) != set(canonical) or binding['files'] not in (canonical['files'], current_files) or
             binding['applicationSource'] != target['applicationSource'] or
             binding['managerImage'] != target['managerImage']):
         raise legacy.Failure('compiled reader/source/image binding differs')
@@ -71,6 +93,8 @@ def bind_module(target, binding):
     module.__file__ = str(HERE / 'run.py')
     exec(compile((HERE / 'run.py').read_bytes(), module.__file__, 'exec'), module.__dict__)
     module.HERE = data
+    module.DIFFERENT_DEPTH = target.get('topology') == 'different-depth'
+    module.WORKBENCH = target.get('workbench')
     for key, constant in [('context', 'CONTEXT'), ('kubeconfig', 'KUBECONFIG'),
                           ('node', 'NODE'), ('nodeUID', 'NODE_UID'),
                           ('containerID', 'CONTAINER'), ('startedAt', 'STARTED_AT'),
@@ -91,8 +115,66 @@ def bind_module(target, binding):
     return module
 
 
+def live_source(snapshot):
+    """Bind a browser visit to a currently running executor from the API capture."""
+    project = snapshot['project']['metadata']
+    for task in snapshot.get('tasks') or []:
+        execution = task.get('status', {}).get('stageExecution') or {}
+        job = execution.get('jobUID')
+        if not job or execution.get('finishedAt') or execution.get('ownerUID') != task['metadata']['uid']:
+            continue
+        for pod in snapshot.get('pods') or []:
+            meta = pod['metadata']
+            if pod.get('status', {}).get('phase') != 'Running' or meta['namespace'] != project['namespace']:
+                continue
+            if any(o.get('kind') == 'Job' and o.get('uid') == job and o.get('name') == execution['jobName']
+                   and o.get('controller') is True for o in meta.get('ownerReferences', [])):
+                return dict(project=project['name'], projectUid=project['uid'], namespace=project['namespace'],
+                            kind='Task', resource=task['metadata']['name'], uid=execution['ownerUID'],
+                            job=execution['jobName'], jobUid=job, pod=meta['name'], podUid=meta['uid'],
+                            container='subagent')
+
+
+def matches_stream(visit, roles):
+    if not visit:
+        return False
+    fields, evidence = visit['fields'], visit['evidence']
+    first, last = evidence.get('first'), evidence.get('last')
+    if (not first or not last or evidence['exceptions'] or evidence['mutations'] or evidence['httpErrors'] or
+            not (0 < first['lines'] < last['lines'] <= 1000 and 0 < first['frames'] < last['frames'] and
+                 first['last'] <= first['time'] < last['last'] <= last['time']) or
+            any(v['width'] != v['scrollWidth'] for v in (first, last))):
+        return False
+    # Pod timestamps have second precision. Require the first sample while
+    # the real container ran and the new log timestamp within its final second.
+    return any(r['Kind'] == 'executor' and r['OwnerUID'] == fields['uid'] and r['JobUID'] == fields['jobUid']
+               and r['PodUID'] == fields['podUid'] and r['Started'] <= first['time'] < r['Finished']
+               and last['last'] < r['Finished'] + 1 for r in roles)
+
+
 def backend_type(module):
     class IsolatedBackend(module.KubernetesBackend):
+        visit = None
+
+        def native(self, index, snapshot, sequence, deadline, phase='bounded-observation'):
+            if module.WORKBENCH and phase == 'bounded-observation' and not self.visit and deadline - self.clock() > 45:
+                fields = live_source(snapshot)
+                if fields:
+                    request = module.raw(dict(module.WORKBENCH, fields=fields))
+                    try:
+                        evidence = json.loads(self.processes.call(
+                            ['node', str(HERE / 'workbench.mjs')], input_bytes=request, seconds=35, limit=16384))
+                    except (module.Failure, ValueError) as error:
+                        # Retain browser failure independently. Native history
+                        # and finance must still complete in the original window.
+                        evidence = {'errorType': type(error).__name__}
+                    self.visit = dict(fields=fields, evidence=evidence, sequence=sequence, finishedAt=self.clock())
+                    self.retain('workbench-' + str(index) + '.json', module.raw(self.visit))
+            result = super().native(index, snapshot, sequence, deadline, phase)
+            if module.WORKBENCH:
+                result['liveStream'] = matches_stream(self.visit, snapshot['roles'])
+            return result
+
         def _preflight(self):
             self.verify(4)
             self.capacity()
@@ -156,7 +238,7 @@ def experiment(backend):
                 outcome.get('originalDeadline') != deadline or type(outcome.get('pass')) is not bool or
                 (not outcome['pass'] and outcome.get('observerBudgetExhausted') is not True)):
             raise legacy.Failure('original window incomplete or deadline violated')
-        result['state'] = 'PASS' if outcome['pass'] else 'FAIL'
+        result['state'] = 'PASS' if outcome['pass'] and outcome.get('liveStream', True) else 'FAIL'
     except BaseException as error:
         result['errorType'] = type(error).__name__
     finally:
@@ -170,10 +252,13 @@ def experiment(backend):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', nargs='?', choices=['plan', 'execute'], default='plan')
+    parser.add_argument('mode', nargs='?', choices=['plan', 'reader-flags', 'execute'], default='plan')
     for key in ['target', 'authorization', 'qualification', 'audit', 'root']:
         parser.add_argument('--' + key)
     args = parser.parse_args(argv)
+    if args.mode == 'reader-flags':
+        print(reader_flags())
+        return 0
     if args.mode == 'plan':
         print(json.dumps(dict(mode='INERT', setupSeconds=300, observerSeconds=2400,
                               cpu=4, memoryBytes=6*1024**3, packageHashes=package_hashes())))
@@ -185,6 +270,8 @@ def main(argv=None):
     processes = legacy.Processes()
     binding = json.loads(processes.call([str(audit), '--expected-source-binding'], seconds=8, limit=16384))
     validate_target(target, binding)
+    if target.get('topology') == 'different-depth' and 'workbench' not in target:
+        raise legacy.Failure('different-depth execution requires a live workbench observer')
     repo = HERE.parent.parent
     for path, digest in binding['files'].items():
         if hashlib.sha256((repo / path).read_bytes()).hexdigest() != digest:

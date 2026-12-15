@@ -36,6 +36,7 @@ MEMORY = 3221225472
 NAMESPACES = ('stage-cpu-baseline-7q1-20261019', 'stage-cpu-comparison-7q1-20261019')
 PROJECTS = ('repository-a02-cpu-baseline-7q1-20261019', 'repository-a02-cpu-comparison-7q1-20261019')
 SETUP_SECONDS = 300
+DIFFERENT_DEPTH = False
 OBSERVER_SECONDS = 2400
 ROLLBACK_SECONDS = 60
 GUEST_FLOOR = 625229824
@@ -113,7 +114,7 @@ def package_hashes():
 
 def project(index):
  spec=json.loads((HERE/'testdata/current-project-spec.json').read_text())
- # Only the two reviewed DNS identity leaves change; all workload policy stays.
+ if DIFFERENT_DEPTH:spec['outcomePrompt']='PARALLEL_DEPTH_ROOT'
  for key in ['targetRepo']:
   spec[key]='http://repo.'+NAMESPACES[index]+'.svc:8080/repo.git'
  spec['git']['repoURL']=spec['targetRepo']
@@ -523,7 +524,9 @@ class KubernetesBackend:
      role['Prerequisites']=prereqs
     snapshot['roles'].append(role)
   path=self.retain('audit-input-'+str(index)+'-'+str(sequence)+'.json',raw(snapshot))
-  output=self.processes.call([str(self.audit),'--repo',str(repo),'--snapshot',str(path)],seconds=min(30,max(.001,deadline-self.clock())),limit=1024**2,allow_nonzero=True)
+  audit_args=[str(self.audit),'--repo',str(repo),'--snapshot',str(path)]
+  if DIFFERENT_DEPTH:audit_args.append('--different-depth')
+  output=self.processes.call(audit_args,seconds=min(30,max(.001,deadline-self.clock())),limit=1024**2,allow_nonzero=True)
   result=json.loads(output);validate_audit_result(result);self.retain('audit-result-'+str(index)+'-'+str(sequence)+'.json',output)
   self.retire_native(index,sequence,manifest,archive_store)
   return result

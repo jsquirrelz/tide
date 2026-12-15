@@ -28,7 +28,8 @@ import (
 func TestStageOutcomeCompletionPreservesPendingActivation(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		t.Run(map[bool]string{true: "enabled", false: "disabled"}[enabled], func(t *testing.T) {
-			r, _, s, job := terminalSyntheticOutcome(t)
+			// Reactivation needs a newly dispatched Job inside its original grace period.
+			r, _, s, job := dispatchTerminalSyntheticOutcome(t)
 			ctx := context.Background()
 			job.Status = batchv1.JobStatus{}
 			if err := r.Status().Update(ctx, job); err != nil {

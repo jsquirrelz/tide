@@ -104,6 +104,7 @@ func approvedSyntheticStageOutcome(t *testing.T) (*StageReconciler, *tidev1.Proj
 }
 
 func TestStageOutcomeCompletionRetainsApprovedEvidenceWithoutAcceptance(t *testing.T) {
+	t.Parallel()
 	r, _, s, _ := approvedSyntheticStageOutcome(t)
 	ctx := context.Background()
 	repo, err := r.stageRepository(s)

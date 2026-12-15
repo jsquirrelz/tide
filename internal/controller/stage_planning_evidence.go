@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -87,9 +88,20 @@ func (r *StageReconciler) checkStagePlannerEvidence(ctx context.Context, repo *g
 	}
 	scope := ancestry.Stages[len(ancestry.Stages)-1]
 	for _, dependency := range scope.Spec.PlanningPrerequisites {
+		if dependency.Evidence == "accepted" {
+			project := ancestry.Project
+			ref := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+			if graph.ResourceVersions[dependency.Target.UID] == "" {
+				return fmt.Errorf("%w: planning prerequisite is outside the current graph", errStagePlanningHeld)
+			}
+			if _, _, err := stageadmission.ReadAcceptedPrerequisite(ctx, r.APIReader, repo, project.Namespace, ref, dependency); err != nil {
+				return fmt.Errorf("%w: planning prerequisite %s %s revision %d: %w", errStagePlanningHeld, dependency.Target.Kind, dependency.Target.Name, dependency.Revision, err)
+			}
+			continue
+		}
 		target := members[dependency.Target.UID]
 		if dependency.Evidence != "plan" || dependency.Target.Kind != "Stage" {
-			return fmt.Errorf("%w: planning requires accepted evidence that is not yet qualified", errStagePlanningHeld)
+			return fmt.Errorf("%w: planning requires accepted work or an admitted Stage plan", errStagePlanningHeld)
 		}
 		if target == nil || target.Name != dependency.Target.Name || target.Spec.Plan == nil || target.Spec.Plan.Revision != dependency.Revision {
 			return fmt.Errorf("%w: required Stage plan revision is unavailable", errStagePlanningHeld)
@@ -98,7 +110,23 @@ func (r *StageReconciler) checkStagePlannerEvidence(ctx context.Context, repo *g
 			return err
 		}
 	}
-	return r.checkStageContextEvidence(ctx, repo, ancestry.Project, members, scope.Spec.ContextRefs)
+	// Cross-run references can only enter through a sealed root. Reopen the
+	// immutable review and compare the entire mapped list for that exact key.
+	project := ancestry.Project
+	if scope.Spec.ParentRef.Kind == "Project" && project.Spec.StageRootManifest != nil && len(scope.Spec.ContextRefs) > 0 {
+		if doc, roots, err := stageadmission.ReadImportReview(ctx, repo, project); err == nil && doc != nil {
+			if err := stageadmission.VerifyContainingAdmission(ctx, r.APIReader, repo, scope); err != nil {
+				return err
+			}
+			for _, root := range roots.Children {
+				if root.ChildKey == scope.Spec.ParentAdmission.ChildKey && slices.Equal(root.Spec.ContextRefs, scope.Spec.ContextRefs) {
+					return nil
+				}
+			}
+			return fmt.Errorf("%w: imported root context changed", errStagePlanningHeld)
+		}
+	}
+	return r.checkStageContextEvidence(ctx, repo, project, members, scope.Spec.ContextRefs)
 }
 
 func (r *StageReconciler) checkStageContextEvidence(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, members map[string]*tidev1.Stage, refs []tidev1.StageArtifactRef) error {

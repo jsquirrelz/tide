@@ -45,3 +45,20 @@ it("binds ancestor navigation to exact scope identity and revokes rows on scope 
  expect(screen.queryByRole("button",{name:"Milestone/ancestor"})).not.toBeInTheDocument();
  expect(screen.getByText("Loading Project accounting…")).toBeInTheDocument();
 });
+it("keeps incomplete charge attribution and unavailable envelope evidence explicit", async () => {
+  const partial = {
+    ...accounting,
+    attribution: { roles: { executor: 119, taskCheck: 12 }, unattributedCents: 169 },
+    envelopes: [],
+    ancestorCoverage: "Stage envelope headroom unavailable",
+  };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => partial }));
+  render(<BudgetPane selected={selected} />);
+  await screen.findByText("Stage envelope headroom unavailable");
+  expect(screen.queryByText(/No envelope in this scope/)).not.toBeInTheDocument();
+  expect(screen.getByText("Task check")).toBeInTheDocument();
+  expect(screen.getByText("$1.19")).toBeInTheDocument();
+  expect(screen.getByText("$0.12")).toBeInTheDocument();
+  expect(screen.getByText("Unattributed")).toBeInTheDocument();
+  expect(screen.getByText("$1.69")).toBeInTheDocument();
+});

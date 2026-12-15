@@ -131,7 +131,7 @@ func verifyContainingAdmissionSnapshot(ctx context.Context, repo *gogit.Reposito
 }
 
 func verifyDefaultRootAdmission(ctx context.Context, repo *gogit.Repository, project *tidev1.Project) (*ChildManifest[StageProposal], error) {
-	manifest, err := DefaultRootManifest(project)
+	manifest, err := readRootManifest(ctx, repo, project)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +148,7 @@ func verifyDefaultRootAdmission(ctx context.Context, repo *gogit.Repository, pro
 	if record == nil || record.AdmittedAt == nil || record.AdmittedAt.IsZero() || !validDigest(record.Seal) {
 		return nil, fmt.Errorf("containing root admission is not sealed")
 	}
-	// Reuse the writer's exact default-root content and base-lineage checks,
+	// Reuse the writer's exact root content and base-lineage checks,
 	// without invoking its mutation or Lease path.
 	root := project.DeepCopy()
 	root.Status.StageRootPending = record.DeepCopy()

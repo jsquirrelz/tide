@@ -19,7 +19,9 @@ package api
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -49,25 +51,34 @@ func (h *ArtifactsHandler) getStageArtifacts(w http.ResponseWriter, r *http.Requ
 	if reader == nil {
 		reader = h.Client
 	}
+	for range stageSnapshotAttempts {
+		if !h.readStageArtifacts(w, ctx, reader, cached, ns, projectUID, scopeUID, kind, name) {
+			return
+		}
+	}
+	writeError(w, 409, "Stage artifacts changed during read")
+}
+
+func (h *ArtifactsHandler) readStageArtifacts(w http.ResponseWriter, ctx context.Context, reader client.Reader, cached *tidev1.Project, ns, projectUID, scopeUID, kind, name string) bool {
 	var project tidev1.Project
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(cached), &project); err != nil {
 		writeError(w, 503, "Stage artifact Project read failed")
-		return
+		return false
 	}
 	if string(project.UID) != projectUID || project.Spec.TopologyMode.Effective() != tidev1.TopologyModeStages {
 		writeError(w, 409, "Stage artifact Project identity changed")
-		return
+		return false
 	}
 	inventory := DispatchesHandler{Client: h.Client, JobsReader: reader}
 	members, objects, err := inventory.scopeMembers(ctx, &project)
 	if err != nil {
 		writeError(w, 503, "Stage artifact membership unavailable")
-		return
+		return false
 	}
 	member, found := members[scopeUID]
 	if !found || strings.ToLower(member.Kind) != kind || member.Name != name {
 		writeError(w, 409, "Stage artifact scope identity changed")
-		return
+		return false
 	}
 	var scope client.Object = &project
 	if scopeUID != projectUID {
@@ -98,38 +109,59 @@ func (h *ArtifactsHandler) getStageArtifacts(w http.ResponseWriter, r *http.Requ
 	var finalProject tidev1.Project
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(&project), &finalProject); err != nil {
 		writeError(w, 503, "Stage artifact final Project read failed")
-		return
+		return false
 	}
-	if finalProject.UID != project.UID || finalProject.ResourceVersion != project.ResourceVersion {
+	if err := checkStageSnapshot(ctx, reader, &project, &finalProject); err != nil {
+		if errors.Is(err, errStageSnapshotAdvanced) {
+			return true
+		}
 		writeError(w, 409, "Project changed during Stage artifact read")
-		return
+		return false
 	}
 	finalMembers, finalObjects, err := inventory.scopeMembers(ctx, &finalProject)
 	if err != nil {
 		writeError(w, 503, "Stage artifact final membership unavailable")
-		return
-	}
-	if finalMembers[scopeUID] != member || !stageArtifactVersionsMatch(objects, finalObjects) {
-		writeError(w, 409, "Scope ancestry changed during Stage artifact read")
-		return
-	}
-	writeJSON(w, 200, result)
-}
-
-func stageArtifactVersionsMatch(before, after []dispatchMemberObject) bool {
-	if len(before) != len(after) {
 		return false
 	}
-	versions := make(map[string]string, len(before))
-	for _, item := range before {
-		versions[string(item.object.GetUID())] = item.object.GetResourceVersion()
+	if !maps.Equal(members, finalMembers) {
+		writeError(w, 409, "Stage artifact membership changed")
+		return false
 	}
+	if err := checkArtifactSnapshots(ctx, reader, objects, finalObjects); err != nil {
+		if errors.Is(err, errStageSnapshotAdvanced) {
+			return true
+		}
+		writeError(w, 409, "Scope ancestry changed during Stage artifact read")
+		return false
+	}
+	writeJSON(w, 200, result)
+	return false
+}
+
+func checkArtifactSnapshots(ctx context.Context, reader client.Reader, before, after []dispatchMemberObject) error {
+	if len(before) != len(after) {
+		return fmt.Errorf("stage artifact set changed")
+	}
+	originals := make(map[string]dispatchMemberObject, len(before))
+	for _, item := range before {
+		originals[string(item.object.GetUID())] = item
+	}
+	var changed error
 	for _, item := range after {
-		if version, ok := versions[string(item.object.GetUID())]; !ok || version != item.object.GetResourceVersion() {
-			return false
+		uid := string(item.object.GetUID())
+		old, ok := originals[uid]
+		if !ok || item.kind != old.kind {
+			return fmt.Errorf("stage artifact identity changed")
+		}
+		delete(originals, uid)
+		if err := checkStageSnapshot(ctx, reader, old.object, item.object); err != nil {
+			if !errors.Is(err, errStageSnapshotAdvanced) {
+				return err
+			}
+			changed = err
 		}
 	}
-	return true
+	return changed
 }
 
 type stageArtifactRead struct {

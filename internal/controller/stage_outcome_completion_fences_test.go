@@ -71,6 +71,7 @@ func stagePodInventoryFixture(t *testing.T, proof string) (*StageReconciler, *ti
 }
 
 func TestStageOutcomeCompletionIgnoresUnrelatedPodVersionChange(t *testing.T) {
+	t.Parallel()
 	for _, proof := range []string{"stopped", "cleanup", "unbound absence", "accepted observation", "planner archive", "unstarted absence"} {
 		t.Run(proof, func(t *testing.T) {
 			r, p, s, job := stagePodInventoryFixture(t, proof)
@@ -161,6 +162,7 @@ func (r *outcomePodInventoryRace) List(ctx context.Context, list client.ObjectLi
 }
 
 func TestStageOutcomeCompletionFencesPodInventoryMembership(t *testing.T) {
+	t.Parallel()
 	for _, proof := range []string{"stopped", "cleanup", "unbound absence", "planner archive"} {
 		t.Run(proof, func(t *testing.T) {
 			r, _, s, job := stagePodInventoryFixture(t, proof)
@@ -208,6 +210,7 @@ func TestStageOutcomeCompletionFencesPodInventoryMembership(t *testing.T) {
 }
 
 func TestStageOutcomeCompletionFencesPodReclassification(t *testing.T) {
+	t.Parallel()
 	for _, proof := range []string{"stopped", "cleanup", "unbound absence"} {
 		for _, change := range []string{"owner claimed", "ambiguous claim", "conflicting claim", "owned status", "owned deletion", "owner removed", "owned replacement"} {
 			owned := change == "owned status" || change == "owned deletion" || change == "owner removed" || change == "owned replacement"

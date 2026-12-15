@@ -24,11 +24,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// DefaultRootAdmission materializes and seals the generated one-root manifest.
+// DefaultRootAdmission materializes and seals the entire initial root manifest.
 // Intent's authoritative policy/hold and Lease checks cover the entire call.
-// Explicit manifests use a separate admission path; this coordinator never
-// substitutes a generated root for one. A sealed root is a prerequisite for Stage planning,
-// not Task execution, acceptance or Project completion.
+// An explicit manifest is never replaced with a generated default.
 type DefaultRootAdmission struct {
 	Intent   RootIntentWriter
 	Children client.Writer
@@ -45,16 +43,19 @@ func (a DefaultRootAdmission) Admit(ctx context.Context, expected *tidev1.Projec
 	if project.Status.StageRootAdmission != nil {
 		return project, nil
 	}
-	manifest, err := DefaultRootManifest(project)
+	manifest, err := readRootManifest(ctx, a.Intent.Repository, project)
 	if err != nil {
 		return nil, err
 	}
-	desired, err := BuildPendingStage(project, project, project.Status.StageRootPending.Key, manifest.Children[0])
-	if err != nil {
-		return nil, err
+	proposals := make([]PendingChildProposal, 0, len(manifest.Children))
+	for _, child := range manifest.Children {
+		desired, err := BuildPendingStage(project, project, project.Status.StageRootPending.Key, child)
+		if err != nil {
+			return nil, err
+		}
+		proposals = append(proposals, PendingChildProposal{Pending: desired, Planning: child.Spec.PlanningPrerequisites, Execution: child.Spec.ExecutionDependencies})
 	}
-	proposals := []PendingChildProposal{{Pending: desired}}
-	validate := func(ctx context.Context) error { return a.validate(ctx, project, desired, proposals) }
+	validate := func(ctx context.Context) error { return a.validate(ctx, project, proposals) }
 	store := PendingChildStore{Reader: a.Intent.Reader, Writer: a.Children, CheckPending: func(ctx context.Context, _ client.Object) error { return validate(ctx) }}
 	materializer := PendingBatchMaterializer{Store: store,
 		ValidateProposal: func(ctx context.Context, _ []PendingChildProposal) error { return validate(ctx) },
@@ -75,10 +76,14 @@ func (a DefaultRootAdmission) Admit(ctx context.Context, expected *tidev1.Projec
 		if err := validate(ctx); err != nil {
 			return err
 		}
-		if len(observed) != 1 || observed[0].Binding.Scope.Name != desired.Name {
-			return fmt.Errorf("root publication requires the complete generated child")
+		if len(observed) != len(proposals) {
+			return fmt.Errorf("root publication requires the complete child batch")
 		}
-		actual, err := MaterializationSeal(projectScope(project), projectScope(project), project.Status.StageRootPending.Key, manifest, []ChildBinding{observed[0].Binding})
+		current := make([]ChildBinding, len(observed))
+		for i, child := range observed {
+			current[i] = child.Binding
+		}
+		actual, err := MaterializationSeal(projectScope(project), projectScope(project), project.Status.StageRootPending.Key, manifest, current)
 		if err != nil {
 			return err
 		}
@@ -94,7 +99,7 @@ func (a DefaultRootAdmission) Admit(ctx context.Context, expected *tidev1.Projec
 	return observed.(*tidev1.Project), nil
 }
 
-func (a DefaultRootAdmission) validate(ctx context.Context, expected *tidev1.Project, desired *tidev1.Stage, proposals []PendingChildProposal) error {
+func (a DefaultRootAdmission) validate(ctx context.Context, expected *tidev1.Project, proposals []PendingChildProposal) error {
 	current, err := a.Intent.Ensure(ctx, expected)
 	if err != nil {
 		return err
@@ -106,20 +111,25 @@ func (a DefaultRootAdmission) validate(ctx context.Context, expected *tidev1.Pro
 	if err != nil {
 		return err
 	}
-	// The complete default root manifest contains one unplanned Stage and no
-	// Tasks. Reject all other Project inventory, including orphaned/old work,
-	// rather than infer an initial root set from surviving objects. Thus the
-	// proposed active inventory is exactly one Stage, within every valid limit.
-	if len(inventory.Tasks) != 0 || len(inventory.Stages) > 1 {
-		return fmt.Errorf("unexpected work exists before default root admission")
+	// Interrupted writes may leave a subset of these exact children.
+	if len(inventory.Tasks) != 0 || len(inventory.Stages) > len(proposals) {
+		return fmt.Errorf("unexpected work exists before root admission")
+	}
+	byName := make(map[string]client.Object, len(proposals))
+	for _, proposal := range proposals {
+		byName[proposal.Pending.GetName()] = proposal.Pending
 	}
 	for n := range inventory.Stages {
-		current := &inventory.Stages[n]
-		if err := matchPendingChild(desired, current); err != nil {
+		scope := &inventory.Stages[n]
+		desired, ok := byName[scope.Name]
+		if !ok {
+			return fmt.Errorf("unexpected root Stage %q", scope.Name)
+		}
+		if err := matchPendingChild(desired, scope); err != nil {
 			return err
 		}
-		if len(current.Spec.PlanningPrerequisites) != 0 || len(current.Spec.ExecutionDependencies) != 0 || current.Status.PendingRevision != nil || current.Status.AdmittedRevision != nil || current.Status.Approval != nil {
-			return fmt.Errorf("default root changed or advanced before containing admission")
+		if scope.Status.PendingRevision != nil || scope.Status.AdmittedRevision != nil || scope.Status.Approval != nil || scope.Status.PlannerExecution != nil || scope.Status.VerificationExecution != nil {
+			return fmt.Errorf("root advanced before containing admission")
 		}
 	}
 	return inventory.ValidateProposedGraph(proposals)

@@ -212,9 +212,12 @@ export function useSSEStream(
       if (!url) return;
       const es = new EventSource(url);
       esRef.current = es;
+      // close() cannot retract callbacks already queued by the browser.
+      // A manual reconnect can replace the socket without unmounting.
+      const current = () => !unmountedRef.current && esRef.current === es;
 
       es.onopen = () => {
-        if (unmountedRef.current) return;
+        if (!current()) return;
         attemptRef.current = 0;
         resultRef.current = { ...resultRef.current, state: "connected" };
         forceRender();
@@ -225,7 +228,7 @@ export function useSSEStream(
       // would never fire — `onmessage` only catches unnamed `event: message`
       // frames. We register this same handler for every named event below.
       const handler = (e: MessageEvent) => {
-        if (unmountedRef.current) return;
+        if (!current()) return;
         // CR-05 fix: invoke the per-event callback FIRST (before any buffer
         // mutation) so derived consumers like useTaskLog observe every
         // event independent of the stream-buffer cap.
@@ -276,7 +279,7 @@ export function useSSEStream(
       // one closes the socket exactly once and suppresses auto-reconnect —
       // the server has deliberately ended the stream.
       const terminalHandler = (e: MessageEvent) => {
-        if (unmountedRef.current) return;
+        if (!current()) return;
         // A real browser also routes transport-level errors to
         // addEventListener("error") — but those are plain Events, not
         // MessageEvents. Only a genuine `event: <name>` SSE frame carries
@@ -320,7 +323,7 @@ export function useSSEStream(
       }
 
       es.onerror = () => {
-        if (unmountedRef.current) return;
+        if (!current()) return;
         // Close the dead socket exactly once — owning the close ourselves
         // is required to break the browser's built-in auto-retry (the
         // browser would otherwise reconnect on its own timer, racing our

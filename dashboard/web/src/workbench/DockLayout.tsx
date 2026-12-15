@@ -24,9 +24,24 @@ export default function DockLayout({ render, scopeLabel }: { render: (pane: Pane
   function separator(axis: "columns" | "top", index: number) {
     const horizontal = axis === "top";
     const value = horizontal ? layout.top : layout.columns[index];
-    return <div key={`${axis}-${index}`} className={`tide-resize ${horizontal ? "tide-resize--row" : "tide-resize--column"}`} role="separator" tabIndex={0} aria-label={horizontal ? "Top pane height" : `Column ${index + 1} width`} aria-orientation={horizontal ? "horizontal" : "vertical"} aria-valuemin={horizontal ? 25 : 18} aria-valuemax={horizontal ? 75 : 64} aria-valuenow={Math.round(value)}
+    const minimum = horizontal ? 25 : 18;
+    const maximum = horizontal ? 75 : value + layout.columns[index + 1] - minimum;
+    return <div key={`${axis}-${index}`} className={`tide-resize ${horizontal ? "tide-resize--row" : "tide-resize--column"}`} role="separator" tabIndex={0} aria-label={horizontal ? "Top pane height" : `Column ${index + 1} width`} aria-orientation={horizontal ? "horizontal" : "vertical"} aria-valuemin={minimum} aria-valuemax={Math.round(maximum)} aria-valuenow={Math.round(value)} aria-valuetext={`${Math.round(value)}%`}
       style={horizontal ? { gridColumn: "1 / -1", gridRow: 2 } : { gridColumn: index === 0 ? 2 : 4, gridRow: "1 / -1" }}
-      onKeyDown={e => { const direction = (horizontal ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"]).indexOf(e.key); if (direction >= 0) { e.preventDefault(); resize(axis, index, (direction ? 1 : -1) * (e.shiftKey ? 5 : 1)); } }}
+      onKeyDown={e => {
+        const [decrease, increase] = horizontal ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+        const step = e.shiftKey ? 5 : 1;
+        let delta: number;
+        switch (e.key) {
+          case "Home": delta = minimum - value; break;
+          case "End": delta = maximum - value; break;
+          case decrease: delta = -step; break;
+          case increase: delta = step; break;
+          default: return;
+        }
+        e.preventDefault();
+        resize(axis, index, delta);
+      }}
       onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); }}
       onPointerMove={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId) || !dock.current) return; const rect = dock.current.getBoundingClientRect(); resize(axis, index, (horizontal ? e.movementY / rect.height : e.movementX / rect.width) * 100); }}
       onPointerUp={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); }} />;

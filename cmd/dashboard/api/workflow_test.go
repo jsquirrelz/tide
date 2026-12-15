@@ -136,7 +136,7 @@ func TestWorkflowNativeTaskStateAndExecutionWaves(t *testing.T) {
 }
 
 func TestWorkflowNativeHistoryAndReadFences(t *testing.T) {
-	for _, scenario := range []string{"history", "future revision", "replaced target", "final Task changed", "stale accepted condition", "empty Project"} {
+	for _, scenario := range []string{"history", "future revision", "replaced target", "final Task changed", "one status change", "replacement during read", "stale accepted condition", "empty Project"} {
 		t.Run(scenario, func(t *testing.T) {
 			p, root, first, second := nativeWorkflowFixture(t)
 			objects := []client.Object{p, root, first, second}
@@ -153,7 +153,7 @@ func TestWorkflowNativeHistoryAndReadFences(t *testing.T) {
 			case "replaced target":
 				second.Spec.ExecutionDependencies[0].Target.UID = "replaced"
 				want = 422
-			case "final Task changed":
+			case "final Task changed", "replacement during read":
 				want = 409
 			case "stale accepted condition":
 				first.Generation++
@@ -165,12 +165,23 @@ func TestWorkflowNativeHistoryAndReadFences(t *testing.T) {
 			scheme := runtime.NewScheme()
 			_ = tidev1.AddToScheme(scheme)
 			base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
+			reads := 0
 			c := interceptor.NewClient(base, interceptor.Funcs{Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 				if err := c.Get(ctx, key, obj, opts...); err != nil {
 					return err
 				}
 				if scenario == "final Task changed" && obj.GetUID() == first.UID {
 					obj.SetResourceVersion("changed")
+				}
+				if obj.GetUID() == first.UID {
+					reads++
+					if reads == 1 && scenario == "replacement during read" {
+						obj.SetUID("replacement")
+					}
+					if reads == 1 && scenario == "one status change" {
+						obj.SetLabels(map[string]string{"updated": "true"})
+						return c.Update(ctx, obj)
+					}
 				}
 				return nil
 			}})
@@ -179,6 +190,9 @@ func TestWorkflowNativeHistoryAndReadFences(t *testing.T) {
 			router.Get("/projects/{name}/workflow", h.GetWorkflow)
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, httptest.NewRequest("GET", "/projects/root/workflow?namespace=ns&projectUid=root-uid", nil))
+			if scenario == "one status change" && reads != 2 || scenario == "replacement during read" && reads != 1 || reads > 3 {
+				t.Fatalf("unexpected Task fence count %d", reads)
+			}
 			if w.Code != want {
 				t.Fatalf("status=%d want=%d body=%s", w.Code, want, w.Body.String())
 			}

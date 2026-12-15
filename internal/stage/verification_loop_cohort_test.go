@@ -262,11 +262,13 @@ func retainedRepairCohortFixture(t *testing.T) *loopFixture {
 }
 
 func TestVerificationLoopRepairCohortRetainsAllRoleCharges(t *testing.T) {
+	t.Parallel()
 	f := retainedRepairCohortFixture(t)
 	exportVerificationLoopCohortFixture(t, f)
 }
 
 func TestVerificationLoopNoWorkEvidenceRetainsBytes(t *testing.T) {
+	t.Parallel()
 	f, _ := newRepairCohortFixture(t)
 	input, err := ReadOutcomeCheckInputArtifact(context.Background(), f.repo, f.event.Stage, f.event.Member.Input)
 	cohortCheck(t, err)
@@ -334,6 +336,7 @@ func cohortExecuteAndCheckTask(t *testing.T, f *loopFixture, task *tidev1.Task, 
 }
 
 func TestVerificationLoopRepairTaskMustMatchPlannerProposal(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"valid", "files", "outputs", "shared context", "prompt bytes", "child key"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()
@@ -375,10 +378,12 @@ func TestVerificationLoopRepairTaskMustMatchPlannerProposal(t *testing.T) {
 }
 
 func TestVerificationLoopRepairCohortHoldsEachMissingCharge(t *testing.T) {
+	t.Parallel()
+	f := retainedRepairCohortFixture(t)
 	for index, role := range []string{"first outcome", "planner", "executor", "task-check", "second outcome"} {
 		t.Run(role, func(t *testing.T) {
-			f := retainedRepairCohortFixture(t)
-			loop, err := ReadVerificationLoop(context.Background(), f.repo, f.event.Namespace, f.event.Project, f.event.Stage, f.event.LoopID)
+			repo := copyEvidenceRepo(t, f.repo)
+			loop, err := ReadVerificationLoop(context.Background(), repo, f.event.Namespace, f.event.Project, f.event.Stage, f.event.LoopID)
 			cohortCheck(t, err)
 			m := loop.events[index].Member
 			var name plumbing.ReferenceName
@@ -392,8 +397,8 @@ func TestVerificationLoopRepairCohortHoldsEachMissingCharge(t *testing.T) {
 			case verificationLoopTaskCheck:
 				name = taskCheckSettlementReference(m.Owner.UID, m.ID)
 			}
-			cohortCheck(t, f.repo.Storer.RemoveReference(name))
-			if cost, err := loop.SettledCost(context.Background(), f.repo); err == nil || cost != 0 {
+			cohortCheck(t, repo.Storer.RemoveReference(name))
+			if cost, err := loop.SettledCost(context.Background(), repo); err == nil || cost != 0 {
 				t.Fatal("missing role charge was treated as settled cost", role, cost, err)
 			}
 		})
@@ -401,6 +406,7 @@ func TestVerificationLoopRepairCohortHoldsEachMissingCharge(t *testing.T) {
 }
 
 func TestVerificationLoopOriginalZeroRepairLimitHoldsPlanner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, project := newRepairCohortFixture(t, 0)
 	// Raising the current desired limit cannot rewrite the original loop input.
@@ -431,6 +437,7 @@ func TestVerificationLoopOriginalZeroRepairLimitHoldsPlanner(t *testing.T) {
 // or settlement remains, modeling interrupted observation/reconstruction. Such
 // evidence must never allow a previously absent member to be appended late.
 func TestVerificationLoopRejectsLateRepairMembership(t *testing.T) {
+	t.Parallel()
 	for index, role := range []string{"planner", "executor", "task-check", "outcome"} {
 		for _, evidence := range []string{"output", "archive"} {
 			t.Run(role+"/"+evidence, func(t *testing.T) {
@@ -505,6 +512,7 @@ func rewindCohortReceipt(e *tidev1.StagePlannerExecution) {
 }
 
 func TestVerificationLoopRepairMemberRetryPreservesChargedHistory(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := retainedRepairCohortFixture(t)
 	loop, err := ReadVerificationLoop(ctx, f.repo, f.event.Namespace, f.event.Project, f.event.Stage, f.event.LoopID)
@@ -525,6 +533,7 @@ func TestVerificationLoopRepairMemberRetryPreservesChargedHistory(t *testing.T) 
 }
 
 func TestVerificationLoopRefencesNewMemberAfterAuthority(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []int{1, 2} {
 		t.Run(fmt.Sprint(boundary), func(t *testing.T) {
 			ctx := context.Background()

@@ -174,6 +174,7 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 	}
 	dispatchesHandler := &dashboardapi.DispatchesHandler{
 		Client: deps.Client, JobsReader: deps.JobsReader, BudgetDefaults: deps.BudgetDefaults,
+		StageWorkspaceRoot: deps.StageWorkspaceRoot,
 	}
 	execDagHandler := &dashboardapi.ExecutionDAGHandler{
 		Client: deps.Client,

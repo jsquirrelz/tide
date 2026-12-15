@@ -86,6 +86,7 @@ func stageAcceptanceOutputFixture(t *testing.T, change func(*dispatch.EnvelopeOu
 }
 
 func TestStageAcceptanceHonorsOriginalLoopAndVerdict(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"deadline", "subsecond deadline", "budget", "unknown cost", "repairable", "blocked", "exact boundaries"} {
 		t.Run(fault, func(t *testing.T) {
 			_, repo, scope, writer := stageAcceptanceOutputFixture(t, func(out *dispatch.EnvelopeOut) {
@@ -126,6 +127,7 @@ func TestStageAcceptanceHonorsOriginalLoopAndVerdict(t *testing.T) {
 }
 
 func TestStageAcceptanceRetainsExactIndependentEvidence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, scope, writer := stageAcceptanceFixture(t)
 	before := scope.DeepCopy()
@@ -158,6 +160,7 @@ func TestStageAcceptanceRetainsExactIndependentEvidence(t *testing.T) {
 }
 
 func TestStageAcceptanceLostPublicationResponse(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, repo, scope, writer := stageAcceptanceFixture(t)
 	lost := errors.New("lost acceptance publication response")
@@ -204,6 +207,7 @@ func TestStageAcceptanceFencesNativeInputAfterCallback(t *testing.T) {
 }
 
 func TestStageAcceptanceHoldsChangedAuthority(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"nil callback", "lost lease", "stale version", "changed policy", "missing settlement", "missing loop", "missing child", "branch rollback", "Stage hold", "unsettled", "failed"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()

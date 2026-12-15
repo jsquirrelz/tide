@@ -48,7 +48,7 @@ func (*StageCustomDefaulter) Default(_ context.Context, _ *tideprojectv1alpha3.S
 	return nil
 }
 
-// +kubebuilder:webhook:path=/validate-tideproject-k8s-v1alpha3-stage,mutating=false,failurePolicy=fail,sideEffects=None,groups=tideproject.k8s,resources=stages,verbs=create;update,versions=v1alpha3,name=vstage-v1alpha3.kb.io,admissionReviewVersions=v1
+// +kubebuilder:webhook:path=/validate-tideproject-k8s-v1alpha3-stage,mutating=false,failurePolicy=fail,sideEffects=None,groups=tideproject.k8s,resources=stages;stages/status,verbs=create;update,versions=v1alpha3,name=vstage-v1alpha3.kb.io,admissionReviewVersions=v1
 
 // StageCustomValidator validates identity and preserves recovery writes while
 // new admission is disabled. Full proposal/manifest admission is still required

@@ -34,6 +34,32 @@ import (
 const stageProjectAcceptedReason = "StageProjectAccepted"
 const stageRuntimeUnavailableReason = "StageRuntimeUnavailable"
 
+// Publish both switches alongside readiness, including on retained runs.
+// These observations never authorize work or substitute for acceptance.
+func (r *ProjectReconciler) setStageProjectConditions(project *tidev1.Project, ready metav1.Condition) bool {
+	conditions := &project.Status.Conditions
+	changed := meta.SetStatusCondition(conditions, ready)
+	for _, gate := range []struct {
+		name, operation string
+		enabled         bool
+	}{
+		{"StageAdmissionEnabled", "Stage Project creation and revision admission", r.StageAdmissionEnabled},
+		{"StageDispatchEnabled", "new Stage Job dispatch", r.StageDispatchEnabled},
+	} {
+		status, reason, action := metav1.ConditionFalse, "DisabledByManager", "This manager blocks "
+		if gate.enabled {
+			status, reason, action = metav1.ConditionTrue, "EnabledByManager", "This manager permits "
+		}
+		if meta.SetStatusCondition(conditions, metav1.Condition{
+			Type: gate.name, Status: status, Reason: reason, ObservedGeneration: project.Generation,
+			Message: action + gate.operation,
+		}) {
+			changed = true
+		}
+	}
+	return changed
+}
+
 // Observation continues after dispatch rollback. Accounting recovery precedes
 // this path; the original Project Lease serializes publication with writers.
 func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context, project *tidev1.Project) (ctrl.Result, error) {
@@ -67,7 +93,7 @@ func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context,
 			condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, "StageProjectAcceptanceUnverified", "Current root membership and retained acceptance could not be verified; original work and charges remain retained"
 		}
 		before := current.DeepCopy()
-		if meta.SetStatusCondition(&current.Status.Conditions, condition) {
+		if r.setStageProjectConditions(&current, condition) {
 			if err := r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
 				return err
 			}

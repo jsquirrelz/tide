@@ -94,6 +94,7 @@ func (s outcomeCompletionFaultStatus) Patch(ctx context.Context, obj client.Obje
 }
 
 func TestStageOutcomeCompletionWriteCuts(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []string{"output", "pending", "settlement", "clear", "release"} {
 		for _, after := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s after=%v", boundary, after), func(t *testing.T) {

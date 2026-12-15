@@ -2,6 +2,7 @@ import copy
 import json
 import os
 import pathlib
+import runpy
 import shutil
 import tempfile
 import unittest
@@ -12,6 +13,35 @@ import run
 
 
 class IsolatedControls(unittest.TestCase):
+    def test_stream_must_grow_on_the_original_executor(self):
+        fixture = isolated.HERE.parent.parent / 'test/qualification/stagecpu/testdata/full-positive/snapshot.json'
+        snapshot = json.loads(fixture.read_bytes())
+        self.assertIsNone(isolated.live_source(snapshot))
+        task = snapshot['tasks'][0]
+        execution = task['status']['stageExecution']
+        del execution['finishedAt']
+        role = next(r for r in snapshot['roles'] if r['JobUID'] == execution['jobUID'])
+        pod = next(p for p in snapshot['pods'] if p['metadata']['uid'] == role['PodUID'])
+        pod['status']['phase'] = 'Running'
+        self.assertIsNone(isolated.live_source(snapshot))
+        pod['metadata']['ownerReferences'][0]['controller'] = True
+        fields = isolated.live_source(snapshot)
+        self.assertEqual(fields['container'], 'subagent')
+        self.assertEqual(fields['podUid'], role['PodUID'])
+        start = role['Started']
+        first = dict(lines=1, frames=1, time=start + .2, last=start, width=1440, scrollWidth=1440)
+        last = dict(first, lines=2, frames=2, time=start + .6, last=start + .5)
+        evidence = dict(first=first, last=last, exceptions=0, mutations=0, httpErrors=[])
+        visit = dict(fields=fields, evidence=evidence)
+        self.assertTrue(isolated.matches_stream(visit, snapshot['roles']))
+        for fault in (dict(last=None), dict(last=first), dict(last=dict(last, frames=1)),
+                      dict(last=dict(last, last=start)), dict(httpErrors=[409]), dict(mutations=1)):
+            self.assertFalse(isolated.matches_stream(dict(visit, evidence=dict(evidence, **fault)), snapshot['roles']))
+        for key in ('uid', 'jobUid', 'podUid'):
+            stale = dict(fields, **{key: 'recreated'})
+            self.assertFalse(isolated.matches_stream(dict(visit, fields=stale), snapshot['roles']))
+        self.assertFalse(isolated.matches_stream(visit, [dict(role, Finished=start)]))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -29,6 +59,31 @@ class IsolatedControls(unittest.TestCase):
                            applicationSource=self.binding['applicationSource'],
                            managerImage=self.binding['managerImage'], managerConfigID='sha256:'+'b'*64,
                            dataDirectory=str(self.data))
+
+    def test_different_depth_is_explicit_and_joins_both_branches(self):
+        self.target['topology'] = 'different-depth'
+        module = isolated.bind_module(self.target, self.binding)
+        self.assertTrue(module.DIFFERENT_DEPTH)
+        self.assertEqual(run.project(0)['spec']['outcomePrompt'], 'PARALLEL_ROOT')
+        emit = runpy.run_path(str(self.data / 'testdata/parent-reviewed-server.py'))['parallel_emission']
+        root = emit(module.project(0)['spec']['outcomePrompt'])['manifest']
+        children = {v['childKey']: v['spec'] for v in root['children']}
+        self.assertEqual(set(children), {'deep', 'shallow', 'join'})
+        self.assertEqual(children['join']['executionDependencies'],
+                         [dict(childKey=k, evidence='accepted') for k in ('deep', 'shallow')])
+        for branch, key, depth in [('deep', 'third', 4), ('shallow', 'first', 2), ('join', 'second', 2)]:
+            spec = children[branch]
+            for level in range(2, depth+1):
+                manifest = emit(spec['goal'])['manifest']
+                self.assertEqual(len(manifest['children']), 1)
+                child = manifest['children'][0]
+                spec = child['spec']
+                self.assertEqual(manifest['childMode'], 'tasks' if level == depth else 'stages')
+            self.assertEqual(child['childKey'], key)
+            self.assertEqual(spec['declaredOutputPaths'], [key + '.txt'])
+        self.target['topology'] = 'unknown'
+        with self.assertRaises(run.Failure):
+            isolated.bind_module(self.target, self.binding)
 
     def test_wrong_target_binding_and_quota_refuse(self):
         for key, value in [('context', run.CONTEXT), ('cpu', 2), ('memoryBytes', run.MEMORY),
@@ -92,6 +147,9 @@ class IsolatedControls(unittest.TestCase):
         backend = Backend()
         self.assertEqual(isolated.experiment(backend)['state'], 'PASS')
         self.assertEqual((backend.assertions, backend.admissions, backend.deadline, backend.rolled), ((0, 300), 1, 2410, 60))
+        backend.window = lambda index, deadline: {'pass': True, 'collectionComplete': True,
+                                                   'originalDeadline': deadline, 'liveStream': False}
+        self.assertEqual(isolated.experiment(backend)['state'], 'FAIL')
         backend.window = lambda *args: {'pass': False, 'collectionComplete': False}
         self.assertEqual(isolated.experiment(backend)['state'], 'FAIL')
         backend.rollback = lambda *args: (_ for _ in ()).throw(run.Failure('rollback failed'))

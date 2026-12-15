@@ -48,6 +48,13 @@ func PersistDefaultRootManifest(ctx context.Context, repo *gogit.Repository, pro
 	if err != nil {
 		return empty, err
 	}
+	return persistRootManifest(ctx, repo, project, manifest, authorName, authorEmail)
+}
+
+// Copy reviewed and generated roots into the same immutable Project-owned
+// receipt format. The source reference remains on the Project for replay.
+func persistRootManifest(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, manifest *ChildManifest[StageProposal], authorName, authorEmail string) (tidev1.StageArtifactRef, error) {
+	var empty tidev1.StageArtifactRef
 	if repo == nil || !project.Status.Git.CloneComplete || project.Status.Git.BranchName == "" || !validRootCommit(project.Status.Git.BaseSHA) {
 		return empty, fmt.Errorf("root artifact requires initialized Project repository and base commit")
 	}

@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -154,6 +155,79 @@ func TestRootIntentFencesPolicyOwnershipAndStatusConflicts(t *testing.T) {
 				}
 			} else if writer.updates != 0 {
 				t.Fatal("guard failure reached status writer")
+			}
+		})
+	}
+}
+
+func TestExplicitRootAdmission(t *testing.T) {
+	const manifest = `{"manifestVersion":1,"childMode":"stages","children":[
+		{"childKey":"left","spec":{"title":"Left","goal":"Produce left"}},
+		{"childKey":"right","spec":{"title":"Right","goal":"Produce right","executionDependencies":[{"childKey":"left","evidence":"accepted"}]}}
+	]}`
+	for _, scenario := range []string{"retry", "wrong digest", "wrong base", "missing dependency", "empty"} {
+		t.Run(scenario, func(t *testing.T) {
+			intent, writer, project := rootIntentFixture(t)
+			ctx := context.Background()
+			tree, err := intent.Repository.Worktree()
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw := manifest
+			switch scenario {
+			case "missing dependency":
+				raw = strings.Replace(raw, `"left","evidence"`, `"absent","evidence"`, 1)
+			case "empty":
+				raw = `{"manifestVersion":1,"childMode":"stages","children":[]}`
+			}
+			ref := commitManifestFixture(t, intent.Repository, tree.Filesystem.Root(), []byte(raw))
+			if scenario == "wrong digest" {
+				ref.SHA256 = strings.Repeat("0", 64)
+			}
+			if scenario != "wrong base" {
+				project.Status.Git.BaseSHA = ref.Commit
+				if err := writer.client.Status().Update(ctx, project); err != nil {
+					t.Fatal(err)
+				}
+			}
+			project.Spec.StageRootManifest = &ref
+			if err := writer.client.Update(ctx, project); err != nil {
+				t.Fatal(err)
+			}
+			intent.Reader = &containingFixtureReader{Client: writer.client}
+			children := &pendingTestWriter{Client: writer.client}
+			admission := DefaultRootAdmission{Intent: intent, Children: children}
+			if scenario != "retry" {
+				if _, err := admission.Admit(ctx, project); err == nil || children.creates != 0 {
+					t.Fatalf("invalid root batch reached materialization, creates=%d err=%v", children.creates, err)
+				}
+				return
+			}
+			lost := errors.New("lost root create")
+			children.lostResponse = lost
+			if _, err := admission.Admit(ctx, project); !errors.Is(err, lost) || children.creates != 1 {
+				t.Fatalf("failed to exercise interrupted root creation %v", err)
+			}
+			children.lostResponse = nil
+			got, err := admission.Admit(ctx, project)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Status.StageRootAdmission == nil || got.Status.StageRootAdmission.Seal == "" || children.creates != 2 {
+				t.Fatal("incomplete root batch")
+			}
+			var scopes tidev1.StageList
+			if err := writer.client.List(ctx, &scopes); err != nil || len(scopes.Items) != 2 {
+				t.Fatal(err)
+			}
+			for i := range scopes.Items {
+				scope := &scopes.Items[i]
+				if err := VerifyContainingAdmission(ctx, intent.Reader, intent.Repository, scope); err != nil {
+					t.Fatal(err)
+				}
+				if scope.Spec.ParentAdmission.ChildKey == "right" && (len(scope.Spec.ExecutionDependencies) != 1 || scope.Spec.ExecutionDependencies[0].Target.UID == "" || scope.Spec.ExecutionDependencies[0].Target.UID == string(scope.UID)) {
+					t.Fatal("unbound dependency")
+				}
 			}
 		})
 	}

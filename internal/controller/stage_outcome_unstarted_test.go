@@ -35,10 +35,33 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+var unstartedOutcome outcomeFixture
+
+// These cuts begin after the same committed reservation, before Job creation.
+// Re-read the input from each private copy so later file mutations stay local.
+func unstartedSyntheticOutcome(t *testing.T) (*StageReconciler, *tidev1.Stage, *tidev1.Project, *stageadmission.OutcomeCheckInput) {
+	t.Helper()
+	r, project, scope, _ := unstartedOutcome.restore(t, func(t *testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job) {
+		t.Helper()
+		seed, s, p, _ := stageOutcomeJobFixture(t)
+		return seed, p, s, nil
+	})
+	repo, err := r.stageRepository(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := stageadmission.ReadOutcomeExecutionInput(context.Background(), repo, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, scope, project, input
+}
+
 func TestStageOutcomeUnstartedExpiryArchivesZeroCharge(t *testing.T) {
+	t.Parallel()
 	for _, offset := range []time.Duration{-time.Second, 0, time.Second} {
 		t.Run(offset.String(), func(t *testing.T) {
-			r, s, p, input := stageOutcomeJobFixture(t)
+			r, s, p, input := unstartedSyntheticOutcome(t)
 			ctx := context.Background()
 			original := s.DeepCopy()
 			spent, unknown := p.Status.Budget.CostSpentCents, p.Status.Budget.UnknownCostDispatches
@@ -89,9 +112,10 @@ func TestStageOutcomeUnstartedExpiryArchivesZeroCharge(t *testing.T) {
 }
 
 func TestStageOutcomeUnstartedExpiryHoldsUncertainWork(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"suspended Job", "terminal Pod", "appearing Pod", "clock becomes live"} {
 		t.Run(scenario, func(t *testing.T) {
-			r, s, p, input := stageOutcomeJobFixture(t)
+			r, s, p, input := unstartedSyntheticOutcome(t)
 			ctx := context.Background()
 			original := s.DeepCopy()
 			spent := p.Status.Budget.CostSpentCents
@@ -142,9 +166,10 @@ func TestStageOutcomeUnstartedExpiryHoldsUncertainWork(t *testing.T) {
 }
 
 func TestStageOutcomeUnstartedExpiryWriteCuts(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []string{"terminal", "pending", "settlement", "clear"} {
 		t.Run(boundary, func(t *testing.T) {
-			r, s, p, input := stageOutcomeJobFixture(t)
+			r, s, p, input := unstartedSyntheticOutcome(t)
 			ctx := context.Background()
 			original := s.DeepCopy()
 			spent := p.Status.Budget.CostSpentCents
@@ -189,7 +214,8 @@ func TestStageOutcomeUnstartedExpiryWriteCuts(t *testing.T) {
 }
 
 func TestStageOutcomeUnstartedDeletionArchivesZeroCharge(t *testing.T) {
-	r, s, p, _ := stageOutcomeJobFixture(t)
+	t.Parallel()
+	r, s, p, _ := unstartedSyntheticOutcome(t)
 	ctx := context.Background()
 	planner := s.Status.PlannerExecution.DeepCopy()
 	spent, unknown := p.Status.Budget.CostSpentCents, p.Status.Budget.UnknownCostDispatches
@@ -237,9 +263,10 @@ func TestStageOutcomeUnstartedDeletionArchivesZeroCharge(t *testing.T) {
 }
 
 func TestStageOutcomeUnstartedDeletionHoldsUncertainWork(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"suspended Job", "terminal Job", "live Pod", "terminal Pod", "appearing Pod"} {
 		t.Run(scenario, func(t *testing.T) {
-			r, s, p, input := stageOutcomeJobFixture(t)
+			r, s, p, input := unstartedSyntheticOutcome(t)
 			ctx := context.Background()
 			original := s.Status.VerificationExecution.DeepCopy()
 			spent := p.Status.Budget.CostSpentCents
@@ -291,10 +318,11 @@ func TestStageOutcomeUnstartedDeletionHoldsUncertainWork(t *testing.T) {
 }
 
 func TestStageOutcomeUnstartedDeletionWriteCuts(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []string{"terminal", "pending", "settlement", "clear"} {
 		for _, after := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s after=%v", boundary, after), func(t *testing.T) {
-				r, s, p, _ := stageOutcomeJobFixture(t)
+				r, s, p, _ := unstartedSyntheticOutcome(t)
 				ctx := context.Background()
 				spent := p.Status.Budget.CostSpentCents
 				if err := r.Delete(ctx, s); err != nil {

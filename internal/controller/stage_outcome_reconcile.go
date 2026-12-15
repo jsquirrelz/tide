@@ -60,12 +60,16 @@ func (r *StageReconciler) prepareStageOutcomeIntent(ctx context.Context, scope *
 func (r *StageReconciler) reconcileStageOutcomeIntent(ctx context.Context, scope *tidev1.Stage) (ctrl.Result, error) {
 	condition := metav1.Condition{Type: "OutcomeIntentReady", Status: metav1.ConditionFalse, Reason: "OutcomeIntentHeld", ObservedGeneration: scope.Generation}
 	observed := scope
-	dispatchCondition := metav1.Condition{Type: "OutcomeDispatchReady", Status: metav1.ConditionFalse, Reason: "OutcomeDispatchDisabled", Message: "Independent Stage outcome dispatch awaits runtime qualification", ObservedGeneration: scope.Generation}
+	dispatchCondition := metav1.Condition{Type: "OutcomeDispatchReady", Status: metav1.ConditionFalse, Reason: outcomeDispatchDisabledReason, Message: "Independent Stage outcome dispatch is disabled in this manager", ObservedGeneration: scope.Generation}
 	strictFence := true
 	var workErr error
+	if r.OutcomeDispatchEnabled {
+		dispatchCondition.Reason = outcomeDispatchHeldReason
+		dispatchCondition.Message = "Independent Stage outcome dispatch requires an eligible outcome intent"
+	}
 	if !r.OutcomeDispatchEnabled {
-		condition.Reason = "OutcomeDispatchDisabled"
-		condition.Message = "Independent Stage outcome dispatch awaits runtime qualification"
+		condition.Reason = outcomeDispatchDisabledReason
+		condition.Message = "Independent Stage outcome dispatch is disabled in this manager"
 	} else if r.stageOutcomeDispatchConfigured() {
 		prepared, bound, _, err := r.prepareAndDispatchStageOutcome(ctx, scope)
 		workErr = err
@@ -77,7 +81,7 @@ func (r *StageReconciler) reconcileStageOutcomeIntent(ctx context.Context, scope
 			condition.Message = "Immutable accepted-child input and independent outcome attempt are recorded"
 			observed = prepared
 			if err != nil {
-				dispatchCondition.Reason = "OutcomeDispatchHeld"
+				dispatchCondition.Reason = outcomeDispatchHeldReason
 				dispatchCondition.Message = err.Error()
 				strictFence = false
 			} else {
@@ -107,10 +111,11 @@ func (r *StageReconciler) reconcileStageOutcomeIntent(ctx context.Context, scope
 		return ctrl.Result{}, fmt.Errorf("stage changed after outcome preparation")
 	}
 	before := fresh.DeepCopy()
-	condition, _ = preserveHeldConditionOnContention(fresh.Status.Conditions, condition, "Ready", "StageRuntimeUnavailable", workErr)
+	ready := r.pendingStageReadiness(&fresh, metav1.Condition{Status: metav1.ConditionTrue})
+	condition, _ = preserveHeldConditionOnContention(fresh.Status.Conditions, condition, "Ready", ready.Reason, workErr)
 	meta.SetStatusCondition(&fresh.Status.Conditions, condition)
 	meta.SetStatusCondition(&fresh.Status.Conditions, dispatchCondition)
-	meta.SetStatusCondition(&fresh.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageRuntimeUnavailable", Message: "Independent Stage outcome execution and acceptance await runtime qualification", ObservedGeneration: fresh.Generation})
+	meta.SetStatusCondition(&fresh.Status.Conditions, ready)
 	if !reflect.DeepEqual(before.Status, fresh.Status) {
 		if err := r.Status().Update(ctx, &fresh); err != nil {
 			return ctrl.Result{}, err
@@ -131,7 +136,7 @@ func (r *StageReconciler) observeStageOutcomeDispatch(ctx context.Context, prepa
 	}
 	bound, _, err := r.dispatchStageOutcome(ctx, prepared)
 	if err != nil {
-		condition.Reason = "OutcomeDispatchHeld"
+		condition.Reason = outcomeDispatchHeldReason
 		condition.Message = err.Error()
 		return prepared, condition, false
 	}

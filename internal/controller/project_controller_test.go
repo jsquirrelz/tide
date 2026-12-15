@@ -1512,6 +1512,12 @@ func TestStageProjectStaysOutsideLegacyLifecycle(t *testing.T) {
 	if condition == nil || condition.Status != metav1.ConditionFalse || condition.Reason != "StageRuntimeUnavailable" {
 		t.Fatalf("missing closed Stage runtime condition: %+v", condition)
 	}
+	for _, gate := range []string{"StageAdmissionEnabled", "StageDispatchEnabled"} {
+		observed := meta.FindStatusCondition(got.Status.Conditions, gate)
+		if observed == nil || observed.Status != metav1.ConditionFalse || observed.ObservedGeneration != got.Generation {
+			t.Fatalf("missing disabled manager gate %s: %+v", gate, observed)
+		}
+	}
 	if len(got.Finalizers) != 1 || got.Finalizers[0] != projectFinalizer {
 		t.Fatal("Stage Project lacks accounting deletion protection")
 	}
@@ -1524,6 +1530,28 @@ func TestStageProjectStaysOutsideLegacyLifecycle(t *testing.T) {
 	}
 	if len(jobs.Items) != 0 {
 		t.Fatal("Stage Project dispatched legacy work")
+	}
+}
+
+func TestStageProjectGateObservations(t *testing.T) {
+	project := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Generation: 4}}
+	project.Status.Budget.CostSpentCents = 39
+	accepted := metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue,
+		Reason: stageProjectAcceptedReason, ObservedGeneration: project.Generation}
+	for _, gates := range [][2]bool{{true, true}, {false, true}, {true, false}, {false, false}} {
+		restarted := ProjectReconciler{StageAdmissionEnabled: gates[0], StageDispatchEnabled: gates[1]}
+		if !restarted.setStageProjectConditions(project, accepted) || restarted.setStageProjectConditions(project, accepted) {
+			t.Fatalf("gate change must publish exactly once for %v", gates)
+		}
+		for index, gate := range []string{"StageAdmissionEnabled", "StageDispatchEnabled"} {
+			got := meta.FindStatusCondition(project.Status.Conditions, gate)
+			if got == nil || got.ObservedGeneration != project.Generation || (got.Status == metav1.ConditionTrue) != gates[index] || got.Status == metav1.ConditionUnknown {
+				t.Fatalf("incorrect gate %s for %v: %+v", gate, gates, got)
+			}
+		}
+		if !meta.IsStatusConditionTrue(project.Status.Conditions, accepted.Type) || project.Status.Budget.CostSpentCents != 39 {
+			t.Fatal("gate change invalidated acceptance or accounting")
+		}
 	}
 }
 

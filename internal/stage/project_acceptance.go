@@ -37,7 +37,6 @@ type ProjectAcceptance struct {
 // ObserveAcceptedProject authenticates the root manifest and its complete UID
 // seal, then verifies every root's current independent acceptance. Ready
 // conditions, surviving children and empty inventories cannot establish success.
-// Explicit root manifests remain unsupported by the root admission writer.
 func ObserveAcceptedProject(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Project) (*ProjectAcceptance, error) {
 	return ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (*ProjectAcceptance, error) {
 		ctx, reads := withAcceptanceReads(ctx)

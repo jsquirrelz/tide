@@ -43,8 +43,13 @@ import (
 // output, API charge acknowledgement and authority callback are unit fixtures.
 func outcomeSettlementFixture(t *testing.T) (client.Client, *gogit.Repository, *tidev1.Stage, *OutcomeCheckInput, OutcomeSettlementWriter) {
 	t.Helper()
+	return settlementFromOutput(t, outcomeOutputFixture)
+}
+
+func settlementFromOutput(t *testing.T, output outcomeOutputFactory) (client.Client, *gogit.Repository, *tidev1.Stage, *OutcomeCheckInput, OutcomeSettlementWriter) {
+	t.Helper()
 	ctx := context.Background()
-	repo, scope, input, out, outputWriter := outcomeOutputFixture(t)
+	repo, scope, input, out, outputWriter := output(t)
 	ref, err := outputWriter.Persist(ctx, out)
 	if err != nil {
 		t.Fatal(err)
@@ -166,10 +171,12 @@ func TestOutcomeSettlementUnknownAndUnstartedCharges(t *testing.T) {
 }
 
 func TestOutcomeSettlementRejectsUnprovenChargesOrAuthority(t *testing.T) {
+	t.Parallel()
+	fixture := prepareOutcomeOutputs(t)
 	for _, fault := range []string{"unsettled", "missing cost", "negative cost", "priced mismatch", "unreserved charge", "Unknown undercoverage", "missing input", "missing output", "missing authority", "missing protection", "stale version", "lost Lease", "source changed"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()
-			api, repo, scope, _, writer := outcomeSettlementFixture(t)
+			api, repo, scope, _, writer := settlementFromOutput(t, fixture)
 			e := scope.Status.VerificationExecution
 			switch fault {
 			case "unsettled":
@@ -375,10 +382,12 @@ func rewriteOutcomeArchive(t *testing.T, repo *gogit.Repository, scope *tidev1.S
 }
 
 func TestOutcomeSettlementRejectsMalformedRetainedArchive(t *testing.T) {
+	t.Parallel()
+	fixture := prepareOutcomeOutputs(t)
 	for _, fault := range []string{"trailing object", "duplicate key", "unknown key", "wrong case", "missing cost", "null cost", "invalid UTF8", "byte bound", "symbolic file", "executable file", "wrong lineage", "changed ancestry", "foreign Project", "conflicting charge", "missing object", "missing ref", "wrong namespace", "wrong owner"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()
-			_, repo, scope, input, writer := outcomeSettlementFixture(t)
+			_, repo, scope, input, writer := settlementFromOutput(t, fixture)
 			ref, err := writer.Persist(ctx, scope)
 			if err != nil {
 				t.Fatal(err)

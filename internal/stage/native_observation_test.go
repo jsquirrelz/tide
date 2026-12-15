@@ -30,10 +30,48 @@ import (
 	billy "github.com/go-git/go-billy/v5"
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/storage"
 	"github.com/go-git/go-git/v5/storage/memory"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
+
+type catalogReadCounter struct {
+	storage.Storer
+	fs    billy.Filesystem
+	scans int
+}
+
+func (s *catalogReadCounter) Filesystem() billy.Filesystem { return s.fs }
+func (s *catalogReadCounter) IterReferences() (storer.ReferenceIter, error) {
+	s.scans++
+	return s.Storer.IterReferences()
+}
+
+func TestNativeStageAcceptanceObservationBoundsCatalogScans(t *testing.T) {
+	ctx := context.Background()
+	api, repo, scope, writer := stageAcceptanceFixture(t)
+	if _, err := writer.Persist(ctx, scope); err != nil {
+		t.Fatal(err)
+	}
+	count := &catalogReadCounter{Storer: repo.Storer, fs: repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()}
+	view := *repo
+	view.Storer = count
+	if _, _, err := VerifyAcceptedStage(ctx, api, &view, scope); err != nil {
+		t.Fatal(err)
+	}
+	// One initial catalog and one revalidation through the forwarding storer.
+	// The final uncached filesystem fence runs independently.
+	if count.scans != 2 {
+		t.Fatalf("one read-only verification traversed the reference catalog %d times", count.scans)
+	}
+	if err := repo.Storer.RemoveReference(stageAcceptanceReference(string(scope.UID), scope.Status.VerificationExecution.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := VerifyAcceptedStage(ctx, api, &view, scope); err == nil {
+		t.Fatal("a later verification reused the removed acceptance")
+	}
+}
 
 func observationFixture(t *testing.T) (*gogit.Repository, plumbing.Hash, plumbing.ReferenceName, string) {
 	t.Helper()
@@ -174,6 +212,7 @@ func TestNativeObservationCancellationFencesResult(t *testing.T) {
 }
 
 func TestNativeObservationInputReusePreservesValidationContext(t *testing.T) {
+	t.Parallel()
 	_, repo, _, scopes := nestedOutcomeFixture(t, true)
 	owner := tidev1.ScopeRef{Kind: kindStage, Name: scopes[1].Name, UID: string(scopes[1].UID)}
 	ref := scopes[1].Status.VerificationExecution.Input
@@ -257,6 +296,7 @@ func (s *nativeAcceptanceReadCounter) EncodedObject(kind plumbing.ObjectType, ha
 // hits. The separate uncached boundary proof is excluded. Repeated complete
 // receipt reads must not repeatedly traverse their already-validated subtree.
 func TestNativeObservationAcceptanceReuseLimitsTraversal(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{kindStage, kindTask} {
 		t.Run(kind, func(t *testing.T) {
 			var repo *gogit.Repository
@@ -351,6 +391,7 @@ func TestNativeObservationAcceptanceReuseLimitsTraversal(t *testing.T) {
 // Discarding the input reader's derived context fragments the same observation
 // into independent traversals and prevents bounded descendant proof reuse.
 func TestNativeObservationOutcomeReadsShareReceiptInventory(t *testing.T) {
+	t.Parallel()
 	api, repo, _, scopes := nestedOutcomeFixture(t, true)
 	scope := scopes[0]
 	acceptSyntheticNestedStage(t, api, repo, scope, syntheticNestedRuntime())
@@ -393,6 +434,7 @@ func TestNativeObservationOutcomeReadsShareReceiptInventory(t *testing.T) {
 }
 
 func TestNativeObservationAcceptanceReusePreservesValidationContext(t *testing.T) {
+	t.Parallel()
 	_, repo, _, scopes := nestedOutcomeFixture(t, true)
 	s := scopes[1]
 	owner := tidev1.ScopeRef{Kind: kindStage, Name: s.Name, UID: string(s.UID)}

@@ -45,7 +45,7 @@ func (r *StageReconciler) observeSettledStageOutcome(ctx context.Context, expect
 	switch e.State {
 	case stageExecutionCompleted:
 		dispatchStatus = metav1.ConditionTrue
-		dispatchReason, readyReason = "OutcomeAttemptCompleted", "StageAcceptancePending"
+		dispatchReason, readyReason = "OutcomeAttemptCompleted", stageAcceptancePendingReason
 	case stageExecutionFailed:
 		dispatchReason, readyReason = "OutcomeAttemptFailed", "StageOutcomeFailed"
 	case stageExecutionUnknown:

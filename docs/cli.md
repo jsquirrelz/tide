@@ -5,9 +5,40 @@ It manages `Project` CRDs, streams Task pod logs, advances human-gated
 checkpoints, and inspects budget + wave state — without ever requiring a
 separate auth flow (it reuses the same kubeconfig as `kubectl`).
 
-Phase 4 ships ten read/write verbs + `completion`. Plan 04-09 (this plan)
-lands the release pipeline; the first tagged release (`v0.1.0`) is cut by
-Phase 5 work.
+## Stage imports
+
+Use `tide stage-import` to review a new run from retained Project work.
+The source must be readable through the selected Kubernetes context.
+Its recorded base or last pushed commit must match the review. The review,
+root proposals and source history must be present in the local Git repository
+and available from the destination Git base.
+
+1. Commit a Stage child manifest for each proposed group of roots. Give each
+   child a unique key. Use fresh planning and refer only to sibling keys.
+2. Commit a [review document](design/tide-reimagined/stage-schema.md#rescope-cull-resume-and-import)
+   with `apiVersion: tide.stage-import/v1`, the source Project and commit,
+   artifacts, target, root proposals and mapping. Use the original Project UID
+   as the source UID. Each mapping names one declared artifact and a target
+   child key. Both `context` and `candidateOutput` supply historical inputs
+   for new work and retain their declared use in the review.
+3. Prepare a destination Project file with only name and namespace under
+   metadata. Supply a matching goal in `spec.outcomePrompt`, the destination
+   Git and provider credential references, and a budget. Pin the review as
+   `spec.stageRootManifest` using its Git path, commit, SHA-256 and source UID.
+   Omit status. The CLI sets Stage mode and pins the clone to that commit.
+4. Run the review command. Inspect the resulting Project, provenance and
+   expanded roots. Pass the exact `reviewSHA256` in a second invocation to
+   create the reviewed Project.
+
+```sh
+tide stage-import --namespace team -f new-project.yaml --repository ./checkout
+tide stage-import --namespace team -f new-project.yaml --repository ./checkout \
+  --create "$REVIEW_SHA256"
+```
+
+Creation fails on changed inputs or an existing destination. No source
+approval, status, spend or execution identity is copied. Candidate outputs
+still need independent verification in the new run.
 
 ---
 

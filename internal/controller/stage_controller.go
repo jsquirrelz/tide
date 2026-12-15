@@ -52,6 +52,8 @@ type StageReconciler struct {
 	APIReader     client.Reader
 	WorkspaceRoot string
 	SharedPVCName string
+	// StageAdmissionEnabled permits publishing a new revision and sealing its children.
+	StageAdmissionEnabled bool
 	// PlannerDispatchEnabled remains false in production until runtime qualification.
 	PlannerDispatchEnabled bool
 	// OutcomeDispatchEnabled remains false in production until runtime qualification.
@@ -100,15 +102,22 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	if handled, err := r.recoverMissingStageJob(ctx, &scope); handled || err != nil {
 		return ctrl.Result{}, err
 	}
+	return r.reconcileStageAdmission(ctx, &scope)
+}
+
+func (r *StageReconciler) reconcileStageAdmission(ctx context.Context, scope *tidev1.Stage) (ctrl.Result, error) {
+	if r.StageAdmissionEnabled && scope.Spec.Plan != nil && scope.Status.PlannerExecution == nil && scope.Status.AdmittedRevision == nil {
+		return r.reconcileSuppliedStagePlan(ctx, scope)
+	}
 	original := scope.DeepCopy()
 	condition := metav1.Condition{Type: "ContainingAdmissionReady", Status: metav1.ConditionFalse, Reason: "ContainingAdmissionUnverified", ObservedGeneration: scope.Generation}
-	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &scope)
+	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, scope)
 	if err == nil && ancestry.Project.Status.StageRootAdmission == nil {
 		condition.Reason = "AwaitingContainingAdmission"
 		condition.Message = "The Project root revision is not sealed"
 	} else {
 		if err == nil {
-			err = r.verifyContainingAdmission(ctx, &scope)
+			err = r.verifyContainingAdmission(ctx, scope)
 		}
 		if err == nil {
 			condition.Status = metav1.ConditionTrue
@@ -122,16 +131,11 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	if condition.Status != metav1.ConditionTrue {
 		meta.SetStatusCondition(&scope.Status.Conditions, metav1.Condition{Type: "PlannerIntentReady", Status: metav1.ConditionFalse, Reason: "ContainingAdmissionUnverified", Message: "Planning preparation waits for containing admission", ObservedGeneration: scope.Generation})
 	}
-	runtimeMessage := "Stage planning and execution are not enabled"
-	if r.PlannerDispatchEnabled {
-		runtimeMessage = "Stage execution and acceptance are not enabled"
-	}
-	runtimeMessage = stageRuntimeReadinessMessage(&scope, condition, runtimeMessage)
-	meta.SetStatusCondition(&scope.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageRuntimeUnavailable", Message: runtimeMessage, ObservedGeneration: scope.Generation})
+	meta.SetStatusCondition(&scope.Status.Conditions, r.pendingStageReadiness(scope, condition))
 	scope.Status.ObservedGeneration = scope.Generation
 	if !reflect.DeepEqual(original.Status, scope.Status) {
 		var fresh tidev1.Stage
-		if err := r.APIReader.Get(ctx, req.NamespacedName, &fresh); err != nil {
+		if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(scope), &fresh); err != nil {
 			return ctrl.Result{}, err
 		}
 		if fresh.UID != original.UID || fresh.ResourceVersion != original.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
@@ -141,26 +145,44 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		if err := r.Status().Update(ctx, &fresh); err != nil {
 			return ctrl.Result{}, err
 		}
-		scope = fresh
+		scope = &fresh
 	}
 	if condition.Status == metav1.ConditionTrue {
 		if scope.Spec.Plan != nil {
-			return r.reconcileStageOutcomeIntent(ctx, &scope)
+			return r.reconcileStageOutcomeIntent(ctx, scope)
 		}
-		return r.reconcileStagePlannerIntent(ctx, &scope)
+		return r.reconcileStagePlannerIntent(ctx, scope)
 	}
 	// Watches promptly invalidate observations; bounded polling recovers missed
 	// notifications and newly available Git objects. Conditions never authorize Jobs.
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 }
 
-func stageRuntimeReadinessMessage(scope *tidev1.Stage, containing metav1.Condition, fallback string) string {
-	if containing.Status == metav1.ConditionTrue && scope.Spec.Plan != nil {
-		// Outcome observation owns this readiness message on the planned route.
-		// Admission still publishes fail-closed readiness before preparation.
-		return "Independent Stage outcome execution and acceptance await runtime qualification"
+const (
+	stageAcceptancePendingReason  = "StageAcceptancePending"
+	outcomeDispatchDisabledReason = "OutcomeDispatchDisabled"
+	outcomeDispatchHeldReason     = "OutcomeDispatchHeld"
+)
+
+// Use the same pending observation before and after dispatch. A running Job
+// cannot establish acceptance and must not be reported as a disabled runtime.
+func (r *StageReconciler) pendingStageReadiness(scope *tidev1.Stage, containing metav1.Condition) metav1.Condition {
+	ready := metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, ObservedGeneration: scope.Generation}
+	switch {
+	case containing.Status != metav1.ConditionTrue:
+		ready.Reason, ready.Message = containing.Reason, containing.Message
+	case scope.Spec.Plan != nil && scope.Status.AdmittedRevision == nil && !r.StageAdmissionEnabled:
+		ready.Reason, ready.Message = "StageAdmissionDisabled", "New revision admission is disabled in this manager"
+	case scope.Spec.Plan != nil && r.OutcomeDispatchEnabled:
+		ready.Reason, ready.Message = stageAcceptancePendingReason, "Independent Stage outcome and acceptance are pending"
+	case scope.Spec.Plan != nil:
+		ready.Reason, ready.Message = outcomeDispatchDisabledReason, "Independent Stage outcome dispatch is disabled in this manager"
+	case !r.PlannerDispatchEnabled:
+		ready.Reason, ready.Message = "PlannerDispatchDisabled", "Stage planner dispatch is disabled in this manager"
+	default:
+		ready.Reason, ready.Message = "StagePlanPending", "Stage planning and revision admission are pending"
 	}
-	return fallback
+	return ready
 }
 
 func (r *StageReconciler) verifyContainingAdmission(ctx context.Context, scope *tidev1.Stage) error {

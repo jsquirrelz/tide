@@ -268,6 +268,7 @@ func testTaskSettlementNativeReferenceScan(t *testing.T, prefix string) {
 }
 
 func TestTaskSettlementNativeDirectoryBound(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	repo, err := gogit.PlainInit(dir, true)
 	if err != nil {

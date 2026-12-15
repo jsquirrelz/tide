@@ -206,6 +206,8 @@ type ProjectReconciler struct {
 	// StageAdmissionEnabled permits root child creation/sealing only after runtime
 	// qualification. Production wiring remains false while Stage execution is incomplete.
 	StageAdmissionEnabled bool
+	// StageDispatchEnabled mirrors the Job controllers for operator visibility.
+	StageDispatchEnabled bool
 
 	// Recorder emits K8s Events for observable budget and bypass transitions
 	// (T-02-10-05 — audit trail for AbsoluteCapReached; T-02-10-01 — bypass).
@@ -274,7 +276,7 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		if r.StageAdmissionEnabled {
 			reason, message = "RootAdmissionPending", "Stage workspace and root admission are pending"
 		}
-		if meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
+		if r.setStageProjectConditions(&project, metav1.Condition{
 			Type: "StageReady", Status: metav1.ConditionFalse, Reason: reason,
 			Message: message, ObservedGeneration: project.Generation,
 		}) {

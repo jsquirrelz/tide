@@ -257,7 +257,7 @@ func TestStageInspectionApprovalRefusesStaleAndAdmittedBindings(t *testing.T) {
 }
 
 func TestInspectorRejectsCrossObjectVersionChanges(t *testing.T) {
-	for _, scenario := range []string{"Stage changed before final read", "Project changed before final read"} {
+	for _, scenario := range []string{"Stage changed before final read", "Project changed before final read", "Project advanced"} {
 		t.Run(scenario, func(t *testing.T) {
 			scheme := runtime.NewScheme()
 			_ = tidev1.AddToScheme(scheme)
@@ -273,6 +273,9 @@ func TestInspectorRejectsCrossObjectVersionChanges(t *testing.T) {
 					return err
 				}
 				reads[key.Name]++
+				if scenario == "Project advanced" && key.Name == "root" && reads[key.Name] >= 3 {
+					obj.SetResourceVersion("advanced")
+				}
 				if scenario == "Stage changed before final read" && key.Name == "stage" && reads[key.Name] == 2 || scenario == "Project changed before final read" && key.Name == "root" && reads[key.Name] == 3 {
 					obj.SetResourceVersion("changed")
 				}
@@ -283,7 +286,11 @@ func TestInspectorRejectsCrossObjectVersionChanges(t *testing.T) {
 			router.Get("/projects/{name}/inspector", h.GetInspector)
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, httptest.NewRequest("GET", "/projects/root/inspector?namespace=ns&projectUid=project-uid&scopeUid=stage-uid", nil))
-			if w.Code != 409 {
+			if scenario == "Project advanced" {
+				if w.Code != 200 || reads["stage"] < 3 {
+					t.Fatalf("no fresh inspection: %d %s", w.Code, w.Body.String())
+				}
+			} else if w.Code != 409 {
 				t.Fatalf("published mixed versions: status %d body %s reads %+v", w.Code, w.Body.String(), reads)
 			}
 		})

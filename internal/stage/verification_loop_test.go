@@ -56,8 +56,13 @@ type loopFixture struct {
 // billing acknowledgements here use synthetic API objects and authority.
 func newLoopFixture(t *testing.T) *loopFixture {
 	t.Helper()
+	return loopFromOutput(t, outcomeOutputFixture)
+}
+
+func loopFromOutput(t *testing.T, fixture outcomeOutputFactory) *loopFixture {
+	t.Helper()
 	ctx := context.Background()
-	repo, scope, input, out, output := outcomeOutputFixture(t)
+	repo, scope, input, out, output := fixture(t)
 	scope.Finalizers = append(scope.Finalizers, "tideproject.k8s/stage-accounting")
 	started := scope.Status.VerificationExecution.DeepCopy()
 	e := scope.Status.VerificationExecution
@@ -79,6 +84,7 @@ func newLoopFixture(t *testing.T) *loopFixture {
 }
 
 func TestVerificationLoopRetainsFirstIndependentIntent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newLoopFixture(t)
 	before := f.scope.DeepCopy()
@@ -143,6 +149,7 @@ func settleLoopFixture(t *testing.T, f *loopFixture, execution *tidev1.StageOutc
 }
 
 func TestVerificationLoopProjectsOnlyExactMemberCharge(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newLoopFixture(t)
 	if _, err := f.writer.Append(ctx, f.scope, f.event); err != nil {
@@ -194,11 +201,13 @@ func TestVerificationLoopProjectsOnlyExactMemberCharge(t *testing.T) {
 }
 
 func TestVerificationLoopHoldsMissingOrLateAuthority(t *testing.T) {
+	t.Parallel()
+	fixture := prepareOutcomeOutputs(t)
 	cases := []string{"unknown role", "foreign Stage", "foreign Project", "wrong input", "wrong owner", "wrong attempt", "wrong time", "gap", "reserved", "started", "bound Job", "settled", "missing callback", "lost Lease", "source changed", "retained output", "retained charge"}
 	for _, fault := range cases {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()
-			f := newLoopFixture(t)
+			f := loopFromOutput(t, fixture)
 			switch fault {
 			case "unknown role":
 				f.event.Member.Role = "reducer"
@@ -262,6 +271,7 @@ func TestVerificationLoopHoldsMissingOrLateAuthority(t *testing.T) {
 }
 
 func TestVerificationLoopRecoversLostRetentionResponse(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newLoopFixture(t)
 	lost := errors.New("lost committed loop response")
@@ -287,11 +297,13 @@ func TestVerificationLoopRecoversLostRetentionResponse(t *testing.T) {
 }
 
 func TestVerificationLoopRejectsMalformedRetainedEvents(t *testing.T) {
+	t.Parallel()
+	fixture := prepareOutcomeOutputs(t)
 	cases := []string{"trailing object", "duplicate key", "unknown key", "wrong case", "null previous", "null repair", "null member", "null sequence", "foreign Project", "wrong member", "wrong input", "invalid UTF8", "byte bound", "symbolic file", "executable file", "extra file", "wrong lineage", "missing object", "indirect ref", "missing ref"}
 	for _, fault := range cases {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()
-			f := newLoopFixture(t)
+			f := loopFromOutput(t, fixture)
 			ref, err := f.writer.Append(ctx, f.scope, f.event)
 			if err != nil {
 				t.Fatal(err)
@@ -404,6 +416,7 @@ func TestVerificationLoopRejectsMalformedRetainedEvents(t *testing.T) {
 // This isolates retained repair-plan provenance. It does not establish a live
 // repair dispatch, materialization, acceptance or Project debit.
 func TestVerificationLoopRepairPlanRequiresExactNativeProposal(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"valid", "digest", "acceptance", "artifact bytes", "manifest bytes", "missing proposal", "indirect proposal", "proposal changed", "wrong lineage", "unsettled"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()
@@ -496,6 +509,7 @@ func TestVerificationLoopRepairPlanRequiresExactNativeProposal(t *testing.T) {
 }
 
 func TestVerificationLoopTaskMembersRequireNativeExecutorInput(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"executor", verificationLoopTaskCheck} {
 		for _, fault := range []string{"valid", "missing executor input ref", "indirect executor input ref"} {
 			t.Run(role+"/"+fault, func(t *testing.T) {
@@ -533,6 +547,7 @@ func TestVerificationLoopTaskMembersRequireNativeExecutorInput(t *testing.T) {
 }
 
 func TestVerificationLoopNativeTaskProposalKeepsAcceptedDependencies(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"valid", "missing acceptance", "wrong integration", "wrong dependency revision"} {
 		t.Run(fault, func(t *testing.T) {
 			_, repo, _, _, tasks := outcomeSubjectFixture(t)

@@ -47,6 +47,7 @@ func (s *outcomeSettlementObservationCounter) EncodedObject(kind plumbing.Object
 // unstarted zero settlement. This tests historical read proof, not dispatch or
 // publication authority. All financial and status observations must stay exact.
 func TestStageOutcomeCompletionSettlementReadObservation(t *testing.T) {
+	t.Parallel()
 	r, scope, project, _ := stageOutcomeJobFixture(t)
 	ctx := context.Background()
 	if err := r.Delete(ctx, scope); err != nil {

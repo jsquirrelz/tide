@@ -62,3 +62,34 @@ func TestStageTaskRuntimeResolution(t *testing.T) {
 		})
 	}
 }
+
+func TestStageTaskDispatchOverride(t *testing.T) {
+	defaults := ProviderDefaults{Image: "example.invalid/executor@sha256:" + strings.Repeat("a", 64), Models: map[string]string{"task": "gpt-5.4-mini"}, PerLevelVendors: map[string]string{"task": "openai"}}
+	overrideImage := "example.invalid/alternate@sha256:" + strings.Repeat("b", 64)
+	for _, tc := range []struct {
+		name                 string
+		override             tidev1.DispatchOverride
+		vendor, model, image string
+	}{
+		{"model", tidev1.DispatchOverride{Model: "alternate"}, "openai", "alternate", defaults.Image},
+		{"image", tidev1.DispatchOverride{Image: overrideImage}, "openai", "gpt-5.4-mini", overrideImage},
+		{"provider", tidev1.DispatchOverride{Vendor: "anthropic", Model: "claude-test"}, "anthropic", "claude-test", defaults.Image},
+		{"mutable", tidev1.DispatchOverride{Image: "worker:latest"}, "", "", ""},
+		{"inconsistent vendor", tidev1.DispatchOverride{Vendor: "anthropic"}, "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			task := &tidev1.Task{Spec: tidev1.TaskSpec{DispatchOverride: &tc.override}}
+			task.Namespace = "test"
+			provider, image, _, err := resolveStageTaskRuntime(&tidev1.Project{}, task, defaults)
+			if tc.vendor == "" {
+				if err == nil {
+					t.Fatal("accepted invalid override")
+				}
+				return
+			}
+			if err != nil || provider.Vendor != tc.vendor || provider.Model != tc.model || image != tc.image {
+				t.Fatalf("override failed: %+v %s %v", provider, image, err)
+			}
+		})
+	}
+}

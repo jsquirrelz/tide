@@ -57,6 +57,7 @@ func (r *taskInputNativeChangeReader) Get(ctx context.Context, key client.Object
 }
 
 func TestTaskInputFencesNativeReferenceAfterBaseSelection(t *testing.T) {
+	t.Parallel()
 	api, repo, _, stages, task := stagePrerequisiteTaskFixture(t, true)
 	ref := stages[3].Status.VerificationExecution.Input
 	r := &taskInputNativeChangeReader{Client: api, repo: repo, task: client.ObjectKeyFromObject(task), accepted: string(stages[1].UID), reference: outcomeCheckInputReference(string(stages[3].UID), ref.SHA256)}
@@ -72,6 +73,7 @@ func TestTaskInputFencesNativeReferenceAfterBaseSelection(t *testing.T) {
 // Independent calls still reread the original objects; the final uncached
 // authentication pass is outside this counter.
 func TestTaskInputLimitsRepeatedNativeInputReads(t *testing.T) {
+	t.Parallel()
 	api, repo, _, stages, task := stagePrerequisiteTaskFixture(t, true)
 	counter := &nestedInputReadCounter{Storer: repo.Storer, fs: repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem(), inputs: make(map[plumbing.Hash]string)}
 	for _, scope := range stages {
@@ -151,6 +153,7 @@ func (s *nestedInputReadCounter) EncodedObject(kind plumbing.ObjectType, hash pl
 // repeated settlement, output and loop proofs must share bounded object reads;
 // each separate validation must authenticate the original evidence again.
 func TestStageAcceptanceLimitsRepeatedNativeInputReads(t *testing.T) {
+	t.Parallel()
 	_, repo, _, scopes := nestedOutcomeFixture(t, true)
 	scope := scopes[1]
 	ctx, _ := withAcceptanceReads(context.Background())
@@ -222,6 +225,7 @@ func TestStageAcceptanceLimitsRepeatedNativeInputReads(t *testing.T) {
 // repeated graph traversal rather than total filesystem I/O or elapsed time.
 // Every observation still authenticates fresh evidence, even in a shared context.
 func TestNestedOutcomeLimitsRepeatedNativeInputReads(t *testing.T) {
+	t.Parallel()
 	api, repo, _, scopes := nestedOutcomeFixture(t, true)
 	counter := &nestedInputReadCounter{Storer: repo.Storer, fs: repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem(), inputs: make(map[plumbing.Hash]string)}
 	for _, scope := range scopes[1:] {

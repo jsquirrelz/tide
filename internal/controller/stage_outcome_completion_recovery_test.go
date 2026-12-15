@@ -33,6 +33,7 @@ import (
 )
 
 func TestStageOutcomeCompletionMissingAndUnbound(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"invalid transport", "missing transport", "missing Job", "unbound terminal", "unbound absent"} {
 		t.Run(mode, func(t *testing.T) {
 			r, p, s, job := terminalSyntheticOutcome(t)
@@ -99,6 +100,7 @@ func TestStageOutcomeCompletionMissingAndUnbound(t *testing.T) {
 }
 
 func TestStageOutcomeCompletionWaitsForStoppedWork(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"active count", "live Pod", "ambiguous Pod", "conflicting Pod labels", "nonterminal Job"} {
 		t.Run(mode, func(t *testing.T) {
 			r, p, s, job := terminalSyntheticOutcome(t)

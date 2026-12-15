@@ -222,6 +222,7 @@ func configuredOutcomePreparation(t testing.TB) (*StageReconciler, *gogit.Reposi
 	return r, repo, project, scope, tasks
 }
 func TestStageOutcomePreparationUsesOriginalLeaseAndAcceptedChildren(t *testing.T) {
+	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "preparation-test")
@@ -263,6 +264,7 @@ func TestStageOutcomePreparationUsesOriginalLeaseAndAcceptedChildren(t *testing.
 }
 
 func TestStageOutcomePreparationHoldsChangedAuthority(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"disabled", "recovery", "pending usage", "Stage protection", "Project protection", "lost Lease", "Project billing", "Stage verification halt", "planner unsettled", "changed accepted child", "loop budget zero", "loop estimate above cap", "workspace unbound", "signing identity", "memory"} {
 		t.Run(scenario, func(t *testing.T) {
 			r, repo, project, scope, tasks := configuredOutcomePreparation(t)
@@ -347,6 +349,7 @@ func TestStageOutcomePreparationHoldsChangedAuthority(t *testing.T) {
 }
 
 func TestStageOutcomePreparationEstimateEquality(t *testing.T) {
+	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	r.Deps.ReserveEstimateCents = 20
 	ctx := context.Background()
@@ -389,6 +392,7 @@ func TestStageTaskNotificationTargetsOriginalContainingStage(t *testing.T) {
 }
 
 func TestStageOutcomeReconcileContinuesAfterSettledPlannerRecovery(t *testing.T) {
+	t.Parallel()
 	r, _, _, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
 	r.OutcomeDispatchEnabled = false
@@ -419,6 +423,7 @@ func TestStageOutcomeReconcileContinuesAfterSettledPlannerRecovery(t *testing.T)
 }
 
 func TestStageOutcomeReconcileHoldsUnarchivedHistoricalPlanner(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"different producer", "different digest", "different revision", "missing admission", "missing plan"} {
 		t.Run(scenario, func(t *testing.T) {
 			r, _, _, scope, _ := configuredOutcomePreparation(t)
@@ -465,6 +470,7 @@ func TestStageOutcomeReconcileHoldsUnarchivedHistoricalPlanner(t *testing.T) {
 }
 
 func TestStageOutcomePreparationLeavesRoomForJobGrace(t *testing.T) {
+	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "duration-test")
@@ -487,6 +493,7 @@ func TestStageOutcomePreparationLeavesRoomForJobGrace(t *testing.T) {
 }
 
 func TestStageOutcomePreparationRuntimeDurationAllocation(t *testing.T) {
+	t.Parallel()
 	r, _, project, scope, _ := configuredOutcomePreparation(t)
 	for _, test := range []struct {
 		seconds int64

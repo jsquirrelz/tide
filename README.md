@@ -16,7 +16,7 @@ and verification history. See [release guidance](docs/releasing.md) for publicat
 
 TIDE is built for agentic software work that is too large, too expensive, or too risky to hand to one context window.
 
-- **Explicit dependency graph.** Projects decompose into Milestones, Phases, Plans, Tasks, and derived Waves. Cycles are rejected instead of becoming runtime surprises.
+- **Explicit dependency graph.** A Stage Project contains nested Stages and executable Tasks. Planning prerequisites and execution dependencies determine which work is ready.
 - **Parallelism without guessing.** Tasks in the same wave have no mutual dependencies, so they can run concurrently. Later waves wait for their prerequisites.
 - **Reviewable artifacts.** Each level produces material a human can inspect: milestone docs, phase briefs, plan files, task diffs, and status conditions.
 - **Kubernetes operational model.** TIDE ships as CRDs, controllers, Jobs, RBAC, Helm charts, a read-only dashboard, and a kubeconfig-native CLI.
@@ -24,6 +24,17 @@ TIDE is built for agentic software work that is too large, too expensive, or too
 - **Resumable runs.** Export a project's planner envelopes to a portable bundle and import it into a fresh run, adopting completed planning instead of re-paying for it — with an offline dry-run that previews what would be adopted vs re-planned.
 
 ## How It Works
+
+For a new [Stage Project](docs/project-authoring.md#new-stage-projects), set
+`spec.topologyMode: stages`. Each Stage describes an outcome and admits a
+revision of its children. An executor produces candidate changes. Independent
+checks and retained evidence determine whether a Task or Stage can be accepted.
+The read-only workbench can show the selected
+revision and the operator command needed to approve it.
+
+Stage admission and dispatch are opt-in during qualification. Both Helm values
+default to false. Existing Projects and manifests that omit the topology field
+keep the legacy Milestone, Phase, Plan and Task hierarchy.
 
 TIDE has two different DAGs:
 
@@ -104,7 +115,8 @@ The safety contract in v1 is:
 - `budget.absoluteCapCents: 0` means unlimited spend for a real subagent. Set a non-zero cap for production.
 - Gate policies can require approval at milestone, phase, plan, task, or wave boundaries.
 
-A real Project is a Kubernetes custom resource:
+For Stage authoring, start with the [new Project fields](docs/project-authoring.md#new-stage-projects).
+The following legacy Project illustrates the existing production gate settings.
 
 ```yaml
 apiVersion: tideproject.k8s/v1alpha3

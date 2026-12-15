@@ -159,6 +159,18 @@ func TestProjectStageAdmissionBoundary(t *testing.T) {
 	if _, err := disabled.ValidateUpdate(context.Background(), stage, updated); err != nil {
 		t.Fatalf("disabled new admission blocked existing settlement update: %v", err)
 	}
+	updated.Status.StageRootAdmission = &tideprojectv1alpha3.StageAdmissionRecord{Seal: "new"}
+	if _, err := disabled.ValidateUpdate(context.Background(), stage, updated); err == nil {
+		t.Fatal("disabled admission allowed a root seal")
+	}
+	if _, err := enabled.ValidateUpdate(context.Background(), stage, updated); err != nil {
+		t.Fatal(err)
+	}
+	settled := updated.DeepCopy()
+	settled.Status.Budget.CostSpentCents++
+	if _, err := disabled.ValidateUpdate(context.Background(), updated, settled); err != nil {
+		t.Fatal("rollback blocked existing sealed work", err)
+	}
 	legacy := &tideprojectv1alpha3.Project{}
 	if _, err := enabled.ValidateUpdate(context.Background(), legacy, stage); err == nil {
 		t.Fatal("legacy Project switched controller families")

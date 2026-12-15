@@ -75,8 +75,8 @@ func inspectStageScope(ctx context.Context, reader client.Reader, project *tidev
 	if err != nil {
 		return result, err
 	}
-	if ancestry.Project.UID != project.UID || ancestry.Project.ResourceVersion != project.ResourceVersion {
-		return result, fmt.Errorf("project inspection changed")
+	if err := checkStageSnapshot(ctx, reader, project, ancestry.Project); err != nil {
+		return result, err
 	}
 	policy := stageadmission.ResolvePolicy(ancestry.PolicyLayers()...)
 	digest, err := stageadmission.PolicyDigest(policy)
@@ -139,8 +139,8 @@ func inspectStageScope(ctx context.Context, reader client.Reader, project *tidev
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(original), current); err != nil {
 			return result, err
 		}
-		if current.GetUID() != original.GetUID() || current.GetResourceVersion() != original.GetResourceVersion() {
-			return result, fmt.Errorf("scope inspection changed")
+		if err := checkStageSnapshot(ctx, reader, original, current); err != nil {
+			return result, err
 		}
 	}
 	return result, nil

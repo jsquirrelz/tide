@@ -30,15 +30,28 @@ def parallel_emission(goal):
     def child(key, goal, paths):
         return {'childKey': key, 'spec': {'title': key, 'goal': goal, 'policy': {'verification': {'commands': [f'test "$(cat {path})" = "fixture {path[:-4]}"' for path in paths], 'requiredArtifacts': paths}}}}
     prompts = {}
+    task_keys = {'PARALLEL_LEAF': ['first', 'third'], 'PARALLEL_DEPENDENT': ['second'],
+                 'PARALLEL_DEPTH_FIRST': ['first'], 'PARALLEL_DEPTH_THIRD': ['third']}
     if goal == 'PARALLEL_ROOT':
         mode = 'stages'
         children = [child('first', 'PARALLEL_BRANCH', ['first.txt', 'third.txt']), child('second', 'PARALLEL_DEPENDENT', ['second.txt'])]
         children[1]['spec']['executionDependencies'] = [{'childKey': 'first', 'evidence': 'accepted'}]
     elif goal == 'PARALLEL_BRANCH':
         (mode, children) = ('stages', [child('grandchild', 'PARALLEL_LEAF', ['first.txt', 'third.txt'])])
-    elif goal in ('PARALLEL_LEAF', 'PARALLEL_DEPENDENT'):
+    elif goal == 'PARALLEL_DEPTH_ROOT':
+        mode = 'stages'
+        children = [child('deep', 'PARALLEL_DEPTH_BRANCH', ['third.txt']),
+                    child('shallow', 'PARALLEL_DEPTH_FIRST', ['first.txt']),
+                    child('join', 'PARALLEL_DEPENDENT', ['second.txt'])]
+        children[2]['spec']['executionDependencies'] = [
+            {'childKey': key, 'evidence': 'accepted'} for key in ('deep', 'shallow')]
+    elif goal == 'PARALLEL_DEPTH_BRANCH':
+        mode, children = 'stages', [child('inner', 'PARALLEL_DEPTH_INNER', ['third.txt'])]
+    elif goal == 'PARALLEL_DEPTH_INNER':
+        mode, children = 'stages', [child('leaf', 'PARALLEL_DEPTH_THIRD', ['third.txt'])]
+    elif goal in task_keys:
         (mode, children) = ('tasks', [])
-        for key in ['first', 'third'] if goal == 'PARALLEL_LEAF' else ['second']:
+        for key in task_keys[goal]:
             (path, content) = (f'{key}.txt', f'fixture {key}')
             spec = {'promptPath': f'tasks/{key}.md', 'declaredOutputPaths': [path], 'filesTouched': [path], 'verification': {'phase': 'Locked', 'version': 1, 'gateCommand': f'test "$(cat {path})" = "{content}"', 'requiredArtifacts': [path]}}
             if key == 'second':
@@ -134,8 +147,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(json.dumps(response).encode())
         print(json.dumps({'event': 'fixture-request', 'tool': call[0] if call else 'final', 'tokens': 10, 'scenario': 'parallel' if parallel else 'nested' if nested else 'two-task' if two_tasks else 'single-task'}), flush=True)
-server = ThreadingHTTPServer(('0.0.0.0', 9443), Handler)
-context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-context.load_cert_chain('/tls/tls.crt', '/tls/tls.key')
-server.socket = context.wrap_socket(server.socket, server_side=True)
-server.serve_forever()
+if __name__ == '__main__':
+    server = ThreadingHTTPServer(('0.0.0.0', 9443), Handler)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain('/tls/tls.crt', '/tls/tls.key')
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    server.serve_forever()

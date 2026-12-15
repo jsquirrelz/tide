@@ -40,7 +40,6 @@ import (
 // are synthetic. This is a component protocol test, not nested Kind evidence.
 func nestedOutcomeFixture(t *testing.T, deeper ...bool) (client.Client, *gogit.Repository, *tidev1.Project, []*tidev1.Stage) {
 	t.Helper()
-	ctx := context.Background()
 	policy := &tidev1.StagePolicy{Verification: &tidev1.StageVerificationPolicy{Commands: new([]string{"true"}), MaxDuration: &metav1.Duration{Duration: 2 * time.Minute}, BudgetCents: new(int64(20))}}
 	repo, project, stages := containingAdmissionFixture(t, policy)
 	project.Status.StageRootAdmission.AdmittedAt = &metav1.Time{Time: time.Unix(900, 0)}
@@ -64,6 +63,17 @@ func nestedOutcomeFixture(t *testing.T, deeper ...bool) (client.Client, *gogit.R
 	if err := repo.SetConfig(config); err != nil {
 		t.Fatal(err)
 	}
+	api := nestedOutcomeClient(t, project, stages)
+	runtimeInput := syntheticNestedRuntime()
+	for n := len(stages) - 1; n >= 1; n-- {
+		acceptSyntheticNestedStage(t, api, repo, stages[n], runtimeInput)
+	}
+	return api, repo, project, stages
+}
+
+func nestedOutcomeClient(t *testing.T, project *tidev1.Project, stages []*tidev1.Stage) client.Client {
+	t.Helper()
+	ctx := context.Background()
 	scheme := runtime.NewScheme()
 	if err := tidev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
@@ -80,11 +90,17 @@ func nestedOutcomeFixture(t *testing.T, deeper ...bool) (client.Client, *gogit.R
 			t.Fatal(err)
 		}
 	}
-	runtimeInput := syntheticNestedRuntime()
-	for n := len(stages) - 1; n >= 1; n-- {
-		acceptSyntheticNestedStage(t, api, repo, stages[n], runtimeInput)
+	return api
+}
+
+func copyNestedOutcome(t *testing.T, original *gogit.Repository, project *tidev1.Project, stages []*tidev1.Stage) (client.Client, *gogit.Repository, *tidev1.Project, []*tidev1.Stage) {
+	t.Helper()
+	project = project.DeepCopy()
+	copies := make([]*tidev1.Stage, len(stages))
+	for i, scope := range stages {
+		copies[i] = scope.DeepCopy()
 	}
-	return api, repo, project, stages
+	return nestedOutcomeClient(t, project, copies), copyEvidenceRepo(t, original), project, copies
 }
 
 func bindSyntheticNestedParent(t *testing.T, repo *gogit.Repository, project *tidev1.Project, parent *tidev1.Stage) *tidev1.Stage {
@@ -233,10 +249,12 @@ func acceptSyntheticNestedStage(t *testing.T, api client.Client, repo *gogit.Rep
 }
 
 func TestNestedOutcomeRejectsUnauthenticatedChildren(t *testing.T) {
+	t.Parallel()
+	_, original, project, scopes := nestedOutcomeFixture(t)
 	for _, fault := range []string{"missing acceptance", "forged Ready", "missing charge", "missing output", "missing loop", "replaced child", "rescope", "held child", "changed goal"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()
-			api, repo, _, stages := nestedOutcomeFixture(t)
+			api, repo, _, stages := copyNestedOutcome(t, original, project, scopes)
 			child := stages[1]
 			e := child.Status.VerificationExecution
 			switch fault {
@@ -295,6 +313,7 @@ func TestNestedOutcomeRejectsUnauthenticatedChildren(t *testing.T) {
 }
 
 func TestNestedOutcomeRequiresIndependentStageAcceptance(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, _, stages := nestedOutcomeFixture(t)
 	root := stages[0]
@@ -343,6 +362,7 @@ func (r *nestedOutcomeRaceReader) Get(ctx context.Context, key client.ObjectKey,
 }
 
 func TestNestedOutcomeFencesGrandchildAndIndependentJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, _, stages := nestedOutcomeFixture(t, true)
 	root, sibling, grandchild := stages[0], stages[2], stages[3]

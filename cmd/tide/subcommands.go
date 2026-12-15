@@ -27,6 +27,7 @@ import (
 // a fresh tree via buildRootForTest.
 func registerSubcommands(root *cobra.Command) {
 	root.AddCommand(newApplyCmd())
+	root.AddCommand(newStageImportCmd())
 	root.AddCommand(newWatchCmd())
 	root.AddCommand(newInspectWaveCmd())
 	root.AddCommand(newArtifactGetCmd())

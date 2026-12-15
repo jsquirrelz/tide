@@ -35,6 +35,7 @@ import (
 )
 
 func TestStageAcceptanceObservationDoesNotAcquireWriterLease(t *testing.T) {
+	t.Parallel()
 	r, p, s, _ := approvedSyntheticStageOutcome(t)
 	ctx := context.Background()
 	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
@@ -106,6 +107,7 @@ func (r *stageAcceptanceLeaseReadCounter) Get(ctx context.Context, key client.Ob
 }
 
 func TestStageAcceptanceControllerPublishesAfterOriginalLoopExpiry(t *testing.T) {
+	t.Parallel()
 	r, p, s, job := approvedSyntheticStageOutcome(t)
 	ctx := context.Background()
 	spent := p.Status.Budget.CostSpentCents
@@ -165,6 +167,7 @@ func TestStageAcceptanceControllerPublishesAfterOriginalLoopExpiry(t *testing.T)
 }
 
 func TestStageAcceptanceControllerInvalidatesChangedChildEvidence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, p, s, _ := approvedSyntheticStageOutcome(t)
 	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
@@ -246,6 +249,7 @@ func TestStageAcceptanceControllerInvalidatesChangedChildEvidence(t *testing.T) 
 }
 
 func TestStageAcceptanceControllerHoldsNewPublication(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"billing", "verify hold", "runtime", "failed Job"} {
 		t.Run(fault, func(t *testing.T) {
 			r, p, s, job := approvedSyntheticStageOutcome(t)
@@ -308,6 +312,7 @@ func TestStageAcceptanceControllerHoldsNewPublication(t *testing.T) {
 }
 
 func TestStageAcceptanceControllerRecoversAcceptedConditionResponse(t *testing.T) {
+	t.Parallel()
 	for _, after := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before write", true: "after write"}[after], func(t *testing.T) {
 			r, p, s, _ := approvedSyntheticStageOutcome(t)
@@ -359,6 +364,7 @@ func TestStageAcceptanceControllerRecoversAcceptedConditionResponse(t *testing.T
 // Component evidence: retained accepted children plus synthetic root outcome.
 // Project observation must recover after rollback and Job TTL without new work.
 func TestStageProjectObservesAcceptedRootAfterRollback(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, p, root, job := approvedSyntheticStageOutcome(t)
 	for range 2 {
@@ -434,6 +440,7 @@ func (w projectAcceptanceFaultStatus) Patch(ctx context.Context, obj client.Obje
 }
 
 func TestStageProjectAcceptanceRecoversConditionWriteCuts(t *testing.T) {
+	t.Parallel()
 	for _, after := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before write", true: "after write"}[after], func(t *testing.T) {
 			ctx := context.Background()
@@ -469,6 +476,7 @@ func TestStageProjectAcceptanceRecoversConditionWriteCuts(t *testing.T) {
 }
 
 func TestStageProjectAcceptanceInvalidatesChangedChildren(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, p, root, _ := approvedSyntheticStageOutcome(t)
 	for range 2 {

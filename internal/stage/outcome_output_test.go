@@ -31,6 +31,7 @@ import (
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/storage/filesystem"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -124,7 +125,44 @@ func TestOutcomeOutputRetainsAndRecoversExactIndependentEvidence(t *testing.T) {
 	}
 }
 
+// Each fault gets its own writable repository and object graph. Only the
+// immutable prefix, up through input publication, is prepared once per table.
+func copyEvidenceRepo(t *testing.T, original *gogit.Repository) *gogit.Repository {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(original.Storer.(*filesystem.Storage).Filesystem().Root())); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := gogit.PlainOpen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return repo
+}
+
+type outcomeOutputFactory func(*testing.T) (*gogit.Repository, *tidev1.Stage, *OutcomeCheckInput, dispatch.EnvelopeOut, OutcomeOutputWriter)
+
+func prepareOutcomeOutputs(t *testing.T) outcomeOutputFactory {
+	t.Helper()
+	repo, scope, input, out, writer := outcomeOutputFixture(t)
+	raw, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(t *testing.T) (*gogit.Repository, *tidev1.Stage, *OutcomeCheckInput, dispatch.EnvelopeOut, OutcomeOutputWriter) {
+		t.Helper()
+		var output dispatch.EnvelopeOut
+		if err := json.Unmarshal(raw, &output); err != nil {
+			t.Fatal(err)
+		}
+		w := writer
+		w.Repository, w.Stage = copyEvidenceRepo(t, repo), scope.DeepCopy()
+		return w.Repository, w.Stage, input, output, w
+	}
+}
+
 func TestOutcomeOutputRejectsChangedObligations(t *testing.T) {
+	fixture := prepareOutcomeOutputs(t)
 	cases := []struct {
 		name   string
 		change func(*dispatch.EnvelopeOut)
@@ -165,7 +203,7 @@ func TestOutcomeOutputRejectsChangedObligations(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			repo, scope, _, out, writer := outcomeOutputFixture(t)
+			repo, scope, _, out, writer := fixture(t)
 			c.change(&out)
 			if _, err := writer.Persist(context.Background(), out); err == nil {
 				t.Fatal("changed output retained")
@@ -178,10 +216,11 @@ func TestOutcomeOutputRejectsChangedObligations(t *testing.T) {
 }
 
 func TestOutcomeOutputKeepsNegativeVerdictsAndFailureUsage(t *testing.T) {
+	fixture := prepareOutcomeOutputs(t)
 	for _, mode := range []string{"repairable", "blocked", "tool failure", "canonical whitespace", "lost response", "deleting cleanup"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
-			repo, scope, _, out, writer := outcomeOutputFixture(t)
+			repo, scope, _, out, writer := fixture(t)
 			switch mode {
 			case "repairable":
 				out.StageOutcomeCheck.Commands[0].ExitCode = 9
@@ -237,9 +276,10 @@ func TestOutcomeOutputKeepsNegativeVerdictsAndFailureUsage(t *testing.T) {
 }
 
 func TestRuntimeOutcomeOutputRejectsOmittedAndNoncanonicalWire(t *testing.T) {
+	fixture := prepareOutcomeOutputs(t)
 	for _, mode := range []string{"valid", "missing exit code", "missing command exit", "null command exit", "spaced null command exit", "spaced null usage", "wrong casing", "duplicate field", "unknown field", "invalid UTF-8", "symlink", "missing output"} {
 		t.Run(mode, func(t *testing.T) {
-			repo, scope, _, out, _ := outcomeOutputFixture(t)
+			repo, scope, _, out, _ := fixture(t)
 			workspace := t.TempDir()
 			dir := filepath.Join(workspace, scope.Spec.ProjectRef.UID, "workspace", "envelopes", scope.Status.VerificationExecution.ID)
 			if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -296,10 +336,11 @@ func TestRuntimeOutcomeOutputRejectsOmittedAndNoncanonicalWire(t *testing.T) {
 }
 
 func TestOutcomeOutputAuthorityAndRetainedProvenance(t *testing.T) {
+	fixture := prepareOutcomeOutputs(t)
 	for _, mode := range []string{"missing authority", "lost Lease", "deleting without cleanup", "reused child executor", "reused child verifier", "missing child receipt", "hash", "commit", "source", "attempt", "path", "indirect reference", "conflicting retry"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
-			repo, scope, input, out, writer := outcomeOutputFixture(t)
+			repo, scope, input, out, writer := fixture(t)
 			switch mode {
 			case "missing authority":
 				writer.CheckCurrent = nil
@@ -440,10 +481,11 @@ func TestOutcomeOutputWorkerWireRoundTrip(t *testing.T) {
 }
 
 func TestOutcomeOutputPublicationSurvivesLostResponseAndRescope(t *testing.T) {
+	fixture := prepareOutcomeOutputs(t)
 	for _, mode := range []string{"normal", "lost response", "rescope", "deleting cleanup", "missing authority", "lost Lease", "Unknown immutable"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
-			repo, scope, _, out, writer := outcomeOutputFixture(t)
+			repo, scope, _, out, writer := fixture(t)
 			api, _, _, _, _ := outcomeSubjectFixture(t)
 			var current tidev1.Stage
 			if err := api.Get(ctx, client.ObjectKeyFromObject(scope), &current); err != nil {

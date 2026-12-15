@@ -416,6 +416,20 @@ func TestStageArtifactsDistinguishFailedFinalReadsFromChangedSnapshots(t *testin
 	}
 }
 
+func TestStageArtifactsRebuildAfterConfirmedVersionChange(t *testing.T) {
+	for _, scenario := range []string{"Project advanced", "membership advanced"} {
+		t.Run(scenario, func(t *testing.T) {
+			h, p, _, task := stageArtifactFixture(t)
+			c := &stageArtifactFinalReadClient{Reader: h.Client, scenario: scenario}
+			h.JobsReader = c
+			w := stageArtifactRequest(h, p, "task", task, nil)
+			if w.Code != 200 || c.stageLists < 3 || !strings.Contains(w.Body.String(), `"files"`) {
+				t.Fatalf("did not rebuild artifact snapshot: %d %s", w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
 type stageArtifactFinalReadClient struct {
 	client.Reader
 	scenario     string
@@ -441,7 +455,18 @@ func (c *stageArtifactFinalReadClient) Get(ctx context.Context, key client.Objec
 			}
 		}
 	}
-	return c.Reader.Get(ctx, key, obj, opts...)
+	err := c.Reader.Get(ctx, key, obj, opts...)
+	switch obj.(type) {
+	case *tidev1.Project:
+		if c.scenario == "Project advanced" && c.projectReads >= 2 {
+			obj.SetResourceVersion("advanced")
+		}
+	case *tidev1.Stage:
+		if c.scenario == "membership advanced" && c.stageLists >= 2 {
+			obj.SetResourceVersion("advanced")
+		}
+	}
+	return err
 }
 
 func (c *stageArtifactFinalReadClient) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
@@ -462,7 +487,11 @@ func (c *stageArtifactFinalReadClient) List(ctx context.Context, list client.Obj
 			}
 		}
 	}
-	return c.Reader.List(ctx, list, opts...)
+	err := c.Reader.List(ctx, list, opts...)
+	if stages, ok := list.(*tidev1.StageList); ok && c.scenario == "membership advanced" && c.stageLists >= 2 {
+		stages.Items[0].ResourceVersion = "advanced"
+	}
+	return err
 }
 
 func TestStageArtifactAvailabilityDoesNotEstablishTaskAcceptance(t *testing.T) {

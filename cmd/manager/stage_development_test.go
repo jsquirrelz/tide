@@ -17,6 +17,7 @@ limitations under the License.
 package main
 
 import (
+	"flag"
 	"strings"
 	"testing"
 )
@@ -35,5 +36,34 @@ func TestDevelopmentStageRuntimeRequiresIsolatedNamespace(t *testing.T) {
 	}
 	if got, err := developmentStageNamespace(true, "stage-qualification"); err != nil || got != "stage-qualification" {
 		t.Fatalf("explicit development namespace was rejected: %q, %v", got, err)
+	}
+}
+
+func TestStageRuntimeGates(t *testing.T) {
+	for _, tc := range []struct {
+		args                    []string
+		legacy, admit, dispatch bool
+	}{
+		{nil, false, false, false},
+		{nil, true, true, true},
+		{[]string{"--stage-admission-enabled"}, false, true, false},
+		{[]string{"--stage-dispatch-enabled"}, false, false, true},
+		{[]string{"--stage-dispatch-enabled=false"}, true, true, false},
+		{[]string{"--stage-admission-enabled=false"}, true, false, true},
+		{[]string{"--stage-admission-enabled=false", "--stage-dispatch-enabled=false"}, true, false, false},
+	} {
+		flags := flag.NewFlagSet("test", flag.ContinueOnError)
+		a := flags.Bool("stage-admission-enabled", false, "")
+		d := flags.Bool("stage-dispatch-enabled", false, "")
+		if err := flags.Parse(tc.args); err != nil {
+			t.Fatal(err)
+		}
+		admit, dispatch, ns, err := stageRuntimeGates(flags, tc.legacy, *a, *d, "isolated")
+		if err != nil || admit != tc.admit || dispatch != tc.dispatch || (ns == "isolated") != admit {
+			t.Fatalf("gates for %+v returned %v %v %q %v", tc, admit, dispatch, ns, err)
+		}
+		if _, _, _, err := stageRuntimeGates(flags, tc.legacy, *a, *d, ""); (err != nil) != (tc.admit || tc.dispatch) {
+			t.Fatalf("wrong namespace guard for %+v", tc)
+		}
 	}
 }

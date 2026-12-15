@@ -96,6 +96,7 @@ func TestOutcomeInputRetainsExactSnapshotAndHistoricalEvidence(t *testing.T) {
 }
 
 func TestOutcomeInputRejectsChangedProvenanceAndPublicationCuts(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"hash", "commit", "owner", "path", "execution", "indirect ref", "missing child ref", "stale version", "lost lease"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()
@@ -223,6 +224,7 @@ func TestOutcomeExecutionLostResponseLifecycleAndReplacementFence(t *testing.T) 
 }
 
 func TestOutcomeExecutionRejectsChangedReceiptAndAuthority(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"identity", "input", "revision", "early reservation", "early running", "early charge", "counter", "missing seal", "stale version", "changed owner", "cancelled", "changed charge"} {
 		t.Run(fault, func(t *testing.T) {
 			ctx := context.Background()

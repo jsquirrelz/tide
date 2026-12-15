@@ -18,14 +18,51 @@ Historical v1.0.x phase names describe earlier development milestones.
 - Forward links to [`docs/cli.md`](cli.md), [`docs/gates.md`](gates.md), and
   [`docs/troubleshooting.md`](troubleshooting.md) for next-step operator work.
 
-A `Project` is the **outcome unit** that TIDE drives — the operator declares the
-goal (`outcomePrompt`), the target repo (`targetRepo`), credentials
-(`providerSecretRef` and `git.credsSecretRef`), and policy (`budget`, `gates`); TIDE dispatches a `MILESTONE.md`
-planner, then phase planners, then plan planners, then task executors against the
-DAG. Every level boundary is a Markdown artifact pushed to a per-run git branch.
-See [`docs/concepts.md`](concepts.md) for the five-level paradigm and the two-DAG framing.
+## New Stage Projects
 
----
+Start with the outcome and the checks that demonstrate it. A Project can have
+several root Stages. Each Stage can contain more Stages or executable Tasks.
+A planning prerequisite can require an admitted Stage plan or accepted work.
+Execution dependencies require acceptance of the referenced revision.
+
+For a new Project in a Stage-enabled namespace, add these fields to the
+Project spec alongside the target repository, credential references, provider,
+model, nonzero budget and outcome prompt.
+
+```yaml
+spec:
+  schemaRevision: v1alpha3
+  topologyMode: stages
+  stageDefaults:
+    planning:
+      enabled: true
+      strategy: single
+    approval:
+      mode: required
+```
+
+Omit `stageRootManifest` for a single root derived from `outcomePrompt`. For
+explicit roots, pin a version 1 Stage child manifest at the exact Git base
+commit using `path`, `commit`, `sha256` and `sourceUID`. Include every root in
+the same batch. Use a distinct child key for each and reference sibling keys
+in dependencies. The controller seals the full membership before dispatch.
+A supplied plan must match the binding in its sealed parent, including
+the plan digest and committed children. Review the current revision with
+[`tide approve`](cli.md) when approval is required.
+
+The chart defaults to `stageAdmissionEnabled: false` and
+`stageDispatchEnabled: false`. Enabling either requires a single namespace in
+`controllerManager.manager.env.watchNamespace`. Admission controls new Stage
+Projects and revision seals. Dispatch controls new execution. Existing
+obligations still require settlement after either switch is disabled.
+Full runtime qualification and the rollout decision are pending.
+
+### Existing Projects
+
+Topology is immutable. A manifest without `topologyMode` keeps its legacy
+Milestone, Phase, Plan and Task hierarchy. Existing samples below demonstrate
+legacy planning and operator gates. To reuse prior work, review a
+[Stage import](cli.md#stage-imports) and create a distinct Project.
 
 ## Project.Spec field reference
 

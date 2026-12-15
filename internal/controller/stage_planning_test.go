@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -284,5 +285,69 @@ func TestStagePlanningCapabilityInheritance(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestStagePlanningRequiresExactAcceptedTask(t *testing.T) {
+	ctx := context.Background()
+	api, repo, project, _, tasks, _ := stageOutcomePreparationFixture(t)
+	inventory, err := stageadmission.ReadProjectInventory(ctx, api, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := inventory.CurrentGraph()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := tasks[0]
+	dependency := tidev1.StagePrerequisite{Target: tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, Revision: task.Spec.StageRef.Revision, Evidence: "accepted"}
+	scope := &tidev1.Stage{Spec: tidev1.StageSpec{PlanningPrerequisites: []tidev1.StagePrerequisite{dependency}}}
+	ancestry := &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{scope}}
+	check := func() error {
+		return (&StageReconciler{APIReader: api}).checkStagePlannerEvidence(ctx, repo, ancestry, inventory, graph)
+	}
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+	for _, fault := range []string{"revision", "identity", "plan", "receipt"} {
+		d := dependency
+		switch fault {
+		case "revision":
+			d.Revision++
+		case "identity":
+			d.Target.Name += "x"
+		case "plan":
+			d.Evidence = "plan"
+		case "receipt":
+			if err := api.Delete(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+		}
+		scope.Spec.PlanningPrerequisites[0] = d
+		if err := check(); !errors.Is(err, errStagePlanningHeld) {
+			t.Fatal("planning accepted invalid prerequisite", fault, err)
+		}
+	}
+}
+
+func TestStageAdmissionRollbackRetainsSettledPlanner(t *testing.T) {
+	ctx := context.Background()
+	_, c, scope := stageBindFixture(t)
+	scope.Status.PlannerExecution.State = stageExecutionCompleted
+	scope.Status.PlannerExecution.Settled = true
+	if err := c.Status().Update(ctx, scope); err != nil {
+		t.Fatal(err)
+	}
+	before := scope.Status.PlannerExecution.DeepCopy()
+	r := &StageReconciler{Client: c, APIReader: c, PlannerDispatchEnabled: true}
+	if err := r.publishRecoveredStagePlan(ctx, scope); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
+		t.Fatal(err)
+	}
+	ready := meta.FindStatusCondition(scope.Status.Conditions, "Ready")
+	if ready == nil || ready.Reason != "StageAdmissionDisabled" || !reflect.DeepEqual(scope.Status.PlannerExecution, before) || scope.Status.AdmittedRevision != nil || scope.Status.PendingRevision != nil || scope.Spec.Plan != nil {
+		t.Fatal("disabled admission lost settlement or advanced revision")
 	}
 }

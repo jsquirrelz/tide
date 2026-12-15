@@ -93,6 +93,7 @@ func configuredSyntheticOutcomeDispatch(t *testing.T) (*StageReconciler, *tidev1
 	return r, p, s, api
 }
 func TestStageOutcomeDispatchComposesOriginalAuthority(t *testing.T) {
+	t.Parallel()
 	r, p, s, api := configuredSyntheticOutcomeDispatch(t)
 	ctx := context.Background()
 	planner := s.Status.PlannerExecution.DeepCopy()
@@ -142,6 +143,7 @@ func TestStageOutcomeDispatchComposesOriginalAuthority(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchRecoversRetainedLoopBeforeReservation(t *testing.T) {
+	t.Parallel()
 	r, p, s, api := configuredSyntheticOutcomeDispatch(t)
 	ctx := context.Background()
 	repo, err := r.stageRepository(s)
@@ -264,6 +266,8 @@ func (a *outcomeDispatchFaultAPI) Patch(ctx context.Context, obj client.Object, 
 }
 
 func TestStageOutcomeDispatchLostResponses(t *testing.T) {
+	// A lost response and its recovery must both fit the same original
+	// activation window. Do not race the clock against unrelated fixtures.
 	for _, step := range []string{"requested", "reservation", "creation intent", "create", "binding", "activation", "bypass claim"} {
 		for _, after := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s after=%v", step, after), func(t *testing.T) {
@@ -319,6 +323,7 @@ func TestStageOutcomeDispatchLostResponses(t *testing.T) {
 }
 
 func TestStageOutcomeReconcileStartsOwnJob(t *testing.T) {
+	t.Parallel()
 	r, _, s, api := configuredSyntheticOutcomeDispatch(t)
 	ctx := context.Background()
 	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}); err != nil {
@@ -329,6 +334,9 @@ func TestStageOutcomeReconcileStartsOwnJob(t *testing.T) {
 	}
 	if s.Status.VerificationExecution == nil || s.Status.VerificationExecution.State != stageExecutionRunning || api.creates != 1 || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") || !meta.IsStatusConditionTrue(s.Status.Conditions, "OutcomeDispatchReady") {
 		t.Fatal("normal outcome reconciliation did not start independent work while remaining unaccepted")
+	}
+	if ready := meta.FindStatusCondition(s.Status.Conditions, "Ready"); ready == nil || ready.Reason != "StageAcceptancePending" {
+		t.Fatalf("running independent verifier reported unavailable runtime: %+v", ready)
 	}
 }
 
@@ -365,6 +373,7 @@ func (a *outcomeReconcileLeaseAPI) Update(ctx context.Context, obj client.Object
 }
 
 func TestStageOutcomeReconcileUsesOneProjectLease(t *testing.T) {
+	t.Parallel()
 	r, p, s, original := configuredSyntheticOutcomeDispatch(t)
 	ctx := context.Background()
 	api := &outcomeReconcileLeaseAPI{Client: original, holders: make(map[string]struct{})}
@@ -392,6 +401,7 @@ func TestStageOutcomeReconcileUsesOneProjectLease(t *testing.T) {
 }
 
 func TestStageOutcomeReconcileSingleLease(t *testing.T) {
+	t.Parallel()
 	for _, step := range []string{"preparation only", "requested", "reservation", "creation intent", "create", "activation"} {
 		t.Run(step, func(t *testing.T) {
 			r, p, s, original := configuredSyntheticOutcomeDispatch(t)
@@ -468,6 +478,7 @@ func TestStageOutcomeReconcileSingleLease(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchFinancialAndWorkerGates(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"one cent below Project cap", "strict Project boundary", "own Project bypass", "bypass with Stage halt", "global endpoint full"} {
 		t.Run(scenario, func(t *testing.T) {
 			r, p, s, api := configuredSyntheticOutcomeDispatch(t)
@@ -517,6 +528,7 @@ func TestStageOutcomeDispatchFinancialAndWorkerGates(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchHoldsOriginalLoopDeadline(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []string{"before reservation", "after reservation", "after creation intent", "after binding"} {
 		t.Run(boundary, func(t *testing.T) {
 			r, p, s, api := configuredSyntheticOutcomeDispatch(t)
@@ -573,6 +585,7 @@ func TestStageOutcomeDispatchHoldsOriginalLoopDeadline(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchComposesOriginalLoopCoverage(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"equality", "over loop budget", "bypass over loop budget", "insufficient remaining", "other member reserve"} {
 		t.Run(scenario, func(t *testing.T) {
 			r, p, s, api := configuredSyntheticOutcomeDispatch(t)
@@ -626,6 +639,7 @@ func TestStageOutcomeDispatchComposesOriginalLoopCoverage(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchRechecksSuspensionStatus(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"status", "held", "deadline"} {
 		t.Run(scenario, func(t *testing.T) {
 			r, p, s, api := configuredSyntheticOutcomeDispatch(t)

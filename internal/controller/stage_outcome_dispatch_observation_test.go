@@ -164,6 +164,7 @@ func TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchInputSharesOnlyReadOnlyObservation(t *testing.T) {
+	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "dispatch-observation-test")
@@ -203,6 +204,7 @@ func TestStageOutcomeDispatchInputSharesOnlyReadOnlyObservation(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchObservationFencesGitChanges(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"changed catalog during input read", "fresh validation after branch removal"} {
 		t.Run(name, func(t *testing.T) {
 			r, repo, project, scope, _ := configuredOutcomePreparation(t)
@@ -285,6 +287,7 @@ func (a *outcomePreparationReadCounter) Get(ctx context.Context, key client.Obje
 // mutation callbacks. The current accepted-child proof and native loop remain
 // authoritative reads; financial/Job mutation observations are separate.
 func TestStageOutcomeExistingIntentReadWork(t *testing.T) {
+	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "existing-intent-read-work")
@@ -372,6 +375,7 @@ func BenchmarkStageOutcomeExistingIntentPreparation(b *testing.B) {
 }
 
 func TestStageOutcomeExistingIntentPreparationFences(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"API unavailable", "lost lease", "changed child", "changed owner", "changed input", "corrupt loop", "changed native catalog", "branch removed"} {
 		t.Run(scenario, func(t *testing.T) {
 			r, repo, project, scope, tasks := configuredOutcomePreparation(t)
@@ -499,6 +503,7 @@ func TestStageOutcomeExistingIntentPreparationFences(t *testing.T) {
 }
 
 func TestStageOutcomeExistingIntentRecoversMissingLoop(t *testing.T) {
+	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "missing-loop-recovery")

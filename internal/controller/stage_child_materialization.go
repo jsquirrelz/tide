@@ -29,23 +29,19 @@ import (
 
 // Materialization publishes admission only after the complete observed UID
 // batch passes independent verification under the same Project Lease.
-func (r *StageReconciler) materializeStageChildren(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, parent *tidev1.Stage, input *stageadmission.PlannerInput, check func(context.Context, *tidev1.Stage, *tidev1.Project, *stageadmission.PlannerInput) error) error {
-	proposals, err := stageadmission.ReadPendingPlanChildren(ctx, repo, project, parent, input.Policy)
+func (r *StageReconciler) materializeStageChildren(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, parent *tidev1.Stage, policy stageadmission.ResolvedPolicy, check func(context.Context, *tidev1.Stage) error) error {
+	proposals, err := stageadmission.ReadPendingPlanChildren(ctx, repo, project, parent, policy)
 	if err != nil {
 		return err
 	}
 	for _, proposal := range proposals {
 		switch child := proposal.Pending.(type) {
 		case *tidev1.Task:
-			if err := stageadmission.ValidateTaskAcceptanceContract(child.Spec, input.Policy); err != nil {
+			if err := stageadmission.ValidateTaskAcceptanceContract(child.Spec, policy); err != nil {
 				return fmt.Errorf("task child %s: %w", child.Spec.StageRef.ChildKey, err)
 			}
 			if child.Spec.Tidepool != nil {
 				return fmt.Errorf("stage tidepool expansion requires materialization support")
-			}
-		case *tidev1.Stage:
-			if child.Spec.Plan != nil {
-				return fmt.Errorf("supplied child plans require recursive admission validation")
 			}
 		}
 	}
@@ -57,10 +53,10 @@ func (r *StageReconciler) materializeStageChildren(ctx context.Context, repo *go
 		if fresh.UID != parent.UID || fresh.ResourceVersion != parent.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
 			return fmt.Errorf("parent changed during child materialization")
 		}
-		if err := check(ctx, &fresh, project, input); err != nil {
+		if err := check(ctx, &fresh); err != nil {
 			return err
 		}
-		_, err := stageadmission.ReadPendingPlanChildren(ctx, repo, project, &fresh, input.Policy)
+		_, err := stageadmission.ReadPendingPlanChildren(ctx, repo, project, &fresh, policy)
 		return err
 	}
 	record := parent.Status.PendingRevision

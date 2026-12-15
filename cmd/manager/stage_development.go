@@ -17,6 +17,7 @@ limitations under the License.
 package main
 
 import (
+	"flag"
 	"fmt"
 	"strings"
 
@@ -30,8 +31,34 @@ func developmentStageNamespace(enabled bool, watchNamespace string) (string, err
 		return "", nil
 	}
 	if problems := validation.IsDNS1123Label(watchNamespace); len(problems) != 0 {
-		return "", fmt.Errorf("--development-stage-runtime requires a valid nonempty --watch-namespace: %s",
+		return "", fmt.Errorf("stage runtime requires a valid nonempty --watch-namespace: %s",
 			strings.Join(problems, "; "))
 	}
 	return watchNamespace, nil
+}
+
+// The legacy development switch enables both gates. Explicit per-gate flags
+// win, including an explicit false during a rolling rollback.
+func stageRuntimeGates(flags *flag.FlagSet, development, admit, dispatch bool,
+	namespace string,
+) (bool, bool, string, error) {
+	if development {
+		admit, dispatch = true, true
+		flags.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "stage-admission-enabled":
+				admit = f.Value.String() == "true"
+			case "stage-dispatch-enabled":
+				dispatch = f.Value.String() == "true"
+			}
+		})
+	}
+	scope, err := developmentStageNamespace(admit || dispatch, namespace)
+	if err != nil {
+		return false, false, "", err
+	}
+	if !admit {
+		scope = ""
+	}
+	return admit, dispatch, scope, nil
 }

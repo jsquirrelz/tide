@@ -118,6 +118,13 @@ func validateStageAcceptanceLoop(ctx context.Context, repo *gogit.Repository, sc
 }
 
 func verifyCurrentStageAcceptance(ctx context.Context, reader client.Reader, repo *gogit.Repository, scope *tidev1.Stage, record *StageAcceptance) error {
+	_, err := observeNativeRead(ctx, repo, func(view *gogit.Repository) (struct{}, error) {
+		return struct{}{}, verifyObservedStageAcceptance(nativeAcceptanceContext(ctx, view), reader, view, scope, record)
+	})
+	return err
+}
+
+func verifyObservedStageAcceptance(ctx context.Context, reader client.Reader, repo *gogit.Repository, scope *tidev1.Stage, record *StageAcceptance) error {
 	if scope == nil || !reflect.DeepEqual(scope.Status.VerificationExecution, &record.Execution) {
 		return fmt.Errorf("stage acceptance attempt changed")
 	}
@@ -168,11 +175,18 @@ func VerifyAcceptedStage(ctx context.Context, reader client.Reader, repo *gogit.
 	if expected.Status.VerificationExecution == nil {
 		return nil, nil, ErrStageAcceptancePending
 	}
-	ref, record, err := ReadStageAcceptance(ctx, repo, expected.Namespace, expected.Spec.ProjectRef, tidev1.ScopeRef{Kind: kindStage, Name: expected.Name, UID: string(expected.UID)}, expected.Status.VerificationExecution.ID)
+	// The receipt and current subject form one read-only proof. Revalidate
+	// its native objects before the final API fence and before returning data.
+	var ref *tidev1.StageArtifactRef
+	record, err := observeNativeRead(ctx, repo, func(view *gogit.Repository) (*StageAcceptance, error) {
+		receipt, record, err := ReadStageAcceptance(ctx, view, expected.Namespace, expected.Spec.ProjectRef, tidev1.ScopeRef{Kind: kindStage, Name: expected.Name, UID: string(expected.UID)}, expected.Status.VerificationExecution.ID)
+		if err != nil {
+			return nil, err
+		}
+		ref = receipt
+		return record, verifyObservedStageAcceptance(ctx, reader, view, expected, record)
+	})
 	if err != nil {
-		return nil, nil, err
-	}
-	if err := verifyCurrentStageAcceptance(ctx, reader, repo, expected, record); err != nil {
 		return nil, nil, err
 	}
 	if err := fence(); err != nil {

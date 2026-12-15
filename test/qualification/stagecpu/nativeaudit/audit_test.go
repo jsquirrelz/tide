@@ -59,7 +59,7 @@ func TestTemporalRequiresOriginalPodOverlapAndJoin(t *testing.T) {
 	if err := CheckTemporal(good); err != nil {
 		t.Fatal(err)
 	}
-	for _, fault := range []string{"missing pod", "zero overlap", "early join", "same pod", "missing prerequisite identity"} {
+	for _, fault := range []string{"missing pod", "zero overlap", "early join", "same pod", "missing prerequisite identity", "one-sided join", "unrelated overlap"} {
 		t.Run(fault, func(t *testing.T) {
 			roles := append([]Role(nil), good...)
 			switch fault {
@@ -73,11 +73,87 @@ func TestTemporalRequiresOriginalPodOverlapAndJoin(t *testing.T) {
 				roles[1].PodUID = roles[0].PodUID
 			case "missing prerequisite identity":
 				roles[2].Prerequisites = []Prerequisite{{}}
+			case "one-sided join":
+				roles[2].Prerequisites = roles[2].Prerequisites[:1]
+			case "unrelated overlap":
+				roles[1].Started = 31
+				roles = append(roles, Role{Kind: "executor", OwnerUID: "other", ID: "other", JobUID: "jo", PodUID: "po", Started: 12, Finished: 32})
 			}
 			if CheckTemporal(roles) == nil {
 				t.Fatal("fault passed")
 			}
 		})
+	}
+}
+
+func TestTemporalRejectsSidecarOnlyInterval(t *testing.T) {
+	_, s := fixture(t)
+	for _, role := range s.Roles {
+		if role.Kind != "executor" {
+			continue
+		}
+		for i := range s.Pods {
+			p := &s.Pods[i]
+			if string(p.UID) == role.PodUID {
+				p.Status.ContainerStatuses[0].Name = "sidecar"
+			}
+		}
+		a := auditState{project: s.Project, snapshot: s, temporal: true}
+		for _, task := range s.Tasks {
+			if string(task.UID) == role.OwnerUID {
+				a.checkOriginalJobAndPod(role, tide.StagePlannerExecution{JobName: task.Status.StageExecution.JobName})
+				if a.temporal {
+					t.Fatal("sidecar supplied the executor interval")
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("executor fixture missing")
+}
+
+func TestTemporalRequiresSealedDepthAndExactBranchReceipts(t *testing.T) {
+	ref := func(uid string) tide.StageArtifactRef {
+		return tide.StageArtifactRef{SourceUID: uid, ExecutionID: uid + "-execution", Commit: uid + "-commit"}
+	}
+	path := func(key string, parents ...string) acceptedPath {
+		p := acceptedPath{childKey: key, receipts: []tide.StageArtifactRef{ref(key)}}
+		for _, parent := range parents {
+			p.receipts = append(p.receipts, ref(parent))
+		}
+		return p
+	}
+	role := func(uid string, start float64) Role {
+		return Role{Kind: "executor", OwnerUID: uid, ID: ref(uid).ExecutionID,
+			JobUID: uid + "-job", PodUID: uid + "-pod", Started: start, Finished: start + 10,
+			Requested: start - 3, Reserved: start - 2, Dispatched: start - 1}
+	}
+	dep := func(uid string) Prerequisite {
+		return Prerequisite{OwnerUID: uid, ExecutionID: ref(uid).ExecutionID, Acceptance: ref(uid), IntegratedCommit: "base"}
+	}
+	paths := map[string]acceptedPath{"first": path("first", "root", "left"),
+		"third":  path("third", "root", "right", "inner", "leaf"),
+		"second": path("second", "root", "join")}
+	roles := []Role{role("first", 10), role("third", 12), role("second", 40)}
+	roles[2].Prerequisites = []Prerequisite{dep("left"), dep("right")}
+	if err := checkTemporal(roles, paths, true); err != nil {
+		t.Fatal(err)
+	}
+	roles[2].Prerequisites[1].Acceptance.Commit = "stale"
+	if checkTemporal(roles, paths, true) == nil {
+		t.Fatal("stale branch receipt passed")
+	}
+	roles[2].Prerequisites = []Prerequisite{dep("root")}
+	if checkTemporal(roles, paths, true) == nil {
+		t.Fatal("shared root substituted for the two branch dependencies")
+	}
+	paths["third"] = path("third", "root", "left")
+	roles[2].Prerequisites = []Prerequisite{dep("left")}
+	if err := checkTemporal(roles, paths, false); err != nil {
+		t.Fatal("shared accepted Stage did not cover both Tasks", err)
+	}
+	if checkTemporal(roles, paths, true) == nil {
+		t.Fatal("same-depth overlap qualified a different-depth run")
 	}
 }
 

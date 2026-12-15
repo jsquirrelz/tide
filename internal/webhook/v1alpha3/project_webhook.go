@@ -19,6 +19,7 @@ package v1alpha3
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -40,7 +41,7 @@ func SetupProjectWebhookWithManager(mgr ctrl.Manager, stageAdmissionNamespace st
 		Complete()
 }
 
-// +kubebuilder:webhook:path=/validate-tideproject-k8s-v1alpha3-project,mutating=false,failurePolicy=fail,sideEffects=None,groups=tideproject.k8s,resources=projects,verbs=create;update,versions=v1alpha3,name=vproject-v1alpha3.kb.io,admissionReviewVersions=v1
+// +kubebuilder:webhook:path=/validate-tideproject-k8s-v1alpha3-project,mutating=false,failurePolicy=fail,sideEffects=None,groups=tideproject.k8s,resources=projects;projects/status,verbs=create;update,versions=v1alpha3,name=vproject-v1alpha3.kb.io,admissionReviewVersions=v1
 
 // ProjectCustomValidator validates v1alpha3.Project objects.
 //
@@ -49,7 +50,7 @@ func SetupProjectWebhookWithManager(mgr ctrl.Manager, stageAdmissionNamespace st
 // operator configuration. The hardcoded denylist is the primary gate; the
 // runtime credproxy enforcer is the secondary fail-safe.
 type ProjectCustomValidator struct {
-	// StageAdmissionEnabled controls new Stage-mode Projects only. Existing work
+	// StageAdmissionEnabled controls Stage-mode creation and new root seals. Existing work
 	// must remain writable for settlement and recovery while admission is disabled.
 	// Manager defaults remain false; isolated development requires explicit opt-in.
 	StageAdmissionEnabled bool
@@ -71,6 +72,15 @@ func (v *ProjectCustomValidator) ValidateUpdate(_ context.Context, oldObj *tidep
 	projectlog.V(1).Info("ValidateUpdate (P4.2 denylist enforcement)", "name", newObj.GetName())
 	if oldObj.Spec.TopologyMode.Effective() != newObj.Spec.TopologyMode.Effective() {
 		return nil, fmt.Errorf("project topology mode is immutable")
+	}
+	if newObj.Spec.TopologyMode == tideprojectv1alpha3.TopologyModeStages {
+		if oldObj.Status.StageRootAdmission != nil && !reflect.DeepEqual(oldObj.Spec.StageRootManifest, newObj.Spec.StageRootManifest) {
+			return nil, fmt.Errorf("admitted Stage root manifest is immutable")
+		}
+		if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, newObj.Namespace) &&
+			!reflect.DeepEqual(oldObj.Status.StageRootAdmission, newObj.Status.StageRootAdmission) {
+			return nil, fmt.Errorf("stage admission is disabled; a new Project root seal cannot be published")
+		}
 	}
 	return v.validate(newObj)
 }

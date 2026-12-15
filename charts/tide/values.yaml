@@ -13,6 +13,12 @@
 # controllerManager.* keys plus hand-augmented top-level Phase 1 tunables — is the
 # Phase 5-compatible foundation.
 
+# Stage rollout is explicit and scoped to controllerManager.manager.env.watchNamespace.
+# Admission controls new Projects and revisions. Dispatch controls new billable Jobs.
+# Leave the manager running to observe and settle previously started work.
+stageAdmissionEnabled: false
+stageDispatchEnabled: false
+
 # Image refs (D-A2: ghcr.io/jsquirrelz/* registry).
 controllerManager:
   manager:

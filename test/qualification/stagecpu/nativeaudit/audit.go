@@ -70,6 +70,13 @@ type SourceBinding struct {
 // reader may bind an authenticated application/image with -ldflags -X; callers
 // cannot supply an acceptance override at runtime.
 var applicationSource = "5b972c981429de8b5cb904f9347d212550d7b624"
+var stageTaskPreparationSHA = "f6ccf9e2940b291692cd80465ebef63ed33879851e12a39480a6a11ec26b498e"
+var stageAcceptanceArtifactSHA = "7c799058b2a645d9da511eb34412ee97f3c85cb6a7e4685f7dbcc267e497be83"
+var taskAcceptanceArtifactSHA = "91ce571c758fbc2d60af7d34603a111196b967c90369ca558b983ced5563c9f0"
+var taskInputSHA = "0e30bc637c3ed6a473979eb507c069d6f7fdbef1de641dd857354dee4ceee1f5"
+var taskInputArtifactSHA = "2be1287ee3160e135af5e417a7c9d37f8c20a7069a30a584de0cfbd651718136"
+var taskIntentSHA = "00f67cdaadf0c5cbcfcee172df7f5f3ea5f046457aad33a122f2d2b5533ec034"
+var taskPrerequisitesSHA = "29985766f41c1c992fc2bb40b57d768c758f77f42b8b9391d0c5e0235194e0eb"
 var managerImage = "docker.io/library/tide-candidate-manager@sha256:" +
 	"8b2a46ccb019cccb7521cfd367c2be26582c99987f9ad2761055d6955ba72a09"
 
@@ -87,13 +94,13 @@ func sourceBinding(source, image string) SourceBinding {
 		ApplicationSource: source,
 		ManagerImage:      image,
 		Files: map[string]string{
-			"internal/controller/stage_task_preparation.go": "f6ccf9e2940b291692cd80465ebef63ed33879851e12a39480a6a11ec26b498e",
-			"internal/stage/task_input.go":                  "0e30bc637c3ed6a473979eb507c069d6f7fdbef1de641dd857354dee4ceee1f5",
-			"internal/stage/task_prerequisites.go":          "29985766f41c1c992fc2bb40b57d768c758f77f42b8b9391d0c5e0235194e0eb",
-			"internal/stage/task_intent.go":                 "00f67cdaadf0c5cbcfcee172df7f5f3ea5f046457aad33a122f2d2b5533ec034",
-			"internal/stage/task_input_artifact.go":         "2be1287ee3160e135af5e417a7c9d37f8c20a7069a30a584de0cfbd651718136",
-			"internal/stage/task_acceptance_artifact.go":    "91ce571c758fbc2d60af7d34603a111196b967c90369ca558b983ced5563c9f0",
-			"internal/stage/stage_acceptance_artifact.go":   "7c799058b2a645d9da511eb34412ee97f3c85cb6a7e4685f7dbcc267e497be83",
+			"internal/controller/stage_task_preparation.go": stageTaskPreparationSHA,
+			"internal/stage/task_input.go":                  taskInputSHA,
+			"internal/stage/task_prerequisites.go":          taskPrerequisitesSHA,
+			"internal/stage/task_intent.go":                 taskIntentSHA,
+			"internal/stage/task_input_artifact.go":         taskInputArtifactSHA,
+			"internal/stage/task_acceptance_artifact.go":    taskAcceptanceArtifactSHA,
+			"internal/stage/stage_acceptance_artifact.go":   stageAcceptanceArtifactSHA,
 		},
 	}
 }
@@ -393,8 +400,31 @@ func (r Reader) List(_ context.Context, out client.ObjectList, opts ...client.Li
 // its exact accepted prerequisites. The caller authenticates these times to Pods
 // and immutable native execution receipts before invoking this predicate.
 func CheckTemporal(roles []Role) error {
+	return checkTemporal(roles, nil, false)
+}
+
+// Each path starts with a verified Task receipt followed by its sealed
+// containing Stages. A single parent barrier can cover several executors.
+type acceptedPath struct {
+	childKey string
+	receipts []tide.StageArtifactRef
+}
+
+func (p acceptedPath) covers(role Role, prerequisites map[string]tide.StageArtifactRef) bool {
+	if len(p.receipts) == 0 || p.receipts[0].ExecutionID != role.ID {
+		return false
+	}
+	for _, ref := range p.receipts {
+		if got, ok := prerequisites[ref.SourceUID]; ok && got == ref {
+			return true
+		}
+	}
+	return false
+}
+
+func checkTemporal(roles []Role, paths map[string]acceptedPath, differentDepth bool) error {
 	executors := []Role{}
-	joins := 0
+	var joins []Role
 	seenPods := map[string]bool{}
 	for _, r := range roles {
 		if r.Kind != "executor" {
@@ -417,7 +447,7 @@ func CheckTemporal(roles []Role) error {
 		}
 		seenPods[r.PodUID] = true
 		if len(r.Prerequisites) > 0 {
-			joins++
+			joins = append(joins, r)
 			for _, p := range r.Prerequisites {
 				if p.OwnerUID == "" ||
 					p.ExecutionID == "" ||
@@ -434,27 +464,84 @@ func CheckTemporal(roles []Role) error {
 			executors = append(executors, r)
 		}
 	}
-	overlap := false
-	for i, a := range executors {
-		for _, b := range executors[i+1:] {
-			if a.OwnerUID != b.OwnerUID && math.Min(a.Finished, b.Finished) > math.Max(a.Started, b.Started) {
-				overlap = true
+	return checkAcceptedJoin(joins, executors, paths, differentDepth)
+}
+
+func checkAcceptedJoin(joins, executors []Role, paths map[string]acceptedPath, differentDepth bool) error {
+	for _, join := range joins {
+		if paths != nil {
+			path := paths[join.OwnerUID]
+			if len(path.receipts) == 0 || path.receipts[0].ExecutionID != join.ID ||
+				differentDepth && path.childKey != "second" {
+				continue
 			}
 		}
+		prerequisites := make(map[string]tide.StageArtifactRef, len(join.Prerequisites))
+		for _, p := range join.Prerequisites {
+			prerequisites[p.OwnerUID] = p.Acceptance
+		}
+		var covered []Role
+		for _, r := range executors {
+			if r.OwnerUID == join.OwnerUID || r.Finished > join.Requested {
+				continue
+			}
+			if paths == nil {
+				if _, ok := prerequisites[r.OwnerUID]; !ok {
+					continue
+				}
+			} else if !paths[r.OwnerUID].covers(r, prerequisites) {
+				continue
+			}
+			for _, other := range covered {
+				if other.OwnerUID == r.OwnerUID || math.Min(other.Finished, r.Finished) <= math.Max(other.Started, r.Started) {
+					continue
+				}
+				if differentDepth && !differentDepthPair(paths[other.OwnerUID], paths[r.OwnerUID],
+					paths[join.OwnerUID], prerequisites) {
+					continue
+				}
+				return nil
+			}
+			covered = append(covered, r)
+		}
 	}
-	if !overlap || joins == 0 {
-		return errors.New("independent Pod overlap or accepted dependent join missing")
+	return errors.New("no overlapping independent executor pair covered by the same accepted join")
+}
+
+func differentDepthPair(a, b, join acceptedPath, prerequisites map[string]tide.StageArtifactRef) bool {
+	if a.childKey == "third" {
+		a, b = b, a
 	}
-	return nil
+	// Receipt zero belongs to the Task. Ancestry follows in root-to-leaf order.
+	if a.childKey != "first" || len(a.receipts) != 3 ||
+		b.childKey != "third" || len(b.receipts) != 5 || len(join.receipts) != 3 {
+		return false
+	}
+	left, right, dependent := a.receipts[2], b.receipts[2], join.receipts[2]
+	return a.receipts[1] == b.receipts[1] && a.receipts[1] == join.receipts[1] &&
+		left.SourceUID != right.SourceUID && left.SourceUID != dependent.SourceUID &&
+		right.SourceUID != dependent.SourceUID &&
+		left.SourceUID != "" && right.SourceUID != "" && len(prerequisites) == 2 &&
+		prerequisites[left.SourceUID] == left && prerequisites[right.SourceUID] == right
 }
 
 // Audit never emits native input/envelope contents. Missing evidence fails closed.
 func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
+	return audit(ctx, repo, s, false)
+}
+
+// AuditDifferentDepth additionally requires the depth-two and depth-four
+// fixture branches to supply the outputs consumed by the dependent Task.
+func AuditDifferentDepth(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
+	return audit(ctx, repo, s, true)
+}
+
+func audit(ctx context.Context, repo *gogit.Repository, s Snapshot, differentDepth bool) Result {
 	a := auditState{
 		ctx: ctx, repo: repo, snapshot: s, reader: Reader{s}, project: s.Project,
 		result: Result{RoleCounts: map[string]int{}, Errors: []string{},
 			PublicationOrdering: "canonical-source-bound exact immutable prerequisite causal evidence"},
-		history: true, finance: true,
+		history: true, finance: true, paths: make(map[string]acceptedPath),
 		actual: map[string]tide.StagePlannerExecution{}, kinds: map[string]string{},
 		owners: map[string]string{}, ownerNames: map[string]tide.ScopeRef{},
 	}
@@ -476,7 +563,7 @@ func Audit(ctx context.Context, repo *gogit.Repository, s Snapshot) Result {
 	a.checkFinancialJobs()
 	a.checkAcknowledgedCosts()
 	a.checkUsage()
-	a.checkChronology()
+	a.checkChronology(differentDepth)
 	a.result.TerminalDisposition = a.terminalDisposition()
 	a.result.History, a.result.Finance, a.result.Temporal = a.history, a.finance, a.temporal
 	a.result.Pass = a.result.Authority && a.result.History && a.result.Finance &&
@@ -498,6 +585,7 @@ type auditState struct {
 	kinds, owners              map[string]string
 	ownerNames                 map[string]tide.ScopeRef
 	catalog                    map[string]string
+	paths                      map[string]acceptedPath
 }
 
 func (a *auditState) fail(domain string, err error) {
@@ -510,17 +598,35 @@ func (a *auditState) observeAuthority() {
 		a.result.Authority = false
 		a.fail("authority Project", err)
 	}
+	stages := make(map[string]tide.StageArtifactRef)
 	for i := range a.snapshot.Stages {
-		if _, _, err := stage.VerifyAcceptedStage(a.ctx, a.reader, a.repo, &a.snapshot.Stages[i]); err != nil {
+		scope := &a.snapshot.Stages[i]
+		if ref, _, err := stage.VerifyAcceptedStage(a.ctx, a.reader, a.repo, scope); err != nil {
 			a.result.Authority = false
 			a.fail("authority Stage", err)
+		} else {
+			stages[string(scope.UID)] = *ref
 		}
 	}
 	for i := range a.snapshot.Tasks {
-		if _, _, err := stage.ObserveAcceptedTask(a.ctx, a.reader, a.repo, &a.snapshot.Tasks[i]); err != nil {
+		task := &a.snapshot.Tasks[i]
+		ref, _, err := stage.ObserveAcceptedTask(a.ctx, a.reader, a.repo, task)
+		if err != nil {
 			a.result.Authority = false
 			a.fail("authority Task", err)
+			continue
 		}
+		chain, err := stage.ReadTaskAncestry(a.ctx, a.reader, task)
+		if err != nil {
+			a.result.Authority = false
+			a.fail("authority Task ancestry", err)
+			continue
+		}
+		path := acceptedPath{childKey: task.Spec.StageRef.ChildKey, receipts: []tide.StageArtifactRef{*ref}}
+		for _, parent := range chain.Stages {
+			path.receipts = append(path.receipts, stages[string(parent.UID)])
+		}
+		a.paths[string(task.UID)] = path
 	}
 }
 
@@ -987,7 +1093,7 @@ func (a *auditState) checkOriginalJobAndPod(v Role, e tide.StagePlannerExecution
 			}
 		}
 		for _, c := range p.Status.ContainerStatuses {
-			if owned &&
+			if owned && c.Name == "subagent" &&
 				c.State.Terminated != nil &&
 				v.Started == float64(c.State.Terminated.StartedAt.UnixNano())/1e9 &&
 				v.Finished == float64(c.State.Terminated.FinishedAt.UnixNano())/1e9 {
@@ -1090,7 +1196,7 @@ func (a *auditState) checkPrerequisiteLowerBounds(v Role) {
 	}
 }
 
-func (a *auditState) checkChronology() {
+func (a *auditState) checkChronology(differentDepth bool) {
 	a.temporal = reflect.DeepEqual(a.snapshot.CausalSource, ExpectedSourceBinding())
 	if !a.temporal {
 		a.fail("temporal", errors.New("pinned canonical application source/image ordering contract differs"))
@@ -1110,7 +1216,7 @@ func (a *auditState) checkChronology() {
 		a.temporal = false
 		a.fail("temporal", errors.New("chronology lacks every actual historical role"))
 	}
-	if err := CheckTemporal(a.snapshot.Roles); err != nil {
+	if err := checkTemporal(a.snapshot.Roles, a.paths, differentDepth); err != nil {
 		a.temporal = false
 		a.fail("temporal", err)
 	}

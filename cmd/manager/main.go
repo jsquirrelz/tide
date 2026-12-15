@@ -142,7 +142,7 @@ func main() {
 	var configPath string
 	var leaderElect bool
 	var watchNamespace string
-	var developmentStageRuntime bool
+	var developmentStageRuntime, stageAdmissionEnabled, stageDispatchEnabled bool
 	var metricsAddr string
 	var pprofAddr string
 	var webhookCertPath string
@@ -172,6 +172,10 @@ func main() {
 	flag.BoolVar(&leaderElect, "leader-elect", true, "Enable leader election (CTRL-03)")
 	flag.StringVar(&watchNamespace, "watch-namespace", "",
 		"Restrict watches to this namespace (AUTH-02). Empty = all namespaces.")
+	flag.BoolVar(&stageAdmissionEnabled, "stage-admission-enabled", false,
+		"Allow Stage Projects and revision seals in the watched namespace")
+	flag.BoolVar(&stageDispatchEnabled, "stage-dispatch-enabled", false,
+		"Allow new Stage Jobs in the watched namespace")
 	flag.BoolVar(&developmentStageRuntime, "development-stage-runtime", false,
 		"Enable unqualified Stage admission and dispatch only in an explicit --watch-namespace "+
 			"for isolated development qualification")
@@ -332,7 +336,8 @@ func main() {
 	opts := zap.Options{Development: false}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
-	stageDevelopmentNamespace, stageDevelopmentErr := developmentStageNamespace(developmentStageRuntime, watchNamespace)
+	stageAdmissionEnabled, stageDispatchEnabled, stageAdmissionNamespace, stageDevelopmentErr := stageRuntimeGates(
+		flag.CommandLine, developmentStageRuntime, stageAdmissionEnabled, stageDispatchEnabled, watchNamespace)
 	if stageDevelopmentErr != nil {
 		fmt.Fprintln(os.Stderr, stageDevelopmentErr)
 		os.Exit(1)
@@ -732,7 +737,8 @@ func main() {
 		// defaultSharedPVCName regardless of --workspaces-pvc-name.
 		SharedPVCName:         sharedPVCName,
 		StageWorkspaceRoot:    "/workspaces",
-		StageAdmissionEnabled: developmentStageRuntime,
+		StageAdmissionEnabled: stageAdmissionEnabled,
+		StageDispatchEnabled:  stageDispatchEnabled,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Project")
 		os.Exit(1)
@@ -803,7 +809,7 @@ func main() {
 		os.Exit(1)
 	}
 	if err := (&controller.TaskReconciler{
-		StageTaskDispatchEnabled: developmentStageRuntime,
+		StageTaskDispatchEnabled: stageDispatchEnabled,
 		StageWorkspaceRoot:       "/workspaces",
 		Client:                   mgr.GetClient(),
 		Scheme:                   mgr.GetScheme(),
@@ -990,24 +996,25 @@ func main() {
 		setupLog.Error(err, "unable to create webhook", "kind", "Wave")
 		os.Exit(1)
 	}
-	if err := webhookv1alpha3.SetupProjectWebhookWithManager(mgr, stageDevelopmentNamespace); err != nil {
+	if err := webhookv1alpha3.SetupProjectWebhookWithManager(mgr, stageAdmissionNamespace); err != nil {
 		setupLog.Error(err, "unable to create webhook", "kind", "Project")
 		os.Exit(1)
 	}
 
-	if err := webhookv1alpha3.SetupStageWebhookWithManager(mgr, stageDevelopmentNamespace); err != nil {
+	if err := webhookv1alpha3.SetupStageWebhookWithManager(mgr, stageAdmissionNamespace); err != nil {
 		setupLog.Error(err, "unable to create webhook", "kind", "Stage")
 		os.Exit(1)
 	}
 
-	if err := webhookv1alpha3.SetupTaskWebhookWithManager(mgr, stageDevelopmentNamespace); err != nil {
+	if err := webhookv1alpha3.SetupTaskWebhookWithManager(mgr, stageAdmissionNamespace); err != nil {
 		setupLog.Error(err, "unable to create webhook", "kind", "Task")
 		os.Exit(1)
 	}
 
 	if err := (&controller.StageReconciler{
-		PlannerDispatchEnabled: developmentStageRuntime,
-		OutcomeDispatchEnabled: developmentStageRuntime,
+		StageAdmissionEnabled:  stageAdmissionEnabled,
+		PlannerDispatchEnabled: stageDispatchEnabled,
+		OutcomeDispatchEnabled: stageDispatchEnabled,
 		Deps:                   plannerDeps,
 		APIReader:              mgr.GetAPIReader(),
 		WorkspaceRoot:          "/workspaces",

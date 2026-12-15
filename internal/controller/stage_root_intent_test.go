@@ -336,7 +336,7 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 				Expect(sealErr).NotTo(HaveOccurred())
 				Expect(current.Status.StageRootAdmission.Seal).To(Equal(recomputed))
 				Expect(metav1.IsControlledBy(&child, project)).To(BeTrue())
-				observer := &StageReconciler{Client: k8sClient, APIReader: k8sClient, Scheme: k8sClient.Scheme(), WorkspaceRoot: root}
+				observer := &StageReconciler{Client: k8sClient, APIReader: k8sClient, Scheme: k8sClient.Scheme(), WorkspaceRoot: root, StageAdmissionEnabled: reconciler.StageAdmissionEnabled}
 				stageRequest := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(&child)}
 				if scenario == "unsupported planning" {
 					_, err = observer.Reconcile(ctx, stageRequest)

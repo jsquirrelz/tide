@@ -79,11 +79,15 @@ func TestStageOutcomeCompletionExpiredSuspendedAttemptRecoversOriginalCharge(t *
 func expiredSyntheticOutcome(t *testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job) {
 	t.Helper()
 	ctx := context.Background()
-	r, p, scope, _ := configuredSyntheticOutcomeDispatch(t)
-	scope, job, err := r.dispatchStageOutcome(ctx, scope)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r, p, scope, job := dispatchedOutcome.restore(t, func(t *testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job) {
+		t.Helper()
+		seed, project, current, _ := configuredSyntheticOutcomeDispatch(t)
+		bound, original, err := seed.dispatchStageOutcome(ctx, current)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return seed, project, bound, original
+	})
 	// Model a lost activation boundary, with no Pod or worker output. Only the
 	// test clock advances; the original retained intent, input and caps remain.
 	delete(job.Annotations, stageJobActivatedAnnotation)
@@ -99,6 +103,7 @@ func expiredSyntheticOutcome(t *testing.T) (*StageReconciler, *tidev1.Project, *
 }
 
 func TestStageOutcomeCompletionExpiryWriteCuts(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []string{"decision before", "decision after", "deletion after"} {
 		t.Run(boundary, func(t *testing.T) {
 			ctx := context.Background()
@@ -169,6 +174,7 @@ func (f *stageOutcomeExpiryDeleteFault) Delete(ctx context.Context, obj client.O
 }
 
 func TestStageOutcomeCompletionExpiryPreservesCurrentOrConflictingWork(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"current window", "activated", "resuspended started", "wrong owner", "replacement Job", "wrong estimate", "active Pod", "appearing Pod"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
@@ -239,6 +245,7 @@ func TestStageOutcomeCompletionExpiryPreservesCurrentOrConflictingWork(t *testin
 }
 
 func TestStageOutcomeCompletionExpiryWaitsForOriginalDeletion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, p, scope, job := expiredSyntheticOutcome(t)
 	job.Finalizers = []string{"fixture/retain"}
@@ -281,6 +288,7 @@ func TestStageOutcomeCompletionExpiryWaitsForOriginalDeletion(t *testing.T) {
 }
 
 func TestStageOutcomeCompletionExpiryPreservesOriginalOutputCost(t *testing.T) {
+	t.Parallel()
 	for _, retained := range []bool{false, true} {
 		t.Run(map[bool]string{false: "runtime output", true: "native output"}[retained], func(t *testing.T) {
 			ctx := context.Background()

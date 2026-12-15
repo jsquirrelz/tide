@@ -40,6 +40,24 @@ beforeEach(() => {
 });
 
 describe("workbench inventory entry and navigation", () => {
+  it("announces the current pane percentage and reachable keyboard bounds", () => {
+    inventory();
+    render(<Workbench />);
+    const first = screen.getByRole("separator", { name: "Column 1 width" });
+    const second = screen.getByRole("separator", { name: "Column 2 width" });
+    const top = screen.getByRole("separator", { name: "Top pane height" });
+    expect(first.getAttribute("aria-valuetext")).toBe("23%");
+    expect(first.getAttribute("aria-valuemax")).toBe("50");
+    fireEvent.keyDown(first, { key: "End" });
+    expect(first.getAttribute("aria-valuetext")).toBe("50%");
+    expect(second.getAttribute("aria-valuetext")).toBe("18%");
+    expect(second.getAttribute("aria-valuemax")).toBe("32");
+    fireEvent.keyDown(top, { key: "Home" });
+    expect(top.getAttribute("aria-valuetext")).toBe("25%");
+    fireEvent.keyDown(top, { key: "ArrowDown", shiftKey: true });
+    expect(top.getAttribute("aria-valuetext")).toBe("30%");
+  });
+
   it("changes its announcement for a same-name resource with a different immutable UID", () => {
     inventory();const resource={project:a,kind:"Task" as const,name:"same-name",uid:"first-uid"};
     window.history.replaceState({},"",selectionURL({resource},window.location.href));render(<Workbench />);

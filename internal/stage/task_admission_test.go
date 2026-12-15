@@ -33,6 +33,7 @@ import (
 )
 
 func TestTaskContainingAdmission(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"valid", "missing acceptance contract", "missing sibling", "replaced sibling", "changed sibling", "dependencies", "unsealed", "seal", "stale Task", "changed observation", "ancestor race"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := context.Background()
