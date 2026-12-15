@@ -1,5 +1,94 @@
 # Adoption implementation record
 
+## December 15 different-depth qualification
+
+**A02 failed.** The [single-window diagnostic](evidence/stage-a02-20261215/run.json)
+used the isolated 4 CPU, 6 GiB Kind node and one synthetic Project. The
+manager ran source `50ee56b1`. The observer and the worker progress callback
+ran `b88fc19f`. The diagnostic used digest-bound local packages, a separate
+read-only dashboard service account and fixture manager permissions. Shipping
+Helm qualification, production rollout and billed coding remain open.
+
+The cleanup reclaimed 1.29 GB of unused Docker build cache. The before and
+after inventories match for 322 image entries, 17 volumes, 12 containers,
+three clusters and the retained evidence. The new node was created afterwards.
+
+### What ran
+
+The table uses UTC start and finish times from the Job-owned Pod's
+`subagent` container on December 15. The run record includes the Pod and Job
+UIDs, ancestor revision seals and both accepted-evidence dependencies.
+
+| Task | Containing depth | Started | Finished | Task condition |
+| --- | --- | --- | --- | --- |
+| first | 2 | 15:27:26 | 15:30:48 | TaskAccepted |
+| third | 4 | 15:46:13 | 15:47:52 | TaskAccepted |
+| second | 2 | — | — | TaskAcceptancePending |
+
+The executors were 925 seconds apart. The shallow Stage's outcome missed
+activation and settled Unknown. The join never received an executor. The
+Project remained at RootStagesPending. At the last completed audit, ten
+known fixture cents and 260 tokens were accompanied by a conservative
+ten-cent charge. Project spend was twenty cents. The original 2,400-second
+window ended with a collection refusal on cut 57. Cut 56 is the last
+complete in-window audit. [Independent replay of cut 57](evidence/stage-a02-20261215/checks.json)
+also failed authority, history, finance and temporal checks. The node
+reported CPU throttling in 10,489 of 23,471 scheduling periods between
+cuts 1 and 57, with zero OOM kills. Subsequent settlement is recorded
+separately.
+
+The first read-only stream visit captured one frame. A separate visit
+matched the original interval, Job and Pod UIDs and grew from three to
+four frames and rendered lines. [Reconnect](evidence/stage-a02-20261215/reconnect.json)
+preserved all nine observed lines. [Keyboard navigation](evidence/stage-a02-20261215/keyboard.json)
+reached both execution prerequisites. [Layout checks](evidence/stage-a02-20261215/live-layout2.json)
+covered resize, pinning, presets, reload and mobile panes. The first layout
+driver used an incomplete key sequence and its failed report is retained.
+The [accounting view](evidence/stage-a02-20261215/outcome-unknown-desktop.png)
+displayed one Unknown charge. The [accepted Task](evidence/stage-a02-20261215/verify-artifacts-review.png)
+showed the correct file digest, check attempt and Task UID. Focusing the
+same file later [returned HTTP 503](evidence/stage-a02-20261215/verify-artifacts-provenance.png).
+These observations leave the full workbench procedure open.
+
+### Post-window rollback diagnostic
+
+The [restart observations](evidence/stage-a02-20261215/restart.json)
+begin after the leaf Stage settled its outcome, bringing the Project to
+21 fixture cents and 280 tokens. The inner Stage had an admitted reservation
+and no Job creation intent. The original verification loop had too little
+time remaining for the worker and its required grace period.
+
+| Admission | Dispatch | Observed result after manager restart |
+| --- | --- | --- |
+| On | Off | The Project reported dispatch disabled. The reserved attempt remained unbound. |
+| Off | On | The Project reported admission disabled. The original time limit still held dispatch. |
+| Off | Off | After the original deadline, the unstarted attempt settled Failed for zero cents. |
+
+Each replacement manager published the expected conditions after taking
+over. Immediate rollout completion alone still showed the previous manager's
+conditions. All 11 Job UIDs and the other 12 execution receipts matched
+throughout. The Project retained its single Unknown and its 21-cent
+balance. The admission-only case needs a separate eligible attempt to
+demonstrate ongoing dispatch. Shipping Helm permissions and concurrent
+legacy operation remain untested in this diagnostic.
+
+### Follow-up changes awaiting a new live run
+
+The first manager timing sample attributed 197 of 278 busy dispatches
+to the waiting join. A new Task can now observe a missing Stage outcome
+before taking the Project lease. Writing an intent still requires fresh
+accepted evidence under that lease. Activated planners use read-only
+receipt and obligation validation. Recovery reads the original planner
+input and verifies current policy, capacity and identity on both sides of
+the retained input check. The dashboard shares only unfinished requests
+for the same fully identified scope.
+
+Cold worker startup consumed the first browser visit. The observer now
+checks for output before starting its single visit and preserves a failed
+visit. It budgets the next different-depth capture using the previous
+complete capture time. Neither change extends the window. The earlier
+same-depth evidence remains unchanged.
+
 ## December 14 source qualification
 
 This run began on December 14, 2026 in America/New_York. It preserves the

@@ -1,0 +1,553 @@
+{
+  "steps": [
+    {
+      "label": "default",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "pin",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "keyboard-min",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          18,
+          50,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "keyboard-max",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          50,
+          18,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "keyboard-shift",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          45,
+          23,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "pointer",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          39.02777777777778,
+          28.97222222222222,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "row minimum",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          39.02777777777778,
+          28.97222222222222,
+          32
+        ],
+        "top": 25
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "row maximum",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          39.02777777777778,
+          28.97222222222222,
+          32
+        ],
+        "top": 75
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "move",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          39.02777777777778,
+          28.97222222222222,
+          32
+        ],
+        "top": 75
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "type",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          39.02777777777778,
+          28.97222222222222,
+          32
+        ],
+        "top": 75
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    }
+  ],
+  "errors": [
+    "missing pin",
+    "focus",
+    "move",
+    "type",
+    "hide",
+    "AssertionError [ERR_ASSERTION]: [...document.querySelectorAll(\".tide-layout-menu label\")].find(e=>e.innerText.trim()===\"logs\")?.querySelector(\"i"
+  ],
+  "visible": [
+    "explorer",
+    "workflow",
+    "agents",
+    "logs",
+    "activity",
+    "budget"
+  ],
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}

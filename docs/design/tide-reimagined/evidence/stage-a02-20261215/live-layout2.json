@@ -1,0 +1,1308 @@
+{
+  "steps": [
+    {
+      "label": "default",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "pin",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "keyboard-min",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          18,
+          50,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "keyboard-max",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          50,
+          18,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "keyboard-shift",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          45,
+          23,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "pointer",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          39.02777777777778,
+          28.97222222222222,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "row minimum",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          39.02777777777778,
+          28.97222222222222,
+          32
+        ],
+        "top": 25
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "row maximum",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          39.02777777777778,
+          28.97222222222222,
+          32
+        ],
+        "top": 75
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "move",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          39.02777777777778,
+          28.97222222222222,
+          32
+        ],
+        "top": 75
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "logs",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "type",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "telemetry",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          39.02777777777778,
+          28.97222222222222,
+          32
+        ],
+        "top": 75
+      },
+      "visible": [
+        "explorer",
+        "telemetry",
+        "logs",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "Monitor",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "budget",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "workflow",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-4",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "activity",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "agents",
+        "budget",
+        "workflow",
+        "logs",
+        "activity"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "Debug",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "evidence",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "agents",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-4",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "activity",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "agents",
+        "logs",
+        "activity"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "Review",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "evidence",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "budget",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-4",
+            "type": "deliverables",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "activity",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "budget",
+        "deliverables",
+        "activity"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "reload",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "evidence",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "budget",
+            "hidden": false,
+            "pin": {
+              "resource": {
+                "project": {
+                  "name": "repository-a02-isolated-uix-1215-a",
+                  "namespace": "stage-isolated-uix-1215-a",
+                  "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+                },
+                "kind": "Project",
+                "name": "repository-a02-isolated-uix-1215-a",
+                "uid": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+              }
+            }
+          },
+          {
+            "id": "pane-4",
+            "type": "deliverables",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "activity",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "budget",
+        "deliverables",
+        "activity"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "malformed",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "old",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "mobile Explorer",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "explorer"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "mobile Workflow",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "workflow"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "mobile Agents",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "agents"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "mobile Logs",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "logs"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "mobile Activity",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "activity"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    },
+    {
+      "label": "mobile Budget",
+      "layout": {
+        "version": 1,
+        "panes": [
+          {
+            "id": "pane-0",
+            "type": "explorer",
+            "hidden": false
+          },
+          {
+            "id": "pane-1",
+            "type": "workflow",
+            "hidden": false
+          },
+          {
+            "id": "pane-2",
+            "type": "agents",
+            "hidden": false
+          },
+          {
+            "id": "pane-3",
+            "type": "logs",
+            "hidden": false
+          },
+          {
+            "id": "pane-4",
+            "type": "activity",
+            "hidden": false
+          },
+          {
+            "id": "pane-5",
+            "type": "budget",
+            "hidden": false
+          }
+        ],
+        "columns": [
+          23,
+          45,
+          32
+        ],
+        "top": 56
+      },
+      "visible": [
+        "budget"
+      ],
+      "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5"
+    }
+  ],
+  "errors": [],
+  "visible": [
+    "explorer",
+    "workflow",
+    "agents",
+    "logs",
+    "activity",
+    "budget"
+  ],
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}
