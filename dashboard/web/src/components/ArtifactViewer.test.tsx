@@ -15,6 +15,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -36,6 +37,39 @@ afterEach(() => {
   cleanup();
   mockFetch.mockReset();
   vi.restoreAllMocks();
+});
+
+describe("simultaneous workbench artifact reads", () => {
+  const task = {
+    kind: "task", name: "first", project: "workflow", namespace: "demo",
+    projectUid: "project-1", scopeUid: "task-1", gateParked: false,
+  };
+
+  it("shares a pending read across panes and releases it with the last pane", () => {
+    mockFetch.mockImplementation(() => new Promise(() => {}));
+    const evidence = render(<ArtifactViewer {...task} />);
+    const deliverables = render(<ArtifactViewer {...task} />);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const signal = mockFetch.mock.calls[0][4].signal;
+    evidence.unmount();
+    expect(signal.aborted).toBe(false);
+    deliverables.unmount();
+    expect(signal.aborted).toBe(true);
+    render(<ArtifactViewer {...task} />);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("never reuses a settled response or shares across immutable identities", async () => {
+    mockFetch.mockResolvedValue({ state: "absent", files: [] });
+    render(<ArtifactViewer {...task} />);
+    await screen.findByTestId("artifact-state-absent");
+    render(<ArtifactViewer {...task} />);
+    render(<ArtifactViewer {...task} projectUid="project-2" />);
+    render(<ArtifactViewer {...task} scopeUid="task-2" />);
+    render(<ArtifactViewer {...task} namespace="other" />);
+    await waitFor(() => expect(screen.getAllByTestId("artifact-state-absent")).toHaveLength(5));
+    expect(mockFetch).toHaveBeenCalledTimes(5);
+  });
 });
 
 describe("ArtifactViewer (Test 1) — available: tabs + markdown/JSON rendering", () => {
@@ -184,6 +218,11 @@ describe("ArtifactViewer (Test 3) — five typed states with locked copy", () =>
 });
 
 describe("ArtifactViewer (Test 4) — bounded 10s polling", () => {
+  const advance = (milliseconds: number) => act(async () => {
+    await vi.advanceTimersByTimeAsync(milliseconds);
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
   it("re-fetches every 10s while materializing, stops on available", async () => {
     vi.useFakeTimers();
     mockFetch.mockResolvedValue({ state: "absent", files: [] });
@@ -193,11 +232,11 @@ describe("ArtifactViewer (Test 4) — bounded 10s polling", () => {
     );
 
     // Flush the mount fetch.
-    await vi.advanceTimersByTimeAsync(0);
+    await advance(0);
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
     // One poll tick.
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advance(10_000);
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
     // Next tick resolves available → polling must stop.
@@ -205,13 +244,12 @@ describe("ArtifactViewer (Test 4) — bounded 10s polling", () => {
       state: "available",
       files: [{ name: "M.md", path: "M.md", content: "# ok", sizeBytes: 4 }],
     });
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advance(10_000);
+    expect(screen.getByTestId("artifact-state-available")).toBeInTheDocument();
     const callsAtAvailable = mockFetch.mock.calls.length;
 
-    await vi.advanceTimersByTimeAsync(30_000);
+    await advance(30_000);
     expect(mockFetch).toHaveBeenCalledTimes(callsAtAvailable);
-
-    vi.useRealTimers();
   });
 
   it("stops polling on unmount", async () => {
@@ -221,14 +259,12 @@ describe("ArtifactViewer (Test 4) — bounded 10s polling", () => {
     const { unmount } = render(
       <ArtifactViewer kind="milestone" name="m1" project="p1" gateParked={true} />,
     );
-    await vi.advanceTimersByTimeAsync(0);
+    await advance(0);
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
     unmount();
-    await vi.advanceTimersByTimeAsync(30_000);
+    await advance(30_000);
     expect(mockFetch).toHaveBeenCalledTimes(1);
-
-    vi.useRealTimers();
   });
 });
 

@@ -37,6 +37,51 @@ type TaskAcceptedPrerequisite struct {
 	IntegratedCommit string                   `json:"integratedCommit"`
 }
 
+func taskExecutionDependencies(task *tidev1.Task, ancestry *Ancestry) []TaskAcceptedPrerequisite {
+	dependencies := []TaskAcceptedPrerequisite{}
+	owner := tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}
+	for _, p := range task.Spec.ExecutionDependencies {
+		dependencies = append(dependencies, TaskAcceptedPrerequisite{Scope: owner, Prerequisite: p})
+	}
+	for _, scope := range ancestry.Stages {
+		for _, p := range scope.Spec.ExecutionDependencies {
+			dependencies = append(dependencies, TaskAcceptedPrerequisite{Scope: tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}, Prerequisite: p})
+		}
+	}
+	slices.SortFunc(dependencies, compareAcceptedPrerequisites)
+	return dependencies
+}
+
+// CheckPendingStagePrerequisites keeps a new Task from acquiring the Project
+// lease while an exact prerequisite Stage still lacks an outcome attempt.
+// A nil result grants no authority. Task input construction repeats the entire
+// accepted-evidence check under the lease before an intent can be written.
+func CheckPendingStagePrerequisites(ctx context.Context, reader client.Reader, task *tidev1.Task, ancestry *Ancestry) error {
+	dependencies := taskExecutionDependencies(task, ancestry)
+	if len(dependencies) > 160 {
+		return fmt.Errorf("task prerequisites exceed observation bound")
+	}
+	for _, dependency := range dependencies {
+		p := dependency.Prerequisite
+		if p.Target.Kind != kindStage || p.Evidence != evidenceAccepted || p.Revision < 1 || !validBoundScope(p.Target) {
+			continue
+		}
+		key := client.ObjectKey{Namespace: task.Namespace, Name: p.Target.Name}
+		scope, err := readPrerequisiteStage(ctx, reader, key, projectScope(ancestry.Project), p)
+		if err != nil {
+			return prerequisiteError(p, err)
+		}
+		if scope.Status.VerificationExecution == nil {
+			return prerequisiteError(p, ErrStageAcceptancePending)
+		}
+	}
+	return nil
+}
+
+func prerequisiteError(p tidev1.StagePrerequisite, err error) error {
+	return fmt.Errorf("accepted prerequisite %s %s UID %s revision %d: %w", p.Target.Kind, p.Target.Name, p.Target.UID, p.Revision, err)
+}
+
 // taskExecutionBase selects an accepted checkpoint containing all prerequisites.
 // It never merges content or adopts unchecked mutable branch contents as a base.
 func taskExecutionBase(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, ancestry *Ancestry) (string, []TaskAcceptedPrerequisite, error) {
@@ -52,17 +97,7 @@ func taskExecutionBase(ctx context.Context, reader client.Reader, repo *gogit.Re
 			return "", nil, err
 		}
 	}
-	dependencies := make([]TaskAcceptedPrerequisite, 0, 160)
-	owner := tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}
-	for _, p := range task.Spec.ExecutionDependencies {
-		dependencies = append(dependencies, TaskAcceptedPrerequisite{Scope: owner, Prerequisite: p})
-	}
-	for _, scope := range ancestry.Stages {
-		for _, p := range scope.Spec.ExecutionDependencies {
-			dependencies = append(dependencies, TaskAcceptedPrerequisite{Scope: tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}, Prerequisite: p})
-		}
-	}
-	slices.SortFunc(dependencies, compareAcceptedPrerequisites)
+	dependencies := taskExecutionDependencies(task, ancestry)
 	base := ancestry.Project.Status.Git.BaseSHA
 	if !validRootCommit(base) {
 		return "", nil, fmt.Errorf("task execution requires an initialized Project Git base")
@@ -77,8 +112,7 @@ func taskExecutionBase(ctx context.Context, reader client.Reader, repo *gogit.Re
 		snapshot := &dependencies[n]
 		ref, integrated, err := ReadAcceptedPrerequisite(ctx, reader, repo, task.Namespace, projectScope(ancestry.Project), snapshot.Prerequisite)
 		if err != nil {
-			p := snapshot.Prerequisite
-			return "", nil, fmt.Errorf("accepted prerequisite %s %s UID %s revision %d: %w", p.Target.Kind, p.Target.Name, p.Target.UID, p.Revision, err)
+			return "", nil, prerequisiteError(snapshot.Prerequisite, err)
 		}
 		snapshot.Acceptance, snapshot.IntegratedCommit = *ref, integrated
 		contains, err := commitContains(ctx, repo, base, snapshot.IntegratedCommit)

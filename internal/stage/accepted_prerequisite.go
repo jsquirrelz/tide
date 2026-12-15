@@ -25,6 +25,20 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+func readPrerequisiteStage(ctx context.Context, reader client.Reader, key client.ObjectKey, project tidev1.ScopeRef, p tidev1.StagePrerequisite) (*tidev1.Stage, error) {
+	var scope tidev1.Stage
+	if err := reader.Get(ctx, key, &scope); err != nil {
+		return nil, err
+	}
+	if string(scope.UID) != p.Target.UID || scope.Spec.ProjectRef != project || scope.Spec.Plan == nil || scope.Spec.Plan.Revision != p.Revision {
+		return nil, fmt.Errorf("prerequisite identity, Project or revision changed")
+	}
+	if !scope.DeletionTimestamp.IsZero() {
+		return nil, fmt.Errorf("prerequisite Stage is deleting")
+	}
+	return &scope, nil
+}
+
 // ReadAcceptedPrerequisite authenticates current native evidence for an exact
 // Project, UID and revision. It grants no dispatch or reservation authority.
 func ReadAcceptedPrerequisite(ctx context.Context, reader client.Reader, repo *gogit.Repository, namespace string, project tidev1.ScopeRef, p tidev1.StagePrerequisite) (*tidev1.StageArtifactRef, string, error) {
@@ -38,14 +52,10 @@ func ReadAcceptedPrerequisite(ctx context.Context, reader client.Reader, repo *g
 	var target client.Object
 	key := client.ObjectKey{Namespace: namespace, Name: p.Target.Name}
 	if p.Target.Kind == kindStage {
-		scope := &tidev1.Stage{}
-		if err := reader.Get(ctx, key, scope); err != nil {
+		scope, err := readPrerequisiteStage(ctx, reader, key, project, p)
+		if err != nil {
 			return nil, "", err
 		}
-		if string(scope.UID) != p.Target.UID || scope.Spec.ProjectRef != project || scope.Spec.Plan == nil || scope.Spec.Plan.Revision != p.Revision {
-			return nil, "", fmt.Errorf("prerequisite identity, Project or revision changed")
-		}
-		var err error
 		ancestry, err = ReadAncestry(ctx, reader, scope)
 		if err != nil {
 			return nil, "", err

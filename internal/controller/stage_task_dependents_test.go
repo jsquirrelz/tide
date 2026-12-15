@@ -197,8 +197,8 @@ func TestNativeStageEvidenceWatchPredicate(t *testing.T) {
 	}
 }
 
-func TestNativeTaskLeaseContentionIsARecordedHold(t *testing.T) {
-	ctx := context.Background()
+func contendedNativeTask(t *testing.T) (*TaskReconciler, client.Client, *tidev1.Stage, *tidev1.Task) {
+	t.Helper()
 	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
 	projectRef := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
 	digest := strings.Repeat("a", 64)
@@ -215,6 +215,70 @@ func TestNativeTaskLeaseContentionIsARecordedHold(t *testing.T) {
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&tidev1.Task{}, &tidev1.Project{}).WithObjects(project, parent, task, lease).Build()
 	r := &TaskReconciler{Client: c, StageTaskDispatchEnabled: true, Deps: TaskReconcilerDeps{CompletionReader: c, Reservations: budget.NewReservationStore(), ReserveEstimateCents: 10, EndpointAdmission: &podjob.EndpointAdmission{ExecutorCapacity: 1, ReadyForDispatch: func() bool { return true }}}}
+	return r, c, parent, task
+}
+
+func TestNativeTaskWaitsForStagePrerequisiteBeforeLease(t *testing.T) {
+	for _, scenario := range []string{"inherited", "direct", "replaced", "revised", "missing", "outcome started"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx := context.Background()
+			r, c, parent, task := contendedNativeTask(t)
+			for _, obj := range []client.Object{parent, task} {
+				if err := c.Get(ctx, client.ObjectKeyFromObject(obj), obj); err != nil {
+					t.Fatal(err)
+				}
+			}
+			target := parent.DeepCopy()
+			target.ResourceVersion = ""
+			target.Name, target.UID = "branch", "branch-uid"
+			deps := []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: "Stage", Name: target.Name, UID: string(target.UID)}, Revision: 1, Evidence: "accepted"}}
+			switch scenario {
+			case "replaced":
+				target.UID = "new-uid"
+			case "revised":
+				target.Spec.Plan.Revision++
+			case "outcome started":
+				target.Status.VerificationExecution = &tidev1.StageOutcomeExecution{}
+			}
+			if scenario != "missing" {
+				if err := c.Create(ctx, target); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var declaring client.Object = parent
+			if scenario == "direct" {
+				declaring, task.Spec.ExecutionDependencies = task, deps
+			} else {
+				parent.Spec.ExecutionDependencies = deps
+			}
+			if err := c.Update(ctx, declaring); err != nil {
+				t.Fatal(err)
+			}
+			_, job, err := r.dispatchStageTask(ctx, task)
+			if job != nil || err == nil {
+				t.Fatal("unverified dependency authorized a dispatch")
+			}
+			switch scenario {
+			case "inherited", "direct":
+				if !stageTaskPrerequisitePending(err) || !errors.Is(err, stageadmission.ErrStageAcceptancePending) {
+					t.Fatalf("waited for lease with pending Stage: %v", err)
+				}
+			case "outcome started":
+				if !errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
+					t.Fatalf("outcome requires ordinary admission under lease: %v", err)
+				}
+			default:
+				if stageTaskPrerequisitePending(err) || errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
+					t.Fatalf("hidden identity or read failure: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestNativeTaskLeaseContentionIsARecordedHold(t *testing.T) {
+	ctx := context.Background()
+	r, c, _, task := contendedNativeTask(t)
 	result, err := r.reconcileStageTaskAdmission(ctx, task)
 	if err != nil || result.RequeueAfter <= 0 || result.RequeueAfter > 5*time.Second {
 		t.Fatalf("ordinary Lease contention should retain bounded polling without error backoff: result=%v err=%v", result, err)

@@ -33,6 +33,51 @@ export type ArtifactViewerProps = {
 
 const POLL_INTERVAL_MS = 10_000;
 
+// Evidence and Deliverables can inspect the same selection simultaneously.
+// Share only an unfinished, fully identified request. Each pane can leave
+// independently and every later refresh reads the server again.
+type PendingArtifacts = {
+  request: Promise<NodeArtifacts>;
+  controller: AbortController;
+  viewers: number;
+};
+const pendingArtifacts = new Map<string, PendingArtifacts>();
+
+async function readArtifacts(
+  { kind, name, project, namespace, projectUid, scopeUid }: Omit<ArtifactViewerProps, "gateParked">,
+  signal: AbortSignal,
+) {
+  if (!namespace || !projectUid || !scopeUid) {
+    return fetchNodeArtifacts(kind, name, project, namespace, { projectUid, scopeUid, signal });
+  }
+  const key = JSON.stringify([namespace, project, projectUid, kind, name, scopeUid]);
+  let pending = pendingArtifacts.get(key);
+  if (!pending) {
+    const controller = new AbortController();
+    const request = fetchNodeArtifacts(kind, name, project, namespace, {
+      projectUid, scopeUid, signal: controller.signal,
+    }).finally(() => {
+      if (pendingArtifacts.get(key)?.controller === controller) pendingArtifacts.delete(key);
+    });
+    pending = { request, controller, viewers: 0 };
+    pendingArtifacts.set(key, pending);
+  }
+  const current = pending;
+  current.viewers++;
+  const release = () => {
+    if (--current.viewers === 0 && pendingArtifacts.get(key) === current) {
+      pendingArtifacts.delete(key);
+      current.controller.abort();
+    }
+  };
+  signal.addEventListener("abort", release, { once: true });
+  try {
+    return await current.request;
+  } finally {
+    signal.removeEventListener("abort", release);
+  }
+}
+
 /**
  * Markdown component overrides mapping the react-markdown output to the
  * UI-SPEC Typography ladder (scoped to this container only — h2=16px is the
@@ -200,7 +245,7 @@ export default function ArtifactViewer({
     const controller = new AbortController();
     requestRef.current = controller;
     try {
-      const result = await fetchNodeArtifacts(kind, name, project, namespace, { projectUid, scopeUid, signal: controller.signal });
+      const result = await readArtifacts({ kind, name, project, namespace, projectUid, scopeUid }, controller.signal);
       if (!mountedRef.current || controller.signal.aborted) return;
       setData(result);
     } catch (err) {

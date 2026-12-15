@@ -99,6 +99,30 @@ class IsolatedControls(unittest.TestCase):
         with self.assertRaises(run.Failure):
             isolated.bind_module(self.target, self.binding)
 
+    def test_gated_depth_holds_only_the_two_independent_task_plans(self):
+        self.target['topology'] = 'different-depth-gated'
+        module = isolated.bind_module(self.target, self.binding)
+        self.assertTrue(module.DIFFERENT_DEPTH)
+        emit = runpy.run_path(str(self.data / 'testdata/parent-reviewed-server.py'))['parallel_emission']
+
+        def children(goal):
+            return {c['childKey']: c['spec'] for c in emit(goal)['manifest']['children']}
+
+        root = children(module.project(0)['spec']['outcomePrompt'])
+        original = children('PARALLEL_DEPTH_ROOT')
+        self.assertEqual(root['join'], original['join'])
+        self.assertNotIn('approval', original['shallow']['policy'])
+        inner = children(root['deep']['goal'])['inner']
+        for stage in (root['deep'], inner):
+            self.assertNotIn('approval', stage['policy'])
+        leaf = children(inner['goal'])['leaf']
+        for stage, key in ((root['shallow'], 'first'), (leaf, 'third')):
+            self.assertEqual(stage['policy']['approval'], {'mode': 'required'})
+            self.assertNotIn('executionDependencies', stage)
+            self.assertNotIn('planningPrerequisites', stage)
+            self.assertEqual(children(stage['goal']), children('PARALLEL_DEPTH_' + key.upper()))
+        self.assertEqual(run.project(0)['spec']['outcomePrompt'], 'PARALLEL_ROOT')
+
     def test_wrong_target_binding_and_quota_refuse(self):
         for key, value in [('context', run.CONTEXT), ('cpu', 2), ('memoryBytes', run.MEMORY),
                            ('containerID', 'wrong'), ('node', run.NODE),
@@ -109,6 +133,34 @@ class IsolatedControls(unittest.TestCase):
                 target[key] = value
                 with self.assertRaises(run.Failure):
                     isolated.validate_target(target, self.binding)
+
+    def test_cold_start_waits_for_output_without_retrying_a_failed_visit(self):
+        module = isolated.bind_module(self.target, self.binding)
+        module.WORKBENCH = dict(dashboardPort=9090, debugPort=9222)
+        root = self.data / 'run'
+        root.mkdir(mode=0o700)
+        backend = isolated.backend_type(module)(root, self.data / 'audit')
+        fields = dict(namespace=module.NAMESPACES[0], pod='worker', container='subagent')
+        deadline = backend.clock() + 100
+        with (patch.object(isolated, 'live_source', return_value=fields),
+              patch.object(module.KubernetesBackend, 'native', return_value={}) as native,
+              patch.object(backend, 'retain') as retain,
+              patch.object(backend, 'kubectl', side_effect=[b'', b'x']) as logs,
+              patch.object(backend.processes, 'call', return_value=b'{"httpErrors":[503]}') as browser):
+            self.assertFalse(backend.native(0, {'roles': []}, 0, deadline)['liveStream'])
+            self.assertIsNone(backend.visit)
+            logs.assert_called_once_with('logs', '-n', fields['namespace'], 'worker',
+                                         '-c', 'subagent', '--tail=1', '--limit-bytes=1', seconds=8)
+            browser.assert_not_called()
+            retain.assert_not_called()
+            for sequence in (1, 2):
+                self.assertFalse(backend.native(0, {'roles': []}, sequence, deadline)['liveStream'])
+            self.assertEqual(backend.visit['sequence'], 1)
+            self.assertEqual(backend.visit['evidence'], dict(httpErrors=[503]))
+            self.assertEqual(native.call_count, 3)
+            self.assertEqual(logs.call_count, 2)
+            browser.assert_called_once()
+            retain.assert_called_once()
 
     def test_live_dashboard_uses_reviewed_image_and_read_only_chart_permissions(self):
         target = dict(self.target, topology='different-depth', workbench=dict(

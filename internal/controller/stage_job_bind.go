@@ -168,11 +168,8 @@ func (b stagePlannerJobBinder) bind(ctx context.Context, scope *tidev1.Stage, pr
 	}
 	if e.JobUID != "" && job.Spec.Suspend != nil && !*job.Spec.Suspend {
 		// Activation recovery is observational and never reissues a Job or credential.
-		if err := (stagePlannerJobStarter{Reader: b.Reader, lane: b.lane}).validate(ctx, scope, scope, project, job, job); err != nil {
+		if err := b.observeActivated(ctx, scope, project, job); err != nil {
 			return nil, nil, err
-		}
-		if job.Annotations[stageJobActivatedAnnotation] != string(job.UID) {
-			return nil, nil, fmt.Errorf("bound Stage Job activation receipt is missing")
 		}
 		return scope, job, nil
 	}
@@ -195,6 +192,13 @@ func (b stagePlannerJobBinder) bind(ctx context.Context, scope *tidev1.Stage, pr
 		return nil, nil, err
 	}
 	return observed, job, nil
+}
+
+func (b stagePlannerJobBinder) observeActivated(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job) error {
+	if job.UID == "" || b.lane.execution(scope).DispatchStartedAt == nil || job.Annotations[stageJobActivatedAnnotation] != string(job.UID) {
+		return fmt.Errorf("bound Stage Job activation receipt is missing")
+	}
+	return (stagePlannerJobStarter{Reader: b.Reader, lane: b.lane}).validate(ctx, scope, scope, project, job, job)
 }
 
 // The Job controller can publish suspension status after our first Get. Recheck

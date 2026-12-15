@@ -21,6 +21,7 @@ import (
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -46,11 +47,25 @@ func (r *StageReconciler) reconcileStagePlannerDispatch(ctx context.Context, sco
 		if isJobSucceeded(&job) || isJobFailed(&job) || !job.DeletionTimestamp.IsZero() {
 			return false, ctrl.Result{}, nil
 		}
+		if e.State == stageExecutionRunning && job.Spec.Suspend != nil && !*job.Spec.Suspend {
+			// A watch on an activated Job needs only the same read-only
+			// receipt and obligation checks as activation recovery. Never
+			// contend for a dispatch lease or reissue credentials here.
+			binder := stagePlannerJobBinder{Reader: r.APIReader}
+			current, project, err := binder.readScope(ctx, scope)
+			if err != nil {
+				return true, ctrl.Result{}, err
+			}
+			return true, ctrl.Result{RequeueAfter: 30 * time.Second}, binder.observeActivated(ctx, current, project, &job)
+		}
 	}
 	pvc := r.SharedPVCName
 	if pvc == "" {
 		pvc = defaultSharedPVCName
 	}
 	_, _, err := r.dispatchStagePlanner(ctx, scope, pvc)
+	if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
+		return true, ctrl.Result{RequeueAfter: time.Second}, nil
+	}
 	return true, ctrl.Result{RequeueAfter: 30 * time.Second}, err
 }

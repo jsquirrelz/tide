@@ -622,9 +622,10 @@ class KubernetesBackend:
  def _observe(self,index,deadline):
   # The original 2400s budget includes closure. Do not start a fresh polling
   # interval in its final20s; retain the last complete audit and its actual cut.
-  close_at=self.store.deadline-.05;closure_reserve=min(20,max(.05,(close_at-self.clock())/4));last_result=None;last_audit_finished=None
+  close_at=self.store.deadline-.05;minimum_reserve=min(20,max(.05,(close_at-self.clock())/4));closure_reserve=minimum_reserve;last_result=None;last_audit_finished=None
   while self.clock()<close_at:
    if last_result is not None and close_at-self.clock()<=closure_reserve:break
+   cut_started=self.clock()
    self.capacity();sequence=self.next_sequence(index)
    pressure=self.processes.call(['docker','exec',CONTAINER,'cat','/sys/fs/cgroup/cpu.stat','/sys/fs/cgroup/cpu.pressure','/sys/fs/cgroup/memory.current','/sys/fs/cgroup/memory.events','/proc/pressure/io'],seconds=min(10,max(.001,deadline-self.clock())),limit=65536)
    self.retain('pressure-'+str(index)+'-'+str(sequence)+'.txt',pressure)
@@ -632,6 +633,11 @@ class KubernetesBackend:
    try:
     result=self.native(index,snapshot,sequence,deadline)
     last_result=result;last_audit_finished=self.clock()
+    if DIFFERENT_DEPTH:
+     # A full live cut can exceed the polling interval. Budget the latest
+     # complete cut plus half its duration for jitter. This never advances
+     # the deadline, replaces an incomplete audit or catches a refusal.
+     closure_reserve=max(minimum_reserve,1.5*(last_audit_finished-cut_started))
     if result['pass']:
      return dict(result,collectionComplete=True,observerBudgetExhausted=False,originalDeadline=deadline,collectionFinishedAt=self.clock(),lastAuditFinishedAt=last_audit_finished)
    except TransientCapture:

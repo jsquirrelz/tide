@@ -49,6 +49,11 @@ func (r *TaskReconciler) dispatchStageTask(ctx context.Context, expected *tidev1
 	if err != nil {
 		return nil, nil, err
 	}
+	if current.Status.StageExecution == nil {
+		if err := stageadmission.CheckPendingStagePrerequisites(ctx, r.Deps.CompletionReader, &current, ancestry); err != nil {
+			return nil, nil, err
+		}
+	}
 	lease, err := stageadmission.MeasureAdmission(ctx, "lease-acquire", func() (*stageadmission.AdmissionLease, error) {
 		return (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).Acquire(ctx, ancestry.Project, string(uuid.NewUUID()))
 	})

@@ -60,12 +60,12 @@ func (r *StageReconciler) verifyStageDispatchInput(checkCtx context.Context, cur
 	if err != nil {
 		return nil, err
 	}
-	input, freshProject, err := r.stagePlannerInput(checkCtx, repo, current)
+	// Dispatch recovers an existing intent. Start from its authenticated Git
+	// bytes. Ensure independently resolves and fences all current inputs both
+	// before and after reading that intent, including Project identity.
+	input, err := stageadmission.ReadPlannerExecutionInput(checkCtx, repo, current)
 	if err != nil {
 		return nil, err
-	}
-	if freshProject.UID != project.UID || freshProject.ResourceVersion != project.ResourceVersion {
-		return nil, fmt.Errorf("project changed during Stage reservation checks")
 	}
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	writer := stageadmission.PlannerIntentWriter{Reader: r.APIReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email, Check: func(inner context.Context, verified *tidev1.Stage, expected *stageadmission.PlannerInput) error {
@@ -84,7 +84,7 @@ func (r *StageReconciler) verifyStageDispatchInput(checkCtx context.Context, cur
 		if err != nil {
 			return err
 		}
-		if p.ResourceVersion != project.ResourceVersion || string(a) != string(b) {
+		if p.UID != project.UID || p.ResourceVersion != project.ResourceVersion || string(a) != string(b) {
 			return fmt.Errorf("stage reservation inputs changed")
 		}
 		return lease.CheckProject(inner, project)

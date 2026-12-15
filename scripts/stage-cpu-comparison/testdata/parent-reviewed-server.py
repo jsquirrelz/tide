@@ -50,17 +50,25 @@ def parallel_emission(goal):
         children[1]['spec']['executionDependencies'] = [{'childKey': 'first', 'evidence': 'accepted'}]
     elif goal == 'PARALLEL_BRANCH':
         (mode, children) = ('stages', [child('grandchild', 'PARALLEL_LEAF', ['first.txt', 'third.txt'])])
-    elif goal == 'PARALLEL_DEPTH_ROOT':
+    elif goal in ('PARALLEL_DEPTH_ROOT', 'PARALLEL_GATED_ROOT'):
         mode = 'stages'
-        children = [child('deep', 'PARALLEL_DEPTH_BRANCH', ['third.txt']),
+        branch = goal.removesuffix('ROOT') + 'BRANCH'
+        children = [child('deep', branch, ['third.txt']),
                     child('shallow', 'PARALLEL_DEPTH_FIRST', ['first.txt']),
                     child('join', 'PARALLEL_DEPENDENT', ['second.txt'])]
+        # The gated run uses the same operator review at both depths. The
+        # fixture cannot grant approval or see the other executor's progress.
+        if goal == 'PARALLEL_GATED_ROOT':
+            children[1]['spec']['policy']['approval'] = {'mode': 'required'}
         children[2]['spec']['executionDependencies'] = [
             {'childKey': key, 'evidence': 'accepted'} for key in ('deep', 'shallow')]
-    elif goal == 'PARALLEL_DEPTH_BRANCH':
-        mode, children = 'stages', [child('inner', 'PARALLEL_DEPTH_INNER', ['third.txt'])]
-    elif goal == 'PARALLEL_DEPTH_INNER':
+    elif goal in ('PARALLEL_DEPTH_BRANCH', 'PARALLEL_GATED_BRANCH'):
+        inner = goal.removesuffix('BRANCH') + 'INNER'
+        mode, children = 'stages', [child('inner', inner, ['third.txt'])]
+    elif goal in ('PARALLEL_DEPTH_INNER', 'PARALLEL_GATED_INNER'):
         mode, children = 'stages', [child('leaf', 'PARALLEL_DEPTH_THIRD', ['third.txt'])]
+        if goal == 'PARALLEL_GATED_INNER':
+            children[0]['spec']['policy']['approval'] = {'mode': 'required'}
     elif goal in task_keys:
         (mode, children) = ('tasks', [])
         for key in task_keys[goal]:

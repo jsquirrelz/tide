@@ -17,6 +17,7 @@ import types
 import run as legacy
 
 HERE = pathlib.Path(__file__).resolve().parent
+DEPTH_RUNS = ('different-depth', 'different-depth-gated')
 
 
 def package_hashes():
@@ -42,7 +43,7 @@ def validate_target(target, binding):
             'startedAt', 'memoryBytes', 'cpu', 'namespaces', 'projects',
             'applicationSource', 'managerImage', 'managerConfigID', 'dataDirectory'}
     if (not isinstance(target, dict) or set(target) - {'topology', 'workbench', 'supportImages'} != keys or
-            target.get('topology', 'same-depth') not in ('same-depth', 'different-depth')):
+            target.get('topology', 'same-depth') not in ('same-depth', *DEPTH_RUNS)):
         raise legacy.Failure('isolated target schema differs')
     if 'supportImages' in target:
         support = target['supportImages']
@@ -118,7 +119,7 @@ def bind_module(target, binding):
     module.__file__ = str(HERE / 'run.py')
     exec(compile((HERE / 'run.py').read_bytes(), module.__file__, 'exec'), module.__dict__)
     module.HERE = data
-    module.DIFFERENT_DEPTH = target.get('topology') == 'different-depth'
+    module.DIFFERENT_DEPTH = target.get('topology') in DEPTH_RUNS
     module.WORKBENCH = target.get('workbench')
     for key, constant in [('context', 'CONTEXT'), ('kubeconfig', 'KUBECONFIG'),
                           ('node', 'NODE'), ('nodeUID', 'NODE_UID'),
@@ -131,12 +132,16 @@ def bind_module(target, binding):
     module.SUPPORT_IMAGES = target.get('supportImages', {})
     for role, pin in module.SUPPORT_IMAGES.items():
         module.PINS[role] = pin['image'].split('@sha256:')[1]
-    if module.SUPPORT_IMAGES:
+    gated = target.get('topology') == 'different-depth-gated'
+    if module.SUPPORT_IMAGES or gated:
         original_project = module.project
 
         def project(index):
             value = original_project(index)
-            value['spec']['subagent']['image'] = module.image('worker')
+            if module.SUPPORT_IMAGES:
+                value['spec']['subagent']['image'] = module.image('worker')
+            if gated:
+                value['spec']['outcomePrompt'] = 'PARALLEL_GATED_ROOT'
             return value
 
         module.project = project
@@ -217,20 +222,32 @@ def backend_type(module):
     class IsolatedBackend(module.KubernetesBackend):
         visit = None
 
+        def stream_started(self, fields):
+            # Running includes cold interpreter startup. Use one discarded
+            # byte only to schedule the single browser visit. Proof still
+            # requires live DOM and SSE growth on the exact native interval.
+            return bool(self.kubectl('logs', '-n', fields['namespace'], fields['pod'],
+                                     '-c', fields['container'], '--tail=1', '--limit-bytes=1', seconds=8))
+
         def native(self, index, snapshot, sequence, deadline, phase='bounded-observation'):
             if module.WORKBENCH and phase == 'bounded-observation' and not self.visit and deadline - self.clock() > 45:
                 fields = live_source(snapshot)
                 if fields:
                     request = module.raw(dict(module.WORKBENCH, fields=fields))
                     try:
-                        evidence = json.loads(self.processes.call(
-                            ['node', str(HERE / 'workbench.mjs')], input_bytes=request, seconds=35, limit=16384))
+                        evidence = None
+                        if self.stream_started(fields):
+                            evidence = json.loads(self.processes.call(
+                                ['node', str(HERE / 'workbench.mjs')], input_bytes=request, seconds=35, limit=16384))
+                            if not isinstance(evidence, dict):
+                                raise ValueError('invalid workbench observation')
                     except (module.Failure, ValueError) as error:
                         # Retain browser failure independently. Native history
                         # and finance must still complete in the original window.
                         evidence = {'errorType': type(error).__name__}
-                    self.visit = dict(fields=fields, evidence=evidence, sequence=sequence, finishedAt=self.clock())
-                    self.retain('workbench-' + str(index) + '.json', module.raw(self.visit))
+                    if evidence is not None:
+                        self.visit = dict(fields=fields, evidence=evidence, sequence=sequence, finishedAt=self.clock())
+                        self.retain('workbench-' + str(index) + '.json', module.raw(self.visit))
             result = super().native(index, snapshot, sequence, deadline, phase)
             if module.WORKBENCH:
                 result['liveStream'] = matches_stream(self.visit, snapshot['roles'])
@@ -343,7 +360,7 @@ def main(argv=None):
     processes = legacy.Processes()
     binding = json.loads(processes.call([str(audit), '--expected-source-binding'], seconds=8, limit=16384))
     validate_target(target, binding)
-    if target.get('topology') == 'different-depth' and 'workbench' not in target:
+    if target.get('topology') in DEPTH_RUNS and 'workbench' not in target:
         raise legacy.Failure('different-depth execution requires a live workbench observer')
     repo = HERE.parent.parent
     for path, digest in binding['files'].items():

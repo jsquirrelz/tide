@@ -368,6 +368,22 @@ class FailedBaselineObservationControls(unittest.TestCase):
  def test_early_audit_failure_keeps_original_observation_running(self):
   b=self.backend([{'pass':False},{'pass':True}]);value=self.observe(b)
   self.assertEqual(len(b.calls),2);self.assertTrue(value['pass']);self.assertFalse(value['observerBudgetExhausted']);self.assertEqual(value['originalDeadline'],60.)
+ def test_slow_capture_reserves_room_for_an_entire_cut_before_polling_again(self):
+  from unittest.mock import patch
+  b=self.backend([{'pass':False}])
+  def snapshot(i,s):
+   b.now+=23
+   b.store.check_time()
+   return {'sequence':s}
+  b.snapshot=snapshot
+  with patch.object(run,'DIFFERENT_DEPTH',True):
+   result=self.observe(b)
+  self.assertEqual(len(b.calls),1)
+  self.assertFalse(result['pass'])
+  self.assertEqual(result['lastAuditFinishedAt'],24.)
+  self.assertEqual(result['originalDeadline'],60.)
+  self.assertEqual(result['observerFinishedAt'],59.45)
+  self.assertTrue(result['observerBudgetExhausted'])
  def test_complete_failed_window_exhausts_budget_with_honest_closure(self):
   b=self.backend([{'pass':False}]);value=self.observe(b)
   self.assertFalse(value['pass']);self.assertTrue(value['collectionComplete']);self.assertTrue(value['observerBudgetExhausted']);self.assertEqual(value['originalDeadline'],60.);self.assertEqual(value['observerFinishedAt'],59.45);self.assertLess(value['collectionFinishedAt'],value['observerFinishedAt']);self.assertLessEqual(value['lastAuditFinishedAt'],value['collectionFinishedAt'])
