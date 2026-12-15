@@ -1,5 +1,52 @@
 # Adoption implementation record
 
+## December 15 gated different-depth qualification
+
+**A02 failed.** Two independent executors overlapped for **75 seconds**.
+The [container evidence](evidence/stage-a02-gated-20261215/overlap.json)
+includes the controlled Pods, Job UIDs, Task owners, sealed paths, accepted
+prerequisite targets and both browser visits.
+The [run record](evidence/stage-a02-gated-20261215/run.json) keeps the
+single 2,400-second result separate from the overlap observation. The manager
+and dashboard used local diagnostic packages built from `1579d2d0`.
+This run used a synthetic provider and fixture permissions.
+
+| Task | Depth | UTC start | UTC finish | Result |
+| --- | --- | --- | --- | --- |
+| first | 2 | 17:20:26 | 17:23:33 | Executor exited 0. Independent check settled Unknown. |
+| third | 4 | 17:20:58 | 17:22:13 | Executor exited 0. Task and containing leaf Stage accepted. |
+| second | 2 | — | — | Join held for accepted evidence from both branches. |
+
+A browser [handoff](evidence/stage-a02-gated-20261215/approval-handoff.png)
+matched the reviewed revision, digest, Project UID, Stage UID and resource
+version. The CLI rejected a changed digest and accepted both exact approvals.
+The Stage still reported a planning hold from an earlier generation while
+the operator was reviewing it.
+
+The first check recorded creation intent at 17:26:15 UTC. The controller
+then reported a change to the verifier inventory during the pre-create
+observation. That error did not identify the object that changed. The
+receipt had no Job UID and settled conservatively for ten fixture cents.
+Cut 66 recorded 260 tokens and 20 fixture cents, including the ten
+conservative cents. The inner Stage had one unsettled, suspended Job.
+The remaining time could no longer accommodate the worker and its grace
+period. The join, root and Project had no acceptance proof. The observer
+used its original deadline and verified the 4 CPU, 6 GiB configuration
+on exit. At 17:40:11 UTC the suspended outcome settled Unknown. The
+post-window Project total reached 30 fixture cents and 260 tokens with
+two Unknown receipts and no pending usage.
+
+The original browser visit read four lines from the shorter worker after
+its container exited and recorded HTTP 503. The [separate live visit](evidence/stage-a02-gated-20261215/first-live-desktop.png)
+matched the longer executor and grew from 13 to 14 lines and frames.
+[Review and navigation](evidence/stage-a02-gated-20261215/accepted-third.json)
+retained the accepted Task through pinning and browser history. The
+[desktop](evidence/stage-a02-gated-20261215/accepted-third-provenance.png)
+and [mobile](evidence/stage-a02-gated-20261215/accepted-third-mobile.png)
+views resolved the accepted artifact. The desktop rendered `third.txt`,
+its content, commit and SHA-256. Those visits reported zero mutations,
+HTTP failures or browser exceptions.
+
 ## December 15 different-depth qualification
 
 **A02 failed.** The [single-window diagnostic](evidence/stage-a02-20261215/run.json)
