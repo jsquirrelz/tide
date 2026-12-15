@@ -810,25 +810,25 @@ helm-rbac-assert: ## Assert dashboard ClusterRole verbs are read-only {get, list
 	@# resourceNames-scoped rules cannot credit list/watch).
 	@# Implementation uses python3 + PyYAML (already required by hack/helm/
 	@# augment-tide-chart.sh) so this target has zero new tool dependencies.
-	@helm template charts/tide --set dashboard.enabled=true > /tmp/tide-helm-render.yaml
-	@python3 hack/helm/assert-dashboard-rbac.py /tmp/tide-helm-render.yaml
+	@helm template charts/tide --set dashboard.enabled=true | python3 hack/helm/assert-dashboard-rbac.py /dev/stdin
 
 .PHONY: helm-telemetry-assert
 helm-telemetry-assert: ## Assert PROM_ENDPOINT/PHOENIX_BASE_URL/OTEL_EXPORTER_OTLP_HEADERS env injection and telemetry render gates (Phase 16 TELEM-05 D-13 / Phase 46 OBS-01/OBS-04 / Phase 47 PHX-02/D-08).
-	@helm template charts/tide --set dashboard.enabled=true > /tmp/tide-helm-render.yaml
-	@python3 hack/helm/assert-prometheus-env.py /tmp/tide-helm-render.yaml --expect-absent
-	@helm template charts/tide --set dashboard.enabled=true --set prometheus.endpoint=http://prom:9090 > /tmp/tide-helm-render-prom.yaml
-	@python3 hack/helm/assert-prometheus-env.py /tmp/tide-helm-render-prom.yaml --expect-endpoint http://prom:9090
-	@python3 hack/helm/assert-phoenix-env.py /tmp/tide-helm-render.yaml --expect-absent
-	@helm template charts/tide --set dashboard.enabled=true --set phoenix.baseURL=http://phoenix:6006 > /tmp/tide-helm-render-phoenix.yaml
-	@python3 hack/helm/assert-phoenix-env.py /tmp/tide-helm-render-phoenix.yaml --expect-value http://phoenix:6006
-	@python3 hack/helm/assert-otlp-headers-env.py /tmp/tide-helm-render.yaml --expect-absent
-	@helm template charts/tide --set dashboard.enabled=true --set otel.exporter.headersSecretRef.name=tide-otlp-headers > /tmp/tide-helm-render-otlpheaders.yaml
-	@python3 hack/helm/assert-otlp-headers-env.py /tmp/tide-helm-render-otlpheaders.yaml --expect-secretref tide-otlp-headers OTEL_EXPORTER_OTLP_HEADERS
+	@defaults="$$(helm template charts/tide --set dashboard.enabled=true)"; \
+		python3 hack/helm/assert-prometheus-env.py /dev/stdin --expect-absent <<<"$$defaults"; \
+		python3 hack/helm/assert-phoenix-env.py /dev/stdin --expect-absent <<<"$$defaults"; \
+		python3 hack/helm/assert-otlp-headers-env.py /dev/stdin --expect-absent <<<"$$defaults"
+	@helm template charts/tide --set dashboard.enabled=true --set prometheus.endpoint=http://prom:9090 | python3 hack/helm/assert-prometheus-env.py /dev/stdin --expect-endpoint http://prom:9090
+	@helm template charts/tide --set dashboard.enabled=true --set phoenix.baseURL=http://phoenix:6006 | python3 hack/helm/assert-phoenix-env.py /dev/stdin --expect-value http://phoenix:6006
+	@helm template charts/tide --set dashboard.enabled=true --set otel.exporter.headersSecretRef.name=tide-otlp-headers | python3 hack/helm/assert-otlp-headers-env.py /dev/stdin --expect-secretref tide-otlp-headers OTEL_EXPORTER_OTLP_HEADERS
 	@bash hack/helm/assert-telemetry-render.sh
 
+.PHONY: helm-stage-assert
+helm-stage-assert: ## Verify explicit Stage runtime switches and manager permissions during rollback.
+	@python3 hack/helm/assert-stage-runtime.py
+
 .PHONY: helm-assert
-helm-assert: helm-rbac-assert helm-telemetry-assert ## Run all Helm render gate assertions (Phase 16 TELEM-05 D-13).
+helm-assert: helm-rbac-assert helm-telemetry-assert helm-stage-assert ## Run all Helm render gate assertions.
 
 ##@ Legal compliance gates (Phase 5 DIST-03 — Plan 05-01)
 
