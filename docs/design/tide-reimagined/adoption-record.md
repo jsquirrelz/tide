@@ -1,5 +1,19 @@
 # Adoption implementation record
 
+## December 16 retained dispatch history
+
+At `80c2837a`, the [roster checks](evidence/stage-roster-20261216/run.json)
+recovered executor, verifier, planner and reviewer Jobs from Git settlements.
+A replacement with the same name cannot inherit a log target. A changed
+Project or membership invalidates the snapshot. If the archive cannot be
+read or reconciled, the roster labels its limited coverage.
+
+The [earlier component](evidence/stage-roster-20261216/before.png) displayed
+the Unix epoch for a missing creation time. The [updated roster](evidence/stage-roster-20261216/fixed.png)
+shows request and finish times, settled cost and live log availability.
+The [390-pixel pane](evidence/stage-roster-20261216/narrow.png) used a local
+Chrome fixture. Live expiry, mobile and independent Events remain open.
+
 ## December 16 generate-and-filter admission
 
 At `0746909c`, the [focused API test](evidence/stage-planning-round-20261216.json)
