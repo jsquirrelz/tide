@@ -1,19 +1,78 @@
 # Current adoption acceptance
 
-## December 16 qualification status
+## Qualification checklist · December 16
 
-All 19 rows have evidence. No row has final sign-off against the current
-shipping candidate. The detailed matrix below links the runs for each row.
-Earlier passes remain tied to the source and environment where they ran.
+**Final shipping sign-off — 0 of 19.** Each checked item names the specific
+result demonstrated. Each open item names what the shipping run must still
+prove. The [detailed evidence matrix](#acceptance-matrix-updated-december-14)
+links the underlying runs and earlier failures.
 
-| Area | Demonstrated | Still open |
-| --- | --- | --- |
-| Source | Lint and unit checks on the earlier revision, dashboard freshness and Helm renders. The [API rerun](evidence/stage-qualification-progress-20261216.json) passed join revalidation. | The API watchdog expired during cull after 70 of 83 cases. Complete integration and both uncached race suites on the final source. |
-| A01–A02 | [Two Tasks, root and Project accepted](evidence/stage-clean-a01-direct-two.json) on the October build. [Different-depth run](evidence/stage-a02-primary-20261215/run.json) recorded 35 seconds of overlap. | Repeat both with shipping images and correlate the full Job inventory, accepted dependencies, browser capture and settlement. |
-| A03–A10 | API and CLI rejection, recovery, approval, halt, rescope, capacity and settlement checks. [Filter repair](evidence/stage-qualification-progress-20261216.json) reached StageAccepted with 328 simulated cents. | Tournament repair timed out in the combined test. Complete live fault injection and restart checks, including settlement and acceptance boundaries. |
-| A11–A17 | Real active and accepted viewport checks, layouts, selection, stream growth, 18 terminal sources, cost and artifact checks and keyboard navigation. | Complete the real-endpoint procedure on the shipped dashboard, including stale responses, reconnect, independent events and accessibility. |
-| A18–A19 | CLI import with distinct identity, in-process coexistence, disabled switch combinations and Helm renders. | Run both workloads under shipping permissions and verify each rollback combination through restart and settlement. |
-| Coding | [Regression frozen](evidence/stage-coding-20261214.json). | Execute with the provider, verify independently and reconcile the actual charges within the combined $20 cap. |
+### Source and build
+
+- [x] Pass lint and 47 unit package checks on `2c155335`.
+- [x] Refresh the embedded dashboard, pass 527 tests and [verify Helm renders](evidence/stage-shipping-20261216.json).
+- [x] Verify the dedicated Kind node by container ID, cluster label and Kubernetes UID.
+- [x] Pass the [join regression and 25 focused Stage tests](evidence/stage-qualification-progress-20261216.json).
+- [ ] Build and verify the shipping images and CLI from final integrated source. The first candidate manager build has started.
+- [ ] Repeat lint, unit tests, generated-file and repository checks on the final revision.
+- [ ] Pass full integration. The latest API run timed out in cull after 70 of 83 cases.
+- [ ] Pass the uncached Stage race suite on the final revision.
+- [ ] Pass the uncached Stage and Native controller race suite on the final revision.
+
+### Runtime and concurrency
+
+- [x] **A01** Accept two Tasks, their root and the Project with six settlements on the [October build](evidence/stage-clean-a01-direct-two.json).
+- [ ] **A01** Replay through the shipping CLI and inspect every Job to exclude legacy planners and containers.
+- [x] **A02** Demonstrate same-depth overlap and [35 seconds of depth-two and depth-four overlap](evidence/stage-a02-primary-20261215/run.json) with an accepted join.
+- [ ] **A02** Repeat both overlaps, negative controls, sealed dependencies, browser capture and exact settlement within the original window.
+- [x] **A03** Reject invalid identities and cycles and enforce limits under competing admissions in API tests.
+- [ ] **A03** Run the complete negative and concurrent admission suite against the deployed controller.
+- [x] **A04** Recover both Task UIDs and the same seal after six interrupted writes.
+- [ ] **A04** Restart the manager and replay the same reporter across creation and sealing faults.
+- [x] **A05** Hold revision two after stale approvals and demonstrate exact approval in a live run.
+- [ ] **A05** Repeat stale, ambiguous and exact CLI approvals in the same shipping run.
+- [x] **A06** Recover a halt after restart, reject stale resume and accept the sibling in a live diagnostic.
+- [ ] **A06** Verify terminal executor failure, separate executor and verifier holds, and exact resume under shipping images.
+- [x] **A07** Exercise bounded repair, infrastructure retries and [filter repair acceptance for 328 fixture cents](evidence/stage-qualification-progress-20261216.json).
+- [ ] **A07** Finish tournament repair after the 20-minute timeout. Inject infrastructure, quality, integration and acceptance faults with restarts.
+- [x] **A08** Cull one branch, preserve its sibling, block the stale join and revalidate it through the CLI and test API.
+- [ ] **A08** Repeat rescope, drainage and join recovery with running workers.
+- [x] **A09** Verify ancestor concurrency, budget boundaries and single settlement of lost Jobs in API tests.
+- [ ] **A09** Reconcile every role through live contention and restart.
+- [x] **A10** Recover one suspended Job after losing its create response and retain exact spend after expiry.
+- [ ] **A10** Complete interruption tests at every write, acknowledgement, refund and acceptance boundary.
+
+### Read-only workbench
+
+- [x] **A11** Verify desktop and mobile layouts on running and accepted workflows, including 18 reachable sources.
+- [ ] **A11** Repeat all three viewport sizes on the shipping dashboard with the required fixture and real Project.
+- [x] **A12** Verify resizing, presets, pins, persisted layouts and recovery from malformed storage.
+- [ ] **A12** Complete the live layout sequence with stable selection and no unresolved snapshot conflicts.
+- [x] **A13** Verify Task and join selection, pinned evidence, deep links and history navigation.
+- [ ] **A13** Cover every role and event, title changes, identity collisions and Back navigation together.
+- [x] **A14** Observe a growing executor stream and 18 terminal sources. Verify reconnect in a separate run.
+- [ ] **A14** Test late cross-Project responses, missing Pods, reconnect, pause, follow and termination together.
+- [x] **A15** Match 18 sources to Kubernetes Jobs and Pods. Test independent Job and Pod events with fixtures.
+- [ ] **A15** Verify live events, retries and expiry across all roles, including reducers and reporters.
+- [x] **A16** Reconcile role totals and verify exact artifact commits and digests.
+- [ ] **A16** Exercise unknown costs, overlapping budgets, stale gates, missing attribution and read-only handoffs together.
+- [x] **A17** Navigate the tree, dependencies and named separators by keyboard.
+- [ ] **A17** Complete screen-reader, reduced-motion, focus and announcement checks on the running dashboard.
+
+### Adoption and rollback
+
+- [x] **A18** Verify legacy links and simultaneous legacy and Stage Jobs in scoped tests.
+- [ ] **A18** Demonstrate live coexistence, browser continuity and independent settlement under shipping Helm permissions.
+- [x] **A19** Import into a distinct Project with retained provenance and zero inherited spend. Exercise all three disabled configurations in process.
+- [ ] **A19** Restart under each disabled configuration, settle admitted work and continue legacy execution under the shipping chart.
+
+### Representative coding
+
+- [x] [Freeze the duplicate-node regression](evidence/stage-coding-20261214.json) and prepare the combined $20 spending limit.
+- [ ] Run the shipping worker with an authorized provider.
+- [ ] Obtain independent acceptance of the fix and reconcile all charges against the $20 cap.
+
+Production rollout and legacy API removal remain separate.
 
 ## 2026-12-16 — Join and interrupted import
 
