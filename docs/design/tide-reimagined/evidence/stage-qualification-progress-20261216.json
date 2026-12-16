@@ -1,0 +1,82 @@
+{
+  "base": "0d0f8e8d32ce62617517ea08cdf7d49ae9907ef5",
+  "scope": "Local runs only. The API rerun used fc571467. The focused tests used development overlays and predate further replay optimizations. These results do not qualify the new image candidate.",
+  "api": {
+    "file": "rescope-shipping-fc571467-test-int-fast.log",
+    "sha256": "237691b40d295dd9288fba4013e059e8b7adbf489049571cbd7649c8a4e8d9e8",
+    "observation": "70 completed cases. Join revalidation passed in 48.030s. 10m timeout during cull. Make stopped before subsequent groups."
+  },
+  "profile": {
+    "file": "recovery-capacity-before.log.block",
+    "sha256": "54aada8b1a409f7da10f14dcff03fdb24f1268ea41b4ca845e0a78f04819e7cc",
+    "observation": "Before changing the inventory read. In the focused ancestor case, 30.49s of cumulative blocking in client.Get, 9.21s in ReadProjectInventory including nested operations."
+  },
+  "stage": {
+    "file": "recovery-quality-obs-stage2.log",
+    "sha256": "ab37e23cbde7a3e60a14fd23225912b2453cd9c7788636e07fb1cff192104c14",
+    "observation": "25 top-level Stage tests passed including authority, ledger, settlement and replay controls."
+  },
+  "repairBaseline": {
+    "file": "recovery-quality-round-red.log",
+    "sha256": "64d92cf11fcee0986bb78b4d8329bb997411858e61c3ac12e8bac8a3fe04e572",
+    "observation": "Both strategies hit the unsupported multi-candidate repair guard."
+  },
+  "repairFirst": {
+    "file": "recovery-quality-round-first.log",
+    "sha256": "15a5d4d28a7423b6cc4f4b87ff2444bf492509222cec707996365260483090ad",
+    "observation": "Both scenarios expected a new planner during settlement instead of in the following reconcile."
+  },
+  "repairSecond": {
+    "file": "recovery-quality-round-second.log",
+    "sha256": "a2e551ca2c3ebb534c391d2736225f0f5f32d03ae220b9a39d6fcd64962a5db7",
+    "observation": "Generate-and-filter repair accepted. Tournament repair unfinished when combined 20m watchdog expired."
+  },
+  "filter": {
+    "record": {
+      "file": "recovery-quality-round-second.log-evidence/filter.json",
+      "sha256": "b01af1ad86bc77bba90fd8ac7577db228868a2f1ff5712f7b09eecacd58b6441",
+      "observation": "Kubernetes test API and Git with simulated Job completion. No provider charges."
+    },
+    "stage": {
+      "kind": "Stage",
+      "name": "stage-2029fc606df41d9f44d07e3faa3e001319903f17efa0fd78ea37",
+      "uid": "d25384e5-67ed-41de-980d-7b9e7f72ed82"
+    },
+    "status": "StageAccepted",
+    "projectCents": 328,
+    "initialPlanningCents": 148,
+    "loopCents": 180,
+    "members": [
+      {
+        "id": "tide-stage-outcome-de7ffc0ae4ca827edb3101b92415f8d2c600f659",
+        "role": "outcome",
+        "cents": 13
+      },
+      {
+        "id": "tide-stage-plan-e95ac65c39ee32281148c59055d6853299e04113",
+        "role": "planner",
+        "cents": 37
+      },
+      {
+        "id": "tide-stage-plan-4c88e9490b28448c772a490def41ddd94ab9d2d7",
+        "role": "planner",
+        "cents": 37
+      },
+      {
+        "id": "tide-stage-plan-778324a4976254c39ab47124ab277666568e123e",
+        "role": "planner",
+        "cents": 37
+      },
+      {
+        "id": "tide-stage-plan-2a774cffef96d34ad5fa20aee505afed9e6959a0",
+        "role": "planner",
+        "cents": 37
+      },
+      {
+        "id": "tide-stage-outcome-898de28cddff94a2068139ae93a663d2dfb2d211",
+        "role": "outcome",
+        "cents": 19
+      }
+    ]
+  }
+}

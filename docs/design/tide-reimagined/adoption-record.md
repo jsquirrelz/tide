@@ -1,5 +1,16 @@
 # Adoption implementation record
 
+## December 16 integrated rerun and repair progress
+
+The [qualification log](evidence/stage-qualification-progress-20261216.json)
+distinguishes the API rerun from the focused development tests. Join
+revalidation passed before the integration watchdog expired in cull.
+The combined repair test accepted the filter case and timed out during
+the tournament case. The filter case charged four initial slots at 37
+fixture cents each. The rejected evaluation, four repair slots and final
+evaluation added 13, 148 and 19 cents respectively. Total simulated spend
+was 328 cents. This run used no billed provider.
+
 ## December 16 embedded workbench and Helm configuration
 
 The first clean build passed all 527 dashboard tests but exposed a stale

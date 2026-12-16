@@ -1,5 +1,20 @@
 # Current adoption acceptance
 
+## December 16 qualification status
+
+All 19 rows have evidence. No row has final sign-off against the current
+shipping candidate. The detailed matrix below links the runs for each row.
+Earlier passes remain tied to the source and environment where they ran.
+
+| Area | Demonstrated | Still open |
+| --- | --- | --- |
+| Source | Lint and unit checks on the earlier revision, dashboard freshness and Helm renders. The [API rerun](evidence/stage-qualification-progress-20261216.json) passed join revalidation. | The API watchdog expired during cull after 70 of 83 cases. Complete integration and both uncached race suites on the final source. |
+| A01–A02 | [Two Tasks, root and Project accepted](evidence/stage-clean-a01-direct-two.json) on the October build. [Different-depth run](evidence/stage-a02-primary-20261215/run.json) recorded 35 seconds of overlap. | Repeat both with shipping images and correlate the full Job inventory, accepted dependencies, browser capture and settlement. |
+| A03–A10 | API and CLI rejection, recovery, approval, halt, rescope, capacity and settlement checks. [Filter repair](evidence/stage-qualification-progress-20261216.json) reached StageAccepted with 328 simulated cents. | Tournament repair timed out in the combined test. Complete live fault injection and restart checks, including settlement and acceptance boundaries. |
+| A11–A17 | Real active and accepted viewport checks, layouts, selection, stream growth, 18 terminal sources, cost and artifact checks and keyboard navigation. | Complete the real-endpoint procedure on the shipped dashboard, including stale responses, reconnect, independent events and accessibility. |
+| A18–A19 | CLI import with distinct identity, in-process coexistence, disabled switch combinations and Helm renders. | Run both workloads under shipping permissions and verify each rollback combination through restart and settlement. |
+| Coding | [Regression frozen](evidence/stage-coding-20261214.json). | Execute with the provider, verify independently and reconcile the actual charges within the combined $20 cap. |
+
 ## 2026-12-16 — Join and interrupted import
 
 [Source checks and interruption evidence](evidence/stage-join-recovery-20261216.json)
