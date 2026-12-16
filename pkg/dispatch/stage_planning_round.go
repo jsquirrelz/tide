@@ -17,6 +17,7 @@ limitations under the License.
 package dispatch
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -103,4 +104,39 @@ func (r *StagePlanningRound) JobCount() (int64, error) {
 		return 0, fmt.Errorf("inconsistent Stage planning strategy and panel")
 	}
 	return jobs, nil
+}
+
+// FilterCandidateScore preserves the existing Tidepool weighting. Only a
+// blocker has special severity. Lower scores win among approved proposals.
+func FilterCandidateScore(d GateDecision) int {
+	score := 0
+	for _, finding := range d.Findings {
+		if finding.Severity == "blocker" {
+			score += 1000
+		} else {
+			score++
+		}
+	}
+	return score
+}
+
+// RankFilteredProposals returns one-based candidate positions. Both the
+// publisher and admission webhook recompute the same decision independently.
+func RankFilteredProposals(round *StagePlanningRound, votes []GateDecision) ([]int32, error) {
+	if _, err := round.JobCount(); err != nil {
+		return nil, err
+	}
+	if round.Panel != nil || len(votes) != int(round.Candidates) {
+		return nil, fmt.Errorf("filter requires one decision per candidate")
+	}
+	var approved []int32
+	for i, v := range votes {
+		if v.Verdict == VerdictApproved {
+			approved = append(approved, int32(i+1))
+		}
+	}
+	slices.SortFunc(approved, func(a, b int32) int {
+		return cmp.Or(cmp.Compare(FilterCandidateScore(votes[a-1]), FilterCandidateScore(votes[b-1])), cmp.Compare(a, b))
+	})
+	return approved, nil
 }

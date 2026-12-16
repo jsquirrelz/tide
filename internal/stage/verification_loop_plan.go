@@ -19,6 +19,7 @@ package stage
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"reflect"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 const plannerProposalReferencePrefix = "refs/tide/stage-proposals/"
@@ -55,6 +57,34 @@ func verifyVerificationLoopPlannerPlan(ctx context.Context, repo *gogit.Reposito
 	if err != nil {
 		return err
 	}
+	return verifyRetainedPlan(ctx, repo, scope, plan, input, out, nil)
+}
+
+// ValidateFilterPlan independently reconstructs the selected author and the
+// exact committed file tree before allowing a first plan on a sealed child.
+func ValidateFilterPlan(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, plan *tidev1.StagePlanBinding, policy ResolvedPolicy) error {
+	input, err := ReadPlannerExecutionInput(ctx, repo, scope)
+	if err != nil {
+		return err
+	}
+	if plan == nil || input.Round == nil || !reflect.DeepEqual(input.Policy, policy) {
+		return fmt.Errorf("filter publication requires matching planning policy and round")
+	}
+	p := PlannerPlanPublication{Repository: repo, Rank: dispatch.RankFilteredProposals}
+	winner, record, err := p.selectProducer(ctx, scope, input)
+	if err != nil {
+		return err
+	}
+	if err := checkPublicationInput(scope, winner.Input, &winner.Execution); err != nil {
+		return err
+	}
+	if err := validatePlannerProducer(scope, plan, &winner.Execution); err != nil {
+		return err
+	}
+	return verifyRetainedPlan(ctx, repo, scope, plan, winner.Input, *winner.Output, record)
+}
+
+func verifyRetainedPlan(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, plan *tidev1.StagePlanBinding, input *PlannerInput, out dispatch.EnvelopeOut, selection *plannerSelection) error {
 	proposal, err := DecodePlannerEnvelope(out, input.Limits, func(*PlannerProposal) error { return nil })
 	if err != nil {
 		return err
@@ -71,7 +101,7 @@ func verifyVerificationLoopPlannerPlan(ctx context.Context, repo *gogit.Reposito
 	if err != nil {
 		return err
 	}
-	name := plumbing.ReferenceName(fmt.Sprintf("%s%x/%x", plannerProposalReferencePrefix, sha256.Sum256([]byte(input.Stage.UID)), sha256.Sum256([]byte(planned.Execution.ID))))
+	name := plumbing.ReferenceName(fmt.Sprintf("%s%x/%x", plannerProposalReferencePrefix, sha256.Sum256([]byte(input.Stage.UID)), sha256.Sum256([]byte(out.AttemptID))))
 	hash, exists := refs[name]
 	if !exists {
 		return fmt.Errorf("repair planner proposal retention is absent")
@@ -84,7 +114,7 @@ func verifyVerificationLoopPlannerPlan(ctx context.Context, repo *gogit.Reposito
 		return fmt.Errorf("repair planner proposal base lineage changed")
 	}
 	artifact := func(path string, raw []byte) tidev1.StageArtifactRef {
-		return tidev1.StageArtifactRef{Path: path, Commit: hash.String(), SHA256: plannerInputDigest(raw), SourceUID: input.Stage.UID, ExecutionID: planned.Execution.ID}
+		return tidev1.StageArtifactRef{Path: path, Commit: hash.String(), SHA256: plannerInputDigest(raw), SourceUID: input.Stage.UID, ExecutionID: out.AttemptID}
 	}
 	expected.Spec.Plan.Artifact = artifact("plan.md", []byte(proposal.PlanningMarkdown))
 	expected.Spec.Plan.ChildrenManifest = artifact("manifest.json", manifest)
@@ -92,6 +122,12 @@ func verifyVerificationLoopPlannerPlan(ctx context.Context, repo *gogit.Reposito
 		return fmt.Errorf("repair plan differs from its exact retained planner output")
 	}
 	files := map[string][]byte{"plan.md": []byte(proposal.PlanningMarkdown), "manifest.json": manifest}
+	if selection != nil {
+		files["planning-round.json"], err = json.Marshal(selection)
+		if err != nil {
+			return err
+		}
+	}
 	for name, raw := range prompts {
 		files["task-prompts/"+name] = raw
 	}
@@ -118,7 +154,7 @@ func verifyVerificationLoopProposalTree(ctx context.Context, repo *gogit.Reposit
 	if err != nil {
 		return err
 	}
-	expectedCount := 2
+	expectedCount := len(files) - promptCount
 	if promptCount > 0 {
 		expectedCount++
 	}

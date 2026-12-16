@@ -54,12 +54,17 @@ import (
 // These tests use Ginkgo (BDD-style Go testing framework). Refer to
 // http://onsi.github.io/ginkgo/ to learn more about Ginkgo.
 
+// Only this namespace admits real Stage writes. Other fixtures retain the
+// disabled installation or their explicit schema-only label.
+const filterAdmissionNamespace = "stage-filter-admission"
+
 var (
-	ctx       context.Context
-	cancel    context.CancelFunc
-	testEnv   *envtest.Environment
-	cfg       *rest.Config
-	k8sClient client.Client
+	filterAdmissionWorkspace string
+	ctx                      context.Context
+	cancel                   context.CancelFunc
+	testEnv                  *envtest.Environment
+	cfg                      *rest.Config
+	k8sClient                client.Client
 	// mgrClient is the manager's cached client; it supports custom field indexers
 	// registered via mgr.GetFieldIndexer(). Use mgrClient in reconcilers that
 	// call MatchingFields on custom indexes (e.g., taskPlanRefIndexKey).
@@ -198,9 +203,10 @@ var _ = BeforeSuite(func() {
 	Expect(webhookv1alpha3.SetupPlanWebhookWithManager(mgr, "warn")).To(Succeed())
 	Expect(webhookv1alpha3.SetupWaveWebhookWithManager(mgr)).To(Succeed())
 	// Phase 04.1 P4.2 — Project AllowedRoutes denylist webhook (serves v1alpha3, Phase 40 plan 40-03).
-	Expect(webhookv1alpha3.SetupProjectWebhookWithManager(mgr, "")).To(Succeed())
-	Expect(webhookv1alpha3.SetupTaskWebhookWithManager(mgr, "")).To(Succeed())
-	Expect(webhookv1alpha3.SetupStageWebhookWithManager(mgr, "")).To(Succeed())
+	filterAdmissionWorkspace = GinkgoT().TempDir()
+	Expect(webhookv1alpha3.SetupProjectWebhookWithManager(mgr, filterAdmissionNamespace)).To(Succeed())
+	Expect(webhookv1alpha3.SetupTaskWebhookWithManager(mgr, filterAdmissionNamespace)).To(Succeed())
+	Expect(webhookv1alpha3.SetupStageWebhookWithWorkspace(mgr, filterAdmissionNamespace, filterAdmissionWorkspace)).To(Succeed())
 
 	// mgrClient is the manager's cached client; supports custom field indexers.
 	mgrClient = mgr.GetClient()

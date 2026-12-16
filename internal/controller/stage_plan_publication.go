@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -72,10 +73,17 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 			}
 			return lease.Check(ctx)
 		}
+		resolved := stageadmission.ResolvePolicy(ancestry.PolicyLayers()...)
+		if planning := resolved.Policy.Planning; planning != nil && planning.Strategy != nil && *planning.Strategy == "generateAndFilter" {
+			handled, err := r.advanceStageFilter(ctx, repo, &current, ancestry.Project, lease)
+			if handled || err != nil {
+				return err
+			}
+		}
 		name, email := resolveAgentIdentity(ancestry.Project, r.Deps.HelmProviderDefaults)
 		var batch *stageadmission.PlannerProposal
 		var retainedInput *stageadmission.PlannerInput
-		publisher := stageadmission.PlannerPlanPublication{Reader: r.APIReader, Writer: r.Client, Repository: repo, AuthorName: name, AuthorEmail: email,
+		publisher := stageadmission.PlannerPlanPublication{Rank: rankStageProposals, Reader: r.APIReader, Writer: r.Client, Repository: repo, AuthorName: name, AuthorEmail: email,
 			Check: func(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput) error {
 				retainedInput = input
 				if err := lease.Check(ctx); err != nil {
@@ -186,6 +194,19 @@ func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *g
 	} else if isStageRepairPlanner(scope) {
 		return fmt.Errorf("repair planner lacks its original evaluation")
 	}
+	if input.Round != nil {
+		round, err := r.stageRoundConfig(project, policy)
+		if err != nil {
+			return err
+		}
+		if round == nil || round.Panel != nil || input.Round.Slot.Role != "planner" {
+			return fmt.Errorf("stage planning strategy changed before publication")
+		}
+		actual.Round, err = stageadmission.NewPlannerRoundStep(actual, *round, input.Round.Prior)
+		if err != nil {
+			return err
+		}
+	}
 	if input.Version == 1 {
 		actual.Version, actual.Ancestry = 1, nil
 	}
@@ -243,4 +264,38 @@ func (r *StageReconciler) validateStagePlanProposal(ctx context.Context, repo *g
 		return err
 	}
 	return fenceStagePlannerAncestry(ctx, r.APIReader, chain)
+}
+
+// advanceStageFilter runs under the same Project lease as publication. No
+// candidate can publish itself. The final voter hands off to the publisher.
+func (r *StageReconciler) advanceStageFilter(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) (bool, error) {
+	current, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
+	if err != nil {
+		return false, err
+	}
+	step := current.Round
+	if step == nil || step.Config.Panel != nil || current.Repair != nil {
+		return false, fmt.Errorf("missing filter round on the settled planner")
+	}
+	if step.Slot.Role == "verifier" && step.Slot.Candidate == step.Config.Candidates {
+		return false, nil
+	}
+	if !r.PlannerDispatchEnabled {
+		return true, r.recordStagePublicationHold(ctx, scope, "StageDispatchDisabled", "The planning round is waiting for dispatch to resume")
+	}
+	if err := r.checkStagePlannerSettlementStopped(ctx, scope); err != nil {
+		return true, err
+	}
+	e := scope.Status.PlannerExecution
+	next := &stageadmission.PlannerRoundStep{Prior: append(slices.Clone(step.Prior), e.ID)}
+	input, owner, err := r.stagePlannerInputAt(ctx, repo, scope, next)
+	if err != nil {
+		return true, err
+	}
+	if owner.ResourceVersion != project.ResourceVersion || input.Round == nil || input.Round.ID != step.ID {
+		return true, fmt.Errorf("stage planning round changed before next slot")
+	}
+	writer := r.stageIntentWriter(repo, project, lease)
+	_, err = writer.Ensure(ctx, scope, input, e.Attempt+1, metav1.Now())
+	return true, err
 }

@@ -17,7 +17,6 @@ limitations under the License.
 package controller
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 
@@ -33,21 +32,18 @@ func rankStageProposals(
 	if _, err := round.JobCount(); err != nil {
 		return nil, err
 	}
-	seats := 1
-	if round.Panel != nil {
-		seats = round.Panel.K
+	if round.Panel == nil {
+		return pkgdispatch.RankFilteredProposals(round, votes)
 	}
+	seats := round.Panel.K
 	if int64(len(votes)) != int64(seats)*int64(round.Candidates) {
 		return nil, fmt.Errorf("expected %d checks per candidate for %d proposals", seats, round.Candidates)
 	}
 	decisions := make([]pkgdispatch.GateDecision, round.Candidates)
 	var approved []int32
 	for i := range decisions {
-		d := votes[i*seats]
-		if round.Panel != nil {
-			reduce := round.Panel.Reduce
-			d = reduceGateDecisions(votes[i*seats:(i+1)*seats], reduce.Strategy, reduce.MinSuccess)
-		}
+		reduce := round.Panel.Reduce
+		d := reduceGateDecisions(votes[i*seats:(i+1)*seats], reduce.Strategy, reduce.MinSuccess)
 		decisions[i] = d
 		if d.Verdict == pkgdispatch.VerdictApproved {
 			approved = append(approved, int32(i)+1)
@@ -55,10 +51,7 @@ func rankStageProposals(
 	}
 	slices.SortFunc(approved, func(i, j int32) int {
 		a, b := decisions[i-1], decisions[j-1]
-		if round.Panel != nil {
-			return compareTournamentDecisions(a, b, int(i), int(j))
-		}
-		return cmp.Or(cmp.Compare(filterCandidateScore(a), filterCandidateScore(b)), cmp.Compare(i, j))
+		return compareTournamentDecisions(a, b, int(i), int(j))
 	})
 	return approved, nil
 }

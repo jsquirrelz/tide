@@ -341,33 +341,9 @@ func pickQuorumWinner(siblings []tideprojectv1alpha3.Task) *tideprojectv1alpha3.
 	return winner
 }
 
-// filterScoreBlockerWeight/filterScoreOtherWeight give a "blocker"-severity
-// Finding (gateCommandFindingSeverity, task_controller.go:3167) an
-// overwhelming weight versus every other Finding on the same candidate
-// (D-06: "blocker weight >> other-findings count") — this EXTENDS
-// severityScore's family (plan_controller.go:1785) rather than inventing an
-// incompatible second formula (RESEARCH Assumption A2: only "blocker" is an
-// enforced severity token today; every other Severity string is unweighted
-// free text, counted equally as "other").
-const (
-	filterScoreBlockerWeight = 1000
-	filterScoreOtherWeight   = 1
-)
-
-// filterCandidateScore scores one candidate's landed GateDecision: every
-// "blocker"-severity Finding counts at filterScoreBlockerWeight, every
-// remaining Finding counts at filterScoreOtherWeight. Lower is better —
-// pickFilterWinner picks the MINIMUM among floor-clearing candidates.
+// Use the same severity weights for legacy selection and Stage admission.
 func filterCandidateScore(d pkgdispatch.GateDecision) int {
-	var blockers, other int
-	for _, f := range d.Findings {
-		if f.Severity == gateCommandFindingSeverity {
-			blockers++
-		} else {
-			other++
-		}
-	}
-	return blockers*filterScoreBlockerWeight + other*filterScoreOtherWeight
+	return pkgdispatch.FilterCandidateScore(d)
 }
 
 // filterTidepoolIndex parses owner.LabelTidepoolIndex off sibling's own

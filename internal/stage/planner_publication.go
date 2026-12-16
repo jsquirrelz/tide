@@ -125,7 +125,7 @@ func (p PlannerPlanPublication) selectProducer(ctx context.Context, scope *tidev
 	step := input.Round
 	if p.Rank == nil || step.Config.Panel != nil || input.Repair != nil || step.Slot.Role != "verifier" ||
 		step.Slot.Candidate != step.Config.Candidates {
-		return nil, nil, fmt.Errorf("Stage planning round requires a selected producer")
+		return nil, nil, fmt.Errorf("stage planning round requires a selected producer")
 	}
 	history, err := ReadSettledPlannerRound(ctx, p.Repository, scope)
 	if err != nil {

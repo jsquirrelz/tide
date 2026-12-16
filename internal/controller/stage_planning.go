@@ -109,28 +109,7 @@ func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *
 		if err != nil {
 			return err
 		}
-		name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
-		writer := stageadmission.PlannerIntentWriter{Reader: r.APIReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email, Check: func(checkCtx context.Context, current *tidev1.Stage, expected *stageadmission.PlannerInput) error {
-			if err := lease.Check(checkCtx); err != nil {
-				return err
-			}
-			actual, _, err := r.stagePlannerInput(checkCtx, repo, current)
-			if err != nil {
-				return err
-			}
-			a, err := json.Marshal(actual)
-			if err != nil {
-				return err
-			}
-			b, err := json.Marshal(expected)
-			if err != nil {
-				return err
-			}
-			if string(a) != string(b) {
-				return fmt.Errorf("stage planning inputs changed during preparation")
-			}
-			return lease.Check(checkCtx)
-		}}
+		writer := r.stageIntentWriter(repo, project, lease)
 		attempt := int32(1)
 		if scope.Status.PlannerExecution != nil {
 			attempt = scope.Status.PlannerExecution.Attempt
@@ -141,7 +120,36 @@ func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *
 	return result, err
 }
 
+func (r *StageReconciler) stageIntentWriter(repo *gogit.Repository, project *tidev1.Project, lease *stageadmission.AdmissionLease) stageadmission.PlannerIntentWriter {
+	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+	return stageadmission.PlannerIntentWriter{Reader: r.APIReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email, Check: func(checkCtx context.Context, current *tidev1.Stage, expected *stageadmission.PlannerInput) error {
+		if err := lease.CheckProject(checkCtx, project); err != nil {
+			return err
+		}
+		actual, owner, err := r.stagePlannerInputAt(checkCtx, repo, current, expected.Round)
+		if err != nil {
+			return err
+		}
+		a, err := json.Marshal(actual)
+		if err != nil {
+			return err
+		}
+		b, err := json.Marshal(expected)
+		if err != nil {
+			return err
+		}
+		if owner.UID != project.UID || owner.ResourceVersion != project.ResourceVersion || string(a) != string(b) {
+			return fmt.Errorf("stage planning inputs changed during preparation")
+		}
+		return lease.CheckProject(checkCtx, project)
+	}}
+}
+
 func (r *StageReconciler) stagePlannerInput(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) (*stageadmission.PlannerInput, *tidev1.Project, error) {
+	return r.stagePlannerInputAt(ctx, repo, scope, nil)
+}
+
+func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, position *stageadmission.PlannerRoundStep) (*stageadmission.PlannerInput, *tidev1.Project, error) {
 	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, scope)
 	if err != nil {
 		return nil, nil, err
@@ -153,12 +161,19 @@ func (r *StageReconciler) stagePlannerInput(ctx context.Context, repo *gogit.Rep
 		return nil, nil, err
 	}
 	policy := stageadmission.ResolvePolicy(ancestry.PolicyLayers()...)
-	round, err := r.resolveStagePlanningRound(ancestry.Project, policy)
+	// Charge the full estimate only on entry. A replay or continuation
+	// already includes settled charges and current authoritative reservations.
+	var round *pkgdispatch.StagePlanningRound
+	if position == nil {
+		round, err = r.resolveStagePlanningRound(ancestry.Project, policy)
+	} else {
+		round, err = r.stageRoundConfig(ancestry.Project, policy)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if round != nil {
-		return nil, nil, fmt.Errorf("%w: %w: %s requires a Stage planning round, cannot publish a single planner intent", errStagePlanningHeld, errStageCapabilityUnavailable, round.Strategy)
+	if round != nil && (round.Panel != nil || scope.Spec.Plan != nil) {
+		return nil, nil, fmt.Errorf("%w: %w: this planning round needs auxiliary reduction or repair support", errStagePlanningHeld, errStageCapabilityUnavailable)
 	}
 	inventory, err := stageadmission.ReadProjectInventory(ctx, r.APIReader, ancestry.Project)
 	if err != nil {
@@ -197,10 +212,43 @@ func (r *StageReconciler) stagePlannerInput(ctx context.Context, repo *gogit.Rep
 		return nil, nil, fmt.Errorf("%w: %v", errStagePlanningHeld, err)
 	}
 	input.Repair = repair
+	if round != nil {
+		if err := r.bindFilterSlot(ctx, repo, scope, ancestry.Project, input, round, position); err != nil {
+			return nil, nil, err
+		}
+	}
 	if err := fenceStagePlannerAncestry(ctx, r.APIReader, ancestry); err != nil {
 		return nil, nil, err
 	}
 	return input, ancestry.Project, nil
+}
+
+func (r *StageReconciler) bindFilterSlot(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput, config *pkgdispatch.StagePlanningRound, position *stageadmission.PlannerRoundStep) error {
+	var prior []string
+	if position != nil {
+		prior = position.Prior
+	}
+	step, err := stageadmission.NewPlannerRoundStep(input, *config, prior)
+	if err != nil {
+		return err
+	}
+	input.Round = step
+	provider, image, caps, err := r.resolveStageOutcomeRuntime(project, scope)
+	if err != nil {
+		return fmt.Errorf("%w: %w: review runtime: %w", errStagePlanningHeld, errStageCapabilityUnavailable, err)
+	}
+	if step.Slot.Role != "verifier" {
+		return nil
+	}
+	input.Provider, input.Image, input.Caps = provider, image, caps
+	if position != nil && position.Review != nil {
+		// Ensure checks the entire archive independently. Rebuilding
+		// mutable policy and runtime here needs no second archive walk.
+		review := *position.Review
+		step.Review = &review
+		return nil
+	}
+	return input.BindPlannerReview(ctx, repo)
 }
 
 func stagePlannerInputAncestry(ancestry *stageadmission.Ancestry) []stageadmission.TaskInputAncestor {
@@ -316,6 +364,21 @@ func (r *StageReconciler) stagePlanningHeadroom(ctx context.Context, ancestry *s
 // requires a supplied plan. Each advanced strategy needs its own Stage
 // configuration and headroom for all candidates, checks and paid reduction.
 func (r *StageReconciler) resolveStagePlanningRound(project *tidev1.Project, policy stageadmission.ResolvedPolicy) (*pkgdispatch.StagePlanningRound, error) {
+	round, err := r.stageRoundConfig(project, policy)
+	if err != nil || round == nil {
+		return round, err
+	}
+	estimate, err := round.EstimateCents(r.Deps.ReserveEstimateCents)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errStagePlanningHeld, err)
+	}
+	if project == nil || r.Deps.Reservations == nil || !r.Deps.Reservations.HasHeadroom(project, estimate) {
+		return nil, fmt.Errorf("%w: Stage planning round requires %d cents of Project headroom", errStagePlanningHeld, estimate)
+	}
+	return round, nil
+}
+
+func (r *StageReconciler) stageRoundConfig(project *tidev1.Project, policy stageadmission.ResolvedPolicy) (*pkgdispatch.StagePlanningRound, error) {
 	if err := stageadmission.ValidatePolicy(policy.Policy); err != nil {
 		return nil, err
 	}
@@ -337,13 +400,6 @@ func (r *StageReconciler) resolveStagePlanningRound(project *tidev1.Project, pol
 	}
 	if int(round.Candidates) > rails.AggregateCap {
 		return nil, fmt.Errorf("%w: Stage planning candidates exceed the aggregate cap", errStagePlanningHeld)
-	}
-	estimate, err := round.EstimateCents(r.Deps.ReserveEstimateCents)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errStagePlanningHeld, err)
-	}
-	if project == nil || r.Deps.Reservations == nil || !r.Deps.Reservations.HasHeadroom(project, estimate) {
-		return nil, fmt.Errorf("%w: Stage planning round requires %d cents of Project headroom", errStagePlanningHeld, estimate)
 	}
 	return round, nil
 }

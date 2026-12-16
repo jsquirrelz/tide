@@ -18,7 +18,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -66,28 +65,7 @@ func (r *StageReconciler) verifyStageDispatchInput(checkCtx context.Context, cur
 	if err != nil {
 		return nil, err
 	}
-	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
-	writer := stageadmission.PlannerIntentWriter{Reader: r.APIReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email, Check: func(inner context.Context, verified *tidev1.Stage, expected *stageadmission.PlannerInput) error {
-		if err := lease.CheckProject(inner, project); err != nil {
-			return err
-		}
-		actual, p, err := r.stagePlannerInput(inner, repo, verified)
-		if err != nil {
-			return err
-		}
-		a, err := json.Marshal(actual)
-		if err != nil {
-			return err
-		}
-		b, err := json.Marshal(expected)
-		if err != nil {
-			return err
-		}
-		if p.UID != project.UID || p.ResourceVersion != project.ResourceVersion || string(a) != string(b) {
-			return fmt.Errorf("stage reservation inputs changed")
-		}
-		return lease.CheckProject(inner, project)
-	}}
+	writer := r.stageIntentWriter(repo, project, lease)
 	observed, err := writer.Ensure(checkCtx, current, input, current.Status.PlannerExecution.Attempt, current.Status.PlannerExecution.RequestedAt)
 	if err != nil {
 		return nil, err

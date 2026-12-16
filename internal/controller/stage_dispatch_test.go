@@ -25,6 +25,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"time"
 
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
@@ -749,4 +750,114 @@ func assertStageNoWorkPublication(ctx context.Context, r *StageReconciler, paren
 	Expect(project.Status.Budget.PendingUsage).To(BeNil())
 	Expect(project.Annotations[budget.StageBypassClaimAnnotation]).To(BeEmpty())
 	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
+}
+
+func assertFilterPlanningAPI(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, pvc, repoPath string) {
+	r.Deps.Reservations = budget.NewReservationStore()
+	r.Deps.ReserveEstimateCents = 250
+	r.Deps.GenerateFilterDefaults = map[string]dispatch.GenerateFilterLevelDefault{stagePlannerLevel: {Enabled: true, N: 2}}
+	r.Deps.VerifierImage = "example.invalid/verifier@sha256:" + strings.Repeat("b", 64)
+	r.SharedPVCName = pvc
+	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)}
+	refresh := func() {
+		Expect(k8sClient.Get(ctx, req.NamespacedName, scope)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	}
+	_, err := r.Reconcile(ctx, req)
+	Expect(err).NotTo(HaveOccurred())
+	refresh()
+	Expect(scope.Status.PlannerExecution).NotTo(BeNil(), "configured filter was held: %v", scope.Status.Conditions)
+	repo, err := r.stageRepository(scope)
+	Expect(err).NotTo(HaveOccurred())
+	input, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(input.Round).NotTo(BeNil())
+	reserved, err := r.reserveStagePlannerIntent(ctx, scope)
+	Expect(err).NotTo(HaveOccurred())
+	assertStagePlannerJobContract(r, reserved, project, input, pvc, repoPath)
+	signing := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: stageSigningSecret, Namespace: project.Namespace}, Data: map[string][]byte{stageSigningKey: r.Deps.SigningKey}}
+	provider := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: project.Spec.ProviderSecretRef, Namespace: project.Namespace}, Data: map[string][]byte{"ANTHROPIC_API_KEY": []byte("fixture-value")}}
+	for _, secret := range []*corev1.Secret{signing, provider} {
+		Expect(k8sClient.Create(ctx, secret)).To(Succeed())
+		defer func() { Expect(k8sClient.Delete(ctx, secret)).To(Succeed()) }()
+	}
+	r.Deps.EndpointAdmission = &podjob.EndpointAdmission{Reader: k8sClient, ReadyForDispatch: func() bool { return true }}
+	r.PlannerDispatchEnabled = true
+	ids := make([]string, 0, 4)
+	for i, role := range []string{"planner", "planner", "verifier", "verifier"} {
+		refresh()
+		Expect(scope.Spec.Plan).To(BeNil())
+		e := scope.Status.PlannerExecution
+		Expect(e.Attempt).To(Equal(int32(i + 1)))
+		Expect(ids).NotTo(ContainElement(e.ID))
+		ids = append(ids, e.ID)
+		_, err = r.Reconcile(ctx, req)
+		Expect(err).NotTo(HaveOccurred())
+		refresh()
+		var job batchv1.Job
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: e.JobName}, &job)).To(Succeed())
+		Expect(job.Spec.Suspend).To(Equal(new(false)))
+		env, err := stageJobEnvelope(&job)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env.Role).To(Equal(role))
+		Expect(env.AttemptID).To(Equal(e.ID))
+		if role == "verifier" {
+			Expect(env.Prompt).To(ContainSubstring(ids[i-2]))
+			Expect(env.Prompt).To(ContainSubstring("planningMarkdown"))
+		}
+		finishFilterPlanningJob(ctx, r, scope, project, &job, i)
+		_, err = r.Reconcile(ctx, req)
+		Expect(err).NotTo(HaveOccurred())
+		refresh()
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(37 * (i + 1))))
+		Expect(project.Status.Budget.PendingUsage).To(BeNil())
+		Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
+		Expect(k8sClient.Delete(ctx, &job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+	}
+	Expect(scope.Status.PlannerExecution.ID).To(Equal(ids[3]))
+	Expect(scope.Spec.Plan).NotTo(BeNil())
+	Expect(scope.Spec.Plan.Artifact.ExecutionID).To(Equal(ids[1]))
+	Expect(scope.Status.AdmittedRevision).NotTo(BeNil())
+	Expect(scope.Status.AdmittedRevision.Seal).NotTo(BeEmpty())
+	history, err := stageadmission.ReadSettledPlannerRound(ctx, repo, scope)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(history).To(HaveLen(4))
+}
+
+func finishFilterPlanningJob(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job, i int) {
+	e := scope.Status.PlannerExecution
+	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(scope.UID), LoopRunID: string(scope.UID), AttemptID: e.ID, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Now().UTC(), Usage: dispatch.Usage{EstimatedCostCents: 37, InputTokens: 100, OutputTokens: 20}}
+	if i < 2 {
+		fixture, err := os.ReadFile("../../pkg/dispatch/testdata/stage_planner_envelope.json")
+		Expect(err).NotTo(HaveOccurred())
+		var proposed dispatch.EnvelopeOut
+		Expect(json.Unmarshal(fixture, &proposed)).To(Succeed())
+		var wire map[string]json.RawMessage
+		Expect(json.Unmarshal(proposed.StageProposal, &wire)).To(Succeed())
+		var manifest stageadmission.ChildManifest[stageadmission.TaskProposal]
+		Expect(json.Unmarshal(wire["manifest"], &manifest)).To(Succeed())
+		manifest.Children[0].Spec.Verification.GateCommand = "test -f out.txt"
+		wire["manifest"], err = json.Marshal(manifest)
+		Expect(err).NotTo(HaveOccurred())
+		wire["planningMarkdown"], err = json.Marshal([]string{"First proposal", "Second proposal"}[i])
+		Expect(err).NotTo(HaveOccurred())
+		out.StageProposal, err = json.Marshal(wire)
+		Expect(err).NotTo(HaveOccurred())
+	} else {
+		out.Verdict = &dispatch.GateDecision{Verdict: dispatch.VerdictBlocked}
+		if i == 3 {
+			out.Verdict.Verdict = dispatch.VerdictApproved
+		}
+	}
+	outputPath := filepath.Join(r.WorkspaceRoot, string(project.UID), "workspace", "envelopes", string(scope.UID)+"-"+e.ID, "out.json")
+	Expect(os.MkdirAll(filepath.Dir(outputPath), 0755)).To(Succeed())
+	raw, err := json.Marshal(out)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(os.WriteFile(outputPath, raw, 0644)).To(Succeed())
+	finished := metav1.NewTime(out.CompletedAt)
+	job.Status.StartTime = e.DispatchStartedAt.DeepCopy()
+	job.Status.CompletionTime = &finished
+	job.Status.Succeeded = 1
+	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue, LastTransitionTime: finished}, {Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: finished}}
+	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
 }
