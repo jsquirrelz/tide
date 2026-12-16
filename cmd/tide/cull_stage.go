@@ -76,7 +76,8 @@ func cullStage(ctx context.Context, c client.Client, ns, target string, o stageC
 	if !force {
 		return fmt.Errorf("tide: ending this Stage revision is irreversible, use --force to confirm")
 	}
-	lease, err := (stage.AdmissionLeaseStore{Reader: c, Writer: c}).Acquire(ctx, targets.Project, string(uuid.NewUUID()))
+	store := stage.AdmissionLeaseStore{Reader: c, Writer: c}
+	lease, err := store.AcquireForOperator(ctx, targets.Project, string(uuid.NewUUID()))
 	if err != nil {
 		return err
 	}

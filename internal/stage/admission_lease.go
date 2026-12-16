@@ -268,3 +268,36 @@ func (s AdmissionLeaseStore) claimExisting(ctx context.Context, current *coordin
 	}
 	return nil
 }
+
+// AdmissionContended recognizes only contention on the original Project
+// Lease during acquisition. A combined failure or a lost response must still
+// surface. Never use this to classify errors from work, renewal or release.
+func AdmissionContended(project *tidev1alpha3.Project, err error) bool {
+	if err == ErrAdmissionLeaseBusy { //nolint:errorlint // joined errors must surface
+		return true
+	}
+	status, ok := err.(*apierrors.StatusError) //nolint:errorlint // only a direct API conflict is contention
+	if !ok || project == nil || project.UID == "" || !apierrors.IsConflict(status) && !apierrors.IsAlreadyExists(status) {
+		return false
+	}
+	details := status.ErrStatus.Details
+	return details != nil && details.Group == coordinationv1.GroupName && details.Kind == "leases" && details.Name == admissionLeaseName(string(project.UID))
+}
+
+// AcquireForOperator waits briefly for a competing writer. It never repeats
+// the operator's action. The caller must revalidate the reviewed snapshot
+// under the returned lease before writing.
+func (s AdmissionLeaseStore) AcquireForOperator(ctx context.Context, project *tidev1alpha3.Project, holder string) (*AdmissionLease, error) {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		lease, err := s.Acquire(ctx, project, holder)
+		if !AdmissionContended(project, err) || !time.Now().Before(deadline) {
+			return lease, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}

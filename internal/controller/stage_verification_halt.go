@@ -36,6 +36,9 @@ var errProjectVerificationHeld = fmt.Errorf("%w: %w", errStagePlanningHeld, errV
 // still uses AcquireForCleanup, including while the halt write is failing.
 func acquireStageWork(ctx context.Context, reader client.Reader, writer client.Client, project *tidev1.Project) (*stageadmission.AdmissionLease, error) {
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: reader, Writer: writer}).Acquire(ctx, project, string(uuid.NewUUID()))
+	if stageadmission.AdmissionContended(project, err) {
+		return nil, stageadmission.ErrAdmissionLeaseBusy
+	}
 	if err != nil {
 		return nil, err
 	}

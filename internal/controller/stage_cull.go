@@ -18,7 +18,6 @@ package controller
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -48,7 +47,7 @@ func (r *StageReconciler) reconcileStageCull(ctx context.Context, scope *tidev1.
 		return ctrl.Result{}, err
 	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, ancestry.Project, string(uuid.NewUUID()))
-	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
+	if stageadmission.AdmissionContended(ancestry.Project, err) {
 		return wait, nil
 	}
 	if err != nil {

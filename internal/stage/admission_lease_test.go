@@ -312,3 +312,42 @@ func TestCleanupLeaseSharesAdmissionExclusionDuringDeletion(t *testing.T) {
 		t.Fatal("cleanup accepted different Project UID")
 	}
 }
+
+func TestAdmissionContentionRequiresOriginalLease(t *testing.T) {
+	_, _, p, _ := admissionLeaseFixture(t)
+	name := admissionLeaseName(string(p.UID))
+	leases := coordinationv1.SchemeGroupVersion.WithResource("leases").GroupResource()
+	collision := apierrors.NewConflict(leases, name, errors.New("changed"))
+	for _, err := range []error{ErrAdmissionLeaseBusy, collision, apierrors.NewAlreadyExists(leases, name)} {
+		if !AdmissionContended(p, err) {
+			t.Fatal("missed acquisition contention", err)
+		}
+	}
+	for _, err := range []error{nil, ErrAdmissionLeaseLost, errors.Join(collision, context.Canceled), errors.Join(ErrAdmissionLeaseBusy, ErrAdmissionLeaseLost), apierrors.NewConflict(leases, "foreign", errors.New("changed")), apierrors.NewConflict(tidev1alpha3.GroupVersion.WithResource("tasks").GroupResource(), name, errors.New("changed")), apierrors.NewTimeoutError("uncertain response", 1)} {
+		if AdmissionContended(p, err) {
+			t.Fatal("suppressed unrelated or combined failure", err)
+		}
+	}
+}
+
+func TestOperatorLeaseWaitHonorsCancellation(t *testing.T) {
+	store, _, p, _ := admissionLeaseFixture(t)
+	current, err := store.Acquire(context.Background(), p, "worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if got, err := store.AcquireForOperator(ctx, p, "operator"); got != nil || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("operator bypassed current holder", err)
+	}
+	if err := current.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := current.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AcquireForOperator(context.Background(), p, "operator"); err != nil {
+		t.Fatal(err)
+	}
+}
