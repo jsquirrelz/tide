@@ -988,12 +988,13 @@ gen-langgraph-models: ## Regenerate cmd/tide-langgraph-verifier/verifier/models/
 .PHONY: verify-langgraph-schema
 verify-langgraph-schema: ## Gate: regenerate the Pydantic child-spec models into a temp dir and diff -rq against the committed verifier/models/ tree (D-12; a CRD change that is not regenerated must fail this target, not a live run).
 	@echo "verifying cmd/tide-langgraph-verifier/verifier/models/ matches a fresh regeneration from config/crd/bases/*.yaml..."
-	@rm -rf /tmp/langgraph-models-check
-	@cd cmd/tide-langgraph-verifier && \
-		uv venv --python 3.13 .venv --allow-existing && \
-		uv pip install --python .venv/bin/python --require-hashes -r requirements.txt -r requirements-dev.txt >/dev/null && \
-		.venv/bin/python scripts/gen_models.py --output /tmp/langgraph-models-check
-	@if ! diff -rq -x __pycache__ /tmp/langgraph-models-check cmd/tide-langgraph-verifier/verifier/models/; then \
+	@cd cmd/tide-langgraph-verifier; \
+	work=$$(mktemp -d "$${TMPDIR:-/tmp}/tide-schema.XXXXXXXX"); \
+	trap 'rm -rf -- "$$work"' EXIT; \
+	uv venv --python 3.13 "$$work/venv"; \
+	uv pip install --python "$$work/venv/bin/python" --require-hashes -r requirements.txt -r requirements-dev.txt >/dev/null; \
+	"$$work/venv/bin/python" scripts/gen_models.py --output "$$work/models"; \
+	if ! diff -rq -x __pycache__ "$$work/models" verifier/models/; then \
 		echo "cmd/tide-langgraph-verifier/verifier/models/ drifted from config/crd/bases/*.yaml — regenerate with make gen-langgraph-models and commit the result"; \
 		exit 1; \
 	fi

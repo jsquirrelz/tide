@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -73,20 +74,33 @@ func stageHistory(checkout string, source *tidev1.Project) (*gogit.Repository, f
 	return repo, save
 }
 
-// The compiled operator CLI uses only this suite's temporary API server.
+// Compile the real CLI once for this suite. Both the binary and credentials
+// live under the suite's private temporary directory.
+var stageCLI = sync.OnceValues(func() (string, error) {
+	binary := filepath.Join(stageWorkspaceRoot, "tide")
+	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "../../../cmd/tide")
+	if output, err := build.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("build tide: %w: %s", err, output)
+	}
+	return binary, clientcmd.WriteToFile(configapi.Config{
+		Clusters:       map[string]*configapi.Cluster{"test": {Server: cfg.Host, CertificateAuthorityData: cfg.CAData}},
+		AuthInfos:      map[string]*configapi.AuthInfo{"test": {ClientCertificateData: cfg.CertData, ClientKeyData: cfg.KeyData}},
+		Contexts:       map[string]*configapi.Context{"test": {Cluster: "test", AuthInfo: "test", Namespace: stageImportNamespace}},
+		CurrentContext: "test"}, filepath.Join(stageWorkspaceRoot, "kubeconfig"))
+})
+
+func runStageCLI(args ...string) ([]byte, error) {
+	GinkgoHelper()
+	binary, err := stageCLI()
+	Expect(err).NotTo(HaveOccurred())
+	timeout, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	return exec.CommandContext(timeout, binary, append(args, "--kubeconfig", filepath.Join(stageWorkspaceRoot, "kubeconfig"))...).CombinedOutput()
+}
+
 var _ = Describe("Stage import", Label("envtest", "stage-import"), func() {
 	It("reviews before create and retains the legacy source and financial history", func() {
 		dir := GinkgoT().TempDir()
-		binary := filepath.Join(dir, "tide")
-		build := exec.CommandContext(ctx, "go", "build", "-o", binary, "../../../cmd/tide")
-		output, err := build.CombinedOutput()
-		Expect(err).NotTo(HaveOccurred(), string(output))
-		kubeconfig := filepath.Join(dir, "kubeconfig")
-		Expect(clientcmd.WriteToFile(configapi.Config{
-			Clusters:       map[string]*configapi.Cluster{"test": {Server: cfg.Host, CertificateAuthorityData: cfg.CAData}},
-			AuthInfos:      map[string]*configapi.AuthInfo{"test": {ClientCertificateData: cfg.CertData, ClientKeyData: cfg.KeyData}},
-			Contexts:       map[string]*configapi.Context{"test": {Cluster: "test", AuthInfo: "test", Namespace: stageImportNamespace}},
-			CurrentContext: "test"}, kubeconfig)).To(Succeed())
 		ns := stageTestNamespace()
 		source := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "existing", Namespace: ns.Name}, Spec: tidev1.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://example.invalid/code.git"}}
 		Expect(k8sClient.Create(ctx, source)).To(Succeed())
@@ -115,13 +129,11 @@ var _ = Describe("Stage import", Label("envtest", "stage-import"), func() {
 		}
 		writeProject()
 		run := func(extra ...string) ([]byte, error) {
-			timeout, cancel := context.WithTimeout(ctx, 20*time.Second)
-			defer cancel()
 			args := make([]string, 0, 7+len(extra))
-			args = append(args, "stage-import", "--kubeconfig", kubeconfig, "-f", path, "--repository", checkout)
-			return exec.CommandContext(timeout, binary, append(args, extra...)...).CombinedOutput()
+			args = append(args, "stage-import", "-f", path, "--repository", checkout)
+			return runStageCLI(append(args, extra...)...)
 		}
-		output, err = run()
+		output, err := run()
 		Expect(err).NotTo(HaveOccurred(), string(output))
 		var proposal struct {
 			ReviewSHA256 string `json:"reviewSHA256"`

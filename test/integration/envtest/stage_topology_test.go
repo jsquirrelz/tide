@@ -130,14 +130,14 @@ func suppliedTaskPlan(save func(string, any) tidev1.StageArtifactRef, goal strin
 	return suppliedPlan(save, goal, tasks)
 }
 
-func suppliedPlan[T stage.StageProposal | stage.TaskProposal](save func(string, any) tidev1.StageArtifactRef, goal string, children *stage.ChildManifest[T]) *tidev1.StagePlanBinding {
+func suppliedPlan[T stage.StageProposal | stage.TaskProposal](save func(string, any) tidev1.StageArtifactRef, goal string, children *stage.ChildManifest[T], layers ...stage.PolicyLayer) *tidev1.StagePlanBinding {
 	GinkgoHelper()
 	artifact := save("plan.json", goal)
 	manifest := save("children.json", children)
 	artifact.Commit = manifest.Commit
 	plan := &tidev1.StagePlanBinding{Revision: 1, ChildMode: children.ChildMode, Artifact: artifact, ChildrenManifest: manifest,
 		Acceptance: []tidev1.StageAcceptanceCriterion{{ID: "verified", Description: "Verify the two outputs"}}}
-	digest, err := stage.ManifestPlanDigest(&tidev1.Stage{Spec: tidev1.StageSpec{Goal: goal, Plan: plan}}, children, stage.ResolvePolicy())
+	digest, err := stage.ManifestPlanDigest(&tidev1.Stage{Spec: tidev1.StageSpec{Goal: goal, Plan: plan}}, children, stage.ResolvePolicy(layers...))
 	Expect(err).NotTo(HaveOccurred())
 	plan.Digest = digest
 	return plan
@@ -377,34 +377,125 @@ var _ = DescribeTable("Concurrent Stage admission", Label("envtest", "stage-topo
 		Expect(parents[0].Status.AdmittedRevision).NotTo(BeNil())
 		Expect(parents[1].Status.AdmittedRevision).To(BeNil())
 		Expect(parents[1].Status.PendingRevision).NotTo(BeNil())
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
-		Expect(project.Status.Budget.CostSpentCents).To(BeZero())
-		inventory, err := stage.ReadProjectInventory(ctx, k8sClient, project)
-		Expect(err).NotTo(HaveOccurred())
-		if limits.MaxActiveStages != nil {
-			Expect(inventory.Stages).To(HaveLen(3))
-			Expect(inventory.Tasks).To(BeEmpty())
-			for i := range inventory.Stages {
-				child := &inventory.Stages[i]
-				if child.Spec.ParentRef.Kind == "Stage" {
-					Expect(child.Spec.ParentRef.UID).To(Equal(string(parents[0].UID)))
-					Expect(stage.VerifyContainingAdmission(ctx, k8sClient, repo, child)).To(Succeed())
-				}
-			}
-		} else {
-			Expect(inventory.Stages).To(HaveLen(2))
-			Expect(inventory.Tasks).To(HaveLen(2))
-			for i := range inventory.Tasks {
-				task := &inventory.Tasks[i]
-				Expect(task.Spec.StageRef.UID).To(Equal(string(parents[0].UID)))
-				Expect(stage.VerifyTaskContainingAdmission(ctx, k8sClient, repo, task)).To(Succeed())
-			}
-		}
-		var jobs batchv1.JobList
-		Expect(k8sClient.List(ctx, &jobs, client.InNamespace(project.Namespace))).To(Succeed())
-		Expect(jobs.Items).To(BeEmpty())
+		verifyOnlySelectedBatch(repo, project, &parents[0])
 	},
 	Entry("one remaining Stage slot", "stage-cap", &tidev1.StageLimits{MaxActiveStages: new(int32(3))}, "Stages 4/3"),
 	Entry("two remaining Task slots", "task-cap", &tidev1.StageLimits{MaxActiveTasks: new(int32(2))}, "Tasks 4/2"),
 	Entry("one expanded execution edge", "edge-cap", &tidev1.StageLimits{MaxExpandedEdges: new(int32(1))}, "expanded Project dependency graph exceeds"),
 )
+
+var _ = Describe("Stage approval", Label("envtest", "stage-approval"), func() {
+	It("lists ambiguous candidates and authorizes only the reviewed Stage snapshot", func() {
+		project := topologyProject("approval-snapshots", nil)
+		repo, save := stageHistory(stageRepositoryPath(project), project)
+		const goal = "Review the scoped proposal"
+		policy := &tidev1.StagePolicy{Approval: &tidev1.StageApprovalPolicy{Mode: new("required")}}
+		children := &stage.ChildManifest[stage.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stage.ManifestChild[stage.StageProposal]{
+			{ChildKey: "work", Spec: &stage.StageProposal{Title: "Work", Goal: "Perform the reviewed work"}},
+		}}
+		plan := suppliedPlan(save, goal, children, stage.PolicyLayer{Policy: policy})
+		// Identical digests must never make the two branches interchangeable.
+		roots := save("roots.json", stage.ChildManifest[stage.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stage.ManifestChild[stage.StageProposal]{
+			{ChildKey: "first", Spec: &stage.StageProposal{Title: "First", Goal: goal, Policy: policy, Plan: plan}},
+			{ChildKey: "second", Spec: &stage.StageProposal{Title: "Second", Goal: goal, Policy: policy, Plan: plan}},
+		}})
+		bindTopologyRoots(project, roots)
+		Expect(admitTopologyRoots(repo, project, "review", nil)).To(Succeed())
+		awaitRootObservation(project)
+		parents := projectRoots(project)
+		Expect(parents).To(HaveLen(2))
+		for i := range parents {
+			parent := &parents[i]
+			Expect(reconcileSuppliedAfterContention(ctx, k8sClient, parent)).To(Succeed())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(parent), parent)).To(Succeed())
+			Expect(parent.Status.PendingRevision).NotTo(BeNil())
+			Expect(parent.Status.AdmittedRevision).To(BeNil())
+			Expect(parent.Status.Approval).To(BeNil())
+			Expect(parent.Status.Conditions).To(ContainElement(HaveField("Reason", "ApprovalRequired")))
+		}
+		output, err := runStageCLI("approve", project.Name)
+		Expect(err).To(HaveOccurred())
+		for i := range parents {
+			parent := &parents[i]
+			Expect(string(output)).To(ContainSubstring("stage/" + parent.Name))
+			Expect(string(output)).To(ContainSubstring(string(parent.UID)))
+		}
+		selected, other := &parents[0], &parents[1]
+		approve := func(uid, version, revision, digest string) ([]byte, error) {
+			return runStageCLI("approve", "stage/"+selected.Name, "--actor", "reviewer", "--expected-uid", uid,
+				"--project-uid", string(project.UID), "--resource-version", version, "--revision", revision, "--digest", digest)
+		}
+		uid := string(selected.UID)
+		oldVersion := selected.ResourceVersion
+		selected.Spec.Title = "Updated display title"
+		Expect(k8sClient.Update(ctx, selected)).To(Succeed())
+		version := selected.ResourceVersion
+		Expect(version).NotTo(Equal(oldVersion))
+		for _, bad := range []struct{ uid, version, revision, digest, reason string }{
+			{string(other.UID), version, "1", plan.Digest, "snapshot or Project identity changed"},
+			{uid, oldVersion, "1", plan.Digest, "snapshot or Project identity changed"},
+			{uid, version, "2", plan.Digest, "no matching pending revision"},
+			{uid, version, "1", selected.Spec.ParentAdmission.PlanDigest, "no matching pending revision"},
+		} {
+			output, err = approve(bad.uid, bad.version, bad.revision, bad.digest)
+			Expect(err).To(HaveOccurred())
+			Expect(string(output)).To(ContainSubstring(bad.reason))
+		}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(selected), selected)).To(Succeed())
+		Expect(selected.ResourceVersion).To(Equal(version))
+		Expect(selected.Status.Approval).To(BeNil())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		held, err := stage.ReadProjectInventory(ctx, k8sClient, project)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(held.Stages).To(HaveLen(2))
+		Expect(held.Tasks).To(BeEmpty())
+		output, err = approve(uid, version, "1", plan.Digest)
+		Expect(err).NotTo(HaveOccurred(), string(output))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(selected), selected)).To(Succeed())
+		Expect(stage.ApprovalMatches(selected, selected.Status.PendingRevision.EffectivePolicyDigest)).To(BeTrue())
+		approved := selected.Status.Approval.DeepCopy()
+		Expect(reconcileSuppliedAfterContention(ctx, k8sClient, selected)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(selected), selected)).To(Succeed())
+		Expect(selected.Status.Approval).To(Equal(approved))
+		Expect(selected.Status.AdmittedRevision).NotTo(BeNil())
+		Expect(selected.Status.AdmittedRevision.Key).To(Equal(approved.Key))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(other), other)).To(Succeed())
+		Expect(other.Status.Approval).To(BeNil())
+		Expect(other.Status.AdmittedRevision).To(BeNil())
+		verifyOnlySelectedBatch(repo, project, selected)
+	})
+})
+
+func verifyOnlySelectedBatch(repo *gogit.Repository, project *tidev1.Project, selected *tidev1.Stage) {
+	GinkgoHelper()
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	Expect(project.Status.Budget.CostSpentCents).To(BeZero())
+	inventory, err := stage.ReadProjectInventory(ctx, k8sClient, project)
+	Expect(err).NotTo(HaveOccurred())
+	if selected.Spec.Plan.ChildMode == "stages" {
+		Expect(inventory.Stages).To(HaveLen(3))
+		Expect(inventory.Tasks).To(BeEmpty())
+		found := false
+		for i := range inventory.Stages {
+			child := &inventory.Stages[i]
+			if child.Spec.ParentRef.Kind == "Stage" {
+				Expect(found).To(BeFalse())
+				found = true
+				Expect(child.Spec.ParentRef.UID).To(Equal(string(selected.UID)))
+				Expect(stage.VerifyContainingAdmission(ctx, k8sClient, repo, child)).To(Succeed())
+			}
+		}
+		Expect(found).To(BeTrue())
+	} else {
+		Expect(inventory.Stages).To(HaveLen(2))
+		Expect(inventory.Tasks).To(HaveLen(2))
+		for i := range inventory.Tasks {
+			task := &inventory.Tasks[i]
+			Expect(task.Spec.StageRef.UID).To(Equal(string(selected.UID)))
+			Expect(stage.VerifyTaskContainingAdmission(ctx, k8sClient, repo, task)).To(Succeed())
+		}
+	}
+	var jobs batchv1.JobList
+	Expect(k8sClient.List(ctx, &jobs, client.InNamespace(project.Namespace))).To(Succeed())
+	Expect(jobs.Items).To(BeEmpty())
+}
