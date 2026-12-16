@@ -90,18 +90,12 @@ func (r *TaskReconciler) stageTaskPreparationInput(ctx context.Context, repo *go
 	if err != nil {
 		return nil, nil, err
 	}
-	input, err := stageadmission.NewTaskInput(ctx, r.Deps.CompletionReader, repo, task, provider, image, caps)
+	input, err := stageadmission.NewTaskExecutorInput(ctx, r.Deps.CompletionReader, repo, task, provider, image, caps)
 	if err != nil {
 		return nil, nil, err
 	}
 	if _, err := repo.CommitObject(plumbing.NewHash(input.BaseCommit)); err != nil {
 		return nil, nil, fmt.Errorf("task preparation base commit is unavailable: %w", err)
-	}
-	if err := stageadmission.VerifyTaskExecutionHolds(ctx, r.Deps.CompletionReader, task); err != nil {
-		return nil, nil, err
-	}
-	if err := stageadmission.VerifyTaskExecutorCapacity(ctx, r.Deps.CompletionReader, task); err != nil {
-		return nil, nil, err
 	}
 	if project.Spec.MCP != nil || project.Spec.Memory != nil && project.Spec.Memory.Mode != stageMemoryDisabled {
 		return nil, nil, fmt.Errorf("task preparation MCP and memory authority remain unqualified")

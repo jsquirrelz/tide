@@ -35,6 +35,16 @@ import (
 // This read-only check does not establish holds, capacity, financial authority,
 // or the caller's Project Lease. Prerequisite receipts are reread in NewTaskInput.
 func VerifyCurrentTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps) (*TaskInput, error) {
+	return verifyCurrentTaskInput(ctx, reader, repo, expected, provider, image, caps, false)
+}
+
+// VerifyTaskExecutorInput compares the retained execution to a fresh
+// NewTaskExecutorInput. It requires the same external Lease and budget checks.
+func VerifyTaskExecutorInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps) (*TaskInput, error) {
+	return verifyCurrentTaskInput(ctx, reader, repo, expected, provider, image, caps, true)
+}
+
+func verifyCurrentTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps, executor bool) (*TaskInput, error) {
 	if reader == nil || repo == nil || expected == nil || expected.UID == "" || expected.ResourceVersion == "" || expected.Status.StageExecution == nil {
 		return nil, fmt.Errorf("current Task input requires observed execution and authoritative storage")
 	}
@@ -56,7 +66,7 @@ func VerifyCurrentTaskInput(ctx context.Context, reader client.Reader, repo *gog
 	if err != nil {
 		return nil, err
 	}
-	fresh, err := NewTaskInput(ctx, reader, repo, &current, provider, image, caps)
+	fresh, err := newTaskInput(ctx, reader, repo, &current, provider, image, caps, executor)
 	if err != nil {
 		return nil, err
 	}

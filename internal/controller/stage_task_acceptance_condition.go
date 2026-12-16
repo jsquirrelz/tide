@@ -83,6 +83,14 @@ func (r *TaskReconciler) recordStageTaskAcceptance(ctx context.Context, expected
 	return r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 }
 
+func currentTaskAcceptedCondition(task *tidev1.Task) *metav1.Condition {
+	accepted := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
+	if accepted == nil || accepted.Status != metav1.ConditionTrue || accepted.Reason != stageTaskAcceptedReason || accepted.ObservedGeneration != task.Generation {
+		return nil
+	}
+	return accepted
+}
+
 // Cleanup and dispatch conditions observe their own operation, not acceptance.
 // A prior accepted condition only selects the read path: current native proof
 // must still validate membership, approvals, holds and integration. This read
@@ -92,8 +100,8 @@ func (r *TaskReconciler) stageTaskReadyObservation(ctx context.Context, current 
 	if ready := blockedVerificationReadiness(current.Status.Conditions, pending); ready.Reason == stageadmission.VerificationBlocked {
 		return ready
 	}
-	accepted := meta.FindStatusCondition(current.Status.Conditions, "StageReady")
-	if accepted == nil || accepted.Status != metav1.ConditionTrue || accepted.Reason != stageTaskAcceptedReason || accepted.ObservedGeneration != current.Generation || r.Deps.CompletionReader == nil || current.Spec.ProjectRef == nil {
+	accepted := currentTaskAcceptedCondition(current)
+	if accepted == nil || r.Deps.CompletionReader == nil || current.Spec.ProjectRef == nil {
 		return pending
 	}
 	repo, err := openStageRepository(r.StageWorkspaceRoot, current.Spec.ProjectRef.UID)

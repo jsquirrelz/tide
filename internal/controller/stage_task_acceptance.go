@@ -25,8 +25,6 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
-	"k8s.io/apimachinery/pkg/api/meta"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/uuid"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -55,8 +53,7 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 	// authority. Revalidate native proof and the exact independent check without
 	// contending with new work for its Project Lease. Missing/stale conditions
 	// still require the leased publication path below.
-	accepted := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
-	if accepted != nil && accepted.Status == metav1.ConditionTrue && accepted.Reason == stageTaskAcceptedReason && accepted.ObservedGeneration == task.Generation {
+	if currentTaskAcceptedCondition(task) != nil {
 		return true, result, r.refreshAcceptedTaskCheck(ctx, repo, task)
 	}
 	out, err := stageadmission.ReadTaskCheckOutput(ctx, repo, task, *e.Output)
@@ -70,17 +67,8 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 	case dispatch.VerdictBlocked, dispatch.VerdictRepairable:
 		return true, result, r.observeStageTaskAdmission(ctx, task, out.Verdict.Verdict)
 	case dispatch.VerdictApproved:
-		// An independently approved candidate is still private until
-		// all siblings settle. The publisher revalidates under the Lease.
-		decision, err := stageadmission.TaskTidepoolDecision(ctx, r.Deps.CompletionReader, repo, task)
-		if stageTaskPrerequisitePending(err) {
-			return true, result, r.recordTidepoolObservation(ctx, task, metav1.ConditionFalse, "TidepoolPending", "Waiting for independent sibling checks and settlement")
-		}
-		if err != nil {
+		if held, err := r.observeStageTidepoolCandidate(ctx, repo, task); held {
 			return true, result, err
-		}
-		if decision != nil && decision.Winner.UID != string(task.UID) {
-			return true, result, r.recordTidepoolObservation(ctx, task, metav1.ConditionFalse, "TidepoolNotSelected", "Quorum selected Task UID "+decision.Winner.UID)
 		}
 	default:
 		return false, ctrl.Result{}, nil

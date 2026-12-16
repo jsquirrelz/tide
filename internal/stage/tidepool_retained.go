@@ -53,7 +53,7 @@ func verifyRetainedTidepool(ctx context.Context, repo *gogit.Repository, input *
 		if task.Name == d.Reducer.Name && task.Spec.StageRef.ChildKey == d.ReducerKey {
 			reducer = task
 		}
-		if task.Labels[owner.LabelTidepoolRole] == "sibling" && task.Labels[owner.LabelTidepoolGroup] == d.Reducer.Name {
+		if task.Labels[owner.LabelTidepoolRole] == tidepoolSiblingRole && task.Labels[owner.LabelTidepoolGroup] == d.Reducer.Name {
 			candidates[task.Name] = task
 		}
 	}

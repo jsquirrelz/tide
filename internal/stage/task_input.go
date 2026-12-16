@@ -65,21 +65,29 @@ type TaskInput struct {
 // NewTaskInput verifies current containing admission, approval and executable
 // base using an authoritative reader. The snapshot grants no dispatch authority.
 func NewTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps) (*TaskInput, error) {
+	return newTaskInput(ctx, reader, repo, task, provider, image, caps, false)
+}
+
+// NewTaskExecutorInput also checks holds and every ancestor executor ceiling.
+// The caller must hold the Project Lease and separately verify financial
+// authority. No observation is shared between calls or across writes.
+func NewTaskExecutorInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps) (*TaskInput, error) {
+	return newTaskInput(ctx, reader, repo, task, provider, image, caps, true)
+}
+
+func newTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps, executor bool) (*TaskInput, error) {
 	return observeNativeRead(ctx, repo, func(observed *gogit.Repository) (*TaskInput, error) {
-		return newObservedTaskInput(ctx, reader, observed, task, provider, image, caps)
+		return newObservedTaskInput(ctx, reader, observed, task, provider, image, caps, executor)
 	})
 }
 
 // One read-only construction shares bounded native proofs across recursive
 // prerequisites. Fresh API fences remain inside; native objects and references
 // are authenticated before success and retained only for this observation.
-func newObservedTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps) (*TaskInput, error) {
+func newObservedTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps, executor bool) (*TaskInput, error) {
 	ctx, _ = withAcceptanceReads(ctx)
-	ancestry, err := ReadTaskAncestry(ctx, reader, task)
+	ancestry, inventory, err := readTaskAdmission(ctx, reader, repo, task)
 	if err != nil {
-		return nil, err
-	}
-	if err := verifyTaskAdmissionWithAncestry(ctx, reader, repo, task, ancestry); err != nil {
 		return nil, err
 	}
 	if err := CheckRequiredApprovals(ancestry); err != nil {
@@ -105,13 +113,39 @@ func newObservedTaskInput(ctx context.Context, reader client.Reader, repo *gogit
 	if err != nil {
 		return nil, err
 	}
-	if err := fenceTaskApprovalAncestry(ctx, reader, task, ancestry); err != nil {
+	if executor {
+		if err := verifyExecutorSnapshot(ctx, reader, task, ancestry, inventory); err != nil {
+			return nil, err
+		}
+	} else if err := fenceTaskApprovalAncestry(ctx, reader, task, ancestry); err != nil {
 		return nil, err
 	}
 	if err := fenceAcceptedObjects(ctx, reader); err != nil {
 		return nil, err
 	}
 	return DecodeTaskInput(raw)
+}
+
+// Use the API member's status even when the caller presents the current UID
+// and version. Recheck the entire inventory, including retired executions
+// whose settlement may still occupy an ancestor slot.
+func verifyExecutorSnapshot(ctx context.Context, reader client.Reader, task *tidev1.Task, ancestry *Ancestry, inventory *ProjectInventory) error {
+	for i := range inventory.Tasks {
+		current := &inventory.Tasks[i]
+		if current.UID != task.UID {
+			continue
+		}
+		if err := checkTaskExecutionHolds(current, ancestry); err != nil {
+			return err
+		}
+		if err := checkTaskExecutorCapacity(current, ancestry, inventory); err != nil {
+			return err
+		}
+		// Admission already matched Task, Project and ancestor versions
+		// against this inventory. Its final fence includes all of them.
+		return fenceCapacityInventory(ctx, reader, inventory)
+	}
+	return fmt.Errorf("executor capacity requires current Task membership")
 }
 
 func encodeTaskInput(input *TaskInput) ([]byte, error) {

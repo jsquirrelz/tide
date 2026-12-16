@@ -67,15 +67,18 @@ func (r *taskAdmissionReadCounter) Get(ctx context.Context, key client.ObjectKey
 		// read is the admission fence after Git content validation.
 		return nil
 	}
+	if (r.fault == "late version" || r.fault == "late deletion") && r.postInventoryTargetGets == 1 {
+		return nil
+	}
 	r.hits++
 	switch r.fault {
 	case "read error":
 		return errTaskAdmissionFenceRead
 	case "replacement":
 		out.SetUID(types.UID("replacement"))
-	case "version":
+	case "version", "late version":
 		out.SetResourceVersion("changed")
-	case "deleting":
+	case "deleting", "late deletion":
 		now := metav1.Now()
 		out.SetDeletionTimestamp(&now)
 	}
@@ -91,6 +94,10 @@ func assertTaskAdmissionReadBoundaries(t *testing.T, reader client.Reader, repo 
 	}{
 		{"containing admission", 13, func(ctx context.Context, r client.Reader) error {
 			return VerifyTaskContainingAdmission(ctx, r, repo, task)
+		}},
+		{"executor input", 24, func(ctx context.Context, r client.Reader) error {
+			_, err := NewTaskExecutorInput(ctx, r, repo, task, provider, image, caps)
+			return err
 		}},
 		{"execution input", 20, func(ctx context.Context, r client.Reader) error {
 			_, err := NewTaskInput(ctx, r, repo, task, provider, image, caps)
@@ -124,6 +131,22 @@ func assertTaskAdmissionReadBoundaries(t *testing.T, reader client.Reader, repo 
 				}
 			})
 		}
+	})
+	t.Run("sibling changes after containing admission", func(t *testing.T) {
+		for _, sibling := range tasks {
+			if sibling.UID == task.UID {
+				continue
+			}
+			for _, fault := range []string{"late version", "late deletion"} {
+				r := &taskAdmissionReadCounter{Reader: reader, target: sibling, fault: fault}
+				_, err := NewTaskExecutorInput(context.Background(), r, repo, task, provider, image, caps)
+				if err == nil || r.hits == 0 {
+					t.Fatal("executor missed a change at the final sibling fence", fault, err)
+				}
+			}
+			return
+		}
+		t.Fatal("fixture lacks a sibling")
 	})
 	t.Run("fresh admission fences", func(t *testing.T) {
 		objects := []client.Object{task}

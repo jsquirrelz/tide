@@ -207,7 +207,7 @@ func readOutcomeChildren(ctx context.Context, reader client.Reader, repo *gogit.
 		}
 		// Fence every physical Task. A complete election contributes one
 		// independently accepted result to the Stage and preserves every vote.
-		if task.Labels[owner.LabelTidepoolRole] == "sibling" {
+		if task.Labels[owner.LabelTidepoolRole] == tidepoolSiblingRole {
 			objects = append(objects, &task)
 			continue
 		}

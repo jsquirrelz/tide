@@ -43,6 +43,13 @@ func VerifyTaskExecutionHolds(ctx context.Context, reader client.Reader, task *t
 	if current.UID != task.UID || task.ResourceVersion == "" || current.ResourceVersion != task.ResourceVersion {
 		return fmt.Errorf("task changed during execution hold observation")
 	}
+	if err := checkTaskExecutionHolds(&current, ancestry); err != nil {
+		return err
+	}
+	return fenceTaskApprovalAncestry(ctx, reader, &current, ancestry)
+}
+
+func checkTaskExecutionHolds(current *tidev1.Task, ancestry *Ancestry) error {
 	// Cull intent is authoritative before its status condition is propagated.
 	if current.Spec.Culled != nil {
 		return fmt.Errorf("task %s has a declared cull execution hold", current.Name)
@@ -54,9 +61,9 @@ func VerifyTaskExecutionHolds(ctx context.Context, reader client.Reader, task *t
 		return err
 	}
 	if current.Status.Phase == tidev1.LevelPhaseVerifyHalted {
-		return fmt.Errorf("task %s verification remains halted", task.Name)
+		return fmt.Errorf("task %s verification remains halted", current.Name)
 	}
-	return fenceTaskApprovalAncestry(ctx, reader, &current, ancestry)
+	return nil
 }
 
 // CheckAncestryExecutionHolds checks the common non-budget holds in an

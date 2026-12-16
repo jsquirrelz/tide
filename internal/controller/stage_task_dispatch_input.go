@@ -48,14 +48,8 @@ func (r *TaskReconciler) verifyStageTaskDispatchInput(ctx context.Context, repo 
 	if err != nil {
 		return nil, err
 	}
-	input, err := stageadmission.VerifyCurrentTaskInput(ctx, r.Deps.CompletionReader, repo, task, provider, image, caps)
+	input, err := stageadmission.VerifyTaskExecutorInput(ctx, r.Deps.CompletionReader, repo, task, provider, image, caps)
 	if err != nil {
-		return nil, err
-	}
-	if err := stageadmission.VerifyTaskExecutionHolds(ctx, r.Deps.CompletionReader, task); err != nil {
-		return nil, err
-	}
-	if err := stageadmission.VerifyTaskExecutorCapacity(ctx, r.Deps.CompletionReader, task); err != nil {
 		return nil, err
 	}
 	if err := budget.CheckStageTaskExecutorHeadroom(ctx, r.Deps.CompletionReader, repo, r.Deps.Reservations, task, project, estimate); err != nil {

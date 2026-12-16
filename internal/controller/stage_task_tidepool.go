@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"time"
 
+	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -28,6 +29,22 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+// An approved candidate stays private until all siblings settle.
+// The publisher revalidates the decision under the Project Lease.
+func (r *TaskReconciler) observeStageTidepoolCandidate(ctx context.Context, repo *gogit.Repository, task *tidev1.Task) (held bool, err error) {
+	decision, err := stageadmission.TaskTidepoolDecision(ctx, r.Deps.CompletionReader, repo, task)
+	if stageTaskPrerequisitePending(err) {
+		return true, r.recordTidepoolObservation(ctx, task, metav1.ConditionFalse, "TidepoolPending", "Waiting for independent sibling checks and settlement")
+	}
+	if err != nil {
+		return true, err
+	}
+	if decision != nil && decision.Winner.UID != string(task.UID) {
+		return true, r.recordTidepoolObservation(ctx, task, metav1.ConditionFalse, "TidepoolNotSelected", "Quorum selected Task UID "+decision.Winner.UID)
+	}
+	return false, nil
+}
 
 // Quorum selection never runs an executor for the reducer. This condition
 // observes the same immutable winner receipt a downstream Task must read.
@@ -37,7 +54,7 @@ func (r *TaskReconciler) observeStageTidepool(ctx context.Context, task *tidev1.
 	if r.Deps.CompletionReader == nil || task.Spec.ProjectRef == nil || task.Spec.StageRef == nil {
 		return result, fmt.Errorf("stage Tidepool observation requires authoritative membership")
 	}
-	if task.Spec.Tidepool.Reduce == nil || task.Spec.Tidepool.Reduce.Strategy != "quorum" {
+	if task.Spec.Tidepool.Reduce == nil || task.Spec.Tidepool.Reduce.Strategy != reduceStrategyQuorum {
 		return result, r.recordTidepoolObservation(ctx, task, metav1.ConditionFalse, "CapabilityUnavailable", "Requested Stage reducer is unavailable")
 	}
 	repo, err := openStageRepository(r.StageWorkspaceRoot, task.Spec.ProjectRef.UID)

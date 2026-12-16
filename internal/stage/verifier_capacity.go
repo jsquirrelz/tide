@@ -214,7 +214,7 @@ func fenceCapacityInventory(ctx context.Context, reader client.Reader, inventory
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(&scope), &fresh); err != nil {
 			return err
 		}
-		if fresh.UID != scope.UID || fresh.ResourceVersion != scope.ResourceVersion {
+		if fresh.UID != scope.UID || fresh.ResourceVersion != scope.ResourceVersion || fresh.DeletionTimestamp.IsZero() != scope.DeletionTimestamp.IsZero() {
 			return fmt.Errorf("executor capacity Stage changed")
 		}
 	}
@@ -226,7 +226,7 @@ func fenceCapacityInventory(ctx context.Context, reader client.Reader, inventory
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(&member), &fresh); err != nil {
 			return err
 		}
-		if fresh.UID != member.UID || fresh.ResourceVersion != member.ResourceVersion {
+		if fresh.UID != member.UID || fresh.ResourceVersion != member.ResourceVersion || fresh.DeletionTimestamp.IsZero() != member.DeletionTimestamp.IsZero() {
 			return fmt.Errorf("executor capacity Task changed")
 		}
 	}

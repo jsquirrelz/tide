@@ -30,24 +30,31 @@ import (
 // containing Stage seals. It grants no dispatch authority: current approval,
 // holds, prerequisite evidence, capabilities and reservations are separate gates.
 func VerifyTaskContainingAdmission(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task) error {
+	_, _, err := readTaskAdmission(ctx, reader, repo, expected)
+	return err
+}
+
+// The inventory and ancestry belong to one read-only validation. Both
+// membership and capacity must use the same Task and ancestor versions.
+func readTaskAdmission(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task) (*Ancestry, *ProjectInventory, error) {
 	if expected == nil || expected.UID == "" || expected.ResourceVersion == "" || repo == nil {
-		return fmt.Errorf("task admission requires observed identity and repository")
+		return nil, nil, fmt.Errorf("task admission requires observed identity and repository")
 	}
 	ancestry, err := ReadTaskAncestry(ctx, reader, expected)
 	if err != nil {
-		return err
-	}
-	return verifyTaskAdmissionWithAncestry(ctx, reader, repo, expected, ancestry)
-}
-
-func verifyTaskAdmissionWithAncestry(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task, ancestry *Ancestry) error {
-	if expected == nil || expected.UID == "" || expected.ResourceVersion == "" || repo == nil {
-		return fmt.Errorf("task admission requires observed identity and repository")
+		return nil, nil, err
 	}
 	inventory, err := ReadProjectInventory(ctx, reader, ancestry.Project)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
+	if err := verifyTaskAdmissionWithAncestry(ctx, reader, repo, expected, ancestry, inventory); err != nil {
+		return nil, nil, err
+	}
+	return ancestry, inventory, nil
+}
+
+func verifyTaskAdmissionWithAncestry(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Task, ancestry *Ancestry, inventory *ProjectInventory) error {
 	graph, err := inventory.CurrentGraph()
 	if err != nil {
 		return err

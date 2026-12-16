@@ -51,6 +51,17 @@ func readPrerequisiteStage(ctx context.Context, reader client.Reader, key client
 	return &scope, nil
 }
 
+func readPrerequisiteTask(ctx context.Context, reader client.Reader, key client.ObjectKey, project tidev1.ScopeRef, p tidev1.StagePrerequisite) (*tidev1.Task, error) {
+	task := &tidev1.Task{}
+	if err := reader.Get(ctx, key, task); err != nil {
+		return nil, err
+	}
+	if string(task.UID) != p.Target.UID || task.Spec.ProjectRef == nil || *task.Spec.ProjectRef != project || task.Spec.StageRef == nil || task.Spec.StageRef.Revision != p.Revision {
+		return nil, fmt.Errorf("prerequisite identity, Project or revision changed")
+	}
+	return task, nil
+}
+
 // ReadAcceptedPrerequisite authenticates current native evidence for an exact
 // Project, UID and revision. It grants no dispatch or reservation authority.
 func ReadAcceptedPrerequisite(ctx context.Context, reader client.Reader, repo *gogit.Repository, namespace string, project tidev1.ScopeRef, p tidev1.StagePrerequisite) (*tidev1.StageArtifactRef, string, error) {
@@ -84,14 +95,10 @@ func readAcceptedPrerequisite(ctx context.Context, reader client.Reader, repo *g
 		}
 		integrated, target = accepted.CheckedCommit, scope
 	} else {
-		task := &tidev1.Task{}
-		if err := reader.Get(ctx, key, task); err != nil {
+		task, err := readPrerequisiteTask(ctx, reader, key, project, p)
+		if err != nil {
 			return nil, "", err
 		}
-		if string(task.UID) != p.Target.UID || task.Spec.ProjectRef == nil || *task.Spec.ProjectRef != project || task.Spec.StageRef == nil || task.Spec.StageRef.Revision != p.Revision {
-			return nil, "", fmt.Errorf("prerequisite identity, Project or revision changed")
-		}
-		var err error
 		ancestry, err = ReadTaskAncestry(ctx, reader, task)
 		if err != nil {
 			return nil, "", err
@@ -116,7 +123,7 @@ func readAcceptedPrerequisite(ctx context.Context, reader client.Reader, repo *g
 				return nil, "", fmt.Errorf("task Tidepool prerequisite winner changed")
 			}
 			snapshot.Winner = &decision.Winner
-		} else if task.Labels[owner.LabelTidepoolRole] == "sibling" {
+		} else if task.Labels[owner.LabelTidepoolRole] == tidepoolSiblingRole {
 			return nil, "", fmt.Errorf("private Tidepool candidate cannot be a prerequisite")
 		}
 		var accepted *TaskAcceptance

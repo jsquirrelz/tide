@@ -208,6 +208,9 @@ var _ = Describe("Stage dependency admission", Label("envtest", "stage-topology"
 			}}
 		}
 		Expect(right.Spec.ExecutionDependencies).To(Equal(requires(left)))
+		self := left.DeepCopy()
+		self.Spec.ExecutionDependencies = requires(left)
+		Expect(k8sClient.Update(ctx, self, client.DryRunAll)).To(MatchError(ContainSubstring("child cannot depend on itself")))
 		cycle := left.DeepCopy()
 		cycle.Spec.PlanningPrerequisites = requires(right)
 		Expect(k8sClient.Update(ctx, cycle)).To(MatchError(ContainSubstring("dependency barrier cycle")))
@@ -231,6 +234,7 @@ var _ = Describe("Stage dependency admission", Label("envtest", "stage-topology"
 		otherEdge := left.DeepCopy()
 		otherEdge.Spec.ExecutionDependencies = requires(&otherRoots[0])
 		Expect(k8sClient.Update(ctx, otherEdge, client.DryRunAll)).To(MatchError(ContainSubstring("dependency target identity")))
+		assertPendingRoot(project)
 		Expect(admitTopologyRoots(repo, project, "recover", nil)).To(Succeed())
 		Expect(k8sClient.Get(ctx, key, project)).To(Succeed())
 		Expect(project.Status.StageRootAdmission).NotTo(BeNil())

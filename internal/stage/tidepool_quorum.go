@@ -91,7 +91,7 @@ func quorumWinner(pool *tidev1.TidepoolSpec, members []tidev1.StagePrerequisite,
 // It grants no authority to promote the winner. The caller must still fence
 // current acceptance authority and the branch under the Project Lease.
 func ReadTidepoolQuorum(ctx context.Context, reader client.Reader, repo *gogit.Repository, reducer *tidev1.Task) (*TidepoolDecision, error) {
-	if reducer == nil || reducer.Spec.Tidepool == nil || reducer.Labels[owner.LabelTidepoolRole] != "reduce" || reducer.Spec.ProjectRef == nil || reducer.Spec.StageRef == nil {
+	if reducer == nil || reducer.Spec.Tidepool == nil || reducer.Labels[owner.LabelTidepoolRole] != tidepoolReducerRole || reducer.Spec.ProjectRef == nil || reducer.Spec.StageRef == nil {
 		return nil, fmt.Errorf("stage quorum requires a reducer")
 	}
 	return observeNativeRead(ctx, repo, func(observed *gogit.Repository) (*TidepoolDecision, error) {
@@ -110,7 +110,7 @@ func ReadTidepoolQuorum(ctx context.Context, reader client.Reader, repo *gogit.R
 			if err := reader.Get(ctx, key, &task); err != nil {
 				return nil, err
 			}
-			if task.Spec.Culled != nil || task.Spec.ProjectRef == nil || *task.Spec.ProjectRef != *reducer.Spec.ProjectRef || task.Spec.StageRef == nil || task.Spec.StageRef.Revision != dep.Revision || task.Spec.StageRef.UID != reducer.Spec.StageRef.UID || string(task.UID) != dep.Target.UID || task.Labels[owner.LabelTidepoolGroup] != reducer.Name || task.Labels[owner.LabelTidepoolRole] != "sibling" || !task.DeletionTimestamp.IsZero() {
+			if task.Spec.Culled != nil || task.Spec.ProjectRef == nil || *task.Spec.ProjectRef != *reducer.Spec.ProjectRef || task.Spec.StageRef == nil || task.Spec.StageRef.Revision != dep.Revision || task.Spec.StageRef.UID != reducer.Spec.StageRef.UID || string(task.UID) != dep.Target.UID || task.Labels[owner.LabelTidepoolGroup] != reducer.Name || task.Labels[owner.LabelTidepoolRole] != tidepoolSiblingRole || !task.DeletionTimestamp.IsZero() {
 				return nil, fmt.Errorf("stage quorum sibling changed")
 			}
 			versions[key] = task.ResourceVersion
@@ -185,7 +185,7 @@ func readTidepoolVote(ctx context.Context, repo *gogit.Repository, task *tidev1.
 // A Task without grouping labels still has to pass full admission before
 // publication, which rejects label removal on any sealed candidate.
 func TaskTidepoolDecision(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task) (*TidepoolDecision, error) {
-	if task.Labels[owner.LabelTidepoolRole] != "sibling" {
+	if task.Labels[owner.LabelTidepoolRole] != tidepoolSiblingRole {
 		return nil, nil
 	}
 	var reducer tidev1.Task

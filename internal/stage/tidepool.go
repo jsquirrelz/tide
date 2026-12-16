@@ -25,6 +25,11 @@ import (
 	"github.com/jsquirrelz/tide/internal/owner"
 )
 
+const (
+	tidepoolSiblingRole = "sibling"
+	tidepoolReducerRole = "reduce"
+)
+
 // Only the reserved grouping labels describe a member. Unrelated labels
 // remain mutable. Require presence as well as value, including on solo Tasks.
 func sameTidepoolLabels(a, b *tidev1.Task) bool {
@@ -124,12 +129,12 @@ func pendingTaskBatch(project *tidev1.Project, parent *tidev1.Stage, key tidev1.
 					override := pool.SiblingOverrides[i]
 					sibling.Spec.DispatchOverride = &override
 				}
-				sibling.Labels = map[string]string{owner.LabelTidepoolGroup: task.Name, owner.LabelTidepoolRole: "sibling", owner.LabelTidepoolIndex: strconv.Itoa(i)}
+				sibling.Labels = map[string]string{owner.LabelTidepoolGroup: task.Name, owner.LabelTidepoolRole: tidepoolSiblingRole, owner.LabelTidepoolIndex: strconv.Itoa(i)}
 				out = append(out, PendingChildProposal{Pending: sibling, Execution: deps})
 				inputs = append(inputs, ProposalPrerequisite{ChildKey: member.ChildKey, Evidence: evidenceAccepted})
 			}
 			task.Spec.DispatchOverride = nil
-			task.Labels = map[string]string{owner.LabelTidepoolGroup: task.Name, owner.LabelTidepoolRole: "reduce"}
+			task.Labels = map[string]string{owner.LabelTidepoolGroup: task.Name, owner.LabelTidepoolRole: tidepoolReducerRole}
 			deps = inputs
 		}
 		out = append(out, PendingChildProposal{Pending: task, Execution: deps})

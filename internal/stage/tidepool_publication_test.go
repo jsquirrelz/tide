@@ -47,7 +47,7 @@ func assertTidepoolPublication(t *testing.T, api client.Client, repo *gogit.Repo
 	if err := repo.Storer.SetReference(plumbing.NewHashReference(branch, plumbing.NewHash(input.BaseCommit))); err != nil {
 		t.Fatal(err)
 	}
-	var candidates []checkedCandidate
+	candidates := make([]checkedCandidate, 0, 2)
 	for _, task := range tasks[:2] {
 		provider := input.Provider
 		provider.Model = task.Spec.DispatchOverride.Model

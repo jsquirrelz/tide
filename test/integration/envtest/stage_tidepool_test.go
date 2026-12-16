@@ -120,7 +120,7 @@ var _ = Describe("Stage Tidepool admission", Label("envtest", "stage-tidepool"),
 		reconcile(join)
 		Expect(meta.FindStatusCondition(reducer.Status.Conditions, "StageReady")).To(HaveField("Reason", "TidepoolPending"))
 		Expect(jobs()).To(BeEmpty())
-		var models []string
+		models := make([]string, 0, len(candidates))
 		for _, candidate := range candidates {
 			reconcile(candidate)
 			Expect(candidate.Status.StageExecution).NotTo(BeNil(), "%v", candidate.Status.Conditions)

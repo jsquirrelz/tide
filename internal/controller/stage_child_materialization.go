@@ -55,7 +55,7 @@ func (r *StageReconciler) materializeStageChildren(ctx context.Context, repo *go
 			}
 			if pool := child.Spec.Tidepool; pool != nil {
 				rails := ResolveTidepoolRails(project, "task", r.Deps.FanoutDefaults)
-				if pool.Reduce == nil || pool.Reduce.Strategy != "quorum" {
+				if pool.Reduce == nil || pool.Reduce.Strategy != reduceStrategyQuorum {
 					return fmt.Errorf("stage Tidepool reducer capability unavailable")
 				}
 				if int(pool.N) > rails.MaxShape {
