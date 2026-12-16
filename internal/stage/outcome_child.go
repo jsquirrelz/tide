@@ -63,7 +63,7 @@ func retainedOutcomeManifestSeal[T StageProposal | TaskProposal](subject *Outcom
 	}
 	bindings := make([]ChildBinding, 0, len(subject.Children))
 	for _, child := range subject.Children {
-		bindings = append(bindings, child.Binding)
+		bindings = append(bindings, child.physicalBindings()...)
 	}
 	seal, err := MaterializationSeal(subject.Scope.ProjectRef, subject.Stage, subject.Admission.Key, manifest, bindings)
 	if err != nil {
@@ -87,7 +87,7 @@ func validateRetainedOutcomeChild(ctx context.Context, repo *gogit.Repository, s
 			return err
 		}
 		parent := record.Execution.Parent
-		if *ref != child.Acceptance || record.Integration.IntegratedCommit != child.IntegratedCommit || parent.Name != subject.Stage.Name || parent.UID != subject.Stage.UID || parent.Revision != plan.Revision || parent.PlanDigest != plan.Digest || parent.ChildKey != child.Binding.ChildKey {
+		if !reflect.DeepEqual(record.Tidepool, child.Tidepool) || *ref != child.Acceptance || record.Integration.IntegratedCommit != child.IntegratedCommit || parent.Name != subject.Stage.Name || parent.UID != subject.Stage.UID || parent.Revision != plan.Revision || parent.PlanDigest != plan.Digest || parent.ChildKey != child.Binding.ChildKey {
 			return fmt.Errorf("stage outcome retained child acceptance or membership changed")
 		}
 		return nil
@@ -109,6 +109,28 @@ func validateRetainedOutcomeChild(ctx context.Context, repo *gogit.Repository, s
 	return validateRetainedNestedProposal(ctx, repo, subject, child, input.Subject)
 }
 
+// The replacement artifact is part of the independently checked subject.
+// Never use mutable Stage status to reinterpret an older acceptance.
+func retainedReplacementProposal(ctx context.Context, repo *gogit.Repository, subject *OutcomeSubject) (*StageProposal, error) {
+	ref := subject.Replacement
+	plan := subject.Scope.PriorPlan
+	uid := subject.Scope.ProjectRef.UID
+	if ref == nil || ref.SourceUID != uid || ref.ExecutionID != "" || plan == nil || plan.Revision < 2 {
+		return nil, fmt.Errorf("invalid retained Stage replacement")
+	}
+	if err := verifySuppliedLineage(ctx, repo, uid, subject.BaseCommit, ref.Commit, plan); err != nil {
+		return nil, err
+	}
+	p, err := readReplacementProposal(ctx, repo, *ref, nil)
+	if err != nil {
+		return nil, err
+	}
+	if !reflect.DeepEqual(p.Plan, plan) || p.Goal != subject.Scope.Goal {
+		return nil, fmt.Errorf("retained Stage replacement changed")
+	}
+	return p, nil
+}
+
 func validateRetainedNestedProposal(ctx context.Context, repo *gogit.Repository, parent *OutcomeSubject, child OutcomeChild, actual *OutcomeSubject) error {
 	raw, err := ReadGitManifest(ctx, repo, parent.Scope.PriorPlan.ChildrenManifest, nil)
 	if err != nil {
@@ -127,6 +149,14 @@ func validateRetainedNestedProposal(ctx context.Context, repo *gogit.Repository,
 			continue
 		}
 		p := proposal.Spec
+		if actual.Replacement != nil {
+			p, err = retainedReplacementProposal(ctx, repo, actual)
+			if err != nil {
+				return err
+			}
+			// A replacement has explicit pins and cannot inherit key bindings.
+			bindings = nil
+		}
 		planning, err := ResolvePrerequisites(child.Binding.Scope, p.PlanningPrerequisites, bindings, false)
 		if err != nil {
 			return err
@@ -163,6 +193,13 @@ func outcomeChildReusesJob(ctx context.Context, repo *gogit.Repository, subject 
 		_, accepted, err := ReadTaskAcceptance(ctx, repo, subject.Namespace, subject.Scope.ProjectRef, child.Binding.Scope, child.Acceptance.ExecutionID)
 		if err != nil {
 			return false, err
+		}
+		if accepted.Tidepool != nil {
+			for _, vote := range accepted.Tidepool.Votes {
+				if vote.ExecutorJobUID == jobUID || vote.CheckJobUID == jobUID {
+					return true, nil
+				}
+			}
 		}
 		return jobUID == accepted.Execution.JobUID || jobUID == accepted.Verification.JobUID, nil
 	}

@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -78,7 +79,7 @@ func VerifyStageMaterialization(ctx context.Context, reader client.Reader, repo 
 	if err := inventory.checkPlannerGraphBatch(parent, proposals); err != nil {
 		return "", nil, err
 	}
-	children, tasks, err := verifyMaterializedMembers(inventory, parent, proposals)
+	children, tasks, err := verifyMaterializedMembers(ctx, repo, ancestry, inventory, proposals)
 	if err != nil {
 		return "", nil, err
 	}
@@ -95,7 +96,8 @@ func VerifyStageMaterialization(ctx context.Context, reader client.Reader, repo 
 	return seal, children, nil
 }
 
-func verifyMaterializedMembers(inventory *ProjectInventory, parent *tidev1.Stage, proposals []PendingChildProposal) ([]VerifiedPendingChild, map[string]*tidev1.Task, error) {
+func verifyMaterializedMembers(ctx context.Context, repo *gogit.Repository, ancestry *Ancestry, inventory *ProjectInventory, proposals []PendingChildProposal) ([]VerifiedPendingChild, map[string]*tidev1.Task, error) {
+	parent := ancestry.Stages[len(ancestry.Stages)-1]
 	observed := make(map[string]client.Object)
 	tasks := make(map[string]*tidev1.Task)
 	for n := range inventory.Stages {
@@ -112,21 +114,40 @@ func verifyMaterializedMembers(inventory *ProjectInventory, parent *tidev1.Stage
 		if current == nil {
 			return nil, nil, fmt.Errorf("materialized child is missing")
 		}
-		comparable := current.DeepCopyObject().(client.Object)
-		if desired, ok := proposal.Pending.(*tidev1.Stage); ok && desired.Spec.Plan == nil && parent.Status.AdmittedRevision != nil {
-			comparable.(*tidev1.Stage).Spec.Plan = nil // Its own plan is not parent-authored material.
+		binding.Scope.UID = string(current.GetUID())
+		// Sibling pins resolve against the original manifest even when an
+		// operator has replaced one member. Outcome checks need its new revision.
+		bindings[n] = binding
+		expected := proposal.Pending
+		if desired, ok := expected.(*tidev1.Stage); ok && parent.Status.AdmittedRevision != nil {
+			child := current.(*tidev1.Stage)
+			if child.Spec.Rescope != nil {
+				replacement, err := verifiedReplacementMember(ctx, repo, ancestry, desired, child)
+				if err != nil {
+					return nil, nil, err
+				}
+				expected = replacement
+				binding.Revision = child.Spec.Plan.Revision
+			} else if desired.Spec.Plan == nil {
+				copy := desired.DeepCopy()
+				copy.Spec.Plan = child.Spec.Plan // Its own plan is not parent-authored material.
+				expected = copy
+			}
 		}
-		if err := matchPendingChild(proposal.Pending, comparable); err != nil {
+		if err := matchPendingChild(expected, current); err != nil {
 			return nil, nil, err
 		}
-		binding.Scope.UID = string(current.GetUID())
-		bindings[n] = binding
 		children[n] = VerifiedPendingChild{Binding: binding, ResourceVersion: current.GetResourceVersion()}
 		if task, ok := current.(*tidev1.Task); ok {
 			tasks[task.Name] = task
 		}
 	}
 	for n, proposal := range proposals {
+		current := observed[bindings[n].Scope.Kind+"/"+bindings[n].Scope.Name]
+		if child, ok := current.(*tidev1.Stage); ok && child.Spec.Rescope != nil && parent.Status.AdmittedRevision != nil {
+			// The reviewed replacement already authenticated its own exact dependencies.
+			continue
+		}
 		planning, err := ResolvePrerequisites(bindings[n].Scope, proposal.Planning, bindings, false)
 		if err != nil {
 			return nil, nil, err
@@ -135,12 +156,50 @@ func verifyMaterializedMembers(inventory *ProjectInventory, parent *tidev1.Stage
 		if err != nil {
 			return nil, nil, err
 		}
-		current := observed[bindings[n].Scope.Kind+"/"+bindings[n].Scope.Name]
 		if !pendingDependenciesEqual(current, planning, execution) {
 			return nil, nil, fmt.Errorf("materialized dependencies changed")
 		}
 	}
 	return children, tasks, nil
+}
+
+// A completed rescope changes the child's work, never its sealed identity.
+// Reconstruct the replacement from Git under the original parent and retain
+// the manifest's owner references, membership and name for matchPendingChild.
+func verifiedReplacementMember(ctx context.Context, repo *gogit.Repository, parent *Ancestry, desired, child *tidev1.Stage) (*tidev1.Stage, error) {
+	req := child.Spec.Rescope
+	if !completedRescope(child) || child.Spec.Cull != nil {
+		return nil, fmt.Errorf("materialized child lacks a completed rescope")
+	}
+	if desired.Spec.Plan != nil {
+		prior := child.Status.Superseded[0].Admission
+		plan := desired.Spec.Plan
+		if prior.Key.Revision != plan.Revision || prior.Key.PlanDigest != plan.Digest || prior.Artifact != plan.Artifact || prior.Manifest != plan.ChildrenManifest {
+			return nil, fmt.Errorf("rescope predecessor differs from the original supplied plan")
+		}
+	}
+	chain := &Ancestry{Project: parent.Project, Stages: append(slices.Clone(parent.Stages), child)}
+	if err := CheckRequiredApprovals(chain); err != nil {
+		return nil, err
+	}
+	digest, err := PolicyDigest(ResolvePolicy(chain.PolicyLayers()...))
+	if err != nil {
+		return nil, err
+	}
+	if !AdmissionMatches(child, digest) || child.Status.AdmittedRevision.Key.Revision != req.ToRevision {
+		return nil, fmt.Errorf("replacement child lacks current admission")
+	}
+	spec, err := RescopeSpec(ctx, repo, chain, req)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Equal(child.Spec.PlanningPrerequisites, spec.PlanningPrerequisites) || !slices.Equal(child.Spec.ExecutionDependencies, spec.ExecutionDependencies) {
+		return nil, fmt.Errorf("replacement dependencies changed")
+	}
+	spec.ProjectRef, spec.ParentRef, spec.ParentAdmission = desired.Spec.ProjectRef, desired.Spec.ParentRef, desired.Spec.ParentAdmission
+	expected := desired.DeepCopy()
+	expected.Spec = *spec
+	return expected, nil
 }
 
 func materializedPlanSeal(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, parent *tidev1.Stage, children []VerifiedPendingChild) (string, error) {

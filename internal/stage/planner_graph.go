@@ -113,13 +113,7 @@ func plannerGraphChildren(project *tidev1.Project, parent *tidev1.Stage, proposa
 		if err != nil {
 			return nil, err
 		}
-		for _, child := range manifest.Children {
-			obj, err := BuildPendingTask(project, parent, key, child)
-			if err != nil {
-				return nil, err
-			}
-			children = append(children, PendingChildProposal{Pending: obj, Execution: child.Spec.ExecutionDependencies})
-		}
+		return pendingTaskBatch(project, parent, key, manifest)
 	}
 	return children, nil
 }

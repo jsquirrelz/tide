@@ -63,6 +63,7 @@ type TaskVerificationEvidence struct {
 // usage settlement and Stage outcome acceptance. The exact input carries parent
 // revision, admission seal, policies, approvals' binding and original ancestry.
 type TaskAcceptance struct {
+	Tidepool     *TidepoolDecision         `json:"tidepool,omitempty"`
 	Version      int                       `json:"version"`
 	Namespace    string                    `json:"namespace"`
 	Project      tidev1.ScopeRef           `json:"project"`

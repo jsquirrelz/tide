@@ -53,8 +53,14 @@ func (r *StageReconciler) materializeStageChildren(ctx context.Context, repo *go
 			if err := stageadmission.ValidateTaskAcceptanceContract(child.Spec, policy); err != nil {
 				return fmt.Errorf("task child %s: %w", child.Spec.StageRef.ChildKey, err)
 			}
-			if child.Spec.Tidepool != nil {
-				return fmt.Errorf("stage tidepool expansion requires materialization support")
+			if pool := child.Spec.Tidepool; pool != nil {
+				rails := ResolveTidepoolRails(project, "task", r.Deps.FanoutDefaults)
+				if pool.Reduce == nil || pool.Reduce.Strategy != "quorum" {
+					return fmt.Errorf("stage Tidepool reducer capability unavailable")
+				}
+				if int(pool.N) > rails.MaxShape {
+					return fmt.Errorf("stage Tidepool exceeds configured shape bounds")
+				}
 			}
 		}
 	}

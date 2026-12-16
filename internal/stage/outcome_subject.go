@@ -19,17 +19,20 @@ package stage
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"sort"
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 // OutcomeChild pins independently accepted direct-child work. A child condition,
 // executor output or completed planner cannot substitute for this receipt.
 type OutcomeChild struct {
+	Tidepool         *TidepoolDecision       `json:"tidepool,omitempty"`
 	Binding          ChildBinding            `json:"binding"`
 	Acceptance       tidev1.StageArtifactRef `json:"acceptance"`
 	IntegratedCommit string                  `json:"integratedCommit"`
@@ -47,17 +50,18 @@ type OutcomeEvidence struct {
 // preparing new work must hold the original Project Lease and repeat all gates.
 // Scope excludes display title, as does the existing planner input contract.
 type OutcomeSubject struct {
-	Version    int                         `json:"version"`
-	Namespace  string                      `json:"namespace"`
-	Stage      tidev1.ScopeRef             `json:"stage"`
-	Ancestry   []TaskInputAncestor         `json:"ancestry"`
-	Scope      PlannerScopeInput           `json:"scope"`
-	Admission  tidev1.StageAdmissionRecord `json:"admission"`
-	Policy     ResolvedPolicy              `json:"policy"`
-	Branch     string                      `json:"branch"`
-	BaseCommit string                      `json:"baseCommit"`
-	Children   []OutcomeChild              `json:"children"`
-	Evidence   []OutcomeEvidence           `json:"evidence"`
+	Version     int                         `json:"version"`
+	Namespace   string                      `json:"namespace"`
+	Stage       tidev1.ScopeRef             `json:"stage"`
+	Ancestry    []TaskInputAncestor         `json:"ancestry"`
+	Scope       PlannerScopeInput           `json:"scope"`
+	Replacement *tidev1.StageArtifactRef    `json:"replacement,omitempty"`
+	Admission   tidev1.StageAdmissionRecord `json:"admission"`
+	Policy      ResolvedPolicy              `json:"policy"`
+	Branch      string                      `json:"branch"`
+	BaseCommit  string                      `json:"baseCommit"`
+	Children    []OutcomeChild              `json:"children"`
+	Evidence    []OutcomeEvidence           `json:"evidence"`
 }
 
 // ReadOutcomeSubject verifies the complete current sealed batch and exact
@@ -68,6 +72,24 @@ func ReadOutcomeSubject(ctx context.Context, reader client.Reader, repo *gogit.R
 	return observeNativeRead(ctx, repo, func(observed *gogit.Repository) (*OutcomeSubject, error) {
 		return readObservedOutcomeSubject(ctx, reader, observed, scope)
 	})
+}
+
+// projectIntegrationBranch authenticates a direct integration tip descending
+// from the initialized Project. A detached proposal alone cannot move the tip.
+func projectIntegrationBranch(ctx context.Context, repo *gogit.Repository, project *tidev1.Project) (*plumbing.Reference, error) {
+	branchName := plumbing.NewBranchReferenceName(project.Status.Git.BranchName)
+	if project.Status.Git.BranchName == "" || branchName.Validate() != nil {
+		return nil, fmt.Errorf("project integration branch is invalid")
+	}
+	branch, err := repo.Reference(branchName, false)
+	if err != nil || branch.Type() != plumbing.HashReference {
+		return nil, fmt.Errorf("project integration branch is unavailable or indirect")
+	}
+	base := branch.Hash().String()
+	if err := requireCommitContains(ctx, repo, base, project.Status.Git.BaseSHA); err != nil {
+		return nil, err
+	}
+	return branch, nil
 }
 
 func readObservedOutcomeSubject(ctx context.Context, reader client.Reader, repo *gogit.Repository, scope *tidev1.Stage) (*OutcomeSubject, error) {
@@ -90,22 +112,28 @@ func readObservedOutcomeSubject(ctx context.Context, reader client.Reader, repo 
 		return nil, fmt.Errorf("stage outcome materialization seal changed")
 	}
 	project := ancestry.Project
-	branchName := plumbing.NewBranchReferenceName(project.Status.Git.BranchName)
-	if project.Status.Git.BranchName == "" || branchName.Validate() != nil {
-		return nil, fmt.Errorf("stage outcome requires an original Project integration branch")
-	}
-	branch, err := repo.Reference(branchName, false)
-	if err != nil || branch.Type() != plumbing.HashReference {
-		return nil, fmt.Errorf("stage outcome integration branch is unavailable or indirect")
-	}
-	base := branch.Hash().String()
-	if err := requireCommitContains(ctx, repo, base, project.Status.Git.BaseSHA); err != nil {
+	branch, err := projectIntegrationBranch(ctx, repo, project)
+	if err != nil {
 		return nil, err
 	}
+	base := branch.Hash().String()
 	subject := &OutcomeSubject{Version: 1, Namespace: scope.Namespace,
 		Stage: tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}, Scope: plannerScopeInput(scope),
 		Admission: *scope.Status.AdmittedRevision.DeepCopy(), Policy: ResolvePolicy(ancestry.PolicyLayers()...),
 		Branch: project.Status.Git.BranchName, BaseCommit: base, Children: make([]OutcomeChild, 0, len(children))}
+	// A Project-supplied plan has no planner receipt. Re-read its authorizing
+	// manifest before creating fresh work and pin any reviewed replacement.
+	if scope.Spec.Plan.Artifact.SourceUID == string(project.UID) {
+		if _, err := ReadSuppliedPlan(ctx, repo, ancestry); err != nil {
+			return nil, err
+		}
+		if req := scope.Spec.Rescope; req != nil {
+			if !completedRescope(scope) {
+				return nil, fmt.Errorf("stage outcome requires completed rescope evidence")
+			}
+			subject.Replacement = req.Replacement.DeepCopy()
+		}
+	}
 	objects := []client.Object{project}
 	for _, parent := range ancestry.Stages {
 		objects = append(objects, parent)
@@ -177,6 +205,31 @@ func readOutcomeChildren(ctx context.Context, reader client.Reader, repo *gogit.
 		if string(task.UID) != child.Binding.Scope.UID || task.ResourceVersion != child.ResourceVersion {
 			return nil, nil, fmt.Errorf("stage outcome child changed after materialization verification")
 		}
+		// Fence every physical Task. A complete election contributes one
+		// independently accepted result to the Stage and preserves every vote.
+		if task.Labels[owner.LabelTidepoolRole] == "sibling" {
+			objects = append(objects, &task)
+			continue
+		}
+		var decision *TidepoolDecision
+		if task.Spec.Tidepool != nil {
+			reducer := task.DeepCopy()
+			objects = append(objects, reducer)
+			var err error
+			decision, err = ReadTidepoolQuorum(ctx, reader, repo, reducer)
+			if err != nil {
+				return nil, nil, err
+			}
+			task = tidev1.Task{}
+			if err := reader.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: decision.Winner.Name}, &task); err != nil {
+				return nil, nil, err
+			}
+			if string(task.UID) != decision.Winner.UID || task.Spec.StageRef == nil {
+				return nil, nil, fmt.Errorf("outcome Tidepool winner changed")
+			}
+			child.Binding.Scope = decision.Winner
+			child.Binding.ChildKey = task.Spec.StageRef.ChildKey
+		}
 		ref, acceptance, err := ObserveAcceptedTask(ctx, reader, repo, &task)
 		if err != nil {
 			return nil, nil, fmt.Errorf("stage outcome child %s UID %s revision %d: %w", task.Name, task.UID, child.Binding.Revision, err)
@@ -184,7 +237,10 @@ func readOutcomeChildren(ctx context.Context, reader client.Reader, repo *gogit.
 		if err := requireCommitContains(ctx, repo, base, acceptance.Integration.IntegratedCommit); err != nil {
 			return nil, nil, err
 		}
-		accepted = append(accepted, OutcomeChild{Binding: child.Binding, Acceptance: *ref, IntegratedCommit: acceptance.Integration.IntegratedCommit})
+		if !reflect.DeepEqual(decision, acceptance.Tidepool) {
+			return nil, nil, fmt.Errorf("outcome Tidepool decision changed")
+		}
+		accepted = append(accepted, OutcomeChild{Tidepool: decision, Binding: child.Binding, Acceptance: *ref, IntegratedCommit: acceptance.Integration.IntegratedCommit})
 		objects = append(objects, &task)
 	}
 	return accepted, objects, nil

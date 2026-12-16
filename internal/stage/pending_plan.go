@@ -124,20 +124,48 @@ func readPlanContent(ctx context.Context, repo *gogit.Repository, project *tidev
 // of the manifest naming them. A Git commit cannot embed its own hash.
 // Content, policy and parent admission are checked separately.
 func VerifySuppliedPlanLineage(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, manifest string, plan *tidev1.StagePlanBinding) error {
-	if project == nil || project.UID == "" || plan == nil || plan.Artifact.Commit != plan.ChildrenManifest.Commit {
+	if project == nil {
+		return fmt.Errorf("supplied plan requires a Project")
+	}
+	return verifySuppliedLineage(ctx, repo, string(project.UID), project.Status.Git.BaseSHA, manifest, plan)
+}
+
+func verifySuppliedLineage(ctx context.Context, repo *gogit.Repository, projectUID, base, manifest string, plan *tidev1.StagePlanBinding) error {
+	if projectUID == "" || plan == nil || plan.Artifact.Commit != plan.ChildrenManifest.Commit {
 		return fmt.Errorf("supplied plan requires a Project and a single plan commit")
 	}
 	for _, ref := range []tidev1.StageArtifactRef{plan.Artifact, plan.ChildrenManifest} {
-		if ref.SourceUID != string(project.UID) || ref.ExecutionID != "" {
+		if ref.SourceUID != projectUID || ref.ExecutionID != "" {
 			return fmt.Errorf("supplied plan requires Project-authored files")
 		}
 	}
-	if manifest != project.Status.Git.BaseSHA {
-		if err := requireCommitContains(ctx, repo, project.Status.Git.BaseSHA, manifest); err != nil {
+	if manifest != base {
+		if err := requireCommitContains(ctx, repo, base, manifest); err != nil {
 			return err
 		}
 	}
 	return requireCommitContains(ctx, repo, manifest, plan.Artifact.Commit)
+}
+
+// VerifySuppliedEvidence checks the immutable file at both ends. A supplied
+// plan cannot name its own future Project base commit. Its earlier evidence
+// must precede the plan and still have the same path and bytes at that base.
+func VerifySuppliedEvidence(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, manifest string, ref tidev1.StageArtifactRef) error {
+	if project == nil || project.UID == "" || ref.SourceUID != string(project.UID) || ref.ExecutionID != "" {
+		return fmt.Errorf("supplied evidence requires a Project-authored file")
+	}
+	if err := requireCommitContains(ctx, repo, project.Status.Git.BaseSHA, manifest); err != nil {
+		return err
+	}
+	if err := requireCommitContains(ctx, repo, manifest, ref.Commit); err != nil {
+		return err
+	}
+	if _, err := ReadGitManifest(ctx, repo, ref, project.Spec.StageLimits); err != nil {
+		return err
+	}
+	ref.Commit = project.Status.Git.BaseSHA
+	_, err := ReadGitManifest(ctx, repo, ref, project.Spec.StageLimits)
+	return err
 }
 
 // ReadSuppliedPlan authenticates a plan authored in the sealed parent

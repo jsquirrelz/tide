@@ -282,6 +282,16 @@ func validateRetainedOutcomeSubject(ctx context.Context, repo *gogit.Repository,
 	if err := validateOutcomeSubject(subject); err != nil {
 		return err
 	}
+	plan := subject.Scope.PriorPlan
+	if subject.Replacement != nil {
+		if _, err := retainedReplacementProposal(ctx, repo, subject); err != nil {
+			return err
+		}
+	} else if plan.Artifact.SourceUID == subject.Scope.ProjectRef.UID {
+		if err := verifySuppliedLineage(ctx, repo, subject.Scope.ProjectRef.UID, subject.BaseCommit, subject.BaseCommit, plan); err != nil {
+			return err
+		}
+	}
 	if _, err := ReadRetainedArtifact(ctx, repo, subject.Scope.PriorPlan.Artifact); err != nil {
 		return err
 	}

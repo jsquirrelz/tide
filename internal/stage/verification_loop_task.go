@@ -88,17 +88,14 @@ func verifyVerificationLoopTaskProposal(ctx context.Context, repo *gogit.Reposit
 	if err != nil {
 		return err
 	}
-	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: input.Namespace, Name: input.Spec.ProjectRef.Name, UID: types.UID(input.Spec.ProjectRef.UID)}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
-	parent := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: input.Namespace, Name: input.Spec.StageRef.Name, UID: types.UID(input.Spec.StageRef.UID)}, Spec: tidev1.StageSpec{ProjectRef: *input.Spec.ProjectRef, Plan: input.ParentPlan.DeepCopy()}}
-	parent.Status.PendingRevision = input.Admission.DeepCopy()
-	parent.Status.PendingRevision.Seal, parent.Status.PendingRevision.AdmittedAt = "", nil
-	for _, child := range manifest.Children {
-		if child.ChildKey != input.Spec.StageRef.ChildKey {
+	batch, err := retainedTaskBatch(input, manifest)
+	if err != nil {
+		return err
+	}
+	for _, child := range batch {
+		desired := child.Pending.(*tidev1.Task)
+		if desired.Spec.StageRef.ChildKey != input.Spec.StageRef.ChildKey {
 			continue
-		}
-		desired, err := BuildPendingTask(project, parent, input.Admission.Key, child)
-		if err != nil {
-			return err
 		}
 		expected, err := pendingMaterial(desired)
 		if err != nil {
@@ -115,7 +112,7 @@ func verifyVerificationLoopTaskProposal(ctx context.Context, repo *gogit.Reposit
 		if err != nil {
 			return err
 		}
-		dependencies, err := ResolvePrerequisites(input.Task, child.Spec.ExecutionDependencies, bindings, true)
+		dependencies, err := ResolvePrerequisites(input.Task, child.Execution, bindings, true)
 		if err != nil {
 			return err
 		}
@@ -137,7 +134,11 @@ func verificationLoopTaskPrerequisiteBindings(ctx context.Context, repo *gogit.R
 			}
 			continue
 		}
-		ref, accepted, err := ReadTaskAcceptance(ctx, repo, input.Namespace, *input.Spec.ProjectRef, p.Target, snapshot.Acceptance.ExecutionID)
+		source := p.Target
+		if snapshot.Winner != nil {
+			source = *snapshot.Winner
+		}
+		ref, accepted, err := ReadTaskAcceptance(ctx, repo, input.Namespace, *input.Spec.ProjectRef, source, snapshot.Acceptance.ExecutionID)
 		if err != nil {
 			return nil, err
 		}
@@ -147,7 +148,10 @@ func verificationLoopTaskPrerequisiteBindings(ctx context.Context, repo *gogit.R
 		if err := requireCommitContains(ctx, repo, input.BaseCommit, snapshot.IntegratedCommit); err != nil {
 			return nil, err
 		}
-		original, err := ReadTaskInputArtifact(ctx, repo, p.Target, accepted.Execution.Input)
+		if decision := accepted.Tidepool; (decision == nil) != (snapshot.Winner == nil) || decision != nil && (decision.Reducer != p.Target || decision.Winner != source) {
+			return nil, fmt.Errorf("repair Task prerequisite Tidepool identity changed")
+		}
+		original, err := ReadTaskInputArtifact(ctx, repo, source, accepted.Execution.Input)
 		if err != nil {
 			return nil, err
 		}
@@ -161,7 +165,11 @@ func verificationLoopTaskPrerequisiteBindings(ctx context.Context, repo *gogit.R
 		if stage.Name != input.Spec.StageRef.Name || !reflect.DeepEqual(original.ParentPlan, input.ParentPlan) {
 			return nil, fmt.Errorf("repair Task local prerequisite plan changed")
 		}
-		bindings = append(bindings, ChildBinding{ChildKey: stage.ChildKey, Scope: original.Task, Revision: stage.Revision})
+		key := stage.ChildKey
+		if accepted.Tidepool != nil {
+			key = accepted.Tidepool.ReducerKey
+		}
+		bindings = append(bindings, ChildBinding{ChildKey: key, Scope: p.Target, Revision: stage.Revision})
 	}
 	return bindings, nil
 }
@@ -175,4 +183,12 @@ func verifyRetainedStagePrerequisite(ctx context.Context, repo *gogit.Repository
 		return fmt.Errorf("repair Task Stage prerequisite differs from retained acceptance")
 	}
 	return requireCommitContains(ctx, repo, input.BaseCommit, snapshot.IntegratedCommit)
+}
+
+func retainedTaskBatch(input *TaskInput, manifest *ChildManifest[TaskProposal]) ([]PendingChildProposal, error) {
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: input.Namespace, Name: input.Spec.ProjectRef.Name, UID: types.UID(input.Spec.ProjectRef.UID)}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
+	parent := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: input.Namespace, Name: input.Spec.StageRef.Name, UID: types.UID(input.Spec.StageRef.UID)}, Spec: tidev1.StageSpec{ProjectRef: *input.Spec.ProjectRef, Plan: input.ParentPlan.DeepCopy()}}
+	parent.Status.PendingRevision = input.Admission.DeepCopy()
+	parent.Status.PendingRevision.Seal, parent.Status.PendingRevision.AdmittedAt = "", nil
+	return pendingTaskBatch(project, parent, input.Admission.Key, manifest)
 }

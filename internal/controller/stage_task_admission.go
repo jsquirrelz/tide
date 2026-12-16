@@ -44,6 +44,11 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 	if current.UID != expected.UID || !current.DeletionTimestamp.IsZero() {
 		return ctrl.Result{}, fmt.Errorf("task changed before Stage admission observation")
 	}
+	// A deterministic reducer has no paid execution. Never bypass
+	// completion or accounting recovery for an existing receipt.
+	if current.Spec.Tidepool != nil && current.Status.StageExecution == nil && current.Status.StageCheckExecution == nil {
+		return r.observeStageTidepool(ctx, &current)
+	}
 	if handled, result, err := r.reconcileStageTaskCheckHistoryCleanup(ctx, &current); handled {
 		return result, err
 	}

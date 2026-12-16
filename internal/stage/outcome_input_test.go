@@ -33,6 +33,40 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+func TestSuppliedOutcomePlanProvenance(t *testing.T) {
+	subject := outcomeCheckInputFixture(t).Subject
+	for _, fault := range []string{"valid", "foreign", "mixed", "execution", "missing replacement", "unexpected replacement"} {
+		t.Run(fault, func(t *testing.T) {
+			s := *subject
+			plan := subject.Scope.PriorPlan.DeepCopy()
+			s.Scope.PriorPlan = plan
+			for _, ref := range []*tidev1.StageArtifactRef{&plan.Artifact, &plan.ChildrenManifest} {
+				ref.SourceUID = s.Scope.ProjectRef.UID
+				ref.ExecutionID = ""
+			}
+			plan.Revision = 1
+			switch fault {
+			case "foreign":
+				plan.Artifact.SourceUID = "unrelated"
+			case "mixed":
+				plan.ChildrenManifest.SourceUID = s.Stage.UID
+			case "execution":
+				plan.Artifact.ExecutionID = "worker"
+			case "missing replacement":
+				plan.Revision = 2
+			case "unexpected replacement":
+				s.Replacement = plan.Artifact.DeepCopy()
+			}
+			s.Admission.Artifact = plan.Artifact
+			s.Admission.Manifest = plan.ChildrenManifest
+			s.Admission.Key.Revision = plan.Revision
+			if err := validateOutcomePlan(&s); (err == nil) != (fault == "valid") {
+				t.Fatalf("supplied plan %s: %v", fault, err)
+			}
+		})
+	}
+}
+
 func TestOutcomeCheckInputCompositionPreservesFreshBytesAndCanonicalIdentity(t *testing.T) {
 	input := outcomeCheckInputFixture(t)
 	raw, err := encodeOutcomeCheckInput(input)

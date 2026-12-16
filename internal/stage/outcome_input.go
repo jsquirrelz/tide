@@ -142,11 +142,20 @@ func validateOutcomeAncestry(subject *OutcomeSubject) (map[string]bool, error) {
 
 func validateOutcomePlan(subject *OutcomeSubject) error {
 	plan := subject.Scope.PriorPlan
+	supplied := plan.Artifact.SourceUID == subject.Scope.ProjectRef.UID
+	if (supplied && plan.Revision > 1) != (subject.Replacement != nil) {
+		return fmt.Errorf("stage outcome replacement does not match the supplied revision")
+	}
+	if ref := subject.Replacement; ref != nil {
+		if ref.SourceUID != subject.Scope.ProjectRef.UID || ref.ExecutionID != "" || validatePlannerEvidenceRef(*ref) != nil {
+			return fmt.Errorf("stage outcome replacement requires Project evidence")
+		}
+	}
 	for _, ref := range []tidev1.StageArtifactRef{plan.Artifact, plan.ChildrenManifest} {
 		if err := validatePlannerEvidenceRef(ref); err != nil {
 			return err
 		}
-		if ref.SourceUID != subject.Stage.UID {
+		if supplied && (ref.SourceUID != subject.Scope.ProjectRef.UID || ref.ExecutionID != "") || !supplied && ref.SourceUID != subject.Stage.UID {
 			return fmt.Errorf("stage outcome plan evidence has a foreign owner")
 		}
 	}
@@ -186,7 +195,21 @@ func validateOutcomeChildren(subject *OutcomeSubject, allowed map[string]bool) e
 		}
 		seenKeys[child.Binding.ChildKey], seenUIDs[child.Binding.Scope.UID] = true, true
 		allowed[child.Binding.Scope.UID] = true
-		bindings = append(bindings, child.Binding)
+		if d := child.Tidepool; d != nil {
+			if child.Binding.Scope.Kind != kindTask || d.Winner != child.Binding.Scope || d.Reducer.Kind != kindTask || len(d.Votes) < 2 || len(d.Votes) > 15 {
+				return fmt.Errorf("invalid outcome Tidepool group")
+			}
+			found := false
+			for _, vote := range d.Votes {
+				if vote.Task == d.Winner && vote.ChildKey == child.Binding.ChildKey {
+					found = true
+				}
+			}
+			if !found {
+				return fmt.Errorf("missing outcome Tidepool winner")
+			}
+		}
+		bindings = append(bindings, child.physicalBindings()...)
 		if child.Binding.Scope.Kind == kindTask && (plan.ChildMode != childModeTasks || child.Binding.Revision != plan.Revision) || child.Binding.Scope.Kind == kindStage && plan.ChildMode != childModeStages {
 			return fmt.Errorf("stage outcome child mode or revision changed")
 		}

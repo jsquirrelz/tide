@@ -129,12 +129,18 @@ func (r *StageReconciler) checkStagePlannerEvidence(ctx context.Context, repo *g
 			return fmt.Errorf("%w: imported root context changed", errStagePlanningHeld)
 		}
 	}
-	return r.checkStageContextEvidence(ctx, repo, project, members, scope.Spec.ContextRefs)
+	return r.checkStageContextEvidence(ctx, repo, project, members, scope.Spec.ContextRefs, "")
 }
 
-func (r *StageReconciler) checkStageContextEvidence(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, members map[string]*tidev1.Stage, refs []tidev1.StageArtifactRef) error {
+func (r *StageReconciler) checkStageContextEvidence(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, members map[string]*tidev1.Stage, refs []tidev1.StageArtifactRef, suppliedManifest string) error {
 	for _, ref := range refs {
 		if ref.SourceUID == string(project.UID) {
+			if suppliedManifest != "" && ref.Commit != project.Status.Git.BaseSHA {
+				if err := stageadmission.VerifySuppliedEvidence(ctx, repo, project, suppliedManifest, ref); err != nil {
+					return fmt.Errorf("%w: supplied evidence: %v", errStagePlanningHeld, err)
+				}
+				continue
+			}
 			if ref.Commit != project.Status.Git.BaseSHA || ref.ExecutionID != "" {
 				return fmt.Errorf("%w: Project context must bind its initialized base", errStagePlanningHeld)
 			}

@@ -386,6 +386,51 @@ func TestNestedOutcomeFencesGrandchildAndIndependentJob(t *testing.T) {
 	}
 }
 
+func TestRetainedReplacementProposal(t *testing.T) {
+	ctx := t.Context()
+	repo, dir, artifact, _ := gitManifestFixture(t)
+	member := OutcomeChild{Binding: ChildBinding{ChildKey: "left", Scope: tidev1.ScopeRef{Kind: kindStage, Name: "left", UID: "left-uid"}, Revision: 2}}
+	project := tidev1.ScopeRef{Kind: kindProject, Name: "delivery", UID: artifact.SourceUID}
+	original := commitManifestFixture(t, repo, dir, []byte(`{"manifestVersion":1,"childMode":"stages","children":[{"childKey":"left","spec":{"title":"Left","goal":"Original goal"}}]}`))
+	parent := &OutcomeSubject{Stage: tidev1.ScopeRef{Kind: kindStage, Name: "parent", UID: "parent-uid"}, Policy: ResolvePolicy(), Children: []OutcomeChild{member}, Scope: PlannerScopeInput{ProjectRef: project, PriorPlan: &tidev1.StagePlanBinding{ChildrenManifest: original}}}
+	plan := &tidev1.StagePlanBinding{Revision: 2, Artifact: artifact, ChildrenManifest: artifact, ChildMode: childModeTasks}
+	proposal := StageProposal{Title: "Left", Goal: "Replacement goal", Plan: plan}
+	raw, err := json.Marshal(proposal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := commitManifestFixture(t, repo, dir, raw)
+	for _, fault := range []string{"valid", "missing", "author", "digest", "execution", "goal", "revision", "lineage", "dependency", "policy"} {
+		t.Run(fault, func(t *testing.T) {
+			actual := &OutcomeSubject{Stage: member.Binding.Scope, BaseCommit: ref.Commit, Policy: ResolvePolicy(), Replacement: ref.DeepCopy(), Scope: PlannerScopeInput{ProjectRef: project, ParentRef: parent.Stage, Goal: proposal.Goal, PriorPlan: plan.DeepCopy()}}
+			switch fault {
+			case "missing":
+				actual.Replacement = nil
+			case "author":
+				actual.Replacement.SourceUID = "other"
+			case "digest":
+				actual.Replacement.SHA256 = strings.Repeat("b", 64)
+			case "execution":
+				actual.Replacement.ExecutionID = "worker"
+			case "goal":
+				actual.Scope.Goal = "Original goal"
+			case "revision":
+				actual.Scope.PriorPlan.Revision++
+			case "lineage":
+				actual.BaseCommit = original.Commit
+			case "dependency":
+				actual.Scope.ExecutionDependencies = []tidev1.StagePrerequisite{{Target: parent.Stage, Revision: 1, Evidence: evidenceAccepted}}
+			case "policy":
+				actual.Policy.Policy.Verification.Commands = new([]string{"false"})
+			}
+			err := validateRetainedNestedProposal(ctx, repo, parent, member, actual)
+			if (fault == "valid") != (err == nil) {
+				t.Fatalf("retained replacement %s: %v", fault, err)
+			}
+		})
+	}
+}
+
 func TestNestedOutcomeHistoricalProposalBinding(t *testing.T) {
 	ctx := context.Background()
 	api, repo, _, stages := nestedOutcomeFixture(t)

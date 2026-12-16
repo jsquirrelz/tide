@@ -113,6 +113,12 @@ func matchPendingChild(desired, current client.Object) error {
 	if current.GetName() != desired.GetName() || current.GetNamespace() != desired.GetNamespace() || current.GetUID() == "" || !current.GetDeletionTimestamp().IsZero() || !reflect.DeepEqual(current.GetOwnerReferences(), desired.GetOwnerReferences()) {
 		return fmt.Errorf("pending child identity or ownership collision")
 	}
+	if task, ok := desired.(*tidev1alpha3.Task); ok {
+		observed, ok := current.(*tidev1alpha3.Task)
+		if !ok || !sameTidepoolLabels(task, observed) {
+			return fmt.Errorf("pending Task Tidepool membership changed")
+		}
+	}
 	expected, err := pendingMaterial(desired)
 	if err != nil {
 		return err

@@ -126,7 +126,7 @@ func verifyTaskManifestMembers(inventory *ProjectInventory, parent *tidev1.Stage
 			if err != nil {
 				return nil, err
 			}
-			if !bytes.Equal(currentSpec, expectedSpec) {
+			if !bytes.Equal(currentSpec, expectedSpec) || !sameTidepoolLabels(task, expected) {
 				return nil, fmt.Errorf("task content differs from current observation")
 			}
 		}
@@ -141,17 +141,18 @@ func verifyTaskManifestMembers(inventory *ProjectInventory, parent *tidev1.Stage
 	// Reconstruct authored material without reopening the real admission.
 	proposalParent := parent.DeepCopy()
 	proposalParent.Status.AdmittedRevision = nil
-	for _, child := range manifest.Children {
-		observed := members[child.ChildKey]
-		desired, err := BuildPendingTask(inventory.Project, proposalParent, record.Key, child)
-		if err != nil {
-			return nil, err
-		}
+	batch, err := pendingTaskBatch(inventory.Project, proposalParent, record.Key, manifest)
+	if err != nil {
+		return nil, err
+	}
+	for _, child := range batch {
+		desired := child.Pending.(*tidev1.Task)
+		observed := members[desired.Spec.StageRef.ChildKey]
 		if err := matchPendingChild(desired, observed); err != nil {
 			return nil, err
 		}
 		owner := tidev1.ScopeRef{Kind: kindTask, Name: observed.Name, UID: string(observed.UID)}
-		dependencies, err := ResolvePrerequisites(owner, child.Spec.ExecutionDependencies, bindings, true)
+		dependencies, err := ResolvePrerequisites(owner, child.Execution, bindings, true)
 		if err != nil {
 			return nil, err
 		}

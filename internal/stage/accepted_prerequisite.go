@@ -19,9 +19,11 @@ package stage
 import (
 	"context"
 	"fmt"
+	"reflect"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -52,6 +54,11 @@ func readPrerequisiteStage(ctx context.Context, reader client.Reader, key client
 // ReadAcceptedPrerequisite authenticates current native evidence for an exact
 // Project, UID and revision. It grants no dispatch or reservation authority.
 func ReadAcceptedPrerequisite(ctx context.Context, reader client.Reader, repo *gogit.Repository, namespace string, project tidev1.ScopeRef, p tidev1.StagePrerequisite) (*tidev1.StageArtifactRef, string, error) {
+	return readAcceptedPrerequisite(ctx, reader, repo, namespace, project, &TaskAcceptedPrerequisite{Prerequisite: p})
+}
+
+func readAcceptedPrerequisite(ctx context.Context, reader client.Reader, repo *gogit.Repository, namespace string, project tidev1.ScopeRef, snapshot *TaskAcceptedPrerequisite) (*tidev1.StageArtifactRef, string, error) {
+	p := snapshot.Prerequisite
 	if reader == nil || repo == nil || p.Evidence != evidenceAccepted || p.Revision < 1 || !validBoundScope(p.Target) {
 		return nil, "", fmt.Errorf("prerequisite lacks a supported current acceptance receipt")
 	}
@@ -92,10 +99,33 @@ func ReadAcceptedPrerequisite(ctx context.Context, reader client.Reader, repo *g
 		if err := checkCulledScopes(ancestry.Stages); err != nil {
 			return nil, "", err
 		}
+		var decision *TidepoolDecision
+		if task.Spec.Tidepool != nil {
+			decision, err = ReadTidepoolQuorum(ctx, reader, repo, task)
+			if err != nil {
+				return nil, "", err
+			}
+			if err := reads.observeCurrent(task); err != nil {
+				return nil, "", err
+			}
+			task = &tidev1.Task{}
+			if err := reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: decision.Winner.Name}, task); err != nil {
+				return nil, "", err
+			}
+			if string(task.UID) != decision.Winner.UID {
+				return nil, "", fmt.Errorf("task Tidepool prerequisite winner changed")
+			}
+			snapshot.Winner = &decision.Winner
+		} else if task.Labels[owner.LabelTidepoolRole] == "sibling" {
+			return nil, "", fmt.Errorf("private Tidepool candidate cannot be a prerequisite")
+		}
 		var accepted *TaskAcceptance
 		ref, accepted, err = ObserveAcceptedTask(ctx, reader, repo, task)
 		if err != nil {
 			return nil, "", err
+		}
+		if !reflect.DeepEqual(decision, accepted.Tidepool) {
+			return nil, "", fmt.Errorf("prerequisite differs from retained Tidepool decision")
 		}
 		if err := reads.observeTask(*ref); err != nil {
 			return nil, "", err

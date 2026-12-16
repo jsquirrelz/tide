@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -162,16 +163,39 @@ func TestStagePlanningCapabilityRequestsDoNotDisappear(t *testing.T) {
 	}
 }
 
+// Project the requesting Stage into the actual prerequisite inventory. This
+// tests the graph's current membership gate as well as the evidence reader.
+func planningEvidenceConsumer(inventory *stageadmission.ProjectInventory, deps ...tidev1.StagePrerequisite) (*tidev1.Stage, *stageadmission.CurrentProjectGraph, error) {
+	project := inventory.Project.DeepCopy()
+	if record := project.Status.StageRootAdmission; record != nil {
+		project.Status.StageRootPending = &tidev1.StageAdmissionRecord{Key: record.Key, ChildMode: record.ChildMode}
+		project.Status.StageRootAdmission = nil
+	}
+	scope, err := stageadmission.BuildPendingStage(project, project, project.Status.StageRootPending.Key, stageadmission.ManifestChild[stageadmission.StageProposal]{ChildKey: "consumer", Spec: &stageadmission.StageProposal{Title: "Consumer", Goal: "Use the published evidence"}})
+	if err != nil {
+		return nil, nil, err
+	}
+	scope.UID = "consumer-uid"
+	scope.ResourceVersion = "1"
+	scope.Spec.PlanningPrerequisites = deps
+	view := *inventory
+	view.Stages = append(slices.Clone(inventory.Stages), *scope)
+	graph, err := view.CurrentGraph()
+	return scope, graph, err
+}
+
 var _ = Describe("Stage planning context provenance", Label("stage-planning"), func() {
 	It("reads pinned Project context and rejects unproven sources or prerequisites", func() {
 		ctx := context.Background()
-		project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "context-project", UID: "context-project-uid"}}
+		project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "context-project", Namespace: "default", UID: "context-project-uid"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
+		project.Status.StageRootPending = &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: 1, PlanDigest: strings.Repeat("a", 64)}, ChildMode: "stages"}
 		repo, ref := admissionManifestRepository(project, []byte("immutable Project context"))
 		project.Status.Git.BaseSHA = ref.Commit
-		scope := &tidev1.Stage{Spec: tidev1.StageSpec{ContextRefs: []tidev1.StageArtifactRef{ref}}}
-		ancestry := &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{scope}}
 		inventory := &stageadmission.ProjectInventory{Project: project}
-		graph := &stageadmission.CurrentProjectGraph{}
+		scope, graph, err := planningEvidenceConsumer(inventory)
+		Expect(err).NotTo(HaveOccurred())
+		scope.Spec.ContextRefs = []tidev1.StageArtifactRef{ref}
+		ancestry := &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{scope}}
 		r := &StageReconciler{}
 		Expect(r.checkStagePlannerEvidence(ctx, repo, ancestry, inventory, graph)).To(Succeed())
 		for _, fault := range []string{"hash", "base", "producer", "accepted prerequisite", "missing plan"} {
@@ -328,13 +352,12 @@ func TestStagePlanningRequiresExactAcceptedTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	graph, err := inventory.CurrentGraph()
+	task := tasks[0]
+	dependency := tidev1.StagePrerequisite{Target: tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, Revision: task.Spec.StageRef.Revision, Evidence: "accepted"}
+	scope, graph, err := planningEvidenceConsumer(inventory, dependency)
 	if err != nil {
 		t.Fatal(err)
 	}
-	task := tasks[0]
-	dependency := tidev1.StagePrerequisite{Target: tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, Revision: task.Spec.StageRef.Revision, Evidence: "accepted"}
-	scope := &tidev1.Stage{Spec: tidev1.StageSpec{PlanningPrerequisites: []tidev1.StagePrerequisite{dependency}}}
 	ancestry := &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{scope}}
 	check := func() error {
 		return (&StageReconciler{APIReader: api}).checkStagePlannerEvidence(ctx, repo, ancestry, inventory, graph)
@@ -342,6 +365,11 @@ func TestStagePlanningRequiresExactAcceptedTask(t *testing.T) {
 	if err := check(); err != nil {
 		t.Fatal(err)
 	}
+	scope.UID = "outside-the-graph"
+	if err := check(); !errors.Is(err, errStagePlanningHeld) || !strings.Contains(err.Error(), "outside current topology") {
+		t.Fatalf("unobserved consumer: %v", err)
+	}
+	scope.UID = "consumer-uid"
 	for _, fault := range []string{"revision", "identity", "plan", "receipt"} {
 		d := dependency
 		switch fault {
@@ -480,17 +508,16 @@ func TestStagePlanningBlocksCulledPrerequisites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		graph, err := inventory.CurrentGraph()
-		if err != nil {
-			t.Fatal(err)
-		}
 		for _, dep := range []tidev1.StagePrerequisite{
 			{Target: tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, Revision: task.Spec.StageRef.Revision, Evidence: "accepted"},
 			{Target: tidev1.ScopeRef{Kind: "Stage", Name: parent.Name, UID: string(parent.UID)}, Revision: parent.Spec.Plan.Revision, Evidence: "plan"},
 		} {
-			scope := &tidev1.Stage{Spec: tidev1.StageSpec{PlanningPrerequisites: []tidev1.StagePrerequisite{dep}}}
+			scope, graph, err := planningEvidenceConsumer(inventory, dep)
+			if err != nil {
+				t.Fatal(err)
+			}
 			ancestry := &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{scope}}
-			err := r.checkStagePlannerEvidence(ctx, repo, ancestry, inventory, graph)
+			err = r.checkStagePlannerEvidence(ctx, repo, ancestry, inventory, graph)
 			if !culled && err != nil {
 				t.Fatal("valid prerequisite rejected", err)
 			}

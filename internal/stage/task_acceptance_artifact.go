@@ -46,6 +46,7 @@ var ErrTaskAcceptanceMissing = errors.New("task acceptance receipt absent")
 // stopped integration/check Jobs and their exact inputs/results. A nil callback
 // fails closed. No production controller invokes this writer before qualification.
 type TaskAcceptanceWriter struct {
+	Tidepool                *TidepoolDecision
 	Reader                  client.Reader
 	Repository              *gogit.Repository
 	AuthorName, AuthorEmail string
@@ -74,7 +75,7 @@ func (w TaskAcceptanceWriter) validateConfiguration(expected *tidev1.Task) error
 }
 
 func (w TaskAcceptanceWriter) persist(ctx context.Context, expected *tidev1.Task, integration TaskIntegrationEvidence, verification TaskVerificationEvidence) (*tidev1.StageArtifactRef, error) {
-	record := &TaskAcceptance{Version: 1, Namespace: expected.Namespace, Project: *expected.Spec.ProjectRef, Task: tidev1.ScopeRef{Kind: kindTask, Name: expected.Name, UID: string(expected.UID)}, Execution: *expected.Status.StageExecution.DeepCopy(), Integration: integration, Verification: verification}
+	record := &TaskAcceptance{Version: 1, Tidepool: w.Tidepool, Namespace: expected.Namespace, Project: *expected.Spec.ProjectRef, Task: tidev1.ScopeRef{Kind: kindTask, Name: expected.Name, UID: string(expected.UID)}, Execution: *expected.Status.StageExecution.DeepCopy(), Integration: integration, Verification: verification}
 	raw, err := canonicalJSON(record)
 	if err != nil {
 		return nil, err
@@ -260,8 +261,14 @@ func readTaskAcceptanceRecord(ctx context.Context, repo *gogit.Repository, names
 	if record.Namespace != namespace || record.Project != project || record.Task != task || record.Execution.ID != id || len(commit.ParentHashes) != 2 || commit.ParentHashes[0].String() != record.Execution.Input.Commit || commit.ParentHashes[1].String() != record.Integration.IntegratedCommit {
 		return nil, nil, nil, fmt.Errorf("task acceptance owner or retained lineage changed")
 	}
-	if _, err := validateTaskAcceptance(ctx, repo, record); err != nil {
+	input, err := validateTaskAcceptance(ctx, repo, record)
+	if err != nil {
 		return nil, nil, nil, err
+	}
+	if record.Tidepool != nil {
+		if err := verifyRetainedTidepool(ctx, repo, input, record); err != nil {
+			return nil, nil, nil, err
+		}
 	}
 	ref := tidev1.StageArtifactRef{Path: taskAcceptancePath, Commit: commit.Hash.String(), SHA256: plannerInputDigest(raw), SourceUID: task.UID, ExecutionID: id}
 	return &ref, record, raw, nil

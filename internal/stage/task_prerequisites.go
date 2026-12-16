@@ -31,6 +31,7 @@ import (
 // TaskAcceptedPrerequisite pins the exact acceptance used to choose a base.
 // Scope identifies the Task or containing Stage declaring the requirement.
 type TaskAcceptedPrerequisite struct {
+	Winner           *tidev1.ScopeRef         `json:"winner,omitempty"`
 	Scope            tidev1.ScopeRef          `json:"scope"`
 	Prerequisite     tidev1.StagePrerequisite `json:"prerequisite"`
 	Acceptance       tidev1.StageArtifactRef  `json:"acceptance"`
@@ -119,7 +120,7 @@ func taskExecutionBase(ctx context.Context, reader client.Reader, repo *gogit.Re
 	}
 	for n := range dependencies {
 		snapshot := &dependencies[n]
-		ref, integrated, err := ReadAcceptedPrerequisite(ctx, reader, repo, task.Namespace, projectScope(ancestry.Project), snapshot.Prerequisite)
+		ref, integrated, err := readAcceptedPrerequisite(ctx, reader, repo, task.Namespace, projectScope(ancestry.Project), snapshot)
 		if err != nil {
 			return "", nil, prerequisiteError(snapshot.Prerequisite, err)
 		}

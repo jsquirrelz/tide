@@ -93,9 +93,13 @@ func (r *TaskReconciler) publishStageTaskAcceptance(ctx context.Context, repo *g
 	if err != nil {
 		return err
 	}
+	decision, err := stageadmission.TaskTidepoolDecision(ctx, r.Deps.CompletionReader, repo, task)
+	if err != nil {
+		return err
+	}
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	_, err = (stageadmission.TaskAcceptancePublisher{Writer: stageadmission.TaskAcceptanceWriter{
-		Reader: r.Deps.CompletionReader, Repository: repo, AuthorName: name, AuthorEmail: email,
+		Tidepool: decision, Reader: r.Deps.CompletionReader, Repository: repo, AuthorName: name, AuthorEmail: email,
 		Check: func(ctx context.Context, current *tidev1.Task, record *stageadmission.TaskAcceptance) error {
 			if err := r.checkStageTaskAcceptanceAuthority(ctx, repo, current, lease); err != nil {
 				return err

@@ -70,6 +70,13 @@ func verifyTaskAcceptanceMembership(ctx context.Context, reader client.Reader, r
 	if err := VerifyTaskContainingAdmission(ctx, reader, repo, expected); err != nil {
 		return nil, nil, err
 	}
+	decision, err := TaskTidepoolDecision(ctx, reader, repo, expected)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !reflect.DeepEqual(record.Tidepool, decision) || decision != nil && decision.Winner != record.Task {
+		return nil, nil, fmt.Errorf("only the verified Tidepool winner may publish acceptance")
+	}
 	ancestry, err := ReadTaskAncestry(ctx, reader, expected)
 	if err != nil {
 		return nil, nil, err

@@ -67,16 +67,39 @@ var _ = Describe("Stage rescope", Label("envtest", "stage-rescope"), func() {
 		empty.Plan.Revision = 2
 		emptyRef := save("empty.json", empty)
 		join := &stage.StageProposal{Title: "Join", Goal: "Combine both branches", PlanningPrerequisites: []stage.ProposalPrerequisite{{ChildKey: "left", Evidence: "plan"}}, ExecutionDependencies: []stage.ProposalPrerequisite{{ChildKey: "left", Evidence: "accepted"}, {ChildKey: "right", Evidence: "accepted"}}}
-		roots := save("roots.json", stage.ChildManifest[stage.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stage.ManifestChild[stage.StageProposal]{
+		batch := &stage.ChildManifest[stage.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stage.ManifestChild[stage.StageProposal]{
 			{ChildKey: "left", Spec: branch("left")}, {ChildKey: "right", Spec: branch("right")}, {ChildKey: "join", Spec: join},
-		}})
+		}}
+		if mode == "drain" {
+			const goal = "Deliver and combine the branches"
+			parent := &stage.StageProposal{Title: "All", Goal: goal, Plan: suppliedPlan(save, goal, batch)}
+			batch = &stage.ChildManifest[stage.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stage.ManifestChild[stage.StageProposal]{{ChildKey: "all", Spec: parent}}}
+		}
+		roots := save("roots.json", batch)
 		bindTopologyRoots(p, roots)
 		Expect(repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(p.Status.Git.BranchName), plumbing.NewHash(p.Status.Git.BaseSHA)))).To(Succeed())
 		Expect(admitTopologyRoots(repo, p, "rescope-fixture", nil)).To(Succeed())
 		awaitRootObservation(p)
 		stages := map[string]*tidev1.Stage{}
-		for _, root := range projectRoots(p) {
-			stages[root.Spec.ParentAdmission.ChildKey] = root.DeepCopy()
+		var containing *tidev1.Stage
+		members := projectRoots(p)
+		if mode == "drain" {
+			Expect(members).To(HaveLen(1))
+			containing = members[0].DeepCopy()
+			Expect(reconcileSuppliedAfterContention(ctx, k8sClient, containing)).To(Succeed())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(containing), containing)).To(Succeed())
+			Expect(containing.Status.AdmittedRevision).NotTo(BeNil())
+			var children tidev1.StageList
+			Expect(k8sClient.List(ctx, &children, client.InNamespace(p.Namespace))).To(Succeed())
+			members = nil
+			for _, child := range children.Items {
+				if child.Spec.ParentRef.UID == string(containing.UID) {
+					members = append(members, child)
+				}
+			}
+		}
+		for _, member := range members {
+			stages[member.Spec.ParentAdmission.ChildKey] = member.DeepCopy()
 		}
 		Expect(stages).To(HaveLen(3))
 		left, right, consumer := stages["left"], stages["right"], stages["join"]
@@ -241,5 +264,22 @@ var _ = Describe("Stage rescope", Label("envtest", "stage-rescope"), func() {
 		refresh(p)
 		Expect(p.Status.Budget.CostSpentCents).To(Equal(int64(250)))
 		Expect(p.Status.Budget.PendingUsage).To(BeNil())
+		if containing != nil {
+			original := containing.Status.AdmittedRevision.DeepCopy()
+			refresh(containing)
+			Expect(containing.Status.AdmittedRevision).To(Equal(original))
+			seal, members, err := stage.VerifyStageMaterialization(ctx, k8sClient, repo, containing)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(seal).To(Equal(original.Seal))
+			Expect(members).To(HaveLen(3))
+			for _, member := range members {
+				if member.Binding.ChildKey == "left" {
+					Expect(member.Binding.Scope.UID).To(Equal(string(left.UID)))
+					Expect(member.Binding.Revision).To(Equal(int64(2)))
+				} else {
+					Expect(member.Binding.Revision).To(Equal(int64(1)))
+				}
+			}
+		}
 	}, Entry("culls the selected Job", "cull"), Entry("waits for the admitted Job to finish or disappear", "drain"))
 })

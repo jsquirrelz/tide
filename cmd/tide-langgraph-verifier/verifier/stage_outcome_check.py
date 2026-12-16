@@ -195,6 +195,106 @@ def _stage_child_evidence(worktree, subject, child, record, job_uid, budget, pat
     return {"acceptanceRef": ref, "acceptance": record, "outcomeInput": original, **proof, "acceptedChildEvidence": descendants}
 
 
+def _verify_replacement(worktree, subject):
+    scope = subject["scope"]
+    plan = scope["priorPlan"]
+    owner = scope["projectRef"]["uid"]
+    supplied = plan["artifact"]["sourceUID"] == owner
+    if supplied:
+        for ref in (plan["artifact"], plan["childrenManifest"]):
+            if ref.get("sourceUID") != owner or ref.get("executionID"):
+                raise CheckError("Stage supplied plan provenance changed")
+    if "replacement" not in subject:
+        if supplied and plan["revision"] != 1:
+            raise CheckError("Stage replacement is missing its reviewed proposal")
+        return
+    ref = subject["replacement"]
+    _references([ref], 1)
+    if not supplied or ref["sourceUID"] != owner or ref.get("executionID") or type(plan["revision"]) is not int or plan["revision"] < 2:
+        raise CheckError("Stage replacement must be authored by the current Project")
+    _git(worktree, "merge-base", "--is-ancestor", ref["commit"], subject["baseCommit"])
+    proposal = json.loads(_committed_bytes(worktree, ref, 262144), object_pairs_hook=_unique_object)
+    if not isinstance(proposal, dict) or proposal.get("plan") != plan or proposal.get("goal") != scope["goal"]:
+        raise CheckError("Stage work differs from its reviewed replacement")
+
+
+def _vote_blob(worktree, ref, uid, attempt, kind, path, budget):
+    if not isinstance(ref, dict) or ref.get("path") != path or ref.get("sourceUID") != uid or ref.get("executionID") != attempt:
+        raise CheckError("Tidepool receipt identity changed")
+    owner_hash = hashlib.sha256(uid.encode()).hexdigest()
+    check_hash = hashlib.sha256(attempt.encode()).hexdigest()
+    _retained_child_reference(worktree, f"refs/tide/{kind}/{owner_hash}/{check_hash}", ref)
+    return _child_blob(worktree, ref, budget)
+
+
+def _verify_vote(worktree, subject, vote, budget):
+    task, ref = vote["task"], vote["settlement"]
+    uid, attempt = task["uid"], ref["executionID"]
+    if not _text(attempt, 253):
+        raise CheckError("Invalid Tidepool check identity")
+    archive = _vote_blob(worktree, ref, uid, attempt, "task-check-settlements", "check-settlement.json", budget)
+    if archive.get("version") != 1 or archive.get("namespace") != subject["namespace"] or archive.get("task") != task or archive.get("project") != subject["scope"]["projectRef"]:
+        raise CheckError("Tidepool settlement owner changed")
+    check = archive["execution"]
+    plan, stage = subject["scope"]["priorPlan"], subject["stage"]
+    parent = {"name": stage["name"], "uid": stage["uid"], "revision": plan["revision"], "planDigest": plan["digest"], "childKey": vote["childKey"]}
+    if check.get("parent") != parent or check.get("id") != attempt or check.get("ownerUID") != uid or check.get("state") != "Completed" or check.get("settled") is not True or type(check.get("settledCostCents")) is not int or check["settledCostCents"] < 0:
+        raise CheckError("Tidepool check is outside the accepted revision or unsettled")
+    output = _vote_blob(worktree, check["output"], uid, attempt, "task-check-outputs", "out.json", budget)
+    if output.get("taskUID") != uid or output.get("attemptID") != attempt or output.get("terminalReason") != "completed" or type(output.get("exitCode")) is not int or output["exitCode"] != 0:
+        raise CheckError("Tidepool check did not complete successfully")
+    for source in (check, output["stageTaskCheck"]):
+        if source.get("executorJobUID") != vote["executorJobUID"] or source.get("jobUID") != vote["checkJobUID"]:
+            raise CheckError("Tidepool Job identity changed")
+    if vote["verdict"] not in ("APPROVED", "REPAIRABLE", "BLOCKED") or output["verdict"]["verdict"] != vote["verdict"]:
+        raise CheckError("Tidepool verdict differs from retained output")
+
+
+def _tidepool_evidence(worktree, subject, record, job_uid, budget):
+    decision = record["tidepool"]
+    votes, key, reducer = decision["votes"], decision["reducerKey"], decision["reducer"]
+    if not _text(key, 64) or not isinstance(votes, list) or not 2 <= len(votes) < 16 or decision["winner"] != record["task"]:
+        raise CheckError("Invalid Tidepool membership or winner")
+    manifest = _child_blob(worktree, subject["scope"]["priorPlan"]["childrenManifest"], budget)
+    matches = [child["spec"]["tidepool"] for child in manifest["children"] if child["childKey"] == key]
+    if len(matches) != 1 or matches[0]["n"] != len(votes) or matches[0]["reduce"]["strategy"] != "quorum":
+        raise CheckError("Tidepool reducer differs from retained manifest")
+    minimum = matches[0]["reduce"]["minSuccess"]
+    if type(minimum) is not int or not 1 <= minimum <= len(votes):
+        raise CheckError("Invalid Tidepool threshold")
+    members = [reducer] + [vote["task"] for vote in votes]
+    if any(t.get("kind") != "Task" or not _text(t.get("uid"), 128) or not _text(t.get("name"), 253) for t in members):
+        raise CheckError("Invalid Tidepool Task identity")
+    uids = {t["uid"] for t in members}
+    if len(uids) != len(members) or len({t["name"] for t in members}) != len(members) or uids & budget["uids"] != {record["task"]["uid"]}:
+        raise CheckError("Tidepool member reused in outcome")
+    budget["uids"].update(uids)
+    budget["tasks"] += len(votes)
+    if budget["tasks"] > 256:
+        raise CheckError("Tidepool exceeds outcome inventory bound")
+    prefix = "tidepool-" + hashlib.sha256(key.encode()).hexdigest()[:48] + "-"
+    if {v["childKey"] for v in votes} != {prefix + str(i) for i in range(len(votes))}:
+        raise CheckError("Tidepool candidate keys changed")
+    jobs, attempts, approved = {job_uid}, set(), []
+    for vote in votes:
+        attempt = vote["settlement"]["executionID"]
+        if attempt in attempts:
+            raise CheckError("Repeated Tidepool check")
+        attempts.add(attempt)
+        for uid in (vote["executorJobUID"], vote["checkJobUID"]):
+            if not _text(uid, 128) or uid in jobs:
+                raise CheckError("Tidepool requires distinct independent Jobs")
+            jobs.add(uid)
+        _verify_vote(worktree, subject, vote, budget)
+        if vote["verdict"] == "APPROVED":
+            approved.append(vote)
+    if len(approved) < minimum:
+        raise CheckError("Insufficient Tidepool approvals")
+    winner = min(approved, key=lambda vote: vote["task"]["name"])
+    if winner["task"] != record["task"] or winner["checkJobUID"] != record["verification"]["jobUID"] or winner["settlement"]["executionID"] != record["verification"]["id"] or winner["executorJobUID"] != record["execution"]["jobUID"]:
+        raise CheckError("Tidepool winner differs from accepted Task")
+
+
 def _child_evidence(worktree, subject, job_uid, *, _budget=None, _path=()):
     ancestry = subject.get("ancestry")
     if not isinstance(ancestry, list) or not 1 <= len(ancestry) <= 4:
@@ -205,12 +305,13 @@ def _child_evidence(worktree, subject, job_uid, *, _budget=None, _path=()):
     path = (*_path, uid)
     if _budget is None:
         _budget = {"bytes": 0, "stages": len(ancestry), "tasks": 0, "uids": {subject["scope"]["projectRef"]["uid"], *(item["stage"]["uid"] for item in ancestry)}}
+    _verify_replacement(worktree, subject)
     evidence, keys, uids = [], set(), set()
     plan = subject["scope"]["priorPlan"]
     if not isinstance(subject.get("children"), list) or len(subject["children"]) > 16 or plan.get("childMode") not in ("stages", "tasks"):
         raise CheckError("invalid bounded Stage outcome child inventory")
     for child in subject["children"]:
-        if not isinstance(child, dict) or set(child) != {"binding", "acceptance", "integratedCommit"}:
+        if not isinstance(child, dict) or set(child) - {"tidepool"} != {"binding", "acceptance", "integratedCommit"}:
             raise CheckError("invalid Stage outcome child evidence")
         binding, ref = child["binding"], child["acceptance"]
         if not isinstance(binding, dict) or set(binding) != {"ChildKey", "Scope", "Revision"} or not isinstance(ref, dict):
@@ -226,6 +327,13 @@ def _child_evidence(worktree, subject, job_uid, *, _budget=None, _path=()):
         if _budget["tasks"] > 256 or _budget["stages"] > 64:
             raise CheckError("Stage outcome nested evidence exceeds scope bound")
         record = _child_blob(worktree, ref, _budget)
+        if "tidepool" in child or "tidepool" in record:
+            if kind != "Task" or not isinstance(child.get("tidepool"), dict) or child["tidepool"] != record.get("tidepool"):
+                raise CheckError("Tidepool evidence differs from accepted Task")
+            try:
+                _tidepool_evidence(worktree, subject, record, job_uid, _budget)
+            except (TypeError, AttributeError, KeyError) as exc:
+                raise CheckError("Invalid Tidepool evidence") from exc
         if kind == "Stage":
             evidence.append(_stage_child_evidence(worktree, subject, child, record, job_uid, _budget, path))
             continue
@@ -267,7 +375,7 @@ def _references(value, limit):
 def _subject(context: dict[str, Any], env: EnvelopeIn) -> tuple[list[str], bool]:
     s = context["subject"]
     expected = {"version", "namespace", "stage", "ancestry", "scope", "admission", "policy", "branch", "baseCommit", "children", "evidence"}
-    if not isinstance(s, dict) or set(s) != expected or type(s["version"]) is not int or s["version"] != 1 or len(json.dumps(s).encode()) > 262144:
+    if not isinstance(s, dict) or set(s) - {"replacement"} != expected or type(s["version"]) is not int or s["version"] != 1 or len(json.dumps(s).encode()) > 262144:
         raise CheckError("invalid bounded Stage outcome subject")
     owner = s["stage"]
     if not isinstance(owner, dict) or owner.get("kind") != "Stage" or owner.get("uid") != env.task_uid or not _text(owner.get("name"), 253):

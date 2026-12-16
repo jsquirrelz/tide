@@ -63,7 +63,7 @@ func (r *StageReconciler) checkProposalRefs(ctx context.Context, repo *gogit.Rep
 			}
 		}
 	}
-	return r.checkStageContextEvidence(ctx, repo, project, members, refs)
+	return r.checkStageContextEvidence(ctx, repo, project, members, refs, manifest)
 }
 
 // Keep embedded plan files distinct from evidence. Even when a file serves

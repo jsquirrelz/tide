@@ -34,7 +34,14 @@ func validateTaskInputPrerequisites(input *TaskInput) error {
 	local := 0
 	for n, snapshot := range input.Prerequisites {
 		p, ref := snapshot.Prerequisite, snapshot.Acceptance
-		if p.Evidence != evidenceAccepted || p.Revision < 1 || !validBoundScope(p.Target) || p.Target.UID == input.Task.UID || ref.Path != outcomeChildAcceptancePath(p.Target.Kind) || ref.SourceUID != p.Target.UID || !boundedText(ref.ExecutionID, 253) || !validRootCommit(ref.Commit) || !validDigest(ref.SHA256) || !validRootCommit(snapshot.IntegratedCommit) {
+		source := p.Target
+		if snapshot.Winner != nil {
+			source = *snapshot.Winner
+			if p.Target.Kind != kindTask || source.Kind != kindTask || !validBoundScope(source) || source.UID == input.Task.UID || source.UID == p.Target.UID || source.Name == p.Target.Name {
+				return fmt.Errorf("invalid Tidepool prerequisite winner")
+			}
+		}
+		if p.Evidence != evidenceAccepted || p.Revision < 1 || !validBoundScope(p.Target) || p.Target.UID == input.Task.UID || ref.Path != outcomeChildAcceptancePath(p.Target.Kind) || ref.SourceUID != source.UID || !boundedText(ref.ExecutionID, 253) || !validRootCommit(ref.Commit) || !validDigest(ref.SHA256) || !validRootCommit(snapshot.IntegratedCommit) {
 			return fmt.Errorf("invalid Task input accepted prerequisite binding")
 		}
 		if p.Target.Kind == kindStage && slices.ContainsFunc(input.Ancestry, func(a TaskInputAncestor) bool { return a.Stage.UID == p.Target.UID }) {

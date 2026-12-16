@@ -38,6 +38,10 @@ import (
 )
 
 func acceptanceCandidateFixture(t *testing.T, repo *gogit.Repository, base string) (string, string) {
+	return candidateCommitFixture(t, repo, base, "executor-fixture-job")
+}
+
+func candidateCommitFixture(t *testing.T, repo *gogit.Repository, base, job string) (string, string) {
 	t.Helper()
 	ctx := context.Background()
 	raw := []byte("qualified output\n")
@@ -50,58 +54,65 @@ func acceptanceCandidateFixture(t *testing.T, repo *gogit.Repository, base strin
 		t.Fatal(err)
 	}
 	signature := object.Signature{Name: "Fixture", Email: "fixture@example.invalid", When: time.Unix(1003, 0)}
-	hash, err := storeRootObject(ctx, repo, &object.Commit{Author: signature, Committer: signature, ParentHashes: []plumbing.Hash{plumbing.NewHash(base)}, TreeHash: treeHash, Message: "fixture output"})
+	hash, err := storeRootObject(ctx, repo, &object.Commit{Author: signature, Committer: signature, ParentHashes: []plumbing.Hash{plumbing.NewHash(base)}, TreeHash: treeHash, Message: "fixture output " + job})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return hash.String(), plannerInputDigest(raw)
 }
 
+func settleCandidateFixture(t *testing.T, api client.Client, repo *gogit.Repository, prerequisite *tidev1.Task, input *TaskInput, job string) (*tidev1.Task, TaskIntegrationEvidence, TaskVerificationEvidence) {
+	t.Helper()
+	ctx := context.Background()
+	task := prerequisite.DeepCopy()
+	if err := api.Get(ctx, client.ObjectKeyFromObject(task), task); err != nil {
+		t.Fatal(err)
+	}
+	writer := TaskInputWriter{Reader: api, Repository: repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *tidev1.Task, *TaskInput) error { return nil }}
+	ref, err := writer.Persist(ctx, task, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := NewTaskExecution(task, ref, 1, metav1.NewTime(time.Unix(1000, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Reservation = &tidev1.StagePlannerReservation{Cents: 250, ReservedAt: metav1.NewTime(time.Unix(1001, 0))}
+	e.DispatchStartedAt = &metav1.Time{Time: time.Unix(1002, 0)}
+	e.State, e.JobUID = plannerRunning, job
+	task.Status.StageExecution = e
+	if err := api.Status().Update(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	candidate, digest := candidateCommitFixture(t, repo, input.BaseCommit, job)
+	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(task.UID), AttemptID: e.ID, ExitCode: 0, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Unix(1003, 0), Git: &dispatch.GitOutput{HeadSHA: candidate}, Usage: dispatch.Usage{EstimatedCostCents: 37}}
+	output, err := (TaskOutputWriter{Repository: repo, Task: task, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", CheckCurrent: func(context.Context) error { return nil }}).Persist(ctx, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.State, e.Output, e.FinishedAt = plannerCompleted, output, &metav1.Time{Time: out.CompletedAt}
+	e.Settled, e.SettledCostCents = true, new(int64(37))
+	task.Status.StageExecution = e
+	if err := api.Status().Update(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (TaskSettlementWriter{Reader: api, Repository: repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *tidev1.Task) error { return nil }}).Persist(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	integration := TaskIntegrationEvidence{BaseCommit: input.BaseCommit, CandidateCommit: candidate, IntegratedCommit: candidate}
+	verification := TaskVerificationEvidence{ID: "independent-check-fixture", JobUID: "check-fixture-job", InputDigest: ref.SHA256, CheckedCommit: candidate, Verdict: dispatch.VerdictApproved, Commands: []TaskCommandCheck{{Command: "test -f out.txt", ExitCode: 0}}, Artifacts: []tidev1.StageArtifactRef{{Path: "out.txt", Commit: candidate, SHA256: digest, SourceUID: string(task.UID), ExecutionID: "independent-check-fixture"}}}
+	return task, integration, verification
+}
 func assertTaskAcceptancePipeline(t *testing.T, api client.Client, repo *gogit.Repository, prerequisite, dependent *tidev1.Task, input *TaskInput) {
 	t.Helper()
 	t.Run("accepted prerequisite selects integrated base", func(t *testing.T) {
 		api, repo = isolateTaskAcceptanceFixture(t, api, repo, input)
 		ctx := context.Background()
-		task := prerequisite.DeepCopy()
-		if err := api.Get(ctx, client.ObjectKeyFromObject(task), task); err != nil {
-			t.Fatal(err)
-		}
-		writer := TaskInputWriter{Reader: api, Repository: repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *tidev1.Task, *TaskInput) error { return nil }}
-		ref, err := writer.Persist(ctx, task, input)
-		if err != nil {
-			t.Fatal(err)
-		}
-		e, err := NewTaskExecution(task, ref, 1, metav1.NewTime(time.Unix(1000, 0)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		e.Reservation = &tidev1.StagePlannerReservation{Cents: 250, ReservedAt: metav1.NewTime(time.Unix(1001, 0))}
-		e.DispatchStartedAt = &metav1.Time{Time: time.Unix(1002, 0)}
-		e.State, e.JobUID = plannerRunning, "executor-fixture-job"
-		task.Status.StageExecution = e
-		if err := api.Status().Update(ctx, task); err != nil {
-			t.Fatal(err)
-		}
-		candidate, digest := acceptanceCandidateFixture(t, repo, input.BaseCommit)
-		out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(task.UID), AttemptID: e.ID, ExitCode: 0, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Unix(1003, 0), Git: &dispatch.GitOutput{HeadSHA: candidate}, Usage: dispatch.Usage{EstimatedCostCents: 37}}
-		output, err := (TaskOutputWriter{Repository: repo, Task: task, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", CheckCurrent: func(context.Context) error { return nil }}).Persist(ctx, out)
-		if err != nil {
-			t.Fatal(err)
-		}
-		e.State, e.Output, e.FinishedAt = plannerCompleted, output, &metav1.Time{Time: out.CompletedAt}
-		e.Settled, e.SettledCostCents = true, new(int64(37))
-		task.Status.StageExecution = e
-		if err := api.Status().Update(ctx, task); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := (TaskSettlementWriter{Reader: api, Repository: repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *tidev1.Task) error { return nil }}).Persist(ctx, task); err != nil {
-			t.Fatal(err)
-		}
+		task, integration, verification := settleCandidateFixture(t, api, repo, prerequisite, input, "executor-fixture-job")
+		candidate := integration.CandidateCommit
 		if err := repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(input.Branch), plumbing.NewHash(candidate))); err != nil {
 			t.Fatal(err)
 		}
-		integration := TaskIntegrationEvidence{BaseCommit: input.BaseCommit, CandidateCommit: candidate, IntegratedCommit: candidate}
-		verification := TaskVerificationEvidence{ID: "independent-check-fixture", JobUID: "check-fixture-job", InputDigest: ref.SHA256, CheckedCommit: candidate, Verdict: dispatch.VerdictApproved, Commands: []TaskCommandCheck{{Command: "test -f out.txt", ExitCode: 0}}, Artifacts: []tidev1.StageArtifactRef{{Path: "out.txt", Commit: candidate, SHA256: digest, SourceUID: string(task.UID), ExecutionID: "independent-check-fixture"}}}
 		assertTaskIntegrationPublication(t, api, repo, task, input, integration, verification)
 		assertTaskCheckRetention(t, api, repo, task, integration, verification)
 		assertNativeTaskCheckEvidence(t, repo, task, integration, verification)

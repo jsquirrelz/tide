@@ -30,6 +30,13 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+const rescopeComplete = "Complete"
+
+func completedRescope(s *tidev1.Stage) bool {
+	status := s.Status.Rescope
+	return RescopeMatches(status, s.Spec.Rescope) && status.State == rescopeComplete && status.CompletedAt != nil && !status.CompletedAt.IsZero() && RetainedRescope(s)
+}
+
 // RescopeInProgress holds descendants until the replacement owns admission.
 // Planning the replacement uses ordinary prerequisite and approval checks.
 func RescopeInProgress(scope *tidev1.Stage) bool {
@@ -38,7 +45,7 @@ func RescopeInProgress(scope *tidev1.Stage) bool {
 		return false
 	}
 	status := scope.Status.Rescope
-	return !RescopeMatches(status, req) || status.State != "Planning" && status.State != "Complete"
+	return !RescopeMatches(status, req) || status.State != "Planning" && status.State != rescopeComplete
 }
 
 func RescopeMatches(status *tidev1.StageRescopeStatus, req *tidev1.StageRescope) bool {
@@ -51,7 +58,7 @@ func validateRescopeRequest(scope *tidev1.Stage, req *tidev1.StageRescope) error
 		return fmt.Errorf("invalid Stage rescope request or replacement identity")
 	}
 	if prev := scope.Spec.Rescope; prev != nil && !reflect.DeepEqual(prev, req) {
-		if prev.RequestID == req.RequestID || !RescopeMatches(scope.Status.Rescope, prev) || scope.Status.Rescope.State != "Complete" || scope.Status.Rescope.CompletedAt == nil {
+		if prev.RequestID == req.RequestID || !completedRescope(scope) {
 			return fmt.Errorf("cannot replace an unfinished Stage rescope or reuse its identity")
 		}
 	}
@@ -119,17 +126,12 @@ func RescopeSpec(ctx context.Context, repo *gogit.Repository, chain *Ancestry, r
 	return review.spec, nil
 }
 
-func readReplacement(ctx context.Context, repo *gogit.Repository, chain *Ancestry, req *tidev1.StageRescope) (*reviewedReplacement, error) {
-	if req == nil || chain == nil || chain.Project == nil || len(chain.Stages) == 0 || req.Replacement.SourceUID != string(chain.Project.UID) || req.Replacement.ExecutionID != "" {
-		return nil, fmt.Errorf("replacement must be authored by the current Project")
-	}
-	project := chain.Project
-	current := chain.Stages[len(chain.Stages)-1]
-	raw, err := ReadGitManifest(ctx, repo, req.Replacement, project.Spec.StageLimits)
+func readReplacementProposal(ctx context.Context, repo *gogit.Repository, ref tidev1.StageArtifactRef, overrides *tidev1.StageLimits) (*StageProposal, error) {
+	raw, err := ReadGitManifest(ctx, repo, ref, overrides)
 	if err != nil {
 		return nil, err
 	}
-	limits, err := ResolveLimits(project.Spec.StageLimits)
+	limits, err := ResolveLimits(overrides)
 	if err != nil {
 		return nil, err
 	}
@@ -150,10 +152,30 @@ func readReplacement(ctx context.Context, repo *gogit.Repository, chain *Ancestr
 	if err := validateStageProposal(&p, limits); err != nil {
 		return nil, err
 	}
+	return &p, nil
+}
+
+func readReplacement(ctx context.Context, repo *gogit.Repository, chain *Ancestry, req *tidev1.StageRescope) (*reviewedReplacement, error) {
+	if req == nil || chain == nil || chain.Project == nil || len(chain.Stages) == 0 || req.Replacement.SourceUID != string(chain.Project.UID) || req.Replacement.ExecutionID != "" {
+		return nil, fmt.Errorf("replacement must be authored by the current Project")
+	}
+	project := chain.Project
+	current := chain.Stages[len(chain.Stages)-1]
+	p, err := readReplacementProposal(ctx, repo, req.Replacement, project.Spec.StageLimits)
+	if err != nil {
+		return nil, err
+	}
 	if p.Plan == nil || p.Plan.Revision != req.ToRevision || req.ToRevision <= req.From.Revision {
 		return nil, fmt.Errorf("replacement must supply the requested new plan revision")
 	}
-	if err := VerifySuppliedPlanLineage(ctx, repo, project, req.Replacement.Commit, p.Plan); err != nil {
+	// A reviewed replacement may pin sibling UIDs assigned after bootstrap.
+	// Both the reviewed commit and the initialized base must be reachable
+	// from the Project branch. Initial supplied plans still require the base.
+	branch, err := projectIntegrationBranch(ctx, repo, project)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifySuppliedLineage(ctx, repo, string(project.UID), branch.Hash().String(), req.Replacement.Commit, p.Plan); err != nil {
 		return nil, err
 	}
 	owner := tidev1.ScopeRef{Kind: kindStage, Name: current.Name, UID: string(current.UID)}

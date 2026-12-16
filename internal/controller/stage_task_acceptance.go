@@ -70,7 +70,18 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 	case dispatch.VerdictBlocked, dispatch.VerdictRepairable:
 		return true, result, r.observeStageTaskAdmission(ctx, task, out.Verdict.Verdict)
 	case dispatch.VerdictApproved:
-		// Only approved checks can proceed to acceptance.
+		// An independently approved candidate is still private until
+		// all siblings settle. The publisher revalidates under the Lease.
+		decision, err := stageadmission.TaskTidepoolDecision(ctx, r.Deps.CompletionReader, repo, task)
+		if stageTaskPrerequisitePending(err) {
+			return true, result, r.recordTidepoolObservation(ctx, task, metav1.ConditionFalse, "TidepoolPending", "Waiting for independent sibling checks and settlement")
+		}
+		if err != nil {
+			return true, result, err
+		}
+		if decision != nil && decision.Winner.UID != string(task.UID) {
+			return true, result, r.recordTidepoolObservation(ctx, task, metav1.ConditionFalse, "TidepoolNotSelected", "Quorum selected Task UID "+decision.Winner.UID)
+		}
 	default:
 		return false, ctrl.Result{}, nil
 	}

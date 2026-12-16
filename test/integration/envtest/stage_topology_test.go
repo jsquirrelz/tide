@@ -24,6 +24,7 @@ import (
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/controller"
@@ -39,6 +40,40 @@ import (
 )
 
 var _ = Describe("Stage dependency admission", Label("envtest", "stage-topology"), func() {
+	It("prepares an independent check for supplied no-work with pinned Project evidence", func() {
+		project := topologyProject("supplied-proof", nil)
+		repo, save := stageHistory(stageRepositoryPath(project), project)
+		const goal = "Confirm the shipped result"
+		proof := save("proof.json", "the shipped result")
+		children := &stage.ChildManifest[stage.TaskProposal]{ManifestVersion: 1, ChildMode: "tasks", Children: []stage.ManifestChild[stage.TaskProposal]{}}
+		plan := suppliedPlan(save, goal, children)
+		plan.NoWork = &tidev1.StageNoWork{Reason: "The shipped result is already present", EvidenceRefs: []tidev1.StageArtifactRef{proof}}
+		var err error
+		plan.Digest, err = stage.ManifestPlanDigest(&tidev1.Stage{Spec: tidev1.StageSpec{Goal: goal, Plan: plan}}, children, stage.ResolvePolicy())
+		Expect(err).NotTo(HaveOccurred())
+		roots := save("roots.json", stage.ChildManifest[stage.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stage.ManifestChild[stage.StageProposal]{{ChildKey: "verify", Spec: &stage.StageProposal{Title: "Check", Goal: goal, Plan: plan}}}})
+		bindTopologyRoots(project, roots)
+		Expect(repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), plumbing.NewHash(project.Status.Git.BaseSHA)))).To(Succeed())
+		Expect(admitTopologyRoots(repo, project, "supplied-proof", nil)).To(Succeed())
+		awaitRootObservation(project)
+		members := projectRoots(project)
+		Expect(members).To(HaveLen(1))
+		scope := &members[0]
+		Expect(reconcileSuppliedAfterContention(ctx, k8sClient, scope)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), scope)).To(Succeed())
+		Expect(scope.Status.AdmittedRevision).NotTo(BeNil(), "%+v", scope.Status.Conditions)
+		Expect(scope.Status.PlannerExecution).To(BeNil())
+		Expect(projectTasks(scope)).To(BeEmpty())
+		subject, err := stage.ReadOutcomeSubject(ctx, k8sClient, repo, scope)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(subject.Evidence).To(HaveLen(1))
+		Expect(subject.Evidence[0].Artifact).To(Equal(proof))
+		Expect(string(subject.Evidence[0].Bytes)).To(Equal(`"the shipped result"`))
+		Expect(subject.Children).To(BeEmpty())
+		_, _, err = stage.VerifyAcceptedStage(ctx, k8sClient, repo, scope)
+		Expect(err).To(HaveOccurred(), "a no-work proposal cannot accept itself")
+	})
+
 	It("requires the current child seal for a sibling plan before recording a planner attempt", func() {
 		project := topologyProject("required-plan", nil)
 		repo, save := stageHistory(stageRepositoryPath(project), project)

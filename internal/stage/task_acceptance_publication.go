@@ -47,7 +47,7 @@ func (p TaskAcceptancePublisher) Ensure(ctx context.Context, expected *tidev1.Ta
 		return nil, err
 	}
 	expected = expected.DeepCopy()
-	raw, err := canonicalJSON(&TaskAcceptance{Version: 1, Namespace: expected.Namespace, Project: *expected.Spec.ProjectRef, Task: tidev1.ScopeRef{Kind: kindTask, Name: expected.Name, UID: string(expected.UID)}, Execution: *expected.Status.StageExecution.DeepCopy(), Integration: integration, Verification: verification})
+	raw, err := canonicalJSON(&TaskAcceptance{Version: 1, Tidepool: w.Tidepool, Namespace: expected.Namespace, Project: *expected.Spec.ProjectRef, Task: tidev1.ScopeRef{Kind: kindTask, Name: expected.Name, UID: string(expected.UID)}, Execution: *expected.Status.StageExecution.DeepCopy(), Integration: integration, Verification: verification})
 	if err != nil {
 		return nil, err
 	}
@@ -96,6 +96,7 @@ func (p TaskAcceptancePublisher) Ensure(ctx context.Context, expected *tidev1.Ta
 	if err := p.publish(ctx, input.Branch, record.Integration, check); err != nil {
 		return nil, err
 	}
+	w.Tidepool = record.Tidepool
 	return w.persist(ctx, expected, record.Integration, record.Verification)
 }
 

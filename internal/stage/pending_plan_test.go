@@ -25,6 +25,33 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
 
+func TestSuppliedEvidenceBindsBothCommits(t *testing.T) {
+	repo, dir, proof, raw := gitManifestFixture(t)
+	changed := commitManifestFixture(t, repo, dir, []byte("different"))
+	restored := commitManifestFixture(t, repo, dir, raw)
+	later := commitManifestFixture(t, repo, dir, []byte("newer"))
+	project := &tidev1.Project{}
+	project.UID = "source-uid"
+	for _, tc := range []struct {
+		name, base, manifest string
+		ref                  tidev1.StageArtifactRef
+		valid                bool
+	}{
+		{"same file", restored.Commit, proof.Commit, proof, true},
+		{"changed at base", changed.Commit, proof.Commit, proof, false},
+		{"changed at origin", restored.Commit, changed.Commit, changed, false},
+		{"after plan", restored.Commit, proof.Commit, restored, false},
+		{"after initialization", restored.Commit, later.Commit, proof, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project.Status.Git.BaseSHA = tc.base
+			if err := VerifySuppliedEvidence(t.Context(), repo, project, tc.manifest, tc.ref); (err == nil) != tc.valid {
+				t.Fatalf("expected valid=%t, got %v", tc.valid, err)
+			}
+		})
+	}
+}
+
 func TestSuppliedPlanLineage(t *testing.T) {
 	repo, dir, child, _ := gitManifestFixture(t)
 	parent := commitManifestFixture(t, repo, dir, []byte("containing manifest"))

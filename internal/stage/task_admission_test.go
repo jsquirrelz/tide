@@ -22,6 +22,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jsquirrelz/tide/internal/owner"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -34,7 +35,7 @@ import (
 
 func TestTaskContainingAdmission(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"valid", "missing acceptance contract", "missing sibling", "replaced sibling", "changed sibling", "dependencies", "unsealed", "seal", "stale Task", "changed observation", "ancestor race"} {
+	for _, scenario := range []string{"valid", "missing acceptance contract", "missing sibling", "replaced sibling", "changed sibling", "dependencies", "unsealed", "seal", "stale Task", "changed observation", "ancestor race", "pool valid", "pool missing sibling", "pool altered override", "pool altered reducer", "pool spoofed label", "pool forged observation"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := context.Background()
 			repo, project, stages := containingAdmissionFixture(t)
@@ -69,6 +70,9 @@ func TestTaskContainingAdmission(t *testing.T) {
 			wire["taskPrompts"] = promptBytes
 			spec.ExecutionDependencies = []ProposalPrerequisite{{ChildKey: manifest.Children[0].ChildKey, Evidence: "accepted"}}
 			manifest.Children = append(manifest.Children, ManifestChild[TaskProposal]{ChildKey: "second", Spec: &spec})
+			if strings.HasPrefix(scenario, "pool ") {
+				manifest.Children[0].Spec.Tidepool = &tidev1.TidepoolSpec{N: 2, Reduce: &tidev1.ReduceSpec{Strategy: "quorum", MinSuccess: 1}, SiblingOverrides: []tidev1.DispatchOverride{{Model: "fixture"}, {Model: "other"}}}
+			}
 			wire["manifest"], err = json.Marshal(manifest)
 			if err != nil {
 				t.Fatal(err)
@@ -123,6 +127,16 @@ func TestTaskContainingAdmission(t *testing.T) {
 			parent.Status.AdmittedRevision.AdmittedAt = &now
 			expected := tasks[0].DeepCopy()
 			switch scenario {
+			case "pool missing sibling":
+				tasks = append(tasks[:1], tasks[2:]...)
+			case "pool altered override":
+				tasks[1].Spec.DispatchOverride.Model = "changed"
+			case "pool altered reducer":
+				tasks[2].Spec.ExecutionDependencies = tasks[2].Spec.ExecutionDependencies[:1]
+			case "pool spoofed label":
+				tasks[1].Labels[owner.LabelTidepoolRole] = "reduce"
+			case "pool forged observation":
+				delete(expected.Labels, owner.LabelTidepoolGroup)
 			case "missing sibling":
 				tasks = tasks[:1]
 			case "replaced sibling":
@@ -155,16 +169,27 @@ func TestTaskContainingAdmission(t *testing.T) {
 			c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&tidev1.Task{}).WithObjects(objects...).Build()
 			reader := &containingFixtureReader{Client: c, changeAfterList: scenario == "ancestor race"}
 			err = VerifyTaskContainingAdmission(ctx, reader, repo, expected)
-			if (scenario == "valid" || scenario == "missing acceptance contract") != (err == nil) {
+			if (scenario == "valid" || scenario == "pool valid" || scenario == "missing acceptance contract") != (err == nil) {
 				t.Fatalf("task admission %s: %v", scenario, err)
 			}
 			reader.listed = false
 			provider := dispatch.ProviderSpec{Vendor: "openai", Model: "fixture", Params: map[string]string{"temperature": "0"}}
 			input, inputErr := NewTaskInput(ctx, reader, repo, expected, provider, "example.invalid/executor@sha256:"+strings.Repeat("a", 64), dispatch.Caps{WallClockSeconds: 300, Iterations: 10, InputTokens: 1000, OutputTokens: 1000})
-			if (scenario == "valid") != (inputErr == nil) {
+			if scenario == "pool valid" {
+				if inputErr != nil || input.Spec.DispatchOverride.Model != "fixture" || len(tasks) != 4 {
+					t.Fatalf("candidate input differs: %v", inputErr)
+				}
+				t.Run("publish elected candidate", func(t *testing.T) { assertTidepoolPublication(t, c, repo, tasks, input) })
+				for _, member := range tasks {
+					if err := VerifyTaskContainingAdmission(ctx, reader, repo, member); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if (scenario == "valid" || scenario == "pool valid") != (inputErr == nil) {
 				t.Fatalf("Task input %s: %v", scenario, inputErr)
 			}
-			if inputErr == nil {
+			if inputErr == nil && scenario == "valid" {
 				assertTaskAdmissionReadBoundaries(t, reader, repo, expected, stages, tasks, provider, input.Image, input.Caps)
 				assertTaskAcceptancePipeline(t, c, repo, tasks[0], tasks[1], input)
 				t.Run("dependent input held before prerequisite acceptance", func(t *testing.T) {
@@ -183,11 +208,17 @@ func TestTaskContainingAdmission(t *testing.T) {
 			}
 			reader.listed = false
 			actual, children, err := VerifyStageMaterialization(ctx, reader, repo, parent)
-			validBatch := scenario == "valid" || scenario == "missing acceptance contract" || scenario == "unsealed" || scenario == "stale Task" || scenario == "changed observation"
+			// A forged caller snapshot must fail Task admission while the
+			// independently re-read parent batch stays intact.
+			validBatch := scenario == "pool valid" || scenario == "pool forged observation" || scenario == "valid" || scenario == "missing acceptance contract" || scenario == "unsealed" || scenario == "stale Task" || scenario == "changed observation"
 			if validBatch != (err == nil) {
 				t.Fatalf("materialized Task batch %s: %v", scenario, err)
 			}
-			if validBatch && (actual != seal || len(children) != 2) {
+			want := 2
+			if strings.HasPrefix(scenario, "pool ") {
+				want = 4
+			}
+			if validBatch && (actual != seal || len(children) != want) {
 				t.Fatal("materialized Task batch returned incomplete seal or read set")
 			}
 		})

@@ -233,7 +233,18 @@ replacement: ArtifactRef}`. A new request replaces a completed one with a new
 requestID and increasing toRevision; it cannot overwrite an unfinished request.
 Reject stale from/digest before changing the branch. A replay of the same
 request is idempotent. Replacement contains the complete proposed goal,
-policy, dependencies and acceptance; validation precedes new admission.
+policy, dependencies and acceptance. Validation precedes new admission.
+
+The operator supplies a Project-owned reference to a complete Stage proposal.
+The controller verifies the path and hash at the reviewed commit. The
+Project's direct integration branch must contain both that commit and the
+initialized base. This permits a later proposal to name the exact sibling
+UIDs assigned by Kubernetes. The initial root manifest and supplied plans
+remain bound to initialization. An admission keeps its original member
+UIDs and child keys across replacement. A sibling's earlier revision pin
+continues to identify the old work until the operator explicitly revises
+the consumer. The independent check retains the replacement reference and
+authenticates it again when reading historical evidence.
 
 Hold new work in the selected branch immediately. Drain mode lets admitted
 Jobs settle before supersession; cull mode invokes bounded cancellation and
@@ -697,7 +708,7 @@ This validates graph structure, not policy/capability validity, evidence, approv
 
 ### Proposal evidence source verification
 
-Controller proposal evidence validation now collects and deduplicates references from parent acceptance criteria and no-work evidence, child Stage context, and supplied child-plan artifacts, manifests, acceptance criteria and no-work evidence. It uses the existing planner-context source rules: Project evidence must bind the initialized base commit without an execution ID; Stage evidence must match a current published plan binding and pass admitted-plan verification. Every accepted reference is read from Git with its exact content hash.
+Controller proposal evidence validation now collects and deduplicates references from parent acceptance criteria and no-work evidence, child Stage context, and supplied child-plan artifacts, manifests, acceptance criteria and no-work evidence. It uses the existing planner-context source rules: Project evidence must bind the initialized base commit without an execution ID. A Project-supplied plan may pin an earlier evidence commit in its own history if the identical path and content hash also verify at the initialized base. Stage evidence must match a current published plan binding and pass admitted-plan verification. Every accepted reference is read from Git with its exact content hash.
 
 This verifies source and bytes, not the truth of acceptance/no-work claims or supplied-plan semantics. Those checks, capability validation and controller publication composition remain outstanding. The focused test exercises all seven reference locations against valid Project-base content and hash/commit/source/execution mutations. Positive published-Stage source composition is not newly qualified by that test.
 

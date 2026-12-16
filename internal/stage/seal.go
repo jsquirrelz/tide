@@ -50,23 +50,27 @@ func MaterializationSeal[T any](project, parent tidev1alpha3.ScopeRef, key tidev
 	if err != nil {
 		return "", err
 	}
-	if len(manifest.Children) != len(bindings) {
-		return "", fmt.Errorf("seal requires exactly every manifest child binding")
-	}
 	normalized := *manifest
 	normalized.Children = append([]ManifestChild[T]{}, manifest.Children...)
 	sort.Slice(normalized.Children, func(a, b int) bool { return normalized.Children[a].ChildKey < normalized.Children[b].ChildKey })
+	keys, err := sealMemberKeys(&normalized)
+	if err != nil {
+		return "", err
+	}
+	if len(keys) != len(bindings) {
+		return "", fmt.Errorf("seal requires exactly every manifest child binding")
+	}
 	sealed := make([]sealChildBinding, 0, len(bindings))
 	kind := kindStage
 	if manifest.ChildMode == childModeTasks {
 		kind = kindTask
 	}
-	for n, child := range normalized.Children {
-		binding, exists := byKey[child.ChildKey]
-		if !exists || child.Spec == nil || binding.Scope.Kind != kind || binding.Scope.UID == parent.UID || binding.Scope.UID == project.UID || (n > 0 && normalized.Children[n-1].ChildKey == child.ChildKey) {
+	for i, childKey := range keys {
+		binding, exists := byKey[childKey]
+		if !exists || binding.Scope.Kind != kind || binding.Scope.UID == parent.UID || binding.Scope.UID == project.UID || (i > 0 && keys[i-1] == childKey) {
 			return "", fmt.Errorf("manifest child has missing, duplicate or mismatched seal binding")
 		}
-		sealed = append(sealed, sealChildBinding{ChildKey: child.ChildKey, Scope: binding.Scope})
+		sealed = append(sealed, sealChildBinding{ChildKey: childKey, Scope: binding.Scope})
 	}
 	raw, err := canonicalJSON(normalized)
 	if err != nil {
@@ -83,6 +87,24 @@ func MaterializationSeal[T any](project, parent tidev1alpha3.ScopeRef, key tidev
 		Manifest ChildManifest[T]              `json:"manifest"`
 		Bindings []sealChildBinding            `json:"bindings"`
 	}{Version: 1, Project: project, Parent: parent, Key: key, Manifest: normalized, Bindings: sealed})
+}
+
+// Keep the original manifest bytes in the digest. Include every physical
+// Task UID, even when several candidates share one authored proposal.
+func sealMemberKeys[T any](manifest *ChildManifest[T]) ([]string, error) {
+	if tasks, ok := any(manifest).(*ChildManifest[TaskProposal]); ok {
+		keys, err := taskMemberKeys(tasks, nil)
+		sort.Strings(keys)
+		return keys, err
+	}
+	keys := make([]string, len(manifest.Children))
+	for i, child := range manifest.Children {
+		if child.Spec == nil {
+			return nil, fmt.Errorf("missing child proposal for seal")
+		}
+		keys[i] = child.ChildKey
+	}
+	return keys, nil
 }
 
 func validateSealParent(project, parent tidev1alpha3.ScopeRef, key tidev1alpha3.StageRevisionKey) error {

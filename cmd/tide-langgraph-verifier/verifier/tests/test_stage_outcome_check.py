@@ -150,6 +150,69 @@ def run_outcome(path, body, *, mutate=None):
     return entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")), build_model=lambda env: object(), run_agent_fn=infer)
 
 
+def add_no_work_evidence(subject, worktree):
+    subject["children"] = []
+    raw = (worktree / "README.md").read_bytes()
+    ref = {"path": "README.md", "commit": subject["baseCommit"], "sha256": hashlib.sha256(raw).hexdigest(), "sourceUID": subject["stage"]["uid"]}
+    import base64
+    subject["evidence"] = [{"artifact": ref, "bytes": base64.b64encode(raw).decode()}]
+    subject["scope"]["priorPlan"]["noWork"] = {"reason": "The complete outcome already exists", "evidenceRefs": [ref]}
+
+
+@pytest.mark.parametrize("fault", ["valid", "owner", "hash", "goal", "plan", "execution", "missing", "unreviewed", "stale children"])
+def test_outcome_worker_authenticates_replacement_before_inference(outcome_input, fault):
+    from verifier import __main__ as entrypoint
+    path, worktree, body = outcome_input
+    subject = body["stageOutcomeCheck"]["subject"]
+    scope = subject["scope"]
+    uid = scope["projectRef"]["uid"]
+    plan = scope["priorPlan"]
+    plan["revision"] = subject["admission"]["key"]["revision"] = 2
+    for key, field in [("artifact", "artifact"), ("childrenManifest", "manifest")]:
+        plan[key]["sourceUID"] = uid
+        plan[key].pop("executionID", None)
+        subject["admission"][field] = plan[key]
+    if fault != "stale children":
+        add_no_work_evidence(subject, worktree)
+    proposal = {"title": "New scope", "goal": scope["goal"], "plan": plan}
+    raw = json.dumps(proposal).encode()
+    (worktree / "replacement.json").write_bytes(raw)
+    git(worktree, "add", "replacement.json")
+    git(worktree, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+        "-c", "commit.gpgsign=false", "commit", "-m", "Reviewed replacement")
+    commit = git(worktree, "rev-parse", "HEAD")
+    if fault == "unreviewed":
+        git(worktree, "checkout", "--detach", subject["baseCommit"])
+    else:
+        subject["baseCommit"] = commit
+        git(worktree, "update-ref", "refs/tide/stage-outcome-checkpoints/" + body["attemptID"], commit)
+    ref = {"sourceUID": uid, "path": "replacement.json", "commit": commit, "sha256": hashlib.sha256(raw).hexdigest()}
+    subject["replacement"] = ref
+    if fault == "owner":
+        ref["sourceUID"] = subject["stage"]["uid"]
+    elif fault == "hash":
+        ref["sha256"] = "f" * 64
+    elif fault == "goal":
+        scope["goal"] += " changed"
+    elif fault == "plan":
+        plan["acceptance"][0]["description"] += " changed"
+    elif fault == "execution":
+        ref["executionID"] = "unrelated"
+    elif fault == "missing":
+        del subject["replacement"]
+    path.write_text(json.dumps(body))
+    if fault == "valid":
+        def approve_no_work(decision):
+            decision["noWork"] = {"verdict": "APPROVED", "reason": "Checked the retained README at the pinned commit"}
+        assert run_outcome(path, body, mutate=approve_no_work) == 0
+        assert json.loads(path.with_name("out.json").read_text())["stageOutcomeCheck"]["subject"] == subject
+        return
+    called = []
+    result = entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")),
+                             build_model=lambda env: called.append(True), run_agent_fn=lambda *a, **k: called.append(True))
+    assert result == 1 and not called
+
+
 def test_outcome_worker_retains_exact_integrated_subject_and_each_criterion(outcome_input):
     path, worktree, body = outcome_input
     assert run_outcome(path, body) == 0
@@ -281,12 +344,7 @@ def test_explicit_no_work_requires_separate_independent_judgment(outcome_input):
     # digest or Stage acceptance; the backend must authenticate exact stored input.
     path, worktree, body = outcome_input
     subject = body["stageOutcomeCheck"]["subject"]
-    subject["children"] = []
-    raw = (worktree / "README.md").read_bytes()
-    ref = {"path": "README.md", "commit": subject["baseCommit"], "sha256": hashlib.sha256(raw).hexdigest(), "sourceUID": subject["stage"]["uid"]}
-    import base64
-    subject["evidence"] = [{"artifact": ref, "bytes": base64.b64encode(raw).decode()}]
-    subject["scope"]["priorPlan"]["noWork"] = {"reason": "The complete outcome already exists", "evidenceRefs": [ref]}
+    add_no_work_evidence(subject, worktree)
     path.write_text(json.dumps(body))
     assert run_outcome(path, body) == 1
     assert run_outcome(path, body, mutate=lambda d: d.update(noWork={"verdict": "BLOCKED", "reason": "The empty child list cannot prove this outcome"})) == 0
@@ -304,3 +362,76 @@ def test_stage_outcome_agent_keeps_read_only_tools_and_criterion_response_model(
     configured = agent.build_agent_for_role(object(), "verifier", level="stage")
     assert [tool.name for tool in configured["tools"]] == ["git_read", "run_gate_command"]
     assert configured["response_format"].schema is StageOutcomeDecision
+
+
+@pytest.mark.parametrize("fault", ["valid", "swapped", "reused-check", "loser-job", "wrong-winner", "insufficient", "missing", "wrong-project", "wrong-revision", "output", "threshold"])
+def test_tidepool_outcome_requires_every_settled_independent_vote(monkeypatch, fault):
+    from verifier import stage_outcome_check as worker
+
+    project = {"kind": "Project", "name": "sample", "uid": "project"}
+    parent = {"name": "stage", "uid": "stage-uid", "revision": 3, "planDigest": "a" * 64}
+    reducer = {"kind": "Task", "name": "reduce", "uid": "r"}
+    subject = {"namespace": "fixture", "stage": {"name": "stage", "uid": "stage-uid"},
+               "scope": {"projectRef": project, "priorPlan": {"revision": 3, "digest": "a" * 64, "childrenManifest": {"path": "children.json"}}}}
+    minimum = 3 if fault == "insufficient" else 0 if fault == "threshold" else 2
+    pool = {"n": 2, "reduce": {"strategy": "quorum", "minSuccess": minimum}}
+    blobs = {"children.json": {"children": [{"childKey": "work", "spec": {"tidepool": pool}}]}}
+    votes = []
+    for i, uid in enumerate(["a", "z"]):
+        task = {"kind": "Task", "name": "task-" + uid, "uid": uid}
+        key = "tidepool-" + hashlib.sha256(b"work").hexdigest()[:48] + "-" + str(i)
+        check_id, check_job, executor_job = "id-" + uid, "check-" + uid, "exec-" + uid
+        settlement = {"path": "check-settlement.json", "sourceUID": uid, "executionID": check_id}
+        output = {"path": "out.json", "sourceUID": uid, "executionID": check_id}
+        votes.append({"task": task, "settlement": settlement, "executorJobUID": executor_job, "checkJobUID": check_job, "verdict": "APPROVED", "childKey": key})
+        check = {"parent": {**parent, "childKey": key}, "id": check_id, "ownerUID": uid, "jobUID": check_job, "executorJobUID": executor_job,
+                 "settled": True, "settledCostCents": 17, "state": "Completed", "output": output}
+        blobs[uid, "check-settlement.json"] = {"version": 1, "namespace": "fixture", "task": task, "project": project, "execution": check}
+        blobs[uid, "out.json"] = {"taskUID": uid, "attemptID": check_id, "terminalReason": "completed", "exitCode": 0,
+                                   "stageTaskCheck": {"jobUID": check_job, "executorJobUID": executor_job}, "verdict": {"verdict": "APPROVED"}}
+    decision = {"winner": votes[0]["task"], "votes": votes, "reducer": reducer, "reducerKey": "work"}
+    record = {"task": votes[0]["task"], "tidepool": decision, "verification": {"id": "id-a", "jobUID": "check-a"}, "execution": {"jobUID": "exec-a"}}
+    if fault == "swapped":
+        votes[1]["settlement"] = votes[0]["settlement"]
+    if fault == "reused-check":
+        votes[1]["checkJobUID"] = votes[0]["checkJobUID"]
+    if fault == "wrong-winner":
+        decision["winner"] = votes[1]["task"]
+    if fault == "missing":
+        votes.pop()
+    if fault == "wrong-project":
+        blobs["z", "check-settlement.json"]["project"] = {}
+    if fault == "wrong-revision":
+        blobs["z", "check-settlement.json"]["execution"]["parent"]["revision"] = 2
+    if fault == "output":
+        blobs["z", "out.json"]["verdict"]["verdict"] = "BLOCKED"
+    monkeypatch.setattr(worker, "_child_blob", lambda _, ref, budget: blobs[(ref["sourceUID"], ref["path"]) if "sourceUID" in ref else ref["path"]])
+    monkeypatch.setattr(worker, "_retained_child_reference", lambda *_: None)
+    args = (None, subject, record, "check-z" if fault == "loser-job" else "stage-verifier", {"tasks": 1, "uids": {"a"}})
+    if fault == "valid":
+        worker._tidepool_evidence(*args)
+        assert args[-1] == {"tasks": 3, "uids": {"a", "z", "r"}}
+    else:
+        with pytest.raises(worker.CheckError):
+            worker._tidepool_evidence(*args)
+
+
+def test_tidepool_reads_native_go_receipts(tmp_path):
+    from verifier import stage_outcome_check as worker
+
+    fixture = _repo_root() / "internal/stage/testdata/tidepool-outcome"
+    subject = json.loads((fixture / "subject.json").read_text())
+    with tarfile.open(fixture / "repo.tar.gz") as archive:
+        archive.extractall(tmp_path, filter="data")
+    worktree = tmp_path / "worktree"
+    subprocess.run(["git", "--git-dir=" + str(tmp_path / "repo.git"), "worktree", "add", "--detach", str(worktree),
+                    subject["baseCommit"]], check=True, capture_output=True, timeout=30)
+    children = worker._child_evidence(worktree, subject, "independent-stage-check")
+    assert len(children) == 2
+    decision = next(c["acceptance"]["tidepool"] for c in children if "tidepool" in c["acceptance"])
+    dependent = next(c["executorInput"] for c in children if "tidepool" not in c["acceptance"])
+    assert dependent["prerequisites"][0]["prerequisite"]["target"] == decision["reducer"]
+    assert dependent["prerequisites"][0]["winner"] == decision["winner"]
+    loser = next(v for v in decision["votes"] if v["task"] != decision["winner"])
+    with pytest.raises(worker.CheckError, match="distinct independent Jobs"):
+        worker._child_evidence(worktree, subject, loser["checkJobUID"])
