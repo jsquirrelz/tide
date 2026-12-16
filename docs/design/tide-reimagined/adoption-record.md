@@ -1,5 +1,28 @@
 # Adoption implementation record
 
+## December 16 join ordering and interrupted Job creation
+
+[The API replay and regression](evidence/stage-join-recovery-20261216.json)
+cover `2c155335`. A pending prerequisite previously hid a superseded
+revision when the pending Stage UID sorted first. The controller now
+checks the remaining pins before reporting a wait. Both orders and the
+all-pending control passed. The API replay rejected the stale CLI change
+and accepted the explicitly revised join.
+
+The imported planner lost the response to a successful Job create.
+A new controller recovered 250 reserved fixture cents. With both switches
+off, the original Job remained suspended. With only dispatch enabled,
+the controller bound and activated the same UID. Deleting it and restarting
+with both switches off produced one Unknown charge. Replaying settlement
+returned the same Git digest, no pending usage and zero reserved cents.
+
+The earlier full suite linked the real CLI and reached 70 of 83 specs
+before the ten-minute timeout. Its join assertion failed. In the first
+focused rerun the join and four capacity cases passed, but a busy Lease
+prevented the import test from reaching its fault. Following the existing
+short Lease requeue let that test reach the injected error and pass.
+The scoped runs used local API servers without a scheduler or billed work.
+
 ## December 16 Job and Pod activity
 
 [Focused checks](evidence/stage-activity-20261216/run.json) at `5d89faff`

@@ -1,0 +1,109 @@
+{
+  "source": "2c1553357de4c10260716e92a6295652db332c0f",
+  "criteria": [
+    "A08",
+    "A09",
+    "A10",
+    "A19"
+  ],
+  "scope": "Real CLI, local Kubernetes API, installed webhooks and in-process controllers. No scheduler, worker execution, live operator restart or billing.",
+  "inputs": {
+    "internal/stage/task_prerequisites.go": "55427e7ae8441cf9f73aeab3914ba02a49711ea4967037b8b953128ee551a9c0",
+    "internal/stage/task_prerequisites_test.go": "761c2445a52cbcbc8dbd527272f8435c30c1c18aafc9eaf11e0a4df241926d5e",
+    "test/integration/envtest/stage_import_test.go": "630c843bf3bfbc8d9276e49849bb99d1f0ee2db1aa189df93ea9352b413ac958",
+    "test/integration/envtest/stage_topology_test.go": "b38774e6b0695c6366487b8580b93dfcdec4da15fb0524c2528c2a8d9e31838e",
+    "test/integration/envtest/stage_join_rescope_test.go": "2d41b845f3cbfb2d509f7214a37823c30a5b3ae36fe4683bd89ec57bac5f09ce"
+  },
+  "baseline": {
+    "source": "f90a56af88488aa37163626f6f3844f59452c6f3",
+    "lintIssues": 0,
+    "unitPackagePasses": 47,
+    "envtestResults": 70,
+    "failure": "The join did not report the superseded prerequisite. The 10-minute watchdog expired during a subsequent cull case. The CLI linked and both planner Jobs were observed. The two orphaned envtest processes were closed.",
+    "minimumFreeMiB": 5050
+  },
+  "prerequisiteOrder": {
+    "before": "The stale second UID returned the first sibling's pending error.",
+    "after": "Both stale UID orders report PrerequisiteRevisionChanged. Unchanged pending siblings still report missing acceptance."
+  },
+  "recovery": {
+    "beforeBinding": {
+      "execution": "tide-stage-plan-eb5056ab240fb9236b345768e8623bb71b95c60e",
+      "suspendedJob": "ee403263-c7d0-4101-9fef-6dbe5a5e25e9",
+      "reserved": "250"
+    },
+    "afterBinding": {
+      "source": "298dae94-22b4-453a-95b8-86359438dcd2",
+      "project": "58e4eb39-7b38-4d57-9840-0e89108a3bc0",
+      "stage": "7d5be758-a2ca-458e-a492-f3fd2ecd4951",
+      "execution": "tide-stage-plan-eb5056ab240fb9236b345768e8623bb71b95c60e",
+      "job": "ee403263-c7d0-4101-9fef-6dbe5a5e25e9"
+    },
+    "coexistence": {
+      "source": "298dae94-22b4-453a-95b8-86359438dcd2",
+      "legacyJob": "5d9d5e8f-6129-4f80-a511-77fbfa2c83cb",
+      "stageJob": "ee403263-c7d0-4101-9fef-6dbe5a5e25e9"
+    },
+    "replay": {
+      "execution": "tide-stage-plan-eb5056ab240fb9236b345768e8623bb71b95c60e",
+      "job": "ee403263-c7d0-4101-9fef-6dbe5a5e25e9",
+      "settlement": "6d423a00dad2400aeceb50c31427e3290ba0d58e12dd7192f68a21bb8dc55522"
+    },
+    "disabledPreservedSuspension": true,
+    "settlementState": "Unknown",
+    "costCents": 250,
+    "pendingUsage": false,
+    "unknownCount": 1,
+    "reservedCentsAfterRecovery": 0,
+    "legacyCostCents": 39
+  },
+  "fixtures": {
+    "localEnvtestOnly": true,
+    "cleanup": "After each topology spec, retire its children by Project UID and object version. Refuse unexpected finalizers.",
+    "cliBytesBefore": 87991160,
+    "cliBytesWithReleaseStripping": 60198512,
+    "comparison": "Binary sizes on two different builds. Host load differed. Timings do not establish a speedup."
+  },
+  "logs": [
+    {
+      "file": "rescope-events-lint-fix.log",
+      "sha256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+      "observation": "No findings before the join fix."
+    },
+    {
+      "file": "rescope-events-lint.log",
+      "sha256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+      "observation": "No findings before the join fix."
+    },
+    {
+      "file": "rescope-events-test.log",
+      "sha256": "b50ce2af6a106d4d52ea40e214ae0b789c00284fb150b08363189c9fbbad3dca",
+      "observation": "47 package results before the join fix."
+    },
+    {
+      "file": "rescope-events-test-int-fast.log",
+      "sha256": "7ff27a8a67f3c8c3a6ebcfe4e0bdc541c71b9c46feef3b1bd3922653a4346300",
+      "observation": "Failed join assertion and timeout before the fix."
+    },
+    {
+      "file": "recovery-join-order-red.log",
+      "sha256": "cebdf293900afddbd55aca4af0ccb153bf471cdc238f9b543fe6fad545f529d8",
+      "observation": "The stale second pin was hidden by the first pending sibling."
+    },
+    {
+      "file": "rescope-join-cut-pins.log",
+      "sha256": "4795b91adc6ef4238b653b0b78c1410186c704591b171bb426e5653f6a140ea8",
+      "observation": "All three top-level tests passed."
+    },
+    {
+      "file": "rescope-join-cut-join.log",
+      "sha256": "1d9d1dc4a9e9bafa067d57697ccfc007ef71878e28a37ee8783363cb81d50195",
+      "observation": "Join revalidation and four capacity cases passed. The injection test saw a busy lease before Job creation and failed."
+    },
+    {
+      "file": "rescope-join-lease-join.log",
+      "sha256": "71ca64de70affc4d349ccbc1a11b3a4ffa95aeb30475a4bceff39cca4c9b622d",
+      "observation": "The corrected import test followed the normal lease requeue. One of 83 selected, passed in 30.499s package time."
+    }
+  ]
+}
