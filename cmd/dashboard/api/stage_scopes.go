@@ -26,6 +26,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+const stageKind = "Stage"
 const scopeStateAwaitingAcceptance = "AwaitingAcceptance"
 
 // Stage membership requires both authored immutable references and actual
@@ -71,14 +72,14 @@ func (h *DispatchesHandler) stageScopeMembers(ctx context.Context, project *tide
 	}
 	for i := range stages.Items {
 		scope := &stages.Items[i]
-		if scope.Spec.ParentRef.Kind == "Project" || scope.Spec.ParentRef.Kind == "Stage" {
-			add(scope, "Stage", scope.Spec.ProjectRef, scope.Spec.ParentRef)
+		if scope.Spec.ParentRef.Kind == "Project" || scope.Spec.ParentRef.Kind == stageKind {
+			add(scope, stageKind, scope.Spec.ProjectRef, scope.Spec.ParentRef)
 		}
 	}
 	for i := range tasks.Items {
 		task := &tasks.Items[i]
 		if task.Spec.StageRef != nil && task.Spec.ProjectRef != nil {
-			add(task, "Task", *task.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Stage", Name: task.Spec.StageRef.Name, UID: task.Spec.StageRef.UID})
+			add(task, "Task", *task.Spec.ProjectRef, tidev1.ScopeRef{Kind: stageKind, Name: task.Spec.StageRef.Name, UID: task.Spec.StageRef.UID})
 		}
 	}
 	queue := []string{uid}

@@ -60,7 +60,7 @@ type stageCharge struct {
 
 func receiptCharge(row stage.SettledDispatch) stageCharge {
 	c := stageCharge{ownerUID: row.Owner.UID, jobUID: row.JobUID, cents: row.CostCents}
-	isStage := row.Owner.Kind == "Stage"
+	isStage := row.Owner.Kind == stageKind
 	switch {
 	case isStage && row.Role == "planner":
 		c.lane, c.role = planningCharge, "planner"
@@ -222,7 +222,7 @@ func fillStageBudgetEnvelopes(ctx context.Context, reader client.Reader, repo *g
 	}
 	for i := range rows {
 		row := &rows[i]
-		ref := tidev1.ScopeRef{Kind: "Stage", Name: row.Scope.Name, UID: row.Scope.UID}
+		ref := tidev1.ScopeRef{Kind: stageKind, Name: row.Scope.Name, UID: row.Scope.UID}
 		if row.SettledCents, err = costs.ExecutorCost(ref); err != nil {
 			return err
 		}

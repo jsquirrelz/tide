@@ -88,7 +88,7 @@ func inspectStageScope(ctx context.Context, reader client.Reader, project *tidev
 		scope = ancestry.Stages[len(ancestry.Stages)-1]
 	}
 	if scope != nil {
-		native.Scope = tidev1.ScopeRef{Kind: "Stage", Name: scope.Name, UID: string(scope.UID)}
+		native.Scope = tidev1.ScopeRef{Kind: stageKind, Name: scope.Name, UID: string(scope.UID)}
 		native.Plan, native.Pending, native.Admitted, native.Approval = scope.Spec.Plan, scope.Status.PendingRevision, scope.Status.AdmittedRevision, scope.Status.Approval
 		native.ApprovalMatches = stageadmission.ApprovalMatches(scope, digest)
 		native.AdmissionMatches = stageadmission.AdmissionMatches(scope, digest)
