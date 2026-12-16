@@ -60,6 +60,21 @@ at 23:02:27 on the same identities. Follow stayed enabled. A fourth
 frame arrived before the [Ended state](evidence/stage-a02-4e2be41c/join-reconnect-last.png).
 No mutation, exception or HTTP error was observed.
 
+At sequence 43 the depth-four Task reported that the native reference
+set changed during observation. Its acceptance and those of inner and
+deep were no longer current through sequence 46. All three recovered at
+sequence 47. The eight original executions on this branch retained their
+IDs, Job UIDs, times and settlements throughout.
+
+At [sequence 48](evidence/stage-a02-4e2be41c/join-accepted.json), all
+three Tasks including the join were accepted for their current generations.
+Timing, finance and history passed together. All 16 settled executions
+matched distinct successful Jobs and Pods, each with a successful
+`subagent` exit. Charges totaled 16 fixture cents and 380 tokens. The
+native authority check was still false. Shallow was temporarily unverified.
+Sequence 49 showed all four prerequisite Stages and all three Tasks
+accepted together, with the join Stage verification requested.
+
 ## December 16 integrated source at `4e2be41c`
 
 The [source receipt](evidence/stage-source-4e2be41c.json) records a
