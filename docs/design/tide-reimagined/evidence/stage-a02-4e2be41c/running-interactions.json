@@ -1,0 +1,60 @@
+{
+  "source": "4e2be41ce694cca0a0f37bbdf1bb6493008b7c77",
+  "project": {
+    "kind": "Project",
+    "uid": "eb8de92b-b870-4407-a958-55ff2a190d97",
+    "name": "repository-a02-isolated-uix-4e2be41c-g"
+  },
+  "visits": {
+    "running-activity-walk": {
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "reportSHA256": "3c54304584d3a9e94b14cdddd5d9fb806e627d9e674ef95019fff1d8d8c25e74",
+      "screenshots": {
+        "running-activity-walk-dependencies.png": "608f79918dcac9974be610885d627486b0eb4c7653c7014692a33624c19e6a99"
+      }
+    },
+    "running-access": {
+      "errors": [
+        "Error: unreachable resizer"
+      ],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "reportSHA256": "ba7b6ba2858e8d3ffc8b077254e0598b81addee4de2032720f052e66f973f058",
+      "screenshots": {
+        "running-access-failure.png": "d2b17c378afac0990d772be45cd8d528f455df6df928687ae4f6033dbc7a7c20",
+        "running-access-dependencies.png": "99ff302705d5cd0fe53874a8aac139b898ab9cc82edcf34a69dbfb98c169b0e6"
+      }
+    },
+    "running-layout2": {
+      "errors": [],
+      "httpErrors": [
+        409
+      ],
+      "mutations": 0,
+      "exceptions": 0,
+      "reportSHA256": "6874cf0fb44725f483bd33f3addf1fb0615e84224dda8cba454216e9f177d40b",
+      "screenshots": {
+        "running-layout2-mobile-budget.png": "b1582bf582c644ef89b477ac71fdcc7cef007c36fbd627e474fd3fd46bdd8fd0",
+        "running-layout2-review.png": "ce5e5118b998612c0bbac78bab750112385662aca20aa2017342c7050dc79d70"
+      }
+    },
+    "running-refresh": {
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "reportSHA256": "54cd2c1bfca180a290d950ac248ed470280085bccd208f13032199c82a261938",
+      "screenshots": {
+        "running-refresh-mobile-budget.png": "1626c211e4e4c4b6b98d9f430191240d34f1692be81d06edb18779cf0e16dae7",
+        "running-refresh-review.png": "b5ad669f56b3c08688259868f507d39dc67c8581b3b199b00633803cc220838d"
+      }
+    }
+  },
+  "layout": "Initial interaction assertions passed but one HTTP 409 occurred. Repeat logged response routes and statuses. All returned 200. The initial endpoint and cause are unconfirmed.",
+  "keyboard": "The initial probe stopped after 130 Tab presses from the Activity announcement checkbox. The diagnostic counted focusable Activity controls first, then traversed the list by keyboard. The resizer required 410 Tabs and moved from 23 to 24 percent. This remains a usability issue.",
+  "screenReader": "Browser accessibility tree inspection only."
+}

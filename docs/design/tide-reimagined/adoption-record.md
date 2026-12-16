@@ -29,6 +29,22 @@ after the executor exited. The probe looked for the word “terminal”
 where the screen displayed “Ended”. The report preserves the false
 terminal flags. Neither visit recorded a mutation or HTTP error.
 
+The [interaction records](evidence/stage-a02-4e2be41c/running-interactions.json)
+keep two problems visible. The 22 layout steps preserved the Project UID
+and passed their local assertions, but the browser received one HTTP 409.
+The first probe did not capture its route. A repeat with per-route logging
+saw only HTTP 200 responses. The cause remains unknown.
+
+The first keyboard probe stopped in Activity after 130 Tabs from its
+announcement checkbox. A diagnostic counted 411 focusable Activity
+controls and reached the first separator after 410 Tabs. ArrowRight moved
+the column from 23% to 24%. The browser accessibility tree reported ten
+items, all six panes and three named separators. Keyboard selection
+matched the join and its shallow prerequisite by UID. All three
+announcement controls toggled with reduced motion enabled. Forward
+navigation remains cumbersome, and actual screen reader output remains
+unverified.
+
 ## December 16 integrated source at `4e2be41c`
 
 The [source receipt](evidence/stage-source-4e2be41c.json) records a

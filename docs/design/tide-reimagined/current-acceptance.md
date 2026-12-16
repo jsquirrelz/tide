@@ -58,6 +58,7 @@ links the underlying runs and earlier failures.
 - [x] **A11** Inspect the running workflow at [1440](evidence/stage-a02-4e2be41c/active-desktop.png), [1280](evidence/stage-a02-4e2be41c/active-compact.png) and [390](evidence/stage-a02-4e2be41c/active-mobile.png) pixels. All ten scopes were present without horizontal page overflow.
 - [ ] **A11** Repeat all three viewport sizes on the shipping dashboard with the required fixture and real Project.
 - [x] **A12** Verify resizing, presets, pins, persisted layouts and recovery from malformed storage.
+- [x] **A12** Repeat [22 layout checks](evidence/stage-a02-4e2be41c/running-interactions.json) on the running Project. One HTTP 409 occurred in the first run. Every recorded API response on repeat was 200.
 - [ ] **A12** Complete the live layout sequence with stable selection and no unresolved snapshot conflicts.
 - [x] **A13** Verify Task and join selection, pinned evidence, deep links and history navigation.
 - [ ] **A13** Cover every role and event, title changes, identity collisions and Back navigation together.
@@ -69,6 +70,7 @@ links the underlying runs and earlier failures.
 - [x] **A16** Reconcile role totals and verify exact artifact commits and digests.
 - [ ] **A16** Exercise unknown costs, overlapping budgets, stale gates, missing attribution and read-only handoffs together.
 - [x] **A17** Navigate the tree, dependencies and named separators by keyboard.
+- [x] **A17** Verify reduced motion, announcement toggles, ten accessible tree items, both dependency edges and three named separators in the [running browser](evidence/stage-a02-4e2be41c/running-activity-walk.json). The first separator required 410 Tabs from the Activity announcement checkbox.
 - [ ] **A17** Complete screen-reader, reduced-motion, focus and announcement checks on the running dashboard.
 
 ### Adoption and rollback
