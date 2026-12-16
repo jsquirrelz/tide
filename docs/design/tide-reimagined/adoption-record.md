@@ -1,5 +1,52 @@
 # Adoption implementation record
 
+## December 15 live verification interruption
+
+The [A06 run](evidence/stage-halt-live-20261215/run.json) used manager
+and CLI source `b4a4b4bd` on the dedicated A02 Kind node in a separate
+namespace. The other diagnostic images came from A02. The manager used
+fixture RBAC with admission and dispatch explicitly enabled. The dashboard
+used the chart's read permissions and a read-only workspace. The
+[fixture changes](evidence/stage-halt-live-20261215/fixture.diff.txt)
+replace the root prompt with `PARALLEL_HALT_ROOT` for this run only.
+The inference endpoint was local and synthetic.
+
+1. The first independent check returned BLOCKED despite its passing
+   command. A namespace and Project specific admission policy denied
+   writes projecting that halt onto Project status. The
+   [Task inspector](evidence/stage-halt-live-20261215/interrupted-task.png)
+   already showed the exact recovery command. The Job watch began with
+   six Jobs and the budget showed six fixture cents and 180 tokens.
+2. The CLI approved the sibling plan. The manager stopped completely and
+   restarted with a different Pod UID. While the fault remained active,
+   16 denial log entries named that sibling. Removing the binding let the
+   controller repair the [Project hold](evidence/stage-halt-live-20261215/repaired-project.png).
+   The same six Jobs and original charge remained. The approved Stage
+   still showed ApprovalRequired, a misleading reason for the hold.
+3. CLI watch and both inspectors agreed on the blocked execution, owner,
+   Stage, Project, revision and digest. A changed execution ID failed.
+   Exact resume released the hold at 04:13:06 UTC on December 16. The
+   original check remained unaccepted and its receipt was unchanged.
+   The [resumed Task](evidence/stage-halt-live-20261215/after-resume.png)
+   still displayed a transient check error. The next planner Job was
+   created at 04:13:20 UTC.
+4. The [approved sibling](evidence/stage-halt-live-20261215/sibling-accepted.png)
+   completed planning, execution and independent verification. Its Task
+   and both enclosing sibling Stages reached acceptance. A separate
+   child failed two required checks and returned REPAIRABLE. Its parent,
+   the blocked parent, root and Project remained unaccepted. All 13 Jobs
+   succeeded as transports. Reading the retained Git outputs by commit
+   and SHA-256 reconciled 13 fixture cents and 320 tokens in one window.
+   The Job watch recorded no extra dispatch. Browser samples showed
+   growing subagent output and no mutating requests.
+
+This proves a real restart and sibling recovery with a failed check.
+A terminal executor failure, separately eligible executor and verifier
+work during the halt, and repetition with shipping images remain open.
+The final accepted Task also retained an obsolete check error after the
+screenshot. The inspector applied legacy approval wording to a matching
+Stage revision. The original observations are retained here.
+
 ## December 15 blocked verification recovery
 
 The [recovery checks](evidence/stage-halt-20261215.json) cover three

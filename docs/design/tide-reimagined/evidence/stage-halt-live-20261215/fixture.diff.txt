@@ -1,0 +1,42 @@
+--- a/scripts/stage-cpu-comparison/testdata/parent-reviewed-server.py
++++ b/scripts/stage-cpu-comparison/testdata/parent-reviewed-server.py
+@@ -44,7 +44,16 @@
+     prompts = {}
+     task_keys = {'PARALLEL_LEAF': ['first', 'third'], 'PARALLEL_DEPENDENT': ['second'],
+                  'PARALLEL_DEPTH_FIRST': ['first'], 'PARALLEL_DEPTH_THIRD': ['third']}
+-    if goal == 'PARALLEL_ROOT':
++    if goal == 'PARALLEL_HALT_ROOT':
++        mode = 'stages'
++        children = [child('blocked', 'PARALLEL_HALT_FIRST', ['first.txt']),
++                    child('sibling', 'PARALLEL_DEPTH_INNER', ['third.txt']),
++                    child('failure', 'PARALLEL_DEPENDENT', ['second.txt'])]
++        for item in children[1:]:
++            item['spec']['policy']['approval'] = {'mode': 'required'}
++    elif goal == 'PARALLEL_HALT_FIRST':
++        return parallel_emission('PARALLEL_DEPTH_FIRST')
++    elif goal == 'PARALLEL_ROOT':
+         mode = 'stages'
+         children = [child('first', 'PARALLEL_BRANCH', ['first.txt', 'third.txt']), child('second', 'PARALLEL_DEPENDENT', ['second.txt'])]
+         children[1]['spec']['executionDependencies'] = [{'childKey': 'first', 'evidence': 'accepted'}]
+@@ -143,7 +152,12 @@
+         elif 'StageOutcomeDecision' in tools:
+             call = ('StageOutcomeDecision', {'verdict': 'APPROVED', 'summary': 'deterministic Stage outcome fixture', 'findings': [], 'criteria': [{'id': 'both' if two_tasks else 'result', 'verdict': 'APPROVED', 'reason': 'fixture criterion; worker independently checks committed command and artifact evidence'}]})
+         elif 'GateDecision' in tools:
+-            call = ('GateDecision', {'verdict': 'APPROVED', 'summary': 'deterministic fixture', 'findings': []})
++            with self.server.decision_lock:
++                blocked = self.server.decisions == 0
++                self.server.decisions += 1
++            value = 'BLOCKED' if blocked else 'APPROVED'
++            print('A06 verifier decision', value, flush=True)
++            call = ('GateDecision', {'verdict': value, 'summary': 'Operator resolution required' if blocked else 'Fixture checked', 'findings': []})
+         elif 'ChildCRDEmission' in tools:
+             call = ('ChildCRDEmission', {'planning_markdown': '# Fixture plan\n', 'children': [{'kind': 'Task', 'name': 'fixture-task', 'prompt': 'write result', 'spec': {'planRef': 'fixture-plan', 'promptPath': 'children/task.json', 'declaredOutputPaths': ['result.txt'], 'filesTouched': ['result.txt']}}]})
+         elif 'StagePlannerEmission' in tools:
+@@ -180,4 +194,7 @@
+     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+     context.load_cert_chain('/tls/tls.crt', '/tls/tls.key')
+     server.socket = context.wrap_socket(server.socket, server_side=True)
++    import threading
++    server.decision_lock = threading.Lock()
++    server.decisions = 0
+     server.serve_forever()
