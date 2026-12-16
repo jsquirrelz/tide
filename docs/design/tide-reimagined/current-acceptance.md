@@ -3,7 +3,9 @@
 ## 2026-12-16 — Planning round checks
 
 [Selection, retained receipts and worker tests](evidence/stage-planning-round-20261216.json)
-passed on focused paths. Multi-candidate Job dispatch and publication still
+passed on focused paths. The 19 planner checks include exact settlement
+for the final vote and rejection of mixed authoring and review results.
+Multi-candidate Job dispatch and publication still
 require runtime verification. The earlier full integration attempt failed
 during CLI linking when the host filled. The isolated node recovered with
 its original identity. This diagnostic advances no full acceptance row.

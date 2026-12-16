@@ -8,6 +8,12 @@ An independent proposal review previously lost its attempt identity. All
 three verdicts now retain it. The worker passed 140 Stage tests. Configured
 auxiliary dispatch, winner publication and shipped-image acceptance are open.
 
+At `870068a4`, 19 focused tests passed. The last voter has no successor
+to check its settlement. The reader now verifies that receipt along with
+every preceding slot. It rejects a missing archive, a one-cent change,
+a substituted proposal or producer, and a verdict carrying a replacement
+proposal. The malformed output still retains its charge.
+
 The earlier integration run failed when the host volume filled during the
 shared CLI build. Eight specs reported that failure. Docker Desktop also lost
 its VM. After recovery the original Kind node was Ready with all six Projects.

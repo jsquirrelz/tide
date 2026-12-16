@@ -166,5 +166,31 @@
       }
     },
     "observedUnsharedReclaimableBuildCacheBytes": 1136
+  },
+  "reviewBindings": {
+    "source": "870068a4d7afeb71dc21c6f2d423e959bd8ab69b",
+    "scope": "Local retained Git receipts and controller-runtime fake client. No provider calls or scheduled Jobs.",
+    "checks": [
+      {
+        "file": "recovery-review-mixed-before.log",
+        "sha256": "b905ea0edfe211c433daacbc83bb49c0a356bcb90e1a8a335904031091bdcf3a",
+        "observation": "A mixed authoring payload and reviewer verdict incorrectly advanced the round."
+      },
+      {
+        "file": "recovery-review-mixed-fixed.log",
+        "sha256": "fabd2bd4eab473e9675a1e190d869a870d1f3c883e18919d45d6a636dabdda13",
+        "observation": "18 focused tests passed at 75ef937f. Mixed results could settle without authorizing another vote. Substituted proposal bytes and producer IDs were rejected."
+      },
+      {
+        "file": "recovery-review-final-archive.log",
+        "sha256": "d0c46c7d1281c8f437e329e9302bce30d447b647a28594a14dabbacb326721b4",
+        "observation": "The new charge substitution test mutated a stale pointer after status update. Its negative control failed."
+      },
+      {
+        "file": "recovery-review-final-snapshot.log",
+        "sha256": "88b734f9b3fa6a06c03227f632869f50d5c52b05205fa2677c014de9a3d1eff4",
+        "observation": "All 19 focused tests passed with the negative control applied to a copy of the observed Stage. Two proposals and two independently assigned reviews were recovered. Missing or changed final settlement prevented selection."
+      }
+    ]
   }
 }
