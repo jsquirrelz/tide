@@ -45,6 +45,21 @@ announcement controls toggled with reduced motion enabled. Forward
 navigation remains cumbersome, and actual screen reader output remains
 unverified.
 
+The [pre-dispatch snapshot](evidence/stage-a02-4e2be41c/join-dispatch.json)
+at sequence 38 showed current acceptance for shallow, leaf, inner and
+deep with no join intent. Sequence 39 recorded the request. Reconstructing
+the Git archive verified the two [prerequisite receipts](evidence/stage-a02-4e2be41c/prerequisites.json),
+their source UIDs, sealed revisions, outcome execution IDs, integrated
+commits and the exact contents of both branch files at the join base.
+
+The [join stream](evidence/stage-a02-4e2be41c/join-stream.json) used
+the Task, Job and Pod from sequence 42. Its `subagent` ran from 23:01:57
+to 23:02:32 UTC with zero restarts and exit code zero. The dashboard
+paused and resumed display, then [reconnected](evidence/stage-a02-4e2be41c/join-reconnect.json)
+at 23:02:27 on the same identities. Follow stayed enabled. A fourth
+frame arrived before the [Ended state](evidence/stage-a02-4e2be41c/join-reconnect-last.png).
+No mutation, exception or HTTP error was observed.
+
 ## December 16 integrated source at `4e2be41c`
 
 The [source receipt](evidence/stage-source-4e2be41c.json) records a

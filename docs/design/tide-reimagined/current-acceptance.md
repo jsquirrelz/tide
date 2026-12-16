@@ -32,6 +32,7 @@ links the underlying runs and earlier failures.
 - [x] **A02** Pass the candidate's [native audit controls and canonical collector replay](evidence/stage-candidate-20261216.json), including unrelated overlap, missing prerequisites and sidecar-only overlap.
 - [x] **A02** Pass 21 native and 100 Python checks at `4e2be41c`. Both audit binaries accepted the recorded positive case and rejected stale acceptance.
 - [x] **A02** Verify [43 seconds of independent executor overlap](evidence/stage-a02-4e2be41c/overlap.json) at depths two and four on the rebuilt images. Match both sealed paths and the join's two required Stage identities before dispatch.
+- [x] **A02** Verify all four branch Stages accepted [before the join request](evidence/stage-a02-4e2be41c/join-dispatch.json). Match both [Git receipts](evidence/stage-a02-4e2be41c/prerequisites.json) to the accepted prerequisites and verify the two input files.
 - [ ] **A02** Verify the accepted join, ancestor and Project acceptance and exact settlement inside this run's original window. Repeat the same-depth case on the rebuilt images.
 - [x] **A03** Reject invalid identities and cycles and enforce limits under competing admissions in API tests.
 - [ ] **A03** Run the complete negative and concurrent admission suite against the deployed controller.
@@ -64,7 +65,8 @@ links the underlying runs and earlier failures.
 - [ ] **A13** Cover every role and event, title changes, identity collisions and Back navigation together.
 - [x] **A14** Observe a growing executor stream and 18 terminal sources. Verify reconnect in a separate run.
 - [x] **A14** Capture a [live stream growing from three to five frames](evidence/stage-a02-4e2be41c/running.json) during the overlap and replay 16 lines from the same Pod after exit.
-- [ ] **A14** Test late cross-Project responses, missing Pods, reconnect, pause, follow and termination together.
+- [x] **A14** Pause, resume and reconnect to the [running join](evidence/stage-a02-4e2be41c/join-reconnect.json). Keep Follow enabled through a new frame and the Ended state.
+- [ ] **A14** Include late cross-Project responses, missing Pods, disconnects and scroll retention in the same live procedure.
 - [x] **A15** Match 18 sources to Kubernetes Jobs and Pods. Test independent Job and Pod events with fixtures.
 - [ ] **A15** Verify live events, retries and expiry across all roles, including reducers and reporters.
 - [x] **A16** Reconcile role totals and verify exact artifact commits and digests.
