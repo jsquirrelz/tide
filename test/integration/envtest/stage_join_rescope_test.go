@@ -18,7 +18,6 @@ package envtest_integration
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/go-git/go-git/v5/plumbing"
@@ -126,9 +125,9 @@ var _ = Describe("Stage join revalidation", Label("envtest", "stage-join-rescope
 		output, err := request(join, first, "--dry-run")
 		Expect(err).To(HaveOccurred(), output)
 		apply(join, first)
-		Expect(errors.Is(pending(), stage.ErrStageAcceptancePending)).To(BeTrue())
+		Expect(pending()).To(MatchError(stage.ErrStageAcceptancePending))
 		apply(left, replacement("left"))
-		Expect(errors.Is(pending(), stage.ErrPrerequisiteRevisionChanged)).To(BeTrue())
+		Expect(pending()).To(MatchError(stage.ErrPrerequisiteRevisionChanged))
 		stale := replacement("join", oldLeft, pin(right))
 		publish(stale.Commit)
 		output, err = request(join, stale, "--force")
@@ -138,7 +137,7 @@ var _ = Describe("Stage join revalidation", Label("envtest", "stage-join-rescope
 		Expect(join.Spec.Plan.Revision).To(Equal(int64(2)))
 		apply(join, replacement("join", pin(left), pin(right)))
 		Expect(join.Spec.ExecutionDependencies).To(ConsistOf(pin(left), pin(right)))
-		Expect(errors.Is(pending(), stage.ErrStageAcceptancePending)).To(BeTrue())
+		Expect(pending()).To(MatchError(stage.ErrStageAcceptancePending))
 		Expect(join.Status.Superseded).To(HaveLen(2))
 		Expect(right.Spec.Plan.Revision).To(Equal(int64(1)))
 	})

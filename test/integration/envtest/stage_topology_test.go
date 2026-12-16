@@ -394,7 +394,42 @@ func topologyProject(name string, limits *tidev1.StageLimits) *tidev1.Project {
 	project.Spec.Subagent.Model = "fixture"
 	project.Spec.Subagent.Levels.Stage = &tidev1.LevelConfig{Vendor: "openai", Model: "fixture-stage", Image: "example.invalid/planner@sha256:" + strings.Repeat("a", 64)}
 	Expect(k8sClient.Create(ctx, project)).To(Succeed())
+	if testEnv.ControlPlane.Etcd != nil {
+		DeferCleanup(removeTopologyFixture, project.DeepCopy())
+	}
 	return project
+}
+
+// All Stage specs share the webhook namespace. Envtest has no garbage
+// collector and no manager watching its Stage or Task fixtures. After the
+// spec's Job cleanup, retire only this Project's children so namespace-wide
+// admission scans do not keep reloading every previous graph.
+func removeTopologyFixture(project *tidev1.Project) {
+	GinkgoHelper()
+	Expect(testEnv.ControlPlane.Etcd).NotTo(BeNil())
+	Expect(project.Namespace).To(Equal(stageImportNamespace))
+	Expect(project.UID).NotTo(BeEmpty())
+	project.ResourceVersion = ""
+	inventory, err := stage.ReadProjectInventory(ctx, k8sClient, project)
+	Expect(err).NotTo(HaveOccurred())
+	remove := func(child client.Object, accounting string) {
+		GinkgoHelper()
+		if len(child.GetFinalizers()) != 0 {
+			Expect(child.GetFinalizers()).To(ConsistOf(accounting))
+			child.SetFinalizers(nil)
+			Expect(k8sClient.Update(ctx, child)).To(Succeed())
+		}
+		uid, rv := child.GetUID(), child.GetResourceVersion()
+		err := k8sClient.Delete(ctx, child, client.Preconditions{UID: &uid, ResourceVersion: &rv})
+		Expect(client.IgnoreNotFound(err)).To(Succeed())
+	}
+	for i := range inventory.Tasks {
+		remove(&inventory.Tasks[i], budget.StageTaskAccountingFinalizer)
+	}
+	for i := range inventory.Stages {
+		remove(&inventory.Stages[i], budget.StageAccountingFinalizer)
+	}
+	Expect(k8sClient.Delete(ctx, project, client.Preconditions{UID: &project.UID})).To(Succeed())
 }
 
 func bindTopologyRoots(project *tidev1.Project, roots tidev1.StageArtifactRef) {

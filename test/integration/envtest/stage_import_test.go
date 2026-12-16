@@ -83,7 +83,8 @@ func stageHistory(checkout string, source *tidev1.Project) (*gogit.Repository, f
 // live under the suite's private temporary directory.
 var stageCLI = sync.OnceValues(func() (string, error) {
 	binary := filepath.Join(stageWorkspaceRoot, "tide")
-	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "../../../cmd/tide")
+	// Match the release linker's symbol stripping on this disk-sensitive path.
+	build := exec.CommandContext(ctx, "go", "build", "-ldflags=-s -w", "-o", binary, "../../../cmd/tide")
 	if output, err := build.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("build tide: %w: %s", err, output)
 	}
@@ -272,7 +273,7 @@ type interruptedChildCreate struct {
 
 func (w interruptedChildCreate) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
 	switch obj.(type) {
-	case *tidev1.Stage, *tidev1.Task:
+	case *tidev1.Stage, *tidev1.Task, *batchv1.Job:
 	default:
 		return w.Client.Create(ctx, obj, opts...)
 	}
@@ -440,18 +441,21 @@ func verifyImportedDispatch(repo *gogit.Repository, project *tidev1.Project, art
 			},
 		}
 	}
-	run := func(r *controller.StageReconciler) {
+	reconcile := func(r *controller.StageReconciler) error {
 		GinkgoHelper()
 		for range 10 {
 			result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
-			Expect(err).NotTo(HaveOccurred())
 			Expect(k8sClient.Get(ctx, key, root)).To(Succeed())
-			if result.RequeueAfter != time.Second {
-				return
+			if err != nil || result.RequeueAfter != time.Second {
+				return err
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
-		Fail("import reconciliation did not acquire the Project lease")
+		return errors.New("import reconciliation did not acquire the Project lease")
+	}
+	run := func(r *controller.StageReconciler) {
+		GinkgoHelper()
+		Expect(reconcile(r)).To(Succeed())
 	}
 	jobs := func() []batchv1.Job {
 		GinkgoHelper()
@@ -494,16 +498,40 @@ func verifyImportedDispatch(repo *gogit.Repository, project *tidev1.Project, art
 	Expect(root.Status.PlannerExecution).To(Equal(intent))
 	Expect(jobs()).To(BeEmpty())
 
-	By("dispatching already admitted work with admission disabled")
-	run(restart(false, true, 0))
+	By("losing the Job create response after the API server persisted the suspended planner")
+	lost := errors.New("injected loss of planner Job create response")
+	dispatching := restart(false, true, 0)
+	dispatching.Client = interruptedChildCreate{Client: k8sClient, fault: lost}
+	Expect(reconcile(dispatching)).To(MatchError(lost))
+	pending := jobs()
+	Expect(pending).To(HaveLen(1))
+	Expect(pending[0].UID).NotTo(BeEmpty())
+	Expect(pending[0].Spec.Suspend).To(HaveValue(BeTrue()))
+	Expect(metav1.IsControlledBy(&pending[0], root)).To(BeTrue())
+	unbound := root.Status.PlannerExecution.DeepCopy()
+	Expect(unbound.ID).To(Equal(intent.ID))
+	Expect(unbound.JobName).To(Equal(pending[0].Name))
+	Expect(unbound.JobUID).To(BeEmpty())
+	Expect(unbound.DispatchStartedAt).NotTo(BeNil())
+	Expect(unbound.Reservation).NotTo(BeNil())
+	GinkgoWriter.Printf("unbound execution=%s suspendedJob=%s reserved=%d\n", unbound.ID, pending[0].UID, unbound.Reservation.Cents)
+
+	By("leaving the suspended Job untouched while dispatch is disabled")
+	run(restart(false, false, 250))
+	Expect(root.Status.PlannerExecution).To(Equal(unbound))
+	Expect(jobs()).To(ConsistOf(pending[0]))
+
+	By("binding and starting the original Job with admission disabled")
+	run(restart(false, true, 250))
 	active := jobs()
 	Expect(active).To(HaveLen(1))
 	job := &active[0]
+	Expect(job.UID).To(Equal(pending[0].UID))
 	Expect(metav1.IsControlledBy(job, root)).To(BeTrue())
 	Expect(job.Spec.Suspend).To(HaveValue(BeFalse()))
 	Expect(root.Status.PlannerExecution.ID).To(Equal(intent.ID))
 	Expect(root.Status.PlannerExecution.JobUID).To(Equal(string(job.UID)))
-	Expect(root.Status.PlannerExecution.Reservation).NotTo(BeNil())
+	Expect(root.Status.PlannerExecution.Reservation).To(Equal(unbound.Reservation))
 	GinkgoWriter.Printf("import source=%s project=%s stage=%s execution=%s job=%s\n", artifact.SourceUID, project.UID, root.UID, intent.ID, job.UID)
 
 	By("dispatching the legacy source planner while the imported planner has a live reservation")
@@ -518,7 +546,16 @@ func verifyImportedDispatch(repo *gogit.Repository, project *tidev1.Project, art
 	run(stopped)
 	Expect(root.Status.PlannerExecution.State).To(Equal("Unknown"))
 	Expect(root.Status.PlannerExecution.SettledCostCents).To(HaveValue(Equal(int64(250))))
+	ref, receipt, err := stage.ReadPlannerExecutionSettlement(ctx, repo, root)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(receipt.Execution).To(Equal(*root.Status.PlannerExecution))
 	run(restart(true, false, 0))
+	replayed, saved, err := stage.ReadPlannerExecutionSettlement(ctx, repo, root)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(replayed).To(Equal(ref))
+	Expect(saved).To(Equal(receipt))
+	Expect(saved.Execution.JobUID).To(Equal(string(job.UID)))
+	GinkgoWriter.Printf("replayed execution=%s job=%s settlement=%s\n", saved.Execution.ID, saved.Execution.JobUID, ref.SHA256)
 	Expect(root.Status.PlannerExecution.ID).To(Equal(intent.ID))
 	Expect(root.Status.PlannerExecution.Settled).To(BeTrue())
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())

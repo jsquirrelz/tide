@@ -62,6 +62,9 @@ func CheckPendingStagePrerequisites(ctx context.Context, reader client.Reader, t
 	if len(dependencies) > 160 {
 		return fmt.Errorf("task prerequisites exceed observation bound")
 	}
+	// A wait is provisional. A later pin may already require a new revision
+	// or a cull decision, regardless of the order of the sibling UIDs.
+	var pending error
 	for _, dependency := range dependencies {
 		p := dependency.Prerequisite
 		if p.Target.Kind != kindStage || p.Evidence != evidenceAccepted || p.Revision < 1 || !validBoundScope(p.Target) {
@@ -82,10 +85,12 @@ func CheckPendingStagePrerequisites(ctx context.Context, reader client.Reader, t
 					return prerequisiteError(p, err)
 				}
 			}
-			return prerequisiteError(p, ErrStageAcceptancePending)
+			if pending == nil {
+				pending = prerequisiteError(p, ErrStageAcceptancePending)
+			}
 		}
 	}
-	return nil
+	return pending
 }
 
 func prerequisiteError(p tidev1.StagePrerequisite, err error) error {

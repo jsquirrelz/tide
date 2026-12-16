@@ -18,12 +18,56 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+func TestPendingSiblingCannotHideSupersededStage(t *testing.T) {
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "project", UID: "p"}}
+	parent := projectScope(project)
+	branch := func(name string) *tidev1.Stage {
+		return &tidev1.Stage{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: name},
+			Spec:       tidev1.StageSpec{ProjectRef: parent, ParentRef: parent, Plan: &tidev1.StagePlanBinding{Revision: 1}},
+		}
+	}
+	left, right := branch("left"), branch("right")
+	left.UID, right.UID = "a", "b"
+	join := branch("join")
+	for _, s := range []*tidev1.Stage{left, right} {
+		join.Spec.ExecutionDependencies = append(join.Spec.ExecutionDependencies, tidev1.StagePrerequisite{
+			Target: tidev1.ScopeRef{Kind: kindStage, Name: s.Name, UID: string(s.UID)}, Evidence: evidenceAccepted, Revision: 1,
+		})
+	}
+	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: "ns"}}
+	chain := &Ancestry{Project: project, Stages: []*tidev1.Stage{join}}
+	for _, stale := range []string{"none", "left", "right"} {
+		t.Run(stale, func(t *testing.T) {
+			a, b := left.DeepCopy(), right.DeepCopy()
+			want := ErrStageAcceptancePending
+			for _, scope := range []*tidev1.Stage{a, b} {
+				if scope.Name == stale {
+					scope.Spec.Plan.Revision++
+					old := tidev1.StageRevisionKey{Revision: 1}
+					scope.Status.Superseded = []tidev1.SupersededStageRevision{{
+						Request: tidev1.StageRescope{From: old}, Admission: tidev1.StageAdmissionRecord{Key: old, Seal: strings.Repeat("a", 64)},
+					}}
+					want = ErrPrerequisiteRevisionChanged
+				}
+			}
+			reader := outcomeSubjectClient(t, []client.Object{a, b})
+			err := CheckPendingStagePrerequisites(t.Context(), reader, task, chain)
+			if !errors.Is(err, want) {
+				t.Fatalf("got %v, want %v", err, want)
+			}
+		})
+	}
+}
 
 func TestTaskExecutionBaseRequiresAcceptedPrerequisites(t *testing.T) {
 	for _, scenario := range []string{"independent", "Task dependency", "parent dependency", "root dependency", "executor complete", "artifact produced", "Ready condition", "missing base", "invalid base", "cancelled"} {
