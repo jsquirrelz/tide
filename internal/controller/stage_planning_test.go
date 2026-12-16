@@ -77,6 +77,39 @@ func TestStagePlanningAncestorHoldsAndBudgetHeadroom(t *testing.T) {
 	}
 }
 
+func TestStagePlanningUnknownHolds(t *testing.T) {
+	ctx := context.Background()
+	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt,
+		tidev1.ConditionRescopeHold, tidev1.ConditionCulled, tidev1.ConditionBudgetBlocked} {
+		t.Run(hold, func(t *testing.T) {
+			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", UID: "p", Generation: 2}}
+			parent := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "parent", UID: "a", Generation: 2}}
+			local := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "local", UID: "b"}}
+			chain := &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{parent, local}}
+			planner := &StageReconciler{Deps: PlannerReconcilerDeps{Reservations: budget.NewReservationStore()}}
+			root := &ProjectReconciler{}
+			root.Deps.Reservations = planner.Deps.Reservations
+			unknown := metav1.Condition{Type: hold, Status: metav1.ConditionUnknown, Reason: "Unconfirmed", ObservedGeneration: 1}
+			meta.SetStatusCondition(&project.Status.Conditions, unknown)
+			if _, err := root.stageRootPolicy(ctx, project); !errors.Is(err, errStageRootHeld) {
+				t.Errorf("root admission ignored uncertain Project %s: %v", hold, err)
+			}
+			if err := planner.stagePlanningHolds(ctx, chain); !errors.Is(err, errStagePlanningHeld) || !strings.Contains(err.Error(), hold) {
+				t.Errorf("planner did not explain uncertain Project %s: %v", hold, err)
+			}
+			project.Status.Conditions[0].Status = metav1.ConditionFalse
+			meta.SetStatusCondition(&parent.Status.Conditions, unknown)
+			if err := planner.stagePlanningHolds(ctx, chain); !errors.Is(err, errStagePlanningHeld) || !strings.Contains(err.Error(), "parent") {
+				t.Errorf("planner did not explain uncertain ancestor %s: %v", hold, err)
+			}
+			parent.Status.Conditions[0].Status = metav1.ConditionFalse
+			if err := planner.stagePlanningHolds(ctx, chain); err != nil {
+				t.Fatal("explicitly released holds still blocked planning", err)
+			}
+		})
+	}
+}
+
 func TestStagePlannerCapacityUsesCurrentSubtreeAndDurableAttempts(t *testing.T) {
 	outer := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer", UID: "outer"}, Spec: tidev1.StageSpec{Concurrency: &tidev1.StageConcurrency{Planner: new(int32(1))}}}
 	local := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "local", UID: "local"}}

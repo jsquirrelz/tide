@@ -152,50 +152,13 @@ func (r *StageReconciler) checkStageContextEvidence(ctx context.Context, repo *g
 }
 
 func (r *StageReconciler) verifyStagePlanningPlan(ctx context.Context, repo *gogit.Repository, source *tidev1.Stage) error {
-	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, source)
-	if err != nil {
-		return err
-	}
-	if err := stageadmission.VerifyContainingAdmission(ctx, r.APIReader, repo, source); err != nil {
-		return err
-	}
-	policy := stageadmission.ResolvePolicy(ancestry.PolicyLayers()...)
-	policyDigest, err := stageadmission.PolicyDigest(policy)
-	if err != nil {
-		return err
-	}
-	if !stageadmission.AdmissionMatches(source, policyDigest) {
+	// The verifier also serves pre-seal publication. A planner may only
+	// consume a published plan whose complete child set still matches.
+	if source.Status.AdmittedRevision == nil {
 		return fmt.Errorf("%w: required plan lacks matching admission", errStagePlanningHeld)
 	}
-	raw, err := stageadmission.ReadGitManifest(ctx, repo, source.Spec.Plan.ChildrenManifest, ancestry.Project.Spec.StageLimits)
-	if err != nil {
-		return err
+	if _, _, err := stageadmission.VerifyStageMaterialization(ctx, r.APIReader, repo, source); err != nil {
+		return fmt.Errorf("%w: required plan for Stage %s revision %d: %w", errStagePlanningHeld, source.Name, source.Status.AdmittedRevision.Key.Revision, err)
 	}
-	var digest string
-	switch source.Spec.Plan.ChildMode {
-	case "stages":
-		manifest, decodeErr := stageadmission.DecodeStageProposalsWithLimits(raw, ancestry.Project.Spec.StageLimits, func(*stageadmission.StageProposal) error { return nil })
-		if decodeErr != nil {
-			return decodeErr
-		}
-		digest, err = stageadmission.ManifestPlanDigest(source, manifest, policy)
-	case "tasks":
-		manifest, decodeErr := stageadmission.DecodeTaskProposalsWithLimits(raw, ancestry.Project.Spec.StageLimits, func(*stageadmission.TaskProposal) error { return nil })
-		if decodeErr != nil {
-			return decodeErr
-		}
-		digest, err = stageadmission.ManifestPlanDigest(source, manifest, policy)
-	default:
-		return fmt.Errorf("required Stage plan has invalid child mode")
-	}
-	if err != nil {
-		return err
-	}
-	if digest != source.Spec.Plan.Digest {
-		return fmt.Errorf("%w: required plan content changed", errStagePlanningHeld)
-	}
-	if _, err := stageadmission.ReadGitManifest(ctx, repo, source.Spec.Plan.Artifact, nil); err != nil {
-		return err
-	}
-	return fenceStagePlannerAncestry(ctx, r.APIReader, ancestry)
+	return nil
 }

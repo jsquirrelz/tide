@@ -194,6 +194,29 @@ func stagePlannerInputAncestry(ancestry *stageadmission.Ancestry) []stageadmissi
 	return result
 }
 
+// Use the same hold semantics for root admission, planning and publication.
+// The existing Project budget gate handles explicit bypasses. Uncertain
+// budget status and individual Stage holds cannot grant a bypass.
+func checkStagePlanningConditions(ctx context.Context, ancestry *stageadmission.Ancestry, level, name string) error {
+	project := ancestry.Project
+	held, _ := checkDispatchHolds(ctx, project, level, name)
+	if err := stageadmission.CheckAncestryExecutionHolds(ancestry); err != nil {
+		return fmt.Errorf("%w: %w", errStagePlanningHeld, err)
+	}
+	if c := meta.FindStatusCondition(project.Status.Conditions, tidev1.ConditionBudgetBlocked); c != nil && c.Status == metav1.ConditionUnknown {
+		return fmt.Errorf("%w: Project %s has unknown %s", errStagePlanningHeld, project.Name, tidev1.ConditionBudgetBlocked)
+	}
+	if held {
+		return errStagePlanningHeld
+	}
+	for _, scope := range ancestry.Stages {
+		if c := meta.FindStatusCondition(scope.Status.Conditions, tidev1.ConditionBudgetBlocked); c != nil && c.Status != metav1.ConditionFalse {
+			return fmt.Errorf("%w: ancestor Stage %s has %s", errStagePlanningHeld, scope.Name, c.Type)
+		}
+	}
+	return nil
+}
+
 func (r *StageReconciler) stagePlanningHolds(ctx context.Context, ancestry *stageadmission.Ancestry) error {
 	// The local Stage is planning its proposal; only containing proposals must
 	// already have current approval. Its own approval gates child admission.
@@ -213,11 +236,11 @@ func (r *StageReconciler) stagePlanningHolds(ctx context.Context, ancestry *stag
 		return fmt.Errorf("%w: Stage memory input binding is not qualified", errStagePlanningHeld)
 	}
 
-	if held, _ := checkDispatchHolds(ctx, project, stagePlannerLevel, ancestry.Stages[len(ancestry.Stages)-1].Name); held {
-		return errStagePlanningHeld
+	if err := checkStagePlanningConditions(ctx, ancestry, stagePlannerLevel, ancestry.Stages[len(ancestry.Stages)-1].Name); err != nil {
+		return err
 	}
 	bypassed := budget.IsStageBudgetBypassed(project, ancestry.Stages[len(ancestry.Stages)-1], time.Now())
-	if checkRescopeHold(project) || project.Status.Phase == tidev1.LevelPhaseVerifyHalted || (project.Status.Phase == tidev1.PhaseBudgetExceeded && !bypassed) {
+	if project.Status.Phase == tidev1.PhaseBudgetExceeded && !bypassed {
 		return errStagePlanningHeld
 	}
 	if budget.IsCapExceededWith(project, r.Deps.Reservations.CapDefaults()) && !bypassed {
@@ -227,11 +250,6 @@ func (r *StageReconciler) stagePlanningHolds(ctx context.Context, ancestry *stag
 		return err
 	}
 	for _, scope := range ancestry.Stages {
-		for _, kind := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionBudgetBlocked, tidev1.ConditionRescopeHold, tidev1.ConditionCulled} {
-			if meta.IsStatusConditionTrue(scope.Status.Conditions, kind) {
-				return fmt.Errorf("%w: ancestor Stage %s has %s", errStagePlanningHeld, scope.Name, kind)
-			}
-		}
 		if scope.Status.PendingRevision != nil && scope.Spec.Plan == nil {
 			return fmt.Errorf("%w: pending Stage revision requires recovery", errStagePlanningHeld)
 		}

@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -31,12 +32,116 @@ import (
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 var _ = Describe("Stage dependency admission", Label("envtest", "stage-topology"), func() {
+	It("requires the current child seal for a sibling plan before recording a planner attempt", func() {
+		project := topologyProject("required-plan", nil)
+		repo, save := stageHistory(stageRepositoryPath(project), project)
+		const goal = "Describe both outputs"
+		plan := suppliedTaskPlan(save, goal)
+		roots := save("roots.json", stage.ChildManifest[stage.StageProposal]{
+			ManifestVersion: 1, ChildMode: "stages", Children: []stage.ManifestChild[stage.StageProposal]{
+				{ChildKey: "source", Spec: &stage.StageProposal{Title: "Source", Goal: goal, Plan: plan}},
+				{ChildKey: "consumer", Spec: &stage.StageProposal{Title: "Consumer", Goal: "Use the published plan",
+					PlanningPrerequisites: []stage.ProposalPrerequisite{{ChildKey: "source", Evidence: "plan"}}}},
+			},
+		})
+		bindTopologyRoots(project, roots)
+		Expect(admitTopologyRoots(repo, project, "prepare", nil)).To(Succeed())
+		awaitRootObservation(project)
+		parents := projectRoots(project)
+		Expect(parents).To(HaveLen(2))
+		source, consumer := &parents[0], &parents[1]
+		if source.Spec.Plan == nil {
+			source, consumer = consumer, source
+		}
+		Expect(consumer.Spec.PlanningPrerequisites).To(HaveLen(1))
+		Expect(consumer.Spec.PlanningPrerequisites[0].Target.UID).To(Equal(string(source.UID)))
+		observe := func() *metav1.Condition {
+			GinkgoHelper()
+			var observed *metav1.Condition
+			Eventually(func() string {
+				Expect(reconcileSuppliedAfterContention(ctx, k8sClient, consumer)).To(Succeed())
+				Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(consumer), consumer)).To(Succeed())
+				observed = meta.FindStatusCondition(consumer.Status.Conditions, "PlannerIntentReady")
+				Expect(observed).NotTo(BeNil())
+				return observed.Message
+			}, "10s", "1s").ShouldNot(Equal(stage.ErrAdmissionLeaseBusy.Error()))
+			return observed
+		}
+		Expect(observe().Message).To(ContainSubstring("required plan lacks matching admission"))
+		Expect(consumer.Status.PlannerExecution).To(BeNil())
+		Expect(reconcileSuppliedAfterContention(ctx, k8sClient, source)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(source), source)).To(Succeed())
+		Expect(source.Status.AdmittedRevision).NotTo(BeNil())
+		seal := source.Status.AdmittedRevision.Seal
+		source.Status.AdmittedRevision.Seal = strings.Repeat("f", 64)
+		Expect(source.Status.AdmittedRevision.Seal).NotTo(Equal(seal))
+		Expect(k8sClient.Status().Update(ctx, source)).To(Succeed())
+		Expect(observe().Message).To(ContainSubstring("materialization seal changed"))
+		Expect(consumer.Status.PlannerExecution).To(BeNil())
+		source.Status.AdmittedRevision.Seal = seal
+		Expect(k8sClient.Status().Update(ctx, source)).To(Succeed())
+		Expect(observe().Reason).To(Equal("PlannerIntentRecorded"))
+		Expect(consumer.Status.PlannerExecution).NotTo(BeNil())
+		original := consumer.Status.PlannerExecution.DeepCopy()
+		input, err := stage.ReadPlannerExecutionInput(ctx, repo, consumer)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(input.Scope.PlanningPrerequisites).To(Equal(consumer.Spec.PlanningPrerequisites))
+		Expect(observe().Reason).To(Equal("PlannerIntentRecorded"))
+		Expect(consumer.Status.PlannerExecution).To(Equal(original))
+		verifyOnlySelectedBatch(repo, project, source)
+	})
+
+	It("refuses an actual replaced UID while allowing the new target at the same name", func() {
+		project, _, original := interruptedRoot("replaced-target")
+		Expect(k8sClient.Delete(ctx, original)).To(Succeed())
+		replacement := &tidev1.Stage{
+			ObjectMeta: metav1.ObjectMeta{Name: original.Name, Namespace: original.Namespace, OwnerReferences: original.OwnerReferences},
+			Spec:       original.Spec,
+		}
+		Expect(k8sClient.Create(ctx, replacement)).To(Succeed())
+		Expect(replacement.UID).NotTo(Equal(original.UID))
+
+		probe, err := stage.BuildPendingStage(project, project, project.Status.StageRootPending.Key,
+			stage.ManifestChild[stage.StageProposal]{ChildKey: "consumer", Spec: &stage.StageProposal{Title: "Consumer", Goal: "Review the output"}})
+		Expect(err).NotTo(HaveOccurred())
+		probe.Spec.PlanningPrerequisites = []tidev1.StagePrerequisite{{
+			Target:   tidev1.ScopeRef{Kind: "Stage", Name: original.Name, UID: string(original.UID)},
+			Revision: 1, Evidence: "accepted",
+		}}
+		Expect(k8sClient.Create(ctx, probe.DeepCopy(), client.DryRunAll)).To(MatchError(ContainSubstring("dependency target identity")))
+		probe.Spec.PlanningPrerequisites[0].Target.UID = string(replacement.UID)
+		Expect(k8sClient.Create(ctx, probe, client.DryRunAll)).To(Succeed())
+		Expect(projectRoots(project)).To(HaveLen(1))
+		assertPendingRoot(project)
+	})
+
+	It("does not adopt or overwrite another Project's same-name child on replay", func() {
+		project, repo, original := interruptedRoot("replay-owner")
+		foreign, _, _ := interruptedRoot("other-owner")
+		collision, err := stage.BuildPendingStage(foreign, foreign, foreign.Status.StageRootPending.Key,
+			stage.ManifestChild[stage.StageProposal]{ChildKey: "collision", Spec: &stage.StageProposal{Title: "Unrelated", Goal: "Separate output"}})
+		Expect(err).NotTo(HaveOccurred())
+		collision.Name = original.Name
+		Expect(k8sClient.Delete(ctx, original)).To(Succeed())
+		Expect(k8sClient.Create(ctx, collision)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(admitTopologyRoots(repo, project, "retry", nil)).To(MatchError(ContainSubstring("identity or ownership collision")))
+		var retained tidev1.Stage
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(collision), &retained)).To(Succeed())
+		Expect(retained.UID).To(Equal(collision.UID))
+		Expect(retained.ResourceVersion).To(Equal(collision.ResourceVersion))
+		Expect(retained.Spec).To(Equal(collision.Spec))
+		Expect(projectRoots(project)).To(BeEmpty())
+		assertPendingRoot(project)
+	})
+
 	It("rejects an expanded cycle in a pending explicit root batch and seals the original edges on restart", func() {
 		project := topologyProject("dependency-graph", nil)
 		repo, save := stageHistory(stageRepositoryPath(project), project)
@@ -114,6 +219,30 @@ var _ = Describe("Stage dependency admission", Label("envtest", "stage-topology"
 		Expect(k8sClient.Update(ctx, proposed, client.DryRunAll)).To(MatchError(ContainSubstring("settled producer")))
 	})
 })
+
+func interruptedRoot(name string) (*tidev1.Project, *gogit.Repository, *tidev1.Stage) {
+	GinkgoHelper()
+	project := topologyProject(name, nil)
+	repo, save := stageHistory(stageRepositoryPath(project), project)
+	bindStageWorkspace(project, save("base.json", name).Commit)
+	stop := errors.New("interrupt before root seal")
+	Expect(admitTopologyRoots(repo, project, "prepare", stop)).To(MatchError(stop))
+	assertPendingRoot(project)
+	roots := projectRoots(project)
+	Expect(roots).To(HaveLen(1))
+	return project, repo, &roots[0]
+}
+
+func assertPendingRoot(project *tidev1.Project) {
+	GinkgoHelper()
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	Expect(project.Status.StageRootPending).NotTo(BeNil())
+	Expect(project.Status.StageRootAdmission).To(BeNil())
+	Expect(project.Status.Budget.CostSpentCents).To(BeZero())
+	var jobs batchv1.JobList
+	Expect(k8sClient.List(ctx, &jobs, client.InNamespace(project.Namespace))).To(Succeed())
+	Expect(jobs.Items).To(BeEmpty())
+}
 
 func suppliedTaskPlan(save func(string, any) tidev1.StageArtifactRef, goal string) *tidev1.StagePlanBinding {
 	GinkgoHelper()
@@ -224,6 +353,7 @@ func topologyProject(name string, limits *tidev1.StageLimits) *tidev1.Project {
 	}
 	project.Spec.Git = &tidev1.GitConfig{RepoURL: project.Spec.TargetRepo}
 	project.Spec.Subagent.Model = "fixture"
+	project.Spec.Subagent.Levels.Stage = &tidev1.LevelConfig{Vendor: "openai", Model: "fixture-stage", Image: "example.invalid/planner@sha256:" + strings.Repeat("a", 64)}
 	Expect(k8sClient.Create(ctx, project)).To(Succeed())
 	return project
 }
@@ -239,7 +369,6 @@ func bindTopologyRoots(project *tidev1.Project, roots tidev1.StageArtifactRef) {
 		return k8sClient.Update(ctx, project)
 	}, "10s", "100ms").Should(Succeed())
 	bindStageWorkspace(project, roots.Commit)
-
 }
 
 func admitTopologyRoots(repo *gogit.Repository, project *tidev1.Project, holder string, stop error) error {

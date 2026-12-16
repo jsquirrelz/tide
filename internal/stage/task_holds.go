@@ -46,16 +46,8 @@ func VerifyTaskExecutionHolds(ctx context.Context, reader client.Reader, task *t
 	if current.Spec.Culled != nil {
 		return fmt.Errorf("task %s has a declared cull execution hold", current.Name)
 	}
-	if err := checkExecutionHoldConditions(kindProject, ancestry.Project.Name, ancestry.Project.Status.Conditions); err != nil {
+	if err := CheckAncestryExecutionHolds(ancestry); err != nil {
 		return err
-	}
-	if ancestry.Project.Status.Phase == tidev1.LevelPhaseVerifyHalted {
-		return fmt.Errorf("project %s verification remains halted", ancestry.Project.Name)
-	}
-	for _, scope := range ancestry.Stages {
-		if err := checkExecutionHoldConditions(kindStage, scope.Name, scope.Status.Conditions); err != nil {
-			return err
-		}
 	}
 	if err := checkExecutionHoldConditions(kindTask, current.Name, current.Status.Conditions); err != nil {
 		return err
@@ -64,6 +56,29 @@ func VerifyTaskExecutionHolds(ctx context.Context, reader client.Reader, task *t
 		return fmt.Errorf("task %s verification remains halted", task.Name)
 	}
 	return fenceTaskApprovalAncestry(ctx, reader, &current, ancestry)
+}
+
+// CheckAncestryExecutionHolds checks the common non-budget holds in an
+// authoritative snapshot. Callers still fence the reads and enforce caps.
+func CheckAncestryExecutionHolds(ancestry *Ancestry) error {
+	if ancestry == nil || ancestry.Project == nil {
+		return fmt.Errorf("execution holds require Project ancestry")
+	}
+	if err := checkExecutionHoldConditions(kindProject, ancestry.Project.Name, ancestry.Project.Status.Conditions); err != nil {
+		return err
+	}
+	if ancestry.Project.Status.Phase == tidev1.LevelPhaseVerifyHalted {
+		return fmt.Errorf("project %s verification remains halted", ancestry.Project.Name)
+	}
+	for _, scope := range ancestry.Stages {
+		if scope == nil {
+			return fmt.Errorf("execution holds require complete Stage ancestry")
+		}
+		if err := checkExecutionHoldConditions(kindStage, scope.Name, scope.Status.Conditions); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // A stale generation does not implicitly resume a durable hold. Unknown hold

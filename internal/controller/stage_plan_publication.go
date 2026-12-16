@@ -133,14 +133,20 @@ func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *g
 	if err := stageadmission.CheckRequiredApprovals(containing); err != nil {
 		return fmt.Errorf("%w: %w", errStagePlanningHeld, err)
 	}
-	if held, _ := checkDispatchHolds(ctx, project, stagePlannerLevel, scope.Name); held || checkRescopeHold(project) || project.Status.Phase == tidev1.LevelPhaseVerifyHalted {
-		return errStagePlanningHeld
+	if err := checkStagePlanningConditions(ctx, chain, stagePlannerLevel, scope.Name); err != nil {
+		return err
 	}
-	for _, ancestor := range chain.Stages {
-		for _, condition := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionBudgetBlocked, tidev1.ConditionRescopeHold, tidev1.ConditionCulled} {
-			if meta.IsStatusConditionTrue(ancestor.Status.Conditions, condition) {
-				return errStagePlanningHeld
-			}
+	if len(scope.Spec.PlanningPrerequisites) != 0 || len(scope.Spec.ContextRefs) != 0 {
+		inventory, err := stageadmission.ReadProjectInventory(ctx, r.APIReader, project)
+		if err != nil {
+			return err
+		}
+		graph, err := inventory.CurrentGraph()
+		if err != nil {
+			return err
+		}
+		if err := r.checkStagePlannerEvidence(ctx, repo, chain, inventory, graph); err != nil {
+			return err
 		}
 	}
 	policy := stageadmission.ResolvePolicy(chain.PolicyLayers()...)

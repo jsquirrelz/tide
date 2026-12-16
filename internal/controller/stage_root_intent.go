@@ -75,11 +75,11 @@ func (r *ProjectReconciler) reconcileStageRootIntent(ctx context.Context, projec
 }
 
 func (r *ProjectReconciler) stageRootPolicy(ctx context.Context, project *tidev1.Project) (stageadmission.ResolvedPolicy, error) {
-	if held, _ := checkDispatchHolds(ctx, project, "project", project.Name); held {
-		return stageadmission.ResolvedPolicy{}, errStageRootHeld
+	if err := checkStagePlanningConditions(ctx, &stageadmission.Ancestry{Project: project}, "project", project.Name); err != nil {
+		return stageadmission.ResolvedPolicy{}, fmt.Errorf("%w: %w", errStageRootHeld, err)
 	}
 	bypassed := budget.IsBypassed(project, time.Now())
-	if checkRescopeHold(project) || project.Status.Phase == tidev1.LevelPhaseVerifyHalted || (project.Status.Phase == tidev1.PhaseBudgetExceeded && !bypassed) {
+	if project.Status.Phase == tidev1.PhaseBudgetExceeded && !bypassed {
 		return stageadmission.ResolvedPolicy{}, errStageRootHeld
 	}
 	if budget.IsCapExceededWith(project, r.Deps.Reservations.CapDefaults()) && !bypassed && project.Status.Budget.CostSpentCents > project.Status.Budget.BypassBaselineCents {

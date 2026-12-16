@@ -79,7 +79,7 @@ func readObservedOutcomeSubject(ctx context.Context, reader client.Reader, repo 
 	if err != nil {
 		return nil, err
 	}
-	if err := outcomeHolds(ancestry); err != nil {
+	if err := CheckAncestryExecutionHolds(ancestry); err != nil {
 		return nil, err
 	}
 	seal, children, err := VerifyStageMaterialization(ctx, reader, repo, scope)
@@ -245,19 +245,4 @@ func readOutcomeEvidence(ctx context.Context, repo *gogit.Repository, subject *O
 		evidence = append(evidence, OutcomeEvidence{Artifact: ref, Bytes: data})
 	}
 	return evidence, nil
-}
-
-func outcomeHolds(ancestry *Ancestry) error {
-	if err := checkExecutionHoldConditions(kindProject, ancestry.Project.Name, ancestry.Project.Status.Conditions); err != nil {
-		return err
-	}
-	if ancestry.Project.Status.Phase == tidev1.LevelPhaseVerifyHalted {
-		return fmt.Errorf("project %s verification remains halted", ancestry.Project.Name)
-	}
-	for _, scope := range ancestry.Stages {
-		if err := checkExecutionHoldConditions(kindStage, scope.Name, scope.Status.Conditions); err != nil {
-			return err
-		}
-	}
-	return nil
 }
