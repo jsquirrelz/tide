@@ -323,7 +323,7 @@ func TestStageChargeAttributionIncludesRetainedRoundOnce(t *testing.T) {
 	members := map[string]dispatchOwner{ref.UID: {Kind: ref.Kind, Name: ref.Name, UID: ref.UID}}
 	scope := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: ref.Name, UID: "owner"}}
 	objects := []dispatchMemberObject{{kind: ref.Kind, object: scope}}
-	var rows []stage.SettledDispatch
+	rows := make([]stage.SettledDispatch, 0, 7)
 	for i, role := range []string{"planner", "planner", "verifier", "verifier", "verifier", "verifier", "reducer"} {
 		id := string(rune('a' + i))
 		rows = append(rows, stage.SettledDispatch{ID: id, JobUID: "job-" + id, Owner: ref, Role: role, CostCents: 37})

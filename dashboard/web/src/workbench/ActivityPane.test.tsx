@@ -40,3 +40,21 @@ it("reports unavailable activity once and preserves announcement preference acro
  expect(status).toHaveTextContent("ns/replacement");expect(status).toHaveAttribute("aria-live","off");await waitFor(()=>expect(status).toHaveTextContent(/503/));
  fireEvent.click(screen.getByRole("button",{name:"Pause activity"}));expect(status).toHaveTextContent(/Paused snapshot.*Unavailable.*503/);
 });
+
+it("opens only the exact container named by the Pod event and keeps Job events unbound", async () => {
+  const project = { name: "a", namespace: "ns", uid: "a-uid" };
+  const scope = { kind: "Task", name: "work", uid: "task-uid" };
+  const job = { jobName: "verify", jobUid: "original" };
+  const pod = { ...job, podName: "worker", podUid: "original-pod", container: "subagent" };
+  const event = { scope, reason: "Started", message: "Started container", time: "2026-12-16T11:00:00Z", count: 1 };
+  const events = [{ ...event, uid: "first", dispatch: pod }, { ...event, uid: "second", dispatch: job }];
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ projectUid: project.uid, namespace: project.namespace, events }) }));
+  const onSelect = vi.fn();
+  render(<ActivityPane selection={projectSelection(project)} onSelect={onSelect} />);
+  const button = await screen.findByRole("button", { name: "View subagent logs" });
+  fireEvent.click(button);
+  const resource = { project, ...scope };
+  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ resource, dispatch: { ...pod, owner: resource } }));
+  fireEvent.change(screen.getByLabelText("Search activity"), { target: { value: "worker" } });
+  expect(screen.getAllByText("Started container")).toHaveLength(1);
+});

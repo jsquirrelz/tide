@@ -112,29 +112,37 @@ func (h *DispatchesHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if reader == nil {
 		reader = h.Client
 	}
-	var jobs batchv1.JobList
-	var pods corev1.PodList
-	opts := []client.ListOption{client.InNamespace(ns), client.Limit(dispatchInventoryLimit + 1)}
-	if err := reader.List(ctx, &jobs, opts...); err != nil {
-		writeError(w, 503, "job inventory unavailable")
+	jobs, pods, ok := readDispatchWorkloads(ctx, reader, ns, w)
+	if !ok {
 		return
 	}
-	if err := reader.List(ctx, &pods, opts...); err != nil {
-		writeError(w, 503, "pod inventory unavailable")
-		return
-	}
-	if len(jobs.Items) > dispatchInventoryLimit || len(pods.Items) > dispatchInventoryLimit || jobs.Continue != "" || pods.Continue != "" {
-		writeError(w, 422, "namespace dispatch inventory exceeds the supported 4096-object read bound")
-		return
-	}
-	result := projectDispatches(ns, uid, members, jobs.Items, dispatchPodsByJob(pods.Items))
+	result := projectDispatches(ns, uid, members, jobs, dispatchPodsByJob(pods))
 	if project.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
-		if !h.includeStageHistory(ctx, reader, &project, &result, members, jobs.Items) {
+		if !h.includeStageHistory(ctx, reader, &project, &result, members, jobs) {
 			writeError(w, http.StatusConflict, "dispatch membership changed during read")
 			return
 		}
 	}
 	writeJSON(w, 200, result)
+}
+
+func readDispatchWorkloads(ctx context.Context, reader client.Reader, ns string, w http.ResponseWriter) ([]batchv1.Job, []corev1.Pod, bool) {
+	var jobs batchv1.JobList
+	var pods corev1.PodList
+	opts := []client.ListOption{client.InNamespace(ns), client.Limit(dispatchInventoryLimit + 1)}
+	if err := reader.List(ctx, &jobs, opts...); err != nil {
+		writeError(w, 503, "job inventory unavailable")
+		return nil, nil, false
+	}
+	if err := reader.List(ctx, &pods, opts...); err != nil {
+		writeError(w, 503, "pod inventory unavailable")
+		return nil, nil, false
+	}
+	if len(jobs.Items) > dispatchInventoryLimit || len(pods.Items) > dispatchInventoryLimit || jobs.Continue != "" || pods.Continue != "" {
+		writeError(w, 422, "namespace dispatch inventory exceeds the supported 4096-object read bound")
+		return nil, nil, false
+	}
+	return jobs.Items, pods.Items, true
 }
 
 func dispatchPodsByJob(pods []corev1.Pod) map[string][]dispatchPod {

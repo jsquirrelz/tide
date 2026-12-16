@@ -60,14 +60,15 @@ type stageCharge struct {
 
 func receiptCharge(row stage.SettledDispatch) stageCharge {
 	c := stageCharge{ownerUID: row.Owner.UID, jobUID: row.JobUID, cents: row.CostCents}
+	isStage := row.Owner.Kind == "Stage"
 	switch {
-	case row.Owner.Kind == "Stage" && row.Role == "planner":
+	case isStage && row.Role == "planner":
 		c.lane, c.role = planningCharge, "planner"
-	case row.Owner.Kind == "Stage" && row.Role == dispatchReducerRole:
+	case isStage && row.Role == dispatchReducerRole:
 		c.lane, c.role = planningCharge, dispatchReducerRole
-	case row.Owner.Kind == "Stage" && row.Role == "verifier" && row.Candidate != 0:
+	case isStage && row.Role == "verifier" && row.Candidate != 0:
 		c.lane, c.role = planningCharge, "planningReview"
-	case row.Owner.Kind == "Stage" && row.Role == "verifier":
+	case isStage && row.Role == "verifier":
 		c.lane, c.role = outcomeCharge, outcomeCharge
 	case row.Owner.Kind == "Task" && row.Role == "verifier":
 		c.lane, c.role = taskCheckCharge, taskCheckCharge
