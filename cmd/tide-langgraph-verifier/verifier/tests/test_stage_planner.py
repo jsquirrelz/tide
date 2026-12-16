@@ -308,3 +308,41 @@ def test_stage_agent_failure_retains_execution_identity(tmp_path, envelope_in_di
     assert out["terminalReason"] == ("invalid_output" if failure == "exhausted" else "tool_failure")
     assert out["usage"]["inputTokens"] == 7
     assert datetime.fromisoformat(out["completedAt"].replace("Z", "+00:00")).utcoffset().total_seconds() == 0
+
+
+@pytest.mark.parametrize("choice", ["APPROVED", "REPAIRABLE", "BLOCKED"])
+def test_independent_stage_proposal_review(tmp_path, envelope_in_dict, choice):
+    from verifier import __main__ as entrypoint
+
+    attempt = "tide-stage-plan-" + "b" * 40
+    source = envelope_in_dict(
+        role="verifier",
+        level="stage",
+        attemptID=attempt,
+        provider={"vendor": "openai", "model": "gpt-5.4-mini"},
+        prompt="Review the Stage proposal against the pinned scope.",
+    )
+    source["loopRunID"] = source["taskUID"]
+    source.pop("verify", None)
+    path = tmp_path / "in.json"
+    path.write_text(json.dumps(source))
+
+    def run(model, prompt, **kwargs):
+        assert prompt == source["prompt"]
+        kwargs["usage_sink"].update(input_tokens=12, output_tokens=8, iterations=1)
+        return json.dumps({"verdict": choice, "summary": "Floor assessment", "findings": []})
+
+    code = entrypoint.main(
+        in_path=str(path),
+        termination_message_path=str(tmp_path / "stub"),
+        build_model=lambda env: object(),
+        run_agent_fn=run,
+    )
+    assert code == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert out["attemptID"] == attempt
+    assert out["taskUID"] == source["taskUID"]
+    assert out["terminalReason"] == "completed"
+    assert out["verdict"]["verdict"] == choice
+    assert out["usage"]["inputTokens"] == 12
+    assert "stageProposal" not in out and "stageOutcomeCheck" not in out

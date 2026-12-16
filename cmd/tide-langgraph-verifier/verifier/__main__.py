@@ -1063,6 +1063,14 @@ def main(
     command_results: list[tuple[str, int, str]] | None = None
     integration_results: list[tuple[str, int, str]] = []
     mechanical_check = task_check or outcome_check
+    # A planning seat judges one proposal. It cannot produce an outcome
+    # check or claim execution of the eventual plan's acceptance commands.
+    proposal_review = (
+        role == "verifier" and env.level == "stage" and mechanical_check is None
+        and env.verify is None and bool(env.task_uid) and env.raw.get("loopRunID") == env.task_uid
+        and isinstance(env.raw.get("attemptID"), str)
+        and re.fullmatch(r"tide-stage-plan-[a-f0-9]{40}", env.raw["attemptID"]) is not None
+    )
     if mechanical_check is not None and "integrationGate" in mechanical_check.context:
         integration_results = _run_commands_out_of_band([mechanical_check.context["integrationGate"]], tools._worktree_dir())
     if env.verify is not None:
@@ -1225,7 +1233,9 @@ def main(
     # BYTE-UNCHANGED for any role other than "planner" (T-57-08-04's
     # mixed-fleet guarantee).
     verdict_out: dict[str, Any] | None = None
-    if command_results is not None:
+    if proposal_review:
+        verdict_out = verdict.parse_gate_decision(result_text).model_dump(by_alias=True)
+    elif command_results is not None:
         assembled = _assemble_verdict(result_text, integration_results + command_results)
         verdict_out = assembled.model_dump(by_alias=True)
     elif env.level == "system":
@@ -1329,11 +1339,11 @@ def main(
         result=_one_line(result_text),
         verdict=verdict_out,
         usage=usage,
-        terminal_reason="completed" if mechanical_check is not None else "",
+        terminal_reason="completed" if mechanical_check is not None or proposal_review else "",
         git={"headSHA": mechanical_check.checkpoint} if mechanical_check is not None else None,
         stage_task_check=check_result,
         stage_outcome_check=outcome_result,
-        **(_stage_output_identity(env) if mechanical_check is not None else {}),
+        **(_stage_output_identity(env) if mechanical_check is not None or proposal_review else {}),
     )
     envelope.write_termination_stub(
         stub_path,

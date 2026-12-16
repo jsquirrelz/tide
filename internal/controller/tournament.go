@@ -43,6 +43,7 @@ package controller
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -469,6 +470,17 @@ func blockerCount(d pkgdispatch.GateDecision) int {
 	return n
 }
 
+// Legacy Task labels and Stage round ordinals supply the final tiebreak.
+func compareTournamentDecisions(a, b pkgdispatch.GateDecision, ai, bi int) int {
+	if n := cmp.Compare(filterCandidateScore(a), filterCandidateScore(b)); n != 0 {
+		return n
+	}
+	if n := cmp.Compare(blockerCount(a), blockerCount(b)); n != 0 {
+		return n
+	}
+	return cmp.Or(cmp.Compare(len(a.Findings), len(b.Findings)), cmp.Compare(ai, bi))
+}
+
 // rankTournamentCandidates keeps only Succeeded siblings whose folded
 // decision is APPROVED (D-04 floor — REPAIRABLE/BLOCKED never clear, exactly
 // like pickFilterWinner's own floor), then ranks the floor-clearers by the
@@ -496,16 +508,7 @@ func rankTournamentCandidates(siblings []tideprojectv1alpha3.Task, decisions map
 	}
 	sort.Slice(clearers, func(i, j int) bool {
 		di, dj := decisions[clearers[i].Name], decisions[clearers[j].Name]
-		if si, sj := filterCandidateScore(di), filterCandidateScore(dj); si != sj {
-			return si < sj // D-03 key 1: severity-weighted score, lower better
-		}
-		if bi, bj := blockerCount(di), blockerCount(dj); bi != bj {
-			return bi < bj // D-03 key 2: fewer blockers
-		}
-		if fi, fj := len(di.Findings), len(dj.Findings); fi != fj {
-			return fi < fj // D-03 key 3: fewer total findings
-		}
-		return filterTidepoolIndex(clearers[i]) < filterTidepoolIndex(clearers[j]) // D-03 key 4: lowest index
+		return compareTournamentDecisions(di, dj, filterTidepoolIndex(clearers[i]), filterTidepoolIndex(clearers[j])) < 0
 	})
 	return clearers
 }

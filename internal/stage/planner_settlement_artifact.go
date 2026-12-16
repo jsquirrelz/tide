@@ -80,7 +80,7 @@ func (w PlannerSettlementWriter) Persist(ctx context.Context, expected *tidev1.S
 		return nil, err
 	}
 	record := &PlannerSettlement{Version: 1, Namespace: expected.Namespace, Project: expected.Spec.ProjectRef, Stage: input.Stage, Ancestry: input.Ancestry, Execution: *expected.Status.PlannerExecution.DeepCopy()}
-	if err := validatePlannerSettlement(ctx, w.Repository, record); err != nil {
+	if err := validatePlannerSettlement(ctx, w.Repository, record, nil); err != nil {
 		return nil, err
 	}
 	raw, err := canonicalJSON(record)
@@ -165,6 +165,13 @@ func plannerSettlementReference(uid, id string) plumbing.ReferenceName {
 // ReadPlannerSettlement authenticates original input, ancestry, charge and
 // retained output without live sources. Missing archives never imply zero cost.
 func ReadPlannerSettlement(ctx context.Context, repo *gogit.Repository, namespace string, project, scope tidev1.ScopeRef, id string) (*tidev1.StageArtifactRef, *PlannerSettlement, error) {
+	return readPlannerSettlement(ctx, repo, namespace, project, scope, id, nil)
+}
+
+func readPlannerSettlement(
+	ctx context.Context, repo *gogit.Repository, namespace string, project, scope tidev1.ScopeRef, id string,
+	material *PlannerRoundReceipt,
+) (*tidev1.StageArtifactRef, *PlannerSettlement, error) {
 	if repo == nil || !boundedText(namespace, 63) || !validPlannerSettlementProject(project) || !validBoundScope(scope) || scope.Kind != kindStage || !boundedText(id, 253) {
 		return nil, nil, fmt.Errorf("invalid Stage planner settlement identity")
 	}
@@ -178,7 +185,7 @@ func ReadPlannerSettlement(ctx context.Context, repo *gogit.Repository, namespac
 	if err != nil {
 		return nil, nil, err
 	}
-	ref, record, err := readPlannerSettlementReference(ctx, repo, retained)
+	ref, record, err := readPlannerSettlementReference(ctx, repo, retained, material)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -209,7 +216,9 @@ func ReadPlannerExecutionSettlement(ctx context.Context, repo *gogit.Repository,
 	return ref, saved, nil
 }
 
-func readPlannerSettlementReference(ctx context.Context, repo *gogit.Repository, retained *plumbing.Reference) (*tidev1.StageArtifactRef, *PlannerSettlement, error) {
+func readPlannerSettlementReference(
+	ctx context.Context, repo *gogit.Repository, retained *plumbing.Reference, material *PlannerRoundReceipt,
+) (*tidev1.StageArtifactRef, *PlannerSettlement, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -268,13 +277,15 @@ func readPlannerSettlementReference(ctx context.Context, repo *gogit.Repository,
 	if len(commit.ParentHashes) != 1 || commit.ParentHashes[0].String() != record.Execution.Input.Commit {
 		return nil, nil, fmt.Errorf("stage planner settlement input lineage changed")
 	}
-	if err := validatePlannerSettlement(ctx, repo, &record); err != nil {
+	if err := validatePlannerSettlement(ctx, repo, &record, material); err != nil {
 		return nil, nil, err
 	}
 	return &tidev1.StageArtifactRef{Path: plannerSettlementPath, Commit: retained.Hash().String(), SHA256: plannerInputDigest(raw), SourceUID: record.Stage.UID, ExecutionID: record.Execution.ID}, &record, nil
 }
 
-func validatePlannerSettlement(ctx context.Context, repo *gogit.Repository, record *PlannerSettlement) error {
+func validatePlannerSettlement(
+	ctx context.Context, repo *gogit.Repository, record *PlannerSettlement, material *PlannerRoundReceipt,
+) error {
 	e := &record.Execution
 	if record.Version != 1 || !validBoundScope(record.Stage) || record.Stage.Kind != kindStage || !validPlannerSettlementProject(record.Project) || !e.Settled || e.SettledCostCents == nil || *e.SettledCostCents < 0 {
 		return fmt.Errorf("stage planner settlement requires acknowledged exact charge")
@@ -288,7 +299,9 @@ func validatePlannerSettlement(ctx context.Context, repo *gogit.Repository, reco
 	}
 	scope := plannerInputStage(input)
 	scope.Status.PlannerExecution = e
-	if _, err := ReadPlannerExecutionInput(ctx, repo, scope); err != nil {
+	// The historical scope was constructed entirely from this verified input.
+	// Check the execution against those same bytes, including the input SHA.
+	if _, err := input.Envelope(e); err != nil {
 		return err
 	}
 	if err := validatePlannerSettlementCoverage(e); err != nil {
@@ -305,6 +318,13 @@ func validatePlannerSettlement(ctx context.Context, repo *gogit.Repository, reco
 		if err := validatePlannerSettlementOutputCharge(e, out); err != nil {
 			return err
 		}
+		if material != nil {
+			material.Output = &out
+		}
+	}
+	if material != nil {
+		material.Input = input
+		material.Execution = *e
 	}
 	return nil
 }

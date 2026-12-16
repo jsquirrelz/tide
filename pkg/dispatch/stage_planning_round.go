@@ -74,8 +74,20 @@ func ResolveStagePlanningRound(
 // EstimateCents covers every planner and independent check up front. Only
 // tournament needs an additional merge Job. The filter fold runs locally.
 func (r *StagePlanningRound) EstimateCents(perJob int64) (int64, error) {
-	if r == nil || r.Candidates < 2 || perJob <= 0 {
-		return 0, fmt.Errorf("invalid Stage planning round or reservation estimate")
+	jobs, err := r.JobCount()
+	if err != nil {
+		return 0, err
+	}
+	if perJob <= 0 || perJob > math.MaxInt64/jobs {
+		return 0, fmt.Errorf("invalid or overflowing Stage planning round estimate")
+	}
+	return jobs * perJob, nil
+}
+
+// JobCount validates the round before computing its bounded dispatch count.
+func (r *StagePlanningRound) JobCount() (int64, error) {
+	if r == nil || r.Candidates < 2 {
+		return 0, fmt.Errorf("invalid Stage planning round")
 	}
 	n := int64(r.Candidates)
 	var jobs int64
@@ -90,8 +102,5 @@ func (r *StagePlanningRound) EstimateCents(perJob int64) (int64, error) {
 	default:
 		return 0, fmt.Errorf("inconsistent Stage planning strategy and panel")
 	}
-	if perJob > math.MaxInt64/jobs {
-		return 0, fmt.Errorf("stage planning round estimate would overflow")
-	}
-	return jobs * perJob, nil
+	return jobs, nil
 }

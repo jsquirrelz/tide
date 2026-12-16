@@ -37,6 +37,7 @@ const plannerInputMaxBytes = 262144
 // attempt identity and authentication are added only after durable publication.
 // Scope excludes display title and observations so display edits do not replan.
 type PlannerInput struct {
+	Round          *PlannerRoundStep     `json:"round,omitempty"`
 	Repair         *PlannerRepair        `json:"repair,omitempty"`
 	Ancestry       []TaskInputAncestor   `json:"ancestry,omitempty"`
 	Version        int                   `json:"version"`
@@ -145,6 +146,9 @@ func validatePlannerInput(input *PlannerInput) error {
 	if input.Scope.ProjectRef.Kind != "Project" || !boundedText(input.Scope.ProjectRef.UID, 128) || !boundedText(input.Scope.Goal, 16384) || input.Policy.Policy == nil {
 		return fmt.Errorf("incomplete planner scope or policy")
 	}
+	if err := input.validateRound(); err != nil {
+		return err
+	}
 	if err := validatePlannerRepair(input); err != nil {
 		return err
 	}
@@ -213,6 +217,9 @@ func (input *PlannerInput) Envelope(execution *tidev1.StagePlannerExecution) (di
 	copied, err := DecodePlannerInput(raw)
 	if err != nil {
 		return dispatch.EnvelopeIn{}, err
+	}
+	if copied.Round != nil && copied.Round.Slot.Role != "planner" {
+		return dispatch.EnvelopeIn{}, fmt.Errorf("auxiliary planning step requires independent role input")
 	}
 	var findings []dispatch.RepairFinding
 	if copied.Repair != nil {
