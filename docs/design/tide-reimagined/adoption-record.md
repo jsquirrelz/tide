@@ -1,5 +1,39 @@
 # Adoption implementation record
 
+## December 16 A01 candidate and graph resize
+
+The [candidate CLI run](evidence/stage-a01-candidate-20261216/run.json)
+applied `tiny-two` to the dedicated Kind node after a scoped update of
+four missing Stage schema fields. The first Task accepted before the
+second requested execution. Both Tasks, the sealed root Stage and the
+Project reached acceptance for their current generations in 499.68
+seconds of the original 2,400. All six Git outputs matched their recorded
+commit and digest. Six fixture cents and 120 tokens settled with no
+pending usage. These charges came from the fixture provider.
+
+The original observer exited 1 after saving the terminal snapshot and
+outputs. It compared six paid executions to eight historical Job UIDs.
+The Project init and clone Jobs had expired before acceptance. A replay
+of all 81 changed snapshots verified their ownership, containers, images
+and successful Pods separately and applied the original six-execution
+checks to the planner, two executors, two checkers and outcome verifier.
+All eight logs were captured. Six inventory mutations were rejected.
+No Milestone, Phase, Plan or legacy planner appeared. The four fixture
+deployments were scaled down, their two scoped webhook configurations
+removed and the idle node paused. This used the candidate harness.
+Final integrated image and Helm qualification remain open.
+
+The [browser results](evidence/stage-a01-candidate-20261216/browser.json)
+cover active and accepted views at 1440 × 960, 1280 × 800 and 390 × 844.
+Shrinking the [accepted dashboard](evidence/stage-a01-candidate-20261216/accepted-laptop.png)
+clipped both Tasks by 44 pixels. The first preview retained the stale
+controlled viewport. The second fit correctly but Vite returned 404 for
+the favicon. With the favicon routed to the dashboard, the
+[updated preview](evidence/stage-a01-candidate-20261216/preview3-laptop.png)
+kept all four nodes visible, preserved a manual zoom across a resize and
+restored automatic fitting after Fit. That run had zero HTTP errors,
+browser exceptions or non-GET requests.
+
 ## December 16 candidate images and focused verification
 
 The [candidate record](evidence/stage-candidate-20261216.json) binds the

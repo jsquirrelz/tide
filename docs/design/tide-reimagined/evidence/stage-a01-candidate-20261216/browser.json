@@ -1,0 +1,225 @@
+{
+  "accepted": {
+    "desktop": {
+      "graph": {
+        "bounds": [
+          [
+            "028eb117-924a-4918-951f-d00b9a7082db",
+            28,
+            435,
+            63,
+            168
+          ],
+          [
+            "f1131260-5d93-456c-b694-8437a749b18a",
+            232,
+            232,
+            63,
+            168
+          ],
+          [
+            "d7d04275-9d99-4e0c-9af9-10fb9729af5f",
+            435,
+            28,
+            63,
+            143
+          ],
+          [
+            "d1d9dec1-958b-4f6c-836a-2a4c02c4a2ef",
+            435,
+            28,
+            143,
+            64
+          ]
+        ],
+        "clipped": false,
+        "height": 280,
+        "viewport": "translate(27px, 62.4635px) scale(0.754054)",
+        "width": 614.296875
+      },
+      "pngSHA256": "053daa58aecf6d9393731c2e879bb9c99a832c795801878ff6aec00f10d9b7d0",
+      "scroll": 1440,
+      "treeSize": 4,
+      "width": 1440
+    },
+    "errors": [],
+    "exceptions": 0,
+    "laptop": {
+      "graph": {
+        "bounds": [
+          [
+            "028eb117-924a-4918-951f-d00b9a7082db",
+            28,
+            364,
+            63,
+            168
+          ],
+          [
+            "f1131260-5d93-456c-b694-8437a749b18a",
+            232,
+            160,
+            63,
+            168
+          ],
+          [
+            "d7d04275-9d99-4e0c-9af9-10fb9729af5f",
+            435,
+            -44,
+            63,
+            143
+          ],
+          [
+            "d1d9dec1-958b-4f6c-836a-2a4c02c4a2ef",
+            435,
+            -44,
+            143,
+            64
+          ]
+        ],
+        "clipped": true,
+        "height": 280,
+        "viewport": "translate(27px, 62.4635px) scale(0.754054)",
+        "width": 542.3125
+      },
+      "pngSHA256": "39b46726cb52951d5608f8c04c23c15fc03baf4f49b3d82901cc4a80c2a01a0a",
+      "scroll": 1280,
+      "treeSize": 4,
+      "width": 1280
+    },
+    "mobile": {
+      "graph": null,
+      "pngSHA256": "061d3a0cd13f675841aa45dac24b84393ffcdd629bef35ce638d09ace0f47c4a",
+      "scroll": 390,
+      "treeSize": 4,
+      "width": 390
+    },
+    "mutations": 0,
+    "zoom": null
+  },
+  "active": {
+    "desktop": {
+      "pngSHA256": "3fb4c7e40744ca624b0986199a84455475e9ba363db4159dc720e8e402ca20c1",
+      "scroll": 1440,
+      "treeSize": 4,
+      "width": 1440
+    },
+    "errors": [],
+    "exceptions": 0,
+    "laptop": {
+      "pngSHA256": "903826fc1932b06f9d8314641a2fd54b929322932a6f16d2c83d44647ebe42f2",
+      "scroll": 1280,
+      "treeSize": 4,
+      "width": 1280
+    },
+    "mobile": {
+      "pngSHA256": "027ab8e19ad328ceb77fab2f0f9ac4dd7eb4d2b2b9f39ba16e594785c6357763",
+      "scroll": 390,
+      "treeSize": 4,
+      "width": 390
+    },
+    "mutations": 0,
+    "zoom": null
+  },
+  "preview3": {
+    "desktop": {
+      "graph": {
+        "bounds": [
+          [
+            "028eb117-924a-4918-951f-d00b9a7082db",
+            28,
+            435,
+            63,
+            168
+          ],
+          [
+            "f1131260-5d93-456c-b694-8437a749b18a",
+            232,
+            232,
+            63,
+            168
+          ],
+          [
+            "d7d04275-9d99-4e0c-9af9-10fb9729af5f",
+            435,
+            28,
+            63,
+            143
+          ],
+          [
+            "d1d9dec1-958b-4f6c-836a-2a4c02c4a2ef",
+            435,
+            28,
+            143,
+            64
+          ]
+        ],
+        "clipped": false,
+        "height": 280,
+        "viewport": "translate(27px, 62.4635px) scale(0.754054)",
+        "width": 614.296875
+      },
+      "pngSHA256": "867aa49c85759ab7707c59f106acee56fe45cafe7533efc33511785c82c8f28b",
+      "scroll": 1440,
+      "treeSize": 4,
+      "width": 1440
+    },
+    "errors": [],
+    "exceptions": 0,
+    "laptop": {
+      "graph": {
+        "bounds": [
+          [
+            "028eb117-924a-4918-951f-d00b9a7082db",
+            25,
+            384,
+            73,
+            164
+          ],
+          [
+            "f1131260-5d93-456c-b694-8437a749b18a",
+            205,
+            205,
+            73,
+            164
+          ],
+          [
+            "d7d04275-9d99-4e0c-9af9-10fb9729af5f",
+            384,
+            25,
+            73,
+            143
+          ],
+          [
+            "d1d9dec1-958b-4f6c-836a-2a4c02c4a2ef",
+            384,
+            25,
+            142,
+            73
+          ]
+        ],
+        "clipped": false,
+        "height": 280,
+        "viewport": "translate(24px, 71.5162px) scale(0.664865)",
+        "width": 542.3125
+      },
+      "pngSHA256": "d599fa81ce1ac7ac7d2887d8fda3a59901e1b4babe58dc62246d2ad40c30e531",
+      "scroll": 1280,
+      "treeSize": 4,
+      "width": 1280
+    },
+    "mobile": {
+      "graph": null,
+      "pngSHA256": "13192cc4f6dd9d4cac1d172b0ac329e4a114bc31bbff1f3181f4287f331eed06",
+      "scroll": 390,
+      "treeSize": 4,
+      "width": 390
+    },
+    "mutations": 0,
+    "zoom": {
+      "laptop": "translate(24px, 71.5162px) scale(0.664865)",
+      "manual": "translate(65px, 82.7635px) scale(0.554054)",
+      "reset": "translate(27px, 62.4635px) scale(0.754054)",
+      "resized": "translate(65px, 82.7635px) scale(0.554054)"
+    }
+  }
+}
