@@ -1,0 +1,190 @@
+{
+  "date": "2026-12-16",
+  "source": "06c9ea00b7c4ddbb38afee634d0485900a574d3c",
+  "scope": "A09 and nested supplied plans. Kubernetes envtest 1.36.2, native controllers, actual Git and API Job writes. Simulated bound workspace with synthetic credentials. No Pod controller or billed execution.",
+  "command": "make test-int-fast",
+  "suite": "test/integration/envtest",
+  "seed": 1797418288,
+  "passed": 76,
+  "failed": 0,
+  "skipped": 0,
+  "seconds": 225.1,
+  "logThroughEnvtestSHA256": "d4f4c2d739fbc95cc52e2db7fabddfc3e3952ada5d5e76b1f5a76f46712b69b6",
+  "fixture": "test/integration/envtest/stage_capacity_test.go",
+  "lineageRegressions": [
+    "child committed after parent",
+    "parent after initialized base",
+    "split file commits",
+    "foreign source UID",
+    "execution ID on an authored file"
+  ],
+  "reservationCents": 250,
+  "leafCeilingCents": 250,
+  "cases": [
+    {
+      "name": "slot",
+      "executorSlots": 1,
+      "ancestorCents": 500,
+      "projectCents": 501,
+      "hold": "ancestor executor concurrency",
+      "projectUID": "0de1d4b5-bd02-4a40-af4d-5083dd6fc93b",
+      "taskUIDs": [
+        "7405dc13-3ba4-4851-be01-fe5d2b8eecb2",
+        "a2244e4f-9073-4114-a86d-88d68ad67b5f"
+      ],
+      "executor": "tide-stage-task-bdc00406a2237e33c96eff2a613cc0d39f6acb50",
+      "jobUID": "56947f82-4148-4596-9a4e-467601f00927",
+      "firstReservedCents": 250,
+      "ancestorUIDs": [
+        "974decda-7ef9-4104-84ef-59e26608a1f3",
+        "f3ec0575-bcf0-4f83-894e-8c091362be9e"
+      ],
+      "settlementCommit": "0c05d1ff77029a9c7c28a559bd7ef5756a473b69",
+      "settlementSHA256": "c8e4a84d187c3cec4f904e6c1d39dd63935e48193d4d51291e6f85b300a4adca",
+      "recoveredReservationCents": 250,
+      "finalReservedBeforeSiblingRecheckCents": 0,
+      "unknownDispatches": 1,
+      "chargedCents": 250,
+      "afterSettlement": "sibling activated"
+    },
+    {
+      "name": "stage",
+      "executorSlots": 2,
+      "ancestorCents": 499,
+      "projectCents": 501,
+      "hold": "ancestor executor envelope",
+      "projectUID": "1bc60d58-2a4d-4cee-94d5-211c9394cfeb",
+      "taskUIDs": [
+        "29222326-aa30-4cc8-b984-05a3bbff05a4",
+        "6ce6986b-e883-46d5-80c2-5293da2f60cb"
+      ],
+      "executor": "tide-stage-task-3708c07ce45a12fd46b2c14958cabbacf49d7ff9",
+      "jobUID": "1fce4dd7-33e4-46bb-a82b-5b5fd3df5725",
+      "firstReservedCents": 250,
+      "ancestorUIDs": [
+        "d4b2a2d7-bd55-4f40-b0e3-0fa6e6ca81d7",
+        "4caf76f1-c489-4c08-bb26-fcd282a20f3a"
+      ],
+      "settlementCommit": "6f4b21d7115755398857a57a942bc5024eb5b710",
+      "settlementSHA256": "c7a3a70e3d8b8a68021645662b4b56ea97d8070682bf3a07214b656a397efb32",
+      "recoveredReservationCents": 250,
+      "finalReservedBeforeSiblingRecheckCents": 0,
+      "unknownDispatches": 1,
+      "chargedCents": 250,
+      "afterSettlement": "same limit held"
+    },
+    {
+      "name": "project",
+      "executorSlots": 2,
+      "ancestorCents": 500,
+      "projectCents": 500,
+      "hold": "Project headroom",
+      "projectUID": "ebcfb4fb-33f9-43b4-841e-ecf83ab297c3",
+      "taskUIDs": [
+        "e23a5aee-831c-4f9b-8921-b3b6bf785146",
+        "cb15852a-b21a-47f6-b922-ba6eb6b44a1f"
+      ],
+      "executor": "tide-stage-task-1d3f1efb3be2a1d4902ac9fcbc22fb455ac945fc",
+      "jobUID": "e386a5c0-1b1e-4bbf-a333-79d9c4aa5ce8",
+      "firstReservedCents": 250,
+      "ancestorUIDs": [
+        "10b94633-df29-499c-9032-d555f47848f0",
+        "824d51a4-cd90-47d5-be92-5448c4b16294"
+      ],
+      "settlementCommit": "0258f5772c1fc8ce4f2a36b6378a3a65a01ab03f",
+      "settlementSHA256": "f0f164e423ce2b031677372ceb66544e6a7831f193f9202aaf9246f9bd7bb9d6",
+      "recoveredReservationCents": 250,
+      "finalReservedBeforeSiblingRecheckCents": 0,
+      "unknownDispatches": 1,
+      "chargedCents": 250,
+      "afterSettlement": "same limit held"
+    },
+    {
+      "name": "allow",
+      "executorSlots": 2,
+      "ancestorCents": 500,
+      "projectCents": 501,
+      "hold": null,
+      "projectUID": "a2421499-ab0f-4e54-a99c-05330ce916bd",
+      "taskUIDs": [
+        "4c2170c1-001f-4138-ac42-cbe63ebe6c03",
+        "e34d3fce-a025-4e01-b523-a2796a93d970"
+      ],
+      "executor": "tide-stage-task-0ebfc2a2d3dfd585f7c2c9cf5315809a84cfad61",
+      "jobUID": "012a4149-e3dc-4025-9ede-9ab2a4424703",
+      "firstReservedCents": 250,
+      "secondExecutor": "tide-stage-task-cc381465cdc058759169427474c3d7059c867a02",
+      "secondJobUID": "b93cd2d6-3e5b-4dd7-a47a-52e5d4c3fa58",
+      "combinedReservedCents": 500
+    }
+  ],
+  "fixtureSHA256": "411ae557f39ce57fe3e142e1d5e80f34e52142996791ce89dc96cd0d23a5a465",
+  "sourceGates": {
+    "lint-fix": {
+      "sha256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+      "issues": 0
+    },
+    "lint": {
+      "sha256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+      "issues": 0
+    },
+    "test": {
+      "sha256": "ea87d85d77ee92363f7af1fcf53259804aa81f4de465e6fddcf8e8bc1a8878d3",
+      "packagesPassed": 47,
+      "skippedGoTests": []
+    },
+    "test-int-fast": {
+      "sha256": "2a9817232b3c4c2ab996addc5cfb1c17a910f5317e8198db408f3ad85f66bb71",
+      "packagesPassed": 9,
+      "skippedGoTests": [
+        "TestOutcomeOutputWorkerWireRoundTrip",
+        "TestExportStageCPUFullFixture",
+        "TestStageOutcomeAdmissionProfile",
+        "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+        "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+      ],
+      "groups": [
+        {
+          "package": "test/integration/envtest",
+          "seconds": 225.1
+        },
+        {
+          "package": "internal/stage",
+          "seconds": 167.21
+        },
+        {
+          "package": "pkg/git",
+          "seconds": 84.739
+        },
+        {
+          "package": "internal/budget",
+          "seconds": 20.02
+        },
+        {
+          "package": "internal/controller",
+          "seconds": 33.1
+        },
+        {
+          "package": "internal/controller",
+          "seconds": 104.208
+        },
+        {
+          "package": "internal/controller",
+          "seconds": 62.957
+        },
+        {
+          "package": "internal/controller",
+          "seconds": 29.606
+        },
+        {
+          "package": "internal/controller",
+          "seconds": 953.435,
+          "seed": 1797419072,
+          "passed": 475,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    }
+  }
+}

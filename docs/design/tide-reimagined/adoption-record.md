@@ -1,5 +1,45 @@
 # Adoption implementation record
 
+## December 16 nested supplied plans and ancestor limits
+
+The [four A09 controls](evidence/stage-ancestor-limits-20261216.json)
+ran in the shared 76-case API suite at `06c9ea00`. Both lint targets and
+47 unit packages passed. The integration package passed 76/76 in 225.100
+seconds with seed `1797418288`. All nine groups in `make test-int-fast`
+passed. The controller group
+ran 475/475 in 953.435 seconds with seed `1797419072` under the existing
+20-minute limit. The Stage protocol group passed the lineage cases. Five
+opt-in Go tests skipped across the nine groups. They cover the Python
+worker output round trip, CPU fixture export, profiling and two private
+captures. The evidence file lists their names and the four log hashes.
+These results cover API Job creation and activation.
+They leave worker execution and the shipping cluster run open.
+
+The first fixture held before dispatch because the controller required a
+nested plan to be committed at the Project base that already named its
+hash. Project-authored plan files now require one pinned commit reachable
+from the containing manifest, itself reachable from the initialized base.
+The normalized root copy has the base as its parent. Context, no-work and
+acceptance references keep their separate checks, including when the same
+file serves both purposes. The legacy test dispatcher now watches its own
+namespace, leaving the Stage controller responsible for native Task status.
+
+Each case drove a second Task controller while the first controller held
+the Project Lease between reservation and Job creation. The second yielded
+without creating intent. On retry, the two 250-cent grandchildren shared
+a limit set above their separate parents. One executor slot held the
+second worker. Two slots with a 499-cent envelope also held it. A 500-cent
+envelope allowed both with a 501-cent Project cap. A 500-cent Project
+cap held the second worker because the Project requires positive headroom.
+
+In each held case the test removed the first Job and dropped the response
+to the durable Unknown write. A new controller reconstructed the full
+reservation and the same limit still held. After settlement another
+restart found one 250-cent debit, one Unknown, no pending usage and no
+remaining reservation. The retained receipt matched the executor and
+both ancestors. The sibling could use the released executor slot. Both
+financial limits still held after the reservation became a debit.
+
 ## December 16 live gated repair and Job expiry
 
 The [run record](evidence/stage-gated-repair-20261216/run.json) covers A05
