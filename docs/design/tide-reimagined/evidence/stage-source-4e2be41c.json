@@ -90,6 +90,42 @@
       "logSHA256": "fd7ea4e983c6cca11df5bd5d6367a5592088e6dc9724bcc043f79bb23cf8fc40"
     }
   },
+  "controllerDiagnostic": {
+    "cases": {
+      "activation": {
+        "creates": 0,
+        "elapsedSeconds": 35.56,
+        "jobBound": false,
+        "line": 488,
+        "reason": "OutcomeDispatchHeld",
+        "state": "Requested"
+      },
+      "create": {
+        "creates": 0,
+        "elapsedSeconds": 66.74,
+        "jobBound": false,
+        "line": 488,
+        "reason": "OutcomeDispatchHeld",
+        "state": "Requested"
+      },
+      "requested": {
+        "creates": 0,
+        "elapsedSeconds": 33.86,
+        "jobBound": false,
+        "line": 517,
+        "reason": "OutcomeDispatchHeld",
+        "state": "Requested"
+      }
+    },
+    "command": "GOMAXPROCS=4 GOFLAGS=-p=2 GOGC=250 GOMEMLIMIT=3200MiB nice -n 15 gtimeout 1500s go test -overlay=diagnose-overlay.json -parallel=3 -race -count=1 -v -timeout=20m ./internal/controller/... -run '^TestStageOutcomeReconcileSingleLease$/^(requested|activation|create)$'",
+    "diagnosticSourceSHA256": "473693ab3fa29934dffbe7f3fe4defbb106a8a558eb228da9fd76b900c66e953",
+    "dispatchMessage": "verification loop remaining duration cannot contain original worker and Job grace",
+    "exitCode": 1,
+    "logSHA256": "19468d865f002e6ecac0f6f0d9e669b33034f630351bc54d97f588723a3487b0",
+    "scope": "Separate focused race rerun during isolated fixture execution. Go overlay changed only the text and fields emitted by two existing fatal assertions. Subtest times include waiting for the two-case slot.",
+    "test": "TestStageOutcomeReconcileSingleLease",
+    "testSourceSHA256": "c12445c4cd6d5b94427003b49a4b3ce3165c629f5f9d4bc9217a228cc5cc3352"
+  },
   "goGateInputs": {
     "baseRevision": "71d7960d0015a32ae2500fc8cb28a6d7990033d4",
     "files": 1776,
@@ -123,6 +159,54 @@
     "trackedDiffSHA256": "880a11b44edd5b0ba0ca230188eb5b96ccaf677a43aae89cb8f5a33691f387cc"
   },
   "race": {
+    "controller": {
+      "command": "controller: GOMAXPROCS=4 GOFLAGS=-p=2 GOGC=250 /usr/local/bin/timeout 1500s go test -parallel=3 -race -count=1 -v -json -timeout=20m ./internal/controller/... -run '^Test(Stage|Native)'",
+      "completedTestsSHA256": "638655484a4572961e916065fbfa2bdd9a7743ea55263a7caf60384c14f0dba2",
+      "dataRaceWarning": false,
+      "elapsedSeconds": 1254.8,
+      "exitCode": 1,
+      "failed": [
+        "TestStageOutcomeDispatchLostResponses/creation_intent/after=false",
+        "TestStageOutcomeDispatchLostResponses/creation_intent",
+        "TestStageOutcomeDispatchLostResponses/create/after=true",
+        "TestStageOutcomeDispatchLostResponses/create",
+        "TestStageOutcomeDispatchLostResponses/binding/after=false",
+        "TestStageOutcomeDispatchLostResponses/binding/after=true",
+        "TestStageOutcomeDispatchLostResponses/binding",
+        "TestStageOutcomeDispatchLostResponses/activation/after=false",
+        "TestStageOutcomeDispatchLostResponses/activation",
+        "TestStageOutcomeDispatchLostResponses",
+        "TestStageOutcomeReconcileSingleLease/requested",
+        "TestStageOutcomeReconcileSingleLease/activation",
+        "TestStageOutcomeReconcileSingleLease/create",
+        "TestStageOutcomeReconcileSingleLease",
+        "TestStageOutcomeDispatchFinancialAndWorkerGates/own_Project_bypass",
+        "TestStageOutcomeDispatchFinancialAndWorkerGates/one_cent_below_Project_cap",
+        "TestStageOutcomeDispatchFinancialAndWorkerGates",
+        "TestStageOutcomeDispatchHoldsOriginalLoopDeadline/after_creation_intent",
+        "TestStageOutcomeDispatchHoldsOriginalLoopDeadline/after_binding",
+        "TestStageOutcomeDispatchHoldsOriginalLoopDeadline",
+        "TestStageOutcomeDispatchComposesOriginalLoopCoverage/other_member_reserve",
+        "TestStageOutcomeDispatchComposesOriginalLoopCoverage/bypass_over_loop_budget",
+        "TestStageOutcomeDispatchComposesOriginalLoopCoverage/insufficient_remaining",
+        "TestStageOutcomeDispatchComposesOriginalLoopCoverage/over_loop_budget",
+        "TestStageOutcomeDispatchComposesOriginalLoopCoverage/equality",
+        "TestStageOutcomeDispatchComposesOriginalLoopCoverage",
+        "TestStageOutcomeDispatchRechecksSuspensionStatus/deadline",
+        "TestStageOutcomeDispatchRechecksSuspensionStatus/held",
+        "TestStageOutcomeDispatchRechecksSuspensionStatus/status",
+        "TestStageOutcomeDispatchRechecksSuspensionStatus"
+      ],
+      "package": "github.com/jsquirrelz/tide/internal/controller",
+      "passesWithSubtests": 381,
+      "skips": [
+        "TestStageOutcomeAdmissionProfile"
+      ],
+      "status": "TIMEOUT (Go test)",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "streamSHA256": "b3e36d2fb64deb4857bec3f8bef14d1a183ef5737a91818eb628f4375a3c1c71",
+      "topLevelPasses": 98
+    },
     "stage": {
       "command": "stage: GOMAXPROCS=4 GOFLAGS=-p=2 /usr/local/bin/timeout 1500s go test -race -count=1 -v -json -timeout=20m ./internal/stage/...",
       "completedTestsSHA256": "b38942fa92b97048f759418d7b923b59504c243442dab7c0ca756c5906431521",

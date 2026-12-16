@@ -28,6 +28,35 @@ It reported 331 top-level passes, 1,895 passes including subtests and
 zero failures. The optional worker round trip and offline CPU fixture
 export skipped because no external input or export path was supplied.
 
+The controller group **failed**. It passed 98 top-level tests and failed
+six before the Go timeout during the archived cleanup fence test. Neither
+race log contained a data race warning. Five lost-response cases failed
+before the image build began. Later cases shared the host with the build.
+The [source receipt](evidence/stage-source-4e2be41c.json) keeps both
+uncached commands, results, failed cases and log hashes.
+
+A focused race rerun of the requested, create and activation cases in
+`TestStageOutcomeReconcileSingleLease` added failure details to two
+existing assertions via a Go overlay. All three reported a requested
+execution, zero Job creates and no bound Job. Dispatch held because the
+remaining loop time could no longer cover the worker and Job grace.
+The 120-second fixture leaves 30 seconds after those allowances. These
+observations explain why the tests missed their intended fault boundaries.
+They do not establish recovery after those faults. The rerun preserved
+the original deadlines and ran alongside the live fixture.
+
+The [shipping receipt](evidence/stage-shipping-4e2be41c.json) binds the
+rebuilt CLI, seven Linux images, embedded dashboard assets, 34 worker
+files and live audit reader to the integrated source. The dedicated
+node reported matching image digests and config IDs for all seven.
+The initial preflight stopped before admission on a changed node start
+time. The new run verified the container, node UID, restart timestamp
+and resource limits, then authenticated the manager and read-only
+dashboard against the same namespace. Stage admission and dispatch
+were enabled explicitly in that fixture. The four Helm switch settings
+each rendered 57 resources with identical RBAC. Live Helm installation,
+restart, coexistence and rollback remain open.
+
 ## December 16 A01 candidate and graph resize
 
 The [candidate CLI run](evidence/stage-a01-candidate-20261216/run.json)

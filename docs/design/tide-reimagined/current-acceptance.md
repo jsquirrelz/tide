@@ -17,11 +17,11 @@ links the underlying runs and earlier failures.
 - [x] Pass 26 focused Stage tests. Repeat the containing-admission suite with all 59 retention paths after sharing fixture setup.
 - [x] Verify [4,440 files against Git at `4e2be41c`](evidence/stage-source-4e2be41c.json). Pass both lint gates and 47 Go package checks with the prior embedded dashboard. Pass 530 frontend tests twice and verify the new bundle separately.
 - [x] Pass eleven repository checks and lint both Helm charts at `4e2be41c`. Verify the 2,229 shipping build inputs and restore their Git file modes.
-- [ ] Repeat from clean integrated source and bind the live audit reader to the resulting revision and manager image.
+- [x] [Rebuild the CLI and seven images](evidence/stage-shipping-4e2be41c.json) from the verified `4e2be41c` inputs. Match each image to the dedicated node and bind the live audit reader to the source revision and manager digest.
 - [ ] Repeat lint, unit tests, generated-file and repository checks on the final revision.
 - [ ] Pass full integration. The latest API run timed out in cull after 70 of 83 cases.
 - [x] [Pass the uncached Stage race suite at `4e2be41c`](evidence/stage-source-4e2be41c.json) in 924.7 seconds with 331 top-level passes and two existing optional skips.
-- [ ] Pass the uncached Stage and Native controller race suite on the final revision.
+- [ ] Pass the uncached Stage and Native controller race suite. At `4e2be41c`, 98 top-level tests passed and six failed before the 20-minute timeout. Three focused recovery failures reproduced with zero Job creates.
 
 ### Runtime and concurrency
 
@@ -30,6 +30,7 @@ links the underlying runs and earlier failures.
 - [ ] **A01** Repeat with final integrated images and a collector that distinguishes Project setup from billed work during capture.
 - [x] **A02** Demonstrate same-depth overlap and [35 seconds of depth-two and depth-four overlap](evidence/stage-a02-primary-20261215/run.json) with an accepted join.
 - [x] **A02** Pass the candidate's [native audit controls and canonical collector replay](evidence/stage-candidate-20261216.json), including unrelated overlap, missing prerequisites and sidecar-only overlap.
+- [x] **A02** Pass 21 native and 100 Python checks at `4e2be41c`. Both audit binaries accepted the recorded positive case and rejected stale acceptance.
 - [ ] **A02** Repeat both overlaps, negative controls, sealed dependencies, browser capture and exact settlement within the original window.
 - [x] **A03** Reject invalid identities and cycles and enforce limits under competing admissions in API tests.
 - [ ] **A03** Run the complete negative and concurrent admission suite against the deployed controller.
@@ -72,6 +73,7 @@ links the underlying runs and earlier failures.
 - [ ] **A18** Demonstrate live coexistence, browser continuity and independent settlement under shipping Helm permissions.
 - [x] **A19** Import into a distinct Project with retained provenance and zero inherited spend. Exercise all three disabled configurations in process.
 - [x] **A19** Exercise review, explicit creation, duplicate refusal and seven unsafe inputs with committed Git evidence and a fake API client. Render all four Helm switch combinations with the candidate image digests.
+- [x] **A19** Repeat all four [shipping Helm renders](evidence/stage-shipping-4e2be41c.json) with the rebuilt images. Each produced 57 resources with matching RBAC.
 - [ ] **A19** Restart under each disabled configuration, settle admitted work and continue legacy execution under the shipping chart.
 
 ### Representative coding
