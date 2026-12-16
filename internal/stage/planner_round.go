@@ -202,8 +202,7 @@ func readRoundPrefix(
 // matching the assigned role may advance the round.
 func (slot *PlannerRoundReceipt) validateResult(prior []PlannerRoundReceipt) error {
 	step, out := slot.Input.Round, slot.Output
-	if out.LoopRunID != slot.Input.Stage.UID || len(out.ChildCRDs) != 0 || out.ChildCount != 0 ||
-		out.PlanningArtifact != "" || out.StageOutcomeCheck != nil || out.StageTaskCheck != nil || out.Reduce != nil {
+	if out.LoopRunID != slot.Input.Stage.UID || hasNonPlanningResult(out) {
 		return fmt.Errorf("unexpected planning output")
 	}
 	switch step.Slot.Role {

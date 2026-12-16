@@ -17,9 +17,10 @@ limitations under the License.
 package controller
 
 import (
-	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	"reflect"
 	"testing"
+
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 func TestStagePlanningSelection(t *testing.T) {

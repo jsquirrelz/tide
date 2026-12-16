@@ -24,6 +24,7 @@ import (
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -46,7 +47,7 @@ func (c *lostPlannerPlanClient) Patch(ctx context.Context, obj client.Object, pa
 }
 
 func TestPlannerPublicationFromRetainedExecution(t *testing.T) {
-	for _, scenario := range []string{"publish", "lost response", "changed goal", "missing output", "rejected proposal", "lost authority"} {
+	for _, scenario := range []string{"publish", "lost response", "changed goal", "missing output", "rejected proposal", "lost authority", "unselected candidate", "mixed verdict"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := context.Background()
 			intent, status, scope, input, _ := plannerInputFixture(t)
@@ -55,6 +56,14 @@ func TestPlannerPublicationFromRetainedExecution(t *testing.T) {
 				t.Fatal(err)
 			}
 			var err error
+			if scenario == "unselected candidate" {
+				config := dispatch.StagePlanningRound{Strategy: "generateAndFilter", Candidates: 2}
+				input.Policy.Policy.Planning.Strategy = new(config.Strategy)
+				input.Round, err = NewPlannerRoundStep(input, config, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 			scope, err = intent.Ensure(ctx, scope, input, 1, metav1.NewTime(time.Unix(1000, 0)))
 			if err != nil {
 				t.Fatal(err)
@@ -70,6 +79,10 @@ func TestPlannerPublicationFromRetainedExecution(t *testing.T) {
 			}
 			out := plannerEnvelopeFixture(t)
 			out.TaskUID, out.AttemptID, out.CompletedAt = string(scope.UID), e.ID, time.Unix(1002, 0)
+			out.LoopRunID = string(scope.UID)
+			if scenario == "mixed verdict" {
+				out.Verdict = &dispatch.GateDecision{Verdict: dispatch.VerdictApproved}
+			}
 			outputWriter := PlannerOutputWriter{Repository: intent.Repository, Stage: scope, AuthorName: intent.AuthorName, AuthorEmail: intent.AuthorEmail, CheckCurrent: func(context.Context) error { return nil }}
 			ref, err := outputWriter.Persist(ctx, out)
 			if err != nil {

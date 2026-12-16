@@ -56,10 +56,15 @@ type PlannerProposal struct {
 // graph and evidence after structural validation, without creating any children.
 // Job identity, execution provenance and current-input fences remain caller-owned.
 func DecodePlannerEnvelope(out dispatch.EnvelopeOut, limits *tidev1.StageLimits, validate func(*PlannerProposal) error) (*PlannerProposal, error) {
-	if out.APIVersion != dispatch.APIVersionV1Alpha1 || out.Kind != dispatch.KindTaskEnvelopeOut || out.ExitCode != 0 || out.TerminalReason != dispatch.TerminalReasonCompleted || len(out.ChildCRDs) != 0 || out.ChildCount != 0 || out.PlanningArtifact != "" {
+	if out.APIVersion != dispatch.APIVersionV1Alpha1 || out.Kind != dispatch.KindTaskEnvelopeOut || out.ExitCode != 0 || out.TerminalReason != dispatch.TerminalReasonCompleted || out.Verdict != nil || hasNonPlanningResult(&out) {
 		return nil, fmt.Errorf("stage proposal requires a successful unmixed Stage envelope")
 	}
 	return DecodePlannerProposal(out.StageProposal, limits, validate)
+}
+
+func hasNonPlanningResult(out *dispatch.EnvelopeOut) bool {
+	return len(out.ChildCRDs) != 0 || out.ChildCount != 0 || out.PlanningArtifact != "" ||
+		out.StageOutcomeCheck != nil || out.StageTaskCheck != nil || out.Reduce != nil
 }
 
 // DecodePlannerProposal preserves explicit false/zero/empty overrides and rejects

@@ -71,6 +71,11 @@ func (p PlannerPlanPublication) Publish(ctx context.Context, expected *tidev1.St
 	if err != nil {
 		return nil, err
 	}
+	// A settled candidate cannot publish itself, even when its own output
+	// passes validation. A round needs the separate winner decision.
+	if input.Round != nil {
+		return nil, fmt.Errorf("Stage planning round requires a selected producer")
+	}
 	if err := checkPublicationInput(current, input); err != nil {
 		return nil, err
 	}

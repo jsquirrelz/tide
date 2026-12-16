@@ -119,7 +119,7 @@ func testPlannerReviewPrefix(t *testing.T, mixed bool) {
 	archive := PlannerSettlementWriter{Reader: w.Reader, Repository: w.Repository, AuthorName: w.AuthorName, AuthorEmail: w.AuthorEmail, Check: func(context.Context, *tidev1.Stage) error { return nil }}
 	round := dispatch.StagePlanningRound{Strategy: "generateAndFilter", Candidates: 2}
 	input.Policy.Policy.Planning.Strategy = new(round.Strategy)
-	var ids []string
+	ids := make([]string, 0, 2)
 	for i := range 2 {
 		input.Round, err = NewPlannerRoundStep(input, round, ids)
 		if err != nil {
