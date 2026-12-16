@@ -93,6 +93,15 @@ func TestPlannerRoundInputIsBoundToAuthoringScope(t *testing.T) {
 }
 
 func TestPlannerRoundRequiresExactSettlementPrefix(t *testing.T) {
+	testPlannerReviewPrefix(t, true)
+}
+
+func TestPlannerRoundLastReviewRequiresExactSettlement(t *testing.T) {
+	testPlannerReviewPrefix(t, false)
+}
+
+func testPlannerReviewPrefix(t *testing.T, mixed bool) {
+	t.Helper()
 	ctx := context.Background()
 	w, status, scope, input, _ := plannerInputFixture(t)
 	cfg, err := w.Repository.Config()
@@ -199,8 +208,10 @@ func TestPlannerRoundRequiresExactSettlementPrefix(t *testing.T) {
 	if err := receipt.validateResult(history); err != nil {
 		t.Fatal(err)
 	}
-	// Deliberately keep the authoring payload. The transport can settle, but
-	// this mixed receipt must not count as an independent evaluation.
+	// A mixed receipt can settle but must not count as an independent evaluation.
+	if !mixed {
+		out = valid
+	}
 	publisher := PlannerOutputWriter{Repository: w.Repository, Stage: reviewer, AuthorName: w.AuthorName, AuthorEmail: w.AuthorEmail, CheckCurrent: func(context.Context) error { return nil }}
 	firstVote.Output, err = publisher.Persist(ctx, out)
 	if err != nil {
@@ -217,6 +228,53 @@ func TestPlannerRoundRequiresExactSettlementPrefix(t *testing.T) {
 	next.Round, err = NewPlannerRoundStep(input, round, append(ids, firstVote.ID))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !mixed {
+		if err = next.BindPlannerReview(ctx, w.Repository); err != nil {
+			t.Fatal(err)
+		}
+		if next.Round.Review.Output.ExecutionID != ids[1] {
+			t.Fatal("second reviewer received the wrong candidate")
+		}
+		last, err := w.Ensure(ctx, reviewer, &next, 4, metav1.NewTime(time.Unix(1015, 0)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		vote := last.Status.PlannerExecution
+		vote.JobUID = "review-second"
+		vote.DispatchStartedAt = &vote.RequestedAt
+		vote.Reservation = &tidev1.StagePlannerReservation{Cents: 250, ReservedAt: vote.RequestedAt}
+		out.AttemptID, out.CompletedAt = vote.ID, vote.RequestedAt.Add(time.Second)
+		out.Verdict = &dispatch.GateDecision{Verdict: dispatch.VerdictBlocked}
+		publisher.Stage = last
+		vote.Output, err = publisher.Persist(ctx, out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		vote.State, vote.FinishedAt, vote.Settled, vote.SettledCostCents = plannerCompleted, &metav1.Time{Time: out.CompletedAt}, true, new(int64(37))
+		if err = status.client.Status().Update(ctx, last); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = ReadSettledPlannerRound(ctx, w.Repository, last); err == nil {
+			t.Fatal("counted a missing final settlement")
+		}
+		if _, err = archive.Persist(ctx, last); err != nil {
+			t.Fatal(err)
+		}
+		completed, err := ReadSettledPlannerRound(ctx, w.Repository, last)
+		if err != nil || len(completed) != 4 || completed[2].Output.Verdict.Verdict != dispatch.VerdictApproved ||
+			completed[3].Output.Verdict.Verdict != dispatch.VerdictBlocked {
+			t.Fatal("expected two proposals followed by two independent decisions", err)
+		}
+		changed := last.DeepCopy()
+		changed.Status.PlannerExecution.SettledCostCents = new(int64(38))
+		if _, err = ReadSettledPlannerRound(ctx, w.Repository, changed); err == nil {
+			t.Fatal("counted final verdict with a substituted settlement")
+		}
+		return
+	}
+	if _, err = ReadSettledPlannerRound(ctx, w.Repository, reviewer); err == nil {
+		t.Fatal("accepted a mixed review as the current receipt")
 	}
 	if err = next.BindPlannerReview(ctx, w.Repository); err == nil {
 		t.Fatal("accepted a mixed review and proposal")

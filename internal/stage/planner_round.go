@@ -113,10 +113,39 @@ type PlannerRoundReceipt struct {
 	Output    *dispatch.EnvelopeOut
 }
 
+// ReadSettledPlannerRound authenticates the current slot and the full prefix
+// it names. The final verifier has no successor in generate-and-filter, so it
+// must meet the same checks as every receipt used to create a later intent.
+func ReadSettledPlannerRound(
+	ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage,
+) ([]PlannerRoundReceipt, error) {
+	if scope == nil || scope.Status.PlannerExecution == nil {
+		return nil, fmt.Errorf("missing planning execution")
+	}
+	var current PlannerRoundReceipt
+	e := scope.Status.PlannerExecution
+	owner := tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}
+	_, _, err := readPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, owner, e.ID, &current)
+	if err != nil {
+		return nil, err
+	}
+	if !reflect.DeepEqual(current.Execution, *e) || current.Input.Scope.ParentRef != scope.Spec.ParentRef ||
+		current.Input.Scope.ParentAdmission != scope.Spec.ParentAdmission {
+		return nil, fmt.Errorf("planning round differs from current settlement or ownership")
+	}
+	return readRoundPrefix(ctx, repo, current.Input, &current)
+}
+
 // ReadPlannerRoundHistory verifies every previous slot against its original
 // settlement, including after Job expiry. No partial list can authorize a vote.
 func ReadPlannerRoundHistory(
 	ctx context.Context, repo *gogit.Repository, input *PlannerInput,
+) ([]PlannerRoundReceipt, error) {
+	return readRoundPrefix(ctx, repo, input, nil)
+}
+
+func readRoundPrefix(
+	ctx context.Context, repo *gogit.Repository, input *PlannerInput, current *PlannerRoundReceipt,
 ) ([]PlannerRoundReceipt, error) {
 	if input == nil || input.Round == nil {
 		return nil, fmt.Errorf("missing Stage planning round")
@@ -125,11 +154,17 @@ func ReadPlannerRoundHistory(
 		return nil, err
 	}
 	prior := input.Round.Prior
-	history := make([]PlannerRoundReceipt, len(prior))
-	jobs := make(map[string]bool, len(prior))
-	for i, id := range prior {
+	size := len(prior)
+	if current != nil {
+		size++
+	}
+	history := make([]PlannerRoundReceipt, size)
+	jobs := make(map[string]bool, size)
+	for i := range history {
 		slot := &history[i]
-		if _, _, err := readPlannerSettlement(ctx, repo, input.Namespace, input.Scope.ProjectRef, input.Stage, id, slot); err != nil {
+		if i == len(prior) {
+			*slot = *current
+		} else if _, _, err := readPlannerSettlement(ctx, repo, input.Namespace, input.Scope.ProjectRef, input.Stage, prior[i], slot); err != nil {
 			return nil, err
 		}
 		step := slot.Input.Round
@@ -151,7 +186,7 @@ func ReadPlannerRoundHistory(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if review := input.Round.Review; review != nil {
+	if review := input.Round.Review; current == nil && review != nil {
 		expected, err := input.Round.reviewFor(history)
 		if err != nil {
 			return nil, err
