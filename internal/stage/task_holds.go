@@ -94,6 +94,8 @@ func checkExecutionHoldConditions(kind, name string, conditions []metav1.Conditi
 	return nil
 }
 
+var ErrPrerequisiteRevisionChanged = errors.New("PrerequisiteRevisionChanged")
+
 // ErrBlockedByCulledScope distinguishes withdrawn work from a prerequisite
 // that can still become ready without rescoping.
 var ErrBlockedByCulledScope = errors.New("BlockedByCulledScope")
@@ -102,6 +104,9 @@ func checkCulledScopes(scopes []*tidev1.Stage) error {
 	for _, scope := range scopes {
 		if scope == nil {
 			return fmt.Errorf("execution holds require complete Stage ancestry")
+		}
+		if RescopeInProgress(scope) {
+			return fmt.Errorf("%w: Stage %s is changing revision", ErrPrerequisiteRevisionChanged, scope.Name)
 		}
 		if scope.Spec.Cull != nil {
 			return fmt.Errorf("%w: Stage %s revision %d", ErrBlockedByCulledScope, scope.Name, scope.Spec.Cull.Target.Revision)

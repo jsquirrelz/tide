@@ -59,7 +59,9 @@ func (r *StageReconciler) reconcileStagePlannerIntent(ctx context.Context, scope
 				condition.Message = "Immutable planning inputs and durable attempt are recorded; planner dispatch is pending"
 			}
 		} else {
-			if errors.Is(workErr, stageadmission.ErrBlockedByCulledScope) {
+			if errors.Is(workErr, stageadmission.ErrPrerequisiteRevisionChanged) {
+				condition.Reason = stageadmission.ErrPrerequisiteRevisionChanged.Error()
+			} else if errors.Is(workErr, stageadmission.ErrBlockedByCulledScope) {
 				condition.Reason = stageadmission.ErrBlockedByCulledScope.Error()
 			} else if errors.Is(workErr, errStageCapabilityUnavailable) {
 				condition.Reason = "CapabilityUnavailable"

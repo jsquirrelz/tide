@@ -108,12 +108,14 @@ func (i *ProjectInventory) ValidateProposedGraph(proposals []PendingChildProposa
 	if err := overlay.validateActiveCapacity(graph); err != nil {
 		return err
 	}
+	owners := make([]string, 0, len(bindings))
 	for _, binding := range bindings {
 		if graph.ResourceVersions[binding.Scope.UID] == "" {
 			return fmt.Errorf("proposal is outside current reachable revision")
 		}
+		owners = append(owners, binding.Scope.UID)
 	}
-	return nil
+	return graph.CheckCurrentPins(owners...)
 }
 
 func proposalReferencesUID(proposals []PendingChildProposal, uid string) bool {

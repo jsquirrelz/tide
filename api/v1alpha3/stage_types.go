@@ -334,11 +334,50 @@ type StageCull struct {
 	RequestedAt metav1.Time `json:"requestedAt"`
 }
 
+// StageRescope binds a reviewed replacement to one sealed revision.
+// +kubebuilder:validation:XValidation:rule="self.toRevision > self.from.revision",message="rescope must advance the revision"
+type StageRescope struct {
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	RequestID  string           `json:"requestID"`
+	From       StageRevisionKey `json:"from"`
+	ToRevision int64            `json:"toRevision"`
+	// +kubebuilder:validation:Enum=drain;cull
+	Mode string `json:"mode"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=4096
+	Reason      string           `json:"reason"`
+	RequestedAt metav1.Time      `json:"requestedAt"`
+	Replacement StageArtifactRef `json:"replacement"`
+}
+
+// StageRescopeStatus records progress across the spec and status writes.
+type StageRescopeStatus struct {
+	RequestID  string           `json:"requestID"`
+	From       StageRevisionKey `json:"from"`
+	ToRevision int64            `json:"toRevision"`
+	// +kubebuilder:validation:Enum=Holding;Draining;Superseding;Planning;Complete
+	State string `json:"state"`
+	// +optional
+	CompletedAt *metav1.Time `json:"completedAt,omitempty"`
+}
+
+// SupersededStageRevision preserves the sealed membership and its replacement
+// request after the Stage advances. It never authorizes new execution.
+type SupersededStageRevision struct {
+	Request   StageRescope         `json:"request"`
+	Admission StageAdmissionRecord `json:"admission"`
+	// +optional
+	Cull *StageCull `json:"cull,omitempty"`
+}
+
 // StageSpec defines immutable membership and authored outcome inputs.
 // +kubebuilder:validation:XValidation:rule="self.projectRef.kind == 'Project'",message="projectRef must identify a Project"
 // +kubebuilder:validation:XValidation:rule="self.parentRef.kind in ['Project', 'Stage']",message="parentRef must identify a Project or Stage"
 // +kubebuilder:validation:XValidation:rule="self.parentRef.kind != 'Project' || (self.parentRef.name == self.projectRef.name && self.parentRef.uid == self.projectRef.uid)",message="root parentRef must equal projectRef"
 type StageSpec struct {
+	// +optional
+	Rescope *StageRescope `json:"rescope,omitempty"`
 	// +optional
 	Cull *StageCull `json:"cull,omitempty"`
 	// +optional
@@ -472,6 +511,10 @@ type StageOutcomeExecution struct {
 
 // StageStatus contains current observations, never an authored schedule or child inventory.
 type StageStatus struct {
+	// +optional
+	Rescope *StageRescopeStatus `json:"rescope,omitempty"`
+	// +optional
+	Superseded []SupersededStageRevision `json:"superseded,omitempty"`
 	// LoopStatus projects the current independent evaluation and its original
 	// limit. The immutable verification loop remains authoritative for admission.
 	// +optional

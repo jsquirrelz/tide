@@ -82,32 +82,39 @@ func DecodeStageProposalsWithLimits(raw []byte, overrides *tidev1alpha3.StageLim
 		return nil, fmt.Errorf("stage semantic validator is required")
 	}
 	return DecodeChildManifestWithLimits(raw, childModeStages, overrides, func(proposal *StageProposal) error {
-		if len(proposal.PlanningPrerequisites) > limits.MaxDependencies || len(proposal.ExecutionDependencies) > limits.MaxDependencies {
-			return fmt.Errorf("stage proposal exceeds configured dependency limit")
-		}
-		if !boundedText(proposal.Title, 160) || !boundedText(proposal.Goal, 16384) {
-			return fmt.Errorf("invalid Stage title or goal")
-		}
-		if err := ValidatePolicy(proposal.Policy); err != nil {
-			return err
-		}
-		if err := validateProposalConcurrency(proposal.Concurrency); err != nil {
-			return err
-		}
-		if len(proposal.ContextRefs) > 32 {
-			return fmt.Errorf("too many Stage context references")
-		}
-		if proposal.Budget != nil && proposal.Budget.AllocatedCents < 0 {
-			return fmt.Errorf("negative Stage budget")
-		}
-		if err := validateProposalPrerequisites(proposal.PlanningPrerequisites, false); err != nil {
-			return err
-		}
-		if err := validateProposalPrerequisites(proposal.ExecutionDependencies, true); err != nil {
+		if err := validateStageProposal(proposal, limits); err != nil {
 			return err
 		}
 		return semantic(proposal)
 	})
+}
+
+func validateStageProposal(proposal *StageProposal, limits EffectiveLimits) error {
+	if len(proposal.PlanningPrerequisites) > limits.MaxDependencies || len(proposal.ExecutionDependencies) > limits.MaxDependencies {
+		return fmt.Errorf("stage proposal exceeds configured dependency limit")
+	}
+	if !boundedText(proposal.Title, 160) || !boundedText(proposal.Goal, 16384) {
+		return fmt.Errorf("invalid Stage title or goal")
+	}
+	if err := ValidatePolicy(proposal.Policy); err != nil {
+		return err
+	}
+	if err := validateProposalConcurrency(proposal.Concurrency); err != nil {
+		return err
+	}
+	if len(proposal.ContextRefs) > 32 {
+		return fmt.Errorf("too many Stage context references")
+	}
+	if proposal.Budget != nil && proposal.Budget.AllocatedCents < 0 {
+		return fmt.Errorf("negative Stage budget")
+	}
+	if err := validateProposalPrerequisites(proposal.PlanningPrerequisites, false); err != nil {
+		return err
+	}
+	if err := validateProposalPrerequisites(proposal.ExecutionDependencies, true); err != nil {
+		return err
+	}
+	return nil
 }
 
 // DecodeTaskProposals preserves existing Task contracts but rejects legacy scope

@@ -30,6 +30,13 @@ func readPrerequisiteStage(ctx context.Context, reader client.Reader, key client
 	if err := reader.Get(ctx, key, &scope); err != nil {
 		return nil, err
 	}
+	if string(scope.UID) == p.Target.UID && scope.Spec.ProjectRef == project && scope.Spec.Plan != nil && scope.Spec.Plan.Revision != p.Revision {
+		for _, prior := range scope.Status.Superseded {
+			if prior.Admission.Key == prior.Request.From && prior.Admission.Key.Revision == p.Revision && prior.Admission.Seal != "" {
+				return nil, fmt.Errorf("%w: Stage %s revision %d has been superseded", ErrPrerequisiteRevisionChanged, scope.Name, p.Revision)
+			}
+		}
+	}
 	if string(scope.UID) != p.Target.UID || scope.Spec.ProjectRef != project || scope.Spec.Plan == nil || scope.Spec.Plan.Revision != p.Revision {
 		return nil, fmt.Errorf("prerequisite identity, Project or revision changed")
 	}

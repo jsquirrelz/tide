@@ -68,6 +68,10 @@ func ReadTaskExecutionGraph(project tidev1.ScopeRef, scopes []ProjectGraphScope,
 			if ref.Evidence != evidenceAccepted {
 				continue
 			}
+			if g.scopes[ref.Target.UID].Revision != ref.Revision {
+				empty[fmt.Sprintf("%s/%s (UID %s, superseded revision %d)", ref.Target.Kind, ref.Target.Name, ref.Target.UID, ref.Revision)] = true
+				continue
+			}
 			sources, targets := tasks(ref.Target), tasks(scope.Scope)
 			for _, source := range sources {
 				for _, target := range targets {

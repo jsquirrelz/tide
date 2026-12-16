@@ -31,6 +31,9 @@ type ProjectGraphScope struct {
 	Scope, Parent       tidev1alpha3.ScopeRef
 	Revision            int64
 	Planning, Execution []tidev1alpha3.StagePrerequisite
+	// Only an existing pin to the same Stage UID may outlive supersession.
+	// Keep that edge for cycle checks. It can never provide current evidence.
+	superseded map[int64]bool
 }
 
 type projectGraph struct {
@@ -170,7 +173,7 @@ func (g *projectGraph) addReferences(scope ProjectGraphScope) error {
 		}
 		for _, ref := range normalized {
 			target, exists := g.scopes[ref.Target.UID]
-			if !exists || target.Scope != ref.Target || target.Revision != ref.Revision {
+			if !exists || target.Scope != ref.Target || target.Revision != ref.Revision && !target.superseded[ref.Revision] {
 				return fmt.Errorf("dependency target identity or revision is absent or mismatched")
 			}
 			if ref.Evidence == evidenceAccepted && (g.isAncestor(scope.Scope.UID, target.Scope.UID) || g.isAncestor(target.Scope.UID, scope.Scope.UID)) {

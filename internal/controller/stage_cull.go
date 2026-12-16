@@ -56,7 +56,26 @@ func (r *StageReconciler) reconcileStageCull(ctx context.Context, scope *tidev1.
 
 	var pending bool
 	err = lease.Run(ctx, func(work context.Context) error {
-		targets, err := stageadmission.CullTargets(work, r.APIReader, scope, scope.Spec.Cull)
+		req := scope.Spec.Rescope
+		replacing := rescopePending(scope)
+		target := scope.Spec.Cull
+		if replacing {
+			if err := lease.CheckProject(work, ancestry.Project); err != nil {
+				return err
+			}
+			if !stageadmission.RescopeMatches(scope.Status.Rescope, req) {
+				return r.recordRescope(work, scope, "Holding")
+			}
+			switch scope.Status.Rescope.State {
+			case "Superseding", rescopePlanning:
+				return r.advanceRescope(work, lease, ancestry, scope)
+			case "Holding", "Draining":
+			default:
+				return fmt.Errorf("unknown Stage rescope state")
+			}
+			target = stageadmission.RescopeTermination(req)
+		}
+		targets, err := stageadmission.CullTargets(work, r.APIReader, scope, target)
 		if err != nil {
 			return err
 		}
@@ -67,7 +86,7 @@ func (r *StageReconciler) reconcileStageCull(ctx context.Context, scope *tidev1.
 		if err := stageadmission.VerifyContainingAdmission(work, r.APIReader, repo, scope); err != nil {
 			return err
 		}
-		batch := stageCullBatch{scope: scope, project: targets.Project, lease: lease, repo: repo}
+		batch := stageCullBatch{scope: scope, project: targets.Project, lease: lease, repo: repo, drain: replacing && req.Mode == "drain"}
 		for i := range targets.Stages {
 			changed, err := r.cullStageAttempts(work, &batch, &targets.Stages[i])
 			if changed || err != nil {
@@ -86,11 +105,21 @@ func (r *StageReconciler) reconcileStageCull(ctx context.Context, scope *tidev1.
 		if err := lease.CheckProject(work, targets.Project); err != nil {
 			return err
 		}
+		if replacing {
+			if pending {
+				return r.recordRescope(work, scope, "Draining")
+			}
+			return r.recordRescope(work, scope, "Superseding")
+		}
 		return r.publishCullCondition(work, scope, pending)
 	})
 	if err != nil || !pending {
 		return ctrl.Result{}, err
 	}
+	return r.recoverWithdrawingStage(ctx, scope, wait)
+}
+
+func (r *StageReconciler) recoverWithdrawingStage(ctx context.Context, scope *tidev1.Stage, wait ctrl.Result) (ctrl.Result, error) {
 	// A verifier or planner of the selected Stage itself must also be
 	// allowed to settle. Descendant controllers continue independently.
 	if e := scope.Status.VerificationExecution; e != nil && e.DispatchStartedAt != nil && !e.Settled {
@@ -101,7 +130,7 @@ func (r *StageReconciler) reconcileStageCull(ctx context.Context, scope *tidev1.
 			return result, err
 		}
 	}
-	_, err = r.recoverMissingStageJob(ctx, scope)
+	_, err := r.recoverMissingStageJob(ctx, scope)
 	return wait, err
 }
 
@@ -111,12 +140,13 @@ type stageCullBatch struct {
 	lease   *stageadmission.AdmissionLease
 	repo    *gogit.Repository
 	pending bool
+	drain   bool
 	stopped int
 }
 
 func (r *StageReconciler) cullStageJob(ctx context.Context, b *stageCullBatch, owner client.Object, id, name, uid string) error {
 	b.pending = true
-	if b.stopped >= 16 {
+	if b.drain || b.stopped >= 16 {
 		return nil
 	}
 	var job batchv1.Job

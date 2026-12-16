@@ -114,6 +114,17 @@ func (i *ProjectInventory) indexGraphMembers() (map[string][]currentGraphMember,
 			revision = stage.Spec.Plan.Revision
 		}
 		member := currentGraphMember{object: stage, graph: ProjectGraphScope{Scope: tidev1alpha3.ScopeRef{Kind: kindStage, Name: stage.Name, UID: string(stage.UID)}, Parent: stage.Spec.ParentRef, Revision: revision, Planning: stage.Spec.PlanningPrerequisites, Execution: stage.Spec.ExecutionDependencies}, membership: tidev1alpha3.StageRevisionKey{Revision: stage.Spec.ParentAdmission.Revision, PlanDigest: stage.Spec.ParentAdmission.PlanDigest}, childKey: stage.Spec.ParentAdmission.ChildKey, plan: stage.Spec.Plan}
+		for _, prior := range stage.Status.Superseded {
+			if prior.Admission.Key != prior.Request.From || prior.Admission.Seal == "" || prior.Admission.AdmittedAt == nil || prior.Request.ToRevision <= prior.Request.From.Revision {
+				return nil, fmt.Errorf("invalid superseded Stage admission")
+			}
+			if prior.Request.ToRevision <= revision {
+				if member.graph.superseded == nil {
+					member.graph.superseded = map[int64]bool{}
+				}
+				member.graph.superseded[prior.Request.From.Revision] = true
+			}
+		}
 		children[member.graph.Parent.UID] = append(children[member.graph.Parent.UID], member)
 	}
 	for n := range i.Tasks {

@@ -68,10 +68,14 @@ func (r *StageReconciler) verifyStageOutcomeCull(ctx context.Context, repo *gogi
 		return err
 	}
 	for _, ancestor := range ancestry.Stages {
-		if ancestor.Spec.Cull == nil {
+		target := ancestor.Spec.Cull
+		if stageadmission.RescopeInProgress(ancestor) {
+			target = stageadmission.RescopeTermination(ancestor.Spec.Rescope)
+		}
+		if target == nil {
 			continue
 		}
-		targets, err := stageadmission.CullTargets(ctx, r.APIReader, ancestor, ancestor.Spec.Cull)
+		targets, err := stageadmission.CullTargets(ctx, r.APIReader, ancestor, target)
 		if err != nil {
 			return err
 		}

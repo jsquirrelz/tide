@@ -67,9 +67,6 @@ func ReadPendingPlanChildren(ctx context.Context, repo *gogit.Repository, projec
 	if err != nil {
 		return nil, err
 	}
-	if (len(children) == 0) != (plan.NoWork != nil) {
-		return nil, fmt.Errorf("pending empty outcome does not match no-work proposal")
-	}
 	return children, nil
 }
 
@@ -106,6 +103,10 @@ func readPlanContent(ctx context.Context, repo *gogit.Repository, project *tidev
 	}
 	if err != nil {
 		return nil, nil, err
+	}
+	empty := proposal.Tasks != nil && len(proposal.Tasks.Children) == 0 || proposal.Stages != nil && len(proposal.Stages.Children) == 0
+	if empty != (plan.NoWork != nil) {
+		return nil, nil, fmt.Errorf("pending empty outcome does not match no-work proposal")
 	}
 	if actual != plan.Digest {
 		return nil, nil, fmt.Errorf("pending plan content digest changed")
@@ -147,6 +148,19 @@ func ReadSuppliedPlan(ctx context.Context, repo *gogit.Repository, chain *Ancest
 		return nil, fmt.Errorf("supplied plan requires a current Stage")
 	}
 	scope := chain.Stages[len(chain.Stages)-1]
+	if req := scope.Spec.Rescope; req != nil && RescopeMatches(scope.Status.Rescope, req) && RetainedRescope(scope) && !RescopeInProgress(scope) {
+		review, err := readReplacement(ctx, repo, chain, req)
+		if err != nil {
+			return nil, err
+		}
+		expected := review.spec
+		expected.Title = scope.Spec.Title
+		expected.Cull = scope.Spec.Cull
+		if !reflect.DeepEqual(expected, &scope.Spec) {
+			return nil, fmt.Errorf("current Stage differs from the authorized replacement")
+		}
+		return review.proposal, nil
+	}
 	if scope.Spec.Plan == nil || scope.Spec.Plan.Revision != 1 || scope.Status.PlannerExecution != nil {
 		return nil, fmt.Errorf("supplied plan requires an initial authored revision")
 	}

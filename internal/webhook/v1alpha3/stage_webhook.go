@@ -33,8 +33,12 @@ import (
 // SetupStageWebhookWithManager uses authoritative reads. New Stage creation
 // remains disabled by default; explicit development is confined to one namespace.
 func SetupStageWebhookWithManager(mgr ctrl.Manager, stageAdmissionNamespace string) error {
+	return SetupStageWebhookWithWorkspace(mgr, stageAdmissionNamespace, "/workspaces")
+}
+
+func SetupStageWebhookWithWorkspace(mgr ctrl.Manager, stageAdmissionNamespace, workspace string) error {
 	return ctrl.NewWebhookManagedBy(mgr, &tideprojectv1alpha3.Stage{}).
-		WithValidator(&StageCustomValidator{Reader: mgr.GetAPIReader(), WorkspaceRoot: "/workspaces", StageAdmissionEnabled: stageAdmissionNamespace != "", StageAdmissionNamespace: stageAdmissionNamespace}).
+		WithValidator(&StageCustomValidator{Reader: mgr.GetAPIReader(), WorkspaceRoot: workspace, StageAdmissionEnabled: stageAdmissionNamespace != "", StageAdmissionNamespace: stageAdmissionNamespace}).
 		WithDefaulter(&StageCustomDefaulter{}).Complete()
 }
 
@@ -68,6 +72,9 @@ func (v *StageCustomValidator) ValidateCreate(ctx context.Context, obj *tideproj
 	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, obj.Namespace) {
 		return nil, fmt.Errorf("stage admission is disabled")
 	}
+	if obj.Spec.Rescope != nil {
+		return nil, fmt.Errorf("stage rescope requires an admitted revision")
+	}
 	if obj.Spec.Cull != nil {
 		return nil, fmt.Errorf("stage cull requires a previously admitted revision")
 	}
@@ -93,7 +100,7 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 	if oldObj == nil || newObj == nil {
 		return nil, fmt.Errorf("old and new Stage are required")
 	}
-	if oldObj.UID != newObj.UID || oldObj.Name != newObj.Name || oldObj.Namespace != newObj.Namespace || oldObj.Spec.ProjectRef != newObj.Spec.ProjectRef || oldObj.Spec.ParentRef != newObj.Spec.ParentRef || oldObj.Spec.ParentAdmission != newObj.Spec.ParentAdmission {
+	if !sameStageMembership(oldObj, newObj) {
 		return nil, fmt.Errorf("stage identity and parent membership are immutable")
 	}
 	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, newObj.Namespace) && !reflect.DeepEqual(oldObj.Status.AdmittedRevision, newObj.Status.AdmittedRevision) {
@@ -110,17 +117,15 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, newObj.Namespace) {
 		return nil, fmt.Errorf("stage admission is disabled")
 	}
-	if oldSpec.Cull != nil {
-		return nil, fmt.Errorf("a culled Stage revision is immutable")
-	}
-	if newSpec.Cull != nil {
-		request := newSpec.Cull
-		newSpec.Cull = nil
-		if !reflect.DeepEqual(oldSpec, newSpec) {
-			return nil, fmt.Errorf("stage cull cannot change the selected proposal")
+	if !reflect.DeepEqual(oldSpec.Rescope, newSpec.Rescope) || stage.RescopeInProgress(oldObj) {
+		repo, err := stage.OpenStageRepository(v.WorkspaceRoot, oldObj.Spec.ProjectRef.UID)
+		if err != nil {
+			return nil, err
 		}
-		_, err := stage.CullTargets(ctx, v.Reader, oldObj, request)
-		return nil, err
+		return nil, stage.ValidateRescopeUpdate(ctx, v.Reader, repo, oldObj, newObj)
+	}
+	if oldSpec.Cull != nil || newSpec.Cull != nil {
+		return nil, v.validateStageCull(ctx, oldObj, oldSpec, newSpec)
 	}
 	ancestry, err := stage.ReadAncestry(ctx, v.Reader, newObj)
 	if err != nil {
@@ -154,6 +159,12 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 		return nil, nil
 	}
 	return nil, validateDependencyWrite(ctx, v.Reader, ancestry.Project, newObj)
+}
+
+func sameStageMembership(before, after *tideprojectv1alpha3.Stage) bool {
+	return before.UID == after.UID && client.ObjectKeyFromObject(before) == client.ObjectKeyFromObject(after) &&
+		before.Spec.ProjectRef == after.Spec.ProjectRef && before.Spec.ParentRef == after.Spec.ParentRef &&
+		before.Spec.ParentAdmission == after.Spec.ParentAdmission
 }
 
 func sealedStageParent(ancestry *stage.Ancestry, obj *tideprojectv1alpha3.Stage) bool {
@@ -194,7 +205,7 @@ func validateDependencyWrite(ctx context.Context, reader client.Reader, project 
 	if _, ok := graph.ResourceVersions[string(obj.GetUID())]; !ok {
 		return fmt.Errorf("dependency owner is outside the current Project revision")
 	}
-	return nil
+	return graph.CheckCurrentPins(string(obj.GetUID()))
 }
 
 func overlayDependencyWrite[T any, P interface {
@@ -224,4 +235,17 @@ func overlayDependencyWrite[T any, P interface {
 
 func (*StageCustomValidator) ValidateDelete(_ context.Context, _ *tideprojectv1alpha3.Stage) (admission.Warnings, error) {
 	return nil, nil
+}
+
+func (v *StageCustomValidator) validateStageCull(ctx context.Context, old *tideprojectv1alpha3.Stage, before, after *tideprojectv1alpha3.StageSpec) error {
+	if before.Cull != nil {
+		return fmt.Errorf("a culled Stage revision is immutable")
+	}
+	request := after.Cull
+	after.Cull = nil
+	if !reflect.DeepEqual(before, after) {
+		return fmt.Errorf("stage cull cannot change the selected proposal")
+	}
+	_, err := stage.CullTargets(ctx, v.Reader, old, request)
+	return err
 }

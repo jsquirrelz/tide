@@ -483,7 +483,7 @@ func printCulledEcho(out io.Writer, scope *cullPreviewScope, converged bool) {
 // newCullCmd constructs the cobra command for `tide cull`.
 func newCullCmd() *cobra.Command {
 	var force, dryRun bool
-	var selection stageCullOptions
+	var selection stageRevisionOptions
 	var reason string
 	var wait time.Duration
 	c := &cobra.Command{
@@ -500,7 +500,7 @@ func newCullCmd() *cobra.Command {
 			if native && cmd.Flags().Changed("wait") {
 				return fmt.Errorf("tide: --wait applies to legacy cull cascades")
 			}
-			if !native && selection != (stageCullOptions{}) {
+			if !native && selection != (stageRevisionOptions{}) {
 				return fmt.Errorf("tide: Stage revision and identity flags require stage/name")
 			}
 			c, err := K8sClient()
@@ -523,12 +523,16 @@ func newCullCmd() *cobra.Command {
 	c.Flags().BoolVar(&force, "force", false, "Required confirmation for the irreversible cull")
 	c.Flags().BoolVar(&dryRun, "dry-run", false, "Print the conservative blast-radius preview without mutating anything")
 	c.Flags().StringVar(&reason, "reason", "", "Operator reason, required for Stage revisions")
+	selection.flags(c)
+	c.Flags().DurationVar(&wait, "wait", 15*time.Second,
+		"How long to poll for the controller's authoritative post-patch cascade (0 to skip)")
+	return c
+}
+
+func (selection *stageRevisionOptions) flags(c *cobra.Command) {
 	c.Flags().StringVar(&selection.UID, "expected-uid", "", "Exact Stage UID")
 	c.Flags().StringVar(&selection.ProjectUID, "project-uid", "", "Owning Project UID")
 	c.Flags().StringVar(&selection.Version, "resource-version", "", "Inspected Stage resource version")
 	c.Flags().Int64Var(&selection.Revision, "revision", 0, "Admitted Stage revision")
 	c.Flags().StringVar(&selection.Digest, "digest", "", "Admitted Stage plan digest")
-	c.Flags().DurationVar(&wait, "wait", 15*time.Second,
-		"How long to poll for the controller's authoritative post-patch cascade (0 to skip)")
-	return c
 }

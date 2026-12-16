@@ -30,12 +30,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-type stageCullOptions struct {
+type stageRevisionOptions struct {
 	UID, ProjectUID, Version, Digest string
 	Revision                         int64
 }
 
-func cullStage(ctx context.Context, c client.Client, ns, target string, o stageCullOptions,
+func cullStage(ctx context.Context, c client.Client, ns, target string, o stageRevisionOptions,
 	force, dryRun bool, reason string, out io.Writer,
 ) error {
 	name, ok := strings.CutPrefix(target, "stage/")

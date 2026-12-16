@@ -17,6 +17,7 @@ limitations under the License.
 package stage
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -95,5 +96,40 @@ func TestTaskExecutionGraphRejectsMismatchedRevisionAndExpandedLimits(t *testing
 				t.Fatalf("invalid native execution topology accepted: %+v %v", g, err)
 			}
 		})
+	}
+}
+
+func TestSupersededDependencyCannotMoveToReplacementTasks(t *testing.T) {
+	project, scopes := taskExecutionGraphFixture()
+	scopes[1].Revision = 4
+	scopes[4].Revision = 4
+	scopes[1].superseded = map[int64]bool{3: true}
+	graph := CurrentProjectGraph{Scopes: scopes}
+	if err := graph.CheckCurrentPins("third-uid"); err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.CheckCurrentPins("second-uid"); !errors.Is(err, ErrPrerequisiteRevisionChanged) {
+		t.Fatalf("stale join was not held: %v", err)
+	}
+	rendered, err := ReadTaskExecutionGraph(project, scopes, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rendered.Edges) != 0 || !reflect.DeepEqual(rendered.EmptyReferences, []string{"Stage/first (UID first-uid, superseded revision 3)"}) {
+		t.Fatalf("withdrawn edge bound to replacement: %+v", rendered)
+	}
+	scopes[2].Execution[0].Revision = 2
+	if _, err := ReadTaskExecutionGraph(project, scopes, nil); err == nil {
+		t.Fatal("arbitrary historical revision accepted")
+	}
+	scopes[2].Execution[0].Revision = 3
+	scopes[2].Execution[0].Target.Name = "foreign"
+	if _, err := ReadTaskExecutionGraph(project, scopes, nil); err == nil {
+		t.Fatal("wrong target identity accepted")
+	}
+	scopes[2].Execution[0].Target = scopes[1].Scope
+	scopes[1].Execution = []tidev1.StagePrerequisite{graphRef(scopes[2], "accepted")}
+	if _, err := ReadTaskExecutionGraph(project, scopes, nil); err == nil {
+		t.Fatal("historical pin masked a dependency cycle")
 	}
 }

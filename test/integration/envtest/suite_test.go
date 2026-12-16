@@ -236,7 +236,7 @@ var _ = BeforeSuite(func() {
 	Expect(webhookv1alpha3.SetupWaveWebhookWithManager(mgr)).To(Succeed())
 	// Phase 04.1 P4.2 — Project AllowedRoutes denylist webhook.
 	Expect(webhookv1alpha3.SetupProjectWebhookWithManager(mgr, stageImportNamespace)).To(Succeed())
-	Expect(webhookv1alpha3.SetupStageWebhookWithManager(mgr, stageImportNamespace)).To(Succeed())
+	Expect(webhookv1alpha3.SetupStageWebhookWithWorkspace(mgr, stageImportNamespace, stageWorkspaceRoot)).To(Succeed())
 	Expect(webhookv1alpha3.SetupTaskWebhookWithManager(mgr, stageImportNamespace)).To(Succeed())
 
 	mgrClient = mgr.GetClient()

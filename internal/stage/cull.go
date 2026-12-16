@@ -32,28 +32,33 @@ func CullTargets(ctx context.Context, reader client.Reader, scope *tidev1.Stage,
 	if request == nil || request.RequestedAt.IsZero() || strings.TrimSpace(request.Reason) == "" || !utf8.ValidString(request.Reason) || utf8.RuneCountInString(request.Reason) > 4096 {
 		return nil, fmt.Errorf("stage cull requires a timestamp and a reason of 1 to 4096 characters")
 	}
+	selected, _, err := revisionTargets(ctx, reader, scope, request.Target)
+	return selected, err
+}
+
+func revisionTargets(ctx context.Context, reader client.Reader, scope *tidev1.Stage, key tidev1.StageRevisionKey) (*ProjectInventory, *CurrentProjectGraph, error) {
 	ancestry, err := ReadAncestry(ctx, reader, scope)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	digest, err := PolicyDigest(ResolvePolicy(ancestry.PolicyLayers()...))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	admitted := scope.Status.AdmittedRevision
-	if !AdmissionMatches(scope, digest) || admitted.Key != request.Target || !samePublishedAdmission(admitted, scope.Status.PendingRevision, admitted.Seal) {
-		return nil, fmt.Errorf("stage cull must target the current admitted revision and digest")
+	if !AdmissionMatches(scope, digest) || admitted.Key != key || !samePublishedAdmission(admitted, scope.Status.PendingRevision, admitted.Seal) {
+		return nil, nil, fmt.Errorf("operation must target the current admitted revision and digest")
 	}
 	inventory, err := ReadProjectInventory(ctx, reader, ancestry.Project)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	graph, err := inventory.CurrentGraph()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if scope.ResourceVersion == "" || graph.ResourceVersions[string(scope.UID)] != scope.ResourceVersion {
-		return nil, fmt.Errorf("stage cull target is stale or outside the current graph")
+		return nil, nil, fmt.Errorf("selected Stage is stale or outside the current graph")
 	}
 	// Follow ownership only. A prerequisite edge never makes its consumer
 	// a member of the selected branch.
@@ -67,7 +72,7 @@ func CullTargets(ctx context.Context, reader client.Reader, scope *tidev1.Stage,
 		uid := queue[0]
 		queue = queue[1:]
 		if selected[uid] {
-			return nil, fmt.Errorf("stage cull encountered repeated ownership")
+			return nil, nil, fmt.Errorf("repeated ownership in Stage selection")
 		}
 		selected[uid] = true
 		queue = append(queue, children[uid]...)
@@ -83,5 +88,5 @@ func CullTargets(ctx context.Context, reader client.Reader, scope *tidev1.Stage,
 			result.Tasks = append(result.Tasks, t)
 		}
 	}
-	return result, nil
+	return result, graph, nil
 }

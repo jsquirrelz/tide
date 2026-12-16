@@ -87,6 +87,9 @@ func (r *StageReconciler) checkStagePlannerEvidence(ctx context.Context, repo *g
 		}
 	}
 	scope := ancestry.Stages[len(ancestry.Stages)-1]
+	if err := graph.CheckCurrentPins(string(scope.UID)); err != nil {
+		return fmt.Errorf("%w: %w", errStagePlanningHeld, err)
+	}
 	for _, dependency := range scope.Spec.PlanningPrerequisites {
 		if dependency.Evidence == "accepted" {
 			project := ancestry.Project

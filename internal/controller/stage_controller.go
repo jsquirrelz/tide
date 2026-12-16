@@ -75,6 +75,15 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	if err := r.APIReader.Get(ctx, req.NamespacedName, &scope); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	if scope.DeletionTimestamp.IsZero() && rescopePending(&scope) {
+		if !r.StageAdmissionEnabled {
+			return ctrl.Result{RequeueAfter: time.Second}, nil
+		}
+		if !stageadmission.RescopeInProgress(&scope) && scope.Status.AdmittedRevision == nil {
+			return r.reconcileSuppliedStagePlan(ctx, &scope)
+		}
+		return r.reconcileStageCull(ctx, &scope)
+	}
 	if scope.Spec.Cull != nil && scope.DeletionTimestamp.IsZero() {
 		return r.reconcileStageCull(ctx, &scope)
 	}

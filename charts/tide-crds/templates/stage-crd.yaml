@@ -676,6 +676,87 @@ spec:
                 x-kubernetes-validations:
                 - message: projectRef is immutable
                   rule: self == oldSelf
+              rescope:
+                description: StageRescope binds a reviewed replacement to one sealed
+                  revision.
+                properties:
+                  from:
+                    description: StageRevisionKey pins material content independently
+                      of display names.
+                    properties:
+                      planDigest:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                    - planDigest
+                    - revision
+                    type: object
+                  mode:
+                    enum:
+                    - drain
+                    - cull
+                    type: string
+                  reason:
+                    maxLength: 4096
+                    minLength: 1
+                    type: string
+                  replacement:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  requestID:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                  requestedAt:
+                    format: date-time
+                    type: string
+                  toRevision:
+                    format: int64
+                    type: integer
+                required:
+                - from
+                - mode
+                - reason
+                - replacement
+                - requestID
+                - requestedAt
+                - toRevision
+                type: object
+                x-kubernetes-validations:
+                - message: rescope must advance the revision
+                  rule: self.toRevision > self.from.revision
               title:
                 maxLength: 160
                 minLength: 1
@@ -1420,6 +1501,281 @@ spec:
                   rule: self.id != oldSelf.id || has(oldSelf.dispatchStartedAt) || !has(self.dispatchStartedAt)
                     || (oldSelf.state == 'Requested' && self.state == 'Requested' &&
                     has(oldSelf.reservation))
+              rescope:
+                description: StageRescopeStatus records progress across the spec and
+                  status writes.
+                properties:
+                  completedAt:
+                    format: date-time
+                    type: string
+                  from:
+                    description: StageRevisionKey pins material content independently
+                      of display names.
+                    properties:
+                      planDigest:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                    - planDigest
+                    - revision
+                    type: object
+                  requestID:
+                    type: string
+                  state:
+                    enum:
+                    - Holding
+                    - Draining
+                    - Superseding
+                    - Planning
+                    - Complete
+                    type: string
+                  toRevision:
+                    format: int64
+                    type: integer
+                required:
+                - from
+                - requestID
+                - state
+                - toRevision
+                type: object
+              superseded:
+                items:
+                  description: |-
+                    SupersededStageRevision preserves the sealed membership and its replacement
+                    request after the Stage advances. It never authorizes new execution.
+                  properties:
+                    admission:
+                      description: |-
+                        StageAdmissionRecord retains the manifest needed to finish interrupted writes.
+                        Seal and AdmittedAt are published atomically after every child binding is verified.
+                      properties:
+                        admittedAt:
+                          format: date-time
+                          type: string
+                        artifact:
+                          description: StageArtifactRef identifies committed content.
+                            Materializing output is not a valid ref.
+                          properties:
+                            commit:
+                              description: Repository object format is verified against
+                                the actual repository on reads.
+                              pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                              type: string
+                            executionID:
+                              maxLength: 253
+                              minLength: 1
+                              type: string
+                            path:
+                              maxLength: 1024
+                              minLength: 1
+                              pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                              type: string
+                            sha256:
+                              pattern: ^[a-f0-9]{64}$
+                              type: string
+                            sourceUID:
+                              maxLength: 128
+                              minLength: 1
+                              type: string
+                          required:
+                          - commit
+                          - path
+                          - sha256
+                          - sourceUID
+                          type: object
+                        childMode:
+                          enum:
+                          - stages
+                          - tasks
+                          type: string
+                        effectivePolicyDigest:
+                          pattern: ^[a-f0-9]{64}$
+                          type: string
+                        key:
+                          description: StageRevisionKey pins material content independently
+                            of display names.
+                          properties:
+                            planDigest:
+                              pattern: ^[a-f0-9]{64}$
+                              type: string
+                            revision:
+                              format: int64
+                              minimum: 1
+                              type: integer
+                          required:
+                          - planDigest
+                          - revision
+                          type: object
+                        manifest:
+                          description: StageArtifactRef identifies committed content.
+                            Materializing output is not a valid ref.
+                          properties:
+                            commit:
+                              description: Repository object format is verified against
+                                the actual repository on reads.
+                              pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                              type: string
+                            executionID:
+                              maxLength: 253
+                              minLength: 1
+                              type: string
+                            path:
+                              maxLength: 1024
+                              minLength: 1
+                              pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                              type: string
+                            sha256:
+                              pattern: ^[a-f0-9]{64}$
+                              type: string
+                            sourceUID:
+                              maxLength: 128
+                              minLength: 1
+                              type: string
+                          required:
+                          - commit
+                          - path
+                          - sha256
+                          - sourceUID
+                          type: object
+                        manifestDigest:
+                          pattern: ^[a-f0-9]{64}$
+                          type: string
+                        seal:
+                          pattern: ^[a-f0-9]{64}$
+                          type: string
+                      required:
+                      - artifact
+                      - childMode
+                      - effectivePolicyDigest
+                      - key
+                      - manifest
+                      - manifestDigest
+                      type: object
+                      x-kubernetes-validations:
+                      - message: seal and admittedAt must be published together
+                        rule: has(self.seal) == has(self.admittedAt)
+                    cull:
+                      description: |-
+                        StageCull requests termination of one admitted revision and its subtree.
+                        The request remains attached to that revision after settlement.
+                      properties:
+                        reason:
+                          maxLength: 4096
+                          minLength: 1
+                          type: string
+                        requestedAt:
+                          format: date-time
+                          type: string
+                        target:
+                          description: StageRevisionKey pins material content independently
+                            of display names.
+                          properties:
+                            planDigest:
+                              pattern: ^[a-f0-9]{64}$
+                              type: string
+                            revision:
+                              format: int64
+                              minimum: 1
+                              type: integer
+                          required:
+                          - planDigest
+                          - revision
+                          type: object
+                      required:
+                      - reason
+                      - requestedAt
+                      - target
+                      type: object
+                    request:
+                      description: StageRescope binds a reviewed replacement to one
+                        sealed revision.
+                      properties:
+                        from:
+                          description: StageRevisionKey pins material content independently
+                            of display names.
+                          properties:
+                            planDigest:
+                              pattern: ^[a-f0-9]{64}$
+                              type: string
+                            revision:
+                              format: int64
+                              minimum: 1
+                              type: integer
+                          required:
+                          - planDigest
+                          - revision
+                          type: object
+                        mode:
+                          enum:
+                          - drain
+                          - cull
+                          type: string
+                        reason:
+                          maxLength: 4096
+                          minLength: 1
+                          type: string
+                        replacement:
+                          description: StageArtifactRef identifies committed content.
+                            Materializing output is not a valid ref.
+                          properties:
+                            commit:
+                              description: Repository object format is verified against
+                                the actual repository on reads.
+                              pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                              type: string
+                            executionID:
+                              maxLength: 253
+                              minLength: 1
+                              type: string
+                            path:
+                              maxLength: 1024
+                              minLength: 1
+                              pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                              type: string
+                            sha256:
+                              pattern: ^[a-f0-9]{64}$
+                              type: string
+                            sourceUID:
+                              maxLength: 128
+                              minLength: 1
+                              type: string
+                          required:
+                          - commit
+                          - path
+                          - sha256
+                          - sourceUID
+                          type: object
+                        requestID:
+                          maxLength: 128
+                          minLength: 1
+                          type: string
+                        requestedAt:
+                          format: date-time
+                          type: string
+                        toRevision:
+                          format: int64
+                          type: integer
+                      required:
+                      - from
+                      - mode
+                      - reason
+                      - replacement
+                      - requestID
+                      - requestedAt
+                      - toRevision
+                      type: object
+                      x-kubernetes-validations:
+                      - message: rescope must advance the revision
+                        rule: self.toRevision > self.from.revision
+                  required:
+                  - admission
+                  - request
+                  type: object
+                type: array
               verificationExecution:
                 description: |-
                   VerificationExecution never establishes Stage success by itself. Accepted

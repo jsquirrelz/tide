@@ -414,15 +414,18 @@ func waitForPodCompletion(ctx context.Context, cs kubernetes.Interface, ns, podN
 
 // newRescopeCmd constructs the cobra command for `tide rescope`.
 func newRescopeCmd() *cobra.Command {
+	var options stageRescopeOptions
 	var goalFile string
 	var note string
 	var pvcName string
 	writerTimeout := rescopeWriterTimeout
 	c := &cobra.Command{
 		Use:   "rescope <kind>/<name>",
-		Short: "Revise the goal governing a Project/Milestone/Phase/Plan's subtree",
+		Short: "Replace a Stage revision or revise a legacy subtree",
 		Long: fmt.Sprintf(
-			"tide rescope lands an edited goal artifact (or, for a Project, edits\n"+
+			"For stage/name, review the affected branch with --dry-run and supply a pinned replacement proposal.\n"+
+				"Use --mode drain to wait for running Jobs or --mode cull to cancel them.\n\n"+
+				"For legacy work, tide rescope lands an edited goal artifact (or, for a Project, edits\n"+
 				"OutcomePrompt directly) and sets the blast-radius marker in ONE\n"+
 				"invocation. The re-plan parks for approval unconditionally; approving\n"+
 				"atomically supersedes the old subtree. Tasks are not rescopable — rescope\n"+
@@ -431,6 +434,16 @@ func newRescopeCmd() *cobra.Command {
 		),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.HasPrefix(args[0], "stage/") {
+				if cmd.Flags().Changed("goal-file") || cmd.Flags().Changed("pvc") ||
+					cmd.Flags().Changed("writer-timeout") || cmd.Flags().Changed("note") {
+					return fmt.Errorf("legacy writer flags are incompatible with Stage rescope")
+				}
+				return options.run(cmd, args[0])
+			}
+			if options != (stageRescopeOptions{}) {
+				return fmt.Errorf("tide: Stage revision options require stage/name")
+			}
 			if goalFile == "" {
 				return fmt.Errorf("tide: rescope: --goal-file is required")
 			}
@@ -457,7 +470,8 @@ func newRescopeCmd() *cobra.Command {
 			return rescopeRun(cmd.Context(), k, cs, ns, args[0], goalFile, note, pvcName, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
-	c.Flags().StringVar(&goalFile, "goal-file", "", "Path to the edited goal artifact (required)")
+	options.flags(c)
+	c.Flags().StringVar(&goalFile, "goal-file", "", "Path to the edited goal artifact (legacy targets)")
 	c.Flags().StringVar(&note, "note", "", "Optional operator note stored on the rescope marker")
 	c.Flags().StringVar(&pvcName, "pvc", "tide-projects", "PersistentVolumeClaim name holding project artifacts")
 	c.Flags().DurationVar(&writerTimeout, "writer-timeout", rescopeWriterTimeout,
