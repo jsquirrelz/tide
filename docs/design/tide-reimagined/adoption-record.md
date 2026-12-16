@@ -1,5 +1,38 @@
 # Adoption implementation record
 
+## December 15 verification status replay
+
+The [replay record](evidence/stage-halt-live-20261215/replay.json) covers
+manager and dashboard source `aaa6a286`. Both ran on the previously
+settled A06 Project. The original hold and resume took place on the earlier
+build. The new build read the same 13 Git outputs and Job UIDs. All
+execution records, revision admissions, approvals, budget and window
+matched. No additional work ran.
+
+* The [released Task](evidence/stage-halt-live-20261215/corrected-blocked.png)
+  showed the retained BLOCKED verdict and a resolved hold. Its readiness
+  stayed false. The [failed checks](evidence/stage-halt-live-20261215/corrected-second.png)
+  showed REPAIRABLE. The [accepted Task](evidence/stage-halt-live-20261215/corrected-third.png)
+  showed APPROVED, a matching revision and accepted artifact. Chrome made
+  no mutating requests and reported no HTTP errors or exceptions.
+* The first readiness comparison failed. The accepted child's resource
+  version changed during its parent's proof at 04:46:29 UTC. The Stage
+  returned to accepted at 04:46:31. Later comparisons passed. The
+  controller retained its identity checks. Two earlier pool reads also
+  reported an unstarted cache during startup.
+* A focused regression reproduced the approved sibling still asking for
+  approval. The fixed controller reports the Project verification hold
+  without changing admission or rewriting an unchanged condition. Real
+  API cases covered blocked, repairable and accepted checks. They passed
+  after the initial complexity lint failure was fixed. The frontend test
+  reproduced legacy wording on a Stage Task before the change. All 524
+  tests and the clean embedded dashboard comparison passed afterward.
+* The temporary manager and dashboard deployments, admission fault,
+  fixture webhooks and new image aliases were retired. The inference
+  and repository deployments were scaled to zero. All 52 original node
+  image aliases remained. The retained Project, Jobs and volumes were
+  preserved.
+
 ## December 15 live verification interruption
 
 The [A06 run](evidence/stage-halt-live-20261215/run.json) used manager
