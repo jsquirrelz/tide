@@ -1,5 +1,20 @@
 # Adoption implementation record
 
+## December 16 simultaneous legacy and Stage Jobs
+
+At `bd0fb9b3`, the [CLI import and coexistence check](evidence/stage-coexistence-20261216.json)
+kept two independent planner Jobs in the same namespace. One belonged to
+the legacy Project and the other to the imported Stage. With both switches
+off, removing the Stage Job settled its 250-cent reservation as one unknown
+cost. Recovery found neither pending usage nor a remaining reservation.
+The source Project retained its 39 fixture cents, spec, UID and base commit.
+Across the three disabled configurations, legacy reconciliation found the
+same Job UID, model, level and spec.
+
+This test exercises the API and fresh in-process reconciler instances.
+It has no scheduler. Live legacy progress, browser links and Helm restarts
+remain open for A18 and A19.
+
 ## December 16 tournament planning and role charges
 
 At `6c324175` the controller and admission webhook use the same panel rules
