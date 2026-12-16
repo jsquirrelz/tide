@@ -25,6 +25,35 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
 
+func TestSuppliedPlanLineage(t *testing.T) {
+	repo, dir, child, _ := gitManifestFixture(t)
+	parent := commitManifestFixture(t, repo, dir, []byte("containing manifest"))
+	base := commitManifestFixture(t, repo, dir, []byte("project base"))
+	later := commitManifestFixture(t, repo, dir, []byte("unreviewed"))
+	project := &tidev1.Project{}
+	project.UID = "source-uid"
+	project.Status.Git.BaseSHA = base.Commit
+	for _, tc := range []struct {
+		name                         string
+		manifest, artifact, children tidev1.StageArtifactRef
+		valid                        bool
+	}{
+		{"pinned predecessor", parent, child, child, true},
+		{"child after parent but in project", parent, base, base, false},
+		{"parent after base", later, child, child, false},
+		{"split binding", parent, child, parent, false},
+		{"foreign author", parent, child, tidev1.StageArtifactRef{Commit: child.Commit, SourceUID: "other"}, false},
+		{"execution claim", parent, tidev1.StageArtifactRef{Commit: child.Commit, SourceUID: child.SourceUID, ExecutionID: "worker"}, child, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan := &tidev1.StagePlanBinding{Artifact: tc.artifact, ChildrenManifest: tc.children}
+			if err := VerifySuppliedPlanLineage(t.Context(), repo, project, tc.manifest.Commit, plan); (err == nil) != tc.valid {
+				t.Fatalf("valid=%t, got %v", tc.valid, err)
+			}
+		})
+	}
+}
+
 func TestReadPendingPlanChildren(t *testing.T) {
 	for _, scenario := range []string{"valid", "policy changed", "manifest hash", "plan digest", "approval", "unsealed binding", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {

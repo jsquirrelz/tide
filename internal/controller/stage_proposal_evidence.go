@@ -29,6 +29,10 @@ import (
 // proposal using the same source/content rules as planner context. It does not
 // establish acceptance, validate capabilities or authorize publication.
 func (r *StageReconciler) checkStageProposalEvidence(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, inventory *stageadmission.ProjectInventory, proposal *stageadmission.PlannerProposal) error {
+	return r.checkProposalRefs(ctx, repo, project, inventory, proposal, nil)
+}
+
+func (r *StageReconciler) checkProposalRefs(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, inventory *stageadmission.ProjectInventory, proposal *stageadmission.PlannerProposal, supplied *tidev1.StagePlanBinding) error {
 	if project == nil || inventory == nil || inventory.Project == nil || proposal == nil || inventory.Project.UID != project.UID || inventory.Project.ResourceVersion != project.ResourceVersion {
 		return fmt.Errorf("proposal evidence requires current Project inventory")
 	}
@@ -43,11 +47,31 @@ func (r *StageReconciler) checkStageProposalEvidence(ctx context.Context, repo *
 			members[string(scope.UID)] = scope
 		}
 	}
-	refs := stageProposalEvidenceRefs(proposal)
+	var author, manifest string
+	if supplied != nil && supplied.ChildrenManifest.SourceUID == string(project.UID) {
+		author = string(project.UID)
+		manifest = supplied.ChildrenManifest.Commit
+	}
+	refs, plans := stageProposalEvidenceRefs(proposal, author)
+	for _, plan := range plans {
+		if err := stageadmission.VerifySuppliedPlanLineage(ctx, repo, project, manifest, plan); err != nil {
+			return err
+		}
+		for _, ref := range []tidev1.StageArtifactRef{plan.Artifact, plan.ChildrenManifest} {
+			if _, err := stageadmission.ReadGitManifest(ctx, repo, ref, project.Spec.StageLimits); err != nil {
+				return err
+			}
+		}
+	}
 	return r.checkStageContextEvidence(ctx, repo, project, members, refs)
 }
 
-func stageProposalEvidenceRefs(proposal *stageadmission.PlannerProposal) []tidev1.StageArtifactRef {
+// Keep embedded plan files distinct from evidence. Even when a file serves
+// both purposes its use as context or acceptance evidence must still pass
+// the normal source checks.
+func stageProposalEvidenceRefs(proposal *stageadmission.PlannerProposal, author string) ([]tidev1.StageArtifactRef, []*tidev1.StagePlanBinding) {
+	var plans []*tidev1.StagePlanBinding
+	bindings := make(map[[2]tidev1.StageArtifactRef]bool)
 	refs := make([]tidev1.StageArtifactRef, 0)
 	seen := make(map[tidev1.StageArtifactRef]bool)
 	add := func(values ...tidev1.StageArtifactRef) {
@@ -71,10 +95,16 @@ func stageProposalEvidenceRefs(proposal *stageadmission.PlannerProposal) []tidev
 		for _, child := range proposal.Stages.Children {
 			add(child.Spec.ContextRefs...)
 			if plan := child.Spec.Plan; plan != nil {
-				add(plan.Artifact, plan.ChildrenManifest)
+				key := [2]tidev1.StageArtifactRef{plan.Artifact, plan.ChildrenManifest}
+				if author == "" || plan.Artifact.SourceUID != author {
+					add(plan.Artifact, plan.ChildrenManifest)
+				} else if !bindings[key] {
+					plans = append(plans, plan)
+					bindings[key] = true
+				}
 				criteria(plan.Acceptance, plan.NoWork)
 			}
 		}
 	}
-	return refs
+	return refs, plans
 }

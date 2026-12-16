@@ -119,6 +119,26 @@ func readPlanContent(ctx context.Context, repo *gogit.Repository, project *tidev
 	return proposal, raw, nil
 }
 
+// VerifySuppliedPlanLineage binds Project-authored plan files to the history
+// of the manifest naming them. A Git commit cannot embed its own hash.
+// Content, policy and parent admission are checked separately.
+func VerifySuppliedPlanLineage(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, manifest string, plan *tidev1.StagePlanBinding) error {
+	if project == nil || project.UID == "" || plan == nil || plan.Artifact.Commit != plan.ChildrenManifest.Commit {
+		return fmt.Errorf("supplied plan requires a Project and a single plan commit")
+	}
+	for _, ref := range []tidev1.StageArtifactRef{plan.Artifact, plan.ChildrenManifest} {
+		if ref.SourceUID != string(project.UID) || ref.ExecutionID != "" {
+			return fmt.Errorf("supplied plan requires Project-authored files")
+		}
+	}
+	if manifest != project.Status.Git.BaseSHA {
+		if err := requireCommitContains(ctx, repo, project.Status.Git.BaseSHA, manifest); err != nil {
+			return err
+		}
+	}
+	return requireCommitContains(ctx, repo, manifest, plan.Artifact.Commit)
+}
+
 // ReadSuppliedPlan authenticates a plan authored in the sealed parent
 // manifest. The caller separately checks the containing seal and current
 // policy under the Project Lease. No planner identity is synthesized.
@@ -151,6 +171,17 @@ func ReadSuppliedPlan(ctx context.Context, repo *gogit.Repository, chain *Ancest
 		}
 		if !reflect.DeepEqual(child.Spec.Plan, scope.Spec.Plan) {
 			break
+		}
+		if containing.Manifest.SourceUID == string(chain.Project.UID) {
+			manifest := containing.Manifest.Commit
+			if len(chain.Stages) == 1 {
+				// Root admission seals a normalized copy one commit above
+				// the initialized base. Only the base was authored.
+				manifest = chain.Project.Status.Git.BaseSHA
+			}
+			if err := VerifySuppliedPlanLineage(ctx, repo, chain.Project, manifest, scope.Spec.Plan); err != nil {
+				return nil, err
+			}
 		}
 		policy := ResolvePolicy(chain.PolicyLayers()...)
 		proposal, _, err := readPlanContent(ctx, repo, chain.Project, scope, policy)

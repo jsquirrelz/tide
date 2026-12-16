@@ -335,9 +335,13 @@ func newPhase2ReconcilersForTest(mgr ctrl.Manager) error {
 		return fmt.Errorf("PlanReconciler: %w", err)
 	}
 
+	// The legacy stub has no Stage completion reader or accounting store.
+	// Native Stage fixtures drive their own Task reconcilers in a separate
+	// namespace, including through deliberate restart boundaries.
 	if err := (&controller.TaskReconciler{
-		Client: mgrClient,
-		Scheme: mgr.GetScheme(),
+		WatchNamespace: "default",
+		Client:         mgrClient,
+		Scheme:         mgr.GetScheme(),
 		Deps: controller.TaskReconcilerDeps{
 			Dispatcher:           &stubDispatcher{},
 			Budget:               testBudgetStore,

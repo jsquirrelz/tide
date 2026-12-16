@@ -28,6 +28,26 @@ import (
 )
 
 var _ = Describe("Stage proposal evidence", Label("stage-execution"), func() {
+	It("keeps reused child plan files subject to independent evidence checks", func() {
+		ref := tidev1.StageArtifactRef{SourceUID: "project", Path: "plan.json"}
+		manifest := tidev1.StageArtifactRef{SourceUID: "project", Path: "children.json"}
+		plan := &tidev1.StagePlanBinding{Artifact: ref, ChildrenManifest: manifest}
+		proposal := &stageadmission.PlannerProposal{Stages: &stageadmission.ChildManifest[stageadmission.StageProposal]{
+			Children: []stageadmission.ManifestChild[stageadmission.StageProposal]{
+				{ChildKey: "left", Spec: &stageadmission.StageProposal{Plan: plan}},
+				{ChildKey: "right", Spec: &stageadmission.StageProposal{Plan: plan, ContextRefs: []tidev1.StageArtifactRef{ref}}},
+			},
+		}}
+		refs, nested := stageProposalEvidenceRefs(proposal, "project")
+		Expect(nested).To(ConsistOf(plan))
+		Expect(refs).To(ConsistOf(ref))
+		for _, author := range []string{"", "another-project"} {
+			refs, nested = stageProposalEvidenceRefs(proposal, author)
+			Expect(nested).To(BeEmpty())
+			Expect(refs).To(ConsistOf(ref, manifest))
+		}
+	})
+
 	It("verifies every reference location against its bound source and Git bytes", func() {
 		project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "evidence", Namespace: "default", UID: "evidence-project", ResourceVersion: "1"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
 		repo, ref := admissionManifestRepository(project, []byte("pinned evidence"))

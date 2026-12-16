@@ -112,7 +112,7 @@ func (r *StageReconciler) admitSuppliedStagePlan(ctx context.Context, scope *tid
 			if err := r.checkStageTaskProposalConfiguration(project, proposal); err != nil {
 				return err
 			}
-			if err := r.checkStageProposalEvidence(ctx, repo, project, inventory, proposal); err != nil {
+			if err := r.checkProposalRefs(ctx, repo, project, inventory, proposal, current.Spec.Plan); err != nil {
 				return err
 			}
 			if current.Status.PendingRevision != nil {
