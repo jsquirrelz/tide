@@ -23,6 +23,11 @@ prevented the import test from reaching its fault. Following the existing
 short Lease requeue let that test reach the injected error and pass.
 The scoped runs used local API servers without a scheduler or billed work.
 
+Both lint gates found zero issues on the revised source. The unit suite
+passed with 47 package results, including nativeaudit in 109.552 seconds.
+The minimum available host space was 3,237 MiB. The free-space guard
+deferred the next full integration run.
+
 ## December 16 Job and Pod activity
 
 [Focused checks](evidence/stage-activity-20261216/run.json) at `5d89faff`

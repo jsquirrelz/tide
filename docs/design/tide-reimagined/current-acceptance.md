@@ -1,5 +1,13 @@
 # Current adoption acceptance
 
+## 2026-12-16 — Join and interrupted import
+
+[Source checks and interruption evidence](evidence/stage-join-recovery-20261216.json)
+at `2c155335` cover both prerequisite orders, the real CLI join flow and
+the lost Job create response. Both lint targets and 47 unit package results
+passed. The previous full API suite timed out after a join failure. The
+revised source still needs the full integration and uncached race gates.
+
 ## 2026-12-16 — Tournament and retained accounting checks
 
 [Two focused API scenarios](evidence/stage-tournament-20261216/run.json)

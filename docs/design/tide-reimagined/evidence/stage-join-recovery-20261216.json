@@ -104,6 +104,29 @@
       "file": "rescope-join-lease-join.log",
       "sha256": "71ca64de70affc4d349ccbc1a11b3a4ffa95aeb30475a4bceff39cca4c9b622d",
       "observation": "The corrected import test followed the normal lease requeue. One of 83 selected, passed in 30.499s package time."
+    },
+    {
+      "file": "rescope-join-lease-lint-fix.log",
+      "sha256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+      "observation": "Zero findings."
+    },
+    {
+      "file": "rescope-join-lease-lint.log",
+      "sha256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+      "observation": "Zero findings."
+    },
+    {
+      "file": "rescope-join-lease-test.log",
+      "sha256": "17342659798be64146467de9361552fa0b831864af8f8e8cb42d72553bcf5eee",
+      "observation": "47 passing package results including nativeaudit and controller helpers."
     }
-  ]
+  ],
+  "sourceGates": {
+    "lintFix": 0,
+    "lint": 0,
+    "unitExit": 0,
+    "unitPackagePasses": 47,
+    "unitMinimumFreeMiB": 3237,
+    "integration": "The 5120 MiB launch guard deferred the next test-int-fast run. No integrated pass on this revision yet."
+  }
 }
