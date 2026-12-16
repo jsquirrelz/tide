@@ -1,0 +1,471 @@
+{
+  "date": "2026-12-15",
+  "runtimeSource": "8a41d7dd1f9e90a67b3bb47ba5f6e0107359770f",
+  "testAndMakefileFollowup": "688846f49639dcd6e7f786a1c1ee582fff60894f",
+  "scope": "Local API, Git, CLI and controller checks. The live read-only watch comparison used the retained diagnostic Project. No shipped-image build, provider spend or rollout.",
+  "inputComparison": {
+    "count": 1495,
+    "format": "Sorted tracked paths under hack, config, charts, test/integration/envtest plus all Go files, Makefile, go.mod, go.sum and docs/cli.md. Each path, space, SHA256 and newline hashed together.",
+    "fastIntegrationInputs": "a50953506e512f6c1c609c740f11e31092c5dab7291ae49303e7eeb4a866758a",
+    "planningInputs": "b0abd9ab8ce88ab63841882433a418a947066de7abd939fce63305328d77cd59",
+    "approvalInputs": "2c510fe5840891f9e628265bca16bc8548a2392cf626286e875db48178b7fa49"
+  },
+  "platform": {
+    "system": "darwin/amd64",
+    "go": "1.26.3",
+    "envtest": "1.36.2",
+    "helm": "3.16.3"
+  },
+  "observations": {
+    "A03": {
+      "acceptedControls": [
+        "valid scoped dependency on CREATE dry-run",
+        "title change",
+        "completed planner publication in unit test",
+        "dry-run planning reference to the actual recreated Stage UID"
+      ],
+      "refusals": [
+        "outside enabled namespace",
+        "foreign Project on CREATE and UPDATE",
+        "missing target UID",
+        "self dependency",
+        "ancestor completion",
+        "expanded planning/execution cycle",
+        "sealed goal",
+        "extra child",
+        "borrowed first plan",
+        "admitted Task prompt",
+        "same name and revision with old UID after API deletion and recreation"
+      ],
+      "concurrentAdmission": [
+        {
+          "bound": "maxActiveStages",
+          "limit": 3,
+          "attempted": 4
+        },
+        {
+          "bound": "maxActiveTasks",
+          "limit": 2,
+          "attempted": 4
+        },
+        {
+          "bound": "maxExpandedEdges",
+          "limit": 1,
+          "attempted": 2
+        }
+      ],
+      "result": "Two controller reconciliations overlap at child Create. The competitor requeues one second and then fails the bound. Only the first has a seal and verified children. Zero Jobs or spend.",
+      "open": "Repeat negative family and contested limits on shipped images."
+    },
+    "A04": {
+      "suppliedPlan": "Two Tasks, the second requires acceptance of the first. A new reconciler instance resumed at each boundary.",
+      "faults": [
+        "before first create",
+        "lost first create response",
+        "before second create",
+        "lost second create response",
+        "before seal",
+        "lost seal response"
+      ],
+      "result": "Stable UIDs and sealed revision on replay. No planner or Task execution. No Jobs or spend.",
+      "open": "Deployed manager process restart and reporter replay.",
+      "collision": "Foreign Project occupied the original pending child name. Replay rejected the owner and kept the foreign UID, resource version and spec unchanged. No seal, Jobs or spend."
+    },
+    "A05": {
+      "sameDigestCandidates": 2,
+      "refused": [
+        "ambiguous Project",
+        "other Stage UID",
+        "old resourceVersion",
+        "wrong revision",
+        "wrong digest"
+      ],
+      "acceptedRevision": 1,
+      "result": "Only the selected Stage bound the review and admitted a child. The sibling remained unapproved and unsealed.",
+      "open": "Publish material revision two and repeat with retained old approval."
+    },
+    "A19": {
+      "command": "tide stage-import",
+      "review": "tide.stage-import/v1",
+      "sourceCents": 39,
+      "targetCents": 0,
+      "changedDestinationRefused": true,
+      "distinctProjectUID": true,
+      "sourceUIDAndBaseUnchanged": true,
+      "preservedContextArtifact": true,
+      "recoveredRootUIDAndSeal": true,
+      "open": "New execution identities, coexisting legacy execution, shipping rollback and settlement."
+    },
+    "operator": {
+      "watch": "stage-a02-primary-20261215/watch.json",
+      "sha256": "61331dadae1f93741a4950532b95bc781c52b92bb3ac32f9b0b4c757d9d6ec06",
+      "readyAfterRootSeal": "RootStagesPending",
+      "readOnly": true
+    },
+    "planning": {
+      "before": "A wrong but well-formed child seal authorized a planner attempt. Root and planner controls ignored unknown holds.",
+      "after": "An absent admission or mismatched seal held the consumer. Restoring the exact seal recorded one attempt with the current prerequisite in its verified Git input. Replay preserved that receipt. No Jobs or spend.",
+      "unknownHolds": [
+        "BillingHalt",
+        "FailureHalt",
+        "VerifyHalt",
+        "RescopeHold",
+        "Culled",
+        "BudgetBlocked"
+      ],
+      "coverage": "Project root admission, planning with Project and ancestor holds, explicit False release, 12 focused controller tests.",
+      "logSHA256": {
+        "initial": "15b2c0b4e338e78aebf0bd5530e9b247974a365df283b985ab9b6d4ba34b8a19",
+        "seal": "c152e6ca73e921a6f78c5c47009fad3fe76db413ed1809dd2c8542f091e7e337",
+        "unknown-red": "f0ef7e59e1d4c9f41720d6c4b7c3db51c4892e237c8a431de77f841ca63194b0",
+        "unknown-green": "846f46f825369b4c8b03aedc98eadee3ee927216bb2f6f0dbf009f2a112be94c"
+      }
+    }
+  },
+  "developmentFailures": [
+    "An unproduced plan passed a server dry-run before the shared planner producer check.",
+    "Project readiness remained StageRuntimeUnavailable after a status-only seal before the root watch predicate changed.",
+    "Early drafts hit fixture compilation, Git directory permissions, provider configuration, missing workspace, Project status and admission Lease contention. The fixture uses the manager workspace and waits for the observed generation and Lease release.",
+    "Lint found one unallocated argument slice in the shared CLI helper. A fresh lint run passed after preallocation."
+  ],
+  "qualification": {
+    "testTierInventory": {
+      "total": 2755,
+      "counts": {
+        "test-controller-api": 1,
+        "test-controller-outcome-completion": 27,
+        "test-controller-outcome-protocol": 30,
+        "test-controller-stage-protocol": 71,
+        "test-controller-task-protocol": 72,
+        "test-envtest": 1,
+        "test-financial-protocol": 9,
+        "test-native-git-protocol": 76,
+        "test-stage-protocol": 319,
+        "unit": 2149
+      },
+      "completeAndDisjoint": true
+    },
+    "make test": {
+      "passPackages": 47,
+      "cachedPackages": 44,
+      "logSHA256": "bd69d3cc3d297caa50b2b41b8e5bbfaa7b73ae55f5718010ecad5898c88c86ef"
+    },
+    "make test-int-fast": {
+      "source": "8a41d7dd1f9e90a67b3bb47ba5f6e0107359770f",
+      "uncached": true,
+      "groups": [
+        {
+          "name": "envtest",
+          "package": "test/integration/envtest",
+          "seconds": 170.017
+        },
+        {
+          "name": "stage-protocol",
+          "package": "internal/stage",
+          "seconds": 165.322
+        },
+        {
+          "name": "native-git-protocol",
+          "package": "pkg/git",
+          "seconds": 127.79
+        },
+        {
+          "name": "financial-protocol",
+          "package": "internal/budget",
+          "seconds": 37.893
+        },
+        {
+          "name": "controller-stage-protocol",
+          "package": "internal/controller",
+          "seconds": 52.779
+        },
+        {
+          "name": "controller-outcome-protocol",
+          "package": "internal/controller",
+          "seconds": 171.035
+        },
+        {
+          "name": "controller-outcome-completion",
+          "package": "internal/controller",
+          "seconds": 77.793
+        },
+        {
+          "name": "controller-task-protocol",
+          "package": "internal/controller",
+          "seconds": 42.12
+        },
+        {
+          "name": "controller-api",
+          "package": "internal/controller",
+          "seconds": 605.395
+        }
+      ],
+      "logSHA256": "5e50e1ca2a1916f09fcd44ab80590022a429148d38fcd02e8f9bc5c2b90f5cf6",
+      "controllerSpecs": 466,
+      "envtestSpecs": 67
+    },
+    "make test-envtest": {
+      "source": "688846f49639dcd6e7f786a1c1ee582fff60894f",
+      "passed": 68,
+      "skipped": 0,
+      "logSHA256": "eddb19af9d19bdbdc14ad3a3a7ec0301701fb5e67d40db0623b239c1a4cd6519"
+    },
+    "lint": {
+      "lint-fix": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+      "lint": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4"
+    },
+    "otherGates": {
+      "fmt-check": "dd1df7a4dab8d79d30b061834e7e374f347fa30e51e9b72518f6dbed8cf8945a",
+      "tidy-check": "36a812c1170dbc592013601efd4879d8ab3abf5483bf80611dde0bc8687773ca",
+      "verify-no-aggregates": "fedc4750cb5a4dc465d61e802af1b707ed669a77ca76144854c04aa7c557a4a2",
+      "verify-no-legacy-api-refs": "82d986502dcc02580bf538af2ad0accb3e7378177ca59e8a16ef640a43678785",
+      "verify-no-sqlite-dep": "8ff52df27b983ade080c1e6a979a96f6d4bb39e88a1dc2b64accf55b80b871b3",
+      "verify-no-blocking": "5dd80cd11652284c9e0b923c69dc531396cab206a4aad668379606d50b9cffc4",
+      "verify-no-rbac-wildcards": "54bd6539d9d484786693572222a02ea31afb5e56c3627728f27e7f35b00f1ce1",
+      "verify-rbac-marker-discipline": "5b1a1db3067f57dd69ba01055b7e60c207ec17fd70254f2ede04a222e19ebb84",
+      "verify-license": "bc7a328d37b5824d1048653f6594bed0574a75c0a0f39d567facc71422cf2530",
+      "verify-docs": "4d4802b8524cd7dca4ecaf03ec9d61db44d9433ec0d7d2b0211caf5b5693385b",
+      "verify-chart-reproducible": "86d9eb6c7e777084cd6b24f34fc86392e92b16b220e1643886724b0c7cb6ba2a",
+      "verify-version-consistency": "fd7ea4e983c6cca11df5bd5d6367a5592088e6dc9724bcc043f79bb23cf8fc40",
+      "verify-chart-images-published": "344fa2c8a06ae28d271e6067a51b7c9dec43d8f284664d46c87abb0693a6d65d",
+      "helm-lint-validate": "4b2ab87c07fbdb1f22855fc420675f523639054d8b474cbde851d8b1149f2dae",
+      "helm-assert": "3ef5b49f85da1aa5b41879d29defcde2c5aacf8a002e0d815464c55f968d5e03",
+      "test-per-ns-rb": "c4974e76086705e5315d80c2649b598feda2510e8b1ead006aa0276eb69a27be",
+      "verify-langgraph-pins": "9b6ebcfa9761151eff46ca659af65586f9936f263f5f0b119201ca49345c805a",
+      "lint-config": "b9e089f2a5a17f8e41241039404b45e7ba15a5237f6d0ec95e56ff1b476020ce",
+      "verify-dashboard-freshness": "326bd33bf1faec81de3e74d198b53bee56777593d1ff6f2a2717195b6b430d60"
+    },
+    "dashboard": {
+      "passed": 524,
+      "files": 54,
+      "embeddedAssetsMatched": true
+    },
+    "schemaCheck": {
+      "parallelPasses": 2,
+      "negativeControl": "Deliberate extra module rejected",
+      "temporaryDirectoriesCleaned": true,
+      "originalSevenModelInventorySHA256": "3bb61532a81084ef67b63cb8661aa9c0b80b3d5b4618b3badc1289975e511f9e",
+      "logs": [
+        "03f4c25cfb3ee2381b3bbed5578a5ba934675cf4282fe7ac39811e9e596bd309",
+        "240cb7a805a061ef64b730ba03f2637e1e835a8231734691ef148477a9eaf5aa",
+        "905a8b77a9f47860bf2082b43f766b64000ec07bff7253dcc98dcd5ddeeabea2"
+      ]
+    },
+    "readOnlyProbe": {
+      "result": "FAIL",
+      "imageID": "sha256:211a918339ca43b1678da3324f91c54c5dc1fba1f184ce160085f5d3d579a187",
+      "method": "Rechecked probe g in retained test image offline with read-only root and fixture and writable scratch. No new image or change to isolation settings.",
+      "reason": "Bubblewrap could not create a new namespace.",
+      "logSHA256": "8d6fc287042c22f959dcf0e71e2989ad6305d64ef71eea569432cdc2a9c62548"
+    },
+    "make test-langgraph-verifier": {
+      "passed": 678,
+      "logSHA256": "8d8110722e45a0638460d19e9663ff77678e0593a738a533b09edfc242897687"
+    },
+    "runnerUnitTests": {
+      "passed": 3,
+      "logSHA256": "27c4a39d34ece4cbc66cc59cb0870c7abe4cc0a5f009205bdd0ea06a93f8b3ac"
+    },
+    "race": {
+      "commands": "make test-stage-race, 20m Go and 1500s outer watchdogs, -count=1 -race, GOMAXPROCS=4 GOFLAGS=-p=2, controller -parallel=3 GOGC=250",
+      "runs": [
+        {
+          "source": "688846f49639dcd6e7f786a1c1ee582fff60894f",
+          "logSHA256": "c02728f91395f71367baaba92d319958431f05a83c2a7f436c922e1bf0cf0a64",
+          "summarySHA256": "6218276c8a0d85363cb7e5ef6ba2085160c519795b934931a42f4af4756878df",
+          "groups": {
+            "stage": {
+              "result": "FAIL",
+              "exit": 1,
+              "packageSeconds": 565.707,
+              "topLevelPassed": 316,
+              "failed": [
+                "TestNestedOutcomeRequiresIndependentStageAcceptance"
+              ],
+              "skipped": [
+                "TestOutcomeOutputWorkerWireRoundTrip",
+                "TestExportStageCPUFullFixture"
+              ],
+              "dataRaceWarning": false,
+              "segfaultReported": true,
+              "workerGraceRejection": false,
+              "eventsSHA256": "80187326a663a2614081353da4d45e6f95e4e30b2ac197fd438980c99806e221",
+              "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "controller": {
+              "result": "FAIL",
+              "exit": 1,
+              "packageSeconds": 1049.034,
+              "topLevelPassed": 196,
+              "failed": [
+                "TestStageOutcomeDispatchLostResponses/creation_intent/after=false",
+                "TestStageOutcomeDispatchLostResponses/creation_intent",
+                "TestStageOutcomeDispatchLostResponses"
+              ],
+              "skipped": [
+                "TestStageOutcomeAdmissionProfile",
+                "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+                "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+              ],
+              "dataRaceWarning": false,
+              "segfaultReported": false,
+              "workerGraceRejection": true,
+              "eventsSHA256": "b1855c503bd872fe1626d7a4c40e347f48fc974847f3fcef3db874229d8481bf",
+              "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "stageCrash": {
+            "capture": "2026-12-15 19:32:49.7638 -0500",
+            "sha256": "c36a3f0acb78fa663f966f999795e08335e8ad1ab2817a1c213e160a6182e24b",
+            "signal": "SIGSEGV",
+            "diagnosis": "crashed on child side of fork pre-exec",
+            "imageUUID": "762d826c-24c6-339d-f24e-b252f176cb09",
+            "offset": "0x1f848",
+            "textBase": "0x1000000",
+            "symbol": "__tsan::TraceSwitchPartImpl(__tsan::ThreadState*)",
+            "method": "Verified UUID and __TEXT base with otool -l on the running stage.test binary, then go tool addr2line at 0x101f848. No complete stack. Root cause unresolved."
+          },
+          "controllerTiming": "The creation intent before-write case ran 30.47 s and failed the original worker/grace check. Separate low-priority API tests overlapped part of this run. Their impact was not isolated."
+        },
+        {
+          "source": "c0c328cd2e7a37da353f4882db358c692ebb889c",
+          "logSHA256": "3f8320c1b4880c519c6cc31e0360ce2c05a12d1f6a23bc46ca6020ffab59c885",
+          "summarySHA256": "3cd4ede713b626d182e83e2dd1c8448809931829afe58922129bb98d827d400b",
+          "groups": {
+            "stage": {
+              "result": "PASS",
+              "exit": 0,
+              "packageSeconds": 528.445,
+              "topLevelPassed": 317,
+              "failed": [],
+              "skipped": [
+                "TestOutcomeOutputWorkerWireRoundTrip",
+                "TestExportStageCPUFullFixture"
+              ],
+              "dataRaceWarning": false,
+              "segfaultReported": false,
+              "workerGraceRejection": false,
+              "eventsSHA256": "7d2f9604e0047deb77ea69e31956a194ad3a2c32f831a36ad5f25263ac97e788",
+              "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "outerSeconds": 543.4
+            },
+            "controller": {
+              "result": "PASS",
+              "exit": 0,
+              "packageSeconds": 1023.511,
+              "topLevelPassed": 198,
+              "failed": [],
+              "skipped": [
+                "TestStageOutcomeAdmissionProfile",
+                "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+                "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+              ],
+              "dataRaceWarning": false,
+              "segfaultReported": false,
+              "workerGraceRejection": false,
+              "eventsSHA256": "f5f2284f67e5ea7a64d925b95f347426bbe7020014646f7b466f8b77d6589050",
+              "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "outerSeconds": 1079.8
+            }
+          },
+          "GORACE": "history_size=4",
+          "scope": "Both complete groups in one invocation with more sanitizer history. No concurrent test suites. No change to timeouts or scope. This does not establish a cure for the earlier fork failure.",
+          "controllerTiming": "Same creation intent case passed in 26.33 seconds."
+        }
+      ]
+    },
+    "planningChecks": {
+      "source": "c0c328cd2e7a37da353f4882db358c692ebb889c",
+      "logs": {
+        "lint-fix": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+        "lint": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+        "test": "c6eba661802326b0160398ae5496c6be047dc5c9c8c9f80fb4011bbc98fc689b",
+        "verify-test-tiers": "8054d878ec423a02b4bb337dc25abc588eee85e77bce5b45f6182acb26a7b398",
+        "test-envtest": "a49ee12ef4507e6640811681bcd2769f099d6c43c5b366c953523e53d57d0004"
+      },
+      "testTierInventory": {
+        "total": 2756,
+        "counts": {
+          "test-controller-api": 1,
+          "test-controller-outcome-completion": 27,
+          "test-controller-outcome-protocol": 30,
+          "test-controller-stage-protocol": 72,
+          "test-controller-task-protocol": 72,
+          "test-envtest": 1,
+          "test-financial-protocol": 9,
+          "test-native-git-protocol": 76,
+          "test-stage-protocol": 319,
+          "unit": 2149
+        },
+        "completeAndDisjoint": true
+      },
+      "uncachedUnitPackages": 47,
+      "envtestSpecs": 71,
+      "skippedEnvtestSpecs": 0,
+      "make test-int-fast": {
+        "source": "c0c328cd2e7a37da353f4882db358c692ebb889c",
+        "uncached": true,
+        "envtestSpecs": 71,
+        "controllerSpecs": 466,
+        "logSHA256": "a6b2111dc45524c0844b8211a19b6e4d221b658309faf91f61ba25ccf4dc7d22",
+        "groups": [
+          {
+            "name": "envtest",
+            "package": "test/integration/envtest",
+            "seconds": 136.942
+          },
+          {
+            "name": "stage-protocol",
+            "package": "internal/stage",
+            "seconds": 151.497
+          },
+          {
+            "name": "native-git-protocol",
+            "package": "pkg/git",
+            "seconds": 82.778
+          },
+          {
+            "name": "financial-protocol",
+            "package": "internal/budget",
+            "seconds": 21.279
+          },
+          {
+            "name": "controller-stage-protocol",
+            "package": "internal/controller",
+            "seconds": 85.116
+          },
+          {
+            "name": "controller-outcome-protocol",
+            "package": "internal/controller",
+            "seconds": 103.425
+          },
+          {
+            "name": "controller-outcome-completion",
+            "package": "internal/controller",
+            "seconds": 71.078
+          },
+          {
+            "name": "controller-task-protocol",
+            "package": "internal/controller",
+            "seconds": 33.632
+          },
+          {
+            "name": "controller-api",
+            "package": "internal/controller",
+            "seconds": 592.708
+          }
+        ]
+      }
+    },
+    "otherGateScope": "Separate checks on the admission source and isolated schema recipe before the planning follow-up. Dashboard and verifier checks used local dependencies.",
+    "release": {
+      "shippedImages": "not built",
+      "kind": "not run",
+      "recheck": "The dedicated diagnostic node matched its recorded container ID and Kubernetes UID. All four diagnostic managers were at zero desired replicas. No tide-test cluster was present. No inactive build cache entries remained.",
+      "dockerOverlayFreeGiB": 3.2,
+      "nodeDataFreeGiB": 2.5,
+      "tagCollision": "The Kind prep target builds with existing local image tags. No image was retagged or removed."
+    }
+  },
+  "planningSource": "c0c328cd2e7a37da353f4882db358c692ebb889c"
+}

@@ -1,5 +1,120 @@
 # Adoption implementation record
 
+## December 15 admission, contention and operator checks
+
+The [source checks](evidence/stage-admission-20261215.json) exercise
+the issues found during the [primary A02 diagnostic](evidence/stage-a02-primary-20261215/run.json).
+That run used an earlier manager. These follow-up API tests use the real
+TLS webhooks, Kubernetes API server and etcd in envtest. They exercise the
+admission code without starting provider Jobs.
+
+* At `8a41d7dd`, dependency writes are checked against the Project's
+  current graph including the proposed Stage or Task. The API rejected
+  self, unknown UID, foreign Project, ancestor completion and expanded
+  planning/execution cycle cases. A valid dependency-bearing create
+  passed a dry run. A create outside the development namespace was
+  rejected at the namespace gate. A sealed proposal accepted a title
+  change and rejected a goal change, extra child and borrowed plan.
+  A unit test covers legitimate initial publication by a settled planner.
+  The serialized checks still validate the full candidate batch.
+* In three contention cases one reconciler paused before creating
+  its first child and another tried to admit a valid sibling batch.
+  The second requested a one-second requeue. After the first sealed,
+  the second exceeded the configured bound of three active Stages,
+  two active Tasks or one expanded execution edge. Only the first
+  branch had children. The other retained its pending intent. The
+  exact children passed Git verification, with zero Jobs and spend.
+* For a supplied plan, fresh reconciler instances resumed before and
+  after each of two Task creates and the parent seal. They preserved
+  the original UIDs, dependencies and seal. No planner execution was
+  required. The reviewed CLI import separately recovered before and
+  after a root create and after a lost seal response. The new Project
+  retained the source artifact with a new UID and no inherited charge.
+  The original Project kept its UID, Git base and 39 cents.
+* A status-only root seal left the Project on its previous observation
+  when all member notifications arrived first. The Project controller now
+  watches the admission record and ignores unrelated readiness writes.
+  Both workflows reached `RootStagesPending` with the current generation.
+  The fixture waits for the manager's workspace observation and Lease
+  release before the next writer. A busy Lease can requeue. The tests
+  still require each injected child and seal write failure.
+* The [CLI comparison](evidence/stage-a02-primary-20261215/watch.json)
+  used the retained, accepted A02 Project. The older binary displayed
+  `Pending` and zero active Milestones. The rebuilt `tide watch` displayed
+  the Project UID, current acceptance and both recorded switch conditions.
+  The resource version stayed at `31283`. These are the last manager
+  observations. They do not indicate whether the manager is running.
+* Two approval candidates had identical plan digests. The CLI listed
+  both and refused the ambiguous Project target. It also refused the
+  other UID, an old resource version, an incorrect revision and a wrong
+  digest. The exact approval bound only the selected Stage to its
+  revision, artifact and policy. Only that Stage admitted a child.
+  A material second revision remains untested.
+* At `8a41d7dd`, all nine uncached `make test-int-fast` groups passed,
+  including 67 envtest specs and all 466 controller API specs. The
+  inventory assigned all 2,755 tests to disjoint tiers. `make test`
+  reported 47 successful packages, 44 cached. The approval follow-up
+  at `688846f4` passed both lint targets and 68 of 68 envtest specs.
+  Separate checks passed for 524 dashboard tests in 54 files, embedded
+  asset equality, 678 local verifier tests and the 19 gates listed in
+  the source evidence. Two simultaneous schema checks passed in separate
+  temporary directories. A deliberate extra model failed the comparison.
+  The seven pre-existing files at the former shared path stayed unchanged.
+* Two real API replacements exercised the distinction between name and
+  identity. The webhook rejected a planning edge to a deleted Stage UID
+  and allowed the new UID at that name. After an interrupted root write,
+  a different Project's Stage occupied the original name. Replay refused
+  the ownership collision, preserved the occupant's UID, version and
+  spec, and left the original Project unsealed without Jobs or spend.
+* The first dependent-planner test recorded an attempt even after the
+  source plan's child seal was replaced with another validly formatted
+  digest. The controller now reuses the full materialization verifier
+  for plan prerequisites and Stage context. With the admission missing
+  or the seal changed, the dependent had no execution. With the original
+  seal restored it recorded a single attempt. The Git input matched the
+  pinned prerequisite and a second reconciliation kept the same receipt.
+* The planner treated six uncertain hold conditions as clear. At
+  `c0c328cd` Project root admission, planner input and plan publication
+  share the ancestry checks used by Tasks and outcomes. Project budget
+  bypasses remain explicit. The regression checks stale `Unknown`
+  conditions on the Project and an ancestor and the transition to
+  explicit `False`. Publication also rechecks prerequisite and context
+  evidence. Both lint targets passed, all 47 unit packages ran uncached,
+  the inventory assigned all 2,756 tests and 71 of 71 envtest specs
+  passed. All nine uncached groups passed again in `make test-int-fast`,
+  including 71 envtest and 466 controller API specs with zero skips
+  in those two suites. The 1,495 qualification inputs matched the
+  clean copy before and after the run.
+* On `688846f4`, the combined race run failed both groups. Stage had
+  316 top-level passes, one failure and two skips. The macOS crash
+  occurred in the child before Git started. Matching the executable
+  UUID and instruction offset located the fault in ThreadSanitizer's
+  trace switch. The underlying cause remains unresolved. The controller
+  had 196 passes, one failure and three skips. Recovery before the
+  creation-intent write took 30.47 seconds and failed the original
+  worker and Job grace check. Separate envtest work overlapped that
+  run. Neither log contained a data race warning.
+* At `c0c328cd`, one `make test-stage-race` invocation passed both
+  uncached groups on macOS. Stage passed 317 top-level tests with two
+  existing skips in 543.4 seconds. The controller passed 198 with three
+  existing skips in 1,079.8 seconds. Both times include compilation.
+  No data race warning appeared. The creation-intent case passed in
+  26.33 seconds. This run used `GORACE=history_size=4` and ran without
+  other suites. Both groups retained their original 1,200-second Go
+  timeout, 1,500-second outer limit, parallelism and assertions. This
+  pass does not establish why the earlier fork failed.
+
+The [shipping and provider gates](current-acceptance.md) remain open.
+These checks do not exercise a separate reporter process or manager
+process restart. The Docker read-only verifier probe still fails at
+Bubblewrap namespace creation. No isolation settings were relaxed.
+After the ownership check, the dedicated diagnostic node had 3.2 GiB
+free on the Docker overlay and 2.5 GiB on its separate data mount.
+There were no unused build cache entries. The four diagnostic managers
+remained at zero replicas. The separate `tide-test` cluster was absent.
+Its preparation target would reuse existing image tags on this host.
+No shipping image build, cluster teardown or provider run took place.
+
 ## December 15 uninterrupted different-depth qualification
 
 The [primary run](evidence/stage-a02-primary-20261215/run.json) passed after 1,124.67 seconds of
@@ -39,7 +154,7 @@ suite. Earlier failed runs retain their original results.
   browser exceptions. No retained Event was available.
 * The diagnostic API allowed dry-run changes to a sealed goal, a self
   dependency and a nonexistent target UID. The stored spec and generation
-  remained unchanged. This finding requires separate admission fixes.
+  remained unchanged. The [follow-up checks](#december-15-admission-contention-and-operator-checks) cover the fixes in envtest.
   The manager was subsequently scaled to zero after a fresh check of the
   18 executions, budget and successful Jobs. The cluster, images and
   evidence remain available.

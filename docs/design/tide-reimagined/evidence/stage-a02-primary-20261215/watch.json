@@ -1,0 +1,27 @@
+{
+  "projectUID": "a9234b48-0a3d-4004-92a2-75c9dc19d73b",
+  "version": "31283",
+  "old": "stage-isolated-uix-1215-g/repository-a02-isolated-uix-1215-g phase=Pending active_milestones=0",
+  "new": "stage-isolated-uix-1215-g/repository-a02-isolated-uix-1215-g uid=a9234b48-0a3d-4004-92a2-75c9dc19d73b topology=stages ready=True(StageProjectAccepted) admission=True(EnabledByManager) dispatch=True(EnabledByManager)",
+  "unchanged": true,
+  "conditions": [
+    {
+      "type": "StageReady",
+      "status": "True",
+      "reason": "StageProjectAccepted",
+      "observedGeneration": 1
+    },
+    {
+      "type": "StageAdmissionEnabled",
+      "status": "True",
+      "reason": "EnabledByManager",
+      "observedGeneration": 1
+    },
+    {
+      "type": "StageDispatchEnabled",
+      "status": "True",
+      "reason": "EnabledByManager",
+      "observedGeneration": 1
+    }
+  ]
+}
