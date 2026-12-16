@@ -1,5 +1,19 @@
 # Adoption implementation record
 
+## December 16 verification status source checks
+
+[Source verification](evidence/stage-halt-live-20261215/replay.json)
+for `aaa6a286` passed both uncached race groups in one serial invocation.
+The Stage group passed 317 top-level tests and skipped two. The controller
+group passed 201 and skipped three. Each kept the 20-minute Go timeout
+and 1,500-second external watchdog. The nine fast integration groups
+passed without retries. After generation and testing, 1,501 checked
+inputs, the frontend source and the embedded dashboard matched the
+working tree. The unit run preceded the embedded asset refresh in the
+private copy. The final controller API, race and fast integration runs
+used the updated bundle. All four dashboard Go test packages also passed
+an uncached rerun against the refreshed bundle.
+
 ## December 15 verification status replay
 
 The [replay record](evidence/stage-halt-live-20261215/replay.json) covers

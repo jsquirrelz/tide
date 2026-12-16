@@ -1,5 +1,14 @@
 # Current adoption acceptance
 
+## 2026-12-16 — Status replay source checks
+
+Both uncached race suites passed for `aaa6a286` with 317 Stage and 201
+controller passes and five existing skips. All nine fast integration
+groups passed, including 72 envtest and 467 controller API cases.
+The [replay evidence](evidence/stage-halt-live-20261215/replay.json)
+records the selected tests, watchdogs, skips, timings and log hashes.
+Shipping-image qualification remains open.
+
 ## 2026-12-15 — Verification status replay
 
 At `aaa6a286`, [the retained A06 replay](evidence/stage-halt-live-20261215/replay.json)

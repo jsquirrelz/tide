@@ -355,6 +355,111 @@
       "ui-green": "5cf42cc52b9869faaf250e859079531c6d6302024bfe3c268a787ef47f4c29bb",
       "ui-suite": "3fd8567f16d9eecd9325be16ba9dad596a04a1047af5ffa56a6a9f74f7be972b",
       "ui-fresh": "214b41b0d6052724de4f5396119f0e65770d72494fff80f7471301a6e9333d96"
+    },
+    "race": {
+      "command": "make test-stage-race",
+      "GORACE": "history_size=4",
+      "exit": 0,
+      "results": [
+        {
+          "group": "stage",
+          "passed": 317,
+          "skipped": [
+            "TestOutcomeOutputWorkerWireRoundTrip",
+            "TestExportStageCPUFullFixture"
+          ],
+          "packageSeconds": 538.936,
+          "finishedAt": "2026-12-15T23:59:25.864232-05:00",
+          "eventsSHA256": "223f0099ae4e47060edb9f12d3ab17e1ba61e48030de3b40f1922224704676f6",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "group": "controller",
+          "passed": 201,
+          "skipped": [
+            "TestStageOutcomeAdmissionProfile",
+            "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+            "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+          ],
+          "packageSeconds": 972.416,
+          "finishedAt": "2026-12-16T00:16:27.801079-05:00",
+          "eventsSHA256": "a9af704ddcab8ac6913b4341fba8f20b7847b6c5ff6ef88ea46827dbe41244a7",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "logSHA256": "ed2408fca3e53f671d6f7af8e8bc4e1501aea46bed897cb8bf36f6877e661460",
+      "summary": [
+        "stage: GOMAXPROCS=4 GOFLAGS=-p=2 /usr/local/bin/timeout 1500s go test -race -count=1 -v -json -timeout=20m ./internal/stage/...",
+        "stage: PASS exit=0 top-level passes=317 failures=0 skipped tests/subtests=2",
+        "  skipped: TestOutcomeOutputWorkerWireRoundTrip, TestExportStageCPUFullFixture",
+        "  elapsed: 554.2s",
+        "controller: GOMAXPROCS=4 GOFLAGS=-p=2 GOGC=250 /usr/local/bin/timeout 1500s go test -parallel=3 -race -count=1 -v -json -timeout=20m ./internal/controller/... -run '^Test(Stage|Native)'",
+        "controller: PASS exit=0 top-level passes=201 failures=0 skipped tests/subtests=3",
+        "  skipped: TestStageOutcomeAdmissionProfile, TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection, TestStageTaskExecutorAdmissionCapturedDiagnostic",
+        "  elapsed: 1023.7s"
+      ]
+    },
+    "fastIntegration": {
+      "command": "make test-int-fast",
+      "exit": 0,
+      "envtest": 72,
+      "controllerAPI": 467,
+      "logSHA256": "03c5930a2604522b016b6125d4682a74a21e7e561cac10122c2981f26f752797",
+      "groups": [
+        {
+          "target": "test-envtest",
+          "package": "test/integration/envtest",
+          "seconds": 140.362
+        },
+        {
+          "target": "test-stage-protocol",
+          "package": "internal/stage",
+          "seconds": 131.278
+        },
+        {
+          "target": "test-native-git-protocol",
+          "package": "pkg/git",
+          "seconds": 56.07
+        },
+        {
+          "target": "test-financial-protocol",
+          "package": "internal/budget",
+          "seconds": 11.778
+        },
+        {
+          "target": "test-controller-stage-protocol",
+          "package": "internal/controller",
+          "seconds": 29.029
+        },
+        {
+          "target": "test-controller-outcome-protocol",
+          "package": "internal/controller",
+          "seconds": 100.583
+        },
+        {
+          "target": "test-controller-outcome-completion",
+          "package": "internal/controller",
+          "seconds": 50.346
+        },
+        {
+          "target": "test-controller-task-protocol",
+          "package": "internal/controller",
+          "seconds": 28.822
+        },
+        {
+          "target": "test-controller-api",
+          "package": "internal/controller",
+          "seconds": 594.38
+        }
+      ]
+    },
+    "comparison": "After the runs, 1501 tracked inputs, dashboard/web/src and cmd/dashboard/embed/dist matched the working tree. The Go unit run preceded refreshing the embedded UI in the private copy. API, race and fast integration ran with the updated bundle.",
+    "dashboardRerun": {
+      "command": "go test -short -count=1 -timeout 360s ./cmd/dashboard/...",
+      "packagesPassed": 4,
+      "embeddedBundle": "updated",
+      "exit": 0,
+      "logSHA256": "3aeefe83f15d367d181dd9811f6fba0a03783406052bcec06e513c86d0df9648"
     }
   }
 }
