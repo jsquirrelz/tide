@@ -32,6 +32,7 @@ import (
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	controller "github.com/jsquirrelz/tide/internal/controller"
 	"github.com/jsquirrelz/tide/internal/gates"
+	"github.com/jsquirrelz/tide/internal/owner"
 	"github.com/jsquirrelz/tide/internal/pool"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
@@ -43,7 +44,7 @@ import (
 //     at AwaitingApproval → annotate approve-milestone=true → Eventually
 //     Succeeded and annotation consumed.
 //  2. TestRejectHalts — operator writes reject annotation on Project mid-run
-//     → all in-flight up-stack CRDs reach Status.Phase=Failed with
+//     → the Milestone parks without failing, with
 //     Reason=RejectedByUser and Message containing the operator reason.
 //  3. TestWavePauseBetweenWaves — Project.Gates.PauseBetweenWaves=true; 2-
 //     wave Task DAG; wave 0 Succeeded → Plan Condition WaveOrLevelPaused
@@ -127,6 +128,7 @@ var _ = Describe("Plan 12-03 — GATE-04 descent hold envtest (run-1 finding-1 r
 			}, 15*time.Second, 50*time.Millisecond).Should(Equal("AwaitingApproval"))
 
 			// 3. Materialize five Phase children (Status.Phase="" — the reporter path).
+			phaseUIDs := make([]types.UID, len(phaseNames))
 			phaseReconcilers := make([]*controller.PhaseReconciler, len(phaseNames))
 			for i, phName := range phaseNames {
 				ph := &tideprojectv1alpha3.Phase{
@@ -139,17 +141,13 @@ var _ = Describe("Plan 12-03 — GATE-04 descent hold envtest (run-1 finding-1 r
 				}
 				Expect(k8sClient.Create(ctx, ph)).To(Succeed())
 				waitITCacheSync(phName, &tideprojectv1alpha3.Phase{})
+				phaseUIDs[i] = ph.UID
 				phaseReconcilers[i] = newPhaseReconcilerForGateIT()
 			}
 
 			// 4. Drive all five PhaseReconcilers 3 times each while parent is parked.
 			// The GATE-04 D-02 hold must prevent ANY planner Job creation.
-			var jobsBefore batchv1.JobList
-			_ = k8sClient.List(ctx, &jobsBefore, client.InNamespace("default"),
-				client.MatchingLabels{"batch.kubernetes.io/job-name": ""})
-			// Use namespace-scoped list without label filter for full count.
-			_ = k8sClient.List(ctx, &jobsBefore, client.InNamespace("default"))
-			jobCountBefore := len(jobsBefore.Items)
+			Expect(gateJobNames(ctx, "phase", phaseUIDs...)).To(BeEmpty(), "no planner may start before the first manual drive")
 
 			for i, phName := range phaseNames {
 				for range 3 {
@@ -171,13 +169,8 @@ var _ = Describe("Plan 12-03 — GATE-04 descent hold envtest (run-1 finding-1 r
 				}(phName)
 			}
 
-			// Assert: no new planner Jobs — zero tide-phase-* Jobs in namespace.
-			// This is the EXACT run-1 finding-1 symptom: 5 planners fired before review.
-			var jobsAfter batchv1.JobList
-			_ = k8sClient.List(ctx, &jobsAfter, client.InNamespace("default"))
-			jobCountAfter := len(jobsAfter.Items)
-			Expect(jobCountAfter).To(Equal(jobCountBefore),
-				"zero planner Jobs must exist while parent Milestone is AwaitingApproval (GATE-04 run-1 finding-1: 5 planners fired ~1s after park)")
+			Expect(gateJobNames(ctx, "phase", phaseUIDs...)).To(BeEmpty(),
+				"GATE-04: no Phase planner may run while the parent awaits approval")
 
 			// 5. Approve the Milestone via the annotation-based approval flow.
 			// Direct status patching to "Running" races with the reconciler which
@@ -213,16 +206,10 @@ var _ = Describe("Plan 12-03 — GATE-04 descent hold envtest (run-1 finding-1 r
 
 			// Assert: planner Jobs now exist for the Phase children (dispatch unblocked).
 			Eventually(func(g Gomega) {
-				var jobsNow batchv1.JobList
-				g.Expect(mgrClient.List(ctx, &jobsNow, client.InNamespace("default"))).To(Succeed())
-				plannerJobs := 0
-				for i := range jobsNow.Items {
-					if strings.HasPrefix(jobsNow.Items[i].Name, "tide-phase-") {
-						plannerJobs++
-					}
-				}
-				g.Expect(plannerJobs).To(BeNumerically(">=", 1),
-					"at least one planner Job must be created after Milestone approval (D-02 hold released)")
+				names, err := gateJobNames(ctx, "phase", phaseUIDs...)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(names).To(ContainElement(HavePrefix("tide-phase-")),
+					"approval must release a planner for one of these five Phase UIDs")
 			}, 10*time.Second, 200*time.Millisecond).Should(Succeed())
 		})
 	})
@@ -464,15 +451,11 @@ var _ = Describe("Plan 04-05 Task 3 — gate-flow envtest", Label("envtest", "ph
 				g.Expect(c.Message).To(ContainSubstring("operator stop"))
 			}, 15*time.Second, 100*time.Millisecond).Should(Succeed())
 
-			// No new Jobs while rejected.
-			var jobsBefore batchv1.JobList
-			Expect(mgrClient.List(ctx, &jobsBefore, client.InNamespace("default"))).To(Succeed())
-			jobCountBefore := len(jobsBefore.Items)
+			// The shared manager can reconcile before the first manual drive.
+			// Even one pre-existing Job for this Milestone violates rejection.
+			Expect(gateJobNames(ctx, "milestone", ms.UID)).To(BeEmpty())
 			driveMSReconcile(r, msName, 3)
-			var jobsAfter batchv1.JobList
-			Expect(mgrClient.List(ctx, &jobsAfter, client.InNamespace("default"))).To(Succeed())
-			Expect(jobsAfter.Items).To(HaveLen(jobCountBefore),
-				"no new Jobs must be created while rejected")
+			Expect(gateJobNames(ctx, "milestone", ms.UID)).To(BeEmpty(), "no Jobs may run while rejected")
 
 			// Simulated tide resume: clear the reject annotation via gates.ConsumeReject.
 			var currentProj tideprojectv1alpha3.Project
@@ -498,6 +481,11 @@ var _ = Describe("Plan 04-05 Task 3 — gate-flow envtest", Label("envtest", "ph
 				g.Expect(mgrClient.Get(ctx, types.NamespacedName{Name: msName, Namespace: "default"}, &ms2)).To(Succeed())
 				g.Expect(ms2.Status.Phase).NotTo(Equal("Failed"),
 					"D-05: Milestone must not be Failed after reject annotation cleared")
+				var planner batchv1.Job
+				key := types.NamespacedName{Namespace: ms.Namespace, Name: "tide-milestone-" + msUID + "-1"}
+				g.Expect(k8sClient.Get(ctx, key, &planner)).To(Succeed())
+				g.Expect(metav1.IsControlledBy(&planner, ms)).To(BeTrue(), "resume must release this Milestone")
+				g.Expect(planner.Labels[owner.LabelProjectUID]).To(Equal(string(proj.UID)))
 			}, 15*time.Second, 100*time.Millisecond).Should(Succeed())
 		})
 	})
@@ -874,6 +862,29 @@ func waitITCacheSync(name string, obj client.Object) {
 		"timed out waiting for cache to sync object default/%s", name)
 }
 
+// gateJobNames observes the API directly. Other fixtures share the namespace.
+// Check owner, label and deterministic name independently so a malformed
+// planner cannot hide a premature dispatch by dropping one identity.
+func gateJobNames(ctx context.Context, level string, uids ...types.UID) ([]string, error) {
+	var jobs batchv1.JobList
+	if err := k8sClient.List(ctx, &jobs, client.InNamespace("default")); err != nil {
+		return nil, err
+	}
+	var names []string
+	for i := range jobs.Items {
+		job := &jobs.Items[i]
+		ref := metav1.GetControllerOf(job)
+		for _, uid := range uids {
+			if (ref != nil && ref.UID == uid) || job.Labels["tideproject.k8s/"+level+"-uid"] == string(uid) ||
+				strings.HasPrefix(job.Name, "tide-"+level+"-"+string(uid)+"-") {
+				names = append(names, job.Name)
+				break
+			}
+		}
+	}
+	return names, nil
+}
+
 // cleanupGateFlowFixture removes Project + Milestone + Phase + Plan + Tasks
 // after each test. planName / phaseName may be empty for tests that don't
 // create those resources.
@@ -936,11 +947,16 @@ func cleanupGateFlowFixture(projectName, planName, msName, phaseName string) {
 		_ = k8sClient.Update(c, proj)
 		_ = k8sClient.Delete(c, proj)
 	}
+	if proj.UID == "" {
+		return
+	}
 	var jobs batchv1.JobList
-	_ = k8sClient.List(c, &jobs, client.InNamespace("default"))
+	Expect(k8sClient.List(c, &jobs, client.InNamespace("default"), client.MatchingLabels{
+		owner.LabelProjectUID: string(proj.UID),
+	})).To(Succeed())
 	for i := range jobs.Items {
-		j := jobs.Items[i]
-		_ = k8sClient.Delete(c, &j)
+		job := &jobs.Items[i]
+		Expect(client.IgnoreNotFound(k8sClient.Delete(c, job, client.Preconditions{UID: &job.UID}))).To(Succeed())
 	}
 }
 
