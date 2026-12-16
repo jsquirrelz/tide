@@ -1,5 +1,50 @@
 # Adoption implementation record
 
+## December 16 revision-bound cull and rescope
+
+The [A08 checks](evidence/stage-rescope-20261216.json) use the CLI,
+Kubernetes admission webhooks, native controllers and real Git objects.
+Envtest stores Job objects. It does not run the worker containers.
+
+The first combined cull suite at `a7a35b1b` passed 75 of 78 specs. One
+operator met a busy Project lease and two controllers saw conflicts on
+the same lease during acquisition. At `b9fa4f3c`, the six affected
+cull and ancestor cases passed with the original seed `1797420973`.
+The operator retries acquisition for up to five seconds and rechecks the
+snapshot under the lease. Work, renewal and release failures still surface.
+An orphan Pod held the interrupted reservation until its removal. With
+absence proven before creation intent, the executor settled for zero.
+
+The first serialized rescope test reached an unknown CLI flag after an
+earlier disk-full failure. Both subsequent modes preserved the sibling
+Job UID and its 250-cent reservation. Drain waited with both reservations
+intact until the test removed the selected Job. In both cases the Project
+recorded 250 synthetic cents and cleared pending usage. The controller
+kept the first revision's seal and Task, created a distinct Task at
+revision two and held the old join. Replaying the request left the
+resource version unchanged. A conflicting request failed.
+
+A negative control exposed a validly hashed empty replacement that could
+interrupt the old branch before validation. The corrected webhook checks
+the child manifest and graph before recording the request. Both modes
+then rejected accidental empty work without changing the Stage or holding
+the executor. The join still needs a positive revalidation run. No shipping
+acceptance or external spend follows from these checks.
+
+The combined source at `c2f0690b` passed both lint targets and 47 unit
+packages. Helm lint, chart reproducibility, read-only dashboard RBAC,
+the default-off flags, four scoped combinations and unscoped activation
+refusals passed. These are render checks. Restart and settlement with the
+shipped manager remain open. At `3ec4bcf9`, a dispatch hold started listing
+both enabled providers directly from the registry. A regression first
+reproduced the missing OpenAI entry and then passed for both providers.
+
+The combined API group at seed `1797425315` failed. The legacy Phase
+boundary test observed a child Plan in Running after writing Succeeded.
+The ten-minute suite watchdog then expired with 71 of 80 specs finished.
+Both rescope cases passed before expiry. The reference logs retain the
+failed boundary assertion and the watchdog result.
+
 ## December 16 nested supplied plans and ancestor limits
 
 The [four A09 controls](evidence/stage-ancestor-limits-20261216.json)

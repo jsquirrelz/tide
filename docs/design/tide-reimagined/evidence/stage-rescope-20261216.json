@@ -1,0 +1,199 @@
+{
+  "date": "2026-12-16",
+  "scope": "A08 source diagnostics with real CLI, envtest 1.36.2 webhooks, Git, Stage and Task reconcilers, budget store and native Job writes. No kubelet or provider. Amounts in simulated cents.",
+  "fixtures": [
+    "test/integration/envtest/stage_cull_test.go",
+    "test/integration/envtest/stage_rescope_test.go",
+    "test/integration/envtest/stage_capacity_test.go"
+  ],
+  "cull": {
+    "source": "a7a35b1b30f3ea6407839d66632d32fe5b2a221d",
+    "firstCombinedAttempt": {
+      "log": "controls-normalized-test-int-fast.log",
+      "sha256": "0fedc63cf9a78c4eafd0ba913968aa591b83b0f391b4b90564c23924938f4bb4",
+      "seed": 1797420973,
+      "seconds": 279.065,
+      "passed": 75,
+      "failed": 3,
+      "pending": 0,
+      "skipped": 0
+    },
+    "failure": "One operator acquisition saw the busy lease. Two Task acquisitions conflicted on the named Project lease.",
+    "leaseFix": "b9fa4f3cecba04bb17e8ec2803683bf93f307060",
+    "sameSeedFocusedReplay": {
+      "log": "controls-contention-replay.log",
+      "sha256": "ae2169aa7ff2df0676edfde08361fc80561c3fa9dea8bddcc1cd41c1e4f5ea8e",
+      "seed": 1797420973,
+      "seconds": 138.887,
+      "passed": 6,
+      "failed": 0,
+      "pending": 0,
+      "skipped": 72
+    },
+    "heldSiblingReservationCents": 250,
+    "lostJobUnknownCents": 250,
+    "orphanPodBeforeIntent": {
+      "whilePresentReservedCents": 250,
+      "afterRemovalReservedCents": 0,
+      "afterRemovalSpentCents": 0,
+      "unknownDispatches": 0
+    }
+  },
+  "rescope": {
+    "focusedReplay": {
+      "log": "rescope-preflight-after.log",
+      "sha256": "d9b80acbb90db9ae101c3d8e7cfdba70fe360577fab7627a277a17c4f7b93339",
+      "seed": 1797415711,
+      "seconds": 62.765,
+      "passed": 2,
+      "failed": 0,
+      "pending": 0,
+      "skipped": 78
+    },
+    "executorTaskUIDsInOrderLeftThenRight": {
+      "cull": [
+        "162203b1-7a69-4960-bca5-8af51d374c65",
+        "01ecb7a3-b1da-4124-91e2-d0301a300df7"
+      ],
+      "drain": [
+        "58a9fdf7-4d60-4a49-aead-18c37eb92712",
+        "a0b054f5-7c2d-461f-8ee0-96a367162be2"
+      ]
+    },
+    "checkedInBothModes": {
+      "heldSiblingReservationCents": 250,
+      "projectSpentCents": 250,
+      "pendingUsage": false,
+      "leftOriginalRevision": 1,
+      "leftReplacementRevision": 2,
+      "joinPinsRevision": 1,
+      "joinConditionReason": "PrerequisiteRevisionChanged",
+      "state": "Complete",
+      "retainedOldTaskUID": true,
+      "retainedAdmissionAndGit": true,
+      "newTaskHasDistinctUID": true,
+      "sameSiblingJobUIDStillActive": true,
+      "replayUnchanged": true,
+      "changedRequestRejected": true,
+      "blankBatchWithoutNoWorkRejectedBeforeHold": true
+    },
+    "drain": "Confirmed both Job reservations and no deletion before independently removing the selected Job."
+  },
+  "earlierAttempts": [
+    {
+      "log": "rescope-baseline.log",
+      "sha256": "35bf65e1c86cd2173986b3ba21169e67e88c1eb05ac729706b523aec24576e51",
+      "seed": 1797415711,
+      "seconds": 36.239,
+      "passed": 0,
+      "failed": 1,
+      "pending": 0,
+      "skipped": 78,
+      "result": "Concurrent CLI link ran out of disk space."
+    },
+    {
+      "log": "rescope-serial-baseline.log",
+      "sha256": "1696c7b1812b6ad30c41bc6e3597bedc4e536c757fe5c48f8ec13facd95a616b",
+      "seed": 1797415711,
+      "seconds": 31.389,
+      "passed": 0,
+      "failed": 1,
+      "pending": 0,
+      "skipped": 78,
+      "result": "Native CLI rejected --expected-uid before implementation."
+    },
+    {
+      "log": "rescope-first.log",
+      "sha256": "507bfcc75f06892d68d2eafb9ccf323b6f344bf41e544c934ec56b42309b389e",
+      "seed": 1797415711,
+      "seconds": 53.225,
+      "passed": 1,
+      "failed": 0,
+      "pending": 0,
+      "skipped": 78,
+      "result": "Initial cull replacement reached revision two."
+    },
+    {
+      "log": "rescope-both-modes.log",
+      "sha256": "cfc254f37d1d8f281519244f62522e7d681dacd4b33f85b3759c9a46801561e8",
+      "seed": 1797415711,
+      "seconds": 76.367,
+      "passed": 2,
+      "failed": 0,
+      "pending": 0,
+      "skipped": 78,
+      "result": "Both modes reached Complete, including idempotency and mismatch checks."
+    },
+    {
+      "log": "rescope-preflight-before.log",
+      "sha256": "40dd936a5c4029b90147ca3a8fc7ad552fa69d1f6071258572605a743d08a4b0",
+      "seed": 1797415711,
+      "seconds": 38.806,
+      "passed": 0,
+      "failed": 1,
+      "pending": 0,
+      "skipped": 79,
+      "result": "A correctly hashed accidental empty plan was accepted before preflight was fixed."
+    },
+    {
+      "log": "controls-contention-test.log",
+      "sha256": "d67e7f1890bd64908e9fb47c43c0bc0b26eb9d3eee3f7c9bf16a2ee43a175485",
+      "result": "Go build ran out of disk space."
+    },
+    {
+      "log": "controls-space-test.log",
+      "sha256": "65bedaf4615e996a983b382dfa9d359a170921345e04534b0fabc69ff0ca818e",
+      "result": "Lease fix unit rerun passed after targeted cache recovery."
+    }
+  ],
+  "remaining": [
+    "Live worker execution on shipping images",
+    "Positive revalidation and eventual acceptance of the join",
+    "Integrated qualification including restart and settlement"
+  ],
+  "combinedSource": {
+    "commit": "c2f0690b549da53ca40fe8a0faa4bc089a15a886",
+    "note": "Combined source includes the focused fixes and subsequent refactoring. Log hashes retain the distinction between focused and combined runs.",
+    "lintFixSHA256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+    "lintSHA256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+    "unitPackages": 47,
+    "unitSHA256": "338e427373a23b047c66727986bb546f6915fc695fc3e8c35070673853e3f7b6",
+    "helmCommands": "make helm-lint-validate helm-rbac-assert helm-stage-assert",
+    "helmSHA256": "0da47ca0209bfbf8231e79a14d416f290b8d1bae6bf1165455728c3b29fb6234",
+    "dashboardReadOnly": true,
+    "chartReproducibility": "PASS in local pre-commit hook",
+    "earlierLintFindings": [
+      {
+        "count": 12,
+        "sha256": "c9522b9626c762dde03658e1d73997bf50757d1589f482bdd2f4a4e51868f435"
+      },
+      {
+        "count": 4,
+        "sha256": "ec478f211636b74864a327bee5c76695d83e9d1e8dc009e23b2a1d8b7710f0f3"
+      }
+    ],
+    "firstApiRun": {
+      "command": "make test-int-fast",
+      "seed": 1797425315,
+      "outcome": "FAIL",
+      "completedSpecsBeforeTimeout": 71,
+      "specsScheduled": 80,
+      "watchdogSeconds": 600,
+      "logSHA256": "15786f372fc625ff711b2a363b3b88128eee32ef69608bc7fa626d27f80e4981",
+      "observations": [
+        "Phase boundary child Plan remained Running after Succeeded was written. The 15-second assertion failed.",
+        "The API group timed out before the remaining checks and subsequent groups finished. Both rescope specs passed before the timeout.",
+        "A deterministic regression confirmed a stale Running patch could overwrite concurrent success."
+      ]
+    }
+  },
+  "providerHold": {
+    "commit": "3ec4bcf9ad949cc17d946af428d849a2924b39e8",
+    "vendorRegistry": [
+      "anthropic",
+      "openai"
+    ],
+    "missingOpenAIBeforeSHA256": "46ebedb152c5db1b75aacb133ffbc0aa52317b268f90c23cd6b0646208264e56",
+    "focusedPassSHA256": "57f5742b6d8b2b7633f12fec7217208043f5fcba234de33e9aabb556dc11a757"
+  }
+}
