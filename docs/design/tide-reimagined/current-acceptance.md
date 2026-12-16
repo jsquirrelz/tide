@@ -13,7 +13,9 @@ links the underlying runs and earlier failures.
 - [x] Refresh the embedded dashboard, pass 527 tests and [verify Helm renders](evidence/stage-shipping-20261216.json).
 - [x] Verify the dedicated Kind node by container ID, cluster label and Kubernetes UID.
 - [x] Pass the [join regression and 25 focused Stage tests](evidence/stage-qualification-progress-20261216.json).
-- [ ] Build and verify the shipping images and CLI from final integrated source. The first candidate manager build has started.
+- [x] Build the [candidate CLI and seven Linux images](evidence/stage-candidate-20261216.json). Verify image digests, the three embedded dashboard assets and 34 worker files.
+- [x] Pass 26 focused Stage tests. Repeat the containing-admission suite with all 59 retention paths after sharing fixture setup.
+- [ ] Repeat from clean integrated source and bind the live audit reader to the resulting revision and manager image.
 - [ ] Repeat lint, unit tests, generated-file and repository checks on the final revision.
 - [ ] Pass full integration. The latest API run timed out in cull after 70 of 83 cases.
 - [ ] Pass the uncached Stage race suite on the final revision.
@@ -24,6 +26,7 @@ links the underlying runs and earlier failures.
 - [x] **A01** Accept two Tasks, their root and the Project with six settlements on the [October build](evidence/stage-clean-a01-direct-two.json).
 - [ ] **A01** Replay through the shipping CLI and inspect every Job to exclude legacy planners and containers.
 - [x] **A02** Demonstrate same-depth overlap and [35 seconds of depth-two and depth-four overlap](evidence/stage-a02-primary-20261215/run.json) with an accepted join.
+- [x] **A02** Pass the candidate's [native audit controls and canonical collector replay](evidence/stage-candidate-20261216.json), including unrelated overlap, missing prerequisites and sidecar-only overlap.
 - [ ] **A02** Repeat both overlaps, negative controls, sealed dependencies, browser capture and exact settlement within the original window.
 - [x] **A03** Reject invalid identities and cycles and enforce limits under competing admissions in API tests.
 - [ ] **A03** Run the complete negative and concurrent admission suite against the deployed controller.
@@ -64,6 +67,7 @@ links the underlying runs and earlier failures.
 - [x] **A18** Verify legacy links and simultaneous legacy and Stage Jobs in scoped tests.
 - [ ] **A18** Demonstrate live coexistence, browser continuity and independent settlement under shipping Helm permissions.
 - [x] **A19** Import into a distinct Project with retained provenance and zero inherited spend. Exercise all three disabled configurations in process.
+- [x] **A19** Exercise review, explicit creation, duplicate refusal and seven unsafe inputs with committed Git evidence and a fake API client. Render all four Helm switch combinations with the candidate image digests.
 - [ ] **A19** Restart under each disabled configuration, settle admitted work and continue legacy execution under the shipping chart.
 
 ### Representative coding

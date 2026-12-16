@@ -1,5 +1,31 @@
 # Adoption implementation record
 
+## December 16 candidate images and focused verification
+
+The [candidate record](evidence/stage-candidate-20261216.json) binds the
+CLI, seven Linux/amd64 images, input hashes and test logs. The source was
+`0d0f8e8d` plus 17 local changes. The import and retention test changes
+followed the build. The initial manager build hit its 30-minute timeout.
+The cached build passed with the same limit. The first private archive
+made Python files unreadable by the worker's runtime UID. Restoring Git
+file modes preserved the hash across 2,226 files. The worker and Git HTTP
+images were rebuilt from that copy. All 34 worker files and all three
+embedded dashboard assets matched the reviewed source.
+
+The focused Stage suite passed 26 tests. Two independent observations
+each fetched 74 distinct Git objects once per object. Sharing the common
+check intent across the retention table preserved all 59 passing test
+paths in private copies. The parent test took 155.39 seconds before and
+72.11 seconds after the change. Concurrent build load varied between runs.
+
+The native audit passed ten tests including the full accepted fixture,
+material negatives and source binding. The initial Python run skipped
+two reader-dependent cases. A separate run passed the canonical collector
+replay. The shipping image binding and live overlaps remain open.
+The import handler passed against local Git and a fake API client, and
+all four Helm switch settings rendered with identical RBAC. Live
+coexistence, restart and settlement still require the shipping installation.
+
 ## December 16 integrated rerun and repair progress
 
 The [qualification log](evidence/stage-qualification-progress-20261216.json)
