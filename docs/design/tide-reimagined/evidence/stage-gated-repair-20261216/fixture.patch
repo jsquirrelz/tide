@@ -1,0 +1,26 @@
+--- a/scripts/stage-cpu-comparison/testdata/parent-reviewed-server.py
++++ b/scripts/stage-cpu-comparison/testdata/parent-reviewed-server.py
+@@ -161,8 +161,22 @@
+             elif completed_tool and 'StagePlannerEmission' in tools:
+                 pinned = pinned_input(body['messages'], 'Author the Stage proposal from this immutable planning input:\n')
+-                call = ('StagePlannerEmission', nested_emission(pinned['scope']['goal']))
++                import hashlib
++                proposal = parallel_emission('PARALLEL_DEPTH_FIRST')
++                proposal['acceptance'] = [dict(id='first', description='first.txt contains exactly fixture first. README is retained.')]
++                if pinned['targetRevision'] == 1:
++                    proposal.update(planningMarkdown='# Existing work review',manifest=dict(manifestVersion=1,childMode='tasks',children=[]),taskPrompts={},noWork=dict(reason='Evaluate the existing repository against the outcome',evidenceRefs=[dict(path='README.md',commit=pinned['baseCommit'],sourceUID=pinned['scope']['projectRef']['uid'],sha256=hashlib.sha256(b'# CPU fixture\n').hexdigest())]))
++                else:
++                    assert pinned['targetRevision'] == 2 and pinned['repair']['findings']
++                    time.sleep(6)
++                    proposal['planningMarkdown'] = '# Repair the missing first.txt and verify independently'
++                print('planner revision',pinned['targetRevision'],flush=True)
++                call = ('StagePlannerEmission',proposal)
+             elif completed_tool and 'StageOutcomeDecision' in tools:
+                 pinned = pinned_input(body['messages'], 'Pinned Stage outcome subject:\n')
+                 call[1]['criteria'] = [{'id': item['id'], 'verdict': 'APPROVED', 'reason': 'worker independently checks committed commands, artifacts and native child evidence'} for item in pinned['subject']['scope']['priorPlan']['acceptance']]
++                if pinned['subject']['scope']['priorPlan'].get('noWork'):
++                    judgment=dict(verdict='REPAIRABLE',reason='README documents the base fixture but does not supply first.txt')
++                    call[1].update(verdict='REPAIRABLE',summary='Missing first.txt',noWork=judgment,criteria=[dict(id='first',**judgment)])
++                print('independent Stage verdict',call[1]['verdict'],flush=True)
+         message = {'role': 'assistant', 'content': 'completed'}
+         if call:

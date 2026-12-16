@@ -1,5 +1,84 @@
 # Adoption implementation record
 
+## December 16 live gated repair and Job expiry
+
+The [run record](evidence/stage-gated-repair-20261216/run.json) covers A05
+and parts of A07 and A10. It retains image digests, CLI arguments and exits,
+revision bindings, subagent times, output hashes, charges and restart UIDs.
+The dedicated Kind node retained its earlier workloads. The new namespace
+used the CLI and diagnostic images built from `178cd7f0`, scoped admission
+webhooks, explicit runtime flags and a read-only dashboard service account.
+Only the two new Stage status fields were added to the existing CRD schema.
+The manager changed once during recovery. Repeat on clean shipping images
+and Helm permissions before crediting the integrated gate.
+
+The test used `tide apply -f input.json` with the
+[gated Project](evidence/stage-gated-repair-20261216/input.json) in the
+isolated context. The [fixture patch](evidence/stage-gated-repair-20261216/fixture.patch)
+applies to the synthetic inference template in a disposable copy. The
+first approved plan cited the seeded README as no-work evidence. The
+independent evaluator returned `REPAIRABLE` because first.txt was absent.
+The manager restarted during the replacement planner Job. The Job UID,
+input, dispatch time and reservation survived.
+
+Revision two kept the goal and criteria and proposed one Task. The
+[held inspector](evidence/stage-gated-repair-20261216/heldreview.png)
+showed the stale approval and current plan, manifest and policy digests.
+The CLI rejected revision one and revision two with the old digest,
+both at the current resource version. Both exited 1. There were zero
+Tasks and the same five Job UIDs at both hold observations. After comparing
+the browser handoff with the API snapshot, the operator CLI recorded
+the exact revision two approval. One Task integrated and passed its
+independent check. Live executor logs grew across three observed lengths.
+
+The original manager then held the second evaluation with
+`endpoint Job changed or is no longer active`. It treated the settled
+first verifier as the Job claiming the current slot. A focused regression
+reproduced this failure. The corrected manager validates predecessor
+identity and checks fresh capacity for the newly admitted revision.
+Tests also cover full capacity, a changed UID, an unsettled predecessor
+and terminal Job reuse on the current attempt.
+
+The same Project reached [acceptance](evidence/stage-gated-repair-20261216/accepted.png)
+in 843 seconds, within the original one-hour loop limit. All six worker
+outputs matched their committed hashes and settled at one synthetic cent
+each. The initial planner accounted for one cent outside the five-cent
+repair loop. Total usage was 180 tokens. No external provider was called.
+
+After saving receipts, the test set a one-second TTL on the six completed
+Jobs with UID and version preconditions. The [interim inspector](evidence/stage-gated-repair-20261216/afterttl.png)
+showed `StageAcceptanceUnverified` during deletion and restart. The Stage
+returned to accepted 32 seconds after that transition. Sampled Project
+and Task acceptance remained true. The [recovered workbench](evidence/stage-gated-repair-20261216/readyttl.png)
+showed zero retained dispatches, reservations and unknown charges. The
+six-cent balance and all four current output references were unchanged.
+The observed transition remains relevant to live snapshot consistency.
+
+Cleanup removed the temporary webhooks, stopped the fixture workloads
+and retired only the eight new node image aliases across both builds.
+All 52 original aliases remained. The evidence namespace retained no
+Pods. The node recovered 74,700 KiB after the first manager and another
+154,512 KiB after the remaining images were retired.
+
+The endpoint correction is in `5a221cdc`. The recorded manager source
+hash predates a comment move. The focused regression failed on the
+original implementation and passed after the change. Both lint targets
+and 47 Go unit packages passed. The first integration run passed 71 of
+72 envtest cases. `TestRejectHalts` saw 84 Jobs after observing 83 in
+the shared namespace. Those counts could not identify a Milestone Job.
+With seed `1797415711`, both targeted gate tests and the full 72-case
+rerun passed after checking the affected identities directly, requiring
+actual dispatch on resume and limiting teardown to the fixture Project UID.
+
+All nine uncached `make test-int-fast` groups passed with the gate fix
+in `7d11f021`. The API suites passed 72/72 integration specs and 474/474
+controller specs. The controller group took 1,182.194 seconds of its
+1,200-second limit while a separate build was also running. Five opt-in
+checks elsewhere skipped the Python output import, offline fixture
+export, admission profile and two private capture diagnostics. The
+integration log SHA-256 was
+`0ff919031c9a9b2d6710f55001f4555aa9304af734fb6926cf925d5a9244d13c`.
+
 ## December 16 bounded Stage quality repair
 
 The [A07 repair record](evidence/stage-quality-20261216/qualification.json)
