@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
-import { Controls, MarkerType, Position, ReactFlow, type Edge, type Node, type Viewport } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
+import { useMemo } from "react";
+import { MarkerType, Position, type Edge, type Node } from "@xyflow/react";
+import GraphCanvas from "./GraphCanvas";
 import type { WorkbenchScope } from "./legacy";
 import type { WorkbenchSelection } from "./identity";
 
@@ -37,7 +37,6 @@ export default function ScopeGraph({ scopes, links, relationship, selectedUid, o
   scopes: WorkbenchScope[]; links: ScopeEdge[]; relationship: "Containment" | "Planning";
   selectedUid?: string; onSelect: (selection: WorkbenchSelection) => void;
 }) {
-  const [viewport, setViewport] = useState<Viewport>({ x: 12, y: 12, zoom: 0.7 });
   const graph = useMemo(() => {
     // Large inventories retain their complete accessible lists below the bounded canvas.
     const shown = scopes.slice(0, 256), ids = new Set(shown.map(s => s.key.uid));
@@ -55,13 +54,10 @@ export default function ScopeGraph({ scopes, links, relationship, selectedUid, o
   return <>
     {graph.limited && <p role="status">Canvas limited to 256 scopes and 1,024 relationships. Use the complete lists below for remaining references.</p>}
     {!!graph.unresolved.length && <p role="status">A cycle prevents ordering part of this diagram. These scopes remain visible; positions do not authorize dispatch.</p>}
-    <div className="tide-execution-canvas" aria-label={`${relationship} graph canvas`}>
-      <ReactFlow nodes={graph.nodes} edges={graph.edges} viewport={viewport} onViewportChange={setViewport}
-        fitView minZoom={0.1} maxZoom={2} nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
-        deleteKeyCode={null} onlyRenderVisibleElements colorMode="dark" proOptions={{ hideAttribution: true }}
-        onNodeClick={(_, node) => { const scope = scopes.find(s => s.key.uid === node.id); if (scope) onSelect({ resource: scope.key }); }}>
-        <Controls showInteractive={false} />
-      </ReactFlow>
-    </div>
+    <GraphCanvas label={`${relationship} graph canvas`} nodes={graph.nodes} edges={graph.edges}
+      onSelect={uid => {
+        const scope = scopes.find(s => s.key.uid === uid);
+        if (scope) onSelect({ resource: scope.key });
+      }} />
   </>;
 }
