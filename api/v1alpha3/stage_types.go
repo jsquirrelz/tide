@@ -460,6 +460,14 @@ type StageOutcomeExecution struct {
 
 // StageStatus contains current observations, never an authored schedule or child inventory.
 type StageStatus struct {
+	// LoopStatus projects the current independent evaluation and its original
+	// limit. The immutable verification loop remains authoritative for admission.
+	// +optional
+	LoopStatus *LoopStatus `json:"loopStatus,omitempty"`
+	// LoopStartedAt is the first evaluator request time across repair revisions.
+	// +optional
+	LoopStartedAt *metav1.Time `json:"loopStartedAt,omitempty"`
+
 	// +optional
 	PlannerExecution *StagePlannerExecution `json:"plannerExecution,omitempty"`
 	// VerificationExecution never establishes Stage success by itself. Accepted

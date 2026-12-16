@@ -175,10 +175,20 @@ func (r *StageReconciler) stagePlannerInput(ctx context.Context, repo *gogit.Rep
 	if scope.Status.PlannerExecution != nil {
 		revision = scope.Status.PlannerExecution.TargetRevision
 	}
-	input, err := stageadmission.NewPlannerInput(scope, ancestry.Project, policy, provider, resolveImage(ancestry.Project, stagePlannerLevel, r.Deps.HelmProviderDefaults), ancestry.Project.Status.Git.BaseSHA, revision, pkgdispatch.Caps{WallClockSeconds: int(caps.WallClockSeconds), Iterations: defaultPlannerIterations, InputTokens: 1000000, OutputTokens: 131072}, stagePlannerInputAncestry(ancestry)...)
+	base := ancestry.Project.Status.Git.BaseSHA
+	var repair *stageadmission.PlannerRepair
+	if scope.Spec.Plan != nil {
+		repair, base, err = r.stageRepairContext(ctx, repo, scope, ancestry)
+		if err != nil {
+			return nil, nil, err
+		}
+		revision = scope.Spec.Plan.Revision + 1
+	}
+	input, err := stageadmission.NewPlannerInput(scope, ancestry.Project, policy, provider, resolveImage(ancestry.Project, stagePlannerLevel, r.Deps.HelmProviderDefaults), base, revision, pkgdispatch.Caps{WallClockSeconds: int(caps.WallClockSeconds), Iterations: defaultPlannerIterations, InputTokens: 1000000, OutputTokens: 131072}, stagePlannerInputAncestry(ancestry)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", errStagePlanningHeld, err)
 	}
+	input.Repair = repair
 	if err := fenceStagePlannerAncestry(ctx, r.APIReader, ancestry); err != nil {
 		return nil, nil, err
 	}
@@ -281,7 +291,7 @@ func (r *StageReconciler) stagePlanningHeadroom(ctx context.Context, ancestry *s
 		return fmt.Errorf("%w: Project reservation recovery is unavailable", errStagePlanningHeld)
 	}
 	current := ancestry.Stages[len(ancestry.Stages)-1]
-	if e := current.Status.PlannerExecution; e != nil && e.Reservation != nil {
+	if e := current.Status.PlannerExecution; e != nil && !e.Settled && e.Reservation != nil {
 		admission := budget.StageReservationAdmission{Reader: r.APIReader, Store: r.Deps.Reservations}
 		if err := admission.CheckReservedHeadroom(ctx, current, ancestry.Project); err != nil {
 			return fmt.Errorf("%w: %v", errStagePlanningHeld, err)

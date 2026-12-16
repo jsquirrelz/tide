@@ -1,0 +1,388 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"time"
+
+	gogit "github.com/go-git/go-git/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+// A repairable evaluator has already stopped and settled. Read the original
+// policy even when further work is disabled or a desired policy has changed.
+func (r *StageReconciler) reconcileStageRepair(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project) (ctrl.Result, error) {
+	wait := ctrl.Result{RequeueAfter: 30 * time.Second}
+	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, scope)
+	if err != nil {
+		return wait, err
+	}
+	e := scope.Status.VerificationExecution
+	maximum := input.Subject.Policy.VerificationAttempts()
+	if e.Attempt >= maximum {
+		reason := "StageRepairExhausted"
+		if p := input.Subject.Policy.Policy.Verification; p != nil && p.OnExhaustion != nil && *p.OnExhaustion == "requireApproval" {
+			reason = "StageRepairApprovalRequired"
+		}
+		return wait, r.recordStageRepair(ctx, scope, reason, fmt.Sprintf("Evaluation %d of %d requires repair. Review the findings for %s", e.Attempt, maximum, e.ID))
+	}
+	if isStageRepairPlanner(scope) {
+		p := scope.Status.PlannerExecution
+		if p.Settled && p.State == stageExecutionCompleted {
+			if scope.Status.AdmittedRevision != nil && scope.Status.AdmittedRevision.Key.Revision == p.TargetRevision {
+				return r.reconcileStageOutcomeIntent(ctx, scope)
+			}
+			return ctrl.Result{RequeueAfter: time.Second}, r.publishRecoveredStagePlan(ctx, scope)
+		}
+		if p.DispatchStartedAt != nil {
+			// Recovery and settlement must run even when new dispatch is disabled.
+			if handled, result, err := r.reconcileStagePlannerDispatch(ctx, scope); handled || err != nil {
+				return result, err
+			}
+			if !p.Settled {
+				if handled, err := r.recoverStagePlannerOutput(ctx, scope); handled || err != nil {
+					return ctrl.Result{RequeueAfter: time.Second}, err
+				}
+				if handled, err := r.recoverMissingStageJob(ctx, scope); handled || err != nil {
+					return wait, err
+				}
+			}
+			return wait, r.recordStageRepair(ctx, scope, "StageRepairPlanning", fmt.Sprintf("Repair planner %s is %s", p.ID, p.State))
+		}
+	}
+	if !r.StageAdmissionEnabled || !r.PlannerDispatchEnabled || !r.OutcomeDispatchEnabled {
+		return wait, r.recordStageRepair(ctx, scope, "StageRepairDisabled", "Repair requires Stage admission, planning and outcome dispatch")
+	}
+	lease, err := acquireStageWork(ctx, r.APIReader, r.Client, project)
+	if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined release failures must surface
+		return ctrl.Result{RequeueAfter: time.Second}, nil
+	}
+	if err != nil {
+		return wait, err
+	}
+	err = lease.Run(ctx, func(ctx context.Context) error {
+		prepared, err := r.prepareStageRepair(ctx, repo, scope, project, lease)
+		if err != nil {
+			return err
+		}
+		if !isStageRepairPlanner(scope) {
+			return r.recordStageRepair(ctx, prepared, "StageRepairRequested", fmt.Sprintf("Evaluation %d of %d requires repair. Planner %s targets revision %d", e.Attempt, maximum, prepared.Status.PlannerExecution.ID, prepared.Status.PlannerExecution.TargetRevision))
+		}
+		_, _, err = r.dispatchStagePlannerWithLease(ctx, prepared, r.SharedPVCName, lease)
+		return err
+	})
+	if err != nil {
+		return wait, errors.Join(err, r.recordStageRepair(ctx, scope, "StageRepairHeld", err.Error()))
+	}
+	return ctrl.Result{RequeueAfter: time.Second}, nil
+}
+
+func isStageRepairPlanner(scope *tidev1.Stage) bool {
+	p, e := scope.Status.PlannerExecution, scope.Status.VerificationExecution
+	return p != nil && e != nil && p.TargetRevision-1 == e.TargetRevision
+}
+
+func (r *StageReconciler) recordStageRepair(ctx context.Context, scope *tidev1.Stage, reason, message string) error {
+	before := scope.DeepCopy()
+	condition := metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: reason, Message: message, ObservedGeneration: scope.Generation}
+	if !meta.SetStatusCondition(&scope.Status.Conditions, blockedVerificationReadiness(scope.Status.Conditions, condition)) {
+		return nil
+	}
+	return r.Status().Patch(ctx, scope, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+}
+
+// Recheck the same sealed work, exact original failure and stopped workers
+// before each replacement write and through the standard planner admission.
+func (r *StageReconciler) stageRepairContext(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, ancestry *stageadmission.Ancestry) (*stageadmission.PlannerRepair, string, error) {
+	e := scope.Status.VerificationExecution
+	if !r.StageAdmissionEnabled || !r.OutcomeDispatchEnabled || !r.PlannerDispatchEnabled || e == nil || e.State != stageExecutionCompleted || !e.Settled || e.Output == nil || scope.Status.AdmittedRevision == nil || e.Revision != scope.Status.AdmittedRevision.Key || e.Revision.Revision != scope.Spec.Plan.Revision {
+		return nil, "", fmt.Errorf("repair requires a settled current evaluation and enabled dispatch")
+	}
+	if err := stageadmission.CheckRequiredApprovals(ancestry); err != nil {
+		return nil, "", err
+	}
+	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, scope)
+	if err != nil {
+		return nil, "", err
+	}
+	subject, err := stageadmission.ReadOutcomeSubject(ctx, r.APIReader, repo, scope)
+	if err != nil {
+		return nil, "", err
+	}
+	if !reflect.DeepEqual(input.Subject, subject) || e.Attempt >= input.Subject.Policy.VerificationAttempts() {
+		return nil, "", fmt.Errorf("repair subject changed or quality attempts exhausted")
+	}
+	if _, _, err = stageadmission.ReadOutcomeExecutionSettlement(ctx, repo, scope); err != nil {
+		return nil, "", err
+	}
+	out, err := stageadmission.ReadOutcomeOutput(ctx, repo, scope, *e.Output)
+	if err != nil {
+		return nil, "", err
+	}
+	if out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictRepairable || out.StageOutcomeCheck == nil {
+		return nil, "", fmt.Errorf("repair requires authenticated independent findings")
+	}
+	if err := r.checkStageOutcomeOutputStopped(ctx, scope); err != nil {
+		return nil, "", err
+	}
+	if err := r.checkStageAcceptedOutcomeJob(ctx, scope, input); err != nil {
+		return nil, "", err
+	}
+	if err := r.checkStageRepairProducer(ctx, repo, scope, subject.Stage); err != nil {
+		return nil, "", err
+	}
+	loopID := e.ID
+	if e.Attempt > 1 {
+		_, producer, err := stageadmission.ReadPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, subject.Stage, subject.Scope.PriorPlan.Artifact.ExecutionID)
+		if err != nil {
+			return nil, "", err
+		}
+		stored, err := stageadmission.ReadPlannerInputArtifact(ctx, repo, subject.Stage, producer.Execution.Input)
+		if err != nil {
+			return nil, "", err
+		}
+		if stored.Repair == nil {
+			return nil, "", fmt.Errorf("subsequent repair is missing its original planner association")
+		}
+		loopID = stored.Repair.LoopID
+	}
+	return &stageadmission.PlannerRepair{LoopID: loopID, Outcome: *e.Output, Findings: stageRepairFindings(out)}, subject.BaseCommit, nil
+}
+
+func (r *StageReconciler) checkStageRepairProducer(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, owner tidev1.ScopeRef) error {
+	id := scope.Spec.Plan.Artifact.ExecutionID
+	if id == "" {
+		return fmt.Errorf("repair of a supplied plan requires parent rescope")
+	}
+	_, archive, err := stageadmission.ReadPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, owner, id)
+	if err != nil {
+		return err
+	}
+	if !isStageRepairPlanner(scope) && !reflect.DeepEqual(scope.Status.PlannerExecution, &archive.Execution) {
+		return fmt.Errorf("repair predecessor differs from planner settlement")
+	}
+	prior := scope.DeepCopy()
+	prior.Status.PlannerExecution = archive.Execution.DeepCopy()
+	return r.checkStagePlannerSettlementStopped(ctx, prior)
+}
+
+func stageRepairFindings(out dispatch.EnvelopeOut) []dispatch.RepairFinding {
+	result := out.StageOutcomeCheck
+	findings := make([]dispatch.Finding, 0, len(result.Criteria)+1)
+	if result.NoWork != nil && result.NoWork.Verdict == dispatch.VerdictRepairable {
+		findings = append(findings, dispatch.Finding{Evidence: "No work rejected: " + result.NoWork.Reason})
+	}
+	for _, criterion := range result.Criteria {
+		if criterion.Verdict == dispatch.VerdictRepairable {
+			findings = append(findings, dispatch.Finding{Evidence: criterion.ID + ": " + criterion.Reason})
+		}
+	}
+	for _, command := range result.Commands {
+		if command.ExitCode != 0 {
+			findings = append(findings, dispatch.Finding{Evidence: "Failed check: " + command.Command})
+		}
+	}
+	if gate := result.IntegrationGateResult; gate != nil && gate.ExitCode != 0 {
+		findings = append(findings, dispatch.Finding{Evidence: "Failed integration gate: " + gate.Command})
+	}
+	findings = append(findings, out.Verdict.Findings...)
+	if len(findings) == 0 {
+		findings = append(findings, dispatch.Finding{Evidence: "Independent evaluation requested repair. " + out.Verdict.Summary})
+	}
+	return boundedRepairFindings(findings)
+}
+
+func (r *StageReconciler) repairAccounting(repo *gogit.Repository, lease *stageadmission.AdmissionLease) budget.StageVerificationLoopAccounting {
+	return budget.StageVerificationLoopAccounting{Reader: r.APIReader, Repository: repo, Store: r.Deps.Reservations, Now: r.stageOutcomeNow, WorkerGraceSeconds: new(int64(podjob.DefaultWallClockGraceSeconds)),
+		Check: func(ctx context.Context, p *tidev1.Project, _ *tidev1.Stage) error { return lease.CheckProject(ctx, p) }}
+}
+
+func (r *StageReconciler) prepareStageRepair(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) (*tidev1.Stage, error) {
+	input, owner, err := r.stagePlannerInput(ctx, repo, scope)
+	if err != nil {
+		return nil, err
+	}
+	if input.Repair == nil || owner.ResourceVersion != project.ResourceVersion {
+		return nil, fmt.Errorf("repair authority changed")
+	}
+	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+	check := func(ctx context.Context, current *tidev1.Stage, expected *stageadmission.PlannerInput) error {
+		actual, p, err := r.stagePlannerInput(ctx, repo, current)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(actual, expected) || p.ResourceVersion != project.ResourceVersion {
+			return fmt.Errorf("repair inputs changed before intent")
+		}
+		if !isStageRepairPlanner(current) {
+			view, err := r.repairAccounting(repo, lease).Read(ctx, current, expected.Repair.LoopID)
+			if err != nil {
+				return err
+			}
+			estimate := r.Deps.ReserveEstimateCents
+			if endpoint := expected.Provider.Endpoint; endpoint != nil {
+				estimate = max(estimate, endpoint.ReserveCents)
+			}
+			if view.ReservedCents != 0 || view.BudgetCents != nil && *view.BudgetCents-view.SettledCents < estimate || view.Remaining < time.Duration(expected.Caps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second {
+				return fmt.Errorf("repair exceeds remaining original budget or duration")
+			}
+		}
+		return lease.CheckProject(ctx, p)
+	}
+	writer := stageadmission.PlannerIntentWriter{Reader: r.APIReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email, Check: check}
+	attempt := int32(1)
+	if p := scope.Status.PlannerExecution; p != nil {
+		attempt = p.Attempt
+		if !isStageRepairPlanner(scope) {
+			attempt++
+		}
+	}
+	prepared, err := writer.Ensure(ctx, scope, input, attempt, metav1.NewTime(r.stageOutcomeNow()))
+	if err != nil {
+		return nil, err
+	}
+	loop, err := stageadmission.ReadVerificationLoop(ctx, repo, input.Namespace, input.Scope.ProjectRef, input.Stage, input.Repair.LoopID)
+	if err != nil {
+		return nil, err
+	}
+	event, err := loop.RepairPlannerEvent(prepared)
+	if err != nil {
+		return nil, err
+	}
+	ledger := stageadmission.VerificationLoopWriter{Reader: r.APIReader, Repository: repo, AuthorName: name, AuthorEmail: email, Check: func(ctx context.Context, current *tidev1.Stage, _ *stageadmission.VerificationLoopEvent) error {
+		return check(ctx, current, input)
+	}}
+	if _, err = ledger.Append(ctx, prepared, event); err != nil {
+		return nil, err
+	}
+	return prepared, nil
+}
+
+func (r *StageReconciler) checkStageRepairAdmission(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput, lease *stageadmission.AdmissionLease) error {
+	estimate := r.Deps.ReserveEstimateCents
+	if endpoint := input.Provider.Endpoint; endpoint != nil {
+		estimate = max(estimate, endpoint.ReserveCents)
+	}
+	if err := r.repairAccounting(repo, lease).CheckAdmission(ctx, scope, input.Repair.LoopID, scope.Status.PlannerExecution.ID, estimate); err != nil {
+		return err
+	}
+	return lease.CheckProject(ctx, project)
+}
+
+func stageOutcomeCharges(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, input *stageadmission.OutcomeCheckInput) (int64, string, error) {
+	e := scope.Status.VerificationExecution
+	if e == nil || !e.Settled || e.SettledCostCents == nil {
+		return 0, "", fmt.Errorf("outcome charge missing")
+	}
+	if e.Attempt == 1 {
+		return *e.SettledCostCents, e.ID, nil
+	}
+	loop, err := stageadmission.ReadOutcomeLoop(ctx, repo, scope, input)
+	if err != nil {
+		return 0, "", err
+	}
+	total, err := loop.SettledCost(ctx, repo)
+	return total, loop.Members()[0].ID, err
+}
+
+// Each repaired Task is charged to the original Stage window as well as its
+// own executor/check limits. Publish membership before the first reservation.
+// Subsequent dispatch fences only re-read it and never grant missing authority.
+func (r *TaskReconciler) stageTaskRepairAdmission(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease, plan *tidev1.StagePlanBinding, check, appendIntent bool, estimate int64) error {
+	if plan == nil || plan.Revision < 2 || plan.Artifact.ExecutionID == "" {
+		return nil
+	}
+	ref := task.Spec.StageRef
+	if ref == nil || ref.Revision != plan.Revision || ref.UID != plan.Artifact.SourceUID {
+		return fmt.Errorf("repair Task has no matching parent")
+	}
+	var parent tidev1.Stage
+	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: ref.Name}, &parent); err != nil {
+		return err
+	}
+	if string(parent.UID) != ref.UID || !reflect.DeepEqual(parent.Spec.Plan, plan) || parent.Status.PlannerExecution == nil || parent.Status.PlannerExecution.ID != plan.Artifact.ExecutionID {
+		return fmt.Errorf("repair Task parent changed")
+	}
+	planner, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, &parent)
+	if err != nil {
+		return err
+	}
+	if planner.Repair == nil {
+		return nil
+	}
+	event, err := stageadmission.RepairTaskEvent(ctx, repo, &parent, task, check)
+	if err != nil {
+		return err
+	}
+	if appendIntent {
+		name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
+		writer := stageadmission.VerificationLoopWriter{Reader: r.Deps.CompletionReader, Repository: repo, AuthorName: name, AuthorEmail: email, Check: func(ctx context.Context, current *tidev1.Stage, _ *stageadmission.VerificationLoopEvent) error {
+			if err := stageadmission.VerifyTaskExecutionHolds(ctx, r.Deps.CompletionReader, task); err != nil {
+				return err
+			}
+			return lease.CheckProject(ctx, project)
+		}}
+		_, err = writer.Append(ctx, &parent, event)
+		return err
+	}
+	reserved := task.Status.StageExecution.Reservation
+	if check {
+		reserved = task.Status.StageCheckExecution.Reservation
+	}
+	if reserved != nil {
+		estimate = reserved.Cents
+	}
+	accounting := budget.StageVerificationLoopAccounting{Reader: r.Deps.CompletionReader, Repository: repo, Store: r.Deps.Reservations, Now: r.stageTaskCheckNow, WorkerGraceSeconds: new(int64(podjob.DefaultWallClockGraceSeconds)), Check: func(ctx context.Context, p *tidev1.Project, _ *tidev1.Stage) error { return lease.CheckProject(ctx, p) }}
+	return accounting.CheckAdmission(ctx, &parent, event.LoopID, event.Member.ID, estimate)
+}
+
+// Repair costs are projected from the native sequence after settlement, even
+// when the final verdict is blocked or exhausted. Lost status writes replay
+// from the same immutable charges without incrementing the Project tally.
+func (r *StageReconciler) refreshStageRepairCost(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) error {
+	status := scope.Status.LoopStatus
+	if status == nil || scope.Status.VerificationExecution.Attempt == 1 || isStageRepairPlanner(scope) {
+		return nil
+	}
+	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, scope)
+	if err != nil {
+		return err
+	}
+	total, id, err := stageOutcomeCharges(ctx, repo, scope, input)
+	if err != nil {
+		return err
+	}
+	if status.CostCents == total && status.ParentRunID == id {
+		return nil
+	}
+	before := scope.DeepCopy()
+	status.CostCents = total
+	status.ParentRunID = id
+	return r.Status().Patch(ctx, scope, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+}

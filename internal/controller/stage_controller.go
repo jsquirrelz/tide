@@ -20,9 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"reflect"
-	"strings"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -198,14 +196,7 @@ func (r *StageReconciler) stageRepository(scope *tidev1.Stage) (*gogit.Repositor
 }
 
 func openStageRepository(workspaceRoot, uid string) (*gogit.Repository, error) {
-	if !filepath.IsAbs(workspaceRoot) || uid == "" || uid == "." || uid == ".." || strings.ContainsAny(uid, "/\\") {
-		return nil, fmt.Errorf("stage workspace requires an absolute root and valid Project UID")
-	}
-	repo, err := gogit.PlainOpen(filepath.Join(workspaceRoot, uid, "workspace", "repo.git"))
-	if err != nil {
-		return nil, fmt.Errorf("open Stage workspace: %w", err)
-	}
-	return repo, nil
+	return stageadmission.OpenStageRepository(workspaceRoot, uid)
 }
 
 func (r *StageReconciler) relatedStages(ctx context.Context, object client.Object) []reconcile.Request {

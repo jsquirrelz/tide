@@ -88,6 +88,9 @@ func (r *StageReconciler) reconcileStageOutcomeCompletion(ctx context.Context, s
 		if !scope.DeletionTimestamp.IsZero() {
 			return false, ctrl.Result{}, nil
 		}
+		if err := r.refreshStageRepairCost(ctx, repo, scope); err != nil {
+			return true, result, err
+		}
 		if handled, acceptedResult, err := r.reconcileStageAcceptance(ctx, repo, scope, project); handled || err != nil {
 			return true, acceptedResult, err
 		}

@@ -61,6 +61,9 @@ func (r *TaskReconciler) verifyStageTaskDispatchInput(ctx context.Context, repo 
 	if err := budget.CheckStageTaskExecutorHeadroom(ctx, r.Deps.CompletionReader, repo, r.Deps.Reservations, task, project, estimate); err != nil {
 		return nil, err
 	}
+	if err := r.stageTaskRepairAdmission(ctx, repo, task, project, lease, input.ParentPlan, false, false, estimate); err != nil {
+		return nil, err
+	}
 	if err := (budget.StageTaskReservationAdmission{Reader: r.Deps.CompletionReader, Store: r.Deps.Reservations}).CheckProjectHeadroom(ctx, task, project, estimate); err != nil {
 		return nil, err
 	}

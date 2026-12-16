@@ -322,7 +322,7 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 		Expect(err).NotTo(HaveOccurred())
 		delete(wire, "taskPrompts")
 	}
-	noWork := scenario == "no work" || scenario == "invalid no-work evidence"
+	noWork := stageRepairScenario(scenario) || scenario == "no work" || scenario == "invalid no-work evidence"
 	if noWork {
 		wire["manifest"] = json.RawMessage(`{"manifestVersion":1,"childMode":"stages","children":[]}`)
 		delete(wire, "taskPrompts")
@@ -379,7 +379,12 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 	r.Client = fault
 	Expect(k8sClient.Delete(ctx, actual, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
 	if noWork {
-		assertStageNoWorkPublication(ctx, r, observed, project, fault, scenario == "no work")
+		assertStageNoWorkPublication(ctx, r, observed, project, fault, scenario != "invalid no-work evidence")
+		if stageRepairScenario(scenario) {
+			r.Deps.SigningKey = key
+			r.Client = k8sClient
+			assertStageRepairAPI(ctx, r, observed, project, scenario)
+		}
 		return
 	}
 	if scenario == "missing Task acceptance contract" {

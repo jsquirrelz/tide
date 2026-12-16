@@ -84,12 +84,16 @@ func (r *StageReconciler) checkStageAcceptanceAuthority(ctx context.Context, rep
 		Check: func(ctx context.Context, original *tidev1.Project, _ *tidev1.Stage) error {
 			return lease.CheckProject(ctx, original)
 		}}
-	view, err := accounting.Read(ctx, scope, scope.Status.VerificationExecution.ID)
+	total, loopID, err := stageOutcomeCharges(ctx, repo, scope, input)
+	if err != nil {
+		return err
+	}
+	view, err := accounting.Read(ctx, scope, loopID)
 	if err != nil {
 		return err
 	}
 	e := scope.Status.VerificationExecution
-	if view.ReservedCents != 0 || view.SettledCents != *e.SettledCostCents || e.FinishedAt == nil || e.FinishedAt.After(view.Deadline) || view.BudgetCents != nil && view.SettledCents > *view.BudgetCents {
+	if view.ReservedCents != 0 || view.SettledCents != total || e.FinishedAt == nil || e.FinishedAt.After(view.Deadline) || view.BudgetCents != nil && view.SettledCents > *view.BudgetCents {
 		return fmt.Errorf("stage acceptance lacks complete original-loop financial and deadline coverage")
 	}
 	if err := r.checkStageOutcomeOutputStopped(ctx, scope); err != nil {

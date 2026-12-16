@@ -31,6 +31,7 @@ import (
 type RevisionIntentStore struct {
 	Reader   client.Reader
 	Status   client.SubResourceWriter
+	Repair   bool // Validate also proves the retained failed evaluation and exact paid replacement.
 	Validate func(context.Context, *tidev1.Stage, *tidev1.StageAdmissionRecord) error
 }
 
@@ -64,7 +65,11 @@ func (s RevisionIntentStore) Record(ctx context.Context, expected *tidev1.Stage,
 	if current.ResourceVersion != expected.ResourceVersion {
 		return nil, fmt.Errorf("stage changed before revision intent")
 	}
-	if current.Status.PendingRevision != nil || current.Status.AdmittedRevision != nil {
+	if s.Repair {
+		if err := validateRepairRevision(current, plan, digest); err != nil {
+			return nil, err
+		}
+	} else if current.Status.PendingRevision != nil || current.Status.AdmittedRevision != nil {
 		return nil, fmt.Errorf("existing admission requires explicit revision recovery or rescope")
 	}
 	fresh, err := reader.read(ctx, current)
@@ -76,6 +81,11 @@ func (s RevisionIntentStore) Record(ctx context.Context, expected *tidev1.Stage,
 	}
 	if err := s.Validate(ctx, fresh.DeepCopy(), next.DeepCopy()); err != nil {
 		return nil, err
+	}
+	if s.Repair {
+		fresh.Status.AdmittedRevision = nil
+		// The old approval remains inspectable. Its exact revision binding
+		// prevents it from approving this replacement.
 	}
 	fresh.Status.PendingRevision = next
 	if err := s.Status.Update(ctx, fresh); err != nil {
@@ -89,4 +99,13 @@ func (s RevisionIntentStore) Record(ctx context.Context, expected *tidev1.Stage,
 		return nil, fmt.Errorf("pending revision read-back changed")
 	}
 	return observed, nil
+}
+
+func validateRepairRevision(current *tidev1.Stage, plan *tidev1.StagePlanBinding, digest string) error {
+	old, e := current.Status.AdmittedRevision, current.Status.VerificationExecution
+	if old == nil || old.Seal == "" || e == nil || e.State != plannerCompleted || !e.Settled || e.Output == nil || e.Revision != old.Key || plan.Revision != old.Key.Revision+1 || old.EffectivePolicyDigest != digest || current.Status.PendingRevision == nil || current.Status.PendingRevision.Key != old.Key {
+		return fmt.Errorf("repair must replace exactly its failed sealed revision")
+	}
+
+	return ValidatePlannerPlan(current, plan)
 }

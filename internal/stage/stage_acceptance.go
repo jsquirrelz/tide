@@ -94,24 +94,32 @@ func validateObservedStageAcceptance(ctx context.Context, repo *gogit.Repository
 }
 
 func validateStageAcceptanceLoop(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, input *OutcomeCheckInput, record *StageAcceptance, completedAt time.Time) error {
-	loop, err := ReadVerificationLoop(ctx, repo, record.Namespace, record.Project, record.Stage, record.Execution.ID)
+	loop, err := ReadOutcomeLoop(ctx, repo, scope, input)
 	if err != nil {
 		return err
 	}
-	// Repair/succession acceptance requires its own complete loop protocol. The
-	// initial path cannot silently ignore additional members or their charges.
-	if err := loop.CheckInitialOutcome(scope); err != nil {
-		return err
-	}
-	if len(loop.artifacts) != 1 || loop.artifacts[0] != record.LoopMember {
+	if loop.artifacts[len(loop.artifacts)-1] != record.LoopMember {
 		return fmt.Errorf("stage acceptance loop membership changed")
 	}
 	policy := input.Subject.Policy.Policy.Verification
-	e := &record.Execution
-	if policy.MaxDuration == nil || policy.MaxDuration.Duration <= 0 || completedAt.After(e.RequestedAt.Add(policy.MaxDuration.Duration)) {
+	total := *record.Execution.SettledCostCents
+	if record.Execution.Attempt > 1 {
+		first, err := ReadOutcomeCheckInputArtifact(ctx, repo, record.Stage, loop.events[0].Member.Input)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(first.Subject.Policy, input.Subject.Policy) || !reflect.DeepEqual(first.Subject.Scope.PriorPlan.Acceptance, input.Subject.Scope.PriorPlan.Acceptance) {
+			return fmt.Errorf("stage repair changed original policy or criteria")
+		}
+		total, err = loop.SettledCost(ctx, repo)
+		if err != nil {
+			return err
+		}
+	}
+	if policy.MaxDuration == nil || policy.MaxDuration.Duration <= 0 || completedAt.After(loop.events[0].Member.RequestedAt.Add(policy.MaxDuration.Duration)) {
 		return fmt.Errorf("stage acceptance outcome exceeded its original finite loop deadline")
 	}
-	if policy.BudgetCents != nil && *e.SettledCostCents > *policy.BudgetCents {
+	if policy.BudgetCents != nil && total > *policy.BudgetCents {
 		return fmt.Errorf("stage acceptance outcome exceeded its original loop budget")
 	}
 	return loop.Check(ctx, repo)

@@ -55,7 +55,7 @@ func (w OutcomeIntentWriter) Ensure(ctx context.Context, expected *tidev1.Stage,
 		return nil, err
 	}
 	artifacts := OutcomeCheckInputWriter{Reader: w.Reader, Repository: w.Repository, AuthorName: w.AuthorName, AuthorEmail: w.AuthorEmail, Check: w.Check}
-	store := OutcomeExecutionStore{Reader: w.Reader, Status: w.Status,
+	store := OutcomeExecutionStore{verificationAttempts: input.Subject.Policy.VerificationAttempts(), Reader: w.Reader, Status: w.Status,
 		Check: func(ctx context.Context, current *tidev1.Stage, next *tidev1.StageOutcomeExecution) error {
 			if _, err := input.Envelope(next); err != nil {
 				return err

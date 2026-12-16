@@ -34,7 +34,7 @@ import (
 // remains disabled by default; explicit development is confined to one namespace.
 func SetupStageWebhookWithManager(mgr ctrl.Manager, stageAdmissionNamespace string) error {
 	return ctrl.NewWebhookManagedBy(mgr, &tideprojectv1alpha3.Stage{}).
-		WithValidator(&StageCustomValidator{Reader: mgr.GetAPIReader(), StageAdmissionEnabled: stageAdmissionNamespace != "", StageAdmissionNamespace: stageAdmissionNamespace}).
+		WithValidator(&StageCustomValidator{Reader: mgr.GetAPIReader(), WorkspaceRoot: "/workspaces", StageAdmissionEnabled: stageAdmissionNamespace != "", StageAdmissionNamespace: stageAdmissionNamespace}).
 		WithDefaulter(&StageCustomDefaulter{}).Complete()
 }
 
@@ -54,6 +54,7 @@ func (*StageCustomDefaulter) Default(_ context.Context, _ *tideprojectv1alpha3.S
 // new admission is disabled. Full proposal/manifest admission is still required
 // before enabling StageAdmissionEnabled in the production manager.
 type StageCustomValidator struct {
+	WorkspaceRoot         string
 	Reader                client.Reader
 	StageAdmissionEnabled bool
 	// Namespace confines enabled development admission; status recovery remains writable.
@@ -118,6 +119,15 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 				return nil, err
 			}
 			newSpec.Plan = nil
+		} else if oldSpec.Plan != nil && newSpec.Plan != nil && !reflect.DeepEqual(oldSpec.Plan, newSpec.Plan) {
+			repo, err := stage.OpenStageRepository(v.WorkspaceRoot, oldObj.Spec.ProjectRef.UID)
+			if err != nil {
+				return nil, err
+			}
+			if err := stage.ValidateRepairPlanUpdate(ctx, repo, oldObj, newSpec.Plan); err != nil {
+				return nil, err
+			}
+			newSpec.Plan = oldSpec.Plan
 		}
 		if !reflect.DeepEqual(oldSpec, newSpec) {
 			return nil, fmt.Errorf("sealed Stage proposal is immutable")

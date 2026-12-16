@@ -37,6 +37,7 @@ const plannerInputMaxBytes = 262144
 // attempt identity and authentication are added only after durable publication.
 // Scope excludes display title and observations so display edits do not replan.
 type PlannerInput struct {
+	Repair         *PlannerRepair        `json:"repair,omitempty"`
 	Ancestry       []TaskInputAncestor   `json:"ancestry,omitempty"`
 	Version        int                   `json:"version"`
 	Namespace      string                `json:"namespace"`
@@ -49,6 +50,14 @@ type PlannerInput struct {
 	Provider       dispatch.ProviderSpec `json:"provider"`
 	Image          string                `json:"image"`
 	Caps           dispatch.Caps         `json:"caps"`
+}
+
+// PlannerRepair gives a new planner concrete instructions from the exact
+// independent evaluator. The output reference preserves the complete report.
+type PlannerRepair struct {
+	LoopID   string                   `json:"loopID"`
+	Outcome  tidev1.StageArtifactRef  `json:"outcome"`
+	Findings []dispatch.RepairFinding `json:"findings"`
 }
 
 type PlannerScopeInput struct {
@@ -136,6 +145,9 @@ func validatePlannerInput(input *PlannerInput) error {
 	if input.Scope.ProjectRef.Kind != "Project" || !boundedText(input.Scope.ProjectRef.UID, 128) || !boundedText(input.Scope.Goal, 16384) || input.Policy.Policy == nil {
 		return fmt.Errorf("incomplete planner scope or policy")
 	}
+	if err := validatePlannerRepair(input); err != nil {
+		return err
+	}
 	if input.Version == 1 {
 		if len(input.Ancestry) != 0 {
 			return fmt.Errorf("version 1 planner input cannot assert ancestry")
@@ -202,7 +214,11 @@ func (input *PlannerInput) Envelope(execution *tidev1.StagePlannerExecution) (di
 	if err != nil {
 		return dispatch.EnvelopeIn{}, err
 	}
-	return dispatch.EnvelopeIn{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn, TaskUID: input.Stage.UID, Role: "planner", Level: "stage", Prompt: "Author the Stage proposal from this immutable planning input:\n" + string(raw), Provider: copied.Provider, Caps: copied.Caps, LoopRunID: input.Stage.UID, AttemptID: execution.ID}, nil
+	var findings []dispatch.RepairFinding
+	if copied.Repair != nil {
+		findings = copied.Repair.Findings
+	}
+	return dispatch.EnvelopeIn{RepairFindings: findings, APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn, TaskUID: input.Stage.UID, Role: "planner", Level: "stage", Prompt: "Author the Stage proposal from this immutable planning input:\n" + string(raw), Provider: copied.Provider, Caps: copied.Caps, LoopRunID: input.Stage.UID, AttemptID: execution.ID}, nil
 }
 
 func plannerInputDigest(raw []byte) string {
@@ -227,5 +243,19 @@ func (input *PlannerInput) checkExecution(execution *tidev1.StagePlannerExecutio
 	if expected.ID != execution.ID || expected.JobName != execution.JobName {
 		return fmt.Errorf("planner execution identity does not derive from inputs")
 	}
+	return nil
+}
+
+func validatePlannerRepair(input *PlannerInput) error {
+	if repair := input.Repair; repair != nil {
+		prior := input.Scope.PriorPlan
+		if input.Version != 2 || prior == nil || prior.Revision != input.TargetRevision-1 || !validVerificationLoopID(repair.LoopID) || !validVerificationLoopID(repair.Outcome.ExecutionID) || repair.Outcome.SourceUID != input.Stage.UID || repair.Outcome.Path != retainedOutputPath || len(repair.Findings) == 0 || len(repair.Findings) > 10 {
+			return fmt.Errorf("invalid Stage repair planner binding")
+		}
+		if err := validatePlannerEvidenceRef(repair.Outcome); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }

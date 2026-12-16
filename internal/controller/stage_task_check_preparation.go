@@ -230,6 +230,9 @@ func (r *TaskReconciler) verifyStageTaskCheckDispatchInput(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
+	if err := r.stageTaskRepairAdmission(ctx, repo, task, project, lease, stored.Subject.ParentPlan, true, false, estimate); err != nil {
+		return nil, err
+	}
 	if err := (budget.StageTaskCheckReservationAdmission{Reader: r.Deps.CompletionReader, Store: r.Deps.Reservations}).CheckProjectHeadroom(ctx, task, project, estimate); err != nil {
 		return nil, err
 	}

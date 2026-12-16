@@ -263,18 +263,7 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	ready = false
 	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: tidev1.ConditionBillingHalt, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold"})
 	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
-	candidate := stageTaskCheckCandidateFixture(parent.WorkspaceRoot, project, work)
-	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(work.UID), AttemptID: work.Status.StageExecution.ID, ExitCode: 0, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Now().UTC().Truncate(time.Second), Git: &dispatch.GitOutput{HeadSHA: candidate}, Usage: dispatch.Usage{EstimatedCostCents: 41, InputTokens: 100, OutputTokens: 20}}
-	raw, err := json.Marshal(out)
-	Expect(err).NotTo(HaveOccurred())
-	path := filepath.Join(parent.WorkspaceRoot, string(project.UID), "workspace", "envelopes", out.AttemptID, "out.json")
-	Expect(os.MkdirAll(filepath.Dir(path), 0750)).To(Succeed())
-	Expect(os.WriteFile(path, raw, 0600)).To(Succeed())
-	job.Status.Succeeded = 1
-	job.Status.StartTime = work.Status.StageExecution.DispatchStartedAt.DeepCopy()
-	job.Status.CompletionTime = new(metav1.NewTime(out.CompletedAt))
-	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: "True", LastTransitionTime: *job.Status.CompletionTime}, {Type: batchv1.JobComplete, Status: "True", LastTransitionTime: *job.Status.CompletionTime}}
-	Expect(k8sClient.Status().Update(ctx, &job)).To(Succeed())
+	finishStageExecutorFixture(ctx, parent, project, work, &job)
 	Expect(reconcile(work)).To(Succeed())
 	Expect(work.Status.StageExecution.State).To(Equal(stageExecutionCompleted))
 	Expect(work.Status.StageExecution.Settled).To(BeTrue())
@@ -312,4 +301,20 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	Expect(k8sClient.Update(ctx, work)).To(Succeed())
 	_, _, err = stageadmission.RecoverTaskOutput(ctx, repo, work)
 	Expect(err).NotTo(HaveOccurred())
+}
+
+func finishStageExecutorFixture(ctx context.Context, parent *StageReconciler, project *tidev1.Project, work *tidev1.Task, job *batchv1.Job) {
+	candidate := stageTaskCheckCandidateFixture(parent.WorkspaceRoot, project, work)
+	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(work.UID), AttemptID: work.Status.StageExecution.ID, ExitCode: 0, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Now().UTC().Truncate(time.Second), Git: &dispatch.GitOutput{HeadSHA: candidate}, Usage: dispatch.Usage{EstimatedCostCents: 41, InputTokens: 100, OutputTokens: 20}}
+	raw, err := json.Marshal(out)
+	Expect(err).NotTo(HaveOccurred())
+	path := filepath.Join(parent.WorkspaceRoot, string(project.UID), "workspace", "envelopes", out.AttemptID, "out.json")
+	Expect(os.MkdirAll(filepath.Dir(path), 0750)).To(Succeed())
+	Expect(os.WriteFile(path, raw, 0600)).To(Succeed())
+	job.Status.Succeeded = 1
+	job.Status.StartTime = work.Status.StageExecution.DispatchStartedAt.DeepCopy()
+	job.Status.CompletionTime = new(metav1.NewTime(out.CompletedAt))
+	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: "True", LastTransitionTime: *job.Status.CompletionTime}, {Type: batchv1.JobComplete, Status: "True", LastTransitionTime: *job.Status.CompletionTime}}
+	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+
 }

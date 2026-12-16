@@ -130,12 +130,8 @@ func (r *StageReconciler) stageOutcomeOriginalActivationExpired(ctx context.Cont
 	if err != nil {
 		return false, err
 	}
-	owner := tidev1.ScopeRef{Kind: "Stage", Name: scope.Name, UID: string(scope.UID)}
-	loop, err := stageadmission.ReadVerificationLoop(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, owner, e.ID)
+	loop, err := stageadmission.ReadOutcomeLoop(ctx, repo, scope, input)
 	if err != nil {
-		return false, err
-	}
-	if err := loop.CheckInitialOutcome(scope); err != nil {
 		return false, err
 	}
 	verification := input.Subject.Policy.Policy.Verification
@@ -146,7 +142,7 @@ func (r *StageReconciler) stageOutcomeOriginalActivationExpired(ctx context.Cont
 	if now.Before(e.RequestedAt.Time) {
 		return false, fmt.Errorf("outcome activation clock precedes original intent")
 	}
-	expired := !now.Before(e.RequestedAt.Add(verification.MaxDuration.Duration)) || e.DispatchStartedAt != nil && !now.Before(e.DispatchStartedAt.Add(stageJobActivationWindow))
+	expired := !now.Before(loop.Members()[0].RequestedAt.Add(verification.MaxDuration.Duration)) || e.DispatchStartedAt != nil && !now.Before(e.DispatchStartedAt.Add(stageJobActivationWindow))
 	return expired, loop.Check(ctx, repo)
 }
 

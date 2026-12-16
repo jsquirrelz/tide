@@ -68,6 +68,16 @@ func (p OutcomeOutputPublisher) Ensure(ctx context.Context, expected *tidev1.Sta
 		}
 		return p.Check(ctx, current, actual)
 	}}
+	if out.ExitCode == 0 && out.Verdict != nil {
+		summary := &tidev1.EvaluationSummary{Decision: string(out.Verdict.Verdict), CompletedAt: next.FinishedAt.DeepCopy()}
+		for _, f := range out.Verdict.Findings {
+			summary.FindingsCount++
+			if f.Severity == "blocker" {
+				summary.HighSeverityCount++
+			}
+		}
+		store.evaluation = summary
+	}
 	observed, err := store.write(ctx, expected, next, out.ExitCode == 0 && out.Verdict != nil && out.Verdict.Verdict == dispatch.VerdictBlocked)
 	if err != nil {
 		return nil, empty, err

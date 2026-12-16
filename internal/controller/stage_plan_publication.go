@@ -43,7 +43,8 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 	if e == nil || e.State != stageExecutionCompleted || !e.Settled {
 		return nil
 	}
-	if !r.StageAdmissionEnabled && current.Status.AdmittedRevision == nil {
+	replacing := isStageRepairPlanner(&current) && (current.Status.AdmittedRevision == nil || current.Status.AdmittedRevision.Key.Revision != e.TargetRevision)
+	if !r.StageAdmissionEnabled && (current.Status.AdmittedRevision == nil || replacing) {
 		return r.recordStagePublicationHold(ctx, &current, "StageAdmissionDisabled", "Planner settlement is retained. New revision admission is disabled in this manager")
 	}
 	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &current)
@@ -65,7 +66,7 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 		return err
 	}
 	return lease.Run(ctx, func(ctx context.Context) error {
-		if current.Status.AdmittedRevision != nil {
+		if current.Status.AdmittedRevision != nil && !replacing {
 			if _, _, err := stageadmission.VerifyStageMaterialization(ctx, r.APIReader, repo, &current); err != nil {
 				return err
 			}
@@ -103,7 +104,7 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 		if retainedInput == nil {
 			return fmt.Errorf("publication did not verify retained input")
 		}
-		store := stageadmission.RevisionIntentStore{Reader: r.APIReader, Status: r.Status(), Validate: func(ctx context.Context, scope *tidev1.Stage, _ *tidev1.StageAdmissionRecord) error {
+		store := stageadmission.RevisionIntentStore{Repair: retainedInput.Repair != nil, Reader: r.APIReader, Status: r.Status(), Validate: func(ctx context.Context, scope *tidev1.Stage, _ *tidev1.StageAdmissionRecord) error {
 			return publisher.Check(ctx, scope, ancestry.Project, retainedInput)
 		}}
 		pending, err := store.Record(ctx, published, retainedInput.Policy)
@@ -167,6 +168,24 @@ func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *g
 	if err != nil {
 		return err
 	}
+	if input.Repair != nil {
+		if !r.StageAdmissionEnabled || !isStageRepairPlanner(scope) {
+			return fmt.Errorf("repair publication needs the current rejected revision")
+		}
+		if err := stageadmission.CheckRepairPublication(ctx, repo, scope, input); err != nil {
+			return err
+		}
+		if err := r.checkStagePlannerSettlementStopped(ctx, scope); err != nil {
+			return err
+		}
+		if err := r.checkStageOutcomeOutputStopped(ctx, scope); err != nil {
+			return err
+		}
+		actual.Repair = input.Repair
+		actual.BaseCommit = input.BaseCommit
+	} else if isStageRepairPlanner(scope) {
+		return fmt.Errorf("repair planner lacks its original evaluation")
+	}
 	if input.Version == 1 {
 		actual.Version, actual.Ancestry = 1, nil
 	}
@@ -194,6 +213,15 @@ func (r *StageReconciler) validateStagePlanProposal(ctx context.Context, repo *g
 		return err
 	}
 	policy := stageadmission.ResolvePolicy(chain.PolicyLayers()...)
+	if isStageRepairPlanner(scope) {
+		prior, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
+		if err != nil {
+			return err
+		}
+		if prior.Repair == nil || prior.Scope.PriorPlan == nil || !reflect.DeepEqual(prior.Scope.PriorPlan.Acceptance, proposal.Acceptance) {
+			return fmt.Errorf("repair must preserve original acceptance criteria")
+		}
+	}
 	if proposal.Tasks != nil {
 		for _, child := range proposal.Tasks.Children {
 			if child.Spec == nil {

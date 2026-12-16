@@ -73,6 +73,9 @@ func (r *TaskReconciler) dispatchStageTaskCheck(ctx context.Context, expected *t
 		if err != nil {
 			return err
 		}
+		if err := r.stageTaskRepairAdmission(ctx, repo, prepared, ancestry.Project, lease, input.Subject.ParentPlan, true, true, 0); err != nil {
+			return err
+		}
 		estimate := r.Deps.ReserveEstimateCents
 		if endpoint := input.Provider.Endpoint; endpoint != nil {
 			estimate = max(estimate, endpoint.ReserveCents)

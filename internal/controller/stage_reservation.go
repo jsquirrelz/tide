@@ -95,5 +95,10 @@ func (r *StageReconciler) verifyStageDispatchInput(checkCtx context.Context, cur
 	if observed.ResourceVersion != current.ResourceVersion {
 		return nil, fmt.Errorf("stage changed during reservation checks")
 	}
+	if input.Repair != nil {
+		if err := r.checkStageRepairAdmission(checkCtx, repo, current, project, input, lease); err != nil {
+			return nil, err
+		}
+	}
 	return input, lease.CheckProject(checkCtx, project)
 }

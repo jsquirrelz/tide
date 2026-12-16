@@ -48,7 +48,7 @@ func checkStagePlannerCapacity(ancestry *stageadmission.Ancestry, inventory *sta
 			localActive = true
 		}
 	}
-	if !localActive && local.Status.PlannerExecution == nil {
+	if !localActive && (local.Status.PlannerExecution == nil || local.Status.PlannerExecution.Settled) {
 		active = append(active, string(local.UID))
 	}
 	for _, ancestor := range ancestry.Stages {

@@ -53,6 +53,10 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 	if err != nil {
 		return true, result, err
 	}
+	if out.Verdict != nil && out.Verdict.Verdict == dispatch.VerdictRepairable {
+		result, err := r.reconcileStageRepair(ctx, repo, scope, project)
+		return true, result, err
+	}
 	if out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictApproved {
 		return false, ctrl.Result{}, nil
 	}
@@ -108,6 +112,9 @@ func (r *StageReconciler) recordStageAcceptance(ctx context.Context, repo *gogit
 		return err
 	}
 	before := current.DeepCopy()
+	if status := current.Status.LoopStatus; status != nil {
+		status.ExitReason = tidev1.ExitApproved
+	}
 	conditions := []metav1.Condition{
 		{Type: "OutcomeIntentReady", Status: metav1.ConditionTrue, Reason: "OutcomeIntentRecorded", Message: "Original independent outcome input and attempt are retained"},
 		{Type: "OutcomeDispatchReady", Status: metav1.ConditionTrue, Reason: "OutcomeAttemptCompleted", Message: "Original outcome attempt is terminal; its exact charge is archived and its work has stopped"},

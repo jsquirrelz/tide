@@ -39,7 +39,8 @@ import (
 // Preparation records only the initial independent intent. Replacement and
 // repair require a qualified loop ledger and stopped predecessor authority.
 func (r *StageReconciler) prepareStageOutcomeWithLease(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, lease *stageadmission.AdmissionLease) (*tidev1.Stage, error) {
-	if scope != nil && scope.Status.VerificationExecution != nil {
+	replacing := scope != nil && isStageRepairPlanner(scope) && scope.Status.AdmittedRevision != nil && scope.Status.AdmittedRevision.Key.Revision == scope.Status.PlannerExecution.TargetRevision
+	if !replacing && scope != nil && scope.Status.VerificationExecution != nil {
 		prepared, err := r.readPreparedStageOutcome(ctx, repo, scope, lease)
 		if !errors.Is(err, stageadmission.ErrVerificationLoopMissing) {
 			return prepared, err
@@ -66,12 +67,38 @@ func (r *StageReconciler) prepareStageOutcomeWithLease(ctx context.Context, repo
 			return lease.Check(ctx)
 		},
 	}
+	attempt := int32(1)
+	if old := scope.Status.VerificationExecution; old != nil {
+		attempt = old.Attempt
+		if replacing {
+			attempt++
+			writer.CheckReplacement = func(ctx context.Context, current *tidev1.Stage, next *tidev1.StageOutcomeExecution) error {
+				if !r.StageAdmissionEnabled || !isStageRepairPlanner(current) || next.Attempt != attempt || attempt > input.Subject.Policy.VerificationAttempts() {
+					return fmt.Errorf("independent repair evaluation requires current enabled admission and remaining attempts")
+				}
+				planner, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, current)
+				if err != nil {
+					return err
+				}
+				if err := stageadmission.CheckRepairPublication(ctx, repo, current, planner); err != nil {
+					return err
+				}
+				if err := r.checkStageOutcomeOutputStopped(ctx, current); err != nil {
+					return err
+				}
+				if err := r.checkStagePlannerSettlementStopped(ctx, current); err != nil {
+					return err
+				}
+				return lease.CheckProject(ctx, project)
+			}
+		}
+	}
 	requestedAt := metav1.NewTime(r.stageOutcomeNow())
-	prepared, err := stageadmission.MeasureAdmission(ctx, "intent-persist", func() (*tidev1.Stage, error) { return writer.Ensure(ctx, scope, input, 1, requestedAt) })
+	prepared, err := stageadmission.MeasureAdmission(ctx, "intent-persist", func() (*tidev1.Stage, error) { return writer.Ensure(ctx, scope, input, attempt, requestedAt) })
 	if err != nil {
 		return nil, err
 	}
-	event, err := stageadmission.NewVerificationLoopEvent(prepared)
+	event, err := stageadmission.OutcomeLoopEvent(ctx, repo, prepared, input)
 	if err != nil {
 		return nil, err
 	}
@@ -188,8 +215,8 @@ func (r *StageReconciler) checkStageOutcomePreparationGates(ctx context.Context,
 	if !slices.Contains(scope.Finalizers, budget.StageAccountingFinalizer) || !slices.Contains(project.Finalizers, budget.ProjectAccountingFinalizer) || project.Status.Budget.PendingUsage != nil || !r.Deps.Reservations.RecoveryReady() {
 		return fmt.Errorf("stage outcome preparation requires recovered Project and Stage accounting protection")
 	}
-	if e := scope.Status.VerificationExecution; e != nil && e.Attempt != 1 {
-		return fmt.Errorf("stage outcome replacement and repair loop authority remain unqualified")
+	if e := scope.Status.VerificationExecution; e != nil && e.Attempt != 1 && (e.Attempt < 1 || scope.Status.PlannerExecution == nil || scope.Status.AdmittedRevision == nil || scope.Status.AdmittedRevision.Key != e.Revision && !isStageRepairPlanner(scope)) {
+		return fmt.Errorf("stage outcome replacement requires an admitted repair plan")
 	}
 	for _, ancestor := range ancestry.Stages {
 		if pending := ancestor.Status.PendingRevision; pending != nil && (ancestor.Status.AdmittedRevision == nil || pending.Key != ancestor.Status.AdmittedRevision.Key) {

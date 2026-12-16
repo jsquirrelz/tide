@@ -230,7 +230,7 @@ func (r *StageReconciler) verifyStageOutcomeDispatchInput(ctx context.Context, r
 			}
 			return lease.CheckProject(ctx, original)
 		}}
-	if err := accounting.CheckAdmission(ctx, scope, scope.Status.VerificationExecution.ID, scope.Status.VerificationExecution.ID, estimate); err != nil {
+	if err := accounting.CheckAdmission(ctx, scope, loop.Members()[0].ID, scope.Status.VerificationExecution.ID, estimate); err != nil {
 		return nil, err
 	}
 	if reserved {
@@ -267,11 +267,8 @@ func (r *StageReconciler) readStageOutcomeDispatchInput(ctx context.Context, rep
 		if !reflect.DeepEqual(stored, fresh) || owner.UID != project.UID || owner.ResourceVersion != project.ResourceVersion {
 			return nil, fmt.Errorf("stage outcome current input or Project differs from retained admission")
 		}
-		loop, err := stageadmission.ReadVerificationLoop(ctx, observed, scope.Namespace, scope.Spec.ProjectRef, stored.Subject.Stage, scope.Status.VerificationExecution.ID)
+		loop, err := stageadmission.ReadOutcomeLoop(ctx, observed, scope, stored)
 		if err != nil {
-			return nil, err
-		}
-		if err := loop.CheckInitialOutcome(scope); err != nil {
 			return nil, err
 		}
 		return &stageOutcomeDispatchRead{input: stored, loop: loop}, nil

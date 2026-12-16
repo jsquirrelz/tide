@@ -281,6 +281,15 @@ func verificationLoopRepairFindings(ctx context.Context, repo *gogit.Repository,
 
 func validateVerificationLoopRepairPlanner(ctx context.Context, repo *gogit.Repository, loop *VerificationLoop, event *VerificationLoopEvent, planner *PlannerInput, failedInput, initial *OutcomeCheckInput) error {
 	m := &event.Member
+	if repair := planner.Repair; repair != nil {
+		_, receipt, err := ReadOutcomeSettlement(ctx, repo, event.Namespace, event.Project, event.Stage, m.RepairOf)
+		if err != nil {
+			return err
+		}
+		if repair.LoopID != event.LoopID || receipt.Execution.Output == nil || repair.Outcome != *receipt.Execution.Output || planner.BaseCommit != failedInput.Subject.BaseCommit {
+			return fmt.Errorf("repair planner findings differ from the original outcome")
+		}
+	}
 	if m.PlannerID != "" || planner.TargetRevision != failedInput.Subject.Admission.Key.Revision+1 || !reflect.DeepEqual(planner.Scope.PriorPlan, failedInput.Subject.Scope.PriorPlan) || planner.Scope.Goal != initial.Subject.Scope.Goal {
 		return fmt.Errorf("repair planner lost its original failed revision or goal")
 	}

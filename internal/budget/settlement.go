@@ -315,6 +315,9 @@ func finishPendingUsage(ctx context.Context, c client.Client, reader client.Read
 			acknowledgeSettlementSource(source, marker, pending.DispatchID, pending.Lane)
 			if scope, ok := source.(*tidev1alpha3.Stage); ok {
 				stageLaneExecution(scope, pending.Lane).SettledCostCents = new(pending.SourceCostCents)
+				if loop := scope.Status.LoopStatus; loop != nil && loop.ParentRunID == pending.DispatchID {
+					loop.CostCents = pending.SourceCostCents
+				}
 			}
 			if task, ok := source.(*tidev1alpha3.Task); ok {
 				if err := validateStageTaskCost(task, pending.SourceCostCents); err != nil {

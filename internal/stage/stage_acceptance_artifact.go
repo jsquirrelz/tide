@@ -42,7 +42,7 @@ const stageAcceptancePath = "stage-acceptance.json"
 // ErrStageAcceptanceMissing means only that the exact direct reference is absent.
 var ErrStageAcceptanceMissing = errors.New("stage acceptance receipt absent")
 
-// StageAcceptanceWriter retains the initial independent outcome's acceptance.
+// StageAcceptanceWriter retains the final independent outcome's acceptance.
 // Check MUST authenticate the original Project Lease, protected owners, cleared
 // pending usage, loop financial coverage and original successful stopped Job.
 // A nil callback fails closed. This writer grants no new dispatch authority.
@@ -101,18 +101,15 @@ func (w StageAcceptanceWriter) record(ctx context.Context, scope *tidev1.Stage) 
 	if err != nil {
 		return nil, err
 	}
-	loop, err := ReadVerificationLoop(ctx, w.Repository, scope.Namespace, scope.Spec.ProjectRef, saved.Stage, saved.Execution.ID)
-	if err != nil {
-		return nil, err
-	}
-	if err := loop.CheckInitialOutcome(scope); err != nil {
-		return nil, err
-	}
 	input, err := ReadOutcomeExecutionInput(ctx, w.Repository, scope)
 	if err != nil {
 		return nil, err
 	}
-	record := &StageAcceptance{Version: 1, Namespace: scope.Namespace, Project: scope.Spec.ProjectRef, Stage: saved.Stage, Execution: *scope.Status.VerificationExecution.DeepCopy(), Settlement: *settlement, LoopMember: loop.artifacts[0], CheckedCommit: input.Subject.BaseCommit}
+	loop, err := ReadOutcomeLoop(ctx, w.Repository, scope, input)
+	if err != nil {
+		return nil, err
+	}
+	record := &StageAcceptance{Version: 1, Namespace: scope.Namespace, Project: scope.Spec.ProjectRef, Stage: saved.Stage, Execution: *scope.Status.VerificationExecution.DeepCopy(), Settlement: *settlement, LoopMember: loop.artifacts[len(loop.artifacts)-1], CheckedCommit: input.Subject.BaseCommit}
 	_, err = validateStageAcceptance(ctx, w.Repository, record)
 	return record, err
 }

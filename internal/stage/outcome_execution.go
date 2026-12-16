@@ -91,10 +91,13 @@ func ValidateOutcomeExecutionReceipt(scope *tidev1.Stage, e *tidev1.StageOutcome
 // current sealed admission; replacement requires an immutable charge archive.
 // Same-attempt recovery remains possible after rescope or owner deletion.
 type OutcomeExecutionStore struct {
-	Reader           client.Reader
-	Status           client.SubResourceWriter
-	Check            func(context.Context, *tidev1.Stage, *tidev1.StageOutcomeExecution) error
-	CheckReplacement func(context.Context, *tidev1.Stage, *tidev1.StageOutcomeExecution) error
+	// Supplied only by the intent and result publishers from authenticated inputs.
+	verificationAttempts int32
+	evaluation           *tidev1.EvaluationSummary
+	Reader               client.Reader
+	Status               client.SubResourceWriter
+	Check                func(context.Context, *tidev1.Stage, *tidev1.StageOutcomeExecution) error
+	CheckReplacement     func(context.Context, *tidev1.Stage, *tidev1.StageOutcomeExecution) error
 }
 
 func (s OutcomeExecutionStore) Write(ctx context.Context, expected *tidev1.Stage, next *tidev1.StageOutcomeExecution) (*tidev1.Stage, error) {
@@ -136,6 +139,7 @@ func (s OutcomeExecutionStore) write(ctx context.Context, expected *tidev1.Stage
 	if err := s.check(ctx, fresh, next); err != nil {
 		return nil, err
 	}
+	s.projectVerificationLoop(fresh, next)
 	fresh.Status.VerificationExecution = next
 	if blocked {
 		if err := markVerificationBlocked(fresh); err != nil {
@@ -216,4 +220,25 @@ func normalizeOutcomeExecutionTimes(e *tidev1.StageOutcomeExecution) {
 			*value = metav1.NewTime(value.Time.UTC().Truncate(time.Second))
 		}
 	}
+}
+
+func (s OutcomeExecutionStore) projectVerificationLoop(fresh *tidev1.Stage, next *tidev1.StageOutcomeExecution) {
+	if s.verificationAttempts > 0 && (fresh.Status.VerificationExecution == nil || fresh.Status.VerificationExecution.ID != next.ID) {
+		if next.Attempt == 1 {
+			fresh.Status.LoopStartedAt = next.RequestedAt.DeepCopy()
+			fresh.Status.LoopStatus = &tidev1.LoopStatus{ParentRunID: next.ID, EffectiveMaxIterations: s.verificationAttempts}
+		}
+		if status := fresh.Status.LoopStatus; status != nil {
+			status.Iteration = next.Attempt
+			status.LastEvaluation = nil
+			status.ExitReason = ""
+		}
+	}
+	if status := fresh.Status.LoopStatus; status != nil && s.evaluation != nil {
+		status.LastEvaluation = s.evaluation.DeepCopy()
+		if s.evaluation.Decision == "REPAIRABLE" && status.Iteration >= status.EffectiveMaxIterations {
+			status.ExitReason = tidev1.ExitIterationsExhausted
+		}
+	}
+
 }
