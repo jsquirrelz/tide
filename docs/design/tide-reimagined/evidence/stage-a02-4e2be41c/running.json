@@ -1,0 +1,88 @@
+{
+  "source": "4e2be41ce694cca0a0f37bbdf1bb6493008b7c77",
+  "project": {
+    "kind": "Project",
+    "uid": "eb8de92b-b870-4407-a958-55ff2a190d97",
+    "name": "repository-a02-isolated-uix-4e2be41c-g"
+  },
+  "namespace": "stage-isolated-uix-4e2be41c-g",
+  "overlapSHA256": "36b6889ba3376a01c496e7d0517b10f1d63ab7ca6f277547740d1c38d4dc0613",
+  "negativeAndPositiveTests": [
+    "TestTemporalRequiresOriginalPodOverlapAndJoin",
+    "TestTemporalRequiresOriginalPodOverlapAndJoin/missing_pod",
+    "TestTemporalRequiresOriginalPodOverlapAndJoin/zero_overlap",
+    "TestTemporalRequiresOriginalPodOverlapAndJoin/early_join",
+    "TestTemporalRequiresOriginalPodOverlapAndJoin/same_pod",
+    "TestTemporalRequiresOriginalPodOverlapAndJoin/missing_prerequisite_identity",
+    "TestTemporalRequiresOriginalPodOverlapAndJoin/one-sided_join",
+    "TestTemporalRequiresOriginalPodOverlapAndJoin/unrelated_overlap",
+    "TestTemporalRejectsSidecarOnlyInterval",
+    "TestTemporalRequiresSealedDepthAndExactBranchReceipts"
+  ],
+  "receiptsSHA256": {
+    "active": "d8ae2b567041dfb448913bb9685b237a89cc8509a42f9f3029aeaed5912bf41d",
+    "reconnect": "589e9ff2b1c77ff5413b91d4feab7de95d8a5c0f05144474037610987d074f60"
+  },
+  "screens": {
+    "active-desktop.png": {
+      "sha256": "cc9cd37ebf2778970a81c84c9db19cb09bbfc9fb48a00f2678fe95b246cc997e",
+      "timestampUTC": "2026-12-16T22:51:55.764730+00:00"
+    },
+    "active-compact.png": {
+      "sha256": "5dd43ca0e31341460af7150235f6ab7586f4cc6da81b7f80af111c0e2b08a5f3",
+      "timestampUTC": "2026-12-16T22:51:57.083180+00:00"
+    },
+    "active-mobile.png": {
+      "sha256": "4c6d61c95317a6458f9e46794a7398d6ddc2fbbe37c5ffc831a4a3fb7aeff41e",
+      "timestampUTC": "2026-12-16T22:51:58.076213+00:00"
+    },
+    "reconnect-reconnected.png": {
+      "sha256": "dd2be4054d34464537f977225c2ab93e9cb2d0623180d8c613c2f60c0eef158d",
+      "timestampUTC": "2026-12-16T22:52:26.592121+00:00"
+    },
+    "reconnect-paused.png": {
+      "sha256": "35d4f6453bbe6f41da6df79cdb307e4f3963a5c4aa309eed32ab101e9b11a4fe",
+      "timestampUTC": "2026-12-16T22:52:25.463823+00:00"
+    }
+  },
+  "stream": {
+    "evidence": {
+      "exceptions": 0,
+      "first": {
+        "frames": 3,
+        "last": 1797461403.731,
+        "lines": 3,
+        "scrollWidth": 756,
+        "time": 1797461407.337,
+        "width": 756
+      },
+      "httpErrors": [],
+      "last": {
+        "frames": 5,
+        "last": 1797461420.822,
+        "lines": 5,
+        "scrollWidth": 756,
+        "time": 1797461420.993,
+        "width": 756
+      },
+      "mutations": 0
+    },
+    "fields": {
+      "container": "subagent",
+      "job": "tide-stage-task-0202ac2e3c131cd655ebe36d84c207386cbe96f5",
+      "jobUid": "a95dd601-8607-4227-970b-4ea38b02b194",
+      "kind": "Task",
+      "namespace": "stage-isolated-uix-4e2be41c-g",
+      "pod": "tide-stage-task-0202ac2e3c131cd655ebe36d84c207386cbe96f5-vrctx",
+      "podUid": "c854314a-8d79-4acb-9389-0635fa043404",
+      "project": "repository-a02-isolated-uix-4e2be41c-g",
+      "projectUid": "eb8de92b-b870-4407-a958-55ff2a190d97",
+      "resource": "task-37386e796cf3f42eed26230604294448a6b6f7028c20b33ca1e9",
+      "uid": "3fae4c6a-6326-4c0a-bcff-a8d6725ea982"
+    },
+    "finishedAt": 2408971.158239159,
+    "sequence": 16
+  },
+  "reconnect": "Replay after exit on the original executor Pod. The workbench displayed Ended. The first probe checked for the literal terminal, so its terminal booleans are false. Only pause, resume, exact identity and replay are credited here.",
+  "viewports": "Ten scopes on the running workflow at each width. Small labels at graph fit zoom."
+}

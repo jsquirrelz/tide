@@ -1,5 +1,34 @@
 # Adoption implementation record
 
+## December 16 different-depth execution at `4e2be41c`
+
+The [overlap record](evidence/stage-a02-4e2be41c/overlap.json) binds the
+two reviewed plans at snapshot 13 to the original Project UID. The CLI
+rejected an incorrect digest before recording exact approvals for both
+revisions. Snapshot 16 showed both Tasks running. A separate Pod list
+saw both `subagent` containers running with the same starts later recorded
+on termination. Each exited zero without restarting.
+
+| Branch | Sealed path from root | Start UTC | Finish UTC |
+| --- | --- | --- | --- |
+| first | Project outcome → shallow | 22:49:36 | 22:52:04 |
+| third | Project outcome → deep → inner → leaf | 22:50:04 | 22:50:47 |
+
+The intervals intersect for 43 seconds. The independent check matched
+the Task, Job and Pod owner UIDs and both execution IDs to the native
+reader at snapshot 23. Neither branch depended on the other. The join
+required accepted evidence for shallow and deep at their sealed revisions
+and had no execution intent at either snapshot 16 or 23.
+
+The [running workbench](evidence/stage-a02-4e2be41c/running.json) received
+three then five frames from the first executor during the overlap.
+All three viewports showed the same Project UID and ten tree items.
+Graph labels were small at fit zoom. A separate browser context paused
+and resumed display, then [replayed 16 frames](evidence/stage-a02-4e2be41c/reconnect-reconnected.png)
+after the executor exited. The probe looked for the word “terminal”
+where the screen displayed “Ended”. The report preserves the false
+terminal flags. Neither visit recorded a mutation or HTTP error.
+
 ## December 16 integrated source at `4e2be41c`
 
 The [source receipt](evidence/stage-source-4e2be41c.json) records a
