@@ -1,5 +1,36 @@
 # Adoption implementation record
 
+## December 16 Task verifier infrastructure retries
+
+The [A07 check record](evidence/stage-task-infrastructure-20261216/qualification.json)
+covers source `5854c386`. The Python verifier distinguished a typed timeout
+and wrapped connection error from matching error text and a changed
+checkout. The test API used synthetic terminal Jobs and worker outputs.
+The controller used real Project Leases, Git checkpoints, settlement
+archives and optimistic status writes. Each scenario lost responses at
+output publication, Project pending usage, check settlement, Project
+clear and replacement intent publication. Recovery discarded in-memory
+reservations before dispatch. A changed checkpoint, absent charge archive,
+unrelated integration head, overspend and expired window each held work.
+
+| Scenario | Check charges in fixture cents | Project total in fixture cents | Tokens | Result |
+| --- | --- | --- | --- | --- |
+| [Recovery](evidence/stage-task-infrastructure-20261216/infrastructure-recovered.json) | 13 + 13 | 104 | 280 | Second check accepted the Task |
+| [Exhaustion](evidence/stage-task-infrastructure-20261216/infrastructure-exhausted.json) | 250 + 250 | 578 | 280 | Two unknown costs retained, no third check |
+
+Both Projects spent 78 fixture cents before the independent checks.
+Both retries kept the original executor and quality counter. Each used
+a new check identity, Job UID and output within the original 20 minutes.
+A prior pass showed a stale billing hold on both Tasks. After the fix,
+reapplying and releasing that hold updated the display without changing
+the terminal result, Project cost or Job identity. A repeated observation
+left the Task resource version unchanged.
+
+The test API exercises in-process recovery after lost write responses.
+A07 remains open for a live restart during each failure mode, quality
+repair, integration and acceptance fault coverage on shipping images.
+No provider was billed.
+
 ## December 16 verification status source checks
 
 [Source verification](evidence/stage-halt-live-20261215/replay.json)

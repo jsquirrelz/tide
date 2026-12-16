@@ -1,5 +1,20 @@
 # Current adoption acceptance
 
+## 2026-12-16 — Independent Task check retries
+
+[Worker and controller checks](evidence/stage-task-infrastructure-20261216/qualification.json)
+passed for `5854c386`. A retry on the same head reached Task acceptance.
+Two failures with incomplete usage exhausted the two-check limit and
+charged both full reservations. Replaying either terminal result refreshed
+billing holds without changing spend or launching a third Job.
+
+Both lint targets, 682 Python tests, 47 uncached Go unit packages and
+all nine fast integration groups passed. The inventory covered 2,759
+tests. The uncached race suites passed 317 Stage and 201 controller tests
+with five existing skips. These checks used the Kubernetes test API and
+synthetic Job outcomes. See the [adoption record](adoption-record.md#december-16-task-verifier-infrastructure-retries)
+for the remaining live A07 procedures.
+
 ## 2026-12-16 — Status replay source checks
 
 Both uncached race suites passed for `aaa6a286` with 317 Stage and 201
@@ -272,7 +287,7 @@ Scoped results below leave the shipping procedures open.
 | A04 | Scoped materialization recovery PASS | [Reconciler replay](evidence/stage-admission-20261215.json) retained both Task UIDs and the seal across six write interruptions. A foreign same-name child stayed unchanged and prevented a seal. Reporter replay and manager process restart remain open. |
 | A05 | Revision-bound CLI partially demonstrated | [Gated CLI evidence](evidence/stage-a02-gated-20261215/overlap.json) recorded a wrong-digest rejection and two current approvals. The [read-only handoff](evidence/stage-a02-gated-20261215/approval.json) matched the revision and identities. [CLI and API checks](evidence/stage-admission-20261215.json) refused ambiguity, stale version, sibling UID and wrong revision or digest. Material revision two remains open. |
 | A06 | Recovery checks and live diagnostic PASS, shipping open | [API and CLI checks](evidence/stage-halt-20261215.json), [unknown holds](evidence/stage-admission-20261215.json), [live restart](evidence/stage-halt-live-20261215/run.json) and [status replay](evidence/stage-halt-live-20261215/replay.json) demonstrate repair, stale refusal, exact resume and sibling acceptance. Open controls include terminal executor failure, independently eligible executor and verifier holds and the shipping rerun. |
-| A07 | Complete runtime NOT RUN | [Scoped expiry cleanup PASS](evidence/stage-outcome-activation-expiry.json), with conservative Unknown; full retry/repair/acceptance/restart remains. |
+| A07 | Partial | [Activation expiry](evidence/stage-outcome-activation-expiry.json) and [Task transport retries](evidence/stage-task-infrastructure-20261216/qualification.json) passed scoped checks. Live restarts, quality repairs and separate integration and acceptance failures remain open. |
 | A08 | Complete runtime NOT RUN | Rescope, independent continuation and pinned dependencies. |
 | A09 | Complete runtime NOT RUN | Simultaneous ancestor/Project limits, restart and Unknown. |
 | A10 | Complete runtime NOT RUN | Write interruptions, TTL cleanup and uniqueness. |

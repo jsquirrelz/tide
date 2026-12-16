@@ -45,18 +45,31 @@ iteration counts evaluator attempts starting at 1; effectiveMaxIterations is
 the adapter. This explicit conversion must be covered by A07.
 Task's current VerificationSpec and its locking semantics remain unchanged.
 
-Native Task integration-head rechecks are infrastructure attempts, distinct from
-quality repairs. Their shared window begins at the first independent check for
-the same settled executor. Its retained resolved `verification.maxDuration`,
-optional `verification.budgetCents` and `integration.maxInfrastructureAttempts`
-bind the entire sequence, including the first check. Paid predecessors remain
-immutable; missing, conflicting or noncontiguous history holds new work. A new
-check retains the executor candidate and checks a descendant integration base;
-it never promotes an unchecked combined tree. Its worker cap may shrink to fit
-the remaining original window, with Job grace and bounded activation headroom.
-Project headroom, original ancestry, current gates and stopped predecessor work
-remain independent requirements. This is a per-Task check constraint, not an
-all-role Stage budget or a waiver of the Stage outcome loop's own limits.
+Native Task integration-head rechecks and verifier inference transport
+retries count as infrastructure attempts. Quality repairs use a separate
+counter. The shared infrastructure window begins at the first independent
+check for the same settled executor. Its retained resolved
+`verification.maxDuration`, optional `verification.budgetCents` and
+`integration.maxInfrastructureAttempts` bind the entire sequence,
+including the first check. Paid predecessors remain immutable. Missing,
+conflicting or noncontiguous history holds new work. A new check retains
+the executor candidate and checks the same or a descendant integration
+base. Its worker cap may shrink to fit the remaining original window,
+with Job grace and bounded activation headroom. Project headroom, original
+ancestry, current gates and stopped predecessor work remain independent
+requirements. All-role Stage budgets and the Stage outcome loop also apply.
+
+A verifier can report `stageTaskCheck.infrastructureFailure` with value
+`inference_transport` after a typed network error or timeout during
+inference. It first revalidates the clean Git checkpoint. The result binds
+the original check and Job UID and carries no verdict, commands, artifacts,
+integration result or Git promotion. The controller authenticates the
+failure and checkpoint under the Project Lease before replacing the intent.
+A generic tool failure, unknown execution or missing receipt cannot authorize
+a retry. When the cost of a confirmed failure is unknown, settlement charges
+at least the reservation and preserves the unknown-cost count. The entire
+debit counts against the original window. Only the ordinary dispatch path
+can reserve and start a replacement Job.
 
 Models, images and provider reference names continue to resolve from Project's
 existing SubagentConfig and operator configuration. StagePolicy introduces no
