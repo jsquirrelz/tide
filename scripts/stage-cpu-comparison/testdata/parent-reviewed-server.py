@@ -5,17 +5,18 @@ import ssl
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-# The shallow branch does real work while the deeper branch plans. It never
-# receives a signal from the other branch or reads its files or status.
-SHALLOW_STEPS = [
-    ('git_read', {'git_args': 'rev-parse HEAD'}),
-    ('git_read', {'git_args': 'ls-tree HEAD'}),
-    ('git_read', {'git_args': 'show HEAD:README.md'}),
-    ('read_file', {'path': 'README.md'}),
-    ('write_file', {'path': 'first.txt', 'content': 'fixture first'}),
-    ('read_file', {'path': 'first.txt'}),
-    ('git_read', {'git_args': 'status --short'}),
-]
+# Each inspection executor works only on its own checkout, without signals
+# or status from its sibling.
+def inspection_steps(key):
+    return [
+        ('git_read', {'git_args': 'rev-parse HEAD'}),
+        ('git_read', {'git_args': 'ls-tree HEAD'}),
+        ('git_read', {'git_args': 'show HEAD:README.md'}),
+        ('read_file', {'path': 'README.md'}),
+        ('write_file', {'path': key + '.txt', 'content': 'fixture ' + key}),
+        ('read_file', {'path': key + '.txt'}),
+        ('git_read', {'git_args': 'status --short'}),
+    ]
 
 def two_task_emission():
     (children, prompts) = ([], {})
@@ -42,7 +43,10 @@ def parallel_emission(goal):
     def child(key, goal, paths):
         return {'childKey': key, 'spec': {'title': key, 'goal': goal, 'policy': {'verification': {'commands': [f'test "$(cat {path})" = "fixture {path[:-4]}"' for path in paths], 'requiredArtifacts': paths}}}}
     prompts = {}
+    nested = {'PARALLEL_NESTED_ROOT': 'inner', 'PARALLEL_NESTED_INNER': 'deeper',
+              'PARALLEL_NESTED_DEEPER': 'leaf'}
     task_keys = {'PARALLEL_LEAF': ['first', 'third'], 'PARALLEL_DEPENDENT': ['second'],
+                 'PARALLEL_NESTED_LEAF': ['first', 'third', 'second'],
                  'PARALLEL_DEPTH_FIRST': ['first'], 'PARALLEL_DEPTH_THIRD': ['third']}
     if goal == 'PARALLEL_ROOT':
         mode = 'stages'
@@ -50,6 +54,16 @@ def parallel_emission(goal):
         children[1]['spec']['executionDependencies'] = [{'childKey': 'first', 'evidence': 'accepted'}]
     elif goal == 'PARALLEL_BRANCH':
         (mode, children) = ('stages', [child('grandchild', 'PARALLEL_LEAF', ['first.txt', 'third.txt'])])
+    elif goal in nested:
+        # The join belongs to the leaf so every Stage verifies the complete
+        # three-file result with the same explicit policy as the root.
+        key = nested[goal]
+        stage = child(key, 'PARALLEL_NESTED_' + key.upper(), ['first.txt', 'third.txt', 'second.txt'])
+        policy = stage['spec']['policy']
+        policy.update(approval=dict(mode='automatic'), integration=dict(enabled=True, gateCommand='test -f README.md'),
+                      planning=dict(enabled=True, strategy='single'))
+        policy['verification'].update(budgetCents=20, enabled=True, maxDuration='12m', maxRepairAttempts=0)
+        mode, children = 'stages', [stage]
     elif goal in ('PARALLEL_DEPTH_ROOT', 'PARALLEL_GATED_ROOT'):
         mode = 'stages'
         branch = goal.removesuffix('ROOT') + 'BRANCH'
@@ -76,9 +90,12 @@ def parallel_emission(goal):
             spec = {'promptPath': f'tasks/{key}.md', 'declaredOutputPaths': [path], 'filesTouched': [path], 'verification': {'phase': 'Locked', 'version': 1, 'gateCommand': f'test "$(cat {path})" = "{content}"', 'requiredArtifacts': [path]}}
             if key == 'second':
                 spec['verification']['commands'] = ['test "$(cat first.txt)" = "fixture first"', 'test "$(cat third.txt)" = "fixture third"']
+                if goal == 'PARALLEL_NESTED_LEAF':
+                    spec['executionDependencies'] = [
+                        {'childKey': k, 'evidence': 'accepted'} for k in ('first', 'third')]
             children.append({'childKey': key, 'spec': spec})
             prompts[spec['promptPath']] = f'PARALLEL_{key.upper()}_TASK: Write {path} containing exactly {content}, with no other file changes.'
-            if goal == 'PARALLEL_DEPTH_FIRST':
+            if goal == 'PARALLEL_DEPTH_FIRST' or (goal == 'PARALLEL_NESTED_LEAF' and key != 'second'):
                 prompts[spec['promptPath']] += ' INSPECT_WORKTREE: Inspect the base and README, then verify the file and worktree status.'
     else:
         raise ValueError('unknown parallel fixture goal')
@@ -152,7 +169,8 @@ class Handler(BaseHTTPRequestHandler):
             call = ('StagePlannerEmission', two_task_emission())
         if nested:
             if inspect:
-                call = SHALLOW_STEPS[rounds] if rounds < len(SHALLOW_STEPS) else None
+                steps = inspection_steps('third' if 'PARALLEL_THIRD_TASK' in json.dumps(body['messages']) else 'first')
+                call = steps[rounds] if rounds < len(steps) else None
             elif not completed_tool and 'write_file' in tools:
                 first = 'NESTED_FIRST_TASK' in json.dumps(body['messages']) or 'PARALLEL_FIRST_TASK' in json.dumps(body['messages'])
                 third = parallel and 'PARALLEL_THIRD_TASK' in json.dumps(body['messages'])

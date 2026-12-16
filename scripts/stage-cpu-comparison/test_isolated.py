@@ -99,7 +99,7 @@ class IsolatedControls(unittest.TestCase):
             plan = emit(goal)
             for prompt in plan['taskPrompts'].values():
                 self.assertEqual('INSPECT_WORKTREE' in prompt, goal == 'PARALLEL_DEPTH_FIRST')
-        steps = server['SHALLOW_STEPS']
+        steps = server['inspection_steps']('first')
         writes = [args for tool, args in steps if tool == 'write_file']
         self.assertEqual(writes, [dict(path='first.txt', content='fixture first')])
         self.assertEqual(steps[-1], ('git_read', {'git_args': 'status --short'}))
@@ -131,6 +131,45 @@ class IsolatedControls(unittest.TestCase):
             self.assertEqual(children(stage['goal']), children('PARALLEL_DEPTH_' + key.upper()))
         self.assertEqual(run.project(0)['spec']['outcomePrompt'], 'PARALLEL_ROOT')
 
+    def test_nested_same_depth_repeats_root_policy_and_joins_two_tasks(self):
+        target = dict(self.target, topology='same-depth-nested')
+        module = isolated.bind_module(target, self.binding)
+        self.assertFalse(module.DIFFERENT_DEPTH)
+        project = module.project(0)['spec']
+        self.assertEqual(project['outcomePrompt'], 'PARALLEL_NESTED_ROOT')
+        server = runpy.run_path(str(self.data / 'testdata/parent-reviewed-server.py'))
+        emit = server['nested_emission']
+        goal = project['outcomePrompt']
+        for key in ('inner', 'deeper', 'leaf'):
+            manifest = emit(goal)['manifest']
+            self.assertEqual(manifest['childMode'], 'stages')
+            child, = manifest['children']
+            self.assertEqual(child['childKey'], key)
+            self.assertEqual(child['spec']['policy'], project['stageDefaults'])
+            goal = child['spec']['goal']
+        plan = emit(goal)
+        self.assertEqual(plan['manifest']['childMode'], 'tasks')
+        tasks = {c['childKey']: c['spec'] for c in plan['manifest']['children']}
+        self.assertEqual(set(tasks), {'first', 'third', 'second'})
+        for key, spec in tasks.items():
+            path = key + '.txt'
+            self.assertEqual(spec['declaredOutputPaths'], [path])
+            self.assertEqual(spec['verification']['requiredArtifacts'], [path])
+            self.assertEqual(spec['verification']['gateCommand'], f'test "$(cat {path})" = "fixture {key}"')
+            prompt = plan['taskPrompts'][spec['promptPath']]
+            self.assertEqual('INSPECT_WORKTREE' in prompt, key != 'second')
+            if key != 'second':
+                self.assertNotIn('executionDependencies', spec)
+                steps = server['inspection_steps'](key)
+                self.assertEqual([args for tool, args in steps if tool == 'write_file'],
+                                 [dict(path=path, content='fixture ' + key)])
+        self.assertEqual(tasks['second']['executionDependencies'],
+                         [dict(childKey=k, evidence='accepted') for k in ('first', 'third')])
+        self.assertEqual(tasks['second']['verification']['commands'],
+                         [tasks[k]['verification']['gateCommand'] for k in ('first', 'third')])
+        self.assertEqual(isolated.bind_module(self.target, self.binding).project(0)['spec']['outcomePrompt'],
+                         'PARALLEL_ROOT')
+
     def test_wrong_target_binding_and_quota_refuse(self):
         for key, value in [('context', run.CONTEXT), ('cpu', 2), ('memoryBytes', run.MEMORY),
                            ('containerID', 'wrong'), ('node', run.NODE),
@@ -151,7 +190,7 @@ class IsolatedControls(unittest.TestCase):
         fields = dict(namespace=module.NAMESPACES[0], pod='worker', container='subagent')
         deadline = backend.clock() + 100
         with (patch.object(isolated, 'live_source', return_value=fields),
-              patch.object(module.KubernetesBackend, 'native', return_value={}) as native,
+              patch.object(module.KubernetesBackend, 'native', return_value={'pass': False}) as native,
               patch.object(backend, 'retain') as retain,
               patch.object(backend, 'kubectl', side_effect=[b'', b'x']) as logs,
               patch.object(backend.processes, 'call', return_value=b'{"httpErrors":[503]}') as browser):
@@ -300,8 +339,14 @@ class IsolatedControls(unittest.TestCase):
         self.assertEqual(isolated.experiment(backend)['rollback'], 'FAILED')
 
     def test_depth_audit_waits_for_current_acceptance_in_the_same_snapshot(self):
-        module = isolated.bind_module(dict(self.target, topology='different-depth-gated'), self.binding)
-        root = self.data / 'run'
+        for topology in (None, 'same-depth', 'same-depth-nested', 'different-depth', 'different-depth-gated'):
+            with self.subTest(topology=topology):
+                self.check_current_acceptance(topology)
+
+    def check_current_acceptance(self, topology):
+        target = self.target if topology is None else dict(self.target, topology=topology)
+        module = isolated.bind_module(target, self.binding)
+        root = self.data / (topology or 'default')
         root.mkdir(mode=0o700)
         backend = isolated.backend_type(module)(root, self.data / 'audit')
 
@@ -310,7 +355,7 @@ class IsolatedControls(unittest.TestCase):
             return dict(metadata=dict(generation=2), status=dict(conditions=[condition]))
 
         snapshot = dict(project=accepted('StageReady', 'StageProjectAccepted'),
-                        stages=[accepted('Ready', 'StageAccepted') for _ in range(6)],
+                        stages=[accepted('Ready', 'StageAccepted') for _ in range(6 if module.DIFFERENT_DEPTH else 4)],
                         tasks=[accepted('StageReady', 'TaskAccepted') for _ in range(3)])
         raw = {'pass': True, 'authority': True}
         with patch.object(module.KubernetesBackend, 'native', return_value=raw):
@@ -321,8 +366,13 @@ class IsolatedControls(unittest.TestCase):
                     pending = copy.deepcopy(snapshot)
                     obj = pending[group] if group == 'project' else pending[group][-1]
                     obj['status']['conditions'][0][field] = value
-                    self.assertFalse(backend.native(0, pending, 40, 2400)['pass'])
-            self.assertTrue(backend.native(0, snapshot, 41, 2400)['pass'])
+                    observed = backend.native(0, pending, 40, 2400)
+                    self.assertFalse(observed['pass'])
+                    self.assertFalse(observed['apiAccepted'])
+                    self.assertEqual(raw, {'pass': True, 'authority': True})
+            observed = backend.native(0, snapshot, 41, 2400)
+            self.assertTrue(observed['pass'])
+            self.assertTrue(observed['apiAccepted'])
             raw['pass'] = False
             self.assertFalse(backend.native(0, snapshot, 42, 2400)['pass'])
 

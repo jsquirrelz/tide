@@ -4,6 +4,31 @@ import ActivityPane from "./ActivityPane";
 import { projectSelection } from "./identity";
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it("skips the current pane's event actions without changing selection or hiding events", async () => {
+  const project = { name: "a", namespace: "ns", uid: "a-uid" };
+  const events = ["first", "last"].map(uid => ({
+    uid, scope: { kind: "Task", name: uid, uid }, reason: "Started", time: "2026-12-16T11:00:00Z", count: 1,
+  }));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ projectUid: project.uid, namespace: "ns", events }) }));
+  const onSelect = vi.fn();
+  const pane = <ActivityPane selection={projectSelection(project)} onSelect={onSelect} />;
+  render(<>{pane}{pane}</>);
+  await waitFor(() => expect(screen.getAllByText("Task/last")).toHaveLength(2));
+
+  const skip = screen.getAllByRole("button", { name: "Skip events" })[1];
+  fireEvent.click(skip);
+  const end = screen.getAllByText("End of activity")[1];
+  expect(end).toHaveFocus();
+  expect(end.tabIndex).toBe(-1);
+  expect(skip.compareDocumentPosition(screen.getAllByText("Task/first")[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getAllByText("Task/last")[1].compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(onSelect).not.toHaveBeenCalled();
+
+  fireEvent.change(screen.getAllByLabelText("Search activity")[1], { target: { value: "absent" } });
+  expect(screen.getAllByRole("button", { name: "Skip events" })).toHaveLength(1);
+});
+
 it("freezes paused activity and never labels it as another Project's events", async () => {
  const project={name:"a",namespace:"ns",uid:"a-uid"};
  const onSelect=vi.fn();

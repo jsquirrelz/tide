@@ -120,7 +120,7 @@ func (b stageTaskJobBinder) publishCreationIntent(ctx context.Context, scope *ti
 				return scope, (stagePlannerJobStarter{Reader: b.Reader}).fence(ctx, scope, project)
 			}
 		}
-		if attempt != 0 || ctx.Err() != nil || !stageTaskCreationReferenceChanged(checkErr) {
+		if attempt != 0 || ctx.Err() != nil || !onlyNativeReferencesChanged(checkErr) {
 			return nil, checkErr
 		}
 		fresh, owner, readErr := b.readScope(ctx, scope)
@@ -137,7 +137,7 @@ func (b stageTaskJobBinder) publishCreationIntent(ctx context.Context, scope *ti
 
 // A combined failure must retain every cause; a transient reference change
 // cannot hide an independent API, accounting or authority failure.
-func stageTaskCreationReferenceChanged(err error) bool {
+func onlyNativeReferencesChanged(err error) bool {
 	for err != nil {
 		if joined, ok := err.(interface{ Unwrap() []error }); ok {
 			causes := joined.Unwrap()

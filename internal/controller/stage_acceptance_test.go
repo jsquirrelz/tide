@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
@@ -33,6 +34,47 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+func TestStageAcceptanceObservationRetryBoundary(t *testing.T) {
+	t.Parallel()
+	drift := stageadmission.ErrNativeReferencesChanged
+	authority := errors.New("acceptance proof changed")
+	for _, tc := range []struct {
+		name        string
+		first, next error
+		cancel      bool
+		calls       int
+	}{
+		{"stable", nil, nil, false, 1},
+		{"persistent", drift, drift, false, 2},
+		{"invalid on second read", drift, authority, false, 2},
+		{"mixed", errors.Join(drift, authority), nil, false, 1},
+		{"cancelled", drift, nil, true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			calls := 0
+			err := retryNativeObservation(ctx, func() error {
+				calls++
+				if tc.cancel {
+					cancel()
+				}
+				if calls == 1 {
+					return tc.first
+				}
+				return tc.next
+			})
+			want := tc.first
+			if tc.calls == 2 {
+				want = tc.next
+			}
+			if calls != tc.calls || err != want {
+				t.Fatalf("observations=%d err=%v, want %d and %v", calls, err, tc.calls, want)
+			}
+		})
+	}
+}
 
 func TestStageAcceptanceObservationDoesNotAcquireWriterLease(t *testing.T) {
 	t.Parallel()
@@ -69,13 +111,27 @@ func TestStageAcceptanceObservationDoesNotAcquireWriterLease(t *testing.T) {
 	}
 	beforeLease := leases.Items[0].DeepCopy()
 	beforeScope, beforeProject := s.DeepCopy(), p.DeepCopy()
+	repo, err := r.stageRepository(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A sibling can publish an unrelated reference while this read-only
+	// reconciliation verifies the accepted child. No writer lease is available.
 	reader := &stageAcceptanceLeaseReadCounter{Reader: originalReader}
+	reader.onTask = func() error {
+		reader.onTask = nil
+		return repo.Storer.SetReference(plumbing.NewHashReference(
+			"refs/tide/observation/accepted-sibling", plumbing.NewHash(s.Status.VerificationExecution.Input.Commit)))
+	}
 	r.APIReader = reader
 	r.Deps.EndpointAdmission.ReadyForDispatch = func() bool {
 		t.Fatal("accepted observation readmitted endpoint")
 		return false
 	}
 	result, err := r.Reconcile(ctx, request)
+	if reader.onTask != nil {
+		t.Fatal("accepted child was never checked")
+	}
 	if err != nil || result.RequeueAfter != 30*time.Second || reader.leaseReads != 0 {
 		t.Fatalf("accepted observation contends with writer: result=%+v leaseReads=%d error=%v", result, reader.leaseReads, err)
 	}
@@ -97,11 +153,17 @@ func TestStageAcceptanceObservationDoesNotAcquireWriterLease(t *testing.T) {
 type stageAcceptanceLeaseReadCounter struct {
 	client.Reader
 	leaseReads int
+	onTask     func() error
 }
 
 func (r *stageAcceptanceLeaseReadCounter) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 	if _, lease := obj.(*coordinationv1.Lease); lease {
 		r.leaseReads++
+	}
+	if _, task := obj.(*tidev1.Task); task && r.onTask != nil {
+		if err := r.onTask(); err != nil {
+			return err
+		}
 	}
 	return r.Reader.Get(ctx, key, obj, opts...)
 }

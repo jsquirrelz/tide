@@ -33,7 +33,9 @@ import (
 const stageTaskAcceptedReason = "TaskAccepted"
 
 func (r *TaskReconciler) refreshAcceptedTaskCheck(ctx context.Context, repo *gogit.Repository, task *tidev1.Task) error {
-	if err := r.observeStageTaskAcceptedCondition(ctx, repo, task); err != nil {
+	if err := retryNativeObservation(ctx, func() error {
+		return r.observeStageTaskAcceptedCondition(ctx, repo, task)
+	}); err != nil {
 		return err
 	}
 	// A Project billing hold can change independently of accepted work.
@@ -108,7 +110,10 @@ func (r *TaskReconciler) stageTaskReadyObservation(ctx context.Context, current 
 	if err != nil {
 		return pending
 	}
-	if _, _, err := stageadmission.ObserveAcceptedTask(ctx, r.Deps.CompletionReader, repo, current); err != nil {
+	if err := retryNativeObservation(ctx, func() error {
+		_, _, err := stageadmission.ObserveAcceptedTask(ctx, r.Deps.CompletionReader, repo, current)
+		return err
+	}); err != nil {
 		return pending
 	}
 	return *accepted

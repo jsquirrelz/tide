@@ -33,7 +33,10 @@ func (r *StageReconciler) stageOutcomeSettlementRecoveryNeeded(ctx context.Conte
 	if !e.Settled || project.Status.Budget.PendingUsage != nil || project.Annotations[budget.StageBypassClaimAnnotation] == claim {
 		return true, nil
 	}
-	_, _, err := stageadmission.ReadOutcomeExecutionSettlement(ctx, repo, scope)
+	err := retryNativeObservation(ctx, func() error {
+		_, _, err := stageadmission.ReadOutcomeExecutionSettlement(ctx, repo, scope)
+		return err
+	})
 	if errors.Is(err, stageadmission.ErrOutcomeSettlementMissing) {
 		return true, nil
 	}

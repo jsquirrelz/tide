@@ -1,5 +1,27 @@
 # Adoption implementation record
 
+## December 16 A02 recovery and read retry
+
+After the original observer stopped, the dedicated node resumed with the
+same Project and 18 Jobs. A [separate post-window audit](evidence/stage-a02-4e2be41c/post-window-recovery.json)
+verified all ten current conditions at one Kubernetes list version and
+passed authority, history, finance and timing. One Stage acceptance
+reference was added. Every earlier catalog entry, execution record and
+live Job UID matched the final original capture. Spend remained 18 fixture
+cents and 420 tokens. This recovery preceded the controller change and
+does not change the original failed result. After the audit, the fixture
+webhooks were removed and its four deployments scaled down. All 18
+terminal Pods were retained and the idle dedicated node was paused.
+
+A controller test reproduced withdrawal of current acceptance when
+another writer added an unrelated reference during accepted-child
+verification. The controller now discards a read that failed solely
+because the reference catalog moved and tries one independent read.
+It never retries a write through this path. A second change, a mixed
+error or cancellation still fails the check. The focused rerun passed
+16 top-level tests including the original foreign-Lease, changed-child,
+settlement and Job binding controls.
+
 ## December 16 different-depth execution at `4e2be41c`
 
 The [overlap record](evidence/stage-a02-4e2be41c/overlap.json) binds the

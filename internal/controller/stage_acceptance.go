@@ -46,7 +46,10 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 	if ready != nil && ready.Status == metav1.ConditionTrue && ready.Reason == stageAcceptedReason && ready.ObservedGeneration == scope.Generation {
 		// An existing current observation grants no publication authority.
 		// Revalidate its original proof without taking a new writer's Lease.
-		_, err := r.observeStageAcceptedCondition(ctx, repo, scope)
+		err := retryNativeObservation(ctx, func() error {
+			_, err := r.observeStageAcceptedCondition(ctx, repo, scope)
+			return err
+		})
 		return true, result, err
 	}
 	out, err := stageadmission.ReadOutcomeOutput(ctx, repo, scope, *e.Output)
@@ -98,6 +101,17 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 }
 
 const stageAcceptedReason = "StageAccepted"
+
+// A sibling can publish a new reference while an already accepted branch
+// revalidates its proof. Discard that entire observation and read once more
+// from the original repository. Never retry a write or a mixed failure.
+func retryNativeObservation(ctx context.Context, observe func() error) error {
+	err := observe()
+	if ctx.Err() != nil || !onlyNativeReferencesChanged(err) {
+		return err
+	}
+	return observe()
+}
 
 func (r *StageReconciler) recordStageAcceptance(ctx context.Context, repo *gogit.Repository, expected *tidev1.Stage, lease *stageadmission.AdmissionLease) error {
 	current, err := r.stageOutcomeObservedIdentity(ctx, expected)

@@ -36,6 +36,7 @@ links the underlying runs and earlier failures.
 - [x] **A02** Verify [all three accepted Tasks](evidence/stage-a02-4e2be41c/join-accepted.json) including the join. The native timing, history and finance checks passed with 16 settlements at snapshot 48.
 - [x] **A02** Verify acceptance of all three Tasks and five non-root Stages together at sequence 51. Inspect the [nine resolved policies](evidence/stage-a02-4e2be41c/policies.json).
 - [x] **A02** Reconcile [all 18 settlements](evidence/stage-a02-4e2be41c/settlement.json) at sequence 58. The timing, history and finance checks passed with 18 fixture cents and 420 tokens.
+- [x] **A02** Verify [post-window recovery](evidence/stage-a02-4e2be41c/post-window-recovery.json) of all ten objects on the same identities and charges. Reproduce transient reference drift and pass the controller regression.
 - [ ] **A02** Demonstrate concurrent acceptance of all ten objects within one window. The [observer failed](evidence/stage-a02-4e2be41c/timeline.json) at the work cutoff. Join Stage acceptance was unverified, root acceptance was pending and Project acceptance was unverified.
 - [ ] **A02** Repeat same-depth overlap on the rebuilt images and demonstrate identical explicit policies. The two branches used different verification commands and filenames.
 - [x] **A03** Reject invalid identities and cycles and enforce limits under competing admissions in API tests.

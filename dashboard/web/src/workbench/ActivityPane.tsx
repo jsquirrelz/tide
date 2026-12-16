@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { selectDispatch, type DispatchKey, type WorkbenchSelection, type ResourceKind } from "./identity";
 
 type DomainEvent = { dispatch?: Omit<DispatchKey, "owner">; uid: string; scope: { kind: ResourceKind; name: string; uid: string }; reason: string; message: string; source: string; type: string; time: string; count: number };
@@ -11,6 +11,7 @@ export default function ActivityPane({ selection, onSelect }: { selection: Workb
   const [scopeOnly, setScopeOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [announce, setAnnounce] = useState(true);
+  const endOfActivity = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (paused) return;
     let active = true;
@@ -35,7 +36,13 @@ export default function ActivityPane({ selection, onSelect }: { selection: Workb
   const state = `${paused ? "Paused snapshot" : current?.error ? "Unavailable" : current?.data ? "Following" : "Loading domain events"}${current?.error ? ` · ${paused ? "Unavailable · " : ""}${current.error.slice(0, 400)}` : ""}`;
   const events = (current?.data?.events ?? []).filter(e => (!scopeOnly || e.scope.uid === selection.resource.uid) && `${e.reason} ${e.message} ${e.scope.name} ${e.dispatch?.jobName ?? ""} ${e.dispatch?.podName ?? ""} ${e.dispatch?.container ?? ""}`.toLowerCase().includes(search.toLowerCase()));
   return <>
-    <div className="tide-toolbar" role="group" aria-label="Activity controls"><button onClick={() => setPaused(value => !value)}>{paused ? "Follow activity" : "Pause activity"}</button><label><input type="checkbox" checked={scopeOnly} onChange={e => setScopeOnly(e.target.checked)} />Selected scope</label><input aria-label="Search activity" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search events…" /><label><input type="checkbox" checked={announce} onChange={event => setAnnounce(event.target.checked)} />Announce activity state</label></div>
+    <div className="tide-toolbar" role="group" aria-label="Activity controls">
+      <button onClick={() => setPaused(value => !value)}>{paused ? "Follow activity" : "Pause activity"}</button>
+      <label><input type="checkbox" checked={scopeOnly} onChange={e => setScopeOnly(e.target.checked)} />Selected scope</label>
+      <input aria-label="Search activity" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search events…" />
+      <label><input type="checkbox" checked={announce} onChange={event => setAnnounce(event.target.checked)} />Announce activity state</label>
+      {events.length > 0 && <button onClick={() => endOfActivity.current?.focus()}>Skip events</button>}
+    </div>
     <p className="tide-muted tide-wrap" role="status" aria-label="Activity state" aria-live={announce ? "polite" : "off"} aria-atomic="true">{state} · {project.namespace}/{project.name}<span className="sr-only"> · Project UID {project.uid}</span></p>
     <p className="tide-muted">{paused ? "Refresh paused" : "Refreshes every 5 seconds"} · up to 500 retained events</p>
     {!current && <p>{paused ? "Resume to load this Project’s events." : "Loading domain events…"}</p>}
@@ -62,6 +69,7 @@ export default function ActivityPane({ selection, onSelect }: { selection: Workb
           </li>;
         })}
       </ol>
+      {events.length > 0 && <p className="tide-muted" ref={endOfActivity} tabIndex={-1}>End of activity</p>}
     </>}
   </>;
 }

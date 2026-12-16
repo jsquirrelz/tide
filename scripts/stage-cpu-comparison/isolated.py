@@ -43,7 +43,7 @@ def validate_target(target, binding):
             'startedAt', 'memoryBytes', 'cpu', 'namespaces', 'projects',
             'applicationSource', 'managerImage', 'managerConfigID', 'dataDirectory'}
     if (not isinstance(target, dict) or set(target) - {'topology', 'workbench', 'supportImages'} != keys or
-            target.get('topology', 'same-depth') not in ('same-depth', *DEPTH_RUNS)):
+            target.get('topology', 'same-depth') not in ('same-depth', 'same-depth-nested', *DEPTH_RUNS)):
         raise legacy.Failure('isolated target schema differs')
     if 'supportImages' in target:
         support = target['supportImages']
@@ -132,16 +132,17 @@ def bind_module(target, binding):
     module.SUPPORT_IMAGES = target.get('supportImages', {})
     for role, pin in module.SUPPORT_IMAGES.items():
         module.PINS[role] = pin['image'].split('@sha256:')[1]
-    gated = target.get('topology') == 'different-depth-gated'
-    if module.SUPPORT_IMAGES or gated:
+    prompt = {'different-depth-gated': 'PARALLEL_GATED_ROOT',
+              'same-depth-nested': 'PARALLEL_NESTED_ROOT'}.get(target.get('topology'))
+    if module.SUPPORT_IMAGES or prompt:
         original_project = module.project
 
         def project(index):
             value = original_project(index)
             if module.SUPPORT_IMAGES:
                 value['spec']['subagent']['image'] = module.image('worker')
-            if gated:
-                value['spec']['outcomePrompt'] = 'PARALLEL_GATED_ROOT'
+            if prompt:
+                value['spec']['outcomePrompt'] = prompt
             return value
 
         module.project = project
@@ -267,7 +268,7 @@ def backend_type(module):
                         self.visit = dict(fields=fields, evidence=evidence, sequence=sequence, finishedAt=self.clock())
                         self.retain('workbench-' + str(index) + '.json', module.raw(self.visit))
             result = super().native(index, snapshot, sequence, deadline, phase)
-            if module.DIFFERENT_DEPTH and result['pass']:
+            if result['pass']:
                 # Keep the original native report. The enclosing observer can
                 # wait for convergence only within its existing deadline.
                 ready = current_acceptance(snapshot)

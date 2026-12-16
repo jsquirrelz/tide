@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -312,6 +313,89 @@ func TestBudgetSnapshotRejectsTruncationAndConcurrentSettlement(t *testing.T) {
 				}
 				if data.ScopeUID != scopeUID {
 					t.Fatalf("scope identity lost: %+v", data)
+				}
+			}
+		})
+	}
+}
+
+func TestStageBudgetRetriesOnlyConfirmedAdvances(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		status, inventories int
+	}{
+		{"settlement", 200, 2},
+		{"replaced", 409, 1},
+		{"deleting", 409, 1},
+		{"unstable", 409, 1},
+		{"exhausted", 409, stageSnapshotAttempts},
+		{"pending", 503, 1},
+		{"read failure", 503, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scheme := runtime.NewScheme()
+			_ = tidev1.AddToScheme(scheme)
+			_ = batchv1.AddToScheme(scheme)
+			project := newProject("root", "ns", "Running")
+			project.UID = "root-uid"
+			project.Spec.TopologyMode = tidev1.TopologyModeStages
+			project.Spec.Budget.AbsoluteCapCents = 100
+			base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project).Build()
+			reads, inventories := 0, 0
+			reader := interceptor.NewClient(base, interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					if err := c.Get(ctx, key, obj, opts...); err != nil {
+						return err
+					}
+					p, ok := obj.(*tidev1.Project)
+					if !ok {
+						return nil
+					}
+					reads++
+					// The first Job inventory races a settlement. The newer
+					// version must be confirmed before rebuilding the inventory.
+					version := min(inventories, 1)
+					if tc.name == "exhausted" {
+						version = inventories
+					}
+					p.ResourceVersion = strconv.Itoa(10 + version)
+					p.Status.Budget.CostSpentCents = int64(11 + version)
+					if reads > 1 {
+						switch tc.name {
+						case "replaced":
+							p.UID = "new-uid"
+						case "deleting":
+							now := metav1.Now()
+							p.DeletionTimestamp = &now
+						case "unstable":
+							p.ResourceVersion = strconv.Itoa(10 + reads)
+						case "pending":
+							p.Status.Budget.PendingUsage = &tidev1.PendingUsageSettlement{}
+						case "read failure":
+							return errors.New("project recheck failed")
+						}
+					}
+					return nil
+				},
+				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					if _, ok := list.(*batchv1.JobList); ok {
+						inventories++
+					}
+					return c.List(ctx, list, opts...)
+				},
+			})
+			h := DispatchesHandler{Client: reader, JobsReader: reader}
+			router := chi.NewRouter()
+			router.Get("/projects/{name}/budget", h.GetBudget)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest("GET", "/projects/root/budget?namespace=ns&projectUid=root-uid&scopeUid=root-uid", nil))
+			if w.Code != tc.status || inventories != tc.inventories {
+				t.Fatalf("status=%d inventories=%d: %s", w.Code, inventories, w.Body.String())
+			}
+			if tc.status == 200 {
+				var got projectBudgetSnapshot
+				if json.Unmarshal(w.Body.Bytes(), &got) != nil || got.RecordedCents != 12 || got.ExplicitCapHeadroomCents == nil || *got.ExplicitCapHeadroomCents != 88 || got.ScopeUID != "root-uid" {
+					t.Fatalf("stale accounting after settlement: %s", w.Body.String())
 				}
 			}
 		})

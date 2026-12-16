@@ -18,6 +18,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -88,82 +89,105 @@ func (h *DispatchesHandler) GetBudget(w http.ResponseWriter, r *http.Request) {
 		reader = h.Client
 	}
 	key := client.ObjectKey{Namespace: ns, Name: chi.URLParam(r, "name")}
-	var project tidev1.Project
-	if err := reader.Get(ctx, key, &project); err != nil {
-		if apierrors.IsNotFound(err) {
-			writeError(w, 404, "project not found")
-		} else {
-			writeError(w, 503, "project accounting unavailable")
+	scopeUID := r.URL.Query().Get("scopeUid")
+	for range stageSnapshotAttempts {
+		var project tidev1.Project
+		if err := reader.Get(ctx, key, &project); err != nil {
+			if apierrors.IsNotFound(err) {
+				writeError(w, 404, "project not found")
+			} else {
+				writeError(w, 503, "project accounting unavailable")
+			}
+			return
 		}
+		if string(project.UID) != uid || client.ObjectKeyFromObject(&project) != key {
+			writeError(w, 409, "project identity changed")
+			return
+		}
+
+		result := h.readBudgetSnapshot(ctx, w, reader, &project, scopeUID)
+		if result == nil {
+			return
+		}
+		var latest tidev1.Project
+		if err := reader.Get(ctx, key, &latest); err != nil {
+			writeError(w, 503, "project accounting recheck failed")
+			return
+		}
+		if project.Spec.TopologyMode.Effective() == tidev1.TopologyModeStages {
+			// Only a confirmed advance on the same live Project permits a
+			// retry. Rebuild reservations and attribution under the same deadline.
+			err := checkStageSnapshot(ctx, reader, &project, &latest)
+			if errors.Is(err, errStageSnapshotAdvanced) {
+				continue
+			}
+			if err != nil {
+				break
+			}
+		} else if latest.UID != project.UID || latest.ResourceVersion != project.ResourceVersion {
+			break
+		}
+		writeJSON(w, 200, result)
 		return
 	}
-	if string(project.UID) != uid {
-		writeError(w, 409, "project identity changed")
-		return
-	}
+	writeError(w, 409, "project accounting changed during read; retry snapshot")
+}
+
+func (h *DispatchesHandler) readBudgetSnapshot(ctx context.Context, w http.ResponseWriter, reader client.Reader, project *tidev1.Project, scopeUID string) *projectBudgetSnapshot {
+	ns, uid := project.Namespace, string(project.UID)
 	// PendingUsage is already charged but its source may not yet acknowledge it.
 	// Never sum that charge and its still-visible reservation as fresh headroom.
 	if project.Status.Budget.PendingUsage != nil {
 		writeError(w, 503, "settlement acknowledgement pending; retry accounting snapshot")
-		return
+		return nil
 	}
 	var jobs batchv1.JobList
 	if err := reader.List(ctx, &jobs, client.InNamespace(ns), client.MatchingLabels{owner.LabelProjectUID: uid}, client.Limit(dispatchInventoryLimit+1)); err != nil {
 		writeError(w, 503, "reservation inventory unavailable")
-		return
+		return nil
 	}
 	if len(jobs.Items) > dispatchInventoryLimit || jobs.Continue != "" {
 		writeError(w, 422, "project reservation inventory exceeds the supported 4096-job read bound")
-		return
+		return nil
 	}
 	var obligations []budget.Obligation
 	var err error
 	if project.Spec.TopologyMode.Effective() == tidev1.TopologyModeStages {
-		obligations, err = budget.ReadProjectObligations(ctx, budgetProjectReader{Reader: reader, project: &project}, &project, jobs.Items)
+		obligations, err = budget.ReadProjectObligations(ctx, budgetProjectReader{Reader: reader, project: project}, project, jobs.Items)
 	} else {
-		obligations, err = budget.OutstandingObligations(ctx, budgetProjectReader{Reader: reader, project: &project}, jobs.Items)
+		obligations, err = budget.OutstandingObligations(ctx, budgetProjectReader{Reader: reader, project: project}, jobs.Items)
 	}
 	if err != nil {
 		writeError(w, 503, "reservation identity or acknowledgement unavailable")
-		return
+		return nil
 	}
 	var reserved int64
 	for _, o := range obligations {
 		reserved += o.Cents
 	}
-	scopeUID := r.URL.Query().Get("scopeUid")
 	var envelopes []scopeBudgetEnvelope
 	var coverage string
 	var attribution *stageAttribution
 	if scopeUID != "" {
-		members, objects, readErr := h.scopeMembers(ctx, &project)
+		members, objects, readErr := h.scopeMembers(ctx, project)
 		if readErr != nil {
 			writeError(w, 503, "budget scope inventory unavailable")
-			return
+			return nil
 		}
 		if _, ok := members[scopeUID]; !ok {
 			writeError(w, 409, "selected scope identity changed")
-			return
+			return nil
 		}
 		if project.Spec.TopologyMode.Effective() == tidev1.TopologyModeStages {
-			attribution = h.stageCharges(ctx, &project, members, objects)
-			envelopes, coverage = h.stageBudgetEnvelopes(ctx, reader, &project, scopeUID, members, objects, obligations)
+			attribution = h.stageCharges(ctx, project, members, objects)
+			envelopes, coverage = h.stageBudgetEnvelopes(ctx, reader, project, scopeUID, members, objects, obligations)
 		} else {
 			envelopes, coverage, readErr = scopeBudgetEnvelopes(scopeUID, members, objects, obligations)
 			if readErr != nil {
 				writeError(w, 503, "budget ancestor accounting unavailable")
-				return
+				return nil
 			}
 		}
-	}
-	var latest tidev1.Project
-	if err := reader.Get(ctx, key, &latest); err != nil {
-		writeError(w, 503, "project accounting recheck failed")
-		return
-	}
-	if latest.UID != project.UID || latest.ResourceVersion != project.ResourceVersion {
-		writeError(w, 409, "project accounting changed during read; retry snapshot")
-		return
 	}
 	b := project.Status.Budget
 	result := projectBudgetSnapshot{ProjectUID: uid, Namespace: ns, FetchedAt: metav1.Now(), RecordedCents: b.CostSpentCents, ReservedCents: reserved, UnknownCostDispatches: b.UnknownCostDispatches, TokensSpent: b.TokensSpent, WindowStart: b.WindowStart, ExplicitCapCents: project.Spec.Budget.AbsoluteCapCents, ReservationCount: len(obligations)}
@@ -176,8 +200,8 @@ func (h *DispatchesHandler) GetBudget(w http.ResponseWriter, r *http.Request) {
 	}
 	result.ScopeUID, result.Envelopes, result.AncestorCoverage = scopeUID, envelopes, coverage
 	result.Attribution = attribution
-	result.Limits = projectBudgetLimits(&project, h.BudgetDefaults, reserved)
-	writeJSON(w, 200, result)
+	result.Limits = projectBudgetLimits(project, h.BudgetDefaults, reserved)
+	return &result
 }
 
 // Defaults are known only when the dashboard was configured with the same
