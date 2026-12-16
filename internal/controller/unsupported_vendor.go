@@ -65,8 +65,8 @@ func vendorGate(vendor string) bool {
 // by both setUnsupportedVendorCondition and every gate call site's event.
 func unsupportedVendorMessage(vendor, level string) string {
 	return fmt.Sprintf(
-		"vendor %q is recognized but not enabled for dispatch at level %q; edit the Project's vendor config (enabled: anthropic)",
-		vendor, level,
+		"vendor %q is recognized but not enabled for dispatch at level %q; edit the Project's vendor config (enabled: %s)",
+		vendor, level, pkgdispatch.EnabledVendorNames(),
 	)
 }
 

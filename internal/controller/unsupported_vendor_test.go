@@ -154,6 +154,11 @@ func TestUnsupportedVendor_DispatchPath_RecognizedNotEnabledVendor_ParksBenignly
 	}
 
 	msg := unsupportedVendorMessage(vendor, "task")
+	for _, enabled := range []string{"anthropic", "openai"} {
+		if !vendorGate(enabled) || !containsStr(msg, enabled) {
+			t.Errorf("dispatch hold %q must name enabled vendor %q", msg, enabled)
+		}
+	}
 	if !containsStr(msg, "amazon") {
 		t.Errorf("unsupportedVendorMessage = %q, want it to name the vendor (amazon)", msg)
 	}
@@ -171,7 +176,7 @@ func TestUnsupportedVendor_DispatchPath_EnabledVendor_PassesGate(t *testing.T) {
 		t.Fatalf("resolveVendor(nil project) = %q, want %q (D-02 compiled fallback)", vendor, "anthropic")
 	}
 	if !vendorGate(vendor) {
-		t.Error("vendorGate(anthropic) = false, want true (the one enabled vendor today)")
+		t.Error("vendorGate(anthropic) = false, want true (compiled fallback)")
 	}
 }
 
