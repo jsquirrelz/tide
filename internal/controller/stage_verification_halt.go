@@ -29,6 +29,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+var errVerificationHalt = errors.New("project verification halt")
+var errProjectVerificationHeld = fmt.Errorf("%w: %w", errStagePlanningHeld, errVerificationHalt)
+
 // All planner, executor and verifier work enters here. Terminal recovery
 // still uses AcquireForCleanup, including while the halt write is failing.
 func acquireStageWork(ctx context.Context, reader client.Reader, writer client.Client, project *tidev1.Project) (*stageadmission.AdmissionLease, error) {
@@ -40,10 +43,14 @@ func acquireStageWork(ctx context.Context, reader client.Reader, writer client.C
 	if err == nil && !held {
 		return lease, nil
 	}
-	if err == nil {
-		err = fmt.Errorf("%w: Project %s has a verification halt", errStagePlanningHeld, project.Name)
+	if err = errors.Join(err, lease.Release(ctx)); err == nil {
+		return nil, errProjectVerificationHeld
 	}
-	return nil, errors.Join(err, lease.Release(ctx))
+	if held {
+		// Keep failed writes and releases out of normal planning hold handling.
+		return nil, errors.Join(errVerificationHalt, err)
+	}
+	return nil, err
 }
 
 func verificationBlocked(conditions []metav1.Condition) bool {

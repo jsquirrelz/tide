@@ -57,13 +57,21 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 	// still require the leased publication path below.
 	accepted := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
 	if accepted != nil && accepted.Status == metav1.ConditionTrue && accepted.Reason == stageTaskAcceptedReason && accepted.ObservedGeneration == task.Generation {
-		return true, result, r.observeStageTaskAcceptedCondition(ctx, repo, task)
+		return true, result, r.refreshAcceptedTaskCheck(ctx, repo, task)
 	}
 	out, err := stageadmission.ReadTaskCheckOutput(ctx, repo, task, *e.Output)
 	if err != nil {
 		return true, result, err
 	}
-	if out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictApproved {
+	if out.Verdict == nil {
+		return false, ctrl.Result{}, nil
+	}
+	switch out.Verdict.Verdict {
+	case dispatch.VerdictBlocked, dispatch.VerdictRepairable:
+		return true, result, r.observeStageTaskAdmission(ctx, task, out.Verdict.Verdict)
+	case dispatch.VerdictApproved:
+		// Only approved checks can proceed to acceptance.
+	default:
 		return false, ctrl.Result{}, nil
 	}
 	if !r.StageTaskDispatchEnabled {

@@ -21,14 +21,37 @@ import (
 	"fmt"
 	"reflect"
 
+	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 const stageTaskAcceptedReason = "TaskAccepted"
+
+func (r *TaskReconciler) refreshAcceptedTaskCheck(ctx context.Context, repo *gogit.Repository, task *tidev1.Task) error {
+	if err := r.observeStageTaskAcceptedCondition(ctx, repo, task); err != nil {
+		return err
+	}
+	// Only refresh the check observation. The acceptance itself is read-only.
+	check := meta.FindStatusCondition(task.Status.Conditions, "StageCheckReady")
+	if check != nil && check.Status == metav1.ConditionTrue && check.ObservedGeneration == task.Generation {
+		return nil
+	}
+	current := task.DeepCopy()
+	markStageTaskCheckObserved(current, dispatch.VerdictApproved)
+	return r.Status().Patch(ctx, current, client.MergeFromWithOptions(task, client.MergeFromWithOptimisticLock{}))
+}
+
+func markStageTaskCheckObserved(task *tidev1.Task, verdict dispatch.Verdict) {
+	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+		Type: "StageCheckReady", Status: metav1.ConditionTrue, Reason: "StageCheckObserved",
+		Message: fmt.Sprintf("Independent check settled with verdict %s", verdict), ObservedGeneration: task.Generation,
+	})
+}
 
 func (r *TaskReconciler) recordStageTaskAcceptance(ctx context.Context, expected *tidev1.Task, lease *stageadmission.AdmissionLease) error {
 	var current tidev1.Task
@@ -49,6 +72,7 @@ func (r *TaskReconciler) recordStageTaskAcceptance(ctx context.Context, expected
 		return err
 	}
 	before := current.DeepCopy()
+	markStageTaskCheckObserved(&current, dispatch.VerdictApproved)
 	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue, Reason: stageTaskAcceptedReason, Message: "Current Task integration, complete independent checks, artifacts and exact settlement are accepted", ObservedGeneration: current.Generation})
 	if reflect.DeepEqual(before.Status, current.Status) {
 		return nil

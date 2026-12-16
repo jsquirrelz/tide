@@ -136,6 +136,7 @@ func assertStageTaskAcceptedAPI(ctx context.Context, r *TaskReconciler, task *ti
 	Expect(err).NotTo(HaveOccurred(), "complete independent evidence must be published through Task reconciliation")
 	Expect(record.Verification.ID).To(Equal(task.Status.StageCheckExecution.ID))
 	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeTrue())
+	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageCheckReady")).To(BeTrue())
 	assertStageTaskAcceptedReadObservationAPI(ctx, r, task)
 	assertStageTaskAcceptedObservationWithoutLeaseAPI(ctx, r, task, project)
 	assertStageTaskAcceptedConditionsAPI(ctx, r, task)
@@ -260,6 +261,13 @@ func assertStageTaskAcceptedConditionsAPI(ctx context.Context, r *TaskReconciler
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 		Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeTrue())
 	}
+	Expect(meta.IsStatusConditionFalse(task.Status.Conditions, "StageCheckReady")).To(BeTrue())
+	restoreAccepted()
+	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageCheckReady")).To(BeTrue())
+	Expect(meta.FindStatusCondition(task.Status.Conditions, "StageReady")).To(Equal(&accepted))
+	version := task.ResourceVersion
+	restoreAccepted()
+	Expect(task.ResourceVersion).To(Equal(version), "unchanged verified check must not be rewritten")
 	// A second authoritative Task read fails at the native observation fence,
 	// after the initial condition writer read. Blindly retaining True misses it.
 	reads := 0

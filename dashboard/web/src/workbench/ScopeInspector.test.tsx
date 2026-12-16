@@ -21,6 +21,7 @@ it("separates native approval signals and authored checks from successful eviden
  vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>inspection}));
  render(<ScopeInspector selected={selected}/>);
  await screen.findByText("go test ./...");
+ expect(screen.getByText(/awaiting controller consumption/)).toBeInTheDocument();
  expect(screen.getByText(/from an older spec generation/)).toBeInTheDocument();
  expect(screen.getByText(/not bound to a plan revision/)).toBeInTheDocument();
  expect(screen.getByText("REPORT.md")).toBeInTheDocument();
@@ -35,12 +36,13 @@ it("revokes prior inspection when scope identity changes",async()=>{
 });
 it("shows Stage revision, inherited policy and executor failure without legacy approval semantics",async()=>{
  const selectedTask: typeof selected={...selected,key:{...selected.key,kind:"Task",name:"native-task",uid:"native-task-uid"},nativeKind:"Task"};
- const native={...inspection,scope:{kind:"Task",name:"native-task",uid:"native-task-uid"},topologyMode:"stages",state:"TaskAcceptancePending",approvalRequested:false,stage:{scope:{kind:"Stage",name:"outcome",uid:"stage-uid"},plan:{revision:3,digest:"digest",childMode:"tasks",acceptance:[{id:"result",description:"Required outcome",checkRefs:[]}]},policy:{policy:{approval:{mode:"required"},verification:{enabled:true},integration:{enabled:true}},sources:{"approval.mode":{kind:"Project",name:"root",uid:"root-uid"}}},policyDigest:"policy-digest",approvalMatches:false,admissionMatches:true,executor:{id:"executor-attempt",jobUID:"executor-job",state:"Failed",attempt:1,settled:true,settledCostCents:10,input:{commit:"input",path:"task-input.json",sha256:"input-hash"}},commands:["test -f result.txt"],requiredArtifacts:["result.txt"]}};
+ const native={...inspection,scope:{kind:"Task",name:"native-task",uid:"native-task-uid"},topologyMode:"stages",state:"TaskAcceptancePending",approvalRequested:true,stage:{scope:{kind:"Stage",name:"outcome",uid:"stage-uid"},plan:{revision:3,digest:"digest",childMode:"tasks",acceptance:[{id:"result",description:"Required outcome",checkRefs:[]}]},policy:{policy:{approval:{mode:"required"},verification:{enabled:true},integration:{enabled:true}},sources:{"approval.mode":{kind:"Project",name:"root",uid:"root-uid"}}},policyDigest:"policy-digest",approval:{actor:"reviewer",approvedAt:"2026-12-15T22:03:00Z",key:{revision:3,planDigest:"digest"},artifactHash:"artifact",effectivePolicyDigest:"policy-digest"},approvalMatches:true,admissionMatches:true,executor:{id:"executor-attempt",jobUID:"executor-job",state:"Failed",attempt:1,settled:true,settledCostCents:10,input:{commit:"input",path:"task-input.json",sha256:"input-hash"}},commands:["test -f result.txt"],requiredArtifacts:["result.txt"]}};
  vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>native}));
  render(<ScopeInspector selected={selectedTask}/>);
  await screen.findByText("Required outcome");
  expect(screen.getByText("Failed")).toBeInTheDocument();
  expect(screen.getByText(/exact charge: 10 cents/)).toBeInTheDocument();
- expect(screen.queryByText(/Legacy approval/)).not.toBeInTheDocument();
+ expect(screen.queryByText(/Legacy approval|Approval signal|awaiting controller consumption/)).not.toBeInTheDocument();
+ expect(screen.getByText("Revision approval: matching")).toBeInTheDocument();
  expect(screen.getByText(/independent check attempt has not been recorded/)).toBeInTheDocument();
 });

@@ -177,6 +177,9 @@ func (r *StageReconciler) reconcileStagePlannerRecovery(ctx context.Context, sco
 		return true, ctrl.Result{}, err
 	}
 	if err := r.publishRecoveredStagePlan(ctx, scope); err != nil {
+		if err == errProjectVerificationHeld { //nolint:errorlint // joined projection or lease release errors must propagate
+			return true, ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+		}
 		if err == stageadmission.ErrAdmissionLeaseBusy {
 			return true, ctrl.Result{RequeueAfter: time.Second}, nil
 		}

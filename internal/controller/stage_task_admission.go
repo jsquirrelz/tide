@@ -25,6 +25,7 @@ import (
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -86,9 +87,15 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 		}
 		return result, nil
 	}
+	return ctrl.Result{RequeueAfter: 30 * time.Second}, r.observeStageTaskAdmission(ctx, &current, "")
+}
+
+// A settled, authenticated check supersedes transient status write errors.
+// Releasing a halt never converts its verdict into acceptance.
+func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current *tidev1.Task, verdict dispatch.Verdict) error {
 	before := current.DeepCopy()
 	condition := metav1.Condition{Type: "ContainingAdmissionReady", Status: metav1.ConditionFalse, Reason: "ContainingAdmissionUnverified", ObservedGeneration: current.Generation}
-	if err := r.verifyStageTaskAdmission(ctx, &current); err != nil {
+	if err := r.verifyStageTaskAdmission(ctx, current); err != nil {
 		condition.Message = err.Error()
 	} else {
 		condition.Status = metav1.ConditionTrue
@@ -96,20 +103,26 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 		condition.Message = "Containing revisions and the complete Task batch match their pinned content and UID seals"
 	}
 	meta.SetStatusCondition(&current.Status.Conditions, condition)
-	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskApprovalCondition(ctx, &current))
-	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskCapacityCondition(ctx, &current))
-	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskHoldsCondition(ctx, &current))
+	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskApprovalCondition(ctx, current))
+	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskCapacityCondition(ctx, current))
+	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskHoldsCondition(ctx, current))
 	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "StageRuntimeUnavailable", Message: "Stage Task dispatch is disabled in this manager pending runtime qualification", ObservedGeneration: current.Generation}
 	if current.Status.StageExecution != nil {
 		ready.Reason, ready.Message = "TaskAcceptancePending", "Executor dispatch and exit status do not establish accepted Task work"
 	}
-	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskReadyObservation(ctx, &current, ready))
-	if !reflect.DeepEqual(before.Status, current.Status) {
-		if err := r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
-			return ctrl.Result{}, err
+	if verdict != "" {
+		markStageTaskCheckObserved(current, verdict)
+		if verdict == dispatch.VerdictRepairable {
+			ready.Reason, ready.Message = "TaskCheckRepairable", "Independent check requires repair before Task acceptance"
+		} else if halt := meta.FindStatusCondition(current.Status.Conditions, tidev1.ConditionVerifyHalt); halt != nil && halt.Status == metav1.ConditionFalse && halt.Reason == stageadmission.VerificationResolved && halt.ObservedGeneration == current.Generation {
+			ready.Reason, ready.Message = halt.Reason, halt.Message
 		}
 	}
-	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskReadyObservation(ctx, current, ready))
+	if reflect.DeepEqual(before.Status, current.Status) {
+		return nil
+	}
+	return r.Status().Patch(ctx, current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 }
 
 // Missing acceptance is an expected admission hold. Native evidence errors,

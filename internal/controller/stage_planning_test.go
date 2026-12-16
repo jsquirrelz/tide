@@ -412,6 +412,41 @@ func TestStagePlanningPublishedRevisionWaitsForApproval(t *testing.T) {
 	}
 }
 
+func TestStagePlanningReportsProjectHaltAfterApproval(t *testing.T) {
+	ctx := t.Context()
+	r, _, project, scope, _ := configuredOutcomePreparation(t)
+	r.StageAdmissionEnabled = true
+	scope.Status.AdmittedRevision = nil
+	pending := scope.Status.PendingRevision
+	scope.Status.Approval = &tidev1.StageApprovalRecord{ProjectUID: string(project.UID), StageUID: string(scope.UID), Key: pending.Key, ArtifactHash: scope.Spec.Plan.Artifact.SHA256, EffectivePolicyDigest: pending.EffectivePolicyDigest, Actor: "reviewer", ApprovedAt: metav1.Now()}
+	meta.SetStatusCondition(&scope.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: "ApprovalRequired", ObservedGeneration: scope.Generation})
+	if err := r.Status().Update(ctx, scope); err != nil {
+		t.Fatal(err)
+	}
+	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionTrue, Reason: stageadmission.VerificationBlocked, Message: "unresolved independent check"})
+	if err := r.Status().Update(ctx, project); err != nil {
+		t.Fatal(err)
+	}
+	approved := scope.DeepCopy()
+	for attempt := range 2 {
+		version := scope.ResourceVersion
+		err := r.publishRecoveredStagePlan(ctx, scope)
+		if !errors.Is(err, errStagePlanningHeld) {
+			t.Fatalf("expected held publication, got %v", err)
+		}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
+			t.Fatal(err)
+		}
+		ready := meta.FindStatusCondition(scope.Status.Conditions, "Ready")
+		if ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != "ProjectVerificationHeld" || ready.ObservedGeneration != scope.Generation || !strings.Contains(ready.Message, project.Name) {
+			t.Fatal("approved sibling points to the wrong recovery action", ready)
+		}
+		if !reflect.DeepEqual(approved.Status.Approval, scope.Status.Approval) || !reflect.DeepEqual(approved.Status.PlannerExecution, scope.Status.PlannerExecution) || scope.Status.AdmittedRevision != nil || (attempt > 0 && scope.ResourceVersion != version) {
+			t.Fatal("hold changed authority or rewrote an unchanged observation")
+		}
+	}
+}
+
 func TestStageAdmissionRollbackRetainsSettledPlanner(t *testing.T) {
 	ctx := context.Background()
 	_, c, scope := stageBindFixture(t)

@@ -27,7 +27,10 @@ export default function ScopeInspector({selected}:{selected:WorkbenchScope}){
   {data&&<>
    <dl className="tide-budget-totals"><dt>Native state</dt><dd>{data.state||"Unknown"}</dd><dt>Spec generation</dt><dd>{data.generation}</dd><dt>Configured gate policy</dt><dd>{data.boundaryPolicy??"No level gate"}</dd></dl>
    {data.boundaryPolicySource&&<p className="tide-muted">Policy source: {data.boundaryPolicySource}. Rescope, wave pauses and other holds can impose additional gates.</p>}
-   <p>Approval signal: {data.approvalRequested?"present; awaiting controller consumption":"not present"}</p>{data.topologyMode !== "stages" && <p className="tide-muted">Legacy approval is a one-shot annotation, not bound to a plan revision. Generation identifies spec changes; it is not an artifact revision or proof of acceptance.</p>}
+   {data.topologyMode !== "stages" && <>
+    <p>Approval signal: {data.approvalRequested?"present; awaiting controller consumption":"not present"}</p>
+    <p className="tide-muted">Legacy approval is a one-shot annotation, not bound to a plan revision. Generation identifies spec changes; it is not an artifact revision or proof of acceptance.</p>
+   </>}
    <ApprovalHandoff key={`${identity}:${data.resourceVersion}:${data.approvalHandoff?.command ?? ""}`} handoff={data.approvalHandoff} />
    <details open={data.conditions.some(c=>c.status==="True")}><summary>{data.conditions.length} native conditions</summary><ul className="tide-workflow-list">{data.conditions.map(c=><li key={c.type}><strong>{c.type} · {c.status}</strong><small>{c.reason}{c.observedGeneration!==undefined&&c.observedGeneration<data.generation?" · from an older spec generation":""}</small><p>{c.message}</p></li>)}</ul></details>
    {data.stage ? <NativeScopeInspection data={data.stage} kind={data.scope.kind} /> : <>

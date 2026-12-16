@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -43,15 +44,7 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 		return nil
 	}
 	if !r.StageAdmissionEnabled && current.Status.AdmittedRevision == nil {
-		before := current.DeepCopy()
-		if meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{
-			Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageAdmissionDisabled",
-			Message:            "Planner settlement is retained. New revision admission is disabled in this manager",
-			ObservedGeneration: current.Generation,
-		}) {
-			return r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
-		}
-		return nil
+		return r.recordStagePublicationHold(ctx, &current, "StageAdmissionDisabled", "Planner settlement is retained. New revision admission is disabled in this manager")
 	}
 	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &current)
 	if err != nil {
@@ -63,6 +56,12 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 	}
 	lease, err := acquireStageWork(ctx, r.APIReader, r.Client, ancestry.Project)
 	if err != nil {
+		if current.Status.AdmittedRevision == nil && errors.Is(err, errVerificationHalt) {
+			message := fmt.Sprintf("Project %s has a verification halt. Inspect the blocked check with tide watch %s --namespace %s", ancestry.Project.Name, ancestry.Project.Name, current.Namespace)
+			if patchErr := r.recordStagePublicationHold(ctx, &current, "ProjectVerificationHeld", message); patchErr != nil {
+				return errors.Join(err, patchErr)
+			}
+		}
 		return err
 	}
 	return lease.Run(ctx, func(ctx context.Context) error {
@@ -115,6 +114,16 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 			return publisher.Check(ctx, current, ancestry.Project, retainedInput)
 		})
 	})
+}
+
+func (r *StageReconciler) recordStagePublicationHold(ctx context.Context, current *tidev1.Stage, reason, message string) error {
+	before := current.DeepCopy()
+	if !meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{
+		Type: "Ready", Status: metav1.ConditionFalse, Reason: reason, Message: message, ObservedGeneration: current.Generation,
+	}) {
+		return nil
+	}
+	return r.Status().Patch(ctx, current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 }
 
 func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput) error {

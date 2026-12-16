@@ -103,7 +103,10 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 		check := task.Status.StageCheckExecution.DeepCopy()
 		parent := task.Spec.StageRef
 		target := stageadmission.VerificationTarget{ProjectUID: string(project.UID), UID: string(task.UID), StageUID: parent.UID, Revision: parent.Revision, Digest: parent.PlanDigest, ExecutionID: checkID}
+		Expect(r.recordStageTaskCheckCondition(ctx, task, errors.New("interrupted Project status write"))).To(Succeed())
 		Expect(stageadmission.ResumeVerification(ctx, k8sClient, task, target)).To(Succeed())
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		Expect(err).NotTo(HaveOccurred())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 		Expect(meta.IsStatusConditionFalse(task.Status.Conditions, tidev1.ConditionVerifyHalt)).To(BeTrue())
@@ -111,8 +114,13 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 		Expect(meta.IsStatusConditionTrue(project.Status.Conditions, tidev1.ConditionBillingHalt)).To(BeTrue())
 		Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeFalse())
 		Expect(task.Status.StageCheckExecution).To(Equal(check))
+		Expect(meta.FindStatusCondition(task.Status.Conditions, "StageCheckReady").Reason).To(Equal("StageCheckObserved"))
+		Expect(meta.FindStatusCondition(task.Status.Conditions, "StageReady").Reason).To(Equal(stageadmission.VerificationResolved))
 		Expect(project.Status.Budget.CostSpentCents).To(Equal(spent + 13))
 		return
+	}
+	if verdict == dispatch.VerdictRepairable {
+		Expect(meta.FindStatusCondition(task.Status.Conditions, "StageReady").Reason).To(Equal("TaskCheckRepairable"))
 	}
 	if path := os.Getenv("TIDE_STAGE_TASK_CHECK_COMPLETION_EVIDENCE"); path != "" {
 		raw, err := json.MarshalIndent(map[string]any{"qualification": "envtest check completion and exact 13-cent debit; fixture native REPAIRABLE transport and terminal Job; no Pod, inference or Task acceptance", "task": task, "project": project, "settlement": ref, "interruptions": interruptions}, "", "  ")
