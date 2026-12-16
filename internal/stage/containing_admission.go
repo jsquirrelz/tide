@@ -25,29 +25,41 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// VerifyContainingAdmission verifies the complete sealed UID mapping at every
-// containing level, using immutable Git bytes and authoritative API reads.
-// This is an observation, not dispatch authorization: capability validation,
-// approval, holds, budgets and execution reservations remain separate gates.
-// Explicit root manifests are not yet supported by the root admission writer.
+// VerifyContainingAdmission verifies the sealed UID mapping at every containing level.
 func VerifyContainingAdmission(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Stage) error {
+	_, err := ReadContainingAdmission(ctx, reader, repo, expected)
+	return err
+}
+
+// ContainingAdmission keeps the exact API observations used for the seal
+// check together. A caller can use them for the rest of one read-only check.
+// Never reuse them across a write, dispatch, or another validation callback.
+type ContainingAdmission struct {
+	Ancestry  *Ancestry
+	Inventory *ProjectInventory
+	Graph     *CurrentProjectGraph
+}
+
+// ReadContainingAdmission verifies immutable Git content and fences current
+// Stage and Project versions. Holds, budget and dispatch checks remain separate.
+func ReadContainingAdmission(ctx context.Context, reader client.Reader, repo *gogit.Repository, expected *tidev1.Stage) (*ContainingAdmission, error) {
 	if repo == nil {
-		return fmt.Errorf("containing admission requires a Git repository")
+		return nil, fmt.Errorf("containing admission requires a Git repository")
 	}
 	ancestry, err := ReadAncestry(ctx, reader, expected)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	inventory, err := ReadProjectInventory(ctx, reader, ancestry.Project)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	graph, err := inventory.CurrentGraph()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := verifyContainingAdmissionSnapshot(ctx, repo, ancestry, inventory, graph); err != nil {
-		return err
+		return nil, err
 	}
 	// A multi-object read is not atomic. Fence every current Stage used to
 	// establish membership, and then the Project, before publishing observation.
@@ -58,21 +70,21 @@ func VerifyContainingAdmission(ctx context.Context, reader client.Reader, repo *
 		}
 		var fresh tidev1.Stage
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(observed), &fresh); err != nil {
-			return err
+			return nil, err
 		}
 		if fresh.UID != observed.UID || fresh.ResourceVersion != observed.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
-			return fmt.Errorf("stage changed during containing admission verification")
+			return nil, fmt.Errorf("stage changed during containing admission verification")
 		}
 	}
 	project := ancestry.Project
 	var fresh tidev1.Project
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(project), &fresh); err != nil {
-		return err
+		return nil, err
 	}
 	if fresh.UID != project.UID || fresh.ResourceVersion != project.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
-		return fmt.Errorf("project changed during containing admission verification")
+		return nil, fmt.Errorf("project changed during containing admission verification")
 	}
-	return nil
+	return &ContainingAdmission{Ancestry: ancestry, Inventory: inventory, Graph: graph}, nil
 }
 
 // One validation may share its ancestry and complete inventory between Stage

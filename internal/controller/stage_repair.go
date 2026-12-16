@@ -185,7 +185,21 @@ func (r *StageReconciler) checkStageRepairProducer(ctx context.Context, repo *go
 		return err
 	}
 	if !isStageRepairPlanner(scope) && !reflect.DeepEqual(scope.Status.PlannerExecution, &archive.Execution) {
-		return fmt.Errorf("repair predecessor differs from planner settlement")
+		// Filter rounds end with a review. The plan belongs to the elected
+		// candidate, so authenticate the full selection before replacing it.
+		if scope.Status.PlannerExecution == nil {
+			return fmt.Errorf("repair predecessor differs from planner settlement")
+		}
+		input, err := stageadmission.ReadPlannerInputArtifact(ctx, repo, owner, archive.Execution.Input)
+		if err != nil {
+			return err
+		}
+		if err := stageadmission.ValidatePlanningRoundPlan(ctx, repo, scope, scope.Spec.Plan, input.Policy); err != nil {
+			return err
+		}
+		if err := r.checkStagePlannerSettlementStopped(ctx, scope); err != nil {
+			return err
+		}
 	}
 	prior := scope.DeepCopy()
 	prior.Status.PlannerExecution = archive.Execution.DeepCopy()
@@ -224,16 +238,40 @@ func (r *StageReconciler) repairAccounting(repo *gogit.Repository, lease *stagea
 }
 
 func (r *StageReconciler) prepareStageRepair(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) (*tidev1.Stage, error) {
-	input, owner, err := r.stagePlannerInput(ctx, repo, scope)
+	var position *stageadmission.PlannerRoundStep
+	if isStageRepairPlanner(scope) {
+		retained, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
+		if err != nil {
+			return nil, err
+		}
+		position = retained.Round
+	}
+	input, owner, err := r.stagePlannerInputAt(ctx, repo, scope, position)
 	if err != nil {
 		return nil, err
 	}
-	if input.Repair == nil || owner.ResourceVersion != project.ResourceVersion {
+	attempt := int32(1)
+	if p := scope.Status.PlannerExecution; p != nil {
+		attempt = p.Attempt
+		if !isStageRepairPlanner(scope) {
+			attempt++
+		}
+	}
+	if owner.ResourceVersion != project.ResourceVersion {
+		return nil, fmt.Errorf("repair authority changed")
+	}
+	return r.ensureStageRepairSlot(ctx, repo, scope, project, lease, input, attempt)
+}
+
+// Record every paid slot before reservation, including reviews and merges.
+// Replaying a lost write uses the same immutable position in the original loop.
+func (r *StageReconciler) ensureStageRepairSlot(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease, input *stageadmission.PlannerInput, attempt int32) (*tidev1.Stage, error) {
+	if input.Repair == nil {
 		return nil, fmt.Errorf("repair authority changed")
 	}
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	check := func(ctx context.Context, current *tidev1.Stage, expected *stageadmission.PlannerInput) error {
-		actual, p, err := r.stagePlannerInput(ctx, repo, current)
+		actual, p, err := r.stagePlannerInputAt(ctx, repo, current, expected.Round)
 		if err != nil {
 			return err
 		}
@@ -256,13 +294,6 @@ func (r *StageReconciler) prepareStageRepair(ctx context.Context, repo *gogit.Re
 		return lease.CheckProject(ctx, p)
 	}
 	writer := stageadmission.PlannerIntentWriter{Reader: r.APIReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email, Check: check}
-	attempt := int32(1)
-	if p := scope.Status.PlannerExecution; p != nil {
-		attempt = p.Attempt
-		if !isStageRepairPlanner(scope) {
-			attempt++
-		}
-	}
 	prepared, err := writer.Ensure(ctx, scope, input, attempt, metav1.NewTime(r.stageOutcomeNow()))
 	if err != nil {
 		return nil, err
@@ -271,7 +302,7 @@ func (r *StageReconciler) prepareStageRepair(ctx context.Context, repo *gogit.Re
 	if err != nil {
 		return nil, err
 	}
-	event, err := loop.RepairPlannerEvent(prepared)
+	event, err := loop.RepairPlannerEvent(prepared, input)
 	if err != nil {
 		return nil, err
 	}

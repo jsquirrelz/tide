@@ -160,13 +160,12 @@ func (r *StageReconciler) stagePlannerInput(ctx context.Context, repo *gogit.Rep
 }
 
 func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, position *stageadmission.PlannerRoundStep) (*stageadmission.PlannerInput, *tidev1.Project, error) {
-	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, scope)
+	admission, err := stageadmission.ReadContainingAdmission(ctx, r.APIReader, repo, scope)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := stageadmission.VerifyContainingAdmission(ctx, r.APIReader, repo, scope); err != nil {
-		return nil, nil, err
-	}
+	ancestry := admission.Ancestry
+
 	if err := r.stagePlanningHolds(ctx, ancestry); err != nil {
 		return nil, nil, err
 	}
@@ -182,17 +181,7 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	if err != nil {
 		return nil, nil, err
 	}
-	if round != nil && scope.Spec.Plan != nil {
-		return nil, nil, fmt.Errorf("%w: %w: multi-candidate planning repair is unavailable", errStagePlanningHeld, errStageCapabilityUnavailable)
-	}
-	inventory, err := stageadmission.ReadProjectInventory(ctx, r.APIReader, ancestry.Project)
-	if err != nil {
-		return nil, nil, err
-	}
-	graph, err := inventory.CurrentGraph()
-	if err != nil {
-		return nil, nil, err
-	}
+	inventory, graph := admission.Inventory, admission.Graph
 	if err := checkStagePlannerCapacity(ancestry, inventory, graph); err != nil {
 		return nil, nil, err
 	}

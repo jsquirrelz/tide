@@ -172,7 +172,7 @@ func TestTaskContainingAdmission(t *testing.T) {
 			if (scenario == "valid" || scenario == "pool valid" || scenario == "missing acceptance contract") != (err == nil) {
 				t.Fatalf("task admission %s: %v", scenario, err)
 			}
-			reader.listed = false
+			reader.lists = 0
 			provider := dispatch.ProviderSpec{Vendor: "openai", Model: "fixture", Params: map[string]string{"temperature": "0"}}
 			input, inputErr := NewTaskInput(ctx, reader, repo, expected, provider, "example.invalid/executor@sha256:"+strings.Repeat("a", 64), dispatch.Caps{WallClockSeconds: 300, Iterations: 10, InputTokens: 1000, OutputTokens: 1000})
 			if scenario == "pool valid" {
@@ -206,7 +206,7 @@ func TestTaskContainingAdmission(t *testing.T) {
 				assertTaskEnvelope(t, input)
 				assertTaskInputArtifactRecovery(t, reader, repo, expected, input)
 			}
-			reader.listed = false
+			reader.lists = 0
 			actual, children, err := VerifyStageMaterialization(ctx, reader, repo, parent)
 			// A forged caller snapshot must fail Task admission while the
 			// independently re-read parent batch stays intact.

@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"reflect"
 
+	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -29,10 +30,11 @@ import (
 // children or granting admission. Validate must verify artifacts, current policy,
 // ancestry/holds, complete proposal and the caller's Project admission Lease.
 type RevisionIntentStore struct {
-	Reader   client.Reader
-	Status   client.SubResourceWriter
-	Repair   bool // Validate also proves the retained failed evaluation and exact paid replacement.
-	Validate func(context.Context, *tidev1.Stage, *tidev1.StageAdmissionRecord) error
+	Repository *gogit.Repository // Required to authenticate a repair round selection.
+	Reader     client.Reader
+	Status     client.SubResourceWriter
+	Repair     bool // Validate also proves the retained failed evaluation and exact paid replacement.
+	Validate   func(context.Context, *tidev1.Stage, *tidev1.StageAdmissionRecord) error
 }
 
 func (s RevisionIntentStore) Record(ctx context.Context, expected *tidev1.Stage, policy ResolvedPolicy) (*tidev1.Stage, error) {
@@ -66,7 +68,7 @@ func (s RevisionIntentStore) Record(ctx context.Context, expected *tidev1.Stage,
 		return nil, fmt.Errorf("stage changed before revision intent")
 	}
 	if s.Repair {
-		if err := validateRepairRevision(current, plan, digest); err != nil {
+		if err := s.validateRepairRevision(ctx, current, plan, digest, policy); err != nil {
 			return nil, err
 		}
 	} else if current.Status.PendingRevision != nil || current.Status.AdmittedRevision != nil {
@@ -101,11 +103,17 @@ func (s RevisionIntentStore) Record(ctx context.Context, expected *tidev1.Stage,
 	return observed, nil
 }
 
-func validateRepairRevision(current *tidev1.Stage, plan *tidev1.StagePlanBinding, digest string) error {
+func (s RevisionIntentStore) validateRepairRevision(ctx context.Context, current *tidev1.Stage, plan *tidev1.StagePlanBinding, digest string, policy ResolvedPolicy) error {
 	old, e := current.Status.AdmittedRevision, current.Status.VerificationExecution
 	if old == nil || old.Seal == "" || e == nil || e.State != plannerCompleted || !e.Settled || e.Output == nil || e.Revision != old.Key || plan.Revision != old.Key.Revision+1 || old.EffectivePolicyDigest != digest || current.Status.PendingRevision == nil || current.Status.PendingRevision.Key != old.Key {
 		return fmt.Errorf("repair must replace exactly its failed sealed revision")
 	}
 
+	if policy.UsesPlanningRound() {
+		if s.Repository == nil {
+			return fmt.Errorf("repair round requires the retained planner repository")
+		}
+		return ValidatePlanningRoundPlan(ctx, s.Repository, current, plan, policy)
+	}
 	return ValidatePlannerPlan(current, plan)
 }

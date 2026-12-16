@@ -32,37 +32,64 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+// Prepare the common accounting state and immutable check intent once.
+// Every fault still runs against a private API inventory and Git repository.
+func prepareTaskCheckRetention(t *testing.T, source client.Client, originalRepo *gogit.Repository, original *tidev1.Task, base string) func(*testing.T) (client.Client, *gogit.Repository, *tidev1.Task, *TaskCheckInput) {
+	t.Helper()
+	ctx := context.Background()
+	input, err := ReadTaskExecutionInput(ctx, originalRepo, original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api, repo := isolateTaskAcceptanceFixture(t, source, originalRepo, input)
+	task := original.DeepCopy()
+	if err := api.Get(ctx, client.ObjectKeyFromObject(task), task); err != nil {
+		t.Fatal(err)
+	}
+	task.Status.LoopStatus.CostCents = 37
+	task.Finalizers = []string{"fixture/accounting"}
+	if err := api.Update(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	task.Status.LoopStatus.CostCents = 37
+	if err := api.Status().Update(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	checkInput, err := NewTaskCheckInput(ctx, repo, task, base, input.Provider, input.Image, input.Caps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err = (TaskCheckIntentWriter{Reader: api, Status: api.Status(), Repository: repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *tidev1.Task, *TaskCheckInput) error { return nil }}).Ensure(ctx, task, checkInput, 1, metav1.NewTime(time.Unix(2500, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return func(t *testing.T) (client.Client, *gogit.Repository, *tidev1.Task, *TaskCheckInput) {
+		t.Helper()
+		isolated, git := isolateTaskAcceptanceFixture(t, api, repo, input)
+		var current tidev1.Task
+		if err := isolated.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
+			t.Fatal(err)
+		}
+		retained, err := ReadTaskCheckExecutionInput(ctx, git, &current)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(retained, checkInput) || !reflect.DeepEqual(current.Status.StageCheckExecution, task.Status.StageCheckExecution) {
+			t.Fatal("copied check intent differs from original")
+		}
+		return isolated, git, &current, retained
+	}
+}
+
 func assertTaskCheckRetention(t *testing.T, source client.Client, originalRepo *gogit.Repository, original *tidev1.Task, integration TaskIntegrationEvidence, verification TaskVerificationEvidence) {
 	t.Helper()
+	fixture := prepareTaskCheckRetention(t, source, originalRepo, original, integration.BaseCommit)
 	for _, scenario := range []string{"approved", "repairable", "tool failure", "Unknown", "lost output response", "lost archive response", "conflicting charge", "missing charge", "stale owner", "missing authority", "changed owner", "deleting owner", "missing executor archive", "missing output", "symbolic archive", "inventory changed", "union bound", "unarchived acknowledged", "deleted owner", "replacement", "intent replacement", "lost replacement response", "executor replacement", "lost publication response", "fractional completion", "unstarted failure"} {
 		t.Run("check retention/"+scenario, func(t *testing.T) {
 			ctx := context.Background()
-			input, err := ReadTaskExecutionInput(ctx, originalRepo, original)
-			if err != nil {
-				t.Fatal(err)
-			}
-			api, repo := isolateTaskAcceptanceFixture(t, source, originalRepo, input)
-			task := original.DeepCopy()
-			if err := api.Get(ctx, client.ObjectKeyFromObject(task), task); err != nil {
-				t.Fatal(err)
-			}
-			task.Status.LoopStatus.CostCents = 37
-			task.Finalizers = []string{"fixture/accounting"}
-			if err := api.Update(ctx, task); err != nil {
-				t.Fatal(err)
-			}
-			task.Status.LoopStatus.CostCents = 37
-			if err := api.Status().Update(ctx, task); err != nil {
-				t.Fatal(err)
-			}
-			checkInput, err := NewTaskCheckInput(ctx, repo, task, integration.BaseCommit, input.Provider, input.Image, input.Caps)
-			if err != nil {
-				t.Fatal(err)
-			}
-			task, err = (TaskCheckIntentWriter{Reader: api, Status: api.Status(), Repository: repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *tidev1.Task, *TaskCheckInput) error { return nil }}).Ensure(ctx, task, checkInput, 1, metav1.NewTime(time.Unix(2500, 0)))
-			if err != nil {
-				t.Fatal(err)
-			}
+			api, repo, task, checkInput := fixture(t)
+			input := checkInput.Subject
 			e := task.Status.StageCheckExecution
 			e.Reservation = &tidev1.StagePlannerReservation{Cents: 100, ReservedAt: metav1.NewTime(time.Unix(2600, 0))}
 			e.DispatchStartedAt = &metav1.Time{Time: time.Unix(2700, 0)}

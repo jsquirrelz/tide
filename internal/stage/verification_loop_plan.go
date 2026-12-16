@@ -53,6 +53,9 @@ func verifyVerificationLoopPlannerPlan(ctx context.Context, repo *gogit.Reposito
 	}
 	scope := outcomeSubjectStage(&OutcomeSubject{Namespace: input.Namespace, Stage: input.Stage, Scope: input.Scope})
 	scope.Status.PlannerExecution = planned.Execution.DeepCopy()
+	if input.Round != nil {
+		return ValidatePlanningRoundPlan(ctx, repo, scope, plan, input.Policy)
+	}
 	out, err := ReadPlannerOutput(ctx, repo, scope, *planned.Execution.Output)
 	if err != nil {
 		return err

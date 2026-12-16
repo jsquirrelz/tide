@@ -257,12 +257,16 @@ func readVerificationLoop(ctx context.Context, repo *gogit.Repository, namespace
 		return nil, ErrVerificationLoopMissing
 	}
 	slices.SortFunc(events, func(a, b VerificationLoopEvent) int { return a.Sequence - b.Sequence })
+	var replay verificationLoopReplay
 	for i := range events {
 		event := &events[i]
 		if event.Sequence != i+1 {
 			return nil, fmt.Errorf("verification loop sequence is incomplete")
 		}
-		if err := validateVerificationLoopNext(ctx, repo, loop, event); err != nil {
+		if view, ok := repo.Storer.(interface{ nativeObjectObservation() *nativeObservation }); !ok || !view.nativeObjectObservation().active || view.nativeObjectObservation().exhausted {
+			replay = verificationLoopReplay{}
+		}
+		if err := replay.validateNext(ctx, repo, loop, event); err != nil {
 			return nil, err
 		}
 		loop.events = append(loop.events, *event)

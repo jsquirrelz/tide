@@ -126,7 +126,7 @@ type plannerSelection struct {
 func (p PlannerPlanPublication) selectProducer(ctx context.Context, scope *tidev1.Stage, input *PlannerInput) (*PlannerRoundReceipt, *plannerSelection, error) {
 	step := input.Round
 	count, err := step.Config.JobCount()
-	if err != nil || p.Rank == nil || input.Repair != nil || int64(len(step.Prior))+1 != count {
+	if err != nil || p.Rank == nil || int64(len(step.Prior))+1 != count {
 		return nil, nil, fmt.Errorf("stage planning round requires a final settled slot")
 	}
 	history, err := ReadSettledPlannerRound(ctx, p.Repository, scope)

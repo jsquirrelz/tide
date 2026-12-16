@@ -41,6 +41,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+func repairRoundScenario(scenario string) bool {
+	return scenario == "Stage quality filter" || scenario == "Stage quality tournament"
+}
+
 func stageRepairScenario(scenario string) bool {
 	return strings.HasPrefix(scenario, "Stage quality ")
 }
@@ -49,7 +53,15 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	repo, err := r.stageRepository(scope)
 	Expect(err).NotTo(HaveOccurred())
 	Expect(repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), plumbing.NewHash(project.Status.Git.BaseSHA)))).To(Succeed())
-	project.Spec.Budget.AbsoluteCapCents = 2000
+	round := repairRoundScenario(scenario)
+	initialCost := int64(37)
+	repairCost := int64(17)
+	if round {
+		initialCost *= int64(scope.Status.PlannerExecution.Attempt)
+		repairCost = initialCost
+	} else {
+		project.Spec.Budget.AbsoluteCapCents = 2000
+	}
 	Expect(k8sClient.Update(ctx, project)).To(Succeed())
 	r.Deps.VerifierImage = "example.invalid/verifier@sha256:" + strings.Repeat("b", 64)
 	r.Deps.VerifyDefaults = VerifyDefaults{Vendor: "openai", Model: "fixture-check-model"}
@@ -103,7 +115,7 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 		Expect(reconcile()).To(Succeed())
 	}
 	Expect(scope.Status.VerificationExecution.Settled).To(BeTrue())
-	Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(50)))
+	Expect(project.Status.Budget.CostSpentCents).To(Equal(initialCost + 13))
 	Expect(meta.IsStatusConditionTrue(scope.Status.Conditions, "Ready")).To(BeFalse())
 	loop := scope.Status.LoopStatus
 	Expect(loop).NotTo(BeNil())
@@ -117,7 +129,7 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	taskRepair := scenario == "Stage quality task"
 	bounded := scenario == "Stage quality bounded"
 	rejected := scope.Status.VerificationExecution.DeepCopy()
-	if !taskRepair && !bounded && scenario != "Stage quality repair" {
+	if !round && !taskRepair && !bounded && scenario != "Stage quality repair" {
 		Expect(loop.ExitReason).To(Equal(tidev1.ExitIterationsExhausted))
 		version := scope.ResourceVersion
 		Expect(reconcile()).To(Succeed())
@@ -156,82 +168,89 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	Expect(reconcile()).NotTo(Succeed())
 	Expect(scope.Status.PlannerExecution).To(Equal(intent))
 	r.Deps.ReserveEstimateCents = 250
-	Expect(reconcile()).To(Succeed())
-	p := scope.Status.PlannerExecution
-	Expect(p.JobUID).NotTo(BeEmpty())
-	plannerJob := &batchv1.Job{}
-	Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: p.JobName}, plannerJob)).To(Succeed())
-	defer remove(plannerJob)
-	Expect(string(plannerJob.UID)).To(Equal(p.JobUID))
-	Expect(plannerJob.Annotations[stageJobActivatedAnnotation]).To(Equal(string(plannerJob.UID)))
-	prior := scope.DeepCopy()
-	prior.Status.PlannerExecution = original
-	old, err := stageadmission.ReadPlannerOutput(ctx, repo, prior, *original.Output)
-	Expect(err).NotTo(HaveOccurred())
-	var wire map[string]json.RawMessage
-	Expect(json.Unmarshal(old.StageProposal, &wire)).To(Succeed())
-	wire["planningMarkdown"] = json.RawMessage(`"Inspect the existing children.json content against the original criterion"`)
-	noWork := scope.Spec.Plan.NoWork.DeepCopy()
-	noWork.Reason = "The committed children.json contains the required base repository fixture text"
-	wire["noWork"], err = json.Marshal(noWork)
-	Expect(err).NotTo(HaveOccurred())
-	finished = metav1.NewTime(time.Now().UTC().Truncate(time.Second))
-	proposal, err := json.Marshal(wire)
-	Expect(err).NotTo(HaveOccurred())
-	if taskRepair {
-		fixture, err := os.ReadFile("../../pkg/dispatch/testdata/stage_planner_envelope.json")
+	if round {
+		runPlanningSlots(ctx, r, scope, project, true)
+		Expect(scope.Spec.Plan.Revision).To(Equal(int64(2)))
+		Expect(scope.Status.AdmittedRevision.Key.Revision).To(Equal(int64(2)))
+	} else {
+		Expect(reconcile()).To(Succeed())
+		p := scope.Status.PlannerExecution
+		Expect(p.JobUID).NotTo(BeEmpty())
+		plannerJob := &batchv1.Job{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: p.JobName}, plannerJob)).To(Succeed())
+		defer remove(plannerJob)
+		Expect(string(plannerJob.UID)).To(Equal(p.JobUID))
+		Expect(plannerJob.Annotations[stageJobActivatedAnnotation]).To(Equal(string(plannerJob.UID)))
+		prior := scope.DeepCopy()
+		prior.Status.PlannerExecution = original
+		old, err := stageadmission.ReadPlannerOutput(ctx, repo, prior, *original.Output)
 		Expect(err).NotTo(HaveOccurred())
-		var taskPlan dispatch.EnvelopeOut
-		Expect(json.Unmarshal(fixture, &taskPlan)).To(Succeed())
-		var revised map[string]json.RawMessage
-		Expect(json.Unmarshal(taskPlan.StageProposal, &revised)).To(Succeed())
-		var manifest stageadmission.ChildManifest[stageadmission.TaskProposal]
-		Expect(json.Unmarshal(revised["manifest"], &manifest)).To(Succeed())
-		manifest.Children[0].Spec.Verification.GateCommand = "test -f out.txt"
-		revised["manifest"], err = json.Marshal(manifest)
+		var wire map[string]json.RawMessage
+		Expect(json.Unmarshal(old.StageProposal, &wire)).To(Succeed())
+		wire["planningMarkdown"] = json.RawMessage(`"Inspect the existing children.json content against the original criterion"`)
+		noWork := scope.Spec.Plan.NoWork.DeepCopy()
+		noWork.Reason = "The committed children.json contains the required base repository fixture text"
+		wire["noWork"], err = json.Marshal(noWork)
 		Expect(err).NotTo(HaveOccurred())
-		proposal, err = json.Marshal(revised)
+		finished = metav1.NewTime(time.Now().UTC().Truncate(time.Second))
+		proposal, err := json.Marshal(wire)
 		Expect(err).NotTo(HaveOccurred())
+		if taskRepair {
+			fixture, err := os.ReadFile("../../pkg/dispatch/testdata/stage_planner_envelope.json")
+			Expect(err).NotTo(HaveOccurred())
+			var taskPlan dispatch.EnvelopeOut
+			Expect(json.Unmarshal(fixture, &taskPlan)).To(Succeed())
+			var revised map[string]json.RawMessage
+			Expect(json.Unmarshal(taskPlan.StageProposal, &revised)).To(Succeed())
+			var manifest stageadmission.ChildManifest[stageadmission.TaskProposal]
+			Expect(json.Unmarshal(revised["manifest"], &manifest)).To(Succeed())
+			manifest.Children[0].Spec.Verification.GateCommand = "test -f out.txt"
+			revised["manifest"], err = json.Marshal(manifest)
+			Expect(err).NotTo(HaveOccurred())
+			proposal, err = json.Marshal(revised)
+			Expect(err).NotTo(HaveOccurred())
+		}
+		planned := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(scope.UID), AttemptID: p.ID, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: finished.Time, Result: "Revised plan after independent verification", Usage: dispatch.Usage{EstimatedCostCents: 17, InputTokens: 12, OutputTokens: 8}, StageProposal: proposal}
+		dir = filepath.Join(r.WorkspaceRoot, string(project.UID), "workspace", "envelopes", string(scope.UID)+"-"+p.ID)
+		data, err = json.Marshal(planned)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(os.MkdirAll(dir, 0750)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(dir, "out.json"), data, 0600)).To(Succeed())
+		plannerJob.Status.StartTime = p.DispatchStartedAt.DeepCopy()
+		plannerJob.Status.CompletionTime = &finished
+		plannerJob.Status.Succeeded = 1
+		plannerJob.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: "True", LastTransitionTime: finished}, {Type: batchv1.JobComplete, Status: "True", LastTransitionTime: finished}}
+		Expect(k8sClient.Status().Update(ctx, plannerJob)).To(Succeed())
+		r.OutcomeDispatchEnabled = false
+		r.StageAdmissionEnabled = false
+		r.PlannerDispatchEnabled = false
+		Expect(reconcile()).To(Succeed())
+		Expect(scope.Status.PlannerExecution.Settled).To(BeTrue())
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(67)))
+		Expect(scope.Spec.Plan.Revision).To(Equal(int64(1)))
+		Expect(reconcile()).To(Succeed())
+		Expect(scope.Spec.Plan.Revision).To(Equal(int64(1)))
+		failed := scope.DeepCopy()
+		pending := &repairAdmissionClient{stageDispatchLostCreate: &stageDispatchLostCreate{Client: k8sClient, losePlan: true}, root: r.WorkspaceRoot}
+		r.Client = pending
+		r.StageAdmissionEnabled = true
+		r.PlannerDispatchEnabled = true
+		r.OutcomeDispatchEnabled = true
+		Expect(reconcile()).To(MatchError(ContainSubstring(errStagePlanLostResponse.Error())))
+		Expect(scope.Status.AdmittedRevision.Key.Revision).To(Equal(int64(1)))
+		Expect(reconcile()).To(Succeed())
+		Expect(pending.planPatches).To(Equal(1))
+		r.Client = k8sClient
+		Expect(scope.Spec.Plan.Revision).To(Equal(int64(2)))
+		Expect(scope.Status.AdmittedRevision.Key.Revision).To(Equal(int64(2)))
+		Expect(scope.Status.AdmittedRevision.Seal).NotTo(BeEmpty())
+		Expect(scope.Status.VerificationExecution.ID).To(Equal(e.ID))
+		Expect(stageadmission.ValidateRepairPlanUpdate(ctx, repo, failed, scope.Spec.Plan)).To(Succeed())
+		forged := scope.Spec.Plan.DeepCopy()
+		forged.Artifact.SHA256 = strings.Repeat("f", 64)
+		Expect(stageadmission.ValidateRepairPlanUpdate(ctx, repo, failed, forged)).NotTo(Succeed())
 	}
-	planned := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(scope.UID), AttemptID: p.ID, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: finished.Time, Result: "Revised plan after independent verification", Usage: dispatch.Usage{EstimatedCostCents: 17, InputTokens: 12, OutputTokens: 8}, StageProposal: proposal}
-	dir = filepath.Join(r.WorkspaceRoot, string(project.UID), "workspace", "envelopes", string(scope.UID)+"-"+p.ID)
-	data, err = json.Marshal(planned)
-	Expect(err).NotTo(HaveOccurred())
-	Expect(os.MkdirAll(dir, 0750)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(dir, "out.json"), data, 0600)).To(Succeed())
-	plannerJob.Status.StartTime = p.DispatchStartedAt.DeepCopy()
-	plannerJob.Status.CompletionTime = &finished
-	plannerJob.Status.Succeeded = 1
-	plannerJob.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: "True", LastTransitionTime: finished}, {Type: batchv1.JobComplete, Status: "True", LastTransitionTime: finished}}
-	Expect(k8sClient.Status().Update(ctx, plannerJob)).To(Succeed())
-	r.OutcomeDispatchEnabled = false
-	r.StageAdmissionEnabled = false
-	r.PlannerDispatchEnabled = false
-	Expect(reconcile()).To(Succeed())
-	Expect(scope.Status.PlannerExecution.Settled).To(BeTrue())
-	Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(67)))
-	Expect(scope.Spec.Plan.Revision).To(Equal(int64(1)))
-	Expect(reconcile()).To(Succeed())
-	Expect(scope.Spec.Plan.Revision).To(Equal(int64(1)))
-	failed := scope.DeepCopy()
-	pending := &repairAdmissionClient{stageDispatchLostCreate: &stageDispatchLostCreate{Client: k8sClient, losePlan: true}, root: r.WorkspaceRoot}
-	r.Client = pending
-	r.StageAdmissionEnabled = true
-	r.PlannerDispatchEnabled = true
-	r.OutcomeDispatchEnabled = true
-	Expect(reconcile()).To(MatchError(ContainSubstring(errStagePlanLostResponse.Error())))
-	Expect(scope.Status.AdmittedRevision.Key.Revision).To(Equal(int64(1)))
-	Expect(reconcile()).To(Succeed())
-	Expect(pending.planPatches).To(Equal(1))
-	r.Client = k8sClient
-	Expect(scope.Spec.Plan.Revision).To(Equal(int64(2)))
-	Expect(scope.Status.AdmittedRevision.Key.Revision).To(Equal(int64(2)))
-	Expect(scope.Status.AdmittedRevision.Seal).NotTo(BeEmpty())
-	Expect(scope.Status.VerificationExecution.ID).To(Equal(e.ID))
-	Expect(stageadmission.ValidateRepairPlanUpdate(ctx, repo, failed, scope.Spec.Plan)).To(Succeed())
-	forged := scope.Spec.Plan.DeepCopy()
-	forged.Artifact.SHA256 = strings.Repeat("f", 64)
-	Expect(stageadmission.ValidateRepairPlanUpdate(ctx, repo, failed, forged)).NotTo(Succeed())
+	p := scope.Status.PlannerExecution
 	additional := int64(0)
 	if taskRepair {
 		exerciseStageRepairTask(ctx, r, scope, project, remove)
@@ -292,7 +311,7 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	for range 2 {
 		Expect(reconcile()).To(Succeed())
 	}
-	Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(86) + additional))
+	Expect(project.Status.Budget.CostSpentCents).To(Equal(initialCost + 13 + repairCost + 19 + additional))
 	Expect(project.Status.Budget.PendingUsage).To(BeNil())
 	Expect(scope.Status.LoopStatus.Iteration).To(Equal(int32(2)))
 	if bounded {
@@ -307,7 +326,7 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 		return
 	}
 	Expect(scope.Status.LoopStatus.ExitReason).To(Equal(tidev1.ExitApproved))
-	Expect(scope.Status.LoopStatus.CostCents).To(Equal(int64(49) + additional))
+	Expect(scope.Status.LoopStatus.CostCents).To(Equal(13 + repairCost + 19 + additional))
 	Expect(meta.IsStatusConditionTrue(scope.Status.Conditions, "Ready")).To(BeTrue())
 	_, accepted, err := stageadmission.VerifyAcceptedStage(ctx, r.APIReader, repo, scope)
 	Expect(err).NotTo(HaveOccurred())
@@ -316,7 +335,7 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	version := scope.ResourceVersion
 	Expect(reconcile()).To(Succeed())
 	Expect(scope.ResourceVersion).To(Equal(version))
-	Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(86) + additional))
+	Expect(project.Status.Budget.CostSpentCents).To(Equal(initialCost + 13 + repairCost + 19 + additional))
 	retainRepairEvidence(ctx, r, scope, project, scenario, rejected, original)
 }
 
@@ -436,7 +455,7 @@ func retainRepairEvidence(ctx context.Context, r *StageReconciler, scope *tidev1
 	total, err := loop.SettledCost(ctx, repo)
 	Expect(err).NotTo(HaveOccurred())
 	Expect(total).To(Equal(scope.Status.LoopStatus.CostCents))
-	Expect(total + *original.SettledCostCents).To(Equal(project.Status.Budget.CostSpentCents))
+	Expect(total + *original.SettledCostCents*int64(original.Attempt)).To(Equal(project.Status.Budget.CostSpentCents))
 	record := map[string]any{"scenario": scenario, "environment": "Kubernetes test API and Git with fixture Job status and output, no Pod or paid request", "project": scope.Spec.ProjectRef, "budget": project.Status.Budget, "stage": stage, "initialPlan": original, "firstEvaluation": rejected, "planner": scope.Status.PlannerExecution, "admission": scope.Status.AdmittedRevision, "evaluation": scope.Status.VerificationExecution, "loop": scope.Status.LoopStatus, "startedAt": scope.Status.LoopStartedAt, "charges": members, "ready": meta.FindStatusCondition(scope.Status.Conditions, "Ready")}
 	if meta.IsStatusConditionTrue(scope.Status.Conditions, "Ready") {
 		ref, _, err := stageadmission.VerifyAcceptedStage(ctx, k8sClient, repo, scope)

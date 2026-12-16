@@ -175,7 +175,22 @@ func verificationLoopTask(input *TaskInput) *tidev1.Task {
 	return &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: input.Namespace, Name: input.Task.Name, UID: types.UID(input.Task.UID)}, Spec: *input.Spec.DeepCopy()}
 }
 
+// Only one sequential replay of a bounded native observation may share
+// these immutable proofs. Appending after any authority callback starts fresh.
+type verificationLoopReplay struct {
+	initial   *verificationLoopMemberInput
+	rejected  *OutcomeCheckInput
+	output    tidev1.StageArtifactRef
+	completed time.Time
+	slots     []PlannerRoundReceipt
+}
+
 func validateVerificationLoopNext(ctx context.Context, repo *gogit.Repository, loop *VerificationLoop, event *VerificationLoopEvent) error {
+	var replay verificationLoopReplay
+	return replay.validateNext(ctx, repo, loop, event)
+}
+
+func (r *verificationLoopReplay) validateNext(ctx context.Context, repo *gogit.Repository, loop *VerificationLoop, event *VerificationLoopEvent) error {
 	if err := validateVerificationLoopEvent(event); err != nil {
 		return err
 	}
@@ -187,6 +202,7 @@ func validateVerificationLoopNext(ctx context.Context, repo *gogit.Repository, l
 		return err
 	}
 	if len(loop.events) == 0 {
+		r.initial = info
 		return nil
 	}
 	first := &loop.events[0]
@@ -198,14 +214,23 @@ func validateVerificationLoopNext(ctx context.Context, repo *gogit.Repository, l
 			return fmt.Errorf("verification loop member is already recorded")
 		}
 	}
-	initial, err := readVerificationLoopMemberInput(ctx, repo, first)
+	if r.initial == nil {
+		r.initial, err = readVerificationLoopMemberInput(ctx, repo, first)
+		if err != nil {
+			return err
+		}
+	}
+	if !reflect.DeepEqual(info.ancestry, r.initial.ancestry) || event.Member.RequestedAt.Before(&first.Member.RequestedAt) {
+		return fmt.Errorf("verification loop original ancestry or start time changed")
+	}
+	failure, err := r.repairFindings(ctx, repo, loop, event)
 	if err != nil {
 		return err
 	}
-	if !reflect.DeepEqual(info.ancestry, initial.ancestry) || event.Member.RequestedAt.Before(&first.Member.RequestedAt) {
-		return fmt.Errorf("verification loop original ancestry or start time changed")
+	if event.Member.Role == "planner" {
+		return r.validatePlanner(ctx, repo, loop, event, info.planner, failure)
 	}
-	return validateVerificationLoopRepairMember(ctx, repo, loop, event, info, initial.outcome)
+	return validateVerificationLoopPlannedMember(ctx, repo, loop, event, info, failure)
 }
 
 func (l *VerificationLoop) member(id string) (*VerificationLoopEvent, error) {
@@ -217,48 +242,15 @@ func (l *VerificationLoop) member(id string) (*VerificationLoopEvent, error) {
 	return nil, fmt.Errorf("execution is not a member of this verification loop")
 }
 
-func validateVerificationLoopRepairMember(ctx context.Context, repo *gogit.Repository, loop *VerificationLoop, event *VerificationLoopEvent, info *verificationLoopMemberInput, initial *OutcomeCheckInput) error {
-	failure, failedInput, err := verificationLoopRepairFindings(ctx, repo, loop, event, initial)
-	if err != nil {
-		return err
-	}
-	if event.Member.Role == "planner" {
-		return validateVerificationLoopRepairPlanner(ctx, repo, loop, event, info.planner, failedInput, initial)
-	}
-	return validateVerificationLoopPlannedMember(ctx, repo, loop, event, info, failure)
-}
-
-func verificationLoopRepairFindings(ctx context.Context, repo *gogit.Repository, loop *VerificationLoop, event *VerificationLoopEvent, initial *OutcomeCheckInput) (*VerificationLoopEvent, *OutcomeCheckInput, error) {
+func (r *verificationLoopReplay) repairFindings(ctx context.Context, repo *gogit.Repository, loop *VerificationLoop, event *VerificationLoopEvent) (*VerificationLoopEvent, error) {
+	initial := r.initial.outcome
 	m := &event.Member
 	failure, err := loop.member(m.RepairOf)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if failure.Member.Role != verificationLoopOutcome {
-		return nil, nil, fmt.Errorf("repair requires a member evaluator")
-	}
-	_, receipt, err := ReadOutcomeSettlement(ctx, repo, event.Namespace, event.Project, event.Stage, m.RepairOf)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := matchVerificationLoopCharge(failure.Member, &receipt.Execution.StagePlannerExecution); err != nil {
-		return nil, nil, err
-	}
-	failedInput, err := ReadOutcomeCheckInputArtifact(ctx, repo, event.Stage, receipt.Execution.Input)
-	if err != nil {
-		return nil, nil, err
-	}
-	scope := outcomeSubjectStage(failedInput.Subject)
-	scope.Status.VerificationExecution = receipt.Execution.DeepCopy()
-	if receipt.Execution.Output == nil {
-		return nil, nil, fmt.Errorf("repair requires retained independent findings")
-	}
-	out, err := ReadOutcomeOutput(ctx, repo, scope, *receipt.Execution.Output)
-	if err != nil {
-		return nil, nil, err
-	}
-	if out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictRepairable || out.StageOutcomeCheck == nil || m.RequestedAt.Time.Before(out.CompletedAt) {
-		return nil, nil, fmt.Errorf("repair requires acknowledged repairable findings before new work")
+		return nil, fmt.Errorf("repair requires a member evaluator")
 	}
 	repairs := map[string]bool{m.RepairOf: true}
 	for _, old := range loop.events {
@@ -266,7 +258,7 @@ func verificationLoopRepairFindings(ctx context.Context, repo *gogit.Repository,
 			repairs[old.Member.RepairOf] = true
 		}
 		if old.Member.Role == verificationLoopOutcome && old.Sequence > failure.Sequence {
-			return nil, nil, fmt.Errorf("repair member targets a superseded evaluation")
+			return nil, fmt.Errorf("repair member targets a superseded evaluation")
 		}
 	}
 	maxRepairs := int32(0)
@@ -274,33 +266,101 @@ func verificationLoopRepairFindings(ctx context.Context, repo *gogit.Repository,
 		maxRepairs = *policy.MaxRepairAttempts
 	}
 	if len(repairs) > int(maxRepairs) {
-		return nil, nil, fmt.Errorf("verification loop exceeds additional repair limit")
+		return nil, fmt.Errorf("verification loop exceeds additional repair limit")
 	}
-	return failure, failedInput, nil
+
+	if r.rejected == nil || r.output.ExecutionID != m.RepairOf {
+		if err := r.readRejection(ctx, repo, event, failure); err != nil {
+			return nil, err
+		}
+	}
+	if m.RequestedAt.Time.Before(r.completed) {
+		return nil, fmt.Errorf("repair requires acknowledged repairable findings before new work")
+	}
+	return failure, nil
 }
 
-func validateVerificationLoopRepairPlanner(ctx context.Context, repo *gogit.Repository, loop *VerificationLoop, event *VerificationLoopEvent, planner *PlannerInput, failedInput, initial *OutcomeCheckInput) error {
+func (r *verificationLoopReplay) readRejection(ctx context.Context, repo *gogit.Repository, event, failure *VerificationLoopEvent) error {
+	_, receipt, err := ReadOutcomeSettlement(ctx, repo, event.Namespace, event.Project, event.Stage, event.Member.RepairOf)
+	if err != nil {
+		return err
+	}
+	if err := matchVerificationLoopCharge(failure.Member, &receipt.Execution.StagePlannerExecution); err != nil {
+		return err
+	}
+	failedInput, err := ReadOutcomeCheckInputArtifact(ctx, repo, event.Stage, receipt.Execution.Input)
+	if err != nil {
+		return err
+	}
+	scope := outcomeSubjectStage(failedInput.Subject)
+	scope.Status.VerificationExecution = receipt.Execution.DeepCopy()
+	if receipt.Execution.Output == nil {
+		return fmt.Errorf("repair requires retained independent findings")
+	}
+	out, err := ReadOutcomeOutput(ctx, repo, scope, *receipt.Execution.Output)
+	if err != nil {
+		return err
+	}
+	if out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictRepairable || out.StageOutcomeCheck == nil {
+		return fmt.Errorf("repair requires acknowledged repairable findings before new work")
+	}
+
+	r.rejected, r.output, r.completed = failedInput, *receipt.Execution.Output, out.CompletedAt
+	r.slots = nil
+	return nil
+}
+
+func (r *verificationLoopReplay) validatePlanner(ctx context.Context, repo *gogit.Repository, loop *VerificationLoop, event *VerificationLoopEvent, planner *PlannerInput, failure *VerificationLoopEvent) error {
 	m := &event.Member
+	failedInput, initial := r.rejected, r.initial.outcome
 	if repair := planner.Repair; repair != nil {
-		_, receipt, err := ReadOutcomeSettlement(ctx, repo, event.Namespace, event.Project, event.Stage, m.RepairOf)
-		if err != nil {
-			return err
-		}
-		if repair.LoopID != event.LoopID || receipt.Execution.Output == nil || repair.Outcome != *receipt.Execution.Output || planner.BaseCommit != failedInput.Subject.BaseCommit {
+		if repair.LoopID != event.LoopID || repair.Outcome != r.output || planner.BaseCommit != failedInput.Subject.BaseCommit {
 			return fmt.Errorf("repair planner findings differ from the original outcome")
 		}
 	}
 	if m.PlannerID != "" || planner.TargetRevision != failedInput.Subject.Admission.Key.Revision+1 || !reflect.DeepEqual(planner.Scope.PriorPlan, failedInput.Subject.Scope.PriorPlan) || planner.Scope.Goal != initial.Subject.Scope.Goal {
 		return fmt.Errorf("repair planner lost its original failed revision or goal")
 	}
-	for _, old := range loop.events {
-		if old.Member.Role == "planner" && old.Member.RepairOf == m.RepairOf {
-			if _, err := verificationLoopMemberCharge(ctx, repo, &old); err != nil {
-				return err
-			}
+	prior := loop.events[failure.Sequence:]
+	if planner.Round == nil {
+		if len(prior) != 0 || planner.Policy.UsesPlanningRound() {
+			return fmt.Errorf("repair planner cannot restart a paid round")
+		}
+		return nil
+	}
+	if planner.Repair == nil || !reflect.DeepEqual(planner.Policy, failedInput.Subject.Policy) || !reflect.DeepEqual(planner.Scope, failedInput.Subject.Scope) || len(prior) != len(planner.Round.Prior) {
+		return fmt.Errorf("repair round does not cover exactly the original evaluation and paid slots")
+	}
+	history, err := readRoundPrefix(ctx, repo, planner, nil, r.slots)
+	if err != nil {
+		return err
+	}
+	for i, old := range prior {
+		if old.Member.Role != "planner" || old.Member.RepairOf != m.RepairOf || old.Member.ID != planner.Round.Prior[i] {
+			return fmt.Errorf("repair round names another loop member")
+		}
+		if err := matchVerificationLoopCharge(old.Member, &history[i].Execution); err != nil {
+			return err
+		}
+	}
+	r.slots = history
+	if n := len(history); n > 0 {
+		prev := history[n-1].Execution
+		if prev.FinishedAt == nil || m.RequestedAt.Before(prev.FinishedAt) || m.Attempt != prev.Attempt+1 {
+			return fmt.Errorf("repair slot does not follow its settled predecessor")
 		}
 	}
 	return nil
+}
+
+func (l *VerificationLoop) lastRepairPlanner(failed string) string {
+	for i := len(l.events) - 1; i >= 0; i-- {
+		m := l.events[i].Member
+		if m.Role == "planner" && m.RepairOf == failed {
+			return m.ID
+		}
+	}
+	return ""
 }
 
 func validateVerificationLoopPlannedMember(ctx context.Context, repo *gogit.Repository, loop *VerificationLoop, event *VerificationLoopEvent, info *verificationLoopMemberInput, failure *VerificationLoopEvent) error {
@@ -309,7 +369,7 @@ func validateVerificationLoopPlannedMember(ctx context.Context, repo *gogit.Repo
 	if err != nil {
 		return err
 	}
-	if planner.Member.Role != "planner" || planner.Member.RepairOf != m.RepairOf {
+	if planner.Member.Role != "planner" || planner.Member.RepairOf != m.RepairOf || loop.lastRepairPlanner(m.RepairOf) != m.PlannerID {
 		return fmt.Errorf("repair member lacks its exact loop planner")
 	}
 	_, planned, err := ReadPlannerSettlement(ctx, repo, event.Namespace, event.Project, event.Stage, m.PlannerID)

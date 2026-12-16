@@ -121,7 +121,7 @@ func (r *StageReconciler) publishPendingStagePlan(ctx context.Context, repo *gog
 	if retainedInput == nil {
 		return fmt.Errorf("publication did not verify retained input")
 	}
-	store := stageadmission.RevisionIntentStore{Repair: retainedInput.Repair != nil, Reader: r.APIReader, Status: r.Status(), Validate: func(ctx context.Context, scope *tidev1.Stage, _ *tidev1.StageAdmissionRecord) error {
+	store := stageadmission.RevisionIntentStore{Repository: repo, Repair: retainedInput.Repair != nil, Reader: r.APIReader, Status: r.Status(), Validate: func(ctx context.Context, scope *tidev1.Stage, _ *tidev1.StageAdmissionRecord) error {
 		return publisher.Check(ctx, scope, ancestry.Project, retainedInput)
 	}}
 	pending, err := store.Record(ctx, published, retainedInput.Policy)
@@ -144,16 +144,15 @@ func (r *StageReconciler) recordStagePublicationHold(ctx context.Context, curren
 }
 
 func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput) error {
-	chain, err := stageadmission.ReadAncestry(ctx, r.APIReader, scope)
+	admission, err := stageadmission.ReadContainingAdmission(ctx, r.APIReader, repo, scope)
 	if err != nil {
 		return err
 	}
+	chain := admission.Ancestry
 	if chain.Project.UID != project.UID || chain.Project.ResourceVersion != project.ResourceVersion {
 		return fmt.Errorf("publication Project changed")
 	}
-	if err := stageadmission.VerifyContainingAdmission(ctx, r.APIReader, repo, scope); err != nil {
-		return err
-	}
+
 	containing := &stageadmission.Ancestry{Project: chain.Project, Stages: chain.Stages[:len(chain.Stages)-1]}
 	if err := stageadmission.CheckRequiredApprovals(containing); err != nil {
 		return fmt.Errorf("%w: %w", errStagePlanningHeld, err)
@@ -162,14 +161,7 @@ func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *g
 		return err
 	}
 	if len(scope.Spec.PlanningPrerequisites) != 0 || len(scope.Spec.ContextRefs) != 0 {
-		inventory, err := stageadmission.ReadProjectInventory(ctx, r.APIReader, project)
-		if err != nil {
-			return err
-		}
-		graph, err := inventory.CurrentGraph()
-		if err != nil {
-			return err
-		}
+		inventory, graph := admission.Inventory, admission.Graph
 		if err := r.checkStagePlannerEvidence(ctx, repo, chain, inventory, graph); err != nil {
 			return err
 		}
@@ -272,7 +264,7 @@ func (r *StageReconciler) advanceStageRound(ctx context.Context, repo *gogit.Rep
 		return false, err
 	}
 	step := current.Round
-	if step == nil || current.Repair != nil {
+	if step == nil {
 		return false, fmt.Errorf("missing planning round on the settled planner")
 	}
 	count, err := step.Config.JobCount()
@@ -296,6 +288,10 @@ func (r *StageReconciler) advanceStageRound(ctx context.Context, repo *gogit.Rep
 	}
 	if owner.ResourceVersion != project.ResourceVersion || input.Round == nil || input.Round.ID != step.ID {
 		return true, fmt.Errorf("stage planning round changed before next slot")
+	}
+	if current.Repair != nil {
+		_, err = r.ensureStageRepairSlot(ctx, repo, scope, project, lease, input, e.Attempt+1)
+		return true, err
 	}
 	writer := r.stageIntentWriter(repo, project, lease)
 	_, err = writer.Ensure(ctx, scope, input, e.Attempt+1, metav1.Now())

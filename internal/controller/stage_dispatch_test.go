@@ -325,15 +325,7 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 	}
 	noWork := stageRepairScenario(scenario) || scenario == "no work" || scenario == "invalid no-work evidence"
 	if noWork {
-		wire["manifest"] = json.RawMessage(`{"manifestVersion":1,"childMode":"stages","children":[]}`)
-		delete(wire, "taskPrompts")
-		sum := sha256.Sum256([]byte("base repository fixture"))
-		ref := tidev1.StageArtifactRef{Path: "children.json", Commit: project.Status.Git.BaseSHA, SHA256: hex.EncodeToString(sum[:]), SourceUID: string(project.UID)}
-		if scenario == "invalid no-work evidence" {
-			ref.Path = "missing-evidence.json"
-		}
-		wire["noWork"], err = json.Marshal(tidev1.StageNoWork{Reason: "Requested outcome already exists", EvidenceRefs: []tidev1.StageArtifactRef{ref}})
-		Expect(err).NotTo(HaveOccurred())
+		setNoWorkProposal(wire, project, scenario)
 	}
 	out.StageProposal, err = json.Marshal(wire)
 	Expect(err).NotTo(HaveOccurred())
@@ -752,19 +744,14 @@ func assertStageNoWorkPublication(ctx context.Context, r *StageReconciler, paren
 	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
 }
 
-func assertPlanningRoundAPI(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, pvc, repoPath string) {
+func assertPlanningRoundAPI(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, pvc, repoPath, scenario string) {
 	r.Deps.Reservations = budget.NewReservationStore()
 	r.Deps.ReserveEstimateCents = 250
 	r.Deps.GenerateFilterDefaults = map[string]dispatch.GenerateFilterLevelDefault{stagePlannerLevel: {Enabled: true, N: 2}}
 	r.Deps.VerifierImage = "example.invalid/verifier@sha256:" + strings.Repeat("b", 64)
-	tournament := *project.Spec.StageDefaults.Planning.Strategy == "tournament"
-	roles := []string{"planner", "planner", "verifier", "verifier"}
-	seats := 1
-	if tournament {
-		seats = 2
-		panel := &dispatch.VerifyPanel{K: seats, Seats: []dispatch.VerifyPanelSeat{{Lens: "scope"}, {Lens: "risk"}}, Reduce: dispatch.VerifyPanelReduce{Strategy: dispatch.ReducePanelStrategyDominance, MinSuccess: 2}}
+	if *project.Spec.StageDefaults.Planning.Strategy == "tournament" {
+		panel := &dispatch.VerifyPanel{K: 2, Seats: []dispatch.VerifyPanelSeat{{Lens: "scope"}, {Lens: "risk"}}, Reduce: dispatch.VerifyPanelReduce{Strategy: dispatch.ReducePanelStrategyDominance, MinSuccess: 2}}
 		r.Deps.TournamentDefaults = map[string]dispatch.TournamentLevelDefault{stagePlannerLevel: {Enabled: true, N: 2, Panel: panel}}
-		roles = append(roles, "verifier", "verifier", "planner")
 	}
 	r.SharedPVCName = pvc
 	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)}
@@ -792,12 +779,49 @@ func assertPlanningRoundAPI(ctx context.Context, r *StageReconciler, scope *tide
 	}
 	r.Deps.EndpointAdmission = &podjob.EndpointAdmission{Reader: k8sClient, ReadyForDispatch: func() bool { return true }}
 	r.PlannerDispatchEnabled = true
+	runPlanningSlots(ctx, r, scope, project, repairRoundScenario(scenario))
+	if repairRoundScenario(scenario) {
+		assertStageRepairAPI(ctx, r, scope, project, scenario)
+	}
+}
+
+func runPlanningSlots(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, noWork bool) {
+	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)}
+	refresh := func() {
+		Expect(k8sClient.Get(ctx, req.NamespacedName, scope)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	}
+	repo, err := r.stageRepository(scope)
+	Expect(err).NotTo(HaveOccurred())
+	tournament := *project.Spec.StageDefaults.Planning.Strategy == "tournament"
+	roles := []string{"planner", "planner", "verifier", "verifier"}
+	seats := 1
+	if tournament {
+		seats = 2
+		roles = append(roles, "verifier", "verifier", "planner")
+	}
+	first := int32(1)
+	if scope.Spec.Plan != nil {
+		first += int32(len(roles))
+	}
+	prior := scope.Spec.Plan.DeepCopy()
+	initial := project.Status.Budget.CostSpentCents
 	ids := make([]string, 0, len(roles))
 	for i, role := range roles {
 		refresh()
-		Expect(scope.Spec.Plan).To(BeNil())
+		Expect(scope.Spec.Plan).To(Equal(prior))
 		e := scope.Status.PlannerExecution
-		Expect(e.Attempt).To(Equal(int32(i + 1)))
+		Expect(e.Attempt).To(Equal(first + int32(i)))
+		if prior != nil {
+			in, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(in.Repair).NotTo(BeNil())
+			Expect(in.Repair.Outcome).To(Equal(*scope.Status.VerificationExecution.Output))
+			Expect(in.Round.Prior).To(HaveLen(i))
+			for j, id := range in.Round.Prior {
+				Expect(id).To(Equal(ids[j]))
+			}
+		}
 		Expect(ids).NotTo(ContainElement(e.ID))
 		ids = append(ids, e.ID)
 		if tournament && i == 2 {
@@ -810,7 +834,7 @@ func assertPlanningRoundAPI(ctx context.Context, r *StageReconciler, scope *tide
 			refresh()
 			Expect(scope.Status.PlannerExecution).To(Equal(e))
 			Expect(scope.Status.PlannerExecution.JobUID).To(BeEmpty())
-			Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(74)))
+			Expect(project.Status.Budget.CostSpentCents).To(Equal(initial + 74))
 		}
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
@@ -832,7 +856,18 @@ func assertPlanningRoundAPI(ctx context.Context, r *StageReconciler, scope *tide
 			Expect(env.Prompt).To(ContainSubstring("Second proposal"))
 			Expect(env.Prompt).NotTo(ContainSubstring("First proposal"))
 		}
-		finishPlanningRoundJob(ctx, r, scope, project, &job, i, seats)
+		finishPlanningRoundJob(ctx, r, scope, project, &job, i, seats, noWork)
+		if prior != nil {
+			// A repair first settles the Job against the failed evaluation.
+			// Only the following reconcile can advance or publish its slot.
+			_, err = r.Reconcile(ctx, req)
+			Expect(err).NotTo(HaveOccurred())
+			refresh()
+			Expect(scope.Spec.Plan).To(Equal(prior))
+			Expect(scope.Status.PlannerExecution.ID).To(Equal(e.ID))
+			Expect(scope.Status.PlannerExecution.Settled).To(BeTrue())
+			Expect(project.Status.Budget.CostSpentCents).To(Equal(initial + int64(37*(i+1))))
+		}
 		if tournament && i == 5 {
 			held := *r
 			held.PlannerDispatchEnabled = false
@@ -842,12 +877,12 @@ func assertPlanningRoundAPI(ctx context.Context, r *StageReconciler, scope *tide
 			Expect(scope.Status.PlannerExecution.ID).To(Equal(e.ID))
 			Expect(scope.Status.PlannerExecution.Settled).To(BeTrue())
 			Expect(meta.FindStatusCondition(scope.Status.Conditions, "Ready")).To(HaveField("Reason", "StageDispatchDisabled"))
-			Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(222)))
+			Expect(project.Status.Budget.CostSpentCents).To(Equal(initial + 222))
 		}
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
 		refresh()
-		Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(37 * (i + 1))))
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(initial + int64(37*(i+1))))
 		Expect(project.Status.Budget.PendingUsage).To(BeNil())
 		Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
 		Expect(k8sClient.Delete(ctx, &job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
@@ -864,7 +899,30 @@ func assertPlanningRoundAPI(ctx context.Context, r *StageReconciler, scope *tide
 	history, err := stageadmission.ReadSettledPlannerRound(ctx, repo, scope)
 	Expect(err).NotTo(HaveOccurred())
 	Expect(history).To(HaveLen(len(roles)))
-	if tournament {
+	if prior != nil {
+		terminal := history[len(history)-1].Input
+		loop, err := stageadmission.ReadVerificationLoop(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, terminal.Stage, terminal.Repair.LoopID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(loop.Members()).To(HaveLen(1 + len(roles)))
+		event, err := loop.RepairPlannerEvent(scope, terminal)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(event.Sequence).To(Equal(1 + len(roles)))
+		// Neither an omitted review nor a reordered payment can authorize a replay.
+		step := *terminal.Round
+		forged := *terminal
+		forged.Round = &step
+		step.Prior = terminal.Round.Prior[:len(terminal.Round.Prior)-1]
+		_, err = loop.RepairPlannerEvent(scope, &forged)
+		Expect(err).To(HaveOccurred())
+		step.Prior = append([]string(nil), terminal.Round.Prior...)
+		step.Prior[0], step.Prior[1] = step.Prior[1], step.Prior[0]
+		_, err = loop.RepairPlannerEvent(scope, &forged)
+		Expect(err).To(HaveOccurred())
+		wrong := scope.Spec.Plan.DeepCopy()
+		wrong.Artifact.ExecutionID, wrong.ChildrenManifest.ExecutionID = ids[0], ids[0]
+		Expect(stageadmission.ValidatePlanningRoundPlan(ctx, repo, scope, wrong, terminal.Policy)).NotTo(Succeed())
+	}
+	if tournament && prior == nil {
 		rows, err := stageadmission.ReadSettledDispatches(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, len(roles))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(rows).To(HaveLen(len(roles)))
@@ -872,7 +930,7 @@ func assertPlanningRoundAPI(ctx context.Context, r *StageReconciler, scope *tide
 	}
 }
 
-func finishPlanningRoundJob(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job, i, seats int) {
+func finishPlanningRoundJob(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job, i, seats int, noWork bool) {
 	e := scope.Status.PlannerExecution
 	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(scope.UID), LoopRunID: string(scope.UID), AttemptID: e.ID, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Now().UTC(), Usage: dispatch.Usage{EstimatedCostCents: 37, InputTokens: 100, OutputTokens: 20}}
 	if i < 2 || i == 2+2*seats {
@@ -887,6 +945,15 @@ func finishPlanningRoundJob(ctx context.Context, r *StageReconciler, scope *tide
 		manifest.Children[0].Spec.Verification.GateCommand = "test -f out.txt"
 		wire["manifest"], err = json.Marshal(manifest)
 		Expect(err).NotTo(HaveOccurred())
+		if noWork {
+			setNoWorkProposal(wire, project, "")
+			if scope.Spec.Plan != nil {
+				revised := scope.Spec.Plan.NoWork.DeepCopy()
+				revised.Reason = "The committed children.json contains the required base repository fixture text"
+				wire["noWork"], err = json.Marshal(revised)
+				Expect(err).NotTo(HaveOccurred())
+			}
+		}
 		wire["planningMarkdown"], err = json.Marshal([]string{"First proposal", "Second proposal", "Merged proposal"}[min(i, 2)])
 		Expect(err).NotTo(HaveOccurred())
 		out.StageProposal, err = json.Marshal(wire)
@@ -908,4 +975,17 @@ func finishPlanningRoundJob(ctx context.Context, r *StageReconciler, scope *tide
 	job.Status.Succeeded = 1
 	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue, LastTransitionTime: finished}, {Type: batchv1.JobComplete, Status: corev1.ConditionTrue, LastTransitionTime: finished}}
 	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+}
+
+func setNoWorkProposal(wire map[string]json.RawMessage, project *tidev1.Project, scenario string) {
+	var err error
+	wire["manifest"] = json.RawMessage(`{"manifestVersion":1,"childMode":"stages","children":[]}`)
+	delete(wire, "taskPrompts")
+	sum := sha256.Sum256([]byte("base repository fixture"))
+	ref := tidev1.StageArtifactRef{Path: "children.json", Commit: project.Status.Git.BaseSHA, SHA256: hex.EncodeToString(sum[:]), SourceUID: string(project.UID)}
+	if scenario == "invalid no-work evidence" {
+		ref.Path = "missing-evidence.json"
+	}
+	wire["noWork"], err = json.Marshal(tidev1.StageNoWork{Reason: "Requested outcome already exists", EvidenceRefs: []tidev1.StageArtifactRef{ref}})
+	Expect(err).NotTo(HaveOccurred())
 }

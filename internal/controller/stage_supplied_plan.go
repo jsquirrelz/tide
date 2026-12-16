@@ -85,16 +85,15 @@ func (r *StageReconciler) admitSuppliedStagePlan(ctx context.Context, scope *tid
 			if err := lease.Check(ctx); err != nil {
 				return err
 			}
-			observed, err := stageadmission.ReadAncestry(ctx, r.APIReader, current)
+			admission, err := stageadmission.ReadContainingAdmission(ctx, r.APIReader, repo, current)
 			if err != nil {
 				return err
 			}
+			observed := admission.Ancestry
 			if observed.Project.ResourceVersion != project.ResourceVersion || !reflect.DeepEqual(stageadmission.ResolvePolicy(observed.PolicyLayers()...), policy) {
 				return fmt.Errorf("supplied revision policy or Project changed")
 			}
-			if err := stageadmission.VerifyContainingAdmission(ctx, r.APIReader, repo, current); err != nil {
-				return err
-			}
+
 			if err := r.stagePlanningHolds(ctx, observed); err != nil {
 				return err
 			}
@@ -102,14 +101,7 @@ func (r *StageReconciler) admitSuppliedStagePlan(ctx context.Context, scope *tid
 			if err != nil {
 				return err
 			}
-			inventory, err := stageadmission.ReadProjectInventory(ctx, r.APIReader, project)
-			if err != nil {
-				return err
-			}
-			graph, err := inventory.CurrentGraph()
-			if err != nil {
-				return err
-			}
+			inventory, graph := admission.Inventory, admission.Graph
 			if err := r.checkStagePlannerEvidence(ctx, repo, observed, inventory, graph); err != nil {
 				return err
 			}

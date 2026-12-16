@@ -35,7 +35,7 @@ import (
 type containingFixtureReader struct {
 	client.Client
 	changeAfterList bool
-	listed          bool
+	lists           int
 }
 
 func (r *containingFixtureReader) List(ctx context.Context, out client.ObjectList, opts ...client.ListOption) error {
@@ -43,14 +43,14 @@ func (r *containingFixtureReader) List(ctx context.Context, out client.ObjectLis
 		return err
 	}
 	out.SetResourceVersion("fixture-list")
-	r.listed = true
+	r.lists++
 	return nil
 }
 func (r *containingFixtureReader) Get(ctx context.Context, key client.ObjectKey, out client.Object, opts ...client.GetOption) error {
 	if err := r.Client.Get(ctx, key, out, opts...); err != nil {
 		return err
 	}
-	if r.changeAfterList && r.listed {
+	if r.changeAfterList && r.lists > 0 {
 		if _, ok := out.(*tidev1.Stage); ok {
 			out.SetResourceVersion("changed")
 		}
@@ -173,13 +173,23 @@ func TestContainingAdmissionChecksCompleteSeals(t *testing.T) {
 				objects = append(objects, scope)
 			}
 			reader := &containingFixtureReader{Client: fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build(), changeAfterList: mutation == "stale read"}
-			err := VerifyContainingAdmission(context.Background(), reader, repo, stages[1])
-			if mutation == "valid" {
-				if err != nil {
-					t.Fatal(err)
+			view, err := ReadContainingAdmission(context.Background(), reader, repo, stages[1])
+			if mutation != "valid" {
+				if err == nil || view != nil {
+					t.Fatal("invalid containing admission returned a usable view")
 				}
-			} else if err == nil {
-				t.Fatal("invalid containing admission accepted")
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reader.lists != 2 || view.Inventory.Project.ResourceVersion != view.Ancestry.Project.ResourceVersion || len(view.Inventory.Stages) != len(stages) {
+				t.Fatal("expected one complete Stage and Task inventory with matching Project version", reader.lists)
+			}
+			for _, s := range stages {
+				if view.Graph.ResourceVersions[string(s.UID)] != s.ResourceVersion {
+					t.Fatalf("missing current version for %s", s.Name)
+				}
 			}
 		})
 	}

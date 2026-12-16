@@ -140,7 +140,7 @@ func ReadSettledPlannerRound(
 		return nil, fmt.Errorf("planning round differs from current settlement or ownership")
 	}
 	current.Settlement = *ref
-	return readRoundPrefix(ctx, repo, current.Input, &current)
+	return readRoundPrefix(ctx, repo, current.Input, &current, nil)
 }
 
 // ReadPlannerRoundHistory verifies every previous slot against its original
@@ -148,11 +148,11 @@ func ReadSettledPlannerRound(
 func ReadPlannerRoundHistory(
 	ctx context.Context, repo *gogit.Repository, input *PlannerInput,
 ) ([]PlannerRoundReceipt, error) {
-	return readRoundPrefix(ctx, repo, input, nil)
+	return readRoundPrefix(ctx, repo, input, nil, nil)
 }
 
 func readRoundPrefix(
-	ctx context.Context, repo *gogit.Repository, input *PlannerInput, current *PlannerRoundReceipt,
+	ctx context.Context, repo *gogit.Repository, input *PlannerInput, current *PlannerRoundReceipt, verified []PlannerRoundReceipt,
 ) ([]PlannerRoundReceipt, error) {
 	if input == nil || input.Round == nil {
 		return nil, fmt.Errorf("missing Stage planning round")
@@ -171,6 +171,13 @@ func readRoundPrefix(
 		slot := &history[i]
 		if i == len(prior) {
 			*slot = *current
+		} else if i < len(verified) {
+			// Reuse only an earlier slot from this same immutable replay.
+			// Check the complete order, charge association and vote again.
+			*slot = verified[i]
+			if slot.Execution.ID != prior[i] {
+				return nil, fmt.Errorf("planning slot %d changed during replay", i)
+			}
 		} else {
 			ref, _, err := readPlannerSettlement(ctx, repo, input.Namespace, input.Scope.ProjectRef, input.Stage, prior[i], slot)
 			if err != nil {
