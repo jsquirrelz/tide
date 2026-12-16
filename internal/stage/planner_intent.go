@@ -69,6 +69,9 @@ func (w PlannerIntentWriter) Ensure(ctx context.Context, expected *tidev1.Stage,
 	if err := w.check(ctx, current, input); err != nil {
 		return nil, err
 	}
+	if err := input.checkRoundPredecessor(ctx, w.Repository, current, attempt); err != nil {
+		return nil, err
+	}
 	if previous := current.Status.PlannerExecution; previous != nil && previous.Attempt == attempt {
 		return w.recover(ctx, current, input, raw)
 	}

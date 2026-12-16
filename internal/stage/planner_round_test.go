@@ -155,6 +155,72 @@ func TestPlannerRoundRequiresExactSettlementPrefix(t *testing.T) {
 			t.Fatal("missing original output", err)
 		}
 	}
+	if err = input.BindPlannerReview(ctx, w.Repository); err != nil {
+		t.Fatal(err)
+	}
+	if input.Round.Review.Output.ExecutionID != ids[0] {
+		t.Fatal("seat did not see its own candidate")
+	}
+	reviewer, err := w.Ensure(ctx, scope, input, 3, metav1.NewTime(time.Unix(1010, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, err := input.Envelope(reviewer.Status.PlannerExecution)
+	if err != nil || env.Role != "verifier" || env.Level != "stage" || !strings.Contains(env.Prompt, "planningMarkdown") {
+		t.Fatal("missing independent review prompt", err)
+	}
+	original := *input.Round.Review
+	input.Round.Review.Proposal = "{}"
+	if _, err = ReadPlannerRoundHistory(ctx, w.Repository, input); err == nil {
+		t.Fatal("allowed substitution of proposal")
+	}
+	*input.Round.Review = original
+	input.Round.Review.Output.ExecutionID = ids[1]
+	if _, err = ReadPlannerRoundHistory(ctx, w.Repository, input); err == nil {
+		t.Fatal("allowed substitution of candidate")
+	}
+	*input.Round.Review = original
+	firstVote := reviewer.Status.PlannerExecution
+	firstVote.JobUID = "review-first"
+	firstVote.DispatchStartedAt = &firstVote.RequestedAt
+	firstVote.Reservation = &tidev1.StagePlannerReservation{Cents: 250, ReservedAt: firstVote.RequestedAt}
+	out := plannerEnvelopeFixture(t)
+	out.TaskUID, out.AttemptID, out.LoopRunID = string(scope.UID), firstVote.ID, string(scope.UID)
+	out.CompletedAt = firstVote.RequestedAt.Add(time.Second)
+	out.Usage = dispatch.Usage{EstimatedCostCents: 37}
+	out.Verdict = &dispatch.GateDecision{Verdict: dispatch.VerdictApproved}
+	history, err := ReadPlannerRoundHistory(ctx, w.Repository, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := out
+	valid.StageProposal = nil
+	receipt := PlannerRoundReceipt{Input: input, Execution: *firstVote, Output: &valid}
+	if err := receipt.validateResult(history); err != nil {
+		t.Fatal(err)
+	}
+	// Deliberately keep the authoring payload. The transport can settle, but
+	// this mixed receipt must not count as an independent evaluation.
+	publisher := PlannerOutputWriter{Repository: w.Repository, Stage: reviewer, AuthorName: w.AuthorName, AuthorEmail: w.AuthorEmail, CheckCurrent: func(context.Context) error { return nil }}
+	firstVote.Output, err = publisher.Persist(ctx, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstVote.State, firstVote.FinishedAt, firstVote.Settled, firstVote.SettledCostCents = plannerCompleted, &metav1.Time{Time: out.CompletedAt}, true, new(int64(37))
+	if err = status.client.Status().Update(ctx, reviewer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = archive.Persist(ctx, reviewer); err != nil {
+		t.Fatal(err)
+	}
+	next := *input
+	next.Round, err = NewPlannerRoundStep(input, round, append(ids, firstVote.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = next.BindPlannerReview(ctx, w.Repository); err == nil {
+		t.Fatal("accepted a mixed review and proposal")
+	}
 	input.Round.Prior[0], input.Round.Prior[1] = ids[1], ids[0]
 	if _, err = ReadPlannerRoundHistory(ctx, w.Repository, input); err == nil {
 		t.Fatal("accepted reordered settlements")

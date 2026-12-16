@@ -19,6 +19,7 @@ package stage
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -30,10 +31,18 @@ import (
 // PlannerRoundStep is part of the immutable input. Prior names earlier
 // execution settlements in slot order. IDs alone never authorize publication.
 type PlannerRoundStep struct {
+	Review *PlannerReview              `json:"review,omitempty"`
 	ID     string                      `json:"id"`
 	Config dispatch.StagePlanningRound `json:"config"`
 	Slot   dispatch.StagePlanningSlot  `json:"slot"`
 	Prior  []string                    `json:"prior,omitempty"`
+}
+
+// PlannerReview pins the exact candidate transport for one independent seat.
+// Only this proposal is sent to the seat, never another seat's verdict.
+type PlannerReview struct {
+	Output   tidev1.StageArtifactRef `json:"output"`
+	Proposal string                  `json:"proposal"`
 }
 
 // NewPlannerRoundStep binds the revision and the operator's entire panel
@@ -134,7 +143,105 @@ func ReadPlannerRoundHistory(
 		if i > 0 && int64(e.Attempt) != int64(history[i-1].Execution.Attempt)+1 {
 			return nil, fmt.Errorf("planning slot %d skipped a receipt", i)
 		}
+		if err := slot.validateResult(history[:i]); err != nil {
+			return nil, fmt.Errorf("planning slot %d: %w", i, err)
+		}
 		jobs[e.JobUID] = true
 	}
-	return history, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if review := input.Round.Review; review != nil {
+		expected, err := input.Round.reviewFor(history)
+		if err != nil {
+			return nil, err
+		}
+		if *review != *expected {
+			return nil, fmt.Errorf("planner review differs from original candidate")
+		}
+	}
+	return history, nil
+}
+
+// Settlement must retain and charge malformed output too. Only a result
+// matching the assigned role may advance the round.
+func (slot *PlannerRoundReceipt) validateResult(prior []PlannerRoundReceipt) error {
+	step, out := slot.Input.Round, slot.Output
+	if out.LoopRunID != slot.Input.Stage.UID || len(out.ChildCRDs) != 0 || out.ChildCount != 0 ||
+		out.PlanningArtifact != "" || out.StageOutcomeCheck != nil || out.StageTaskCheck != nil || out.Reduce != nil {
+		return fmt.Errorf("unexpected planning output")
+	}
+	switch step.Slot.Role {
+	case "planner":
+		if step.Review != nil || len(out.StageProposal) == 0 || out.Verdict != nil {
+			return fmt.Errorf("expected only a Stage proposal")
+		}
+	case "verifier":
+		expected, err := step.reviewFor(prior)
+		if err != nil || step.Review == nil || *step.Review != *expected {
+			return fmt.Errorf("review does not bind the assigned proposal")
+		}
+		if len(out.StageProposal) != 0 || out.Verdict == nil {
+			return fmt.Errorf("expected only a Stage proposal verdict")
+		}
+		switch out.Verdict.Verdict {
+		case dispatch.VerdictApproved, dispatch.VerdictRepairable, dispatch.VerdictBlocked:
+		default:
+			return fmt.Errorf("invalid Stage proposal verdict")
+		}
+	default:
+		return fmt.Errorf("unexpected planning role")
+	}
+	return nil
+}
+
+func (step *PlannerRoundStep) reviewFor(history []PlannerRoundReceipt) (*PlannerReview, error) {
+	if step.Slot.Role != "verifier" || step.Slot.Candidate < 1 || int(step.Slot.Candidate) > len(history) {
+		return nil, fmt.Errorf("invalid planner review slot")
+	}
+	candidate := history[step.Slot.Candidate-1]
+	if candidate.Execution.Output == nil || candidate.Output == nil || len(candidate.Output.StageProposal) == 0 ||
+		candidate.Output.Verdict != nil || candidate.Output.AttemptID != candidate.Execution.ID {
+		return nil, fmt.Errorf("planner review requires one retained proposal")
+	}
+	return &PlannerReview{Output: *candidate.Execution.Output, Proposal: string(candidate.Output.StageProposal)}, nil
+}
+
+// BindPlannerReview resolves the seat's candidate from original settlements.
+func (input *PlannerInput) BindPlannerReview(ctx context.Context, repo *gogit.Repository) error {
+	history, err := ReadPlannerRoundHistory(ctx, repo, input)
+	if err != nil {
+		return err
+	}
+	review, err := input.Round.reviewFor(history)
+	if err != nil {
+		return err
+	}
+	input.Round.Review = review
+	return nil
+}
+
+func (input *PlannerInput) checkRoundPredecessor(ctx context.Context, repo *gogit.Repository, current *tidev1.Stage, attempt int32) error {
+	if input.Round == nil {
+		return nil
+	}
+	history, err := ReadPlannerRoundHistory(ctx, repo, input)
+	if err != nil {
+		return err
+	}
+	if input.Round.Slot.Role == "verifier" && input.Round.Review == nil {
+		return fmt.Errorf("planner verification requires an authenticated proposal")
+	}
+	if len(history) == 0 {
+		return nil
+	}
+	last := history[len(history)-1].Execution
+	if int64(attempt) != int64(last.Attempt)+1 {
+		return fmt.Errorf("planner execution does not follow settlement prefix")
+	}
+	e := current.Status.PlannerExecution
+	if e == nil || e.Attempt != attempt && !reflect.DeepEqual(*e, last) {
+		return fmt.Errorf("planner predecessor changed")
+	}
+	return nil
 }
