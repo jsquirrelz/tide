@@ -752,11 +752,20 @@ func assertStageNoWorkPublication(ctx context.Context, r *StageReconciler, paren
 	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
 }
 
-func assertFilterPlanningAPI(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, pvc, repoPath string) {
+func assertPlanningRoundAPI(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, pvc, repoPath string) {
 	r.Deps.Reservations = budget.NewReservationStore()
 	r.Deps.ReserveEstimateCents = 250
 	r.Deps.GenerateFilterDefaults = map[string]dispatch.GenerateFilterLevelDefault{stagePlannerLevel: {Enabled: true, N: 2}}
 	r.Deps.VerifierImage = "example.invalid/verifier@sha256:" + strings.Repeat("b", 64)
+	tournament := *project.Spec.StageDefaults.Planning.Strategy == "tournament"
+	roles := []string{"planner", "planner", "verifier", "verifier"}
+	seats := 1
+	if tournament {
+		seats = 2
+		panel := &dispatch.VerifyPanel{K: seats, Seats: []dispatch.VerifyPanelSeat{{Lens: "scope"}, {Lens: "risk"}}, Reduce: dispatch.VerifyPanelReduce{Strategy: dispatch.ReducePanelStrategyDominance, MinSuccess: 2}}
+		r.Deps.TournamentDefaults = map[string]dispatch.TournamentLevelDefault{stagePlannerLevel: {Enabled: true, N: 2, Panel: panel}}
+		roles = append(roles, "verifier", "verifier", "planner")
+	}
 	r.SharedPVCName = pvc
 	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)}
 	refresh := func() {
@@ -766,7 +775,7 @@ func assertFilterPlanningAPI(ctx context.Context, r *StageReconciler, scope *tid
 	_, err := r.Reconcile(ctx, req)
 	Expect(err).NotTo(HaveOccurred())
 	refresh()
-	Expect(scope.Status.PlannerExecution).NotTo(BeNil(), "configured filter was held: %v", scope.Status.Conditions)
+	Expect(scope.Status.PlannerExecution).NotTo(BeNil(), "configured round was held: %v", scope.Status.Conditions)
 	repo, err := r.stageRepository(scope)
 	Expect(err).NotTo(HaveOccurred())
 	input, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
@@ -783,14 +792,26 @@ func assertFilterPlanningAPI(ctx context.Context, r *StageReconciler, scope *tid
 	}
 	r.Deps.EndpointAdmission = &podjob.EndpointAdmission{Reader: k8sClient, ReadyForDispatch: func() bool { return true }}
 	r.PlannerDispatchEnabled = true
-	ids := make([]string, 0, 4)
-	for i, role := range []string{"planner", "planner", "verifier", "verifier"} {
+	ids := make([]string, 0, len(roles))
+	for i, role := range roles {
 		refresh()
 		Expect(scope.Spec.Plan).To(BeNil())
 		e := scope.Status.PlannerExecution
 		Expect(e.Attempt).To(Equal(int32(i + 1)))
 		Expect(ids).NotTo(ContainElement(e.ID))
 		ids = append(ids, e.ID)
+		if tournament && i == 2 {
+			// Restart with dispatch disabled after recording the first review
+			// intent. It must never be rebuilt as another author.
+			held := *r
+			held.PlannerDispatchEnabled = false
+			_, err = held.Reconcile(ctx, req)
+			Expect(err).NotTo(HaveOccurred())
+			refresh()
+			Expect(scope.Status.PlannerExecution).To(Equal(e))
+			Expect(scope.Status.PlannerExecution.JobUID).To(BeEmpty())
+			Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(74)))
+		}
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
 		refresh()
@@ -802,10 +823,27 @@ func assertFilterPlanningAPI(ctx context.Context, r *StageReconciler, scope *tid
 		Expect(env.Role).To(Equal(role))
 		Expect(env.AttemptID).To(Equal(e.ID))
 		if role == "verifier" {
-			Expect(env.Prompt).To(ContainSubstring(ids[i-2]))
+			Expect(env.Prompt).To(ContainSubstring(ids[(i-2)/seats]))
 			Expect(env.Prompt).To(ContainSubstring("planningMarkdown"))
+			if tournament {
+				Expect(env.Prompt).To(ContainSubstring("Review lens: " + []string{"scope", "risk"}[i%2]))
+			}
+		} else if i > 1 {
+			Expect(env.Prompt).To(ContainSubstring("Second proposal"))
+			Expect(env.Prompt).NotTo(ContainSubstring("First proposal"))
 		}
-		finishFilterPlanningJob(ctx, r, scope, project, &job, i)
+		finishPlanningRoundJob(ctx, r, scope, project, &job, i, seats)
+		if tournament && i == 5 {
+			held := *r
+			held.PlannerDispatchEnabled = false
+			_, err = held.Reconcile(ctx, req)
+			Expect(err).NotTo(HaveOccurred())
+			refresh()
+			Expect(scope.Status.PlannerExecution.ID).To(Equal(e.ID))
+			Expect(scope.Status.PlannerExecution.Settled).To(BeTrue())
+			Expect(meta.FindStatusCondition(scope.Status.Conditions, "Ready")).To(HaveField("Reason", "StageDispatchDisabled"))
+			Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(222)))
+		}
 		_, err = r.Reconcile(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
 		refresh()
@@ -814,20 +852,30 @@ func assertFilterPlanningAPI(ctx context.Context, r *StageReconciler, scope *tid
 		Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
 		Expect(k8sClient.Delete(ctx, &job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
 	}
-	Expect(scope.Status.PlannerExecution.ID).To(Equal(ids[3]))
+	Expect(scope.Status.PlannerExecution.ID).To(Equal(ids[len(ids)-1]))
 	Expect(scope.Spec.Plan).NotTo(BeNil())
-	Expect(scope.Spec.Plan.Artifact.ExecutionID).To(Equal(ids[1]))
+	producer := ids[1]
+	if tournament {
+		producer = ids[len(ids)-1]
+	}
+	Expect(scope.Spec.Plan.Artifact.ExecutionID).To(Equal(producer))
 	Expect(scope.Status.AdmittedRevision).NotTo(BeNil())
 	Expect(scope.Status.AdmittedRevision.Seal).NotTo(BeEmpty())
 	history, err := stageadmission.ReadSettledPlannerRound(ctx, repo, scope)
 	Expect(err).NotTo(HaveOccurred())
-	Expect(history).To(HaveLen(4))
+	Expect(history).To(HaveLen(len(roles)))
+	if tournament {
+		rows, err := stageadmission.ReadSettledDispatches(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, len(roles))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(rows).To(HaveLen(len(roles)))
+		Expect(rows).To(ContainElement(HaveField("Role", "reducer")))
+	}
 }
 
-func finishFilterPlanningJob(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job, i int) {
+func finishPlanningRoundJob(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job, i, seats int) {
 	e := scope.Status.PlannerExecution
 	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(scope.UID), LoopRunID: string(scope.UID), AttemptID: e.ID, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Now().UTC(), Usage: dispatch.Usage{EstimatedCostCents: 37, InputTokens: 100, OutputTokens: 20}}
-	if i < 2 {
+	if i < 2 || i == 2+2*seats {
 		fixture, err := os.ReadFile("../../pkg/dispatch/testdata/stage_planner_envelope.json")
 		Expect(err).NotTo(HaveOccurred())
 		var proposed dispatch.EnvelopeOut
@@ -839,13 +887,13 @@ func finishFilterPlanningJob(ctx context.Context, r *StageReconciler, scope *tid
 		manifest.Children[0].Spec.Verification.GateCommand = "test -f out.txt"
 		wire["manifest"], err = json.Marshal(manifest)
 		Expect(err).NotTo(HaveOccurred())
-		wire["planningMarkdown"], err = json.Marshal([]string{"First proposal", "Second proposal"}[i])
+		wire["planningMarkdown"], err = json.Marshal([]string{"First proposal", "Second proposal", "Merged proposal"}[min(i, 2)])
 		Expect(err).NotTo(HaveOccurred())
 		out.StageProposal, err = json.Marshal(wire)
 		Expect(err).NotTo(HaveOccurred())
 	} else {
 		out.Verdict = &dispatch.GateDecision{Verdict: dispatch.VerdictBlocked}
-		if i == 3 {
+		if i >= 2+seats || seats == 2 && i == 2 {
 			out.Verdict.Verdict = dispatch.VerdictApproved
 		}
 	}

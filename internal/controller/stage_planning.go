@@ -105,7 +105,17 @@ func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *
 		if err != nil {
 			return err
 		}
-		input, project, err := r.stagePlannerInput(workCtx, repo, scope)
+		// A manager restart with dispatch disabled can observe a later
+		// requested slot. Rebuild that slot and revalidate its original inputs.
+		var position *stageadmission.PlannerRoundStep
+		if scope.Status.PlannerExecution != nil {
+			retained, err := stageadmission.ReadPlannerExecutionInput(workCtx, repo, scope)
+			if err != nil {
+				return err
+			}
+			position = retained.Round
+		}
+		input, project, err := r.stagePlannerInputAt(workCtx, repo, scope, position)
 		if err != nil {
 			return err
 		}
@@ -172,8 +182,8 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	if err != nil {
 		return nil, nil, err
 	}
-	if round != nil && (round.Panel != nil || scope.Spec.Plan != nil) {
-		return nil, nil, fmt.Errorf("%w: %w: this planning round needs auxiliary reduction or repair support", errStagePlanningHeld, errStageCapabilityUnavailable)
+	if round != nil && scope.Spec.Plan != nil {
+		return nil, nil, fmt.Errorf("%w: %w: multi-candidate planning repair is unavailable", errStagePlanningHeld, errStageCapabilityUnavailable)
 	}
 	inventory, err := stageadmission.ReadProjectInventory(ctx, r.APIReader, ancestry.Project)
 	if err != nil {
@@ -213,7 +223,7 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	}
 	input.Repair = repair
 	if round != nil {
-		if err := r.bindFilterSlot(ctx, repo, scope, ancestry.Project, input, round, position); err != nil {
+		if err := r.bindPlanningSlot(ctx, repo, scope, ancestry.Project, input, round, position); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -223,7 +233,7 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	return input, ancestry.Project, nil
 }
 
-func (r *StageReconciler) bindFilterSlot(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput, config *pkgdispatch.StagePlanningRound, position *stageadmission.PlannerRoundStep) error {
+func (r *StageReconciler) bindPlanningSlot(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput, config *pkgdispatch.StagePlanningRound, position *stageadmission.PlannerRoundStep) error {
 	var prior []string
 	if position != nil {
 		prior = position.Prior
@@ -237,8 +247,31 @@ func (r *StageReconciler) bindFilterSlot(ctx context.Context, repo *gogit.Reposi
 	if err != nil {
 		return fmt.Errorf("%w: %w: review runtime: %w", errStagePlanningHeld, errStageCapabilityUnavailable, err)
 	}
+	if step.Slot.Role == pkgdispatch.StagePlanningReducer {
+		if position != nil && position.Merge != nil {
+			step.Merge = slices.Clone(position.Merge)
+			return nil
+		}
+		return input.BindPlannerMerge(ctx, repo)
+	}
 	if step.Slot.Role != "verifier" {
 		return nil
+	}
+	if panel := config.Panel; panel != nil && len(panel.Seats) > 0 {
+		seat := panel.Seats[step.Slot.Seat-1]
+		if seat.Vendor == "" {
+			seat.Vendor = provider.Vendor
+		}
+		if seat.Model == "" {
+			if seat.Vendor != provider.Vendor {
+				return fmt.Errorf("%w: tournament vendor override requires a model", errStagePlanningHeld)
+			}
+			seat.Model = provider.Model
+		}
+		provider = resolveVerifierSeatProvider(project, stagePlannerLevel, seat, r.Deps.HelmProviderDefaults)
+		if err := stageadmission.ValidateProvider(scope.Namespace, provider); err != nil {
+			return fmt.Errorf("%w: invalid panel runtime: %w", errStagePlanningHeld, err)
+		}
 	}
 	input.Provider, input.Image, input.Caps = provider, image, caps
 	if position != nil && position.Review != nil {

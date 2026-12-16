@@ -33,6 +33,8 @@ type AdmissionTiming struct {
 type admissionTimingKey struct{}
 type admissionTimingObserver func(AdmissionTiming)
 
+const admissionPanic = "panic"
+
 // WithAdmissionTiming opts this context into synchronous completion observations.
 // The observer must be concurrency-safe and must not panic. No global sink exists.
 func WithAdmissionTiming(ctx context.Context, observe func(AdmissionTiming)) context.Context {
@@ -58,7 +60,7 @@ func MeasureAdmission[T any](ctx context.Context, operation string, work func() 
 	start := time.Now()
 	completed := false
 	defer func() {
-		status := "panic"
+		status := admissionPanic
 		if completed {
 			switch {
 			case errors.Is(err, ErrAdmissionLeaseBusy):
@@ -96,7 +98,7 @@ func BeginAdmission(ctx context.Context, operation string) func(*error) {
 		failure := recover()
 		status := "success"
 		if failure != nil {
-			status = "panic"
+			status = admissionPanic
 		} else if err != nil {
 			switch {
 			case errors.Is(*err, ErrAdmissionLeaseBusy):

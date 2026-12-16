@@ -22,7 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/owner"
-	"github.com/jsquirrelz/tide/internal/stage"
+	stagearchive "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -378,27 +378,27 @@ func TestDispatchInventoryRetainsAuthenticatedExpiredJobs(t *testing.T) {
 }
 
 func TestDispatchInventoryMergesOnlyTheOriginalJob(t *testing.T) {
-	owner := dispatchOwner{Kind: "Stage", Name: "root", UID: "root-1"}
-	members := map[string]dispatchOwner{owner.UID: owner}
-	row := dispatchRow{UID: "live", Name: "review", Owner: owner, JobRole: "planner", Role: "planner", Attempt: new(3), Pods: []dispatchPod{{UID: "live-pod"}}}
-	receipt := stage.SettledDispatch{Owner: tidev1alpha3.ScopeRef{Kind: owner.Kind, Name: owner.Name, UID: owner.UID}, JobName: row.Name, JobUID: row.UID, Attempt: 3, Role: "verifier", Candidate: 1, Seat: 1, CostCents: 37}
+	member := dispatchOwner{Kind: "Stage", Name: "root", UID: "root-1"}
+	members := map[string]dispatchOwner{member.UID: member}
+	row := dispatchRow{UID: "live", Name: "review", Owner: member, JobRole: "planner", Role: "planner", Attempt: new(3), Pods: []dispatchPod{{UID: "live-pod"}}}
+	receipt := stagearchive.SettledDispatch{Owner: tidev1alpha3.ScopeRef{Kind: member.Kind, Name: member.Name, UID: member.UID}, JobName: row.Name, JobUID: row.UID, Attempt: 3, Role: "verifier", Candidate: 1, Seat: 1, CostCents: 37}
 	makeInventory := func() dispatchInventory { return dispatchInventory{Dispatches: []dispatchRow{row}} }
-	for _, change := range []func(*stage.SettledDispatch){
-		func(d *stage.SettledDispatch) { d.Attempt++ },
-		func(d *stage.SettledDispatch) { d.JobName = "another" },
-		func(d *stage.SettledDispatch) { d.Candidate = 0 },
+	for _, change := range []func(*stagearchive.SettledDispatch){
+		func(d *stagearchive.SettledDispatch) { d.Attempt++ },
+		func(d *stagearchive.SettledDispatch) { d.JobName = "another" },
+		func(d *stagearchive.SettledDispatch) { d.Candidate = 0 },
 	} {
 		bad := receipt
 		change(&bad)
 		test := makeInventory()
-		if err := addSettledDispatches(&test, members, nil, []stage.SettledDispatch{bad}); err == nil || test.Dispatches[0].SettledCents != nil {
+		if err := addSettledDispatches(&test, members, nil, []stagearchive.SettledDispatch{bad}); err == nil || test.Dispatches[0].SettledCents != nil {
 			t.Fatal("attributed settlement to the wrong live Job")
 		}
 	}
 	inventory := makeInventory()
 	expired := receipt
 	expired.JobUID = "expired"
-	if err := addSettledDispatches(&inventory, members, nil, []stage.SettledDispatch{receipt, expired}); err != nil {
+	if err := addSettledDispatches(&inventory, members, nil, []stagearchive.SettledDispatch{receipt, expired}); err != nil {
 		t.Fatal(err)
 	}
 	if len(inventory.Dispatches) != 2 {
@@ -407,6 +407,18 @@ func TestDispatchInventoryMergesOnlyTheOriginalJob(t *testing.T) {
 	for _, d := range inventory.Dispatches {
 		if d.Role != "verifier" || d.JobRole != "planner" || d.SettledCents == nil || *d.SettledCents != 37 || d.Archived != (d.UID == "expired") || (len(d.Pods) > 0) != (d.UID == "live") {
 			t.Fatal("lost lane identity or reassigned a Pod", d)
+		}
+	}
+	receipt.Role, receipt.Candidate, receipt.Seat = dispatchReducerRole, 0, 0
+	expired = receipt
+	expired.JobUID = "expired"
+	inventory = makeInventory()
+	if err := addSettledDispatches(&inventory, members, nil, []stagearchive.SettledDispatch{receipt, expired}); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range inventory.Dispatches {
+		if d.Role != dispatchReducerRole || d.JobRole != "planner" || d.Activity != "Merge approved proposals" {
+			t.Fatal("lost merge activity", d)
 		}
 	}
 }

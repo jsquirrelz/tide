@@ -18,6 +18,7 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -31,6 +32,7 @@ import (
 // PlannerRoundStep is part of the immutable input. Prior names earlier
 // execution settlements in slot order. IDs alone never authorize publication.
 type PlannerRoundStep struct {
+	Merge  []PlannerReview             `json:"merge,omitempty"`
 	Review *PlannerReview              `json:"review,omitempty"`
 	ID     string                      `json:"id"`
 	Config dispatch.StagePlanningRound `json:"config"`
@@ -99,6 +101,9 @@ func (input *PlannerInput) validateRound() error {
 	want, err := NewPlannerRoundStep(input, step.Config, step.Prior)
 	if err != nil {
 		return err
+	}
+	if step.Review != nil && step.Slot.Role != "verifier" || step.Merge != nil && step.Slot.Role != dispatch.StagePlanningReducer {
+		return fmt.Errorf("unexpected planning material for slot")
 	}
 	if step.ID != want.ID || step.Slot != want.Slot {
 		return fmt.Errorf("planning round identity or slot changed")
@@ -201,6 +206,11 @@ func readRoundPrefix(
 			return nil, fmt.Errorf("planner review differs from original candidate")
 		}
 	}
+	if current == nil && input.Round.Merge != nil {
+		if err := input.Round.checkMerge(history); err != nil {
+			return nil, err
+		}
+	}
 	return history, nil
 }
 
@@ -212,6 +222,11 @@ func (slot *PlannerRoundReceipt) validateResult(prior []PlannerRoundReceipt) err
 		return fmt.Errorf("unexpected planning output")
 	}
 	switch step.Slot.Role {
+	case dispatch.StagePlanningReducer:
+		if err := step.checkMerge(prior); err != nil {
+			return err
+		}
+		fallthrough
 	case "planner":
 		if step.Review != nil || len(out.StageProposal) == 0 || out.Verdict != nil {
 			return fmt.Errorf("expected only a Stage proposal")
@@ -272,6 +287,9 @@ func (input *PlannerInput) checkRoundPredecessor(ctx context.Context, repo *gogi
 	if input.Round.Slot.Role == "verifier" && input.Round.Review == nil {
 		return fmt.Errorf("planner verification requires an authenticated proposal")
 	}
+	if input.Round.Slot.Role == dispatch.StagePlanningReducer && len(input.Round.Merge) == 0 {
+		return fmt.Errorf("planner merge requires authenticated proposals")
+	}
 	if len(history) == 0 {
 		return nil
 	}
@@ -284,4 +302,63 @@ func (input *PlannerInput) checkRoundPredecessor(ctx context.Context, repo *gogi
 		return fmt.Errorf("planner predecessor changed")
 	}
 	return nil
+}
+
+// ErrNoApprovedProposal stops a round before dispatching a merge or admitting work.
+var ErrNoApprovedProposal = errors.New("no Stage proposal was approved")
+
+// mergeFor includes only floor-clearing candidates, winner first. Each seat
+// was already checked against its candidate by readRoundPrefix.
+func (step *PlannerRoundStep) mergeFor(history []PlannerRoundReceipt) ([]PlannerReview, error) {
+	if step.Slot.Role != dispatch.StagePlanningReducer || step.Config.Panel == nil || len(history) != len(step.Prior) {
+		return nil, fmt.Errorf("incomplete tournament")
+	}
+	n := int(step.Config.Candidates)
+	if n < 2 || n > len(history) {
+		return nil, fmt.Errorf("missing tournament candidates")
+	}
+	votes := make([]dispatch.GateDecision, len(history)-n)
+	for i, receipt := range history[n:] {
+		if receipt.Output == nil || receipt.Output.Verdict == nil {
+			return nil, fmt.Errorf("missing tournament verdict")
+		}
+		votes[i] = *receipt.Output.Verdict
+	}
+	approved, err := dispatch.RankStageProposals(&step.Config, votes)
+	if err != nil {
+		return nil, err
+	}
+	if len(approved) == 0 {
+		return nil, ErrNoApprovedProposal
+	}
+	merge := make([]PlannerReview, len(approved))
+	for i, ordinal := range approved {
+		candidate := history[ordinal-1]
+		if candidate.Execution.Output == nil || candidate.Output == nil || len(candidate.Output.StageProposal) == 0 {
+			return nil, fmt.Errorf("missing tournament proposal")
+		}
+		merge[i] = PlannerReview{Output: *candidate.Execution.Output, Proposal: string(candidate.Output.StageProposal)}
+	}
+	return merge, nil
+}
+
+func (step *PlannerRoundStep) checkMerge(history []PlannerRoundReceipt) error {
+	want, err := step.mergeFor(history)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(want, step.Merge) {
+		return fmt.Errorf("merge input differs from ranked tournament settlements")
+	}
+	return nil
+}
+
+// BindPlannerMerge derives the merger's input from authenticated settlements.
+func (input *PlannerInput) BindPlannerMerge(ctx context.Context, repo *gogit.Repository) error {
+	history, err := ReadPlannerRoundHistory(ctx, repo, input)
+	if err != nil {
+		return err
+	}
+	input.Round.Merge, err = input.Round.mergeFor(history)
+	return err
 }

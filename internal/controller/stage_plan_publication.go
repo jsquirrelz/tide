@@ -73,55 +73,63 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 			}
 			return lease.Check(ctx)
 		}
-		resolved := stageadmission.ResolvePolicy(ancestry.PolicyLayers()...)
-		if planning := resolved.Policy.Planning; planning != nil && planning.Strategy != nil && *planning.Strategy == "generateAndFilter" {
-			handled, err := r.advanceStageFilter(ctx, repo, &current, ancestry.Project, lease)
-			if handled || err != nil {
+		err := r.publishPendingStagePlan(ctx, repo, &current, ancestry, lease)
+		if errors.Is(err, stageadmission.ErrNoApprovedProposal) {
+			return r.recordStagePublicationHold(ctx, &current, "NoApprovedProposal", "No proposal cleared independent review. Inspect the planning receipts before rescoping.")
+		}
+		return err
+	})
+}
+
+func (r *StageReconciler) publishPendingStagePlan(ctx context.Context, repo *gogit.Repository, current *tidev1.Stage, ancestry *stageadmission.Ancestry, lease *stageadmission.AdmissionLease) error {
+	resolved := stageadmission.ResolvePolicy(ancestry.PolicyLayers()...)
+	if resolved.UsesPlanningRound() {
+		handled, err := r.advanceStageRound(ctx, repo, current, ancestry.Project, lease)
+		if handled || err != nil {
+			return err
+		}
+	}
+	name, email := resolveAgentIdentity(ancestry.Project, r.Deps.HelmProviderDefaults)
+	var batch *stageadmission.PlannerProposal
+	var retainedInput *stageadmission.PlannerInput
+	publisher := stageadmission.PlannerPlanPublication{Rank: rankStageProposals, Reader: r.APIReader, Writer: r.Client, Repository: repo, AuthorName: name, AuthorEmail: email,
+		Check: func(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput) error {
+			retainedInput = input
+			if err := lease.Check(ctx); err != nil {
 				return err
 			}
-		}
-		name, email := resolveAgentIdentity(ancestry.Project, r.Deps.HelmProviderDefaults)
-		var batch *stageadmission.PlannerProposal
-		var retainedInput *stageadmission.PlannerInput
-		publisher := stageadmission.PlannerPlanPublication{Rank: rankStageProposals, Reader: r.APIReader, Writer: r.Client, Repository: repo, AuthorName: name, AuthorEmail: email,
-			Check: func(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput) error {
-				retainedInput = input
-				if err := lease.Check(ctx); err != nil {
-					return err
-				}
-				if err := r.checkStagePlanPublication(ctx, repo, scope, project, input); err != nil {
-					return err
-				}
-				if batch != nil {
-					return r.validateStagePlanProposal(ctx, repo, scope, project, batch)
-				}
-				return nil
-			},
-			Validate: func(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, proposal *stageadmission.PlannerProposal) error {
-				batch = proposal
-				if err := r.validateStagePlanProposal(ctx, repo, scope, project, proposal); err != nil {
-					return err
-				}
-				return lease.Check(ctx)
-			},
-		}
-		published, err := publisher.Publish(ctx, &current)
-		if err != nil {
-			return err
-		}
-		if retainedInput == nil {
-			return fmt.Errorf("publication did not verify retained input")
-		}
-		store := stageadmission.RevisionIntentStore{Repair: retainedInput.Repair != nil, Reader: r.APIReader, Status: r.Status(), Validate: func(ctx context.Context, scope *tidev1.Stage, _ *tidev1.StageAdmissionRecord) error {
-			return publisher.Check(ctx, scope, ancestry.Project, retainedInput)
-		}}
-		pending, err := store.Record(ctx, published, retainedInput.Policy)
-		if err != nil {
-			return err
-		}
-		return r.materializeStageChildren(ctx, repo, ancestry.Project, pending, retainedInput.Policy, func(ctx context.Context, current *tidev1.Stage) error {
-			return publisher.Check(ctx, current, ancestry.Project, retainedInput)
-		})
+			if err := r.checkStagePlanPublication(ctx, repo, scope, project, input); err != nil {
+				return err
+			}
+			if batch != nil {
+				return r.validateStagePlanProposal(ctx, repo, scope, project, batch)
+			}
+			return nil
+		},
+		Validate: func(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, proposal *stageadmission.PlannerProposal) error {
+			batch = proposal
+			if err := r.validateStagePlanProposal(ctx, repo, scope, project, proposal); err != nil {
+				return err
+			}
+			return lease.Check(ctx)
+		},
+	}
+	published, err := publisher.Publish(ctx, current)
+	if err != nil {
+		return err
+	}
+	if retainedInput == nil {
+		return fmt.Errorf("publication did not verify retained input")
+	}
+	store := stageadmission.RevisionIntentStore{Repair: retainedInput.Repair != nil, Reader: r.APIReader, Status: r.Status(), Validate: func(ctx context.Context, scope *tidev1.Stage, _ *tidev1.StageAdmissionRecord) error {
+		return publisher.Check(ctx, scope, ancestry.Project, retainedInput)
+	}}
+	pending, err := store.Record(ctx, published, retainedInput.Policy)
+	if err != nil {
+		return err
+	}
+	return r.materializeStageChildren(ctx, repo, ancestry.Project, pending, retainedInput.Policy, func(ctx context.Context, current *tidev1.Stage) error {
+		return publisher.Check(ctx, current, ancestry.Project, retainedInput)
 	})
 }
 
@@ -194,18 +202,8 @@ func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *g
 	} else if isStageRepairPlanner(scope) {
 		return fmt.Errorf("repair planner lacks its original evaluation")
 	}
-	if input.Round != nil {
-		round, err := r.stageRoundConfig(project, policy)
-		if err != nil {
-			return err
-		}
-		if round == nil || round.Panel != nil || input.Round.Slot.Role != "planner" {
-			return fmt.Errorf("stage planning strategy changed before publication")
-		}
-		actual.Round, err = stageadmission.NewPlannerRoundStep(actual, *round, input.Round.Prior)
-		if err != nil {
-			return err
-		}
+	if err := r.checkPublicationRound(project, input, actual); err != nil {
+		return err
 	}
 	if input.Version == 1 {
 		actual.Version, actual.Ancestry = 1, nil
@@ -266,18 +264,22 @@ func (r *StageReconciler) validateStagePlanProposal(ctx context.Context, repo *g
 	return fenceStagePlannerAncestry(ctx, r.APIReader, chain)
 }
 
-// advanceStageFilter runs under the same Project lease as publication. No
-// candidate can publish itself. The final voter hands off to the publisher.
-func (r *StageReconciler) advanceStageFilter(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) (bool, error) {
+// advanceStageRound runs under the same Project lease as publication. No
+// candidate can publish itself. The last slot hands off to the publisher.
+func (r *StageReconciler) advanceStageRound(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) (bool, error) {
 	current, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
 	if err != nil {
 		return false, err
 	}
 	step := current.Round
-	if step == nil || step.Config.Panel != nil || current.Repair != nil {
-		return false, fmt.Errorf("missing filter round on the settled planner")
+	if step == nil || current.Repair != nil {
+		return false, fmt.Errorf("missing planning round on the settled planner")
 	}
-	if step.Slot.Role == "verifier" && step.Slot.Candidate == step.Config.Candidates {
+	count, err := step.Config.JobCount()
+	if err != nil {
+		return false, err
+	}
+	if int64(len(step.Prior))+1 == count {
 		return false, nil
 	}
 	if !r.PlannerDispatchEnabled {
@@ -298,4 +300,27 @@ func (r *StageReconciler) advanceStageFilter(ctx context.Context, repo *gogit.Re
 	writer := r.stageIntentWriter(repo, project, lease)
 	_, err = writer.Ensure(ctx, scope, input, e.Attempt+1, metav1.Now())
 	return true, err
+}
+
+func (r *StageReconciler) checkPublicationRound(project *tidev1.Project, input, actual *stageadmission.PlannerInput) error {
+	if !actual.Policy.UsesPlanningRound() && input.Round == nil {
+		return nil
+	}
+	round, err := r.stageRoundConfig(project, actual.Policy)
+	if err != nil {
+		return err
+	}
+	if input.Round == nil || round == nil {
+		return fmt.Errorf("stage planning strategy changed before publication")
+	}
+	actual.Round, err = stageadmission.NewPlannerRoundStep(actual, *round, input.Round.Prior)
+	if err != nil {
+		return err
+	}
+	if round.Panel != nil {
+		// selectProducer already recomputed the ordered material from every
+		// settled vote. Only mutable runtime and policy need rebuilding here.
+		actual.Round.Merge = slices.Clone(input.Round.Merge)
+	}
+	return nil
 }

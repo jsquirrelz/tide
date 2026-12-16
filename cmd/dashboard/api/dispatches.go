@@ -343,8 +343,8 @@ func (h *DispatchesHandler) includeStageHistory(ctx context.Context, reader clie
 	repo, closeRepo, archiveErr := openStageArtifactRepository(h.StageWorkspaceRoot, string(project.UID))
 	if archiveErr == nil {
 		defer closeRepo()
-		owner := tidev1alpha3.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
-		history, err := stage.ReadSettledDispatches(ctx, repo, project.Namespace, owner, dispatchInventoryLimit)
+		projectRef := tidev1alpha3.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+		history, err := stage.ReadSettledDispatches(ctx, repo, project.Namespace, projectRef, dispatchInventoryLimit)
 		if err == nil {
 			if err = addSettledDispatches(result, members, jobs, history); err != nil {
 				result.Coverage = "Current Jobs and Pods only. Retained dispatch history could not be reconciled."
@@ -391,6 +391,9 @@ func (h *DispatchesHandler) includeStageHistory(ctx context.Context, reader clie
 }
 
 func planningActivity(candidate int32, seat int) string {
+	if candidate == 0 {
+		return "Merge approved proposals"
+	}
 	if seat > 0 {
 		return fmt.Sprintf("Proposal %d review %d", candidate, seat)
 	}
@@ -410,21 +413,21 @@ func addSettledDispatches(inventory *dispatchInventory, members map[string]dispa
 		known[string(jobs[i].UID)] = true
 	}
 	for _, d := range receipts {
-		owner, ok := members[d.Owner.UID]
-		if !ok || owner.Name != d.Owner.Name || owner.Kind != d.Owner.Kind {
+		member, ok := members[d.Owner.UID]
+		if !ok || member.Name != d.Owner.Name || member.Kind != d.Owner.Kind {
 			continue
 		}
 		jobRole, activity := d.Role, d.Role
-		if d.Candidate != 0 {
+		if d.Candidate != 0 || d.Role == dispatchReducerRole {
 			jobRole = "planner"
 			activity = planningActivity(d.Candidate, d.Seat)
 		}
 		if idx, present := live[d.JobUID]; present {
 			row := &rows[idx]
-			if row.Name != d.JobName || row.Owner.UID != owner.UID || row.Attempt == nil || *row.Attempt != int(d.Attempt) || row.JobRole != jobRole {
+			if row.Name != d.JobName || row.Owner.UID != member.UID || row.Attempt == nil || *row.Attempt != int(d.Attempt) || row.JobRole != jobRole {
 				return fmt.Errorf("settled dispatch disagrees with Job")
 			}
-			if d.Candidate != 0 {
+			if d.Candidate != 0 || d.Role == dispatchReducerRole {
 				row.Role, row.Activity = d.Role, activity
 			}
 			row.SettledCents = new(d.CostCents)
@@ -433,7 +436,7 @@ func addSettledDispatches(inventory *dispatchInventory, members map[string]dispa
 		if known[d.JobUID] || len(rows) >= dispatchInventoryLimit {
 			return fmt.Errorf("unbound dispatch identity or excessive inventory")
 		}
-		rows = append(rows, dispatchRow{UID: d.JobUID, Name: d.JobName, Namespace: inventory.Namespace, Role: d.Role, JobRole: jobRole, Activity: activity, Owner: owner,
+		rows = append(rows, dispatchRow{UID: d.JobUID, Name: d.JobName, Namespace: inventory.Namespace, Role: d.Role, JobRole: jobRole, Activity: activity, Owner: member,
 			Attempt: new(int(d.Attempt)), State: d.State, Archived: true, RequestedAt: &d.RequestedAt, CompletedAt: d.FinishedAt, SettledCents: new(d.CostCents), Pods: []dispatchPod{}})
 	}
 	sort.Slice(rows, func(i, j int) bool {

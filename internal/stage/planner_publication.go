@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -116,6 +117,7 @@ type plannerSelection struct {
 	ID                string                    `json:"id"`
 	Strategy          string                    `json:"strategy"`
 	Revision          int64                     `json:"revision"`
+	MergeExecutionID  string                    `json:"mergeExecutionID,omitempty"`
 	WinnerExecutionID string                    `json:"winnerExecutionID"`
 	Settlements       []tidev1.StageArtifactRef `json:"settlements"`
 	Approved          []int32                   `json:"approved"`
@@ -123,54 +125,50 @@ type plannerSelection struct {
 
 func (p PlannerPlanPublication) selectProducer(ctx context.Context, scope *tidev1.Stage, input *PlannerInput) (*PlannerRoundReceipt, *plannerSelection, error) {
 	step := input.Round
-	if p.Rank == nil || step.Config.Panel != nil || input.Repair != nil || step.Slot.Role != "verifier" ||
-		step.Slot.Candidate != step.Config.Candidates {
-		return nil, nil, fmt.Errorf("stage planning round requires a selected producer")
+	count, err := step.Config.JobCount()
+	if err != nil || p.Rank == nil || input.Repair != nil || int64(len(step.Prior))+1 != count {
+		return nil, nil, fmt.Errorf("stage planning round requires a final settled slot")
 	}
 	history, err := ReadSettledPlannerRound(ctx, p.Repository, scope)
 	if err != nil {
 		return nil, nil, err
 	}
-	n := int(step.Config.Candidates)
-	if len(history) != 2*n || history[len(history)-1].Input.Round.ID != step.ID {
+	if int64(len(history)) != count || !reflect.DeepEqual(history[len(history)-1].Input, input) {
 		return nil, nil, fmt.Errorf("incomplete Stage planning round")
 	}
 	record := &plannerSelection{Version: 1, ID: step.ID, Strategy: step.Config.Strategy, Revision: input.TargetRevision,
 		Settlements: make([]tidev1.StageArtifactRef, len(history))}
-	votes := make([]dispatch.GateDecision, n)
 	for i := range history {
 		record.Settlements[i] = history[i].Settlement
-		if i >= n {
-			votes[i-n] = *history[i].Output.Verdict
-		}
 	}
-	config := step.Config
-	record.Approved, err = p.Rank(&config, votes)
+	end := len(history)
+	if step.Config.Panel != nil {
+		end--
+	}
+	n := int(step.Config.Candidates)
+	votes := make([]dispatch.GateDecision, end-n)
+	for i, reviewer := range history[n:end] {
+		votes[i] = *reviewer.Output.Verdict
+	}
+	record.Approved, err = dispatch.RankStageProposals(&step.Config, votes)
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(record.Approved) == 0 {
-		return nil, nil, fmt.Errorf("no Stage proposal was approved")
+		return nil, nil, ErrNoApprovedProposal
 	}
-	// Never allow a ranking callback to add a failed candidate, drop an
-	// approved one, or count the same approval twice.
-	approved := make(map[int32]bool)
-	for i, vote := range history[n:] {
-		if vote.Output.Verdict.Verdict == dispatch.VerdictApproved {
-			approved[int32(i+1)] = true
-		}
-	}
-	for _, candidate := range record.Approved {
-		if !approved[candidate] {
-			return nil, nil, fmt.Errorf("unexpected Stage proposal in ranking")
-		}
-		delete(approved, candidate)
-	}
-	if len(approved) != 0 {
-		return nil, nil, fmt.Errorf("incomplete Stage proposal ranking")
+	config := step.Config
+	ranked, err := p.Rank(&config, votes)
+	if err != nil || !slices.Equal(record.Approved, ranked) {
+		return nil, nil, fmt.Errorf("planning ranking differs from sealed decisions")
 	}
 	winner := &history[record.Approved[0]-1]
 	record.WinnerExecutionID = winner.Execution.ID
+	if step.Config.Panel != nil {
+		reducer := &history[end]
+		record.MergeExecutionID = reducer.Execution.ID
+		return reducer, record, nil
+	}
 	return winner, record, nil
 }
 

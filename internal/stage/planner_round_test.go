@@ -19,6 +19,7 @@ package stage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -385,5 +386,51 @@ func assertPlannerDispatches(t *testing.T, w PlannerIntentWriter, last *tidev1.S
 	project.UID = "another-project"
 	if partial, err := ReadSettledDispatches(ctx, w.Repository, last.Namespace, project, 4); err == nil || partial != nil {
 		t.Fatal("accepted foreign history")
+	}
+}
+
+func TestPlannerRoundTournamentMergeBoundToPanel(t *testing.T) {
+	panel := &dispatch.VerifyPanel{K: 2, Seats: []dispatch.VerifyPanelSeat{{Lens: "scope"}, {Lens: "risk"}}, Reduce: dispatch.VerifyPanelReduce{Strategy: dispatch.ReducePanelStrategyDominance, MinSuccess: 2}}
+	step := &PlannerRoundStep{
+		Config: dispatch.StagePlanningRound{Strategy: "tournament", Candidates: 2, Panel: panel},
+		Slot:   dispatch.StagePlanningSlot{Role: dispatch.StagePlanningReducer},
+		Prior:  []string{"first", "second", "a", "b", "c", "d"},
+	}
+	history := make([]PlannerRoundReceipt, len(step.Prior))
+	for i, id := range step.Prior {
+		history[i].Output = &dispatch.EnvelopeOut{AttemptID: id}
+		if i < 2 {
+			history[i].Execution.Output = &tidev1.StageArtifactRef{ExecutionID: id}
+			history[i].Output.StageProposal = json.RawMessage(id)
+		} else {
+			history[i].Output.Verdict = &dispatch.GateDecision{Verdict: dispatch.VerdictApproved}
+		}
+	}
+	history[3].Output.Verdict.Findings = []dispatch.Finding{{Severity: "note"}}
+	material, err := step.mergeFor(history)
+	if err != nil || len(material) != 2 || material[0].Output.ExecutionID != "second" {
+		t.Fatal("expected the lower-scored candidate first", material, err)
+	}
+	step.Merge = material
+	if err := step.checkMerge(history); err != nil {
+		t.Fatal(err)
+	}
+	for _, altered := range [][]PlannerReview{
+		{material[1], material[0]}, {material[0]}, {material[0], material[0]},
+		{{Output: material[0].Output, Proposal: "substitution"}, material[1]},
+	} {
+		step.Merge = altered
+		if err := step.checkMerge(history); err == nil {
+			t.Fatal("accepted altered merge material", altered)
+		}
+	}
+	step.Merge = material
+	history[3].Output.Verdict.Verdict = dispatch.VerdictBlocked
+	if err := step.checkMerge(history); err == nil {
+		t.Fatal("blocked candidate survived a panel veto")
+	}
+	history[5].Output.Verdict.Verdict = dispatch.VerdictRepairable
+	if merge, err := step.mergeFor(history); !errors.Is(err, ErrNoApprovedProposal) || merge != nil {
+		t.Fatal("a merge without a winner must remain held", merge, err)
 	}
 }

@@ -18,6 +18,9 @@ package dispatch
 
 import "fmt"
 
+// StagePlanningReducer uses the planner transport to merge approved proposals.
+const StagePlanningReducer = "reducer"
+
 // StagePlanningSlot identifies a paid step within a revision's round. Ordinals
 // start at one, with zero reserved for a role that has no candidate or seat.
 type StagePlanningSlot struct {
@@ -42,7 +45,7 @@ func (r *StagePlanningRound) Slot(index int64) (StagePlanningSlot, error) {
 	seats := int64(1)
 	if r.Panel != nil {
 		if index == count-1 {
-			return StagePlanningSlot{Role: "reducer"}, nil
+			return StagePlanningSlot{Role: StagePlanningReducer}, nil
 		}
 		seats = int64(r.Panel.K)
 	}

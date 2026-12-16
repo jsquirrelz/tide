@@ -135,3 +135,12 @@ func applyIntegration(out *ResolvedPolicy, p *tidev1alpha3.StageIntegrationPolic
 	override(out, &target.GateCommand, p.GateCommand, "integration.gateCommand", source)
 	override(out, &target.MaxInfrastructureAttempts, p.MaxInfrastructureAttempts, "integration.maxInfrastructureAttempts", source)
 }
+
+// UsesPlanningRound reports whether publication must prove candidate selection.
+func (p ResolvedPolicy) UsesPlanningRound() bool {
+	if p.Policy == nil || p.Policy.Planning == nil || p.Policy.Planning.Strategy == nil {
+		return false
+	}
+	strategy := *p.Policy.Planning.Strategy
+	return strategy == "generateAndFilter" || strategy == "tournament"
+}

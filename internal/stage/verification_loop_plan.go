@@ -60,17 +60,17 @@ func verifyVerificationLoopPlannerPlan(ctx context.Context, repo *gogit.Reposito
 	return verifyRetainedPlan(ctx, repo, scope, plan, input, out, nil)
 }
 
-// ValidateFilterPlan independently reconstructs the selected author and the
+// ValidatePlanningRoundPlan independently reconstructs the selected author and the
 // exact committed file tree before allowing a first plan on a sealed child.
-func ValidateFilterPlan(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, plan *tidev1.StagePlanBinding, policy ResolvedPolicy) error {
+func ValidatePlanningRoundPlan(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, plan *tidev1.StagePlanBinding, policy ResolvedPolicy) error {
 	input, err := ReadPlannerExecutionInput(ctx, repo, scope)
 	if err != nil {
 		return err
 	}
 	if plan == nil || input.Round == nil || !reflect.DeepEqual(input.Policy, policy) {
-		return fmt.Errorf("filter publication requires matching planning policy and round")
+		return fmt.Errorf("round publication requires matching planning policy and round")
 	}
-	p := PlannerPlanPublication{Repository: repo, Rank: dispatch.RankFilteredProposals}
+	p := PlannerPlanPublication{Repository: repo, Rank: dispatch.RankStageProposals}
 	winner, record, err := p.selectProducer(ctx, scope, input)
 	if err != nil {
 		return err

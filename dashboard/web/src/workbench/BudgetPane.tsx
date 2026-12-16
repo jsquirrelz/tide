@@ -4,7 +4,10 @@ import type { WorkbenchScope } from "./legacy";
 
 type BudgetLimit = { kind: "absolute" | "rolling"; capCents: number | null; source: string; headroomCents?: number };
 type Envelope = { scope: { kind: ResourceKind; name: string; uid: string }; allocatedCents: number; settledCents: number; reservedCents: number; headroomCents: number; conditions: { type: string; message: string }[] };
-const roleLabels = { planner: "Planner", executor: "Executor", taskCheck: "Task check", outcome: "Stage outcome" };
+const roleLabels = {
+  planner: "Planner", planningReview: "Proposal review", reducer: "Proposal merge",
+  planning: "Planning (role unavailable)", executor: "Executor", taskCheck: "Task check", outcome: "Stage outcome",
+};
 type Attribution = { roles: Partial<Record<keyof typeof roleLabels, number>>; unattributedCents: number };
 type Accounting = { attribution?: Attribution; scopeUid: string; envelopes?: Envelope[]; ancestorCoverage?: string; limits?: BudgetLimit[]; projectUid: string; namespace: string; fetchedAt: string; recordedCents: number; reservedCents: number; unknownCostDispatches: number; tokensSpent: number; windowStart?: string; explicitCapCents: number; explicitCapHeadroomCents?: number; reservationCount: number };
 const dollars = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -45,7 +48,7 @@ export default function BudgetPane({ selected, onSelect }: { selected: Workbench
       ))}
       <dt>Unattributed</dt><dd>{dollars(data.attribution.unattributedCents)}</dd>
     </dl>
-    <p className="tide-muted">Only current executions with a recorded charge are assigned to a role. Earlier or missing records remain in the Project total.</p>
+    <p className="tide-muted">Each charge appears once. Roles come from current executions and retained receipts. Charges without matching evidence remain unattributed.</p>
   </section>}
   {data && !data.attribution && <p className="tide-muted">Role attribution unavailable for this snapshot.</p>}
   {data&&<section aria-label="Resolved Project limits"><h4>Project limits</h4>{data.limits?<dl className="tide-budget-totals">{data.limits.map(limit=><Fragment key={limit.kind}><dt>{limit.kind==="absolute"?"Absolute cap":"Rolling cap"} · {limit.source}</dt><dd>{limit.capCents===null?"Unknown":limit.capCents===0?"Unlimited":dollars(limit.capCents)}{limit.headroomCents!==undefined&&` · ${dollars(limit.headroomCents)} headroom`}</dd></Fragment>)}</dl>:<p>Installation limits unavailable from this server.</p>}</section>}

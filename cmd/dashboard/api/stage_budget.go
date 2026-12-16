@@ -28,56 +28,129 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// Only the current, UID-bound execution slots have role attribution here.
-// Earlier attempts, removed owners and unpriced records remain in the balance.
+// Attribution partitions recorded spend. It never changes Project headroom.
 type stageAttribution struct {
 	Roles        map[string]int64 `json:"roles"`
 	Unattributed int64            `json:"unattributedCents"`
 }
 
-func currentStageCharges(total int64, members map[string]dispatchOwner, objects []dispatchMemberObject) *stageAttribution {
-	out := &stageAttribution{Roles: map[string]int64{}, Unattributed: total}
-	seen := make(map[string]bool)
-	invalid := total < 0
-	for _, entry := range objects {
-		uid := string(entry.object.GetUID())
-		owner, ok := members[uid]
-		if !ok || uid == "" || owner.Kind != entry.kind || owner.Name != entry.object.GetName() {
+func (h *DispatchesHandler) stageCharges(ctx context.Context, p *tidev1.Project, members map[string]dispatchOwner, objects []dispatchMemberObject) *stageAttribution {
+	var history []stage.SettledDispatch
+	if repo, closeRepo, err := openStageArtifactRepository(h.StageWorkspaceRoot, string(p.UID)); err == nil {
+		defer closeRepo()
+		ref := tidev1.ScopeRef{Kind: "Project", Name: p.Name, UID: string(p.UID)}
+		// An unavailable archive still permits current, acknowledged slots.
+		if rows, readErr := stage.ReadSettledDispatches(ctx, repo, p.Namespace, ref, dispatchInventoryLimit); readErr == nil {
+			history = rows
+		}
+	}
+	return currentStageCharges(p.Status.Budget.CostSpentCents, members, objects, history...)
+}
+
+const (
+	planningCharge  = "planning"
+	outcomeCharge   = "outcome"
+	taskCheckCharge = "taskCheck"
+)
+
+type stageCharge struct {
+	ownerUID, jobUID, lane, role string
+	cents                        int64
+}
+
+func receiptCharge(row stage.SettledDispatch) stageCharge {
+	c := stageCharge{ownerUID: row.Owner.UID, jobUID: row.JobUID, cents: row.CostCents}
+	switch {
+	case row.Owner.Kind == "Stage" && row.Role == "planner":
+		c.lane, c.role = planningCharge, "planner"
+	case row.Owner.Kind == "Stage" && row.Role == dispatchReducerRole:
+		c.lane, c.role = planningCharge, dispatchReducerRole
+	case row.Owner.Kind == "Stage" && row.Role == "verifier" && row.Candidate != 0:
+		c.lane, c.role = planningCharge, "planningReview"
+	case row.Owner.Kind == "Stage" && row.Role == "verifier":
+		c.lane, c.role = outcomeCharge, outcomeCharge
+	case row.Owner.Kind == "Task" && row.Role == "verifier":
+		c.lane, c.role = taskCheckCharge, taskCheckCharge
+	case row.Owner.Kind == "Task" && row.Role == "executor":
+		c.lane, c.role = "executor", "executor"
+	}
+	return c
+}
+
+func currentStageCharges(total int64, members map[string]dispatchOwner, objects []dispatchMemberObject, history ...stage.SettledDispatch) *stageAttribution {
+	if total < 0 {
+		return nil
+	}
+	charges := make(map[string]stageCharge)
+	for _, row := range history {
+		member, ok := members[row.Owner.UID]
+		if !ok || member.Name != row.Owner.Name || member.Kind != row.Owner.Kind {
 			continue
 		}
-		add := func(role, id, source string, settled bool, cents *int64) {
+		charge := receiptCharge(row)
+		if _, exists := charges[row.ID]; exists || row.ID == "" || charge.role == "" {
+			return nil
+		}
+		charges[row.ID] = charge
+	}
+	if !addCurrentCharges(charges, members, objects) {
+		return nil
+	}
+	out := &stageAttribution{Roles: map[string]int64{}, Unattributed: total}
+	for _, charge := range charges {
+		if charge.cents < 0 || charge.cents > out.Unattributed {
+			return nil
+		}
+		out.Roles[charge.role] += charge.cents
+		out.Unattributed -= charge.cents
+	}
+	return out
+}
+
+func addCurrentCharges(charges map[string]stageCharge, members map[string]dispatchOwner, objects []dispatchMemberObject) bool {
+	seen := make(map[string]bool)
+	valid := true
+	for _, entry := range objects {
+		uid := string(entry.object.GetUID())
+		member, ok := members[uid]
+		if !ok || uid == "" || member.Kind != entry.kind || member.Name != entry.object.GetName() {
+			continue
+		}
+		add := func(lane, id, source, job string, settled bool, cents *int64) {
 			if !settled || cents == nil {
 				return
 			}
-			if uid != source || id == "" || seen[id] || *cents < 0 || *cents > out.Unattributed {
-				invalid = true
+			if uid != source || id == "" || seen[id] {
+				valid = false
 				return
 			}
 			seen[id] = true
-			out.Roles[role] += *cents
-			out.Unattributed -= *cents
+			if prior, exists := charges[id]; exists {
+				if prior.ownerUID != uid || prior.jobUID != job || prior.cents != *cents || prior.lane != lane {
+					valid = false
+				}
+				return
+			}
+			charges[id] = stageCharge{ownerUID: uid, jobUID: job, lane: lane, role: lane, cents: *cents}
 		}
 		switch v := entry.object.(type) {
 		case *tidev1.Stage:
 			if e := v.Status.PlannerExecution; e != nil {
-				add("planner", e.ID, e.OwnerUID, e.Settled, e.SettledCostCents)
+				add(planningCharge, e.ID, e.OwnerUID, e.JobUID, e.Settled, e.SettledCostCents)
 			}
 			if e := v.Status.VerificationExecution; e != nil {
-				add("outcome", e.ID, e.OwnerUID, e.Settled, e.SettledCostCents)
+				add(outcomeCharge, e.ID, e.OwnerUID, e.JobUID, e.Settled, e.SettledCostCents)
 			}
 		case *tidev1.Task:
 			if e := v.Status.StageExecution; e != nil {
-				add("executor", e.ID, e.OwnerUID, e.Settled, e.SettledCostCents)
+				add("executor", e.ID, e.OwnerUID, e.JobUID, e.Settled, e.SettledCostCents)
 			}
 			if e := v.Status.StageCheckExecution; e != nil {
-				add("taskCheck", e.ID, e.OwnerUID, e.Settled, e.SettledCostCents)
+				add(taskCheckCharge, e.ID, e.OwnerUID, e.JobUID, e.Settled, e.SettledCostCents)
 			}
 		}
 	}
-	if invalid {
-		return nil
-	}
-	return out
+	return valid
 }
 
 func (h *DispatchesHandler) stageBudgetEnvelopes(ctx context.Context, reader client.Reader, p *tidev1.Project, selected string, members map[string]dispatchOwner, objects []dispatchMemberObject, obligations []budget.Obligation) ([]scopeBudgetEnvelope, string) {

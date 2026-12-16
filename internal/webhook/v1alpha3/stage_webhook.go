@@ -136,16 +136,7 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 		// A supplied plan is already part of the sealed proposal.
 		if oldSpec.Plan == nil && newSpec.Plan != nil {
 			policy := stage.ResolvePolicy(ancestry.PolicyLayers()...)
-			planning := policy.Policy.Planning
-			if planning != nil && planning.Strategy != nil && *planning.Strategy == "generateAndFilter" {
-				repo, err := stage.OpenStageRepository(v.WorkspaceRoot, oldObj.Spec.ProjectRef.UID)
-				if err != nil {
-					return nil, err
-				}
-				if err := stage.ValidateFilterPlan(ctx, repo, oldObj, newSpec.Plan, policy); err != nil {
-					return nil, err
-				}
-			} else if err := stage.ValidatePlannerPlan(oldObj, newSpec.Plan); err != nil {
+			if err := v.validateFirstStagePlan(ctx, oldObj, newSpec.Plan, policy); err != nil {
 				return nil, err
 			}
 			newSpec.Plan = nil
@@ -258,4 +249,15 @@ func (v *StageCustomValidator) validateStageCull(ctx context.Context, old *tidep
 	}
 	_, err := stage.CullTargets(ctx, v.Reader, old, request)
 	return err
+}
+
+func (v *StageCustomValidator) validateFirstStagePlan(ctx context.Context, oldObj *tideprojectv1alpha3.Stage, plan *tideprojectv1alpha3.StagePlanBinding, policy stage.ResolvedPolicy) error {
+	if !policy.UsesPlanningRound() {
+		return stage.ValidatePlannerPlan(oldObj, plan)
+	}
+	repo, err := stage.OpenStageRepository(v.WorkspaceRoot, oldObj.Spec.ProjectRef.UID)
+	if err != nil {
+		return err
+	}
+	return stage.ValidatePlanningRoundPlan(ctx, repo, oldObj, plan, policy)
 }

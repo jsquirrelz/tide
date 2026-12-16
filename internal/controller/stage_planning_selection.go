@@ -16,42 +16,8 @@ limitations under the License.
 
 package controller
 
-import (
-	"fmt"
-	"slices"
+import pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 
-	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
-)
-
-// rankStageProposals folds validated decisions in dispatch slot order. The
-// first approved candidate wins. The remaining approved candidates may supply
-// tournament merge material. An empty result means no proposal met the floor.
-func rankStageProposals(
-	round *pkgdispatch.StagePlanningRound, votes []pkgdispatch.GateDecision,
-) ([]int32, error) {
-	if _, err := round.JobCount(); err != nil {
-		return nil, err
-	}
-	if round.Panel == nil {
-		return pkgdispatch.RankFilteredProposals(round, votes)
-	}
-	seats := round.Panel.K
-	if int64(len(votes)) != int64(seats)*int64(round.Candidates) {
-		return nil, fmt.Errorf("expected %d checks per candidate for %d proposals", seats, round.Candidates)
-	}
-	decisions := make([]pkgdispatch.GateDecision, round.Candidates)
-	var approved []int32
-	for i := range decisions {
-		reduce := round.Panel.Reduce
-		d := reduceGateDecisions(votes[i*seats:(i+1)*seats], reduce.Strategy, reduce.MinSuccess)
-		decisions[i] = d
-		if d.Verdict == pkgdispatch.VerdictApproved {
-			approved = append(approved, int32(i)+1)
-		}
-	}
-	slices.SortFunc(approved, func(i, j int32) int {
-		a, b := decisions[i-1], decisions[j-1]
-		return compareTournamentDecisions(a, b, int(i), int(j))
-	})
-	return approved, nil
+func rankStageProposals(round *pkgdispatch.StagePlanningRound, votes []pkgdispatch.GateDecision) ([]int32, error) {
+	return pkgdispatch.RankStageProposals(round, votes)
 }

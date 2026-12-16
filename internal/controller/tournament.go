@@ -43,7 +43,6 @@ package controller
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -461,24 +460,11 @@ func (r *TaskReconciler) routeTournamentZeroClear(ctx context.Context, task *tid
 // subtly different weighting scheme (RESEARCH Assumption A2: only "blocker"
 // is an enforced severity token today).
 func blockerCount(d pkgdispatch.GateDecision) int {
-	n := 0
-	for _, f := range d.Findings {
-		if f.Severity == gateCommandFindingSeverity {
-			n++
-		}
-	}
-	return n
+	return pkgdispatch.TournamentBlockerCount(d)
 }
 
-// Legacy Task labels and Stage round ordinals supply the final tiebreak.
 func compareTournamentDecisions(a, b pkgdispatch.GateDecision, ai, bi int) int {
-	if n := cmp.Compare(filterCandidateScore(a), filterCandidateScore(b)); n != 0 {
-		return n
-	}
-	if n := cmp.Compare(blockerCount(a), blockerCount(b)); n != 0 {
-		return n
-	}
-	return cmp.Or(cmp.Compare(len(a.Findings), len(b.Findings)), cmp.Compare(ai, bi))
+	return pkgdispatch.CompareTournamentDecisions(a, b, ai, bi)
 }
 
 // rankTournamentCandidates keeps only Succeeded siblings whose folded

@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -204,6 +205,7 @@ var _ = BeforeSuite(func() {
 	Expect(webhookv1alpha3.SetupWaveWebhookWithManager(mgr)).To(Succeed())
 	// Phase 04.1 P4.2 — Project AllowedRoutes denylist webhook (serves v1alpha3, Phase 40 plan 40-03).
 	filterAdmissionWorkspace = GinkgoT().TempDir()
+	Expect(k8sClient.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: filterAdmissionNamespace}})).To(Succeed())
 	Expect(webhookv1alpha3.SetupProjectWebhookWithManager(mgr, filterAdmissionNamespace)).To(Succeed())
 	Expect(webhookv1alpha3.SetupTaskWebhookWithManager(mgr, filterAdmissionNamespace)).To(Succeed())
 	Expect(webhookv1alpha3.SetupStageWebhookWithWorkspace(mgr, filterAdmissionNamespace, filterAdmissionWorkspace)).To(Succeed())

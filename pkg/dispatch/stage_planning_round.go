@@ -140,3 +140,59 @@ func RankFilteredProposals(round *StagePlanningRound, votes []GateDecision) ([]i
 	})
 	return approved, nil
 }
+
+// TournamentBlockerCount counts the findings with blocker severity.
+func TournamentBlockerCount(d GateDecision) int {
+	n := 0
+	for _, f := range d.Findings {
+		if f.Severity == "blocker" {
+			n++
+		}
+	}
+	return n
+}
+
+// CompareTournamentDecisions ranks approved candidates. Legacy Task labels
+// and Stage round ordinals supply the final tiebreak.
+func CompareTournamentDecisions(a, b GateDecision, ai, bi int) int {
+	if n := cmp.Compare(FilterCandidateScore(a), FilterCandidateScore(b)); n != 0 {
+		return n
+	}
+	if n := cmp.Compare(TournamentBlockerCount(a), TournamentBlockerCount(b)); n != 0 {
+		return n
+	}
+	return cmp.Or(cmp.Compare(len(a.Findings), len(b.Findings)), cmp.Compare(ai, bi))
+}
+
+// RankStageProposals folds validated decisions in dispatch slot order. The
+// first approved candidate wins. The remaining approved candidates may supply
+// tournament merge material. An empty result means no proposal met the floor.
+func RankStageProposals(
+	round *StagePlanningRound, votes []GateDecision,
+) ([]int32, error) {
+	if _, err := round.JobCount(); err != nil {
+		return nil, err
+	}
+	if round.Panel == nil {
+		return RankFilteredProposals(round, votes)
+	}
+	seats := round.Panel.K
+	if int64(len(votes)) != int64(seats)*int64(round.Candidates) {
+		return nil, fmt.Errorf("expected %d checks per candidate for %d proposals", seats, round.Candidates)
+	}
+	decisions := make([]GateDecision, round.Candidates)
+	var approved []int32
+	for i := range decisions {
+		reduce := round.Panel.Reduce
+		d := ReduceGateDecisions(votes[i*seats:(i+1)*seats], reduce.Strategy, reduce.MinSuccess)
+		decisions[i] = d
+		if d.Verdict == VerdictApproved {
+			approved = append(approved, int32(i)+1)
+		}
+	}
+	slices.SortFunc(approved, func(i, j int32) int {
+		a, b := decisions[i-1], decisions[j-1]
+		return CompareTournamentDecisions(a, b, int(i), int(j))
+	})
+	return approved, nil
+}

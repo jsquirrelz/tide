@@ -227,9 +227,10 @@ func (w *stageIntentLostResponse) Update(ctx context.Context, obj client.Object,
 }
 
 var _ = Describe("Default root materialization and seal", Label("envtest", "stage-root-admission"), func() {
-	for _, scenario := range []string{rootLostChildResponse, rootLostSealResponse, rootUnexpectedWork, "changed child", "changed policy", "terminal missing output", "terminal invalid output", "missing Task output", "unbound Task output", "recover unbound Task Job", "recover started Task Job", "recover terminal Task Job", "recover deleting Task Job", "Task dispatch", "Task verifier blocked", "Task acceptance", "Task infrastructure recovery", "Task infrastructure exhaustion", "Task integration recheck", "Task recheck expiry", "Task suspended recheck expiry", "nested stages", "unsupported planning", "filter planning", "Stage quality repair", "Stage quality task", "Stage quality bounded", "Stage quality exhaustion", "Stage quality approval", "no work", "invalid no-work evidence", "missing Task acceptance contract"} {
+	for _, scenario := range []string{rootLostChildResponse, rootLostSealResponse, rootUnexpectedWork, "changed child", "changed policy", "terminal missing output", "terminal invalid output", "missing Task output", "unbound Task output", "recover unbound Task Job", "recover started Task Job", "recover terminal Task Job", "recover deleting Task Job", "Task dispatch", "Task verifier blocked", "Task acceptance", "Task infrastructure recovery", "Task infrastructure exhaustion", "Task integration recheck", "Task recheck expiry", "Task suspended recheck expiry", "nested stages", "unsupported planning", "filter planning", "tournament planning", "Stage quality repair", "Stage quality task", "Stage quality bounded", "Stage quality exhaustion", "Stage quality approval", "no work", "invalid no-work evidence", "missing Task acceptance contract"} {
 		failure := scenario
-		if scenario == "Task dispatch" || scenario == "Task verifier blocked" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) || scenario == "recover unbound Task Job" || scenario == "recover started Task Job" || scenario == "recover terminal Task Job" || scenario == "recover deleting Task Job" || scenario == "unbound Task output" || scenario == "missing Task output" || scenario == "terminal missing output" || scenario == "terminal invalid output" || scenario == "nested stages" || scenario == "unsupported planning" || scenario == "filter planning" || stageRepairScenario(scenario) || scenario == "no work" || scenario == "invalid no-work evidence" || scenario == "missing Task acceptance contract" {
+		round := scenario == "filter planning" || scenario == "tournament planning"
+		if scenario == "Task dispatch" || scenario == "Task verifier blocked" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) || scenario == "recover unbound Task Job" || scenario == "recover started Task Job" || scenario == "recover terminal Task Job" || scenario == "recover deleting Task Job" || scenario == "unbound Task output" || scenario == "missing Task output" || scenario == "terminal missing output" || scenario == "terminal invalid output" || scenario == "nested stages" || scenario == "unsupported planning" || round || stageRepairScenario(scenario) || scenario == "no work" || scenario == "invalid no-work evidence" || scenario == "missing Task acceptance contract" {
 			failure = rootLostSealResponse
 		}
 		It("handles "+scenario+" through Project reconciliation", func() {
@@ -268,14 +269,15 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 			if scenario == "nested stages" {
 				project.Spec.StageLimits.MaxActiveStages = new(int32(3))
 			}
-			if scenario == "filter planning" {
-				ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: filterAdmissionNamespace}}
-				Expect(k8sClient.Create(ctx, ns)).To(Succeed())
-				DeferCleanup(func() { Expect(k8sClient.Delete(ctx, ns)).To(Succeed()) })
-				project.Namespace, project.Labels = ns.Name, nil
+			if round {
+				project.Namespace, project.Labels = filterAdmissionNamespace, nil
 			}
-			if scenario == "unsupported planning" || scenario == "filter planning" {
-				project.Spec.StageDefaults = &tidev1.StagePolicy{Planning: &tidev1.StagePlanningPolicy{Strategy: new("generateAndFilter"), Candidates: new(int32(2))}}
+			if scenario == "unsupported planning" || round {
+				strategy := "generateAndFilter"
+				if scenario == "tournament planning" {
+					strategy = "tournament"
+				}
+				project.Spec.StageDefaults = &tidev1.StagePolicy{Planning: &tidev1.StagePlanningPolicy{Strategy: &strategy, Candidates: new(int32(2))}}
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
 			DeferCleanup(func() {
@@ -303,7 +305,7 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 				Expect(k8sClient.Delete(ctx, project)).To(Succeed())
 			})
 			root := GinkgoT().TempDir()
-			if scenario == "filter planning" {
+			if round {
 				root = filterAdmissionWorkspace
 			}
 			repoPath := filepath.Join(root, string(project.UID), "workspace", "repo.git")
@@ -366,8 +368,8 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 				Expect(metav1.IsControlledBy(&child, project)).To(BeTrue())
 				observer := &StageReconciler{Client: k8sClient, APIReader: k8sClient, Scheme: k8sClient.Scheme(), WorkspaceRoot: root, StageAdmissionEnabled: reconciler.StageAdmissionEnabled}
 				stageRequest := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(&child)}
-				if scenario == "filter planning" {
-					assertFilterPlanningAPI(ctx, observer, &child, &current, pvc.Name, repoPath)
+				if round {
+					assertPlanningRoundAPI(ctx, observer, &child, &current, pvc.Name, repoPath)
 					return
 				}
 				if scenario == "unsupported planning" {

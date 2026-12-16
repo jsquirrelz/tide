@@ -30,6 +30,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -314,5 +315,39 @@ func TestBudgetSnapshotRejectsTruncationAndConcurrentSettlement(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestStageChargeAttributionIncludesRetainedRoundOnce(t *testing.T) {
+	ref := tidev1.ScopeRef{Kind: "Stage", UID: "owner", Name: "root"}
+	members := map[string]dispatchOwner{ref.UID: {Kind: ref.Kind, Name: ref.Name, UID: ref.UID}}
+	scope := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: ref.Name, UID: "owner"}}
+	objects := []dispatchMemberObject{{kind: ref.Kind, object: scope}}
+	var rows []stage.SettledDispatch
+	for i, role := range []string{"planner", "planner", "verifier", "verifier", "verifier", "verifier", "reducer"} {
+		id := string(rune('a' + i))
+		rows = append(rows, stage.SettledDispatch{ID: id, JobUID: "job-" + id, Owner: ref, Role: role, CostCents: 37})
+		if role == "verifier" {
+			rows[i].Candidate = int32(i / 2)
+		}
+	}
+	scope.Status.PlannerExecution = &tidev1.StagePlannerExecution{ID: "g", OwnerUID: ref.UID, JobUID: "job-g", Settled: true, SettledCostCents: new(int64(37))}
+	got := currentStageCharges(260, members, objects, rows...)
+	if got == nil || got.Unattributed != 1 || got.Roles["planner"] != 74 || got.Roles["planningReview"] != 148 || got.Roles["reducer"] != 37 {
+		t.Fatal("incomplete round or double-counted merge", got)
+	}
+	for _, alter := range []func(*stage.SettledDispatch){
+		func(row *stage.SettledDispatch) { row.CostCents++ },
+		func(row *stage.SettledDispatch) { row.JobUID = "other" },
+		func(row *stage.SettledDispatch) { row.Role = "executor" },
+	} {
+		current := rows[6]
+		alter(&current)
+		if currentStageCharges(260, members, objects, current) != nil {
+			t.Fatal("attributed conflicting charge")
+		}
+	}
+	if currentStageCharges(258, members, objects, rows...) != nil {
+		t.Fatal("attributed charges beyond the Project total")
 	}
 }

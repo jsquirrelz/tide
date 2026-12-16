@@ -146,7 +146,7 @@ func (h *DispatchesHandler) GetBudget(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if project.Spec.TopologyMode.Effective() == tidev1.TopologyModeStages {
-			attribution = currentStageCharges(project.Status.Budget.CostSpentCents, members, objects)
+			attribution = h.stageCharges(ctx, &project, members, objects)
 			envelopes, coverage = h.stageBudgetEnvelopes(ctx, reader, &project, scopeUID, members, objects, obligations)
 		} else {
 			envelopes, coverage, readErr = scopeBudgetEnvelopes(scopeUID, members, objects, obligations)

@@ -62,3 +62,17 @@ it("keeps incomplete charge attribution and unavailable envelope evidence explic
   expect(screen.getByText("Unattributed")).toBeInTheDocument();
   expect(screen.getByText("$1.69")).toBeInTheDocument();
 });
+
+it("labels proposal reviews and merges separately from authors", async () => {
+  const round = {
+    ...accounting,
+    recordedCents: 259,
+    attribution: { roles: { planner: 74, planningReview: 148, reducer: 37 }, unattributedCents: 0 },
+  };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => round }));
+  render(<BudgetPane selected={selected} />);
+  await screen.findByText("Proposal review");
+  expect(screen.getByText("Planner").nextElementSibling).toHaveTextContent("$0.74");
+  expect(screen.getByText("Proposal review").nextElementSibling).toHaveTextContent("$1.48");
+  expect(screen.getByText("Proposal merge").nextElementSibling).toHaveTextContent("$0.37");
+});
