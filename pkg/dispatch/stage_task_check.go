@@ -42,11 +42,16 @@ type StageTaskArtifactCheck struct {
 	SHA256 string `json:"sha256"`
 }
 
+// TaskCheckInferenceTransport marks an interrupted model call after the
+// independent worker revalidated its checkpoint. It conveys no verdict.
+const TaskCheckInferenceTransport = "inference_transport"
+
 // StageTaskCheckResult is evidence from the native check worker, never Task
 // acceptance by itself. The controller must authenticate the stopped Job,
 // immutable input, output and usage before retaining an acceptance receipt.
 type StageTaskCheckResult struct {
 	StageTaskCheckContext
+	InfrastructureFailure string                   `json:"infrastructureFailure,omitempty"`
 	JobUID                string                   `json:"jobUID"`
 	CheckedCommit         string                   `json:"checkedCommit"`
 	IntegrationGateResult *StageTaskCommandResult  `json:"integrationGateResult,omitempty"`

@@ -48,7 +48,7 @@ func assertNativeTaskCheckEvidence(t *testing.T, repo *gogit.Repository, task *t
 		if err != nil || !reflect.DeepEqual(merge, integration) || checks.ID != expected.ID || checks.JobUID != jobUID || checks.Artifacts[0].ExecutionID != expected.ID {
 			t.Fatal("native check output did not bind retained acceptance evidence", err)
 		}
-		for _, mutation := range []string{"context", "Job", "subject", "run", "attempt", "timestamp", "terminal", "Git", "failed command", "missing command", "artifact", "blocked", "gate", "children"} {
+		for _, mutation := range []string{"context", "Job", "subject", "run", "attempt", "timestamp", "terminal", "transport marker", "Git", "failed command", "missing command", "artifact", "blocked", "gate", "children"} {
 			t.Run(mutation, func(t *testing.T) {
 				raw, err := json.Marshal(out)
 				if err != nil {
@@ -73,6 +73,8 @@ func assertNativeTaskCheckEvidence(t *testing.T, repo *gogit.Repository, task *t
 					changed.CompletedAt = time.Unix(1, 0)
 				case "terminal":
 					changed.TerminalReason = dispatch.TerminalReasonToolFailure
+				case "transport marker":
+					changed.StageTaskCheck.InfrastructureFailure = dispatch.TaskCheckInferenceTransport
 				case "Git":
 					changed.Git.HeadSHA = expected.BaseCommit
 				case "failed command":

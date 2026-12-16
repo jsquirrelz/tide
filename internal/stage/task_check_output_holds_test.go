@@ -29,7 +29,7 @@ import (
 
 func assertTaskCheckOutputHolds(t *testing.T, repo *gogit.Repository, task *tidev1.Task, original dispatch.EnvelopeOut) {
 	t.Helper()
-	for _, scenario := range []string{"Task UID", "run UID", "attempt", "Job UID", "executor UID", "executor input", "base", "candidate", "missing result", "verdict", "Git", "completion time", "terminal reason", "children", "Stage proposal", "negative cost", "token overflow", "endpoint attribution", "missing authority", "held authority", "cancelled"} {
+	for _, scenario := range []string{"Task UID", "run UID", "attempt", "Job UID", "executor UID", "executor input", "base", "candidate", "missing result", "verdict", "transport marker", "Git", "completion time", "terminal reason", "children", "Stage proposal", "negative cost", "token overflow", "endpoint attribution", "missing authority", "held authority", "cancelled"} {
 		t.Run("output holds/"+scenario, func(t *testing.T) {
 			raw, err := json.Marshal(original)
 			if err != nil {
@@ -62,6 +62,8 @@ func assertTaskCheckOutputHolds(t *testing.T, repo *gogit.Repository, task *tide
 				out.StageTaskCheck = nil
 			case "verdict":
 				out.Verdict.Verdict = "invented"
+			case "transport marker":
+				out.StageTaskCheck.InfrastructureFailure = dispatch.TaskCheckInferenceTransport
 			case "Git":
 				out.Git.HeadSHA = out.StageTaskCheck.BaseCommit
 			case "completion time":

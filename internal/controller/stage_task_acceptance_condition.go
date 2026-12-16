@@ -36,13 +36,14 @@ func (r *TaskReconciler) refreshAcceptedTaskCheck(ctx context.Context, repo *gog
 	if err := r.observeStageTaskAcceptedCondition(ctx, repo, task); err != nil {
 		return err
 	}
-	// Only refresh the check observation. The acceptance itself is read-only.
-	check := meta.FindStatusCondition(task.Status.Conditions, "StageCheckReady")
-	if check != nil && check.Status == metav1.ConditionTrue && check.ObservedGeneration == task.Generation {
-		return nil
-	}
+	// A Project billing hold can change independently of accepted work.
+	// Refresh the observations without republishing acceptance.
 	current := task.DeepCopy()
 	markStageTaskCheckObserved(current, dispatch.VerdictApproved)
+	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskHoldsCondition(ctx, task))
+	if reflect.DeepEqual(task.Status, current.Status) {
+		return nil
+	}
 	return r.Status().Patch(ctx, current, client.MergeFromWithOptions(task, client.MergeFromWithOptimisticLock{}))
 }
 
@@ -68,11 +69,13 @@ func (r *TaskReconciler) recordStageTaskAcceptance(ctx context.Context, expected
 	if _, _, err := stageadmission.VerifyAcceptedTask(ctx, r.Deps.CompletionReader, repo, &current); err != nil {
 		return err
 	}
+	holds := r.stageTaskHoldsCondition(ctx, &current)
 	if err := lease.Check(ctx); err != nil {
 		return err
 	}
 	before := current.DeepCopy()
 	markStageTaskCheckObserved(&current, dispatch.VerdictApproved)
+	meta.SetStatusCondition(&current.Status.Conditions, holds)
 	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue, Reason: stageTaskAcceptedReason, Message: "Current Task integration, complete independent checks, artifacts and exact settlement are accepted", ObservedGeneration: current.Generation})
 	if reflect.DeepEqual(before.Status, current.Status) {
 		return nil

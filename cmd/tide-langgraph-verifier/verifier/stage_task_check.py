@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
 
+import httpx
+
 from .envelope import EnvelopeIn
 
 COMMIT = re.compile(r"[a-f0-9]{40}\Z")
@@ -93,6 +95,19 @@ class TaskCheck:
                 raise CheckError("checkpoint differs from exact no-change inputs")
         elif _git(self.worktree, "show", "-s", "--format=%P", self.checkpoint).decode().strip() != base + " " + candidate:
             raise CheckError("checkpoint does not retain the exact integration parents")
+
+    def transport_failure(self, error: BaseException) -> dict[str, Any] | None:
+        # Provider SDKs can wrap the network exception. Never classify by
+        # matching model output, exception messages or a generic tool failure.
+        for _ in range(8):
+            if isinstance(error, (httpx.NetworkError, httpx.TimeoutException)):
+                self.validate_checkpoint()
+                return dict(self.context, jobUID=self.job_uid, checkedCommit=self.checkpoint,
+                            infrastructureFailure="inference_transport", commands=[], artifacts=[])
+            if error.__cause__ is None:
+                break
+            error = error.__cause__
+        return None
 
     def finish(self, commands: list[tuple[str, int, str]], gate: list[tuple[str, int, str]]) -> dict[str, Any]:
         self.validate_checkpoint()

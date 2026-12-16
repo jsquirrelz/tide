@@ -34,6 +34,10 @@ import (
 // requires a successful original Job and exact retained checker transport. A
 // missing Job is covered by the retained output/settlement and stopped Pod scan.
 func (r *TaskReconciler) checkStageTaskAcceptedJob(ctx context.Context, task *tidev1.Task, input *stageadmission.TaskCheckInput) error {
+	return r.checkStageTaskTerminalTransport(ctx, task, input, true)
+}
+
+func (r *TaskReconciler) checkStageTaskTerminalTransport(ctx context.Context, task *tidev1.Task, input *stageadmission.TaskCheckInput, success bool) error {
 	e := task.Status.StageCheckExecution
 	var job batchv1.Job
 	err := r.Deps.CompletionReader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: e.JobName}, &job)
@@ -43,8 +47,11 @@ func (r *TaskReconciler) checkStageTaskAcceptedJob(ctx context.Context, task *ti
 	if err != nil {
 		return err
 	}
-	if string(job.UID) != e.JobUID || !job.DeletionTimestamp.IsZero() || !isJobSucceeded(&job) || isJobFailed(&job) || job.Spec.Suspend == nil || *job.Spec.Suspend || job.Annotations[stageJobActivatedAnnotation] != e.JobUID {
-		return fmt.Errorf("task acceptance requires original successful activated check Job")
+	if string(job.UID) != e.JobUID || !job.DeletionTimestamp.IsZero() || isJobSucceeded(&job) != success || isJobFailed(&job) == success || job.Spec.Suspend == nil || *job.Spec.Suspend || job.Annotations[stageJobActivatedAnnotation] != e.JobUID {
+		if success {
+			return fmt.Errorf("task acceptance requires original successful activated check Job")
+		}
+		return fmt.Errorf("task retry requires original failed activated check Job")
 	}
 	expected, err := input.Envelope(e)
 	if err != nil {

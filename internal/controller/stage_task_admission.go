@@ -81,6 +81,13 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 	if handled, result, err := r.reconcileStageTaskCheckCompletion(ctx, &current); handled {
 		return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
 	}
+	if e := current.Status.StageCheckExecution; e != nil && e.State == stageExecutionFailed && e.Settled && e.Output != nil {
+		result, err := r.reconcileStageTaskCheckFailure(ctx, &current)
+		if err != nil {
+			return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
+		}
+		return result, nil
+	}
 	if handled, result, err := r.reconcileStageTaskAcceptance(ctx, &current); handled {
 		if err != nil {
 			return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))

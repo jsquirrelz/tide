@@ -1203,9 +1203,20 @@ def main(
         else:
             result_text = run_agent_fn(model, prompt, usage_sink=raw_usage)
     except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
+        failure = None
+        if task_check is not None:
+            try:
+                failure = task_check.transport_failure(exc)
+            except stage_task_check.CheckError as changed:
+                exc = changed
+        usage = _assemble_usage(env, raw_usage)
+        if failure and raw_usage.get("usage_complete") is not True:
+            # Direct providers can report partial tokens before a timeout.
+            # Preserve them and let settlement apply the reservation floor.
+            usage["costUnknown"] = True
         return _fail(
-            resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage),
-            stage_env=env,
+            resolved_in_path, stub_path, "inference transport failed" if failure else f"agent-error: {exc}",
+            usage=usage, stage_env=env, check_failure=failure,
         )
 
     # Everything below is the verifier/system path — Phase 51's T-51-02
@@ -1345,6 +1356,7 @@ def _fail(
     terminal_reason: str = "",
     usage: dict[str, Any] | None = None,
     stage_env: EnvelopeIn | None = None,
+    check_failure: dict[str, Any] | None = None,
 ) -> int:
     """Write a structured failure TerminationStub and (best-effort)
     EnvelopeOut, then return exit code 1 — fail-closed, never a silent
@@ -1381,6 +1393,7 @@ def _fail(
             reason=reason,
             terminal_reason=terminal_reason,
             usage=usage,
+            stage_task_check=check_failure,
             **identity,
         )
     except OSError:

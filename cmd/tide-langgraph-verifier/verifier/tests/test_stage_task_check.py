@@ -2,6 +2,7 @@ import hashlib
 import json
 import subprocess
 
+import httpx
 import pytest
 
 
@@ -179,6 +180,41 @@ def test_checkpoint_changed_after_inference_preserves_usage_and_rejects_result(c
     stub = json.loads(in_path.with_name("termination-log").read_text())
     assert "stageTaskCheck" not in out and out["terminalReason"] == "tool_failure"
     assert out["usage"] == stub["usage"] and out["usage"]["inputTokens"] == 11
+
+
+@pytest.mark.parametrize("failure", ["connection", "timeout", "ordinary", "changed"])
+def test_transport_failure_requires_intact_checkpoint_and_typed_cause(check_input, failure):
+    from verifier import __main__ as entrypoint
+
+    in_path, worktree, body = check_input
+
+    def infer(model, prompt, **kwargs):
+        kwargs["usage_sink"].update(input_tokens=3, output_tokens=2, iterations=1)
+        if failure == "ordinary":
+            raise RuntimeError("httpx.ConnectError: timeout")
+        if failure == "changed":
+            (worktree / "unexpected").write_text("changed")
+        if failure == "timeout":
+            raise httpx.ReadTimeout("timeout")
+        raise RuntimeError("inference failed") from httpx.ConnectError("connection unavailable")
+
+    assert entrypoint.main(
+        in_path=str(in_path), termination_message_path=str(in_path.with_name("termination-log")),
+        build_model=lambda env: object(), run_agent_fn=infer,
+    ) == 1
+    out = json.loads(in_path.with_name("out.json").read_text())
+    assert out["terminalReason"] == "tool_failure" and out["usage"]["inputTokens"] == 3
+    assert out["attemptID"] == body["attemptID"] and "verdict" not in out
+    if failure in ("changed", "ordinary"):
+        assert "stageTaskCheck" not in out
+    else:
+        stub = json.loads(in_path.with_name("termination-log").read_text())
+        assert out["usage"] == stub["usage"]
+        assert out["usage"]["costUnknown"] is True
+        assert out["stageTaskCheck"] == dict(
+            body["stageTaskCheck"], jobUID="checker-job-uid", checkedCommit=body["stageTaskCheck"]["candidateCommit"],
+            infrastructureFailure="inference_transport", commands=[], artifacts=[],
+        )
 
 
 def test_native_kind_wire_is_shared_with_go(tmp_path):

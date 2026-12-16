@@ -25,18 +25,22 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 // This writes only a replacement check intent. The ordinary dispatch path must
 // independently recover admission, reserve, bind and activate its new Job.
-func (r *TaskReconciler) prepareStageTaskIntegrationRecheck(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, lease *stageadmission.AdmissionLease) (*tidev1.Task, error) {
+func (r *TaskReconciler) prepareStageTaskRecheck(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, lease *stageadmission.AdmissionLease) (*tidev1.Task, error) {
 	if !r.StageTaskDispatchEnabled || !r.stageTaskCheckDispatchConfigured() || task.Status.StageCheckExecution == nil {
 		return nil, fmt.Errorf("task integration recheck requires configured development admission")
 	}
 	previous := task.Status.StageCheckExecution.DeepCopy()
-	if previous.State != stageExecutionCompleted || !previous.Settled || previous.FinishedAt == nil {
-		return nil, fmt.Errorf("task integration recheck requires a paid completed predecessor")
+	if (previous.State != stageExecutionCompleted && previous.State != stageExecutionFailed) || !previous.Settled || previous.FinishedAt == nil {
+		return nil, fmt.Errorf("task integration recheck requires a settled terminal predecessor")
 	}
 	requested := metav1.NewTime(r.stageTaskCheckNow().UTC().Truncate(time.Second))
 	if requested.Before(previous.FinishedAt) {
@@ -54,6 +58,11 @@ func (r *TaskReconciler) prepareStageTaskIntegrationRecheck(ctx context.Context,
 		replacing := e.Attempt == previous.Attempt
 		if replacing && !reflect.DeepEqual(e, previous) {
 			return fmt.Errorf("task integration recheck paid predecessor changed")
+		}
+		if replacing && previous.State == stageExecutionFailed {
+			if err := r.verifyStageTaskCheckRetry(ctx, repo, current); err != nil {
+				return err
+			}
 		}
 		actual, owner, err := r.stageTaskCheckPreparationInputForBase(ctx, repo, current, lease, replacing, requested.Time)
 		if err != nil {
@@ -83,4 +92,82 @@ func (r *TaskReconciler) prepareStageTaskIntegrationRecheck(ctx context.Context,
 	}
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	return (stageadmission.TaskCheckIntentWriter{Reader: r.Deps.CompletionReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email, Check: check}).Ensure(ctx, task, input, previous.Attempt+1, requested)
+}
+
+func (r *TaskReconciler) verifyStageTaskCheckRetry(ctx context.Context, repo *gogit.Repository, task *tidev1.Task) error {
+	if err := stageadmission.VerifyTaskCheckRetry(ctx, repo, task); err != nil {
+		return err
+	}
+	if err := r.checkStageTaskCheckOutputStopped(ctx, task); err != nil {
+		return err
+	}
+	input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)
+	if err != nil {
+		return err
+	}
+	return r.checkStageTaskTerminalTransport(ctx, task, input, false)
+}
+
+// The completion path above has acknowledged the predecessor and recovered its
+// archive. A retry changes only the verifier attempt. The executor, quality
+// iteration, original window and integration attempt ceiling stay in force.
+func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, task *tidev1.Task) (ctrl.Result, error) {
+	result := ctrl.Result{RequeueAfter: 30 * time.Second}
+	project, err := r.stageTaskCompletionProject(ctx, task)
+	if err != nil {
+		return result, err
+	}
+	repo, err := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
+	if err != nil {
+		return result, err
+	}
+	e := task.Status.StageCheckExecution
+	out, err := stageadmission.ReadTaskCheckOutput(ctx, repo, task, *e.Output)
+	if err != nil {
+		return result, err
+	}
+	if out.StageTaskCheck == nil || out.StageTaskCheck.InfrastructureFailure != dispatch.TaskCheckInferenceTransport {
+		return result, r.recordStageCheckFailure(ctx, task, "TaskCheckFailed", "Independent check failed without a retryable transport receipt")
+	}
+	if out.Usage.CostUnknown && project.Status.Budget.UnknownCostDispatches < 1 {
+		return result, fmt.Errorf("task check retry lacks Project acknowledgement of unknown usage")
+	}
+	window, err := readStageTaskCheckWindow(ctx, repo, task)
+	if err != nil {
+		return result, err
+	}
+	if window.attempts >= window.maximum {
+		return result, r.recordStageCheckFailure(ctx, task, "TaskInfrastructureExhausted", fmt.Sprintf("Inference transport failed. All %d infrastructure attempts used", window.maximum))
+	}
+	if !r.StageTaskDispatchEnabled {
+		return result, r.recordStageCheckFailure(ctx, task, "StageDispatchDisabled", "Inference transport failed. Retry dispatch is disabled")
+	}
+	lease, err := acquireStageWork(ctx, r.Deps.CompletionReader, r.Client, project)
+	if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
+		return ctrl.Result{RequeueAfter: time.Second}, nil
+	}
+	if err != nil {
+		return result, err
+	}
+	err = lease.Run(ctx, func(ctx context.Context) error {
+		next, err := r.prepareStageTaskRecheck(ctx, repo, task, lease)
+		if err != nil {
+			return err
+		}
+		return r.recordStageCheckFailure(ctx, next, "TaskInfrastructureRetry", fmt.Sprintf("Inference transport failed for %s. Prepared check %d of %d", e.ID, next.Status.StageCheckExecution.Attempt, window.maximum))
+	})
+	return ctrl.Result{RequeueAfter: time.Second}, err
+}
+
+func (r *TaskReconciler) recordStageCheckFailure(ctx context.Context, task *tidev1.Task, reason, message string) error {
+	before := task.DeepCopy()
+	c := metav1.Condition{Type: "StageCheckReady", Status: metav1.ConditionFalse, Reason: reason, Message: message, ObservedGeneration: task.Generation}
+	meta.SetStatusCondition(&task.Status.Conditions, r.stageTaskHoldsCondition(ctx, task))
+	meta.SetStatusCondition(&task.Status.Conditions, c)
+	c.Type = "StageReady"
+	meta.SetStatusCondition(&task.Status.Conditions, blockedVerificationReadiness(task.Status.Conditions, c))
+	if reflect.DeepEqual(before.Status, task.Status) {
+		return nil
+	}
+	return r.Status().Patch(ctx, task, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 }

@@ -94,7 +94,7 @@ func validateTaskCheckOutput(task *tidev1.Task, expected dispatch.StageTaskCheck
 
 func validateTaskCheckTerminal(task *tidev1.Task, check *dispatch.StageTaskCheckResult, out dispatch.EnvelopeOut) error {
 	e := task.Status.StageExecution
-	if out.TaskUID != string(task.UID) || out.LoopRunID != string(task.UID) || out.AttemptID != check.ID || out.CompletedAt.IsZero() || e.FinishedAt == nil || out.CompletedAt.Before(e.FinishedAt.Time) || out.ExitCode != 0 || out.TerminalReason != dispatch.TerminalReasonCompleted || out.Git == nil || out.Git.HeadSHA != check.CheckedCommit || out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictApproved {
+	if check.InfrastructureFailure != "" || out.TaskUID != string(task.UID) || out.LoopRunID != string(task.UID) || out.AttemptID != check.ID || out.CompletedAt.IsZero() || e.FinishedAt == nil || out.CompletedAt.Before(e.FinishedAt.Time) || out.ExitCode != 0 || out.TerminalReason != dispatch.TerminalReasonCompleted || out.Git == nil || out.Git.HeadSHA != check.CheckedCommit || out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictApproved {
 		return fmt.Errorf("task check output lacks exact successful terminal verification")
 	}
 	return nil

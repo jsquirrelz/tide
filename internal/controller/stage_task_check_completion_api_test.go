@@ -53,7 +53,18 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 	} else if project.Annotations["test.tideproject.k8s/blocked"] == "true" {
 		verdict = dispatch.VerdictBlocked
 	}
-	fixtureStageTaskCheckTerminalOutput(r.StageWorkspaceRoot, task, job, *in.StageTaskCheck, input.CandidateCommit, verdict)
+	transport := project.Annotations["test.tideproject.k8s/transport"]
+	charge := int64(13)
+	if transport != "" {
+		unknown := transport == "Task infrastructure exhaustion"
+		if unknown {
+			charge = task.Status.StageCheckExecution.Reservation.Cents
+			Expect(charge).To(Equal(int64(250)))
+		}
+		fixtureStageTaskCheckTransportFailure(r.StageWorkspaceRoot, task, job, *in.StageTaskCheck, unknown)
+	} else {
+		fixtureStageTaskCheckTerminalOutput(r.StageWorkspaceRoot, task, job, *in.StageTaskCheck, input.CandidateCommit, verdict)
+	}
 	r.StageTaskDispatchEnabled = false
 	*ready = false
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
@@ -80,14 +91,17 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 		Expect(err).NotTo(HaveOccurred())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
-		Expect(project.Status.Budget.CostSpentCents).To(Equal(spent + 13))
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(spent + charge))
 		Expect(project.Status.Budget.PendingUsage).To(BeNil())
 		Expect(task.Status.StageCheckExecution.Settled).To(BeTrue())
-		Expect(*task.Status.StageCheckExecution.SettledCostCents).To(Equal(int64(13)))
-		Expect(task.Status.LoopStatus.CostCents).To(Equal(*executor.SettledCostCents + 13))
+		Expect(*task.Status.StageCheckExecution.SettledCostCents).To(Equal(charge))
+		Expect(task.Status.LoopStatus.CostCents).To(Equal(*executor.SettledCostCents + charge))
 		Expect(task.Status.StageCheckExecution.ID).To(Equal(checkID))
 		Expect(reflect.DeepEqual(task.Status.StageExecution, executor)).To(BeTrue())
 		Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeFalse())
+	}
+	if transport != "" {
+		Expect(meta.FindStatusCondition(task.Status.Conditions, "StageReady").Reason).To(Equal("StageDispatchDisabled"))
 	}
 	Expect(readStageTaskCheckSettlement(ctx, repo, task)).To(Succeed())
 	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
@@ -147,14 +161,18 @@ func fixtureStageTaskCheckTerminalOutput(root string, task *tidev1.Task, job *ba
 		out.StageTaskCheck.Commands[0].ExitCode = 0
 		out.StageTaskCheck.Artifacts = []dispatch.StageTaskArtifactCheck{{Path: "out.txt", SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("fixture produced Task output\n")))}}
 	}
-	raw, err := json.Marshal(out)
-	Expect(err).NotTo(HaveOccurred())
-	path := filepath.Join(root, task.Spec.ProjectRef.UID, "workspace", "envelopes", check.ID, "out.json")
-	Expect(os.MkdirAll(filepath.Dir(path), 0750)).To(Succeed())
-	Expect(os.WriteFile(path, raw, 0600)).To(Succeed())
+	writeStageTaskCheckFixture(root, task, out)
 	job.Status.Succeeded = 1
 	job.Status.StartTime = task.Status.StageCheckExecution.DispatchStartedAt.DeepCopy()
 	job.Status.CompletionTime = new(metav1.NewTime(finished))
 	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: "True", LastTransitionTime: *job.Status.CompletionTime}, {Type: batchv1.JobComplete, Status: "True", LastTransitionTime: *job.Status.CompletionTime}}
 	Expect(k8sClient.Status().Update(context.Background(), job)).To(Succeed())
+}
+
+func writeStageTaskCheckFixture(root string, task *tidev1.Task, out dispatch.EnvelopeOut) {
+	raw, err := json.Marshal(out)
+	Expect(err).NotTo(HaveOccurred())
+	path := filepath.Join(root, task.Spec.ProjectRef.UID, "workspace", "envelopes", out.AttemptID, "out.json")
+	Expect(os.MkdirAll(filepath.Dir(path), 0750)).To(Succeed())
+	Expect(os.WriteFile(path, raw, 0600)).To(Succeed())
 }
