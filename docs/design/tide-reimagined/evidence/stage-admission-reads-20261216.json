@@ -1,0 +1,183 @@
+{
+  "date": "2026-12-16",
+  "base": "6ea360ae77c9ae58866b9c7a7d4d9f87c294fe76",
+  "scope": "Isolated nested Stage fixture. Read counts apply to composing input, execution holds and executor capacity for one candidate, before budget and other dispatch checks. The API reader is instrumented and backed by a fake client. No billing or shipping evidence.",
+  "checks": [
+    {
+      "file": "recovery-read-bound-before.log",
+      "sha256": "88d92c09b64f7b9272cf48caeedd03cb52f7f6172b0477b88bbe25f282c39ba9",
+      "observation": "Reproduced two namespace list passes with 47 object reads, two Stage lists and two Task lists on the original composed path."
+    },
+    {
+      "file": "recovery-read-bound-shared.log",
+      "sha256": "08ac4fdd1b0b9940a4a03b191841781df08aca9a45428167663d8ddafc089a92",
+      "observation": "A shared inventory reduced the list counts to one each. The first pass made 25 object reads and failed the 24-read regression."
+    },
+    {
+      "file": "recovery-read-bound-fenced.log",
+      "sha256": "f96b84954cef27b74b6e616bb0842294a6cb62b3d988c909ebf9e7c7d5d5e621",
+      "observation": "One Stage list, one Task list and 22 object reads. Passed 24 executor fault cases, context reuse and sibling version/deletion changes at the final capacity fence. The existing containing admission and input-only cases retained their 13 and 20 reads respectively."
+    },
+    {
+      "file": "recovery-runtime-render23.log",
+      "sha256": "80899bda03d1857870e74d5eed68fa89e90a341145871c14cf647f888e0fd14e",
+      "observation": "make helm-stage-assert passed for chart tree 909845b34f41cf82b0aa7f3233678e9aacdf5522. Both defaults off, four scoped combinations, namespace refusals and manager RBAC rendered. No Kubernetes restart or settlement implied."
+    },
+    {
+      "file": "rescope-quorum-lint-fix.log",
+      "sha256": "1e517bc539d21ed90e7d3db9a1bc74060c82350c6f4005f9a991aec7702e6e8f",
+      "observation": "Six findings in the quorum work, including repeated literals, function complexity and two allocation hints."
+    },
+    {
+      "file": "rescope-shared-lint-fix.log",
+      "sha256": "68a4bfa470108f763e4745cf3af8fcfa5e975aecec89b923ae02bdb264fe6431",
+      "observation": "Two findings remained after the first revision, a repeated reducer role and acceptance function complexity."
+    },
+    {
+      "file": "rescope-fenced-lint-fix.log",
+      "sha256": "cb9e2055668e0f4df597aa97135bdb39ba4f99d1507d78fda6bbcb5a7b6f4de7",
+      "observation": "Extracting the common acceptance observation left an unused import. Removed it before compiling the API replay."
+    },
+    {
+      "file": "recovery-stage-level-before.log",
+      "sha256": "c3994654186e8e61589f5fce6b2502551872f895fe93494238b4ba2b01f635dd",
+      "observation": "Both multi-candidate planning configurations rejected the stage key."
+    },
+    {
+      "file": "recovery-stage-level-parsed.log",
+      "sha256": "2e58b4313a56bbcfde7083ca379738290c1b60786437a5bd6d6eaeebd6fa0ce7",
+      "observation": "The two parsers accepted Stage configuration independently of legacy levels. Invalid count, absent panel and malformed seats still failed."
+    },
+    {
+      "file": "recovery-stage-round-first.log",
+      "sha256": "c908facbb3c333f7eaa481dac63780042bcff112cc3243b903f17bd17331dff6",
+      "observation": "Missing dispatch resolver at initial test compilation."
+    },
+    {
+      "file": "recovery-stage-round-bounds.log",
+      "sha256": "348e83b9a189d5bade46e1fa82e55da5367733d674c8624139fc38f6adcfa52c",
+      "observation": "Round pricing, shape limits, malformed panels and estimated-cost overflow controls passed. This test dispatched no Jobs."
+    },
+    {
+      "file": "recovery-admission-verified.log",
+      "sha256": "0dc5cdfc2d83b0b034185729354f20f7380eb4ff8c94ea6bf7a4ddc36c72b613",
+      "observation": "Six of 83 envtest cases selected and passed in 161.527 seconds (162.721 package). Rejected self and cycle in the pending root batch, revalidated original seal, dispatched only the two quorum Jobs, checked nested slot, ancestor budget, Project budget and both Jobs with capacity. No Pod execution."
+    },
+    {
+      "file": "recovery-stage-round-controller.log",
+      "sha256": "bdb4c4a8453b8703f164eff9d917f8493c5a7a7d3c632a6747e870ed6d3567ab",
+      "observation": "All four focused controller tests passed in 3.880 seconds. Stage and legacy slots are independent. A six-Job filter round at 250 cents per Job needs headroom for all six. Policy precedence, shape and aggregate controls and culled and exact prerequisite checks passed."
+    },
+    {
+      "file": "recovery-runtime-round-render.log",
+      "sha256": "d92e2025ee96d6203157c90cea930b1c6a3a5389e5ef25450b3353f4f5fda55e",
+      "observation": "Updated make helm-stage-assert passed. Operator Stage filter and tournament settings reached the manager without enabling legacy levels, Stage admission or Stage dispatch."
+    },
+    {
+      "file": "rescope-bounded-lint-fix.log",
+      "sha256": "e9227d236fa0b71bc0307e4260ad51aa0d27c4d05d0e8f48157a83c264370ef4",
+      "observation": "Repeated tournament strategy name and long signature in the new dispatch resolver. Replaced both strategy strings with constants and wrapped the parameter list."
+    },
+    {
+      "file": "rescope-imported-lint-fix.log",
+      "sha256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+      "observation": "make lint-fix passed with zero issues on 91481be1 source in the isolated gate."
+    },
+    {
+      "file": "rescope-imported-lint.log",
+      "sha256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+      "observation": "make lint passed with zero issues on 91481be1 source in the isolated gate."
+    },
+    {
+      "file": "rescope-imported-test.log",
+      "sha256": "7a0cb17b72db7ffafbc872092cc8acdba4f17f3d0b237294baa6bd823521a230",
+      "observation": "make test passed. 47 ok package results, including the short controller group. The runner appended controller coverage."
+    }
+  ],
+  "checksums": {
+    "internal/stage/task_admission.go": "5532cf8727187fdc87fa1b038126c7f5fea7617a108744a8d413e9f6329ae6ad",
+    "internal/stage/task_admission_reads_test.go": "541402a880b334cdb9c83f2bb4640adca7b0e645eb0079522b082ffd2b3d2646",
+    "internal/stage/task_input.go": "245c1b6a54dbca0514e00a5011a34265bc2382809a798a2fbfc936e0da4b4d49",
+    "internal/stage/task_input_current.go": "ae4ee442ec2e7775ec76a86e7f432751c1477a68357476495ceacef453f03a76",
+    "internal/stage/task_holds.go": "b12f7af834c8f26799691aab6c96c37ecd060ce1719f9790f67c3a35aa9c9962",
+    "internal/stage/verifier_capacity.go": "ac9d3e5b6e8426b003f4b283db2e4df32ab92483593ce2fdd777a472485979eb",
+    "internal/controller/stage_task_preparation.go": "f52f4d8fdad9107a54bd623e474a5b250711375cc8e5b96f9742dda2aebfed72",
+    "internal/controller/stage_task_dispatch_input.go": "0e9a41fb2f41bf3e93634575f9596a83e8e6ec9ae71bdf3279e6bc0dde4641b0",
+    "test/integration/envtest/stage_topology_test.go": "956d976423c1b009bed05c6c90e28ca719f9b833f1429bc0ab2241816ed5b138"
+  },
+  "apiReplay": {
+    "focus": "Stage Tidepool admission|rejects an expanded cycle in a pending explicit root batch|Stage ancestor executor contention",
+    "quorumCaseSeconds": 16.273,
+    "note": "Different host load. Inclusive intervals overlap. Values are [count, total seconds]. Compare read counts, not elapsed time, to assess the optimization.",
+    "executors": {
+      "25536711-98ce-44d2-80e4-9c508a34b761": {
+        "verify-input": [
+          14,
+          3.031
+        ],
+        "job-check": [
+          10,
+          2.065
+        ],
+        "dispatch": [
+          2,
+          4.378
+        ]
+      },
+      "e3237fad-be91-48bf-bb66-36a7ebeee5d7": {
+        "verify-input": [
+          14,
+          2.909
+        ],
+        "job-check": [
+          10,
+          2.359
+        ],
+        "dispatch": [
+          3,
+          4.138
+        ]
+      }
+    },
+    "sourceChanges": {
+      "internal/stage/task_admission.go": "5532cf8727187fdc87fa1b038126c7f5fea7617a108744a8d413e9f6329ae6ad",
+      "internal/stage/task_admission_reads_test.go": "541402a880b334cdb9c83f2bb4640adca7b0e645eb0079522b082ffd2b3d2646",
+      "internal/stage/task_input.go": "245c1b6a54dbca0514e00a5011a34265bc2382809a798a2fbfc936e0da4b4d49",
+      "internal/stage/task_input_current.go": "ae4ee442ec2e7775ec76a86e7f432751c1477a68357476495ceacef453f03a76",
+      "internal/stage/task_holds.go": "b12f7af834c8f26799691aab6c96c37ecd060ce1719f9790f67c3a35aa9c9962",
+      "internal/stage/verifier_capacity.go": "ac9d3e5b6e8426b003f4b283db2e4df32ab92483593ce2fdd777a472485979eb",
+      "internal/controller/stage_task_preparation.go": "f52f4d8fdad9107a54bd623e474a5b250711375cc8e5b96f9742dda2aebfed72",
+      "internal/controller/stage_task_dispatch_input.go": "0e9a41fb2f41bf3e93634575f9596a83e8e6ec9ae71bdf3279e6bc0dde4641b0",
+      "test/integration/envtest/stage_topology_test.go": "956d976423c1b009bed05c6c90e28ca719f9b833f1429bc0ab2241816ed5b138",
+      "internal/controller/stage_child_materialization.go": "cb97b442b3b1aa7e07163605a1c4c0ec3821e2b6d5b3f92099ce9fdfc9e759d6",
+      "internal/controller/stage_task_acceptance.go": "facc84ca78bde2a6db50152bccd76bf65981df0f6a4f4ea14163a555d19cb111",
+      "internal/controller/stage_task_tidepool.go": "b6ac6b5c3a497e8bcfa7f5be8d07e77daa923a73c8e5b0aca672f675cbaf95cf",
+      "internal/stage/accepted_prerequisite.go": "e78fbf560b6bb5342f97ff604a29baed9abfb38960b21e025c569190ce5df4cc",
+      "internal/stage/outcome_subject.go": "af3302678b3f45996f2eaf4ee78c17ae00c15c5482e32dc8b581e4f0ae1c8f71",
+      "internal/stage/tidepool.go": "bc25127eb15071866071bbb58e5c01bc54a41e4e29e982d0007ed4de5c3051eb",
+      "internal/stage/tidepool_quorum.go": "642823da3a384992c19d3aaa2b6577f9f931ea4a3cd0b0471ac6c99385b0acda",
+      "internal/stage/tidepool_retained.go": "af93f8dc500bd1eaabf39a44ae9bb09ffab827ec51079bbd2e299bf1bdbf1b6a",
+      "internal/stage/tidepool_publication_test.go": "270a26565da8844ad5d5a56d0c6734f14150b58bbf808c8fd04d94e9e1715ea4",
+      "test/integration/envtest/stage_tidepool_test.go": "a9d2380fcaaa8d066b80654e103461ae31e4a2675ba0d7dd8ccec0219e8ec30d",
+      "internal/controller/stage_task_acceptance_condition.go": "7e075ec7399319ac81cedcb639c303c2200433649d3fd009b7fcd6f45b5b39a2",
+      "pkg/dispatch/generate_filter_defaults_test.go": "442e591c11e1cf813f0929fb5006f9901182fe030ce32ad4bdb79bf7f8f1ae59",
+      "pkg/dispatch/tournament_defaults_test.go": "e8e96aaf4fcefe87c8dbc3ff7d60ecaf0f3496982ade26eeb83a5623ae74ba5e",
+      "pkg/dispatch/generate_filter_defaults.go": "d436e83d8c407355dbcd8fa10fe505184df64b93382aee7a6893a62dfe41aa44",
+      "pkg/dispatch/tournament_defaults.go": "dc34ea602b69216302e5f78415425aacfc58d31fcc4ffebb97eacf6a03c31308"
+    }
+  },
+  "planningSource": {
+    "internal/controller/stage_planning.go": "4b6d8820494a27bc959ee491a8d1c46f74cf0e798731e3db9384dbfb888858df",
+    "internal/controller/stage_planning_test.go": "2548d035d732ba10647028c8981fad91284a74a0edfb5520de329540ca5ff85c",
+    "pkg/dispatch/stage_planning_round.go": "6e99e7028ff5639dcf3e68283271ab29f867f251e0c82ff198e62665f1a40396",
+    "pkg/dispatch/stage_planning_round_test.go": "06eaceae2a8e787bb01ceeca024a7cd9667100c8d844943dc57b6adc23376153",
+    "pkg/dispatch/generate_filter_defaults_test.go": "442e591c11e1cf813f0929fb5006f9901182fe030ce32ad4bdb79bf7f8f1ae59",
+    "pkg/dispatch/tournament_defaults_test.go": "e8e96aaf4fcefe87c8dbc3ff7d60ecaf0f3496982ade26eeb83a5623ae74ba5e",
+    "pkg/dispatch/generate_filter_defaults.go": "d436e83d8c407355dbcd8fa10fe505184df64b93382aee7a6893a62dfe41aa44",
+    "pkg/dispatch/tournament_defaults.go": "dc34ea602b69216302e5f78415425aacfc58d31fcc4ffebb97eacf6a03c31308",
+    "hack/helm/tide-values.yaml": "e66e58bf04ea2464c15672166b7e3d20e1c33ccc471058cbd151a6dcbe324675",
+    "charts/tide/values.yaml": "e66e58bf04ea2464c15672166b7e3d20e1c33ccc471058cbd151a6dcbe324675",
+    "hack/helm/assert-stage-runtime.py": "859b0498d19a8f1ae52cf743f3374cc077a9f49f24293ce3fbb5d6a34670ec36"
+  },
+  "sourceCheckRevision": "91481be1027f0bddb1f43be2541a266c64ab2a43"
+}

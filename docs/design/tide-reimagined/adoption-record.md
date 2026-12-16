@@ -1,5 +1,60 @@
 # Adoption implementation record
 
+## December 16 representative coding preflight
+
+The user authorized a combined $20 for the [frozen case](evidence/stage-coding-20261214.json).
+Both [authenticated model lookups](evidence/stage-coding-preflight-20261216.json)
+succeeded. The regression hash and base package tree still match. Generation,
+independent acceptance and cost reconciliation remain open.
+
+## December 16 imported planner recovery
+
+The [switch replay](evidence/stage-import-switches-20261216.json) used the CLI
+and a real API server. The imported root retained the legacy artifact as
+context. The controller started one Job with admission disabled, recovered
+the 250-cent reservation and settled the missing Job with both switches off.
+The new Project inherited none of the legacy Project’s 39 cents. Envtest
+has no scheduler. Live coexistence and Helm rollback remain open.
+
+## December 16 planning configuration
+
+[Dispatch and controller checks](evidence/stage-admission-reads-20261216.json)
+reproduced the rejection of the Stage configuration slot and verified the
+corrected parsers. Stage can now resolve an operator-configured candidate
+count or a policy override. The operator controls the tournament seats.
+The controller checked full round headroom for the initial request. A
+three-candidate filter includes three independent checks. A tournament
+with two judges per candidate also includes a merge, for ten Jobs in all.
+The chart transports both settings while keeping admission and dispatch
+off by default. Leave both Stage entries absent for older managers.
+
+These checks stop at configuration and cost estimation. The single-planner
+writer refuses a multi-candidate request. Multi-candidate Job creation,
+reservation recovery, independent decisions, winner publication and
+settlement still require implementation and qualification.
+
+## December 16 executor admission reads
+
+The [nested two-Task regression](evidence/stage-admission-reads-20261216.json)
+measured 47 direct reads and two lists of each resource type for a single
+executor input, holds and capacity check. One authoritative inventory now
+serves those checks. The same fixture uses 22 direct reads and one list
+each of Stages and Tasks. The final capacity check rereads all members,
+including historical executions, and the Project. The tests rejected
+a sibling entering deletion or changing version at this last read.
+Each dispatch boundary still starts a fresh verification.
+
+The focused API replay passed six cases in 161.527 seconds. The webhook
+rejected a self-reference and expanded cycle before any root seal or Job.
+The original graph then recovered. The controller admitted both quorum
+Jobs with 14 input checks per candidate. Four cross-branch cases covered
+the ancestor slot, Stage envelope, Project cap and the positive control.
+Lower host load also affected elapsed times.
+
+The shipping Helm render check passed both defaults, all four scoped
+switch combinations, missing-namespace refusals and the manager permission
+checks. Live restart and settlement remain separate acceptance steps.
+
 ## December 16 Tidepool quorum and dependent receipts
 
 The [focused tests](evidence/stage-tidepool-20261216.json) expand the
