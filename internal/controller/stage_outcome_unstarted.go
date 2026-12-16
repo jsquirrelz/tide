@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -38,7 +39,7 @@ func (r *StageReconciler) checkUnstartedStageOutcomeAbsent(ctx context.Context, 
 		return err
 	}
 	e := scope.Status.VerificationExecution
-	if e.Reservation == nil || e.Reservation.Cents < 1 || e.DispatchStartedAt != nil || e.JobUID != "" || e.Output != nil || e.State != stageExecutionRequested && e.State != stageExecutionFailed || e.SettledCostCents != nil && *e.SettledCostCents != 0 {
+	if e.Reservation == nil && !scope.DeletionTimestamp.IsZero() || e.Reservation != nil && e.Reservation.Cents < 1 || e.DispatchStartedAt != nil || e.JobUID != "" || e.Output != nil || e.State != stageExecutionRequested && e.State != stageExecutionFailed || e.SettledCostCents != nil && *e.SettledCostCents != 0 {
 		return fmt.Errorf("unstarted cleanup requires protected reserved identity")
 	}
 	if scope.DeletionTimestamp.IsZero() {
@@ -50,10 +51,41 @@ func (r *StageReconciler) checkUnstartedStageOutcomeAbsent(ctx context.Context, 
 		if err != nil {
 			return err
 		}
-		if !expired {
-			return fmt.Errorf("unstarted cleanup requires deletion or original loop expiry")
+		if !expired || e.Reservation == nil {
+			if err := r.verifyStageOutcomeCull(ctx, repo, scope); err != nil {
+				return fmt.Errorf("unstarted cleanup requires deletion or original loop expiry or a sealed cull: %w", err)
+			}
 		}
 	}
+	return r.checkUnstartedStageWorkAbsent(ctx, scope, &e.StagePlannerExecution, "planner")
+}
+
+// Before the original deadline only a current sealed cull can close a
+// non-deleting Stage. Check membership again at each settlement boundary.
+func (r *StageReconciler) verifyStageOutcomeCull(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) error {
+	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, scope)
+	if err != nil {
+		return err
+	}
+	for _, ancestor := range ancestry.Stages {
+		if ancestor.Spec.Cull == nil {
+			continue
+		}
+		targets, err := stageadmission.CullTargets(ctx, r.APIReader, ancestor, ancestor.Spec.Cull)
+		if err != nil {
+			return err
+		}
+		for i := range targets.Stages {
+			member := &targets.Stages[i]
+			if member.UID == scope.UID && member.ResourceVersion == scope.ResourceVersion {
+				return stageadmission.VerifyContainingAdmission(ctx, r.APIReader, repo, scope)
+			}
+		}
+	}
+	return fmt.Errorf("outcome is outside the selected branch")
+}
+
+func (r *StageReconciler) checkUnstartedStageWorkAbsent(ctx context.Context, scope *tidev1.Stage, e *tidev1.StagePlannerExecution, excludedRole string) error {
 	absent := func() error {
 		var job batchv1.Job
 		err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: e.JobName}, &job)
@@ -76,7 +108,7 @@ func (r *StageReconciler) checkUnstartedStageOutcomeAbsent(ctx context.Context, 
 		return fmt.Errorf("unstarted outcome Pod inventory is incomplete or exceeds bound")
 	}
 	for i := range pods.Items {
-		_, candidate, err := stageOutcomeAccountingPod(scope, &pods.Items[i], "")
+		_, candidate, err := stageAccountingPod(scope, e, &pods.Items[i], "", excludedRole)
 		if candidate || err != nil {
 			return fmt.Errorf("unstarted outcome Pod requires original identity recovery")
 		}
@@ -84,7 +116,7 @@ func (r *StageReconciler) checkUnstartedStageOutcomeAbsent(ctx context.Context, 
 	if err := r.fenceStageOutcomeObject(ctx, scope); err != nil {
 		return err
 	}
-	if err := r.fenceStageOutcomePodInventory(ctx, scope, &pods, ""); err != nil {
+	if err := r.fenceStageAccountingPodInventory(ctx, scope, e, &pods, "", excludedRole); err != nil {
 		return err
 	}
 	if err := absent(); err != nil {
@@ -113,7 +145,16 @@ func (r *StageReconciler) finishUnstartedStageOutcome(ctx context.Context, repo 
 			}
 			return fmt.Errorf("unstarted outcome has retained output")
 		}
-		return r.checkUnstartedStageOutcomeAbsent(ctx, current)
+		if err := r.checkUnstartedStageOutcomeAbsent(ctx, current); err != nil {
+			return err
+		}
+		if _, err := stageadmission.ReadRuntimeOutcomeOutput(ctx, r.WorkspaceRoot, repo, current); !errors.Is(err, fs.ErrNotExist) {
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("unstarted outcome has runtime output")
+		}
+		return nil
 	}
 	e := scope.Status.VerificationExecution
 	if err := check(ctx, scope, e); err != nil {
@@ -125,12 +166,18 @@ func (r *StageReconciler) finishUnstartedStageOutcome(ctx context.Context, repo 
 	next := e.DeepCopy()
 	next.State = stageExecutionFailed
 	if next.FinishedAt == nil {
-		stamp := outcomeCompletionTime(e)
-		next.FinishedAt = &stamp
+		next.FinishedAt = cullFinishedAt(e.RequestedAt, e.Reservation)
+	}
+	if e.Reservation == nil {
+		next.Settled = true
+		next.SettledCostCents = new(int64)
 	}
 	terminal, err := (stageadmission.OutcomeExecutionStore{Reader: r.APIReader, Status: r.Status(), Check: check}).Write(ctx, scope, next)
 	if err != nil {
 		return err
+	}
+	if next.Reservation == nil {
+		return nil
 	}
 	if err := check(ctx, terminal, next); err != nil {
 		return err

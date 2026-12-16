@@ -237,7 +237,9 @@ func (r *TaskReconciler) verifyDeletedStageTaskCheck(ctx context.Context, task *
 	}
 	e := task.Status.StageCheckExecution
 	if e.Reservation == nil {
-		if e.State != stageExecutionRequested || e.Settled || e.SettledCostCents != nil || e.DispatchStartedAt != nil || e.JobUID != "" || e.Output != nil || e.FinishedAt != nil {
+		prepared := e.State == stageExecutionRequested && !e.Settled && e.SettledCostCents == nil && e.FinishedAt == nil
+		withdrawn := e.State == stageExecutionFailed && e.Settled && e.SettledCostCents != nil && *e.SettledCostCents == 0 && e.FinishedAt != nil && !e.FinishedAt.Before(&e.RequestedAt)
+		if !prepared && !withdrawn || e.DispatchStartedAt != nil || e.JobUID != "" || e.Output != nil {
 			return fmt.Errorf("unreserved Task check has conflicting execution evidence")
 		}
 		return nil

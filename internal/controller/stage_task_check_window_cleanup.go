@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"time"
 
@@ -87,39 +88,14 @@ func (r *TaskReconciler) reconcileExpiredUnstartedStageTaskCheck(ctx context.Con
 		if current.UID != task.UID || current.Status.StageCheckExecution == nil || current.Status.StageCheckExecution.ID != e.ID {
 			return fmt.Errorf("task changed before expired check cleanup")
 		}
-		return r.finishExpiredUnstartedStageTaskCheck(ctx, repo, &current, project, lease)
+		return r.finishUnstartedStageTaskCheck(ctx, repo, &current, project, lease, nil)
 	})
 	return true, result, err
 }
 
-func (r *TaskReconciler) finishExpiredUnstartedStageTaskCheck(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease) error {
+func (r *TaskReconciler) finishUnstartedStageTaskCheck(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease, cull func(context.Context) error) error {
 	check := func(ctx context.Context, current *tidev1.Task, _ *tidev1.StageTaskCheckExecution) error {
-		e := current.Status.StageCheckExecution
-		if !current.DeletionTimestamp.IsZero() || !slices.Contains(current.Finalizers, budget.StageTaskAccountingFinalizer) || e == nil || e.Reservation == nil || e.DispatchStartedAt != nil || e.JobUID != "" || e.Output != nil || e.State != stageExecutionRequested && e.State != stageExecutionFailed {
-			return fmt.Errorf("expired Task check cleanup requires protected unstarted identity")
-		}
-		owner, err := r.stageTaskCompletionProject(ctx, current)
-		if err != nil {
-			return err
-		}
-		if owner.Status.Budget.PendingUsage != nil {
-			return fmt.Errorf("expired Task check cleanup waits for cleared Project transaction")
-		}
-		if err := lease.CheckProject(ctx, owner); err != nil {
-			return err
-		}
-		window, err := readStageTaskCheckWindowWithRecovery(ctx, repo, current, true)
-		if err != nil {
-			return err
-		}
-		if r.stageTaskCheckNow().Before(window.deadline) {
-			return fmt.Errorf("original Task check window has not expired")
-		}
-		_, err = r.deletedStageTaskCheckWork(ctx, current)
-		if err != nil {
-			return err
-		}
-		return lease.CheckProject(ctx, owner)
+		return r.checkUnstartedStageTaskCheck(ctx, repo, current, lease, cull)
 	}
 	if err := check(ctx, task, nil); err != nil {
 		return err
@@ -134,14 +110,24 @@ func (r *TaskReconciler) finishExpiredUnstartedStageTaskCheck(ctx context.Contex
 		if next.FinishedAt == nil {
 			next.FinishedAt = new(metav1.NewTime(r.stageTaskCheckNow().UTC().Truncate(time.Second)))
 		}
+		if cull != nil && next.Reservation == nil {
+			next.Settled = true
+			next.SettledCostCents = new(int64)
+		}
 		terminal, err := (stageadmission.TaskCheckExecutionStore{Reader: r.Deps.CompletionReader, Status: r.Status(), Check: check}).Write(ctx, task, next)
 		if err != nil {
 			return err
+		}
+		if next.Reservation == nil {
+			return nil
 		}
 		if err := check(ctx, terminal, nil); err != nil {
 			return err
 		}
 		usage := dispatch.Usage{CostSource: "unstarted-check-window-expired"}
+		if cull != nil {
+			usage.CostSource = "unstarted-check-culled"
+		}
 		if endpoint := input.Provider.Endpoint; endpoint != nil {
 			usage.EndpointName, usage.EndpointDigest = endpoint.Name, endpoint.Digest
 		}
@@ -163,4 +149,51 @@ func (r *TaskReconciler) finishExpiredUnstartedStageTaskCheck(ctx context.Contex
 	}
 	r.Deps.Reservations.Release(task.Status.StageCheckExecution.ID)
 	return nil
+}
+
+// Ordinary cleanup requires expiry. A sealed cull instead has its own
+// revision fence and must also rule out conflicting transport and Git output.
+func (r *TaskReconciler) checkUnstartedStageTaskCheck(ctx context.Context, repo *gogit.Repository, current *tidev1.Task, lease *stageadmission.AdmissionLease, cull func(context.Context) error) error {
+	e := current.Status.StageCheckExecution
+	if !current.DeletionTimestamp.IsZero() || !slices.Contains(current.Finalizers, budget.StageTaskAccountingFinalizer) || e == nil || e.Reservation == nil && cull == nil ||
+		e.DispatchStartedAt != nil || e.JobUID != "" || e.Output != nil || e.State != stageExecutionRequested && e.State != stageExecutionFailed ||
+		e.SettledCostCents != nil && *e.SettledCostCents != 0 {
+		return fmt.Errorf("unstarted Task check cleanup requires protected unstarted identity")
+	}
+	owner, err := r.stageTaskCompletionProject(ctx, current)
+	if err != nil {
+		return err
+	}
+	if owner.Status.Budget.PendingUsage != nil {
+		return fmt.Errorf("unstarted Task check cleanup waits for cleared Project transaction")
+	}
+	if err := lease.CheckProject(ctx, owner); err != nil {
+		return err
+	}
+	if _, err = r.deletedStageTaskCheckWork(ctx, current); err != nil {
+		return err
+	}
+	if cull != nil {
+		if _, _, err := stageadmission.RecoverTaskCheckOutput(ctx, repo, current); !errors.Is(err, stageadmission.ErrTaskCheckOutputMissing) {
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("unstarted Task check has retained output")
+		}
+		if _, err := stageadmission.ReadRuntimeTaskCheckOutput(ctx, r.StageWorkspaceRoot, repo, current); !errors.Is(err, fs.ErrNotExist) {
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("unstarted Task check has runtime output")
+		}
+		return cull(ctx)
+	}
+	window, err := readStageTaskCheckWindowWithRecovery(ctx, repo, current, true)
+	if err != nil {
+		return err
+	}
+	if r.stageTaskCheckNow().Before(window.deadline) {
+		return fmt.Errorf("original Task check window has not expired")
+	}
+	return lease.CheckProject(ctx, owner)
 }

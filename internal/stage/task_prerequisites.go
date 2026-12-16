@@ -72,6 +72,15 @@ func CheckPendingStagePrerequisites(ctx context.Context, reader client.Reader, t
 			return prerequisiteError(p, err)
 		}
 		if scope.Status.VerificationExecution == nil {
+			if scope.Spec.ParentRef.Kind == kindStage {
+				parents, err := ReadAncestry(ctx, reader, scope)
+				if err != nil {
+					return prerequisiteError(p, err)
+				}
+				if err := checkCulledScopes(parents.Stages); err != nil {
+					return prerequisiteError(p, err)
+				}
+			}
 			return prerequisiteError(p, ErrStageAcceptancePending)
 		}
 	}

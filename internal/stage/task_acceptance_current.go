@@ -74,6 +74,9 @@ func verifyTaskAcceptanceMembership(ctx context.Context, reader client.Reader, r
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := checkCulledScopes(ancestry.Stages); err != nil {
+		return nil, nil, err
+	}
 	if err := CheckRequiredApprovals(ancestry); err != nil {
 		return nil, nil, err
 	}

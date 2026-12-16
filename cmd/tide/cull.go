@@ -38,6 +38,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -482,18 +483,26 @@ func printCulledEcho(out io.Writer, scope *cullPreviewScope, converged bool) {
 // newCullCmd constructs the cobra command for `tide cull`.
 func newCullCmd() *cobra.Command {
 	var force, dryRun bool
+	var selection stageCullOptions
 	var reason string
 	var wait time.Duration
 	c := &cobra.Command{
 		Use:   "cull <kind>/<name>",
-		Short: "Permanently end a Milestone/Phase/Plan/Task subtree (irreversible)",
-		Long: "tide cull declaratively supersedes the addressed node: the controller kills " +
-			"in-flight pods under it, marks transitive dependents Culled, and refunds " +
-			"unspent budget to the parent envelope. Irreversible (D-06) — there is no un-cull; " +
-			"recovery is `tide rescope` on the parent. Requires --force. Use --dry-run to preview " +
-			"the (conservative) blast radius without mutating anything.",
+		Short: "End a Stage revision or legacy subtree",
+		Long: "For stage/name, end the selected revision and its descendants. " +
+			"Dependent branches retain their evidence and require rescope. " +
+			"Supply the Stage UID, Project UID, resource version, revision, digest and reason.\n\n" +
+			"Legacy Milestone, Phase, Plan and Task targets cascade to transitive dependents. " +
+			"Use --dry-run to preview or --force to confirm irreversible termination.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			native := strings.HasPrefix(args[0], "stage/")
+			if native && cmd.Flags().Changed("wait") {
+				return fmt.Errorf("tide: --wait applies to legacy cull cascades")
+			}
+			if !native && selection != (stageCullOptions{}) {
+				return fmt.Errorf("tide: Stage revision and identity flags require stage/name")
+			}
 			c, err := K8sClient()
 			if err != nil {
 				return err
@@ -505,12 +514,20 @@ func newCullCmd() *cobra.Command {
 			if ns == "" {
 				ns = "default"
 			}
+			if native {
+				return cullStage(cmd.Context(), c, ns, args[0], selection, force, dryRun, reason, cmd.OutOrStdout())
+			}
 			return cullRun(cmd.Context(), c, ns, args[0], force, dryRun, reason, wait, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
 	c.Flags().BoolVar(&force, "force", false, "Required confirmation for the irreversible cull")
 	c.Flags().BoolVar(&dryRun, "dry-run", false, "Print the conservative blast-radius preview without mutating anything")
-	c.Flags().StringVar(&reason, "reason", "", "Optional operator note stored on the cull marker")
+	c.Flags().StringVar(&reason, "reason", "", "Operator reason, required for Stage revisions")
+	c.Flags().StringVar(&selection.UID, "expected-uid", "", "Exact Stage UID")
+	c.Flags().StringVar(&selection.ProjectUID, "project-uid", "", "Owning Project UID")
+	c.Flags().StringVar(&selection.Version, "resource-version", "", "Inspected Stage resource version")
+	c.Flags().Int64Var(&selection.Revision, "revision", 0, "Admitted Stage revision")
+	c.Flags().StringVar(&selection.Digest, "digest", "", "Admitted Stage plan digest")
 	c.Flags().DurationVar(&wait, "wait", 15*time.Second,
 		"How long to poll for the controller's authoritative post-patch cascade (0 to skip)")
 	return c

@@ -159,6 +159,38 @@ spec:
                   type: object
                 maxItems: 32
                 type: array
+              cull:
+                description: |-
+                  StageCull requests termination of one admitted revision and its subtree.
+                  The request remains attached to that revision after settlement.
+                properties:
+                  reason:
+                    maxLength: 4096
+                    minLength: 1
+                    type: string
+                  requestedAt:
+                    format: date-time
+                    type: string
+                  target:
+                    description: StageRevisionKey pins material content independently
+                      of display names.
+                    properties:
+                      planDigest:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                    - planDigest
+                    - revision
+                    type: object
+                required:
+                - reason
+                - requestedAt
+                - target
+                type: object
               executionDependencies:
                 items:
                   description: StagePrerequisite pins the required evidence of a particular

@@ -146,7 +146,7 @@ func stageTaskPrerequisitePending(err error) bool {
 			continue
 		}
 		switch err {
-		case stageadmission.ErrStageAcceptanceMissing, stageadmission.ErrTaskAcceptanceMissing,
+		case stageadmission.ErrBlockedByCulledScope, stageadmission.ErrStageAcceptanceMissing, stageadmission.ErrTaskAcceptanceMissing,
 			stageadmission.ErrStageAcceptancePending, stageadmission.ErrTaskAcceptancePending:
 			return true
 		}
@@ -171,6 +171,9 @@ func (r *TaskReconciler) recordStageTaskDispatchCondition(ctx context.Context, e
 	condition := metav1.Condition{Type: "StageDispatchReady", Status: metav1.ConditionFalse, Reason: "StageDispatchHeld", ObservedGeneration: current.Generation}
 	if workErr != nil {
 		condition.Message = workErr.Error()
+		if errors.Is(workErr, stageadmission.ErrBlockedByCulledScope) {
+			condition.Reason = stageadmission.ErrBlockedByCulledScope.Error()
+		}
 	} else {
 		condition.Status, condition.Reason = metav1.ConditionTrue, "StageExecutionObserved"
 		condition.Message = "Executor dispatch or completion was observed; integration and acceptance remain independent"

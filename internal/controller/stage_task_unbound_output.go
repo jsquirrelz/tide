@@ -41,6 +41,13 @@ func (r *TaskReconciler) checkUnboundStageTaskAbsent(ctx context.Context, expect
 	if e.JobUID != "" || e.Output != nil || e.State != stageExecutionRequested && e.State != stageExecutionUnknown {
 		return fmt.Errorf("unbound Task recovery requires uncertain creation identity")
 	}
+	return r.checkStageTaskWorkAbsent(ctx, task)
+}
+
+// The caller authenticates either a creation intent without a bound UID or
+// an interrupted preparation. In both cases even a terminal Pod needs review.
+func (r *TaskReconciler) checkStageTaskWorkAbsent(ctx context.Context, task *tidev1.Task) error {
+	e := task.Status.StageExecution
 	absent := func() error {
 		var job batchv1.Job
 		err := r.Deps.CompletionReader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: e.JobName}, &job)

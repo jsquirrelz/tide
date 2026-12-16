@@ -29,6 +29,10 @@ import (
 )
 
 func (r *StageReconciler) archiveStagePlannerSettlement(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) error {
+	return r.persistStagePlannerSettlement(ctx, scope, project, lease, r.checkStagePlannerSettlementStopped)
+}
+
+func (r *StageReconciler) persistStagePlannerSettlement(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease, stopped func(context.Context, *tidev1.Stage) error) error {
 	repo, err := r.stageRepository(scope)
 	if err != nil {
 		return err
@@ -45,7 +49,7 @@ func (r *StageReconciler) archiveStagePlannerSettlement(ctx context.Context, sco
 		if err := lease.CheckProject(ctx, owner); err != nil {
 			return err
 		}
-		return r.checkStagePlannerSettlementStopped(ctx, current)
+		return stopped(ctx, current)
 	}}).Persist(ctx, scope)
 	return err
 }

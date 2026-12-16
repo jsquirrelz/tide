@@ -324,11 +324,23 @@ type StageApprovalRecord struct {
 	Actor string `json:"actor"`
 }
 
+// StageCull requests termination of one admitted revision and its subtree.
+// The request remains attached to that revision after settlement.
+type StageCull struct {
+	Target StageRevisionKey `json:"target"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=4096
+	Reason      string      `json:"reason"`
+	RequestedAt metav1.Time `json:"requestedAt"`
+}
+
 // StageSpec defines immutable membership and authored outcome inputs.
 // +kubebuilder:validation:XValidation:rule="self.projectRef.kind == 'Project'",message="projectRef must identify a Project"
 // +kubebuilder:validation:XValidation:rule="self.parentRef.kind in ['Project', 'Stage']",message="parentRef must identify a Project or Stage"
 // +kubebuilder:validation:XValidation:rule="self.parentRef.kind != 'Project' || (self.parentRef.name == self.projectRef.name && self.parentRef.uid == self.projectRef.uid)",message="root parentRef must equal projectRef"
 type StageSpec struct {
+	// +optional
+	Cull *StageCull `json:"cull,omitempty"`
 	// +optional
 	Plan *StagePlanBinding `json:"plan,omitempty"`
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="projectRef is immutable"

@@ -18,6 +18,7 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -70,10 +71,10 @@ func CheckAncestryExecutionHolds(ancestry *Ancestry) error {
 	if ancestry.Project.Status.Phase == tidev1.LevelPhaseVerifyHalted {
 		return fmt.Errorf("project %s verification remains halted", ancestry.Project.Name)
 	}
+	if err := checkCulledScopes(ancestry.Stages); err != nil {
+		return err
+	}
 	for _, scope := range ancestry.Stages {
-		if scope == nil {
-			return fmt.Errorf("execution holds require complete Stage ancestry")
-		}
 		if err := checkExecutionHoldConditions(kindStage, scope.Name, scope.Status.Conditions); err != nil {
 			return err
 		}
@@ -89,6 +90,23 @@ func checkExecutionHoldConditions(kind, name string, conditions []metav1.Conditi
 		if condition != nil && condition.Status != metav1.ConditionFalse {
 			return fmt.Errorf("%s %s has %s execution hold", kind, name, hold)
 		}
+	}
+	return nil
+}
+
+// ErrBlockedByCulledScope distinguishes withdrawn work from a prerequisite
+// that can still become ready without rescoping.
+var ErrBlockedByCulledScope = errors.New("BlockedByCulledScope")
+
+func checkCulledScopes(scopes []*tidev1.Stage) error {
+	for _, scope := range scopes {
+		if scope == nil {
+			return fmt.Errorf("execution holds require complete Stage ancestry")
+		}
+		if scope.Spec.Cull != nil {
+			return fmt.Errorf("%w: Stage %s revision %d", ErrBlockedByCulledScope, scope.Name, scope.Spec.Cull.Target.Revision)
+		}
+
 	}
 	return nil
 }

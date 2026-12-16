@@ -37,6 +37,9 @@ func VerifyStageMaterialization(ctx context.Context, reader client.Reader, repo 
 	if err := VerifyContainingAdmission(ctx, reader, repo, parent); err != nil {
 		return "", nil, err
 	}
+	if err := checkCulledScopes(ancestry.Stages); err != nil {
+		return "", nil, err
+	}
 	if err := CheckRequiredApprovals(ancestry); err != nil {
 		return "", nil, err
 	}

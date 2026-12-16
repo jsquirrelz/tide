@@ -169,7 +169,7 @@ func TestTaskInputFencesStagePrerequisiteAfterBaseSelection(t *testing.T) {
 func TestAcceptedStagePrerequisiteRejectsChangedEvidence(t *testing.T) {
 	api, repo, project, stages, task := stagePrerequisiteTaskFixture(t)
 	ctx := context.Background()
-	for _, fault := range []string{"valid", "UID", "Project", "namespace", "revision", "evidence kind", "target kind", "missing acceptance", "forged Ready", "missing charge", "missing output", "missing loop", "authored goal"} {
+	for _, fault := range []string{"valid", "UID", "Project", "namespace", "revision", "evidence kind", "target kind", "missing acceptance", "forged Ready", "missing charge", "missing output", "missing loop", "authored goal", "culled"} {
 		t.Run(fault, func(t *testing.T) {
 			p := task.Spec.ExecutionDependencies[0]
 			namespace, owner := task.Namespace, projectScope(project)
@@ -224,6 +224,11 @@ func TestAcceptedStagePrerequisiteRejectsChangedEvidence(t *testing.T) {
 				remove = retainedOutputReference(identity)
 			case "missing loop":
 				remove = verificationLoopReference(string(current.UID), e.ID, 1)
+			case "culled":
+				current.Spec.Cull = &tidev1.StageCull{Target: current.Status.AdmittedRevision.Key, Reason: "withdrawn", RequestedAt: metav1.Now()}
+				if err := api.Update(ctx, &current); err != nil {
+					t.Fatal(err)
+				}
 			case "authored goal":
 				current.Spec.Goal += " changed"
 				if err := api.Update(ctx, &current); err != nil {
@@ -245,6 +250,9 @@ func TestAcceptedStagePrerequisiteRejectsChangedEvidence(t *testing.T) {
 				})
 			}
 			ref, base, err := ReadAcceptedPrerequisite(ctx, api, repo, namespace, owner, p)
+			if fault == "culled" && (err == nil || !strings.Contains(err.Error(), "BlockedByCulledScope")) {
+				t.Fatal("accepted prerequisite must report the cull", err)
+			}
 			if fault == "valid" {
 				if err != nil || ref == nil || base == "" {
 					t.Fatal("valid native Stage prerequisite rejected", err)

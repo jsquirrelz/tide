@@ -68,6 +68,9 @@ func (v *StageCustomValidator) ValidateCreate(ctx context.Context, obj *tideproj
 	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, obj.Namespace) {
 		return nil, fmt.Errorf("stage admission is disabled")
 	}
+	if obj.Spec.Cull != nil {
+		return nil, fmt.Errorf("stage cull requires a previously admitted revision")
+	}
 	// Kubernetes assigns the UID before CREATE admission, but the child is
 	// not stored yet. Validate proposed containment and authoritative parents;
 	// existing-child incarnation checks remain on the update/runtime paths.
@@ -106,6 +109,18 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 	}
 	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, newObj.Namespace) {
 		return nil, fmt.Errorf("stage admission is disabled")
+	}
+	if oldSpec.Cull != nil {
+		return nil, fmt.Errorf("a culled Stage revision is immutable")
+	}
+	if newSpec.Cull != nil {
+		request := newSpec.Cull
+		newSpec.Cull = nil
+		if !reflect.DeepEqual(oldSpec, newSpec) {
+			return nil, fmt.Errorf("stage cull cannot change the selected proposal")
+		}
+		_, err := stage.CullTargets(ctx, v.Reader, oldObj, request)
+		return nil, err
 	}
 	ancestry, err := stage.ReadAncestry(ctx, v.Reader, newObj)
 	if err != nil {

@@ -36,6 +36,9 @@ func readPrerequisiteStage(ctx context.Context, reader client.Reader, key client
 	if !scope.DeletionTimestamp.IsZero() {
 		return nil, fmt.Errorf("prerequisite Stage is deleting")
 	}
+	if err := checkCulledScopes([]*tidev1.Stage{&scope}); err != nil {
+		return nil, err
+	}
 	return &scope, nil
 }
 
@@ -77,6 +80,9 @@ func ReadAcceptedPrerequisite(ctx context.Context, reader client.Reader, repo *g
 		var err error
 		ancestry, err = ReadTaskAncestry(ctx, reader, task)
 		if err != nil {
+			return nil, "", err
+		}
+		if err := checkCulledScopes(ancestry.Stages); err != nil {
 			return nil, "", err
 		}
 		var accepted *TaskAcceptance

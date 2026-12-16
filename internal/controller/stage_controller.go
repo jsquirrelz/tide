@@ -75,6 +75,9 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	if err := r.APIReader.Get(ctx, req.NamespacedName, &scope); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	if scope.Spec.Cull != nil && scope.DeletionTimestamp.IsZero() {
+		return r.reconcileStageCull(ctx, &scope)
+	}
 	if handled, result, err := r.reconcileStageOutcomeCompletion(ctx, &scope); handled || err != nil {
 		if err != nil {
 			err = errors.Join(err, r.invalidateUnverifiedStageAcceptance(ctx, &scope))

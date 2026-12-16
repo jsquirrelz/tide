@@ -249,7 +249,7 @@ var _ = DescribeTable("Stage ancestor executor contention", Label("envtest", "st
 		Expect(k8sClient.Delete(ctx, &active[0], client.Preconditions{UID: &active[0].UID}, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
 		Expect(jobs()).To(BeEmpty())
 		fault := errors.New("lost Unknown write response")
-		r.Client = &loseUnknown{Client: k8sClient, fault: fault}
+		r.Client = &loseTaskUpdate{Client: k8sClient, fault: fault, after: func(e *tidev1.StageTaskExecution) bool { return e.State == "Unknown" && !e.Settled }}
 		Expect(drive(&tasks[0])).To(MatchError(fault))
 		unknown := tasks[0].Status.StageExecution
 		Expect(unknown.ID).To(Equal(first.ID))
@@ -328,25 +328,27 @@ func (w *competeAtJobCreate) Create(ctx context.Context, obj client.Object, opts
 	return w.Client.Create(ctx, obj, opts...)
 }
 
-type loseUnknown struct {
+type loseTaskUpdate struct {
 	client.Client
 	fault error
+	after func(*tidev1.StageTaskExecution) bool
 }
 
-func (w *loseUnknown) Status() client.SubResourceWriter {
-	return &loseUnknownStatus{w.Client.Status(), w.fault}
+func (w *loseTaskUpdate) Status() client.SubResourceWriter {
+	return &loseTaskUpdateStatus{w.Client.Status(), w.fault, w.after}
 }
 
-type loseUnknownStatus struct {
+type loseTaskUpdateStatus struct {
 	client.SubResourceWriter
 	fault error
+	after func(*tidev1.StageTaskExecution) bool
 }
 
-func (w *loseUnknownStatus) Update(ctx context.Context, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+func (w *loseTaskUpdateStatus) Update(ctx context.Context, obj client.Object, opts ...client.SubResourceUpdateOption) error {
 	if err := w.SubResourceWriter.Update(ctx, obj, opts...); err != nil {
 		return err
 	}
-	if task, ok := obj.(*tidev1.Task); ok && task.Status.StageExecution != nil && task.Status.StageExecution.State == "Unknown" && !task.Status.StageExecution.Settled {
+	if task, ok := obj.(*tidev1.Task); ok && task.Status.StageExecution != nil && w.after(task.Status.StageExecution) {
 		return w.fault
 	}
 	return nil

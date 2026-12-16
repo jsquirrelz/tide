@@ -468,3 +468,44 @@ func TestStageAdmissionRollbackRetainsSettledPlanner(t *testing.T) {
 		t.Fatal("disabled admission lost settlement or advanced revision")
 	}
 }
+
+func TestStagePlanningBlocksCulledPrerequisites(t *testing.T) {
+	ctx := context.Background()
+	api, repo, project, parent, tasks, _ := stageOutcomePreparationFixture(t)
+	task := tasks[0]
+	r := StageReconciler{APIReader: api}
+	check := func(culled bool) {
+		t.Helper()
+		inventory, err := stageadmission.ReadProjectInventory(ctx, api, project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		graph, err := inventory.CurrentGraph()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, dep := range []tidev1.StagePrerequisite{
+			{Target: tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, Revision: task.Spec.StageRef.Revision, Evidence: "accepted"},
+			{Target: tidev1.ScopeRef{Kind: "Stage", Name: parent.Name, UID: string(parent.UID)}, Revision: parent.Spec.Plan.Revision, Evidence: "plan"},
+		} {
+			scope := &tidev1.Stage{Spec: tidev1.StageSpec{PlanningPrerequisites: []tidev1.StagePrerequisite{dep}}}
+			ancestry := &stageadmission.Ancestry{Project: project, Stages: []*tidev1.Stage{scope}}
+			err := r.checkStagePlannerEvidence(ctx, repo, ancestry, inventory, graph)
+			if !culled && err != nil {
+				t.Fatal("valid prerequisite rejected", err)
+			}
+			if culled && (!errors.Is(err, errStagePlanningHeld) || !strings.Contains(err.Error(), "BlockedByCulledScope")) {
+				t.Errorf("expected %s prerequisite to report cull, got %v", dep.Target.Kind, err)
+			}
+		}
+	}
+	check(false)
+	if err := api.Get(ctx, client.ObjectKeyFromObject(parent), parent); err != nil {
+		t.Fatal(err)
+	}
+	parent.Spec.Cull = &tidev1.StageCull{Target: parent.Status.AdmittedRevision.Key, Reason: "withdrawn", RequestedAt: metav1.Now()}
+	if err := api.Update(ctx, parent); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+}
