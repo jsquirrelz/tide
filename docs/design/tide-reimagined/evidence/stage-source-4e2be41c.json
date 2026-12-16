@@ -1,0 +1,156 @@
+{
+  "assets": {
+    "index-DHoebbFA.css": "35bfc91786661160b0f49579ea6cf5b2027f4d80655dd42764c695c291062e1b",
+    "index-DkvRsVSX.js": "2e4cbb8a9736161ecc74c64bec925cad37b0a4551ce9a8e2e34bd5b0e43fcb34",
+    "index.html": "8c2bd591e8be483af5274d3cd6b87e28403bffc72c3a170f89b5b7bf9789ca19"
+  },
+  "buildContext": {
+    "digestMethod": "SHA256 of each tracked relative path followed by a zero byte and the raw SHA256 digest of its file, in git ls-files order",
+    "modeSource": "Git tree",
+    "pathCount": 2229,
+    "sha256": "352daece2b704d70f5d768ae75eaf546b1e9cee7bfc51aaad2d6354bfdc6911a"
+  },
+  "checks": {
+    "dashboard-frontend": {
+      "exitCode": 0,
+      "logSHA256": "f54d61493aada32e22dfd41d0ed48c65eb6e9f7432250ce9c706d26e7ecbf6d3",
+      "testFiles": 55,
+      "tests": 530
+    },
+    "helm-lint-tide": {
+      "exitCode": 0,
+      "logSHA256": "6e1c4ec5a286132fc0961342c03596c9819b233a1eff209453a89527af2b8f40"
+    },
+    "helm-lint-tide-crds": {
+      "exitCode": 0,
+      "logSHA256": "1648f8ae0c51e940e053722c4a680fed9b2b037ee6cd9e581eee0baccf2cc0aa"
+    },
+    "lint": {
+      "exitCode": 0,
+      "logSHA256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4"
+    },
+    "lint-fix": {
+      "exitCode": 0,
+      "logSHA256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea"
+    },
+    "test": {
+      "cached": 35,
+      "exitCode": 0,
+      "logSHA256": "9a7df106c266ea65b9ac4b23e1a13a9d6793fc28f435a4077d2ee65b42984923",
+      "packagePasses": 47
+    },
+    "verify-chart-images-published": {
+      "exitCode": 0,
+      "logSHA256": "344fa2c8a06ae28d271e6067a51b7c9dec43d8f284664d46c87abb0693a6d65d"
+    },
+    "verify-dashboard-freshness": {
+      "exitCode": 0,
+      "logSHA256": "74c911e5504167d3a537d2e06b8664463f8e6b5ddb2a0ac687e364dd0fc49acc",
+      "testFiles": 55,
+      "tests": 530
+    },
+    "verify-docs": {
+      "exitCode": 0,
+      "logSHA256": "4d4802b8524cd7dca4ecaf03ec9d61db44d9433ec0d7d2b0211caf5b5693385b"
+    },
+    "verify-langgraph-pins": {
+      "exitCode": 0,
+      "logSHA256": "9b6ebcfa9761151eff46ca659af65586f9936f263f5f0b119201ca49345c805a"
+    },
+    "verify-license": {
+      "exitCode": 0,
+      "logSHA256": "bc7a328d37b5824d1048653f6594bed0574a75c0a0f39d567facc71422cf2530"
+    },
+    "verify-no-aggregates": {
+      "exitCode": 0,
+      "logSHA256": "fedc4750cb5a4dc465d61e802af1b707ed669a77ca76144854c04aa7c557a4a2"
+    },
+    "verify-no-blocking": {
+      "exitCode": 0,
+      "logSHA256": "5dd80cd11652284c9e0b923c69dc531396cab206a4aad668379606d50b9cffc4"
+    },
+    "verify-no-legacy-api-refs": {
+      "exitCode": 0,
+      "logSHA256": "82d986502dcc02580bf538af2ad0accb3e7378177ca59e8a16ef640a43678785"
+    },
+    "verify-no-rbac-wildcards": {
+      "exitCode": 0,
+      "logSHA256": "54bd6539d9d484786693572222a02ea31afb5e56c3627728f27e7f35b00f1ce1"
+    },
+    "verify-no-sqlite-dep": {
+      "exitCode": 0,
+      "logSHA256": "8ff52df27b983ade080c1e6a979a96f6d4bb39e88a1dc2b64accf55b80b871b3"
+    },
+    "verify-rbac-marker-discipline": {
+      "exitCode": 0,
+      "logSHA256": "5b1a1db3067f57dd69ba01055b7e60c207ec17fd70254f2ede04a222e19ebb84"
+    },
+    "verify-version-consistency": {
+      "exitCode": 0,
+      "logSHA256": "fd7ea4e983c6cca11df5bd5d6367a5592088e6dc9724bcc043f79bb23cf8fc40"
+    }
+  },
+  "goGateInputs": {
+    "baseRevision": "71d7960d0015a32ae2500fc8cb28a6d7990033d4",
+    "files": 1776,
+    "generated": {
+      "cmd/tide-demo-init/fixture/.gitignore": "examples/tide-demo-fixture/.gitignore",
+      "cmd/tide-demo-init/fixture/README.md": "examples/tide-demo-fixture/README.md",
+      "cmd/tide-demo-init/fixture/go.mod.txt": "examples/tide-demo-fixture/go.mod",
+      "cmd/tide-demo-init/fixture/go.sum.txt": "examples/tide-demo-fixture/go.sum",
+      "cmd/tide-demo-init/fixture/main.go": "examples/tide-demo-fixture/main.go",
+      "cmd/tide-demo-init/fixture/main_test.go": "examples/tide-demo-fixture/main_test.go"
+    },
+    "newTestSHA256": "5351f5f1823db58cf500450ab6d928dcb9784783f7ffa43ccbc3c409cfe2649a",
+    "roots": [
+      "api",
+      "cmd",
+      "config",
+      "internal",
+      "pkg",
+      "hack",
+      "tools",
+      "test",
+      "charts/tide",
+      "go.mod",
+      "go.sum",
+      "Makefile",
+      ".golangci.yml",
+      "scripts",
+      "examples/tide-demo-fixture"
+    ],
+    "sha256": "ac4dc4a4a346b28f848589c9210b1aac5967cf56cba0ced959265557668131f5",
+    "trackedDiffSHA256": "880a11b44edd5b0ba0ca230188eb5b96ccaf677a43aae89cb8f5a33691f387cc"
+  },
+  "race": {
+    "stage": {
+      "command": "stage: GOMAXPROCS=4 GOFLAGS=-p=2 /usr/local/bin/timeout 1500s go test -race -count=1 -v -json -timeout=20m ./internal/stage/...",
+      "completedTestsSHA256": "b38942fa92b97048f759418d7b923b59504c243442dab7c0ca756c5906431521",
+      "dataRaceWarning": false,
+      "elapsedSeconds": 924.7,
+      "exitCode": 0,
+      "failed": [],
+      "package": "github.com/jsquirrelz/tide/internal/stage",
+      "passesWithSubtests": 1895,
+      "skips": [
+        "TestOutcomeOutputWorkerWireRoundTrip",
+        "TestExportStageCPUFullFixture"
+      ],
+      "status": "PASS",
+      "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "streamSHA256": "258e7687c0d08feaff57eb9eadad32b39ef462b626e93536ba1c896bab355542",
+      "topLevelPasses": 331
+    }
+  },
+  "replayedOverlap": {
+    "result": "Matched the earlier December 15 independent overlap proof byte for byte on retained evidence",
+    "seconds": 35,
+    "sha256": "5e92b9c9be5ea1683efbd0dba092285832cf6f7daa6cba1bee61cc3b0838b45d"
+  },
+  "scope": "All 19 changed Go files match the integrated archive. The Go gates used the preceding embedded dashboard. Both frontend gates tested the integrated dashboard separately. A complete integrated gate run remains open.",
+  "source": {
+    "fileCount": 4440,
+    "revision": "4e2be41ce694cca0a0f37bbdf1bb6493008b7c77",
+    "sha256": "728c29c085a74f60ac08288ac3e6cf4172a5a52e18a53c20c9e665c6f1a7265c"
+  }
+}

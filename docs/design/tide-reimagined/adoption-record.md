@@ -1,5 +1,33 @@
 # Adoption implementation record
 
+## December 16 integrated source at `4e2be41c`
+
+The [source receipt](evidence/stage-source-4e2be41c.json) records a
+clean extraction of 4,440 Git objects. The 19 Go files changed for
+admission checks, paid repair slots, replay and import tests matched the
+copy that passed `make lint-fix`, `make lint` and `make test`. The last
+command passed 47 package checks, 35 cached. That copy embedded the
+previous dashboard. Separately, `make dashboard-frontend` and
+`make verify-dashboard-freshness` each passed all 530 tests across
+55 files. The three generated assets matched the integrated archive.
+The updated A01 collector reproduced all eight recorded Jobs offline and
+rejected missing and extra Job identities and a simulated late result.
+
+The archive passed eleven additional Make targets and both Helm chart
+lint checks. The receipt lists each
+target, exit code and log hash. The chart image check covers release
+matrix membership. The build input digest covers 2,229 tracked paths
+and their bytes. Permissions came from the same Git tree. Replaying the
+independent A02 checker on the retained December 15 run reproduced its
+35-second overlap report byte for byte. This replay used the original
+execution intervals and does not qualify the new images.
+
+The Stage group of `make test-stage-race` passed uncached in 924.7
+seconds with the 20-minute Go timeout and 1,500-second outer watchdog.
+It reported 331 top-level passes, 1,895 passes including subtests and
+zero failures. The optional worker round trip and offline CPU fixture
+export skipped because no external input or export path was supplied.
+
 ## December 16 A01 candidate and graph resize
 
 The [candidate CLI run](evidence/stage-a01-candidate-20261216/run.json)

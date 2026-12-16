@@ -15,10 +15,12 @@ links the underlying runs and earlier failures.
 - [x] Pass the [join regression and 25 focused Stage tests](evidence/stage-qualification-progress-20261216.json).
 - [x] Build the [candidate CLI and seven Linux images](evidence/stage-candidate-20261216.json). Verify image digests, the three embedded dashboard assets and 34 worker files.
 - [x] Pass 26 focused Stage tests. Repeat the containing-admission suite with all 59 retention paths after sharing fixture setup.
+- [x] Verify [4,440 files against Git at `4e2be41c`](evidence/stage-source-4e2be41c.json). Pass both lint gates and 47 Go package checks with the prior embedded dashboard. Pass 530 frontend tests twice and verify the new bundle separately.
+- [x] Pass eleven repository checks and lint both Helm charts at `4e2be41c`. Verify the 2,229 shipping build inputs and restore their Git file modes.
 - [ ] Repeat from clean integrated source and bind the live audit reader to the resulting revision and manager image.
 - [ ] Repeat lint, unit tests, generated-file and repository checks on the final revision.
 - [ ] Pass full integration. The latest API run timed out in cull after 70 of 83 cases.
-- [ ] Pass the uncached Stage race suite on the final revision.
+- [x] [Pass the uncached Stage race suite at `4e2be41c`](evidence/stage-source-4e2be41c.json) in 924.7 seconds with 331 top-level passes and two existing optional skips.
 - [ ] Pass the uncached Stage and Native controller race suite on the final revision.
 
 ### Runtime and concurrency
