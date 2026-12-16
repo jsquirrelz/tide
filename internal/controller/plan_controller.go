@@ -676,7 +676,13 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		// AlreadyExists: idempotent success.
 	}
 
-	patch := client.MergeFrom(plan.DeepCopy())
+	return ctrl.Result{}, true, r.markPlanPlannerRunning(ctx, plan, jobName)
+}
+
+func (r *PlanReconciler) markPlanPlannerRunning(ctx context.Context, plan *tideprojectv1alpha3.Plan, jobName string) error {
+	// Job creation can race a completion or cull. A stale observer must
+	// reconcile the new snapshot before publishing Running.
+	patch := client.MergeFromWithOptions(plan.DeepCopy(), client.MergeFromWithOptimisticLock{})
 	plan.Status.Phase = tideprojectv1alpha3.LevelPhaseRunning
 	meta.SetStatusCondition(&plan.Status.Conditions, metav1.Condition{
 		Type:               tideprojectv1alpha3.ConditionAuthoringPlanner,
@@ -685,11 +691,7 @@ func (r *PlanReconciler) reconcilePlannerDispatch(ctx context.Context, plan *tid
 		Message:            fmt.Sprintf("Planner Job %s dispatched", jobName),
 		LastTransitionTime: metav1.Now(),
 	})
-	if err := r.Status().Patch(ctx, plan, patch); err != nil {
-		return ctrl.Result{}, true, err
-	}
-
-	return ctrl.Result{}, true, nil
+	return r.Status().Patch(ctx, plan, patch)
 }
 
 // handlePlannerJobCompletion reads tiny status from the completed planner Job,
