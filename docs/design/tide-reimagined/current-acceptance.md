@@ -1,12 +1,31 @@
 # Current adoption acceptance
 
+## 2026-12-16 — Scoped quorum evidence
+
+[Go and Python checks](evidence/stage-tidepool-20261216.json) agreed on
+the elected output, accepted dependent, and exclusion of the losing
+verifier from the parent check. The archive uses synthetic Jobs.
+An isolated Kubernetes API test created both candidate Jobs with the
+requested overrides. No reducer or dependent Job started. Deployed
+concurrency and financial qualification remain open.
+
+## 2026-12-16 — Join revalidation and supplied evidence
+
+The [CLI and API checks](evidence/stage-revalidation-20261216.json) rejected
+unpublished and stale replacements. After explicit review, the join pinned
+left revision two and right revision one and continued waiting for independent
+acceptance. A nested drain preserved the parent's original seal. A supplied
+no-work proposal exposed its pinned evidence without accepting itself.
+Running these cases through independent workers on the shipping images
+remains open.
+
 ## 2026-12-16 — Stage cull and rescope
 
 Both [rescope modes](evidence/stage-rescope-20261216.json) reached
 revision two through the CLI and API controllers. The old Task, revision
 seal and artifact remained available. The sibling kept its Job and the
 join reported `PrerequisiteRevisionChanged`. These cases exercise native
-Job writes in envtest. Live execution, explicit join revalidation and
+Job writes in envtest. A later API run revalidated the join. Live execution and
 acceptance on the shipping images remain open.
 
 ## 2026-12-16 — Live gated repair and Job expiry
@@ -319,7 +338,7 @@ Scoped results below leave the shipping procedures open.
 | A05 | Live revision change demonstrated, shipping replay open | [Revision 2](evidence/stage-gated-repair-20261216/run.json) stayed held after both stale CLI attempts. The [inspector](evidence/stage-gated-repair-20261216/accepted.png) showed the matching replacement. Earlier [CLI and API checks](evidence/stage-admission-20261215.json) cover ambiguity and stale identity. Repeat ambiguous discovery in the same shipping run. |
 | A06 | Recovery checks and live diagnostic PASS, shipping open | [API and CLI checks](evidence/stage-halt-20261215.json), [unknown holds](evidence/stage-admission-20261215.json), [live restart](evidence/stage-halt-live-20261215/run.json) and [status replay](evidence/stage-halt-live-20261215/replay.json) demonstrate repair, stale refusal, exact resume and sibling acceptance. Open controls include terminal executor failure, independently eligible executor and verifier holds and the shipping rerun. |
 | A07 | Partial | [Activation expiry](evidence/stage-outcome-activation-expiry.json), [Task transport retries](evidence/stage-task-infrastructure-20261216/qualification.json) and [bounded Stage repairs](evidence/stage-quality-20261216/qualification.json) passed scoped checks. The [live repair](evidence/stage-gated-repair-20261216/run.json) survived a planner restart and required an endpoint fix. Independent infrastructure, integration and acceptance faults with restarts remain open on shipping images. |
-| A08 | Scoped API and CLI checks PASS | [Cull and drain](evidence/stage-rescope-20261216.json) preserved the sibling and held the stale join. Positive join revalidation, live workers and shipping replay remain open. |
+| A08 | Scoped API and CLI checks PASS | [Cull and drain](evidence/stage-rescope-20261216.json) preserved the sibling and held the stale join. [Explicit join revalidation](evidence/stage-revalidation-20261216.json) passed in envtest. Live workers and shipping replay remain open. |
 | A09 | Scoped API contention and recovery PASS | [Four nested cases](evidence/stage-ancestor-limits-20261216.json) interleaved two Task controllers, enforced the ancestor slot, executor envelope and Project headroom, and admitted both with capacity. Three lost-Job cases recovered a full reservation, settled Unknown once and rechecked the sibling after another restart. Live execution, all-role reconciliation and shipping controls remain open. |
 | A10 | Partial | [Job expiry and restart](evidence/stage-gated-repair-20261216/readyttl.png) retained accepted identities, exact spend and zero reservations. The full write, acknowledgement and refund interruption matrix remains open. |
 | A11 | Fixture and accepted Project viewport PASS | [1440](evidence/stage-a02-integrated-20261215/inventory-1440.png), [1280](evidence/stage-a02-integrated-20261215/inventory-1280.png) and [390](evidence/stage-a02-integrated-20261215/inventory-390.png) showed 18 reachable sources with no page overflow. [Live desktop and mobile](evidence/stage-a02-gated-20261215/first-live.json) covered a running Task and nine scopes. [1440×960](evidence/workbench-fixture-20261214-1440.png), [1280×800](evidence/workbench-fixture-20261214-1280.png) and [390×844](evidence/workbench-fixture-20261214-390.png) passed viewport checks. Keyboard navigation reached all eight sources. The shipping-image procedure remains open. |

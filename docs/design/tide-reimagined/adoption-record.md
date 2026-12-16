@@ -1,5 +1,70 @@
 # Adoption implementation record
 
+## December 16 Tidepool quorum and dependent receipts
+
+The [focused tests](evidence/stage-tidepool-20261216.json) expand the
+logical Task into two candidates and a reducer. The Stage keeps its
+authored manifest and seals all physical Task UIDs. Each candidate uses
+its own override. The dependent still names the reducer and now pins the
+winner and its acceptance separately.
+
+The Git-backed test withheld publication until both candidates had
+settled. A losing publication left the branch unchanged. The elected
+candidate published once, a retry preserved the receipt and the dependent
+published on that commit. The first parent check required an acceptance
+for the losing candidate. The corrected check authenticated all four
+physical Task bindings and consumed the two accepted outputs. It refused
+to reuse the losing verifier Job for Stage verification.
+
+The independent worker read the [synthetic Git archive](../../../internal/stage/testdata/tidepool-outcome/repo.tar.gz)
+and [subject](../../../internal/stage/testdata/tidepool-outcome/subject.json).
+The 75-case worker run passed, followed by all 12 targeted cases including
+the new native archive. The execution and checks in this archive are
+synthetic. Deployed execution, fault recovery and other reducer strategies
+remain open.
+
+A separate Kubernetes API test passed in 150.623 seconds. It stored
+four Tasks, created exactly two executor Jobs and read back both model
+overrides from their pinned inputs. The reducer and dependent stayed
+idle across reconciler restarts. The test ran without a Pod scheduler.
+Each candidate verified its input 14 times. These checks took 32.874 and
+34.965 seconds respectively, including nested operations.
+
+## December 16 join revalidation and supplied evidence
+
+The [source diagnostics](evidence/stage-revalidation-20261216.json) retain
+the failures and passing replays. A stale dispatch overwrote the terminal
+legacy Plan during a boundary push. At `cb2774c8`, a resource version
+conflict protects the completed Plan. All 80 Layer A cases passed on the
+original seed `1797425315` in 522.581 seconds under the ten-minute watchdog.
+
+The nested drain case initially rejected a valid replacement as a change
+to the parent's authored content. The parent now checks the reviewed
+replacement and its retained predecessor while preserving the original
+membership seal. Unchanged consumers still pin the old revision.
+
+The first positive join attempt exposed a timing constraint. A proposal
+in the initialized Project cannot name future Kubernetes UIDs. An operator
+can now pin a later reviewed commit in the Project integration history.
+The isolated CLI test rejected a detached proposal and a stale revision.
+It then changed the join from revision two to three, preserving both
+previous admissions. A newly materialized Task waited for the exact left
+and right acceptances. This check recreated
+the reconciler at each transition and did not execute the worker containers.
+
+Project-authored plans now retain their provenance through independent
+checks. An earlier evidence reference must have the same file and digest
+at the initialized base. A separate no-work test verified the exact bytes,
+created no Tasks and confirmed that the Stage still required independent
+acceptance. All 64 outcome worker tests passed with local model stubs,
+including a refusal to reuse old Task receipts under the new revision.
+
+The next integration run passed all 81 API cases, then passed the Stage,
+Git and accounting groups. Two controller protocol tests constructed
+requesting Stages outside the fixture topology. Both passed after the
+fixtures included the real requester and retained the missing-UID controls.
+The first combined lint run flagged three capitalized errors.
+
 ## December 16 revision-bound cull and rescope
 
 The [A08 checks](evidence/stage-rescope-20261216.json) use the CLI,
