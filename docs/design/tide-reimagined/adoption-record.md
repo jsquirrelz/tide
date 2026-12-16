@@ -1,5 +1,43 @@
 # Adoption implementation record
 
+## December 15 blocked verification recovery
+
+The [recovery checks](evidence/stage-halt-20261215.json) cover three
+separate paths. These are source and API checks. Shipping-image restart,
+failed-child behavior, actual sibling Jobs and live browser inspection
+remain open for A06.
+
+* The Stage controller originally settled a blocked verification without
+  retaining its hold. The regression now checks the retained Git verdict,
+  exact 13-cent debit and absence of acceptance. It interrupts both sides
+  of the Project hold write. A fresh acquisition for sibling work repairs
+  the missing projection or observes it and refuses work. The same test
+  interrupts the resume fence, local resolution and Project release before
+  and after each write. The original time fence survives retries.
+* A Task controller fixture runs through the real API with a terminal
+  fixture Job and native blocked output. It loses responses at output,
+  pending usage, settlement and Project clear. The check settles once for
+  13 fixture cents. Exact resume preserves the executor, check, charge
+  and independent billing hold. No Pod or inference ran.
+* A separate envtest case writes a verifier receipt through the required
+  status transitions on a sealed Stage, leaving its Project hold missing.
+  The compiled CLI reads the repaired command from `tide watch`. Bare
+  Project resume and six changes to the identity or revision fail. The
+  exact command and its replay preserve the receipt and leave acceptance
+  pending. An independent sibling then records its first planner intent.
+  This test injects the receipt and does not authenticate a provider run.
+
+At `a1bf80cf`, 1,501 inputs matched the private test copy before and
+after generation and testing. Both lint targets reported zero issues.
+All 47 unit packages passed uncached. The test inventory assigned each
+of 2,758 tests to one group. One `make test-stage-race` run with
+`GORACE=history_size=4` passed both uncached groups under the existing
+20-minute Go and 1,500-second outer limits. It recorded 317 Stage
+passes in 499.4 seconds and 200 controller passes in 1,014.8 seconds.
+The five existing skips are listed in the evidence. All nine uncached
+`make test-int-fast` groups passed, including 72 of 72 envtest and
+467 of 467 controller API cases. The dedicated Kind suite remains open.
+
 ## December 15 admission, contention and operator checks
 
 The [source checks](evidence/stage-admission-20261215.json) exercise

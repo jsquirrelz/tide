@@ -1,5 +1,16 @@
 # Current adoption acceptance
 
+## 2026-12-15 — Verification recovery
+
+At `a1bf80cf`, [Stage and Task recovery checks](evidence/stage-halt-20261215.json)
+passed on the matched source. The CLI released an exact verification
+hold without granting acceptance. The independent sibling recorded a
+planner intent. Both lint targets, all 47 uncached unit packages and
+the inventory of 2,758 tests passed. Both uncached race groups passed
+with 317 Stage and 200 controller passes and five existing skips.
+All nine fast integration groups passed, including 72 envtest and
+467 controller API cases. A06 remains open for live recovery.
+
 ## 2026-12-15 — Stage admission and recovery
 
 [API and CLI evidence](evidence/stage-admission-20261215.json) covers
@@ -233,7 +244,7 @@ Scoped results below leave the shipping procedures open.
 | A03 | Scoped API and contention PASS | [API checks](evidence/stage-admission-20261215.json) rejected a replaced UID at the same name, a foreign Project and an expanded cycle. A correct replacement UID passed a dry run. Three overlapping controller pairs enforced Stage, Task and expanded edge limits. The deployed negative family remains open. |
 | A04 | Scoped materialization recovery PASS | [Reconciler replay](evidence/stage-admission-20261215.json) retained both Task UIDs and the seal across six write interruptions. A foreign same-name child stayed unchanged and prevented a seal. Reporter replay and manager process restart remain open. |
 | A05 | Revision-bound CLI partially demonstrated | [Gated CLI evidence](evidence/stage-a02-gated-20261215/overlap.json) recorded a wrong-digest rejection and two current approvals. The [read-only handoff](evidence/stage-a02-gated-20261215/approval.json) matched the revision and identities. [CLI and API checks](evidence/stage-admission-20261215.json) refused ambiguity, stale version, sibling UID and wrong revision or digest. Material revision two remains open. |
-| A06 | Planning hold checks PASS, full recovery NOT RUN | [Controller tests](evidence/stage-admission-20261215.json) cover unknown Project and ancestor holds and explicit release. A blocked verdict, interrupted Project halt, sibling dispatch, operator resume and browser recovery still require an integrated run. |
+| A06 | Stage and Task recovery checks PASS, live workflow open | [Recovery checks](evidence/stage-halt-20261215.json) exercise interrupted hold and resume writes, exact CLI recovery and sibling planner intent. [Hold checks](evidence/stage-admission-20261215.json) cover unknown Project and ancestor holds. Failed-child behavior, process restart, actual sibling Jobs and live browser recovery still require integrated qualification. |
 | A07 | Complete runtime NOT RUN | [Scoped expiry cleanup PASS](evidence/stage-outcome-activation-expiry.json), with conservative Unknown; full retry/repair/acceptance/restart remains. |
 | A08 | Complete runtime NOT RUN | Rescope, independent continuation and pinned dependencies. |
 | A09 | Complete runtime NOT RUN | Simultaneous ancestor/Project limits, restart and Unknown. |
