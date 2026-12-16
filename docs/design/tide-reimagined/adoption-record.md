@@ -1,12 +1,30 @@
 # Adoption implementation record
 
+## December 16 generate-and-filter admission
+
+At `0746909c`, the [focused API test](evidence/stage-planning-round-20261216.json)
+created two planning Jobs and two independent review Jobs. The first proposal
+was blocked. The API admitted the second proposal and sealed its Task.
+The committed `planning-round.json` names the winner and pins all four
+settlements. The last reviewer remains in the current execution receipt.
+A separate publication test recovered a lost API write response.
+
+The first attempt reported an unavailable capability. The second reached
+Task creation, where the disabled admission webhook refused it. The passing
+test enabled Stage admission only in its own namespace and used the installed
+Project, Stage and Task webhooks. It used synthetic worker outputs and
+completion conditions. Each Job charged 37 fixture cents. All four archived
+receipts remained readable after Job deletion. The Project showed 148 cents,
+no pending usage and no outstanding reservation. Live worker execution,
+tournament and multi-candidate repair are still open.
+
 ## December 16 planning evidence and Docker recovery
 
 [Planning tests and recovery record](evidence/stage-planning-round-20261216.json)
 cover candidate and seat order, selection and the original settled prefix.
 An independent proposal review previously lost its attempt identity. All
-three verdicts now retain it. The worker passed 140 Stage tests. Configured
-auxiliary dispatch, winner publication and shipped-image acceptance are open.
+three verdicts now retain it. The worker passed 140 Stage tests. This earlier
+checkpoint preceded the generate-and-filter API test above.
 
 At `870068a4`, 19 focused tests passed. The last voter has no successor
 to check its settlement. The reader now verifies that receipt along with

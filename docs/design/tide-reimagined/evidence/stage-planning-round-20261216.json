@@ -1,7 +1,7 @@
 {
   "date": "2026-12-16",
   "source": "5cb6923281df555f14498cf97632e5ff93c2a60a",
-  "scope": "Focused tests. No auxiliary Stage Jobs ran. The controller continues holding a requested multi-candidate round before single-intent publication.",
+  "scope": "Original focused checks at 5cb69232 held all multi-candidate rounds. Subsequent sections record changes at the stated revisions.",
   "checks": [
     {
       "file": "recovery-round-input-bound.log",
@@ -192,5 +192,49 @@
         "observation": "All 19 focused tests passed with the negative control applied to a copy of the observed Stage. Two proposals and two independently assigned reviews were recovered. Missing or changed final settlement prevented selection."
       }
     ]
+  },
+  "publication": {
+    "source": "69d3c4f6b47b05dfb56f0e4a5203f3fbe40346bf",
+    "scope": "Focused checks on a local retained Git repository with simulated status and API responses.",
+    "checks": [
+      {
+        "file": "recovery-publication-before.log",
+        "sha256": "161dae2156cb02d5be98c1dfbb2a77cd9e35a771fb4adf3fa146f3dd1262d218",
+        "observation": "With permissive validation callbacks, the single-plan writer published an unselected author and a mixed verdict."
+      },
+      {
+        "file": "recovery-publication-fixed.log",
+        "sha256": "afddd05522ac2953783c8353f3a6019d39c19d54af8e710cb56cbd8c770cbf2b",
+        "observation": "32 tests passed with both invalid publications rejected."
+      },
+      {
+        "file": "recovery-winner-first.log",
+        "sha256": "70699b7a84697a9097d6600221b548286382576c358d027889c1f1fbeb5d176b",
+        "observation": "32 tests passed including selection, exact ordered settlement references, preservation of voter and author identities and a single API write after a lost response."
+      }
+    ]
+  },
+  "controllerFilter": {
+    "scope": "Controller envtest with real API objects, synthetic worker results and Job completion conditions. No Pods, provider calls or live charges.",
+    "checks": [
+      {
+        "file": "recovery-filter-before.log",
+        "sha256": "2a3cd19146e3f3f9983a8958095be171cc39217fe6a849e7afe9da760ee749e0",
+        "observation": "The API reported CapabilityUnavailable for explicitly enabled generateAndFilter."
+      },
+      {
+        "file": "recovery-filter-wired.log",
+        "sha256": "e924c6aa3e731a62af90d5e47042f06b38a309273eefaf535731c9aad57de455",
+        "observation": "All four planning Jobs dispatched. Creation of the winning proposal’s Task was rejected by the installed webhook because admission was disabled."
+      },
+      {
+        "file": "recovery-filter-enabled.log",
+        "sha256": "e141e6eb18b1a7d37eba11988a2d4f93527b959f0df003cd1cc61db341280be4",
+        "observation": "1 of 476 specs selected and passed in 58.768s. Enabled only in stage-filter-admission with installed Project, Stage and Task validators. Four distinct Job and execution identities, ordered planner, planner, verifier, verifier. Candidate one blocked and candidate two approved. The plan named author two, status retained reviewer two and the revision sealed. Four archives survived Job deletion. Each dispatch added 37 fixture cents, final 148 cents with zero reservation and no pending usage."
+      }
+    ],
+    "source": "0746909c2eccd1b88c05c870992277655f41c887",
+    "test": "TestControllers / Default root materialization and seal / handles filter planning through Project reconciliation",
+    "limitations": "No Pod execution, tournament or multi-candidate repair, deployed image proof, browser verification or real provider billing in this spec."
   }
 }

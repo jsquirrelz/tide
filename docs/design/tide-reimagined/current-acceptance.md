@@ -5,8 +5,9 @@
 [Selection, retained receipts and worker tests](evidence/stage-planning-round-20261216.json)
 passed on focused paths. The 19 planner checks include exact settlement
 for the final vote and rejection of mixed authoring and review results.
-Multi-candidate Job dispatch and publication still
-require runtime verification. The earlier full integration attempt failed
+The generate-and-filter API test admitted the second candidate with
+four retained settlements and 148 fixture cents. Its workers were simulated.
+Live dispatch, tournament and multi-candidate repair remain open. The earlier full integration attempt failed
 during CLI linking when the host filled. The isolated node recovered with
 its original identity. This diagnostic advances no full acceptance row.
 
@@ -354,7 +355,7 @@ Scoped results below leave the shipping procedures open.
 
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
-| A01 | Scoped native and retained-run browser PASS | [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. [Retained-run browser checks](evidence/stage-resume-clean-build-20261007.json) pass six panes/dispatches, accounting, second artifact and exact checkout logs; full procedure remains. |
+| A01 | Scoped native and retained-run browser PASS | [Generate-and-filter API test](evidence/stage-planning-round-20261216.json) admitted the approved candidate under installed webhooks, with four simulated charges. [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. [Retained-run browser checks](evidence/stage-resume-clean-build-20261007.json) pass six panes/dispatches, accounting, second artifact and exact checkout logs; full procedure remains. |
 | A02 | Same-depth and different-depth diagnostics PASS, shipping open | [Uninterrupted primary run](evidence/stage-a02-primary-20261215/run.json) passed with 35 seconds of verified overlap. Earlier interrupted run had [31 seconds of overlap](evidence/stage-a02-integrated-20261215/overlap.json), [both prerequisite receipts](evidence/stage-a02-integrated-20261215/prerequisites.json), all ancestors, join and Project [accepted and settled](evidence/stage-a02-integrated-20261215/run.json). Shipping run remains open. [Gated run](evidence/stage-a02-gated-20261215/overlap.json) proved 75 seconds of independent overlap. The join, Project and exact settlement [failed](evidence/stage-a02-gated-20261215/run.json). [December 15](evidence/stage-a02-20261215/run.json) recorded two accepted Tasks, no executor overlap, one Unknown and no join execution. [October20 isolated evidence](evidence/stage-isolated-admission-20261020.json): three Tasks, four Stages, root/Project and complete native history/finance accept in two finite runs; independent overlap25/9seconds. The depth-two and depth-four fixture and join controls pass offline. The [October12 candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) retains its original FAIL. |
 | A03 | Scoped API and contention PASS | [Self-reference and expanded cycle](evidence/stage-admission-reads-20261216.json) left the root unsealed with no Jobs. [API checks](evidence/stage-admission-20261215.json) rejected a replaced UID at the same name, a foreign Project and an expanded cycle. A correct replacement UID passed a dry run. Three overlapping controller pairs enforced Stage, Task and expanded edge limits. The deployed negative family remains open. |
 | A04 | Scoped materialization recovery PASS | [Reconciler replay](evidence/stage-admission-20261215.json) retained both Task UIDs and the seal across six write interruptions. A foreign same-name child stayed unchanged and prevented a seal. Reporter replay and manager process restart remain open. |
