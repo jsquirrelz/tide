@@ -30,6 +30,8 @@ import (
 // input, current policy/ancestry, whole-batch semantics and the Project Lease.
 // Publication does not approve the plan, create children or publish admission.
 type PlannerPlanStore struct {
+	// Set only by publication after authenticating the full voting history.
+	selected *tidev1.StagePlannerExecution
 	Reader   client.Reader
 	Writer   client.Writer
 	Validate func(context.Context, *tidev1.Stage, *tidev1.StagePlanBinding) error
@@ -49,7 +51,11 @@ func (s PlannerPlanStore) Publish(ctx context.Context, expected *tidev1.Stage, b
 	if !reflect.DeepEqual(current.Status.PlannerExecution, expected.Status.PlannerExecution) {
 		return nil, fmt.Errorf("planner execution changed before plan publication")
 	}
-	if err := ValidatePlannerPlan(current, binding); err != nil {
+	producer := current.Status.PlannerExecution
+	if s.selected != nil {
+		producer = s.selected
+	}
+	if err := validatePlannerProducer(current, binding, producer); err != nil {
 		return nil, err
 	}
 	if err := s.Validate(ctx, current.DeepCopy(), binding.DeepCopy()); err != nil {
@@ -106,7 +112,10 @@ func ValidatePlannerPlan(scope *tidev1.Stage, binding *tidev1.StagePlanBinding) 
 	if scope == nil || binding == nil {
 		return fmt.Errorf("planner plan requires a Stage and binding")
 	}
-	e := scope.Status.PlannerExecution
+	return validatePlannerProducer(scope, binding, scope.Status.PlannerExecution)
+}
+
+func validatePlannerProducer(scope *tidev1.Stage, binding *tidev1.StagePlanBinding, e *tidev1.StagePlannerExecution) error {
 	if e == nil || e.State != plannerCompleted || !e.Settled || e.Output == nil || e.FinishedAt == nil || e.JobUID == "" || e.DispatchStartedAt == nil || e.Reservation == nil || e.OwnerUID != string(scope.UID) || e.ID == "" || binding.Revision < 1 || binding.Revision != e.TargetRevision {
 		return fmt.Errorf("planner plan requires the completed settled producer and target revision")
 	}

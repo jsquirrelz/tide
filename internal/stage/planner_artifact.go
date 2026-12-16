@@ -40,6 +40,7 @@ import (
 // Validate must perform whole-batch semantic validation. Neither callback may
 // create children. The returned binding is a proposal, not admission authority.
 type PlannerArtifactWriter struct {
+	selection    *plannerSelection
 	Repository   *gogit.Repository
 	Project      *tidev1.Project
 	Stage        *tidev1.Stage
@@ -155,6 +156,13 @@ func (w PlannerArtifactWriter) commit(ctx context.Context, markdown string, mani
 		return plumbing.ZeroHash, err
 	}
 	files := map[string][]byte{"plan.md": []byte(markdown), "manifest.json": manifest}
+	if w.selection != nil {
+		record, err := json.Marshal(w.selection)
+		if err != nil {
+			return plumbing.ZeroHash, err
+		}
+		files["planning-round.json"] = record
+	}
 	root, hashes, err := storePlannerFiles(ctx, w.Repository, files)
 	if err != nil {
 		return plumbing.ZeroHash, err

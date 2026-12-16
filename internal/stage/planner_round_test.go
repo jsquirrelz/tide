@@ -18,10 +18,13 @@ package stage
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -271,6 +274,7 @@ func testPlannerReviewPrefix(t *testing.T, mixed bool) {
 		if _, err = ReadSettledPlannerRound(ctx, w.Repository, changed); err == nil {
 			t.Fatal("counted final verdict with a substituted settlement")
 		}
+		assertPlannerWinnerPublication(t, w, status, last, completed)
 		return
 	}
 	if _, err = ReadSettledPlannerRound(ctx, w.Repository, reviewer); err == nil {
@@ -290,5 +294,67 @@ func testPlannerReviewPrefix(t *testing.T, mixed bool) {
 	}
 	if _, err = ReadPlannerRoundHistory(ctx, w.Repository, input); err == nil {
 		t.Fatal("accepted previous revision")
+	}
+}
+
+func assertPlannerWinnerPublication(t *testing.T, w PlannerIntentWriter, status *publicationTestWriter, last *tidev1.Stage, completed []PlannerRoundReceipt) {
+	t.Helper()
+	ctx := context.Background()
+	first := completed[0]
+	if err := status.client.Create(ctx, rootArtifactProject(first.Input.BaseCommit)); err != nil {
+		t.Fatal(err)
+	}
+	c := &lostPlannerPlanClient{Client: status.client, lose: true}
+	pub := PlannerPlanPublication{Reader: c, Writer: c, Repository: w.Repository, AuthorName: w.AuthorName, AuthorEmail: w.AuthorEmail,
+		Check: func(_ context.Context, s *tidev1.Stage, _ *tidev1.Project, in *PlannerInput) error {
+			if !reflect.DeepEqual(s.Status.PlannerExecution, last.Status.PlannerExecution) || !reflect.DeepEqual(in, first.Input) {
+				t.Fatal("publication must retain the voter and check the actual author")
+			}
+			return nil
+		},
+		Validate: func(context.Context, *tidev1.Stage, *tidev1.Project, *PlannerProposal) error { return nil },
+	}
+	for _, rank := range [][]int32{nil, {2}, {1, 1}, {0}, {3}, {1}} {
+		pub.Rank = func(config *dispatch.StagePlanningRound, votes []dispatch.GateDecision) ([]int32, error) {
+			if config.Candidates != 2 || len(votes) != 2 || votes[0].Verdict != dispatch.VerdictApproved || votes[1].Verdict != dispatch.VerdictBlocked {
+				t.Fatal("ranking used incorrect votes")
+			}
+			return rank, nil
+		}
+		_, err := pub.Publish(ctx, last)
+		if err == nil {
+			t.Fatal("expected ranking error or lost write response", rank)
+		}
+		if !reflect.DeepEqual(rank, []int32{1}) && c.patches != 0 {
+			t.Fatal("invalid winner reached the API")
+		}
+	}
+	if c.patches != 1 {
+		t.Fatal("winner never reached the API")
+	}
+	published, err := pub.Publish(ctx, last)
+	if err != nil || c.patches != 1 || !reflect.DeepEqual(last.Status, published.Status) || published.Spec.Plan.Artifact.ExecutionID != first.Execution.ID {
+		t.Fatal("winner recovery did not preserve both execution identities", err)
+	}
+	commit, err := w.Repository.CommitObject(plumbing.NewHash(published.Spec.Plan.Artifact.Commit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := commit.File("planning-round.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := file.Contents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record plannerSelection
+	if err = json.Unmarshal([]byte(raw), &record); err != nil || record.ID != first.Input.Round.ID || record.WinnerExecutionID != first.Execution.ID || len(record.Settlements) != len(completed) {
+		t.Fatal("incomplete winner evidence", err)
+	}
+	for i, slot := range completed {
+		if record.Settlements[i] != slot.Settlement || slot.Settlement.ExecutionID != slot.Execution.ID {
+			t.Fatal("lost slot settlement", i)
+		}
 	}
 }

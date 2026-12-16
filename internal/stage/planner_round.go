@@ -108,9 +108,10 @@ func (input *PlannerInput) validateRound() error {
 
 // PlannerRoundReceipt carries the verified material from a single archive read.
 type PlannerRoundReceipt struct {
-	Execution tidev1.StagePlannerExecution
-	Input     *PlannerInput
-	Output    *dispatch.EnvelopeOut
+	Settlement tidev1.StageArtifactRef
+	Execution  tidev1.StagePlannerExecution
+	Input      *PlannerInput
+	Output     *dispatch.EnvelopeOut
 }
 
 // ReadSettledPlannerRound authenticates the current slot and the full prefix
@@ -125,7 +126,7 @@ func ReadSettledPlannerRound(
 	var current PlannerRoundReceipt
 	e := scope.Status.PlannerExecution
 	owner := tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}
-	_, _, err := readPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, owner, e.ID, &current)
+	ref, _, err := readPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, owner, e.ID, &current)
 	if err != nil {
 		return nil, err
 	}
@@ -133,6 +134,7 @@ func ReadSettledPlannerRound(
 		current.Input.Scope.ParentAdmission != scope.Spec.ParentAdmission {
 		return nil, fmt.Errorf("planning round differs from current settlement or ownership")
 	}
+	current.Settlement = *ref
 	return readRoundPrefix(ctx, repo, current.Input, &current)
 }
 
@@ -164,8 +166,12 @@ func readRoundPrefix(
 		slot := &history[i]
 		if i == len(prior) {
 			*slot = *current
-		} else if _, _, err := readPlannerSettlement(ctx, repo, input.Namespace, input.Scope.ProjectRef, input.Stage, prior[i], slot); err != nil {
-			return nil, err
+		} else {
+			ref, _, err := readPlannerSettlement(ctx, repo, input.Namespace, input.Scope.ProjectRef, input.Stage, prior[i], slot)
+			if err != nil {
+				return nil, err
+			}
+			slot.Settlement = *ref
 		}
 		step := slot.Input.Round
 		if step == nil || step.ID != input.Round.ID || !slices.Equal(step.Prior, prior[:i]) {
