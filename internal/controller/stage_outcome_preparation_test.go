@@ -221,6 +221,58 @@ func configuredOutcomePreparation(t testing.TB) (*StageReconciler, *gogit.Reposi
 	r := &StageReconciler{Client: api, APIReader: api, WorkspaceRoot: root, SharedPVCName: "workspace", OutcomeDispatchEnabled: true, Deps: PlannerReconcilerDeps{SigningKey: key, Reservations: budget.NewReservationStore(), ReserveEstimateCents: 10, VerifierImage: "example.invalid/outcome@sha256:" + strings.Repeat("b", 64), HelmProviderDefaults: ProviderDefaults{Endpoints: map[string]dispatch.InferenceEndpoint{e.Name: *e}}, VerifyDefaults: VerifyDefaults{Vendor: "openai", Model: "outcome-fixture"}}}
 	return r, repo, project, scope, tasks
 }
+func TestStageOutcomeRepairNeedsFreshEndpointSlot(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	r, _, project, scope, _ := configuredOutcomePreparation(t)
+	endpoint := r.Deps.HelmProviderDefaults.Endpoints["fixture-two"]
+	endpoint.MaxConcurrent = 1
+	endpoint = endpoint.WithDigest()
+	provider := dispatch.ProviderSpec{EndpointRef: endpoint.Name, Endpoint: &endpoint, Vendor: endpoint.Vendor(), Model: endpoint.Model}
+	r.Deps.EndpointAdmission = &podjob.EndpointAdmission{Reader: r.APIReader, ReadyForDispatch: func() bool { return true }}
+	job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{
+		Namespace: project.Namespace, Name: "previous-outcome", UID: "first-job",
+		Labels:          map[string]string{podjob.EndpointLabel: endpoint.Name},
+		OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(scope, tidev1.GroupVersion.WithKind("Stage"))},
+	}}
+	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+	if err := r.Create(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	started := metav1.Now()
+	scope.Status.VerificationExecution = &tidev1.StageOutcomeExecution{StagePlannerExecution: tidev1.StagePlannerExecution{
+		TargetRevision: 1, JobName: job.Name, JobUID: string(job.UID), DispatchStartedAt: &started, State: stageExecutionCompleted, Settled: true,
+	}}
+	check := func() error { return r.checkStageOutcomeEndpointCapacity(ctx, scope, provider) }
+	scope.Status.PlannerExecution.TargetRevision = 1
+	scope.Status.AdmittedRevision.Key.Revision = 1
+	if err := check(); err == nil || !strings.Contains(err.Error(), "no longer active") {
+		t.Fatalf("terminal Job passed current-attempt revalidation: %v", err)
+	}
+	scope.Status.PlannerExecution.TargetRevision = 2
+	scope.Status.AdmittedRevision.Key.Revision = 2
+	scope.Status.VerificationExecution.Settled = false
+	if err := check(); err == nil || !strings.Contains(err.Error(), "no longer active") {
+		t.Fatalf("unsettled predecessor permitted replacement: %v", err)
+	}
+	scope.Status.VerificationExecution.Settled = true
+	scope.Status.VerificationExecution.JobUID = "other"
+	if err := check(); err == nil || !strings.Contains(err.Error(), "identity changed") {
+		t.Fatalf("foreign predecessor permitted replacement: %v", err)
+	}
+	scope.Status.VerificationExecution.JobUID = string(job.UID)
+	if err := check(); err != nil {
+		t.Fatalf("retained terminal Job blocked the new revision: %v", err)
+	}
+	busy := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Namespace: project.Namespace, Name: "busy", UID: "other-job", Labels: job.Labels}}
+	if err := r.Create(ctx, busy); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(); err == nil || !strings.Contains(err.Error(), "capacity exhausted") {
+		t.Fatalf("replacement borrowed a slot on a full endpoint: %v", err)
+	}
+}
+
 func TestStageOutcomePreparationUsesOriginalLeaseAndAcceptedChildren(t *testing.T) {
 	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)

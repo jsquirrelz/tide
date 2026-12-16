@@ -39,7 +39,7 @@ import (
 // Preparation records only the initial independent intent. Replacement and
 // repair require a qualified loop ledger and stopped predecessor authority.
 func (r *StageReconciler) prepareStageOutcomeWithLease(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, lease *stageadmission.AdmissionLease) (*tidev1.Stage, error) {
-	replacing := scope != nil && isStageRepairPlanner(scope) && scope.Status.AdmittedRevision != nil && scope.Status.AdmittedRevision.Key.Revision == scope.Status.PlannerExecution.TargetRevision
+	replacing := preparingRepairOutcome(scope)
 	if !replacing && scope != nil && scope.Status.VerificationExecution != nil {
 		prepared, err := r.readPreparedStageOutcome(ctx, repo, scope, lease)
 		if !errors.Is(err, stageadmission.ErrVerificationLoopMissing) {
@@ -270,6 +270,11 @@ func stageOutcomeRuntimeCaps(caps dispatch.Caps, policy stageadmission.ResolvedP
 	return caps, nil
 }
 
+func preparingRepairOutcome(scope *tidev1.Stage) bool {
+	return scope != nil && isStageRepairPlanner(scope) && scope.Status.AdmittedRevision != nil &&
+		scope.Status.AdmittedRevision.Key.Revision == scope.Status.PlannerExecution.TargetRevision
+}
+
 // Preparation-only callers may lack worker admission configuration. Actual
 // dispatch requires it and repeats preflight before every financial/Job write.
 func (r *StageReconciler) checkStageOutcomeEndpointCapacity(ctx context.Context, scope *tidev1.Stage, provider dispatch.ProviderSpec) error {
@@ -288,7 +293,11 @@ func (r *StageReconciler) checkStageOutcomeEndpointCapacity(ctx context.Context,
 			if owner == nil || owner.APIVersion != tidev1.GroupVersion.String() || owner.Kind != stageAccountingKind || owner.Name != scope.Name || owner.UID != scope.UID || e.JobUID != "" && e.JobUID != string(job.UID) {
 				return fmt.Errorf("stage outcome endpoint preflight Job identity changed")
 			}
-			existing = &job
+			// A repair keeps the previous receipt until the replacement intent is
+			// durable. Only the current attempt may reuse its own active slot.
+			if !preparingRepairOutcome(scope) || !e.Settled || e.State != stageExecutionCompleted {
+				existing = &job
+			}
 		}
 	}
 	return r.Deps.EndpointAdmission.CheckProviderCapacity(ctx, scope.Namespace, provider, existing)
