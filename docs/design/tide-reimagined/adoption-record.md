@@ -1,5 +1,19 @@
 # Adoption implementation record
 
+## December 16 Job and Pod activity
+
+[Focused checks](evidence/stage-activity-20261216/run.json) at `5d89faff`
+started with an empty API event list. The same fixture now includes events
+for a Job and its Pod. It excludes the replaced Pod, mismatched name and
+foreign namespace. The stream link requires an exact container field path.
+A Job event alone cannot identify a Pod. Resource selection remains separate.
+
+The Chrome [before](evidence/stage-activity-20261216/before.png) and
+[after](evidence/stage-activity-20261216/after.png) views used a local
+component fixture. The API and UI tests are separate. The earlier live
+run had no retained scope Events. A deployed run must still demonstrate
+independent following and an exact log handoff.
+
 ## December 16 simultaneous legacy and Stage Jobs
 
 At `bd0fb9b3`, the [CLI import and coexistence check](evidence/stage-coexistence-20261216.json)
