@@ -75,6 +75,36 @@ native authority check was still false. Shallow was temporarily unverified.
 Sequence 49 showed all four prerequisite Stages and all three Tasks
 accepted together, with the join Stage verification requested.
 
+Sequence 51 showed the join Stage, the four prerequisite Stages and
+all three Tasks accepted together. The [nine policy records](evidence/stage-a02-4e2be41c/policies.json)
+each identify 14 policy sources. The two branches share the same limits
+and approval behavior. Their verification commands and required files
+differ by branch (`first.txt` and `third.txt`). This leaves the explicitly
+identical policy case open.
+
+The [final audit and 18 receipts](evidence/stage-a02-4e2be41c/settlement.json)
+at sequence 58 passed temporal, history and finance checks. Six planners,
+three executors, three independent Task checks and six Stage outcomes
+matched 18 distinct successful Jobs and Pods. The 16 earlier execution
+receipts remained unchanged. The Project recorded 18 fixture cents and
+420 tokens with no pending usage.
+
+**Authority failed.** The join Stage had returned to
+`StageAcceptanceUnverified`. The root remained at `StageAcceptancePending`
+and the Project reported `StageProjectAcceptanceUnverified`. The audit
+reported a missing Stage acceptance receipt for both Stage and Project
+authority. No snapshot established current acceptance of all ten objects
+together. Earlier accepted states cannot fill this gap.
+
+The [observer timeline](evidence/stage-a02-4e2be41c/timeline.json) retains
+the **FAIL** result. To meet the one-hour work limit, the observer was
+stopped at 18:10:43 Eastern, before the original 2,400-second fixture
+window expired. The observer verified the original four CPU and 6 GiB
+limits before exit. The dedicated node was paused with no active Jobs
+and the unaccepted namespace intact. The builder, its state volume and
+temporary BuildKit image were removed. The fixture used no billed
+provider calls. There was no production rollout.
+
 ## December 16 integrated source at `4e2be41c`
 
 The [source receipt](evidence/stage-source-4e2be41c.json) records a

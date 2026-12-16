@@ -1,0 +1,888 @@
+{
+  "shallow": {
+    "policy": {
+      "approval": {
+        "mode": "required"
+      },
+      "failure": {
+        "profile": "strict"
+      },
+      "integration": {
+        "enabled": true,
+        "gateCommand": "test -f README.md",
+        "maxInfrastructureAttempts": 3
+      },
+      "planning": {
+        "enabled": true,
+        "strategy": "single"
+      },
+      "verification": {
+        "budgetCents": 20,
+        "commands": [
+          "test \"$(cat first.txt)\" = \"fixture first\""
+        ],
+        "enabled": true,
+        "maxDuration": "12m0s",
+        "maxRepairAttempts": 0,
+        "onExhaustion": "escalate",
+        "requiredArtifacts": [
+          "first.txt"
+        ]
+      }
+    },
+    "sources": {
+      "approval.mode": {
+        "kind": "Stage",
+        "name": "stage-5df23f7323a325d275331d173f3d76dd74325ae9097d6b866111",
+        "uid": "66a93b64-f582-40a1-aad2-279b857b4eb2"
+      },
+      "failure.profile": {
+        "kind": "builtin"
+      },
+      "integration.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.gateCommand": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.maxInfrastructureAttempts": {
+        "kind": "builtin"
+      },
+      "planning.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "planning.strategy": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.budgetCents": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.commands": {
+        "kind": "Stage",
+        "name": "stage-5df23f7323a325d275331d173f3d76dd74325ae9097d6b866111",
+        "uid": "66a93b64-f582-40a1-aad2-279b857b4eb2"
+      },
+      "verification.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxDuration": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxRepairAttempts": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.onExhaustion": {
+        "kind": "builtin"
+      },
+      "verification.requiredArtifacts": {
+        "kind": "Stage",
+        "name": "stage-5df23f7323a325d275331d173f3d76dd74325ae9097d6b866111",
+        "uid": "66a93b64-f582-40a1-aad2-279b857b4eb2"
+      }
+    }
+  },
+  "inner": {
+    "policy": {
+      "approval": {
+        "mode": "automatic"
+      },
+      "failure": {
+        "profile": "strict"
+      },
+      "integration": {
+        "enabled": true,
+        "gateCommand": "test -f README.md",
+        "maxInfrastructureAttempts": 3
+      },
+      "planning": {
+        "enabled": true,
+        "strategy": "single"
+      },
+      "verification": {
+        "budgetCents": 20,
+        "commands": [
+          "test \"$(cat third.txt)\" = \"fixture third\""
+        ],
+        "enabled": true,
+        "maxDuration": "12m0s",
+        "maxRepairAttempts": 0,
+        "onExhaustion": "escalate",
+        "requiredArtifacts": [
+          "third.txt"
+        ]
+      }
+    },
+    "sources": {
+      "approval.mode": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "failure.profile": {
+        "kind": "builtin"
+      },
+      "integration.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.gateCommand": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.maxInfrastructureAttempts": {
+        "kind": "builtin"
+      },
+      "planning.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "planning.strategy": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.budgetCents": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.commands": {
+        "kind": "Stage",
+        "name": "stage-6de1538667d1f01dfb4dd486e3e8b96bfabe473f466ccda99949",
+        "uid": "b00e5635-10bb-4a53-805e-63e887567c61"
+      },
+      "verification.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxDuration": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxRepairAttempts": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.onExhaustion": {
+        "kind": "builtin"
+      },
+      "verification.requiredArtifacts": {
+        "kind": "Stage",
+        "name": "stage-6de1538667d1f01dfb4dd486e3e8b96bfabe473f466ccda99949",
+        "uid": "b00e5635-10bb-4a53-805e-63e887567c61"
+      }
+    }
+  },
+  "deep": {
+    "policy": {
+      "approval": {
+        "mode": "automatic"
+      },
+      "failure": {
+        "profile": "strict"
+      },
+      "integration": {
+        "enabled": true,
+        "gateCommand": "test -f README.md",
+        "maxInfrastructureAttempts": 3
+      },
+      "planning": {
+        "enabled": true,
+        "strategy": "single"
+      },
+      "verification": {
+        "budgetCents": 20,
+        "commands": [
+          "test \"$(cat third.txt)\" = \"fixture third\""
+        ],
+        "enabled": true,
+        "maxDuration": "12m0s",
+        "maxRepairAttempts": 0,
+        "onExhaustion": "escalate",
+        "requiredArtifacts": [
+          "third.txt"
+        ]
+      }
+    },
+    "sources": {
+      "approval.mode": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "failure.profile": {
+        "kind": "builtin"
+      },
+      "integration.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.gateCommand": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.maxInfrastructureAttempts": {
+        "kind": "builtin"
+      },
+      "planning.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "planning.strategy": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.budgetCents": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.commands": {
+        "kind": "Stage",
+        "name": "stage-7a4a97951541ee6694e92a5c51328d9403d5e9b3a234f94c9bb6",
+        "uid": "c24a0170-cb89-4be1-b741-b876004b5287"
+      },
+      "verification.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxDuration": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxRepairAttempts": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.onExhaustion": {
+        "kind": "builtin"
+      },
+      "verification.requiredArtifacts": {
+        "kind": "Stage",
+        "name": "stage-7a4a97951541ee6694e92a5c51328d9403d5e9b3a234f94c9bb6",
+        "uid": "c24a0170-cb89-4be1-b741-b876004b5287"
+      }
+    }
+  },
+  "Project outcome": {
+    "policy": {
+      "approval": {
+        "mode": "automatic"
+      },
+      "failure": {
+        "profile": "strict"
+      },
+      "integration": {
+        "enabled": true,
+        "gateCommand": "test -f README.md",
+        "maxInfrastructureAttempts": 3
+      },
+      "planning": {
+        "enabled": true,
+        "strategy": "single"
+      },
+      "verification": {
+        "budgetCents": 20,
+        "commands": [
+          "test \"$(cat first.txt)\" = \"fixture first\"",
+          "test \"$(cat third.txt)\" = \"fixture third\"",
+          "test \"$(cat second.txt)\" = \"fixture second\""
+        ],
+        "enabled": true,
+        "maxDuration": "12m0s",
+        "maxRepairAttempts": 0,
+        "onExhaustion": "escalate",
+        "requiredArtifacts": [
+          "first.txt",
+          "third.txt",
+          "second.txt"
+        ]
+      }
+    },
+    "sources": {
+      "approval.mode": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "failure.profile": {
+        "kind": "builtin"
+      },
+      "integration.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.gateCommand": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.maxInfrastructureAttempts": {
+        "kind": "builtin"
+      },
+      "planning.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "planning.strategy": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.budgetCents": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.commands": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxDuration": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxRepairAttempts": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.onExhaustion": {
+        "kind": "builtin"
+      },
+      "verification.requiredArtifacts": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      }
+    }
+  },
+  "join": {
+    "policy": {
+      "approval": {
+        "mode": "automatic"
+      },
+      "failure": {
+        "profile": "strict"
+      },
+      "integration": {
+        "enabled": true,
+        "gateCommand": "test -f README.md",
+        "maxInfrastructureAttempts": 3
+      },
+      "planning": {
+        "enabled": true,
+        "strategy": "single"
+      },
+      "verification": {
+        "budgetCents": 20,
+        "commands": [
+          "test \"$(cat second.txt)\" = \"fixture second\""
+        ],
+        "enabled": true,
+        "maxDuration": "12m0s",
+        "maxRepairAttempts": 0,
+        "onExhaustion": "escalate",
+        "requiredArtifacts": [
+          "second.txt"
+        ]
+      }
+    },
+    "sources": {
+      "approval.mode": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "failure.profile": {
+        "kind": "builtin"
+      },
+      "integration.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.gateCommand": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.maxInfrastructureAttempts": {
+        "kind": "builtin"
+      },
+      "planning.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "planning.strategy": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.budgetCents": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.commands": {
+        "kind": "Stage",
+        "name": "stage-c01b66883f1a9007e4c2975e5b57e94d8c99a24d1a06794016e0",
+        "uid": "3783cf16-6515-4ae0-92ca-8ec494071059"
+      },
+      "verification.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxDuration": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxRepairAttempts": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.onExhaustion": {
+        "kind": "builtin"
+      },
+      "verification.requiredArtifacts": {
+        "kind": "Stage",
+        "name": "stage-c01b66883f1a9007e4c2975e5b57e94d8c99a24d1a06794016e0",
+        "uid": "3783cf16-6515-4ae0-92ca-8ec494071059"
+      }
+    }
+  },
+  "leaf": {
+    "policy": {
+      "approval": {
+        "mode": "required"
+      },
+      "failure": {
+        "profile": "strict"
+      },
+      "integration": {
+        "enabled": true,
+        "gateCommand": "test -f README.md",
+        "maxInfrastructureAttempts": 3
+      },
+      "planning": {
+        "enabled": true,
+        "strategy": "single"
+      },
+      "verification": {
+        "budgetCents": 20,
+        "commands": [
+          "test \"$(cat third.txt)\" = \"fixture third\""
+        ],
+        "enabled": true,
+        "maxDuration": "12m0s",
+        "maxRepairAttempts": 0,
+        "onExhaustion": "escalate",
+        "requiredArtifacts": [
+          "third.txt"
+        ]
+      }
+    },
+    "sources": {
+      "approval.mode": {
+        "kind": "Stage",
+        "name": "stage-f12ed7e738925b8d7eb31fd67df5300a28fed0df47bb5a21715e",
+        "uid": "b59da8d7-864b-48f0-970f-389289a0e30d"
+      },
+      "failure.profile": {
+        "kind": "builtin"
+      },
+      "integration.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.gateCommand": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.maxInfrastructureAttempts": {
+        "kind": "builtin"
+      },
+      "planning.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "planning.strategy": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.budgetCents": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.commands": {
+        "kind": "Stage",
+        "name": "stage-f12ed7e738925b8d7eb31fd67df5300a28fed0df47bb5a21715e",
+        "uid": "b59da8d7-864b-48f0-970f-389289a0e30d"
+      },
+      "verification.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxDuration": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxRepairAttempts": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.onExhaustion": {
+        "kind": "builtin"
+      },
+      "verification.requiredArtifacts": {
+        "kind": "Stage",
+        "name": "stage-f12ed7e738925b8d7eb31fd67df5300a28fed0df47bb5a21715e",
+        "uid": "b59da8d7-864b-48f0-970f-389289a0e30d"
+      }
+    }
+  },
+  "second": {
+    "policy": {
+      "approval": {
+        "mode": "automatic"
+      },
+      "failure": {
+        "profile": "strict"
+      },
+      "integration": {
+        "enabled": true,
+        "gateCommand": "test -f README.md",
+        "maxInfrastructureAttempts": 3
+      },
+      "planning": {
+        "enabled": true,
+        "strategy": "single"
+      },
+      "verification": {
+        "budgetCents": 20,
+        "commands": [
+          "test \"$(cat second.txt)\" = \"fixture second\""
+        ],
+        "enabled": true,
+        "maxDuration": "12m0s",
+        "maxRepairAttempts": 0,
+        "onExhaustion": "escalate",
+        "requiredArtifacts": [
+          "second.txt"
+        ]
+      }
+    },
+    "sources": {
+      "approval.mode": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "failure.profile": {
+        "kind": "builtin"
+      },
+      "integration.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.gateCommand": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.maxInfrastructureAttempts": {
+        "kind": "builtin"
+      },
+      "planning.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "planning.strategy": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.budgetCents": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.commands": {
+        "kind": "Stage",
+        "name": "stage-c01b66883f1a9007e4c2975e5b57e94d8c99a24d1a06794016e0",
+        "uid": "3783cf16-6515-4ae0-92ca-8ec494071059"
+      },
+      "verification.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxDuration": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxRepairAttempts": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.onExhaustion": {
+        "kind": "builtin"
+      },
+      "verification.requiredArtifacts": {
+        "kind": "Stage",
+        "name": "stage-c01b66883f1a9007e4c2975e5b57e94d8c99a24d1a06794016e0",
+        "uid": "3783cf16-6515-4ae0-92ca-8ec494071059"
+      }
+    }
+  },
+  "first": {
+    "policy": {
+      "approval": {
+        "mode": "required"
+      },
+      "failure": {
+        "profile": "strict"
+      },
+      "integration": {
+        "enabled": true,
+        "gateCommand": "test -f README.md",
+        "maxInfrastructureAttempts": 3
+      },
+      "planning": {
+        "enabled": true,
+        "strategy": "single"
+      },
+      "verification": {
+        "budgetCents": 20,
+        "commands": [
+          "test \"$(cat first.txt)\" = \"fixture first\""
+        ],
+        "enabled": true,
+        "maxDuration": "12m0s",
+        "maxRepairAttempts": 0,
+        "onExhaustion": "escalate",
+        "requiredArtifacts": [
+          "first.txt"
+        ]
+      }
+    },
+    "sources": {
+      "approval.mode": {
+        "kind": "Stage",
+        "name": "stage-5df23f7323a325d275331d173f3d76dd74325ae9097d6b866111",
+        "uid": "66a93b64-f582-40a1-aad2-279b857b4eb2"
+      },
+      "failure.profile": {
+        "kind": "builtin"
+      },
+      "integration.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.gateCommand": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.maxInfrastructureAttempts": {
+        "kind": "builtin"
+      },
+      "planning.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "planning.strategy": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.budgetCents": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.commands": {
+        "kind": "Stage",
+        "name": "stage-5df23f7323a325d275331d173f3d76dd74325ae9097d6b866111",
+        "uid": "66a93b64-f582-40a1-aad2-279b857b4eb2"
+      },
+      "verification.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxDuration": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxRepairAttempts": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.onExhaustion": {
+        "kind": "builtin"
+      },
+      "verification.requiredArtifacts": {
+        "kind": "Stage",
+        "name": "stage-5df23f7323a325d275331d173f3d76dd74325ae9097d6b866111",
+        "uid": "66a93b64-f582-40a1-aad2-279b857b4eb2"
+      }
+    }
+  },
+  "third": {
+    "policy": {
+      "approval": {
+        "mode": "required"
+      },
+      "failure": {
+        "profile": "strict"
+      },
+      "integration": {
+        "enabled": true,
+        "gateCommand": "test -f README.md",
+        "maxInfrastructureAttempts": 3
+      },
+      "planning": {
+        "enabled": true,
+        "strategy": "single"
+      },
+      "verification": {
+        "budgetCents": 20,
+        "commands": [
+          "test \"$(cat third.txt)\" = \"fixture third\""
+        ],
+        "enabled": true,
+        "maxDuration": "12m0s",
+        "maxRepairAttempts": 0,
+        "onExhaustion": "escalate",
+        "requiredArtifacts": [
+          "third.txt"
+        ]
+      }
+    },
+    "sources": {
+      "approval.mode": {
+        "kind": "Stage",
+        "name": "stage-f12ed7e738925b8d7eb31fd67df5300a28fed0df47bb5a21715e",
+        "uid": "b59da8d7-864b-48f0-970f-389289a0e30d"
+      },
+      "failure.profile": {
+        "kind": "builtin"
+      },
+      "integration.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.gateCommand": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "integration.maxInfrastructureAttempts": {
+        "kind": "builtin"
+      },
+      "planning.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "planning.strategy": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.budgetCents": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.commands": {
+        "kind": "Stage",
+        "name": "stage-f12ed7e738925b8d7eb31fd67df5300a28fed0df47bb5a21715e",
+        "uid": "b59da8d7-864b-48f0-970f-389289a0e30d"
+      },
+      "verification.enabled": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxDuration": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.maxRepairAttempts": {
+        "kind": "Project",
+        "name": "repository-a02-isolated-uix-4e2be41c-g",
+        "uid": "eb8de92b-b870-4407-a958-55ff2a190d97"
+      },
+      "verification.onExhaustion": {
+        "kind": "builtin"
+      },
+      "verification.requiredArtifacts": {
+        "kind": "Stage",
+        "name": "stage-f12ed7e738925b8d7eb31fd67df5300a28fed0df47bb5a21715e",
+        "uid": "b59da8d7-864b-48f0-970f-389289a0e30d"
+      }
+    }
+  }
+}
