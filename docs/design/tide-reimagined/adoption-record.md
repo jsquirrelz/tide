@@ -1,5 +1,16 @@
 # Adoption implementation record
 
+## December 16 embedded workbench and Helm configuration
+
+The first clean build passed all 527 dashboard tests but exposed a stale
+embedded JavaScript bundle. The dashboard binary would have served the old
+workbench. After refreshing the script and HTML in `fc571467`, a second
+clean build passed all 54 test files and matched every embedded file.
+The [build and chart evidence](evidence/stage-shipping-20261216.json)
+also records the size check, telemetry marker and Helm permissions.
+Running the images and exercising the switches across operator restarts
+remain separate checks.
+
 ## December 16 join ordering and interrupted Job creation
 
 [The API replay and regression](evidence/stage-join-recovery-20261216.json)
