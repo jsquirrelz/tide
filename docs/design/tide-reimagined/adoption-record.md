@@ -1,5 +1,33 @@
 # Adoption implementation record
 
+## December 16 tournament planning and role charges
+
+At `6c324175` the controller and admission webhook use the same panel rules
+as the existing Task path. The [focused API checks](evidence/stage-tournament-20261216/run.json)
+exercised both generate-and-filter and tournament planning. The tournament
+created two proposal Jobs, four independent review Jobs and one merge Job.
+A dissenting reviewer vetoed proposal one. Only proposal two reached the
+merger. The resulting plan named the merge execution as its producer.
+The round artifact records the winning author separately.
+
+Disabling dispatch at the first requested review originally recreated the
+wrong input. The controller now recovers the exact slot before rechecking
+the immutable input. With dispatch disabled again at the last review,
+the Project settled 222 fixture cents before the merge. After resuming,
+all seven receipts remained readable following Job deletion. The Project
+showed 259 cents, no pending usage and zero outstanding reservations.
+These checks used real API objects with simulated completions. The test
+switched reconciler configuration in process. A deployed restart and live
+worker execution still require separate qualification.
+
+The [earlier budget pane](evidence/stage-tournament-20261216/before.png)
+showed internal role names with the new data. The [updated pane](evidence/stage-tournament-20261216/after.png)
+shows authors, reviews and the merge separately. The API checks match
+current and retained charges by execution, owner, Job, accounting lane and
+amount. An inconsistent match hides attribution. Project totals and
+headroom continue to come from the ledger. The Chrome fixture and the
+26 focused Go tests ran independently of the controller scenario.
+
 ## December 16 retained dispatch history
 
 At `80c2837a`, the [roster checks](evidence/stage-roster-20261216/run.json)
