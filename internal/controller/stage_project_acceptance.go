@@ -84,6 +84,13 @@ func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context,
 		return result, err
 	}
 	err = lease.Run(ctx, func(ctx context.Context) error {
+		held, err := stageadmission.RepairVerificationHalt(ctx, r.SettlementReader, r.Status(), lease, project)
+		if err != nil {
+			return err
+		}
+		if held {
+			return r.observeStageVerificationHold(ctx, project, lease)
+		}
 		repo, proofErr := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
 		if proofErr == nil {
 			_, proofErr = stageadmission.ObserveAcceptedProject(ctx, r.SettlementReader, repo, project)
@@ -116,4 +123,25 @@ func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context,
 		return proofErr
 	})
 	return result, err
+}
+
+// A held Project still observes both runtime switches after a manager restart.
+func (r *ProjectReconciler) observeStageVerificationHold(ctx context.Context, project *tidev1.Project, lease *stageadmission.AdmissionLease) error {
+	var current tidev1.Project
+	if err := r.SettlementReader.Get(ctx, client.ObjectKeyFromObject(project), &current); err != nil {
+		return err
+	}
+	if err := lease.CheckProject(ctx, &current); err != nil {
+		return err
+	}
+	halt := meta.FindStatusCondition(current.Status.Conditions, tidev1.ConditionVerifyHalt)
+	if halt == nil || halt.Status == metav1.ConditionFalse || !current.DeletionTimestamp.IsZero() {
+		return nil
+	}
+	before := current.DeepCopy()
+	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, ObservedGeneration: current.Generation, Reason: halt.Reason, Message: halt.Message}
+	if !r.setStageProjectConditions(&current, ready) {
+		return nil
+	}
+	return r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 }

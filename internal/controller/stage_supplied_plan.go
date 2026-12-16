@@ -27,7 +27,6 @@ import (
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/uuid"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -73,7 +72,7 @@ func (r *StageReconciler) admitSuppliedStagePlan(ctx context.Context, scope *tid
 	if err != nil {
 		return err
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, string(uuid.NewUUID()))
+	lease, err := acquireStageWork(ctx, r.APIReader, r.Client, project)
 	if err != nil {
 		return err
 	}

@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -30,6 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 )
 
 // pollInterval is the live-status refresh cadence for `tide watch`. The watch
@@ -117,8 +119,14 @@ func readAndRender(ctx context.Context, k client.Client, ns, name string) string
 			}
 			return fmt.Sprintf("%s(%s)", c.Status, c.Reason)
 		}
-		return fmt.Sprintf("%s/%s uid=%s topology=stages ready=%s admission=%s dispatch=%s",
+		line := fmt.Sprintf("%s/%s uid=%s topology=stages ready=%s admission=%s dispatch=%s",
 			ns, name, p.UID, condition("StageReady"), condition("StageAdmissionEnabled"), condition("StageDispatchEnabled"))
+		halt := meta.FindStatusCondition(p.Status.Conditions, tidev1alpha3.ConditionVerifyHalt)
+		if halt != nil && halt.Status == metav1.ConditionTrue &&
+			halt.Reason == stageadmission.VerificationBlocked && halt.ObservedGeneration == p.Generation {
+			line += " " + strings.Join(strings.Fields(halt.Message), " ")
+		}
+		return line
 	}
 	phase := p.Status.Phase
 	if phase == "" {

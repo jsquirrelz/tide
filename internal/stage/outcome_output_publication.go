@@ -68,7 +68,7 @@ func (p OutcomeOutputPublisher) Ensure(ctx context.Context, expected *tidev1.Sta
 		}
 		return p.Check(ctx, current, actual)
 	}}
-	observed, err := store.Write(ctx, expected, next)
+	observed, err := store.write(ctx, expected, next, out.ExitCode == 0 && out.Verdict != nil && out.Verdict.Verdict == dispatch.VerdictBlocked)
 	if err != nil {
 		return nil, empty, err
 	}

@@ -62,6 +62,9 @@ func (r *StageReconciler) observeSettledStageOutcome(ctx context.Context, expect
 	}
 	for _, condition := range conditions {
 		condition.ObservedGeneration = current.Generation
+		if condition.Type == "Ready" {
+			condition = blockedVerificationReadiness(current.Status.Conditions, condition)
+		}
 		meta.SetStatusCondition(&current.Status.Conditions, condition)
 	}
 	current.Status.ObservedGeneration = current.Generation

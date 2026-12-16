@@ -47,7 +47,13 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 	Expect(err).NotTo(HaveOccurred())
 	executor := task.Status.StageExecution.DeepCopy()
 	checkID := task.Status.StageCheckExecution.ID
-	fixtureStageTaskCheckTerminalOutput(r.StageWorkspaceRoot, task, job, *in.StageTaskCheck, input.CandidateCommit, accept)
+	verdict := dispatch.VerdictRepairable
+	if accept {
+		verdict = dispatch.VerdictApproved
+	} else if project.Annotations["test.tideproject.k8s/blocked"] == "true" {
+		verdict = dispatch.VerdictBlocked
+	}
+	fixtureStageTaskCheckTerminalOutput(r.StageWorkspaceRoot, task, job, *in.StageTaskCheck, input.CandidateCommit, verdict)
 	r.StageTaskDispatchEnabled = false
 	*ready = false
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
@@ -87,6 +93,27 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
 	ref, _, err := stageadmission.ReadTaskCheckSettlement(ctx, repo, task.Namespace, *task.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, checkID)
 	Expect(err).NotTo(HaveOccurred())
+	if verdict == dispatch.VerdictBlocked {
+		Expect(verificationBlocked(task.Status.Conditions)).To(BeTrue())
+		Expect(verificationBlocked(project.Status.Conditions)).To(BeTrue())
+		hold := meta.FindStatusCondition(project.Status.Conditions, tidev1.ConditionVerifyHalt)
+		Expect(hold.Message).To(ContainSubstring("tide resume task/" + task.Name))
+		Expect(hold.Message).To(ContainSubstring(string(task.UID)))
+		Expect(hold.Message).To(ContainSubstring(checkID))
+		check := task.Status.StageCheckExecution.DeepCopy()
+		parent := task.Spec.StageRef
+		target := stageadmission.VerificationTarget{ProjectUID: string(project.UID), UID: string(task.UID), StageUID: parent.UID, Revision: parent.Revision, Digest: parent.PlanDigest, ExecutionID: checkID}
+		Expect(stageadmission.ResumeVerification(ctx, k8sClient, task, target)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+		Expect(meta.IsStatusConditionFalse(task.Status.Conditions, tidev1.ConditionVerifyHalt)).To(BeTrue())
+		Expect(meta.IsStatusConditionFalse(project.Status.Conditions, tidev1.ConditionVerifyHalt)).To(BeTrue())
+		Expect(meta.IsStatusConditionTrue(project.Status.Conditions, tidev1.ConditionBillingHalt)).To(BeTrue())
+		Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeFalse())
+		Expect(task.Status.StageCheckExecution).To(Equal(check))
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(spent + 13))
+		return
+	}
 	if path := os.Getenv("TIDE_STAGE_TASK_CHECK_COMPLETION_EVIDENCE"); path != "" {
 		raw, err := json.MarshalIndent(map[string]any{"qualification": "envtest check completion and exact 13-cent debit; fixture native REPAIRABLE transport and terminal Job; no Pod, inference or Task acceptance", "task": task, "project": project, "settlement": ref, "interruptions": interruptions}, "", "  ")
 		Expect(err).NotTo(HaveOccurred())
@@ -102,14 +129,13 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 	}
 }
 
-func fixtureStageTaskCheckTerminalOutput(root string, task *tidev1.Task, job *batchv1.Job, check dispatch.StageTaskCheckContext, candidate string, accept bool) {
+func fixtureStageTaskCheckTerminalOutput(root string, task *tidev1.Task, job *batchv1.Job, check dispatch.StageTaskCheckContext, candidate string, verdict dispatch.Verdict) {
 	finished := time.Now().UTC().Truncate(time.Second)
 	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(task.UID), LoopRunID: string(task.UID), AttemptID: check.ID,
 		ExitCode: 0, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: finished, Usage: dispatch.Usage{InputTokens: 16, OutputTokens: 4, EstimatedCostCents: 13},
-		Verdict: &dispatch.GateDecision{Verdict: dispatch.VerdictRepairable}, Git: &dispatch.GitOutput{HeadSHA: candidate},
+		Verdict: &dispatch.GateDecision{Verdict: verdict}, Git: &dispatch.GitOutput{HeadSHA: candidate},
 		StageTaskCheck: &dispatch.StageTaskCheckResult{StageTaskCheckContext: check, JobUID: string(job.UID), CheckedCommit: candidate, Commands: []dispatch.StageTaskCommandResult{{Command: "test -f out.txt", ExitCode: 1}}}}
-	if accept {
-		out.Verdict.Verdict = dispatch.VerdictApproved
+	if verdict == dispatch.VerdictApproved {
 		out.StageTaskCheck.Commands[0].ExitCode = 0
 		out.StageTaskCheck.Artifacts = []dispatch.StageTaskArtifactCheck{{Path: "out.txt", SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("fixture produced Task output\n")))}}
 	}

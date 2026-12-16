@@ -24,7 +24,6 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
-	"k8s.io/apimachinery/pkg/util/uuid"
 )
 
 // reserveStagePlannerIntent is the monetary admission step for the upcoming
@@ -34,7 +33,7 @@ func (r *StageReconciler) reserveStagePlannerIntent(ctx context.Context, scope *
 	if err != nil {
 		return nil, err
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, ancestry.Project, string(uuid.NewUUID()))
+	lease, err := acquireStageWork(ctx, r.APIReader, r.Client, ancestry.Project)
 	if err != nil {
 		return nil, err
 	}

@@ -120,6 +120,10 @@ type TaskCheckExecutionStore struct {
 }
 
 func (s TaskCheckExecutionStore) Write(ctx context.Context, expected *tidev1.Task, next *tidev1.StageTaskCheckExecution) (*tidev1.Task, error) {
+	return s.write(ctx, expected, next, false)
+}
+
+func (s TaskCheckExecutionStore) write(ctx context.Context, expected *tidev1.Task, next *tidev1.StageTaskCheckExecution, blocked bool) (*tidev1.Task, error) {
 	if s.Reader == nil || s.Status == nil || s.Check == nil || expected == nil || expected.UID == "" || expected.ResourceVersion == "" {
 		return nil, fmt.Errorf("task check requires authoritative storage and checks")
 	}
@@ -164,6 +168,11 @@ func (s TaskCheckExecutionStore) Write(ctx context.Context, expected *tidev1.Tas
 		return nil, err
 	}
 	fresh.Status.StageCheckExecution = next
+	if blocked {
+		if err := markVerificationBlocked(fresh); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.Status.Update(ctx, fresh); err != nil {
 		return nil, err
 	}

@@ -27,7 +27,6 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
-	"k8s.io/apimachinery/pkg/util/uuid"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -68,7 +67,7 @@ func (r *StageReconciler) prepareAndDispatchStageOutcome(ctx context.Context, ex
 		}
 	}
 	lease, err := stageadmission.MeasureAdmission(ctx, "lease-acquire", func() (*stageadmission.AdmissionLease, error) {
-		return (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, ancestry.Project, string(uuid.NewUUID()))
+		return acquireStageWork(ctx, r.APIReader, r.Client, ancestry.Project)
 	})
 	if err != nil {
 		return nil, nil, nil, err

@@ -81,7 +81,10 @@ func (r *StageReconciler) archiveStageOutcomeSettlement(ctx context.Context, rep
 		return err
 	}
 	r.Deps.Reservations.Release(scope.Status.VerificationExecution.ID)
-	return nil
+	if verificationBlocked(scope.Status.Conditions) {
+		_, err = stageadmission.RepairVerificationHalt(ctx, r.APIReader, r.Status(), lease, project)
+	}
+	return err
 }
 
 func (r *StageReconciler) checkStageOutcomeSettlementStopped(ctx context.Context, scope *tidev1.Stage) error {

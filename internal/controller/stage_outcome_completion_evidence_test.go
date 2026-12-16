@@ -38,6 +38,11 @@ import (
 
 func approvedSyntheticStageOutcome(t *testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job) {
 	t.Helper()
+	return syntheticStageVerdict(t, dispatch.VerdictApproved)
+}
+
+func syntheticStageVerdict(t *testing.T, verdict dispatch.Verdict) (*StageReconciler, *tidev1.Project, *tidev1.Stage, *batchv1.Job) {
+	t.Helper()
 	r, p, s, job := terminalSyntheticOutcome(t)
 	ctx := context.Background()
 	repo, err := r.stageRepository(s)
@@ -62,7 +67,7 @@ func approvedSyntheticStageOutcome(t *testing.T) (*StageReconciler, *tidev1.Proj
 		t.Fatal(err)
 	}
 	out.ExitCode, out.TerminalReason = 0, dispatch.TerminalReasonCompleted
-	out.Verdict = &dispatch.GateDecision{Verdict: dispatch.VerdictApproved}
+	out.Verdict = &dispatch.GateDecision{Verdict: verdict}
 	out.Git = &dispatch.GitOutput{HeadSHA: input.Subject.BaseCommit}
 	result := &dispatch.StageOutcomeCheckResult{StageOutcomeCheckContext: *in.StageOutcomeCheck, JobUID: s.Status.VerificationExecution.JobUID, CheckedCommit: input.Subject.BaseCommit, Commands: []dispatch.StageTaskCommandResult{}, Artifacts: []dispatch.StageTaskArtifactCheck{}, Criteria: []dispatch.StageOutcomeCriterionResult{}}
 	for _, command := range in.Verify.Commands {
@@ -87,7 +92,7 @@ func approvedSyntheticStageOutcome(t *testing.T) (*StageReconciler, *tidev1.Proj
 		result.Artifacts = append(result.Artifacts, dispatch.StageTaskArtifactCheck{Path: path, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(content)))})
 	}
 	for _, criterion := range input.Subject.Scope.PriorPlan.Acceptance {
-		result.Criteria = append(result.Criteria, dispatch.StageOutcomeCriterionResult{ID: criterion.ID, Verdict: dispatch.VerdictApproved, Reason: "synthetic judgment over retained original evidence"})
+		result.Criteria = append(result.Criteria, dispatch.StageOutcomeCriterionResult{ID: criterion.ID, Verdict: verdict, Reason: "synthetic judgment over retained original evidence"})
 	}
 	if input.Subject.Scope.PriorPlan.NoWork != nil {
 		result.NoWork = &dispatch.StageOutcomeNoWorkResult{Verdict: dispatch.VerdictApproved, Reason: "synthetic explicit no-work check"}
@@ -101,6 +106,33 @@ func approvedSyntheticStageOutcome(t *testing.T) (*StageReconciler, *tidev1.Proj
 		t.Fatal(err)
 	}
 	return r, p, s, job
+}
+
+func TestStageBlockedOutcomeRetainsHaltAfterSettlement(t *testing.T) {
+	ctx := context.Background()
+	r, project, scope, _ := syntheticStageVerdict(t, dispatch.VerdictBlocked)
+	spent := project.Status.Budget.CostSpentCents
+	for range 2 {
+		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)}); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil {
+			t.Fatal(err)
+		}
+		e := scope.Status.VerificationExecution
+		if !e.Settled || e.Output == nil || e.State != stageExecutionCompleted || project.Status.Budget.CostSpentCents != spent+13 || project.Status.Budget.PendingUsage != nil {
+			t.Fatal("blocked output lost its exact settlement")
+		}
+		if !meta.IsStatusConditionTrue(scope.Status.Conditions, tidev1.ConditionVerifyHalt) || meta.IsStatusConditionTrue(scope.Status.Conditions, "Ready") {
+			t.Fatal("blocked verdict did not retain a local verification halt")
+		}
+		if !meta.IsStatusConditionTrue(project.Status.Conditions, tidev1.ConditionVerifyHalt) {
+			t.Fatal("blocked verdict did not halt the Project")
+		}
+	}
 }
 
 func TestStageOutcomeCompletionRetainsApprovedEvidenceWithoutAcceptance(t *testing.T) {

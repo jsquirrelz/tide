@@ -33,7 +33,6 @@ import (
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/uuid"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -92,7 +91,7 @@ func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *
 	if err != nil {
 		return nil, err
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, ancestry.Project, string(uuid.NewUUID()))
+	lease, err := acquireStageWork(ctx, r.APIReader, r.Client, ancestry.Project)
 	if err != nil {
 		return nil, err
 	}

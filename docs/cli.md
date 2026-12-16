@@ -339,14 +339,33 @@ tide cancel my-project --force
 Cascade-deletes the Project and reclaims its PVC. Requires `--force` to
 prevent accidental destruction. v1.0 implementation lands in plan 04-08.
 
-### 3.10 `resume` — clear a reject annotation (plan 04-08)
+### 3.10 `resume` — release a verification hold
+
+For a Stage Project, run `tide watch my-project --namespace team`. A
+`StageVerificationBlocked` condition identifies the original Stage or Task
+and prints a recovery command. Inspect the retained verdict and confirm
+settlement before running that command in the same Kubernetes context.
+
+```bash
+tide resume stage/"$STAGE_NAME" --namespace team --project-uid "$PROJECT_UID" \
+  --expected-uid "$STAGE_UID" --stage-uid "$STAGE_UID" --revision "$REVISION" \
+  --digest "$PLAN_DIGEST" --execution-id "$VERIFIER_ID"
+```
+
+For a Task check, the target is `task/<name>` and `--expected-uid` is
+the Task UID. The Stage UID, revision and digest belong to its parent.
+If a response is lost, repeat the same command. Check `tide watch` again
+for other holds. Releasing a hold allows eligible siblings to continue.
+The blocked result remains unaccepted and retains its original charge.
+
+For a legacy Project, use the bare Project name to clear a rejection.
 
 ```bash
 tide resume my-project
 ```
 
-Removes the `tideproject.k8s/reject` annotation; reconciliation resumes on
-the next reconcile loop. v1.0 implementation lands in plan 04-08.
+This removes the `tideproject.k8s/reject` annotation and allows
+reconciliation to resume.
 
 ### 3.11 `completion` — generate shell completion scripts
 

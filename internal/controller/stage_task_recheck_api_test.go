@@ -30,6 +30,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
@@ -150,7 +151,7 @@ func assertStageTaskIntegrationRecheckAPI(ctx context.Context, r *TaskReconciler
 	Expect(err).NotTo(HaveOccurred())
 	in, err := check.Envelope(task.Status.StageCheckExecution)
 	Expect(err).NotTo(HaveOccurred())
-	fixtureStageTaskCheckTerminalOutput(r.StageWorkspaceRoot, task, job, *in.StageTaskCheck, mergedHash.String(), true)
+	fixtureStageTaskCheckTerminalOutput(r.StageWorkspaceRoot, task, job, *in.StageTaskCheck, mergedHash.String(), dispatch.VerdictApproved)
 	for range 4 {
 		Expect(reconcile()).To(Succeed())
 	}

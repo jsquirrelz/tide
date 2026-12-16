@@ -98,6 +98,10 @@ type OutcomeExecutionStore struct {
 }
 
 func (s OutcomeExecutionStore) Write(ctx context.Context, expected *tidev1.Stage, next *tidev1.StageOutcomeExecution) (*tidev1.Stage, error) {
+	return s.write(ctx, expected, next, false)
+}
+
+func (s OutcomeExecutionStore) write(ctx context.Context, expected *tidev1.Stage, next *tidev1.StageOutcomeExecution, blocked bool) (*tidev1.Stage, error) {
 	if s.Reader == nil || s.Status == nil || s.Check == nil || expected == nil || expected.UID == "" || expected.ResourceVersion == "" {
 		return nil, fmt.Errorf("stage outcome execution requires authoritative storage and checks")
 	}
@@ -133,6 +137,11 @@ func (s OutcomeExecutionStore) Write(ctx context.Context, expected *tidev1.Stage
 		return nil, err
 	}
 	fresh.Status.VerificationExecution = next
+	if blocked {
+		if err := markVerificationBlocked(fresh); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.Status.Update(ctx, fresh); err != nil {
 		return nil, err
 	}

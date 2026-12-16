@@ -1,0 +1,133 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	"k8s.io/apimachinery/pkg/api/meta"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+func TestStageBlockedOutcomeProjectWriteInterruption(t *testing.T) {
+	for _, after := range []bool{false, true} {
+		t.Run(fmt.Sprintf("after=%v", after), func(t *testing.T) {
+			ctx := context.Background()
+			r, p, s, _ := syntheticStageVerdict(t, dispatch.VerdictBlocked)
+			spent := p.Status.Budget.CostSpentCents
+			api := r.Client
+			lost := errors.New("interrupted verification halt")
+			fault := &outcomeCompletionFault{Client: api, boundary: "verification halt", after: after, failure: lost}
+			r.Client = fault
+			req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+			if _, err := r.Reconcile(ctx, req); !errors.Is(err, lost) || !fault.fired {
+				t.Fatal("missing halt write failure", err)
+			}
+			read := func() {
+				t.Helper()
+				if err := api.Get(ctx, req.NamespacedName, s); err != nil {
+					t.Fatal(err)
+				}
+				if err := api.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+					t.Fatal(err)
+				}
+				if !meta.IsStatusConditionTrue(s.Status.Conditions, tidev1.ConditionVerifyHalt) || !s.Status.VerificationExecution.Settled || p.Status.Budget.CostSpentCents != spent+13 || p.Status.Budget.PendingUsage != nil {
+					t.Fatal("lost local verdict or settlement")
+				}
+			}
+			read()
+			if meta.IsStatusConditionTrue(p.Status.Conditions, tidev1.ConditionVerifyHalt) != after {
+				t.Fatal("wrong Project write boundary")
+			}
+			// Start from only persisted state. All sibling roles use this acquisition.
+			lease, err := acquireStageWork(ctx, api, api, p)
+			if lease != nil || !errors.Is(err, errStagePlanningHeld) {
+				t.Fatal("unresolved verification authorized sibling work", err)
+			}
+			read()
+			hold := meta.FindStatusCondition(p.Status.Conditions, tidev1.ConditionVerifyHalt)
+			if hold == nil || !meta.IsStatusConditionTrue(p.Status.Conditions, tidev1.ConditionVerifyHalt) || !strings.Contains(hold.Message, s.Status.VerificationExecution.ID) || !strings.Contains(hold.Message, s.Spec.Plan.Digest) || !strings.Contains(hold.Message, "tide resume stage/"+s.Name) {
+				t.Fatal("missing exact recovery command", hold)
+			}
+			if meta.IsStatusConditionTrue(p.Status.Conditions, "StageReady") {
+				t.Fatal("blocked Project accepted")
+			}
+			execution := s.Status.VerificationExecution.DeepCopy()
+			target := stageadmission.VerificationTarget{ProjectUID: string(p.UID), UID: string(s.UID), StageUID: string(s.UID), ExecutionID: execution.ID, Revision: execution.Revision.Revision, Digest: execution.Revision.PlanDigest}
+			stale := target
+			stale.Revision++
+			if err := stageadmission.ResumeVerification(ctx, api, s.DeepCopy(), stale); err == nil {
+				t.Fatal("accepted stale resume")
+			}
+			read()
+			var fence string
+			for _, boundary := range []string{"resume fence", "local resolution", "project resolution"} {
+				fault := &outcomeCompletionFault{Client: api, boundary: boundary, after: after, failure: lost}
+				if err := stageadmission.ResumeVerification(ctx, fault, s.DeepCopy(), target); !errors.Is(err, lost) || !fault.fired {
+					t.Fatalf("missing %s interruption: %v", boundary, err)
+				}
+				if err := api.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+					t.Fatal(err)
+				}
+				if err := api.Get(ctx, req.NamespacedName, s); err != nil {
+					t.Fatal(err)
+				}
+				if fence == "" {
+					fence = p.Annotations[tidev1.AnnotationVerifyResumedAt]
+				}
+				if fence != p.Annotations[tidev1.AnnotationVerifyResumedAt] || (meta.IsStatusConditionFalse(s.Status.Conditions, tidev1.ConditionVerifyHalt) && fence == "") {
+					t.Fatal("missing or repeated fence", boundary)
+				}
+				if boundary != "project resolution" || !after {
+					if lease, err := acquireStageWork(ctx, api, api, p); lease != nil || !errors.Is(err, errStagePlanningHeld) {
+						t.Fatal("partial resolution released work", boundary, err)
+					}
+				}
+			}
+			for range 2 {
+				if err := stageadmission.ResumeVerification(ctx, api, s.DeepCopy(), target); err != nil {
+					t.Fatal(err)
+				}
+				if err := api.Get(ctx, req.NamespacedName, s); err != nil {
+					t.Fatal(err)
+				}
+				if err := api.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+					t.Fatal(err)
+				}
+				if fence == "" || p.Annotations[tidev1.AnnotationVerifyResumedAt] != fence || !meta.IsStatusConditionFalse(p.Status.Conditions, tidev1.ConditionVerifyHalt) || !meta.IsStatusConditionFalse(s.Status.Conditions, tidev1.ConditionVerifyHalt) || !reflect.DeepEqual(execution, s.Status.VerificationExecution) || p.Status.Budget.CostSpentCents != spent+13 || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") || meta.IsStatusConditionTrue(p.Status.Conditions, "StageReady") {
+					t.Fatal("resume changed evidence, cost, acceptance or fence")
+				}
+			}
+			lease, err = acquireStageWork(ctx, api, api, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := lease.Release(ctx); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

@@ -26,6 +26,7 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"k8s.io/apimachinery/pkg/api/meta"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -41,6 +42,9 @@ type outcomeCompletionFault struct {
 func (f *outcomeCompletionFault) selected(ctx context.Context, obj client.Object) bool {
 	switch next := obj.(type) {
 	case *tidev1.Stage:
+		if f.boundary == "local resolution" {
+			return meta.IsStatusConditionFalse(next.Status.Conditions, tidev1.ConditionVerifyHalt)
+		}
 		var old tidev1.Stage
 		if err := f.Get(ctx, client.ObjectKeyFromObject(next), &old); err != nil {
 			return false
@@ -52,6 +56,15 @@ func (f *outcomeCompletionFault) selected(ctx context.Context, obj client.Object
 		e, prior := next.Status.VerificationExecution, old.Status.VerificationExecution
 		return e != nil && prior != nil && (f.boundary == "output" && e.Output != nil && prior.Output == nil || f.boundary == "terminal" && e.FinishedAt != nil && prior.FinishedAt == nil || f.boundary == "settlement" && e.Settled && !prior.Settled)
 	case *tidev1.Project:
+		if f.boundary == "resume fence" {
+			return next.Annotations[tidev1.AnnotationVerifyResumedAt] != ""
+		}
+		if f.boundary == "project resolution" {
+			return meta.IsStatusConditionFalse(next.Status.Conditions, tidev1.ConditionVerifyHalt)
+		}
+		if f.boundary == "verification halt" {
+			return meta.IsStatusConditionTrue(next.Status.Conditions, tidev1.ConditionVerifyHalt)
+		}
 		var old tidev1.Project
 		if err := f.Get(ctx, client.ObjectKeyFromObject(next), &old); err != nil {
 			return false

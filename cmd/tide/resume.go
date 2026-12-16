@@ -55,6 +55,7 @@ import (
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/gates"
 	"github.com/jsquirrelz/tide/internal/owner"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 )
 
 // resumeRun is the testable seam. With systemFlag empty, resolves the
@@ -100,6 +101,9 @@ func resumeRun(
 		return fmt.Errorf("get project: %w", err)
 	}
 
+	if proj.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
+		return fmt.Errorf("stage recovery requires the exact verification target shown by tide watch %s", projectName)
+	}
 	patch := client.MergeFrom(proj.DeepCopy())
 	newAnnotations := gates.ConsumeReject(&proj)
 
@@ -608,6 +612,9 @@ func clearVerifyHaltIfPresent(ctx context.Context, c client.Client, ns, projectN
 		return fmt.Errorf("re-get project for VerifyHalt clear: %w", err)
 	}
 	vhCond := meta.FindStatusCondition(proj.Status.Conditions, tidev1alpha3.ConditionVerifyHalt)
+	if proj.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
+		return fmt.Errorf("stage verification requires a revision-bound resume")
+	}
 	if vhCond == nil || vhCond.Status != metav1.ConditionTrue {
 		return nil
 	}
@@ -621,7 +628,10 @@ func clearVerifyHaltIfPresent(ctx context.Context, c client.Client, ns, projectN
 	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: projectName}, &proj); err != nil {
 		return fmt.Errorf("re-get project for VerifyHalt clear: %w", err)
 	}
-	patchVH := client.MergeFrom(proj.DeepCopy())
+	if proj.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
+		return fmt.Errorf("stage verification requires a revision-bound resume")
+	}
+	patchVH := client.MergeFromWithOptions(proj.DeepCopy(), client.MergeFromWithOptimisticLock{})
 	meta.RemoveStatusCondition(&proj.Status.Conditions, tidev1alpha3.ConditionVerifyHalt)
 	if err := c.Status().Patch(ctx, &proj, patchVH); err != nil {
 		return fmt.Errorf("patch status (clear VerifyHalt): %w", err)
@@ -730,10 +740,13 @@ func deleteStaleWaveJobs(ctx context.Context, c client.Client, ns, planUID strin
 func newResumeCmd() *cobra.Command {
 	var retryFailed bool
 	var systemFlag string
+	var target stageadmission.VerificationTarget
 	c := &cobra.Command{
 		Use:   "resume <project|kind/name>",
-		Short: "Clear a Project's reject annotation, lift a scoped budget park, or resume a halted SystemExperiment",
-		Long: "With a <kind>/<name> target (milestone/phase only — Phase 62 OVR-03), " +
+		Short: "Release an exact Stage verification hold, resume a legacy Project or resume a halted SystemExperiment",
+		Long: "For stage/<name> or task/<name>, review the retained verdict and use the exact flags " +
+			"from tide watch. Releasing the hold leaves independent acceptance pending.\n\n" +
+			"With a milestone or phase target, " +
 			"tide resume clears a scoped ConditionBudgetExhausted park and stamps a " +
 			"budget-envelope-resumed-at fence so a pre-resume straggler evaluation " +
 			"cannot immediately re-park the node. A node carrying no scoped park is " +
@@ -775,6 +788,13 @@ func newResumeCmd() *cobra.Command {
 			if ns == "" {
 				ns = "default"
 			}
+			if strings.HasPrefix(args[0], "stage/") || strings.HasPrefix(args[0], "task/") ||
+				target != (stageadmission.VerificationTarget{}) {
+				if retryFailed || systemFlag != "" {
+					return fmt.Errorf("stage resume cannot be combined with --retry-failed or --system")
+				}
+				return resumeStage(cmd.Context(), cl, ns, args[0], target, cmd.OutOrStdout())
+			}
 			return resumeRun(cmd.Context(), cl, ns, args[0], retryFailed, systemFlag, cmd.OutOrStdout())
 		},
 	}
@@ -782,6 +802,12 @@ func newResumeCmd() *cobra.Command {
 		"Also reset Status.Phase on Failed levels so reconcilers re-dispatch them")
 	c.Flags().StringVar(&systemFlag, "system", "",
 		"Explicitly resume a halted SystemExperiment promotion by name (explicit target; never discovered)")
+	c.Flags().StringVar(&target.ProjectUID, "project-uid", "", "Original Stage Project UID")
+	c.Flags().StringVar(&target.UID, "expected-uid", "", "Blocked verification owner UID")
+	c.Flags().StringVar(&target.StageUID, "stage-uid", "", "Stage UID for the admitted revision")
+	c.Flags().Int64Var(&target.Revision, "revision", 0, "Admitted Stage revision")
+	c.Flags().StringVar(&target.Digest, "digest", "", "Admitted Stage plan digest")
+	c.Flags().StringVar(&target.ExecutionID, "execution-id", "", "Blocked verifier execution ID")
 	return c
 }
 

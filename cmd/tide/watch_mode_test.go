@@ -47,6 +47,10 @@ func TestWatchStageProjectConditions(t *testing.T) {
 	project.Status.Conditions = project.Status.Conditions[:2]
 	project.Status.Conditions[0] = metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "StageRuntimeUnavailable", ObservedGeneration: 3}
 	check("default/example uid=two topology=stages ready=False(StageRuntimeUnavailable) admission=Unknown dispatch=Unknown")
+	project.Status.Conditions = append(project.Status.Conditions, metav1.Condition{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionTrue, Reason: "StageVerificationBlocked", Message: "Review\ntide resume task/check --revision 2", ObservedGeneration: 3})
+	check("default/example uid=two topology=stages ready=False(StageRuntimeUnavailable) admission=Unknown dispatch=Unknown Review tide resume task/check --revision 2")
+	project.Status.Conditions[2].Status = metav1.ConditionFalse
+	check("default/example uid=two topology=stages ready=False(StageRuntimeUnavailable) admission=Unknown dispatch=Unknown")
 	project.Spec.TopologyMode = ""
 	check("default/example phase=Running active_milestones=0")
 }

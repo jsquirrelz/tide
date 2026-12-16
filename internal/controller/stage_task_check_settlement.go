@@ -64,5 +64,8 @@ func (r *TaskReconciler) archiveStageTaskCheckSettlement(ctx context.Context, re
 		return err
 	}
 	r.Deps.Reservations.Release(task.Status.StageCheckExecution.ID)
-	return nil
+	if verificationBlocked(task.Status.Conditions) {
+		_, err = stageadmission.RepairVerificationHalt(ctx, r.Deps.CompletionReader, r.Status(), lease, project)
+	}
+	return err
 }

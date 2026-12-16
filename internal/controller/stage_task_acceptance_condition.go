@@ -62,6 +62,9 @@ func (r *TaskReconciler) recordStageTaskAcceptance(ctx context.Context, expected
 // grants no admission or acceptance-publication authority; the caller's status
 // patch fences the original Task version with an optimistic lock.
 func (r *TaskReconciler) stageTaskReadyObservation(ctx context.Context, current *tidev1.Task, pending metav1.Condition) metav1.Condition {
+	if ready := blockedVerificationReadiness(current.Status.Conditions, pending); ready.Reason == stageadmission.VerificationBlocked {
+		return ready
+	}
 	accepted := meta.FindStatusCondition(current.Status.Conditions, "StageReady")
 	if accepted == nil || accepted.Status != metav1.ConditionTrue || accepted.Reason != stageTaskAcceptedReason || accepted.ObservedGeneration != current.Generation || r.Deps.CompletionReader == nil || current.Spec.ProjectRef == nil {
 		return pending
