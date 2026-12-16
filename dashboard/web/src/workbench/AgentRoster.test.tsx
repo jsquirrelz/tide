@@ -103,3 +103,15 @@ it("aborts obsolete reads and ignores their late responses", async () => {
  expect(rows()).toHaveLength(0);
  expect(screen.getByText("No retained dispatch Jobs in this scope.")).toBeInTheDocument();
 });
+
+it("uses the archived execution times and never presents an expired Pod as a log source", async () => {
+ const archived = { ...job(task, "executor"), state: "Completed", archived: true, createdAt: null, requestedAt: "2026-10-04T10:01:00Z", completedAt: "2026-10-04T10:02:00Z", settledCents: 37, pods: [] };
+ vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ...inventory, dispatches: [archived] }) } as Response);
+ render(roster(task));
+ await screen.findByRole("table");
+ const row = rows()[0];
+ expect(row).toHaveTextContent("Live logs unavailable");
+ expect(row).toHaveTextContent("Settled $0.37");
+ expect(Array.from(row.querySelectorAll("time"), el => el.dateTime)).toEqual([archived.requestedAt, archived.completedAt]);
+ expect(screen.queryByRole("button", { name: /Pod/ })).not.toBeInTheDocument();
+});

@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/owner"
+	"github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -334,5 +335,78 @@ func TestScopeInventoryUsesDirectReader(t *testing.T) {
 	}
 	if len(members) != 1 {
 		t.Fatalf("unexpected members: %+v", members)
+	}
+}
+
+func TestDispatchInventoryRetainsAuthenticatedExpiredJobs(t *testing.T) {
+	fixture, project, _, task := stageArtifactFixture(t)
+	if err := corev1.AddToScheme(fixture.Client.Scheme()); err != nil {
+		t.Fatal(err)
+	}
+	if err := batchv1.AddToScheme(fixture.Client.Scheme()); err != nil {
+		t.Fatal(err)
+	}
+	h := DispatchesHandler{Client: fixture.Client, JobsReader: fixture.JobsReader, StageWorkspaceRoot: fixture.StageWorkspaceRoot}
+	router := chi.NewRouter()
+	router.Get("/projects/{name}/dispatches", h.Get)
+	path := "/projects/" + project.Name + "/dispatches?namespace=" + project.Namespace + "&projectUid=" + string(project.UID)
+	read := func() dispatchInventory {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		var result dispatchInventory
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &result) != nil {
+			t.Fatal("roster unavailable", rec.Code, rec.Body.String())
+		}
+		return result
+	}
+	want := map[string]string{task.Status.StageExecution.JobUID: "executor", task.Status.StageCheckExecution.JobUID: "verifier"}
+	result := read()
+	for _, row := range result.Dispatches {
+		if want[row.UID] != row.Role || row.Owner.UID != string(task.UID) || len(row.Pods) != 0 || row.CompletedAt == nil || row.Attempt == nil {
+			t.Fatal("unbound history row", row)
+		}
+		delete(want, row.UID)
+	}
+	if len(want) != 0 {
+		t.Fatal("missing archived Task Jobs", len(want))
+	}
+	h.StageWorkspaceRoot = t.TempDir()
+	if unavailable := read(); len(unavailable.Dispatches) != 0 || unavailable.Coverage == result.Coverage {
+		t.Fatal("missing archive must be reported without attributing unverified Jobs")
+	}
+}
+
+func TestDispatchInventoryMergesOnlyTheOriginalJob(t *testing.T) {
+	owner := dispatchOwner{Kind: "Stage", Name: "root", UID: "root-1"}
+	members := map[string]dispatchOwner{owner.UID: owner}
+	row := dispatchRow{UID: "live", Name: "review", Owner: owner, JobRole: "planner", Role: "planner", Attempt: new(3), Pods: []dispatchPod{{UID: "live-pod"}}}
+	receipt := stage.SettledDispatch{Owner: tidev1alpha3.ScopeRef{Kind: owner.Kind, Name: owner.Name, UID: owner.UID}, JobName: row.Name, JobUID: row.UID, Attempt: 3, Role: "verifier", Candidate: 1, Seat: 1, CostCents: 37}
+	makeInventory := func() dispatchInventory { return dispatchInventory{Dispatches: []dispatchRow{row}} }
+	for _, change := range []func(*stage.SettledDispatch){
+		func(d *stage.SettledDispatch) { d.Attempt++ },
+		func(d *stage.SettledDispatch) { d.JobName = "another" },
+		func(d *stage.SettledDispatch) { d.Candidate = 0 },
+	} {
+		bad := receipt
+		change(&bad)
+		test := makeInventory()
+		if err := addSettledDispatches(&test, members, nil, []stage.SettledDispatch{bad}); err == nil || test.Dispatches[0].SettledCents != nil {
+			t.Fatal("attributed settlement to the wrong live Job")
+		}
+	}
+	inventory := makeInventory()
+	expired := receipt
+	expired.JobUID = "expired"
+	if err := addSettledDispatches(&inventory, members, nil, []stage.SettledDispatch{receipt, expired}); err != nil {
+		t.Fatal(err)
+	}
+	if len(inventory.Dispatches) != 2 {
+		t.Fatal("duplicate or missing Job")
+	}
+	for _, d := range inventory.Dispatches {
+		if d.Role != "verifier" || d.JobRole != "planner" || d.SettledCents == nil || *d.SettledCents != 37 || d.Archived != (d.UID == "expired") || (len(d.Pods) > 0) != (d.UID == "live") {
+			t.Fatal("lost lane identity or reassigned a Pod", d)
+		}
 	}
 }

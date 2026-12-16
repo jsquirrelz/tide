@@ -300,6 +300,7 @@ func testPlannerReviewPrefix(t *testing.T, mixed bool) {
 func assertPlannerWinnerPublication(t *testing.T, w PlannerIntentWriter, status *publicationTestWriter, last *tidev1.Stage, completed []PlannerRoundReceipt) {
 	t.Helper()
 	ctx := context.Background()
+	assertPlannerDispatches(t, w, last, completed)
 	first := completed[0]
 	if err := status.client.Create(ctx, rootArtifactProject(first.Input.BaseCommit)); err != nil {
 		t.Fatal(err)
@@ -356,5 +357,33 @@ func assertPlannerWinnerPublication(t *testing.T, w PlannerIntentWriter, status 
 		if record.Settlements[i] != slot.Settlement || slot.Settlement.ExecutionID != slot.Execution.ID {
 			t.Fatal("lost slot settlement", i)
 		}
+	}
+}
+
+func assertPlannerDispatches(t *testing.T, w PlannerIntentWriter, last *tidev1.Stage, completed []PlannerRoundReceipt) {
+	t.Helper()
+	ctx := context.Background()
+	project := last.Spec.ProjectRef
+	rows, err := ReadSettledDispatches(ctx, w.Repository, last.Namespace, project, len(completed))
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("expected four archived planning Jobs, got %d, error %v", len(rows), err)
+	}
+	for _, row := range rows {
+		if row.Attempt < 1 || row.Attempt > 4 {
+			t.Fatal("invalid planning attempt", row.Attempt)
+		}
+		receipt := completed[row.Attempt-1]
+		slot := receipt.Input.Round.Slot
+		if row.ID != receipt.Execution.ID || row.JobUID != receipt.Execution.JobUID || row.CostCents != 37 ||
+			row.Role != slot.Role || row.Candidate != slot.Candidate || row.Seat != slot.Seat || row.Owner != receipt.Input.Stage {
+			t.Fatal("lost archived planner or verifier identity", row)
+		}
+	}
+	if partial, err := ReadSettledDispatches(ctx, w.Repository, last.Namespace, project, 3); err == nil || partial != nil {
+		t.Fatal("accepted truncated history")
+	}
+	project.UID = "another-project"
+	if partial, err := ReadSettledDispatches(ctx, w.Repository, last.Namespace, project, 4); err == nil || partial != nil {
+		t.Fatal("accepted foreign history")
 	}
 }

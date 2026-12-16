@@ -13,7 +13,9 @@ package api
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -22,6 +24,7 @@ import (
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/owner"
+	"github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -32,7 +35,7 @@ import (
 const dispatchInventoryLimit = 4096
 const dispatchReducerRole = "reducer"
 
-// DispatchesHandler projects current retained Jobs, never synthetic task attempts.
+// DispatchesHandler joins actual Job UIDs to retained execution evidence.
 type DispatchesHandler struct {
 	Client             client.Client
 	JobsReader         client.Reader
@@ -54,19 +57,22 @@ type dispatchPod struct {
 	Containers []string        `json:"containers"`
 }
 type dispatchRow struct {
-	UID         string        `json:"uid"`
-	Name        string        `json:"name"`
-	Namespace   string        `json:"namespace"`
-	Role        string        `json:"role"`
-	JobRole     string        `json:"jobRole"`
-	Activity    string        `json:"activity"`
-	Owner       dispatchOwner `json:"owner"`
-	Attempt     *int          `json:"attempt,omitempty"`
-	State       string        `json:"state"`
-	CreatedAt   metav1.Time   `json:"createdAt"`
-	StartedAt   *metav1.Time  `json:"startedAt,omitempty"`
-	CompletedAt *metav1.Time  `json:"completedAt,omitempty"`
-	Pods        []dispatchPod `json:"pods"`
+	Archived     bool          `json:"archived,omitempty"`
+	RequestedAt  *metav1.Time  `json:"requestedAt,omitempty"`
+	SettledCents *int64        `json:"settledCents,omitempty"`
+	UID          string        `json:"uid"`
+	Name         string        `json:"name"`
+	Namespace    string        `json:"namespace"`
+	Role         string        `json:"role"`
+	JobRole      string        `json:"jobRole"`
+	Activity     string        `json:"activity"`
+	Owner        dispatchOwner `json:"owner"`
+	Attempt      *int          `json:"attempt,omitempty"`
+	State        string        `json:"state"`
+	CreatedAt    metav1.Time   `json:"createdAt"`
+	StartedAt    *metav1.Time  `json:"startedAt,omitempty"`
+	CompletedAt  *metav1.Time  `json:"completedAt,omitempty"`
+	Pods         []dispatchPod `json:"pods"`
 }
 type dispatchInventory struct {
 	ProjectUID string        `json:"projectUid"`
@@ -121,7 +127,14 @@ func (h *DispatchesHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 422, "namespace dispatch inventory exceeds the supported 4096-object read bound")
 		return
 	}
-	writeJSON(w, 200, projectDispatches(ns, uid, members, jobs.Items, dispatchPodsByJob(pods.Items)))
+	result := projectDispatches(ns, uid, members, jobs.Items, dispatchPodsByJob(pods.Items))
+	if project.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
+		if !h.includeStageHistory(ctx, reader, &project, &result, members, jobs.Items) {
+			writeError(w, http.StatusConflict, "dispatch membership changed during read")
+			return
+		}
+	}
+	writeJSON(w, 200, result)
 }
 
 func dispatchPodsByJob(pods []corev1.Pod) map[string][]dispatchPod {
@@ -321,4 +334,115 @@ func dispatchOwnerFromObject(kind string, obj client.Object, parentUID string) d
 		member.Rung = task.Spec.Rung
 	}
 	return member
+}
+
+// A missing archive limits coverage. A replaced Project or changed membership
+// invalidates the entire response, including any live log targets.
+func (h *DispatchesHandler) includeStageHistory(ctx context.Context, reader client.Reader, project *tidev1alpha3.Project, result *dispatchInventory, members map[string]dispatchOwner, jobs []batchv1.Job) bool {
+	result.Coverage = "Current Jobs and Pods only. Retained settlement history is unavailable."
+	repo, closeRepo, archiveErr := openStageArtifactRepository(h.StageWorkspaceRoot, string(project.UID))
+	if archiveErr == nil {
+		defer closeRepo()
+		owner := tidev1alpha3.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+		history, err := stage.ReadSettledDispatches(ctx, repo, project.Namespace, owner, dispatchInventoryLimit)
+		if err == nil {
+			if err = addSettledDispatches(result, members, jobs, history); err != nil {
+				result.Coverage = "Current Jobs and Pods only. Retained dispatch history could not be reconciled."
+			}
+		}
+	}
+	var fresh tidev1alpha3.Project
+	if err := reader.Get(ctx, client.ObjectKeyFromObject(project), &fresh); err != nil || fresh.UID != project.UID || !fresh.DeletionTimestamp.IsZero() {
+		return false
+	}
+	observed, objects, err := h.stageScopeMembers(ctx, &fresh)
+	if err != nil || !maps.Equal(members, observed) {
+		return false
+	}
+	if archiveErr == nil {
+		// Review Jobs use the planner accounting lane. The signed transport
+		// is bound to the immutable planner input, which supplies the role.
+		byJob := map[string]*tidev1alpha3.Stage{}
+		for _, entry := range objects {
+			if scope, ok := entry.object.(*tidev1alpha3.Stage); ok {
+				if e := scope.Status.PlannerExecution; e != nil && !e.Settled && e.JobUID != "" {
+					byJob[e.JobUID] = scope
+				}
+			}
+		}
+		for i := range result.Dispatches {
+			row := &result.Dispatches[i]
+			scope := byJob[row.UID]
+			if scope == nil || row.Archived {
+				continue
+			}
+			e := scope.Status.PlannerExecution
+			if row.Name != e.JobName || row.Owner.UID != e.OwnerUID || row.JobRole != "planner" || row.Attempt == nil || *row.Attempt != int(e.Attempt) {
+				return false
+			}
+			input, err := stage.ReadPlannerExecutionInput(ctx, repo, scope)
+			if err == nil && input.Round != nil {
+				slot := input.Round.Slot
+				row.Role, row.Activity = slot.Role, planningActivity(slot.Candidate, slot.Seat)
+			}
+		}
+	}
+	return true
+}
+
+func planningActivity(candidate int32, seat int) string {
+	if seat > 0 {
+		return fmt.Sprintf("Proposal %d review %d", candidate, seat)
+	}
+	return fmt.Sprintf("Proposal %d", candidate)
+}
+
+// addSettledDispatches is all-or-nothing. Live Pods only ever attach to their
+// original Job. A replacement using the same name has a different UID.
+func addSettledDispatches(inventory *dispatchInventory, members map[string]dispatchOwner, jobs []batchv1.Job, receipts []stage.SettledDispatch) error {
+	live := make(map[string]int, len(inventory.Dispatches))
+	rows := slices.Clone(inventory.Dispatches)
+	for i, row := range rows {
+		live[row.UID] = i
+	}
+	known := make(map[string]bool, len(jobs))
+	for i := range jobs {
+		known[string(jobs[i].UID)] = true
+	}
+	for _, d := range receipts {
+		owner, ok := members[d.Owner.UID]
+		if !ok || owner.Name != d.Owner.Name || owner.Kind != d.Owner.Kind {
+			continue
+		}
+		jobRole, activity := d.Role, d.Role
+		if d.Candidate != 0 {
+			jobRole = "planner"
+			activity = planningActivity(d.Candidate, d.Seat)
+		}
+		if idx, present := live[d.JobUID]; present {
+			row := &rows[idx]
+			if row.Name != d.JobName || row.Owner.UID != owner.UID || row.Attempt == nil || *row.Attempt != int(d.Attempt) || row.JobRole != jobRole {
+				return fmt.Errorf("settled dispatch disagrees with Job")
+			}
+			if d.Candidate != 0 {
+				row.Role, row.Activity = d.Role, activity
+			}
+			row.SettledCents = new(d.CostCents)
+			continue
+		}
+		if known[d.JobUID] || len(rows) >= dispatchInventoryLimit {
+			return fmt.Errorf("unbound dispatch identity or excessive inventory")
+		}
+		rows = append(rows, dispatchRow{UID: d.JobUID, Name: d.JobName, Namespace: inventory.Namespace, Role: d.Role, JobRole: jobRole, Activity: activity, Owner: owner,
+			Attempt: new(int(d.Attempt)), State: d.State, Archived: true, RequestedAt: &d.RequestedAt, CompletedAt: d.FinishedAt, SettledCents: new(d.CostCents), Pods: []dispatchPod{}})
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Name == rows[j].Name {
+			return rows[i].UID < rows[j].UID
+		}
+		return rows[i].Name < rows[j].Name
+	})
+	inventory.Dispatches = rows
+	inventory.Coverage = "Current Jobs and Pods plus settled Jobs with retained receipts and known owners. Archived times show requests and completion. Live logs require a retained Pod."
+	return nil
 }

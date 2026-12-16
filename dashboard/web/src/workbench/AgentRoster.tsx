@@ -5,10 +5,16 @@ import type { WorkbenchScope } from "./legacy";
 type Dispatch = {
   uid: string; name: string; namespace: string; role: string; activity: string;
   owner: { kind: ResourceKind; name: string; uid: string; parentUid?: string };
-  attempt?: number; state: string; createdAt: string; startedAt?: string; completedAt?: string;
+  attempt?: number; state: string; createdAt: string | null; startedAt?: string; completedAt?: string;
+  requestedAt?: string; archived?: boolean; settledCents?: number;
   pods: { name: string; uid: string; phase: string; containers: string[] }[];
 };
 type Inventory = { projectUid: string; namespace: string; fetchedAt: string; coverage: string; dispatches: Dispatch[] };
+
+function DispatchTime({ label, value }: { label: string; value?: string | null }) {
+  if (!value || !Number.isFinite(Date.parse(value))) return null;
+  return <small>{label} <time dateTime={value}>{new Date(value).toLocaleTimeString()}</time></small>;
+}
 
 export default function AgentRoster({ project, selection, scopes, onSelect }: { project: ProjectScope; selection: WorkbenchSelection; scopes: WorkbenchScope[]; onSelect: (selection: WorkbenchSelection) => void }) {
   const identity = JSON.stringify([project.namespace, project.name, project.uid]);
@@ -74,8 +80,33 @@ export default function AgentRoster({ project, selection, scopes, onSelect }: { 
     onSelect(selectDispatch({ owner: { project, kind: row.owner.kind, name: row.owner.name, uid: row.owner.uid }, jobName: row.name, jobUid: row.uid, attempt: row.attempt, podName: pod?.name, podUid: pod?.uid, container }));
   }
   return <>
-    <p>{dispatches.length} dispatches · <time dateTime={data.fetchedAt}>{new Date(data.fetchedAt).toLocaleTimeString()}</time></p>
+    <p>{dispatches.length} {dispatches.length === 1 ? "dispatch" : "dispatches"} · <time dateTime={data.fetchedAt}>{new Date(data.fetchedAt).toLocaleTimeString()}</time></p>
     <p className="tide-muted">{data.coverage}</p>
-    {dispatches.length === 0 ? <p>No retained dispatch Jobs in this scope.</p> : <table className="tide-agent-table"><thead><tr><th>Activity / owner</th><th>State / attempt</th><th>Source</th></tr></thead><tbody>{dispatches.map(row => <tr key={row.uid} aria-selected={selection.dispatch?.jobUid === row.uid}><td><button onClick={() => choose(row)}>{row.activity}<small>{row.owner.kind}/{row.owner.name}</small></button><small>Role: {row.role}</small></td><td>{row.state}<small>Attempt {row.attempt ?? "unavailable"}</small><time dateTime={row.startedAt ?? row.createdAt}>{new Date(row.startedAt ?? row.createdAt).toLocaleTimeString()}</time></td><td>{row.pods.length ? row.pods.map(pod => <button key={pod.uid} onClick={() => choose(row, pod)} title={pod.name}>{pod.phase || "Unknown"} Pod<small>{pod.name}</small></button>) : "Pod unavailable"}</td></tr>)}</tbody></table>}
+    {dispatches.length === 0 ? <p>No retained dispatch Jobs in this scope.</p> : (
+      <table className="tide-agent-table">
+        <thead><tr><th>Activity / owner</th><th>State / attempt</th><th>Source</th></tr></thead>
+        <tbody>{dispatches.map(row => (
+          <tr key={row.uid} aria-selected={selection.dispatch?.jobUid === row.uid}>
+            <td>
+              <button onClick={() => choose(row)}>{row.activity}<small>{row.owner.kind}/{row.owner.name}</small></button>
+              <small>Role: {row.role}</small>
+            </td>
+            <td>
+              {row.state}<small>Attempt {row.attempt ?? "unavailable"}</small>
+              {row.archived ? <>
+                <DispatchTime label="Requested" value={row.requestedAt} />
+                <DispatchTime label="Finished" value={row.completedAt} />
+              </> : <DispatchTime label={row.startedAt ? "Started" : "Created"} value={row.startedAt ?? row.createdAt} />}
+              {row.settledCents != null && <small>Settled ${(row.settledCents / 100).toFixed(2)}</small>}
+            </td>
+            <td>{row.archived ? <>Archived Job<small>Live logs unavailable</small></> : row.pods.length ? row.pods.map(pod => (
+              <button key={pod.uid} onClick={() => choose(row, pod)} title={pod.name}>
+                {pod.phase || "Unknown"} Pod<small>{pod.name}</small>
+              </button>
+            )) : "Pod unavailable"}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    )}
   </>;
 }

@@ -92,7 +92,7 @@ func scanSettlementOwnerReferences(ctx context.Context, repo *gogit.Repository, 
 func supportedSettlementScanPrefix(prefix string) bool {
 	return prefix == taskSettlementReferencePrefix || prefix == taskCheckSettlementReferencePrefix ||
 		prefix == outcomeSettlementReferencePrefix || prefix == verificationLoopReferencePrefix ||
-		prefix == plannerProposalReferencePrefix || prefix == verificationLoopTaskInputPrefix
+		prefix == plannerSettlementReferencePrefix || prefix == plannerProposalReferencePrefix || prefix == verificationLoopTaskInputPrefix
 }
 
 func taskSettlementReferenceRoot(repo *gogit.Repository) (*os.Root, error) {
