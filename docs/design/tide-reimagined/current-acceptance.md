@@ -1,5 +1,16 @@
 # Current adoption acceptance
 
+## 2026-12-16 — Bounded Stage quality repair
+
+[Five API cases](evidence/stage-quality-20261216/qualification.json)
+passed on `118532f6`. Revision two reached independent Stage acceptance
+through revised evidence and through a Task that integrated a new commit.
+The original loop accounted for 49 and 103 fixture cents respectively.
+Two exhaustion paths and the approval hold preserved the failed verdict.
+The [adoption record](adoption-record.md#december-16-bounded-stage-quality-repair)
+includes exact charges, the initial macOS timeout and crash, and the
+unchanged passing race rerun. Shipping-image interruption tests remain open.
+
 ## 2026-12-16 — Independent Task check retries
 
 [Worker and controller checks](evidence/stage-task-infrastructure-20261216/qualification.json)
@@ -287,7 +298,7 @@ Scoped results below leave the shipping procedures open.
 | A04 | Scoped materialization recovery PASS | [Reconciler replay](evidence/stage-admission-20261215.json) retained both Task UIDs and the seal across six write interruptions. A foreign same-name child stayed unchanged and prevented a seal. Reporter replay and manager process restart remain open. |
 | A05 | Revision-bound CLI partially demonstrated | [Gated CLI evidence](evidence/stage-a02-gated-20261215/overlap.json) recorded a wrong-digest rejection and two current approvals. The [read-only handoff](evidence/stage-a02-gated-20261215/approval.json) matched the revision and identities. [CLI and API checks](evidence/stage-admission-20261215.json) refused ambiguity, stale version, sibling UID and wrong revision or digest. Material revision two remains open. |
 | A06 | Recovery checks and live diagnostic PASS, shipping open | [API and CLI checks](evidence/stage-halt-20261215.json), [unknown holds](evidence/stage-admission-20261215.json), [live restart](evidence/stage-halt-live-20261215/run.json) and [status replay](evidence/stage-halt-live-20261215/replay.json) demonstrate repair, stale refusal, exact resume and sibling acceptance. Open controls include terminal executor failure, independently eligible executor and verifier holds and the shipping rerun. |
-| A07 | Partial | [Activation expiry](evidence/stage-outcome-activation-expiry.json) and [Task transport retries](evidence/stage-task-infrastructure-20261216/qualification.json) passed scoped checks. Live restarts, quality repairs and separate integration and acceptance failures remain open. |
+| A07 | Partial | [Activation expiry](evidence/stage-outcome-activation-expiry.json), [Task transport retries](evidence/stage-task-infrastructure-20261216/qualification.json) and [bounded Stage repairs](evidence/stage-quality-20261216/qualification.json) passed scoped checks. Live restarts and independent integration and acceptance faults remain open. |
 | A08 | Complete runtime NOT RUN | Rescope, independent continuation and pinned dependencies. |
 | A09 | Complete runtime NOT RUN | Simultaneous ancestor/Project limits, restart and Unknown. |
 | A10 | Complete runtime NOT RUN | Write interruptions, TTL cleanup and uniqueness. |

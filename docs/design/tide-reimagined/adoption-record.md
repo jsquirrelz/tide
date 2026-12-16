@@ -1,5 +1,56 @@
 # Adoption implementation record
 
+## December 16 bounded Stage quality repair
+
+The [A07 repair record](evidence/stage-quality-20261216/qualification.json)
+covers `118532f6`. A rejected no-work plan led to two distinct successful
+repairs. One planner revised the evidence for independent review. The
+other created a Task that produced a new Git commit. Its executor and
+independent check settled before integration and the second Stage check.
+Both final evaluations used a fresh Job and the first evaluation's clock.
+
+| Case | Loop debits in fixture cents | Project cents | Tokens | Result |
+| --- | --- | --- | --- | --- |
+| [Zero repairs](evidence/stage-quality-20261216/exhaustion.json) | 13 | 50 | 140 | Exhausted after one evaluation |
+| [Review required](evidence/stage-quality-20261216/approval.json) | 13 | 50 | 140 | Held for operator approval |
+| [Second rejection](evidence/stage-quality-20261216/bounded.json) | 13 + 17 + 19 | 86 | 180 | Exhausted after two evaluations |
+| [Revised evidence](evidence/stage-quality-20261216/repair.json) | 13 + 17 + 19 | 86 | 180 | Stage accepted |
+| [Task repair](evidence/stage-quality-20261216/task.json) | 13 + 17 + 41 + 13 + 19 | 140 | 320 | Task and Stage accepted |
+
+The initial plan cost 37 fixture cents outside the loop. Each case used
+the Kubernetes test API, real Project Leases and retained Git artifacts.
+The suite supplies terminal Job status and worker output. Its schema-only
+client called the enabled validators directly before publishing the repair
+and creating its Task. No Pods ran and no provider was billed.
+
+The planner could not dispatch past the original hour or exceed its
+1,000-cent budget after the reservation store was replaced. Disabling
+admission and dispatch allowed existing work to settle without publishing
+a new revision. Reconciliation recovered a lost plan patch response
+without a second patch. The validator rejected a changed goal and a
+forged artifact hash. Terminal replay left the Stage resource version
+and Project debit unchanged. The second rejection originally displayed
+only 13 cents. Rebuilding the projection from the retained loop corrected
+it to 49 cents.
+
+Both lint targets passed, as did 47 uncached Go unit packages, the
+2,759-test inventory and all nine fast integration groups. The full API
+suites passed 72 and 474 cases with no skips. Generation and checks left
+all 1,569 compared inputs unchanged. The chart reproducibility hook passed.
+
+The first uncached race run timed out waiting for a Git child in the
+Stage group. A controller child crashed before Git started. Sampling
+the first child and symbolizing the second crash against the matching
+executable UUID located both in ThreadSanitizer's trace switch. An
+unchanged serial rerun passed 317 Stage and 201 controller tests with
+five existing skips. Both runs used the original Go timeout and outer
+watchdog. Neither logged a data race. The intermittent macOS failure
+remains unresolved.
+
+These checks establish in-process recovery for the tested cases. A07
+still requires process restarts during bounded work, separate integration
+and acceptance failures, and verification on shipping images.
+
 ## December 16 Task verifier infrastructure retries
 
 The [A07 check record](evidence/stage-task-infrastructure-20261216/qualification.json)

@@ -45,6 +45,22 @@ iteration counts evaluator attempts starting at 1; effectiveMaxIterations is
 the adapter. This explicit conversion must be covered by A07.
 Task's current VerificationSpec and its locking semantics remain unchanged.
 
+A repairable independent Stage verdict can request the next revision
+of a planner-authored plan. The planner input binds the original loop ID,
+the exact retained verdict artifact and bounded findings. The proposal
+must preserve the original goal, policy and acceptance criteria. A
+parent-supplied plan requires parent rescope. The old seal remains in
+the retained evaluator input and a stale approval cannot authorize the
+new revision. At exhaustion, `requireApproval` and `escalate` produce
+distinct holds. Neither launches another attempt.
+
+The original evaluation starts `loopStartedAt`. The retained membership
+chain connects its paid replacement planner, direct repair Task executors
+and checks, and subsequent independent evaluation. The chain supplies the
+original deadline and budget. `loopStatus` projects the current iteration,
+limit, most recent evaluation and settled cost. Financial and admission
+checks authenticate the original records independently of this display.
+
 Native Task integration-head rechecks and verifier inference transport
 retries count as infrastructure attempts. Quality repairs use a separate
 counter. The shared infrastructure window begins at the first independent
