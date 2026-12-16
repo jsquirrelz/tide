@@ -31,6 +31,7 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -328,7 +329,7 @@ func TestStagePlanningCapabilityInheritance(t *testing.T) {
 				layers = append(layers, stageadmission.PolicyLayer{Source: stageadmission.PolicySource{Kind: "Stage", UID: "child"}, Policy: &tidev1.StagePolicy{Planning: local}})
 			}
 			policy := stageadmission.ResolvePolicy(layers...)
-			err := checkStagePlanningCapability(policy)
+			_, err := (&StageReconciler{}).resolveStagePlanningRound(&tidev1.Project{}, policy)
 			unavailable := scenario == "generateAndFilter" || scenario == "tournament"
 			if errors.Is(err, errStageCapabilityUnavailable) != unavailable {
 				t.Fatalf("capability classification: %v", err)
@@ -342,6 +343,40 @@ func TestStagePlanningCapabilityInheritance(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestStagePlanningRoundAdmission(t *testing.T) {
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{UID: "stage-round"}}
+	project.Spec.Budget.AbsoluteCapCents = 1501
+	policy := stageadmission.ResolvePolicy(stageadmission.PolicyLayer{
+		Source: stageadmission.PolicySource{Kind: "Project", UID: string(project.UID)},
+		Policy: &tidev1.StagePolicy{Planning: &tidev1.StagePlanningPolicy{Strategy: new("generateAndFilter")}},
+	})
+	r := &StageReconciler{Deps: PlannerReconcilerDeps{
+		Reservations: budget.NewReservationStore(), ReserveEstimateCents: 250,
+		GenerateFilterDefaults: map[string]pkgdispatch.GenerateFilterLevelDefault{"phase": {Enabled: true, N: 3}},
+	}}
+	if _, err := r.resolveStagePlanningRound(project, policy); !errors.Is(err, errStageCapabilityUnavailable) {
+		t.Fatal("legacy Phase settings enabled Stage planning", err)
+	}
+	r.Deps.GenerateFilterDefaults[stagePlannerLevel] = pkgdispatch.GenerateFilterLevelDefault{Enabled: true, N: 3}
+	round, err := r.resolveStagePlanningRound(project, policy)
+	if err != nil || round == nil || round.Candidates != 3 {
+		t.Fatal("configured Stage round unavailable", err)
+	}
+	r.Deps.Reservations.ReserveNonExecutorForProject(project, "other", 1)
+	if _, err := r.resolveStagePlanningRound(project, policy); !errors.Is(err, errStagePlanningHeld) || errors.Is(err, errStageCapabilityUnavailable) {
+		t.Fatal("round must fit every planner and verifier within Project headroom", err)
+	}
+	r.Deps.Reservations.Release("other")
+	project.Spec.Fanout = &tidev1.FanoutConfig{MaxShape: new(int32(2))}
+	if _, err := r.resolveStagePlanningRound(project, policy); !errors.Is(err, errStageCapabilityUnavailable) {
+		t.Fatal("candidate count bypassed maxShape", err)
+	}
+	project.Spec.Fanout = &tidev1.FanoutConfig{AggregateCap: new(int32(2))}
+	if _, err := r.resolveStagePlanningRound(project, policy); !errors.Is(err, errStagePlanningHeld) || errors.Is(err, errStageCapabilityUnavailable) {
+		t.Fatal("aggregate cap must hold the full round", err)
 	}
 }
 

@@ -153,8 +153,12 @@ func (r *StageReconciler) stagePlannerInput(ctx context.Context, repo *gogit.Rep
 		return nil, nil, err
 	}
 	policy := stageadmission.ResolvePolicy(ancestry.PolicyLayers()...)
-	if err := checkStagePlanningCapability(policy); err != nil {
+	round, err := r.resolveStagePlanningRound(ancestry.Project, policy)
+	if err != nil {
 		return nil, nil, err
+	}
+	if round != nil {
+		return nil, nil, fmt.Errorf("%w: %w: %s requires a Stage planning round, cannot publish a single planner intent", errStagePlanningHeld, errStageCapabilityUnavailable, round.Strategy)
 	}
 	inventory, err := stageadmission.ReadProjectInventory(ctx, r.APIReader, ancestry.Project)
 	if err != nil {
@@ -308,18 +312,38 @@ func (r *StageReconciler) stagePlanningHeadroom(ctx context.Context, ancestry *s
 	return nil
 }
 
-// Strategy support is explicit and independent of Stage depth. Disabled planning
-// needs a supplied plan; it must not be reported as an unavailable runtime.
-func checkStagePlanningCapability(policy stageadmission.ResolvedPolicy) error {
+// A nil round with no error means single planning. Disabled authoring
+// requires a supplied plan. Each advanced strategy needs its own Stage
+// configuration and headroom for all candidates, checks and paid reduction.
+func (r *StageReconciler) resolveStagePlanningRound(project *tidev1.Project, policy stageadmission.ResolvedPolicy) (*pkgdispatch.StagePlanningRound, error) {
 	if err := stageadmission.ValidatePolicy(policy.Policy); err != nil {
-		return err
+		return nil, err
 	}
 	if policy.Policy == nil || policy.Policy.Planning == nil || policy.Policy.Planning.Enabled == nil || !*policy.Policy.Planning.Enabled {
-		return fmt.Errorf("%w: planning is disabled; a supplied plan is required", errStagePlanningHeld)
+		return nil, fmt.Errorf("%w: planning is disabled; a supplied plan is required", errStagePlanningHeld)
 	}
-	strategy := policy.Policy.Planning.Strategy
-	if strategy == nil || *strategy != "single" {
-		return fmt.Errorf("%w: %w: selected Stage planning strategy is not qualified", errStagePlanningHeld, errStageCapabilityUnavailable)
+	planning := policy.Policy.Planning
+	if planning.Strategy == nil {
+		return nil, fmt.Errorf("%w: %w: missing Stage planning strategy", errStagePlanningHeld, errStageCapabilityUnavailable)
 	}
-	return nil
+	if *planning.Strategy == "single" {
+		return nil, nil
+	}
+	rails := ResolveTidepoolRails(project, stagePlannerLevel, r.Deps.FanoutDefaults)
+	round, err := pkgdispatch.ResolveStagePlanningRound(*planning.Strategy, planning.Candidates,
+		r.Deps.GenerateFilterDefaults[stagePlannerLevel], r.Deps.TournamentDefaults[stagePlannerLevel], rails.MaxShape)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w: %w", errStagePlanningHeld, errStageCapabilityUnavailable, err)
+	}
+	if int(round.Candidates) > rails.AggregateCap {
+		return nil, fmt.Errorf("%w: Stage planning candidates exceed the aggregate cap", errStagePlanningHeld)
+	}
+	estimate, err := round.EstimateCents(r.Deps.ReserveEstimateCents)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errStagePlanningHeld, err)
+	}
+	if project == nil || r.Deps.Reservations == nil || !r.Deps.Reservations.HasHeadroom(project, estimate) {
+		return nil, fmt.Errorf("%w: Stage planning round requires %d cents of Project headroom", errStagePlanningHeld, estimate)
+	}
+	return round, nil
 }

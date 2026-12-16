@@ -437,14 +437,15 @@ subagent:
   # candidate PLANNERS generated in parallel at a planner seam, judged by a
   # deterministic K=1-verifier-per-candidate reduce (zero LLM-judge spend;
   # see plan 59-05), only the winner's children materialize. Deliberately
-  # OFF at ALL FOUR levels on every fresh install (D-15) — unlike
+  # OFF on every fresh install (D-15) — unlike
   # subagent.verify.levels above, this is a quality/cost MULTIPLIER (N
   # planner dispatches instead of 1), not a safety default, so there is NO
   # verify-style sticky install-ON tri-state (no posture key, no
   # tide-verify-posture-equivalent marker ConfigMap) — an operator opts a
-  # level in explicitly. Only plan|phase|milestone|project are valid keys —
-  # task is NOT a generate-filter level (the plan seam fans out
-  # plan-level planners, not task execution). n:3 is the D-14 default
+  # level in explicitly. Valid keys are plan, phase, milestone, project
+  # and stage. Omit stage for compatibility with older managers. Its
+  # candidate settings apply at every depth and do not enable dispatch.
+  # n:3 is the D-14 default
   # candidate count; the CEL floor is 2 (ParseGenerateFilterLevelDefaults
   # rejects n<2), the ceiling is the fanout.levels maxShape rail (resolved
   # downstream, plan 59-06/59-07) — never trusted from this chart value
@@ -480,12 +481,12 @@ subagent:
   # not a safety default — a round reserves its full N·(1+K)+1 Job budget
   # up front (N candidates + N·K panel seats + 1 merge), which at D-11's
   # documented defaults (n:3, k:2) is 3·(1+2)+1 = 10 Jobs per round.
-  # Deliberately OFF at ALL FOUR levels on every fresh install, with NO
+  # Deliberately OFF on every fresh install, with NO
   # verify-style sticky install-ON tri-state (no posture key, no marker
   # ConfigMap) — mirrors generateFilter.levels' own posture above, not
-  # subagent.verify.levels'. Only plan|phase|milestone|project are valid
-  # keys — task is NOT a tournament level (task-seam/executor tournament is
-  # out of scope this phase).
+  # subagent.verify.levels'. Valid keys are plan, phase, milestone,
+  # project and stage. The stage panel is operator configuration for
+  # every depth. Omit stage when rolling back to an older manager.
   #
   # panel is deliberately OMITTED (nil) below, not shipped as a k:2/seats:[]
   # placeholder: pkg/dispatch.ParseTournamentLevelDefaults' reused

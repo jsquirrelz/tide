@@ -26,6 +26,16 @@ import (
 // schema), mirroring TestParseVerifyLevelDefaults' shape in
 // verify_defaults_test.go.
 func TestParseGenerateFilterLevelDefaults(t *testing.T) {
+	t.Run("stage has independent candidate defaults", func(t *testing.T) {
+		got, err := ParseGenerateFilterLevelDefaults(`{"stage":{"enabled":true,"n":3},"plan":{"enabled":false,"n":2}}`)
+		if err != nil || got["stage"] != (GenerateFilterLevelDefault{Enabled: true, N: 3}) || got["plan"] != (GenerateFilterLevelDefault{N: 2}) {
+			t.Fatalf("unexpected Stage and Plan defaults: %+v, %v", got, err)
+		}
+		if _, err := ParseGenerateFilterLevelDefaults(`{"stage":{"enabled":true,"n":1}}`); err == nil {
+			t.Fatal("accepted a Stage filter with too few candidates")
+		}
+	})
+
 	t.Run("empty_string", func(t *testing.T) {
 		got, err := ParseGenerateFilterLevelDefaults("")
 		if err != nil {

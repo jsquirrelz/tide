@@ -27,6 +27,20 @@ import (
 // generate_filter_defaults_test.go and reusing VerifyPanel/validateVerifyPanel
 // (Phase 58) verbatim for the K-panel sub-block.
 func TestParseTournamentLevelDefaults(t *testing.T) {
+	t.Run("stage requires an explicit independent panel", func(t *testing.T) {
+		cfg := `{"stage":{"enabled":true,"n":3,"panel":{"k":2,
+			"seats":[{"model":"m1"},{"model":"m2"}],"reduce":{"strategy":"dominance","minSuccess":1}}},
+			"phase":{"enabled":false,"n":2}}`
+		got, err := ParseTournamentLevelDefaults(cfg)
+		stage := got["stage"]
+		if err != nil || !stage.Enabled || stage.N != 3 || stage.Panel == nil || stage.Panel.K != 2 || got["phase"].Enabled {
+			t.Fatalf("unexpected Stage tournament defaults: %+v, %v", got, err)
+		}
+		if _, err := ParseTournamentLevelDefaults(`{"stage":{"enabled":true,"n":3}}`); err == nil {
+			t.Fatal("enabled a Stage tournament without a panel")
+		}
+	})
+
 	t.Run("empty_string", func(t *testing.T) {
 		got, err := ParseTournamentLevelDefaults("")
 		if err != nil {

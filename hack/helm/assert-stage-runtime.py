@@ -2,6 +2,7 @@
 """Check the shipping Stage switches and the manager permissions used during rollback."""
 from itertools import product
 from pathlib import Path
+import json
 import subprocess
 import sys
 
@@ -26,11 +27,18 @@ def render(settings, refusal=None):
     return [obj for obj in yaml.safe_load_all(result.stdout) if obj]
 
 
-def check_manager(objects, admit, dispatch, namespace):
+def check_manager(objects, admit, dispatch, namespace, planning=None):
     (pod, manager), = [(spec, container) for obj in objects if obj["kind"] == "Deployment"
                        for spec in [obj["spec"]["template"]["spec"]]
                        for container in spec["containers"] if container["name"] == "manager"]
     args = manager["args"]
+    for strategy, flag in (("generateFilter", "--generate-filter-levels-json="),
+                           ("tournament", "--tournament-levels-json=")):
+        levels, = [json.loads(arg[len(flag):]) for arg in args if arg.startswith(flag)]
+        if levels.get("stage") != (planning or {}).get(strategy):
+            sys.exit(f"Unexpected Stage planning configuration for {strategy}")
+        if any(levels[name]["enabled"] for name in ("plan", "phase", "milestone", "project")):
+            sys.exit(f"Stage settings enabled a legacy {strategy} level")
     switches = [arg for arg in args if arg.startswith(("--stage-admission-", "--stage-dispatch-"))]
     if sorted(switches) != [f"--stage-admission-enabled={admit}", f"--stage-dispatch-enabled={dispatch}"]:
         sys.exit("Expected exactly one explicit manager flag per Stage switch")
@@ -68,4 +76,15 @@ if __name__ == "__main__":
             render(flags, "Stage runtime requires controllerManager.manager.env.watchNamespace")
         scoped = flags + ["--set", f"controllerManager.manager.env.watchNamespace={NAMESPACE}"]
         check_manager(render(scoped), admission, dispatch, NAMESPACE)
-    print("Stage chart defaults, four scoped switch combinations, namespace refusals and manager RBAC passed")
+    planning = {
+        "generateFilter": {"enabled": True, "n": 3},
+        "tournament": {"enabled": True, "n": 2, "panel": {
+            "k": 2, "seats": [{"model": "one"}, {"model": "two"}],
+            "reduce": {"strategy": "dominance", "minSuccess": 1},
+        }},
+    }
+    settings = []
+    for strategy, config in planning.items():
+        settings.extend(["--set-json", f"subagent.{strategy}.levels.stage={json.dumps(config)}"])
+    check_manager(render(settings), "false", "false", None, planning)
+    print("Stage defaults, four scoped switch combinations, namespace refusals, planner settings and manager RBAC passed")

@@ -40,18 +40,14 @@ type GenerateFilterLevelDefault struct {
 	N       int32 `json:"n"`
 }
 
-// generateFilterLevelKeys is the closed set of dispatch levels a
-// generate-filter-levels-json key may name. Deliberately NO "task" key:
-// the generate-and-filter round fans out PLANNER dispatches (plan
-// decomposition, phase brief authoring, milestone/project authoring) —
-// Task is execution, not planning, and is not a generate-filter level
-// (mirrors verifyLevelKeys' reject-don't-ignore doctrine for an
-// unrecognized/mistyped Helm value).
-var generateFilterLevelKeys = map[string]bool{
+// The two multi-candidate strategies use the same planner slots. Stage is
+// independent of the legacy hierarchy, and Task is an executor slot.
+var plannerLevelKeys = map[string]bool{
 	"plan":      true,
 	"phase":     true,
 	"milestone": true,
 	"project":   true,
+	"stage":     true,
 }
 
 // generateFilterMinN is the CEL-floor-equivalent minimum candidate count —
@@ -62,7 +58,7 @@ const generateFilterMinN = 2
 
 // ParseGenerateFilterLevelDefaults unmarshals s (empty or "{}" -> empty
 // map, nil error) and validates: every key MUST be one of
-// plan|phase|milestone|project; N, when set, MUST be >= generateFilterMinN
+// plan|phase|milestone|project|stage; N, when set, MUST be >= generateFilterMinN
 // (2) — a disabled level's N is inert but still must be well-formed.
 //
 // Validation per ASVS V5 / T-59-02-01: reject malformed JSON, unknown
@@ -83,9 +79,9 @@ func ParseGenerateFilterLevelDefaults(s string) (map[string]GenerateFilterLevelD
 	}
 
 	for level, d := range raw {
-		if !generateFilterLevelKeys[level] {
+		if !plannerLevelKeys[level] {
 			return nil, fmt.Errorf(
-				"generate-filter level defaults: unknown level %q (must be one of plan|phase|milestone|project)",
+				"generate-filter level defaults: unknown level %q (must be one of plan|phase|milestone|project|stage)",
 				level)
 		}
 		if d.N < generateFilterMinN {
