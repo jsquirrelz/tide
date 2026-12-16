@@ -1,0 +1,65 @@
+{
+  "date": "2026-12-16",
+  "base": "6ea360ae77c9ae58866b9c7a7d4d9f87c294fe76",
+  "test": "test/integration/envtest/stage_import_test.go",
+  "sha256": "443991d5e8ce9d446fd9d216ae8c5e50930990821ad76c0076780e69ceeadc28",
+  "scope": "Real CLI, local Git and Kubernetes envtest API. Reconstructed Stage reconciler and reservation store for each switch change. No scheduler, provider call or Helm rollout.",
+  "command": "go test -count=1 ./test/integration/envtest -timeout=10m -run '^TestIntegrationEnvtest$' -v -ginkgo.v --ginkgo.label-filter='stage-import'",
+  "checks": [
+    {
+      "file": "recovery-import-planner-switches.log",
+      "sha256": "d6760d790f87b3f5469bb0e5bd25c81c23c8fba9495d49fddd292f8a4dba8554",
+      "observation": "Timed out waiting for the planner intent with an unpriced test model."
+    },
+    {
+      "file": "recovery-import-planner-paired.log",
+      "sha256": "45f957f4edc0c6dece425f649ec412c9da82614db8bdbdf28eaf4442c0519a56",
+      "observation": "One selected spec passed in 102.060 seconds. The unrecognized chart-only model held without a Job. A recognized model allowed the new planner intent."
+    }
+  ],
+  "identities": {
+    "legacyProjectUID": "04e27259-6778-454c-beac-42ffd26724ce",
+    "newProjectUID": "ba37dfa3-749b-45c2-9479-ce088fa75506",
+    "stageUID": "a4356a38-2636-47ee-b823-cd07f92eb20e",
+    "executionID": "tide-stage-plan-2b33683c828b805057d90772a440e835576b815d",
+    "jobUID": "506b5831-b4bd-4d0f-a855-630320f9f9ce"
+  },
+  "sourceSpentCents": 39,
+  "inheritedCents": 0,
+  "sequence": [
+    {
+      "admission": true,
+      "dispatch": false,
+      "jobs": 0,
+      "result": "Retained source artifact in a fresh planner input. No reservation."
+    },
+    {
+      "admission": false,
+      "dispatch": false,
+      "jobs": 0,
+      "result": "Identical imported intent after restart."
+    },
+    {
+      "admission": false,
+      "dispatch": true,
+      "jobs": 1,
+      "result": "One unsuspended Job under the admitted root using the original intent."
+    },
+    {
+      "admission": false,
+      "dispatch": false,
+      "recoveredCents": 250,
+      "result": "Deleted the Job by UID. Unknown cost settled at the reservation."
+    },
+    {
+      "admission": true,
+      "dispatch": false,
+      "jobs": 0,
+      "recoveredCents": 0,
+      "unknownDispatches": 1,
+      "spentCents": 250,
+      "pendingUsage": null,
+      "result": "Retained settled execution, no replay."
+    }
+  ]
+}

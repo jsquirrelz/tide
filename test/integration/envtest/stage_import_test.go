@@ -25,15 +25,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/controller"
 	stage "github.com/jsquirrelz/tide/internal/stage"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	batchv1 "k8s.io/api/batch/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -41,6 +45,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/tools/clientcmd"
 	configapi "k8s.io/client-go/tools/clientcmd/api"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -121,6 +126,9 @@ var _ = Describe("Stage import", Label("envtest", "stage-import"), func() {
 		target := &tidev1.Project{TypeMeta: metav1.TypeMeta{APIVersion: tidev1.GroupVersion.String(), Kind: "Project"}, ObjectMeta: metav1.ObjectMeta{Name: "fresh", Namespace: ns.Name}, Spec: tidev1.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: source.Spec.TargetRepo, OutcomePrompt: "Verify", Git: &tidev1.GitConfig{RepoURL: source.Spec.TargetRepo, CredsSecretRef: "destination"}}}
 		review := save("review.json", map[string]any{"apiVersion": "tide.stage-import/v1", "sourceProject": map[string]any{"name": source.Name, "namespace": ns.Name, "uid": source.UID}, "sourceCommit": artifact.Commit, "artifacts": []any{artifact}, "target": map[string]any{"name": target.Name, "namespace": ns.Name, "goal": target.Spec.OutcomePrompt}, "rootProposals": []any{roots}, "mapping": []any{map[string]any{"source": artifact, "targetChildKey": "review", "use": "candidateOutput"}}})
 		target.Spec.StageRootManifest = &review
+		target.Spec.Subagent.Vendor = "anthropic"
+		target.Spec.ProviderSecretRef = "import-provider"
+		target.Spec.Budget.AbsoluteCapCents = 1000
 		path := filepath.Join(dir, "target.json")
 		writeProject := func() {
 			raw, err := json.Marshal(target)
@@ -164,6 +172,7 @@ var _ = Describe("Stage import", Label("envtest", "stage-import"), func() {
 		repo, err := gogit.PlainCloneContext(ctx, stageRepositoryPath(&fresh), true, &gogit.CloneOptions{URL: checkout})
 		Expect(err).NotTo(HaveOccurred())
 		verifyImportedRoot(repo, &fresh, artifact, review.Commit)
+		verifyImportedDispatch(repo, &fresh, artifact)
 		Expect(k8sClient.Get(ctx, sourceKey, &existing)).To(Succeed())
 		Expect(existing.UID).To(Equal(source.UID))
 		Expect(existing.Status.Budget.CostSpentCents).To(Equal(int64(39)))
@@ -401,4 +410,113 @@ func verifyImportedRoot(repo *gogit.Repository, project *tidev1.Project, artifac
 	change := root.DeepCopy()
 	change.Spec.Goal = "Replace the reviewed task"
 	Expect(k8sClient.Update(ctx, change, client.DryRunAll)).To(MatchError(ContainSubstring("sealed")))
+}
+
+// Restart with a fresh reservation store for each switch change. The API
+// server admits real Jobs, but envtest has no scheduler or worker.
+func verifyImportedDispatch(repo *gogit.Repository, project *tidev1.Project, artifact tidev1.StageArtifactRef) {
+	GinkgoHelper()
+	roots := projectRoots(project)
+	Expect(roots).To(HaveLen(1))
+	root := &roots[0]
+	key := client.ObjectKeyFromObject(root)
+	fixture := capacityRuntime(project)
+	restart := func(admission, dispatch bool, reserved int64) *controller.StageReconciler {
+		GinkgoHelper()
+		deps := fixture().Deps
+		store := budget.NewRecoveringReservationStore()
+		scoped := client.NewNamespacedClient(k8sClient, project.Namespace)
+		Expect(budget.RecoverRetainedReservations(ctx, scoped, scoped, store)).To(Succeed())
+		Expect(store.TotalReservedForProject(project)).To(Equal(reserved))
+		return &controller.StageReconciler{
+			Client: k8sClient, APIReader: k8sClient, Scheme: k8sClient.Scheme(),
+			StageAdmissionEnabled: admission, PlannerDispatchEnabled: dispatch, OutcomeDispatchEnabled: dispatch,
+			WorkspaceRoot: stageWorkspaceRoot, SharedPVCName: project.Name,
+			Deps: controller.PlannerReconcilerDeps{
+				EndpointAdmission: deps.EndpointAdmission, Reservations: store, ReserveEstimateCents: 250,
+				SigningKey: deps.SigningKey, CredproxyImage: deps.CredproxyImage, TidePushImage: deps.TidePushImage,
+				HelmProviderDefaults: controller.ProviderDefaults{Image: "example.invalid/planner@sha256:" + strings.Repeat("b", 64), Models: map[string]string{"stage": "claude-haiku-4-5"}},
+			},
+		}
+	}
+	run := func(r *controller.StageReconciler) {
+		GinkgoHelper()
+		for range 10 {
+			result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, key, root)).To(Succeed())
+			if result.RequeueAfter != time.Second {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		Fail("import reconciliation did not acquire the Project lease")
+	}
+	jobs := func() []batchv1.Job {
+		GinkgoHelper()
+		var list batchv1.JobList
+		Expect(k8sClient.List(ctx, &list, client.InNamespace(project.Namespace))).To(Succeed())
+		return list.Items
+	}
+	By("holding a chart-only model that does not match the provider")
+	mismatch := restart(true, false, 0)
+	mismatch.Deps.HelmProviderDefaults.Models["stage"] = "fixture-planner"
+	Eventually(func() string {
+		run(mismatch)
+		Expect(root.Status.PlannerExecution).To(BeNil())
+		if c := meta.FindStatusCondition(root.Status.Conditions, "PlannerIntentReady"); c != nil {
+			return c.Message
+		}
+		return ""
+	}, "15s", "100ms").Should(ContainSubstring("vendor override requires an explicit model"))
+	Expect(jobs()).To(BeEmpty())
+
+	By("preparing an imported intent without dispatch or inherited execution authority")
+	wait := restart(true, false, 0)
+	Eventually(func() bool {
+		run(wait)
+		return root.Status.PlannerExecution != nil
+	}, "15s", "100ms").Should(BeTrue(), func() string { return fmt.Sprint(root.Status.Conditions) })
+	intent := root.Status.PlannerExecution.DeepCopy()
+	Expect(intent.OwnerUID).To(Equal(string(root.UID)))
+	Expect(intent.Input.SourceUID).To(Equal(string(root.UID)))
+	Expect(intent.ID).NotTo(BeEmpty())
+	Expect(intent.Reservation).To(BeNil())
+	input, err := stage.ReadPlannerExecutionInput(ctx, repo, root)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(input.Scope.ProjectRef.UID).To(Equal(string(project.UID)))
+	Expect(input.Scope.ContextRefs).To(Equal([]tidev1.StageArtifactRef{artifact}))
+	Expect(input.Scope.ContextRefs[0].SourceUID).NotTo(Equal(string(project.UID)))
+	Expect(input.Provider.Model).To(Equal("claude-haiku-4-5"))
+	Expect(jobs()).To(BeEmpty())
+	run(restart(false, false, 0))
+	Expect(root.Status.PlannerExecution).To(Equal(intent))
+	Expect(jobs()).To(BeEmpty())
+
+	By("dispatching already admitted work with admission disabled")
+	run(restart(false, true, 0))
+	active := jobs()
+	Expect(active).To(HaveLen(1))
+	job := &active[0]
+	Expect(metav1.IsControlledBy(job, root)).To(BeTrue())
+	Expect(job.Spec.Suspend).To(HaveValue(BeFalse()))
+	Expect(root.Status.PlannerExecution.ID).To(Equal(intent.ID))
+	Expect(root.Status.PlannerExecution.JobUID).To(Equal(string(job.UID)))
+	Expect(root.Status.PlannerExecution.Reservation).NotTo(BeNil())
+	GinkgoWriter.Printf("import source=%s project=%s stage=%s execution=%s job=%s\n", artifact.SourceUID, project.UID, root.UID, intent.ID, job.UID)
+
+	By("recovering a lost planner Job with both switches off")
+	stopped := restart(false, false, 250)
+	Expect(k8sClient.Delete(ctx, job, client.Preconditions{UID: &job.UID}, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+	run(stopped)
+	Expect(root.Status.PlannerExecution.State).To(Equal("Unknown"))
+	Expect(root.Status.PlannerExecution.SettledCostCents).To(HaveValue(Equal(int64(250))))
+	run(restart(true, false, 0))
+	Expect(root.Status.PlannerExecution.ID).To(Equal(intent.ID))
+	Expect(root.Status.PlannerExecution.Settled).To(BeTrue())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	Expect(project.Status.Budget.PendingUsage).To(BeNil())
+	Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(250)))
+	Expect(project.Status.Budget.UnknownCostDispatches).To(Equal(int64(1)))
+	Expect(jobs()).To(BeEmpty())
 }
