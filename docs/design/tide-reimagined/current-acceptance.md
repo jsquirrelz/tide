@@ -1,5 +1,13 @@
 # Current adoption acceptance
 
+## 2026-12-16 — Planning round checks
+
+[Selection, retained receipts and worker tests](evidence/stage-planning-round-20261216.json)
+passed on focused paths. Multi-candidate Job dispatch and publication still
+require runtime verification. The earlier full integration attempt failed
+during CLI linking when the host filled. The isolated node recovered with
+its original identity. This diagnostic advances no full acceptance row.
+
 ## 2026-12-16 — Executor admission and cross-branch limits
 
 The [focused API replay](evidence/stage-admission-reads-20261216.json)

@@ -1,5 +1,21 @@
 # Adoption implementation record
 
+## December 16 planning evidence and Docker recovery
+
+[Planning tests and recovery record](evidence/stage-planning-round-20261216.json)
+cover candidate and seat order, selection and the original settled prefix.
+An independent proposal review previously lost its attempt identity. All
+three verdicts now retain it. The worker passed 140 Stage tests. Configured
+auxiliary dispatch, winner publication and shipped-image acceptance are open.
+
+The earlier integration run failed when the host volume filled during the
+shared CLI build. Eight specs reported that failure. Docker Desktop also lost
+its VM. After recovery the original Kind node was Ready with all six Projects.
+The four retired A02 namespaces had 12 support replicas, including repository
+initializers retrying against populated storage. They were scaled to zero.
+All 57 completed Jobs, eight bound claims and Project charges matched before
+and after the change.
+
 ## December 16 representative coding preflight
 
 The user authorized a combined $20 for the [frozen case](evidence/stage-coding-20261214.json).
