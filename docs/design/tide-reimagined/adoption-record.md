@@ -1,5 +1,55 @@
 # Adoption implementation record
 
+## December 16 integrated A01 and restart
+
+The [CLI run](evidence/stage-a01-b3212dca/run.json) passed on the seven
+`b3212dca` images with admission and dispatch explicitly enabled. The two
+Tasks, root and Project accepted after 458.1 seconds. The collector
+matched initialization, clone, one planner, two executors, two Task
+checks and the root outcome to all eight Jobs, Pods and logs. No legacy
+containers appeared. Six fixture cents and 120 tokens settled.
+
+[Eleven API controls](evidence/stage-a01-b3212dca/sealed.json) matched
+the expected results. Sealed mutations exercised immutability. Pending
+graph validation and racing admissions remain separate. After bootstrap
+expiry the [recovery probe](evidence/stage-a01-b3212dca/ttl.json) observed
+all six dispatch TTL deletions, restarted only the manager and verified
+the same Git references, outputs, charges and acceptance without redispatch.
+
+## December 16 nested window with suspended root
+
+The [original nested observer](evidence/stage-a02-nested-b3212dca/root-unknown.json)
+failed. The two depth-four executors overlapped for 127 seconds. The
+[policies](evidence/stage-a02-nested-b3212dca/policies.json) resolved
+identically on four Stages and three Tasks. Both branches accepted at
+sequence 33 before [join intent](evidence/stage-a02-nested-b3212dca/join-dispatch.json)
+at 34. Both [receipts](evidence/stage-a02-nested-b3212dca/prerequisites.json)
+matched integrated ancestors of the join base. All three Tasks and all
+non-root Stages accepted. The root Job stayed suspended with no Pod when
+the remaining time could no longer cover the worker and grace. Its
+10-cent Unknown settlement took the Project to 24 fixture cents against
+14 cents of known work and 400 tokens. The original window closed with
+the Project unaccepted. The fixture was retired with no active workers.
+
+## December 16 source rerun
+
+The [race logs](evidence/stage-race-b4896fd0.json) cover the unchanged
+20-minute Go watchdogs and 1,500-second outer limits at `b4896fd0`.
+The Stage suite passed. The controller suite timed out with 154 passes
+and 37 failures at top level. Two outcome fixture setups exhausted their
+dispatch allowance and generated 78 subsequent unavailable-fixture
+messages. Neither log showed a data race warning.
+
+The [dispatch replay](evidence/stage-dispatch-replay-20261216.json)
+compared the original dashboard with `2d8d0440`. The original handler
+exceeded ten seconds twice and lost all retained settlement rows.
+The updated request reused verified Git reads within one observation
+and returned 18 matching receipts in 2.280 and 2.195 seconds. Failed
+authority reads now return 503 and observed membership changes return
+409. The replay used a fake client, so the live conflict remains open.
+Both lint checks, 47 Go package checks and all 2,792 tier assignments
+passed with this change. The integrated dashboard image predates it.
+
 ## December 16 different-depth acceptance on the integrated images
 
 The [original observer](evidence/stage-a02-b3212dca/run.json) passed at

@@ -1,0 +1,173 @@
+{
+  "desktop": {
+    "ready": "complete",
+    "title": "TIDE Dashboard",
+    "width": 1440,
+    "scroll": 1440,
+    "identity": "3958449d-c0e8-4882-b87d-76aab800160d",
+    "levels": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "6",
+      "6"
+    ],
+    "selected": "▾ repository-a02-isolated-uix-b3212dca-n\nProject · RootStagesPending ·",
+    "focus": [
+      "BODY",
+      null,
+      null
+    ],
+    "buttons": [
+      "Refresh",
+      "Layout",
+      "explorer",
+      "workflow",
+      "agents",
+      "logs",
+      "activity",
+      "budget",
+      "Pin explorer scope",
+      "Move explorer earlier",
+      "Focus explorer",
+      "Hide explorer",
+      "▾ repository-a02-isolated-uix-b3212dca-nProject · ",
+      "▾ Project outcomeStage · StageAcceptancePending · ",
+      "▾ innerStage · StageAcceptancePending · 5 descenda",
+      "▾ deeperStage · StageAcceptancePending · 4 descend",
+      "▾ leafStage · StageAcceptancePending · 3 descendan",
+      "task-5699877360fac66cec68f889c12df0b9dd12b27ed572f",
+      "task-a175e1cd46df6372427b66b398838760af4aa11763d94",
+      "task-313c07640f3af1a787dd9191fe07f6dc761c44aa589b0",
+      "Pin workflow scope",
+      "Move workflow earlier",
+      "Focus workflow",
+      "Hide workflow",
+      "Containment"
+    ],
+    "status": [
+      "Scope selection",
+      null,
+      "Log stream state",
+      "Activity state"
+    ]
+  },
+  "tab": [
+    "A",
+    null,
+    null
+  ],
+  "compact": {
+    "ready": "complete",
+    "title": "TIDE Dashboard",
+    "width": 1280,
+    "scroll": 1280,
+    "identity": "3958449d-c0e8-4882-b87d-76aab800160d",
+    "levels": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "6",
+      "6"
+    ],
+    "selected": "▾ repository-a02-isolated-uix-b3212dca-n\nProject · RootStagesPending ·",
+    "focus": [
+      "A",
+      null,
+      null
+    ],
+    "buttons": [
+      "Refresh",
+      "Layout",
+      "explorer",
+      "workflow",
+      "agents",
+      "logs",
+      "activity",
+      "budget",
+      "Pin explorer scope",
+      "Move explorer earlier",
+      "Focus explorer",
+      "Hide explorer",
+      "▾ repository-a02-isolated-uix-b3212dca-nProject · ",
+      "▾ Project outcomeStage · StageAcceptancePending · ",
+      "▾ innerStage · StageAcceptancePending · 5 descenda",
+      "▾ deeperStage · StageAcceptancePending · 4 descend",
+      "▾ leafStage · StageAcceptancePending · 3 descendan",
+      "task-5699877360fac66cec68f889c12df0b9dd12b27ed572f",
+      "task-a175e1cd46df6372427b66b398838760af4aa11763d94",
+      "task-313c07640f3af1a787dd9191fe07f6dc761c44aa589b0",
+      "Pin workflow scope",
+      "Move workflow earlier",
+      "Focus workflow",
+      "Hide workflow",
+      "Containment"
+    ],
+    "status": [
+      "Scope selection",
+      null,
+      "Log stream state",
+      "Activity state"
+    ]
+  },
+  "mobile": {
+    "ready": "complete",
+    "title": "TIDE Dashboard",
+    "width": 390,
+    "scroll": 390,
+    "identity": "3958449d-c0e8-4882-b87d-76aab800160d",
+    "levels": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "6",
+      "6"
+    ],
+    "selected": "▾ repository-a02-isolated-uix-b3212dca-n\nProject · RootStagesPending ·",
+    "focus": [
+      "A",
+      null,
+      null
+    ],
+    "buttons": [
+      "Refresh",
+      "Layout",
+      "explorer",
+      "workflow",
+      "agents",
+      "logs",
+      "activity",
+      "budget",
+      "Pin explorer scope",
+      "Move explorer earlier",
+      "Focus explorer",
+      "Hide explorer",
+      "▾ repository-a02-isolated-uix-b3212dca-nProject · ",
+      "▾ Project outcomeStage · StageAcceptancePending · ",
+      "▾ innerStage · StageAcceptancePending · 5 descenda",
+      "▾ deeperStage · StageAcceptancePending · 4 descend",
+      "▾ leafStage · StageAcceptancePending · 3 descendan",
+      "task-5699877360fac66cec68f889c12df0b9dd12b27ed572f",
+      "task-a175e1cd46df6372427b66b398838760af4aa11763d94",
+      "task-313c07640f3af1a787dd9191fe07f6dc761c44aa589b0"
+    ],
+    "status": [
+      "Scope selection",
+      null,
+      "Log stream state",
+      "Activity state"
+    ]
+  },
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}
