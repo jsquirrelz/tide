@@ -53,6 +53,13 @@ func ReadProjectInventory(ctx context.Context, reader client.Reader, expected *t
 	if reader == nil || expected == nil || expected.Name == "" || expected.Namespace == "" || expected.UID == "" {
 		return nil, fmt.Errorf("project identity and authoritative reader are required")
 	}
+	if shared, ok := reader.(*currentObservation); ok && shared.active {
+		return shared.projectInventory(ctx, expected)
+	}
+	return readProjectInventory(ctx, reader, expected)
+}
+
+func readProjectInventory(ctx context.Context, reader client.Reader, expected *tidev1alpha3.Project) (*ProjectInventory, error) {
 	var project tidev1alpha3.Project
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &project); err != nil {
 		return nil, err

@@ -343,22 +343,38 @@ func TestNestedOutcomeRequiresIndependentStageAcceptance(t *testing.T) {
 	}
 }
 
+// Change evidence already read for the grandchild, either before its sibling's
+// live read or at the next inventory read, whichever the proof reaches first.
 type nestedOutcomeRaceReader struct {
 	client.Client
 	changed, trigger *tidev1.Stage
-	fired            bool
+	read, fired      bool
+}
+
+func (r *nestedOutcomeRaceReader) change(ctx context.Context) error {
+	r.fired = true
+	r.changed.Spec.Title += " concurrent change"
+	return r.Update(ctx, r.changed)
 }
 
 func (r *nestedOutcomeRaceReader) Get(ctx context.Context, key client.ObjectKey, out client.Object, opts ...client.GetOption) error {
 	reads, _ := ctx.Value(acceptanceReadsKey{}).(*acceptanceReads)
 	if !r.fired && key == client.ObjectKeyFromObject(r.trigger) && reads != nil && reads.objects[string(r.changed.UID)] != nil {
-		r.fired = true
-		r.changed.Spec.Title += " concurrent change"
-		if err := r.Update(ctx, r.changed); err != nil {
+		if err := r.change(ctx); err != nil {
 			return err
 		}
 	}
+	r.read = r.read || key == client.ObjectKeyFromObject(r.changed)
 	return r.Client.Get(ctx, key, out, opts...)
+}
+
+func (r *nestedOutcomeRaceReader) List(ctx context.Context, out client.ObjectList, opts ...client.ListOption) error {
+	if !r.fired && r.read {
+		if err := r.change(ctx); err != nil {
+			return err
+		}
+	}
+	return r.Client.List(ctx, out, opts...)
 }
 
 func TestNestedOutcomeFencesGrandchildAndIndependentJob(t *testing.T) {
