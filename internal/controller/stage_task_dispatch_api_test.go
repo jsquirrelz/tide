@@ -216,6 +216,12 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	Expect(lastResult.RequeueAfter).To(Equal(30 * time.Second))
 	Expect(dependent.Status.StageExecution).To(BeNil())
 	Expect(store.TotalReservedForProject(project)).To(BeZero())
+	assertStageTaskWorkHeld(ctx, project, func() {
+		Expect(reconcile(work)).NotTo(Succeed(), "a Project hold must stop executor admission")
+		Expect(work.Status.StageExecution).To(BeNil())
+		Expect(fault.creates).To(BeZero())
+		Expect(store.TotalReservedForProject(project)).To(BeZero())
+	})
 	interruptions := make([]map[string]any, 0, 5)
 	for _, boundary := range []string{"intent", "reservation", "create", "binding", "activation"} {
 		fault.boundary = boundary
@@ -301,6 +307,21 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	Expect(k8sClient.Update(ctx, work)).To(Succeed())
 	_, _, err = stageadmission.RecoverTaskOutput(ctx, repo, work)
 	Expect(err).NotTo(HaveOccurred())
+}
+
+// Executor and verifier work pass through the same Project holds as planning.
+// Neither a verification nor a failure halt may leave an attempt behind.
+func assertStageTaskWorkHeld(ctx context.Context, project *tidev1.Project, refused func()) {
+	GinkgoHelper()
+	for _, hold := range []string{tidev1.ConditionVerifyHalt, tidev1.ConditionFailureHalt} {
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: hold, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold new work"})
+		Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
+		refused()
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		meta.RemoveStatusCondition(&project.Status.Conditions, hold)
+		Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
+	}
 }
 
 func finishStageExecutorFixture(ctx context.Context, parent *StageReconciler, project *tidev1.Project, work *tidev1.Task, job *batchv1.Job) {

@@ -99,6 +99,12 @@ func assertStageTaskCheckNormalDispatch(ctx context.Context, r *TaskReconciler, 
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
 	meta.RemoveStatusCondition(&project.Status.Conditions, tidev1.ConditionBillingHalt)
 	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
+	assertStageTaskWorkHeld(ctx, project, func() {
+		_, _, err := stageTaskCheckReconcileFixture(ctx, r, task)
+		Expect(err).To(HaveOccurred(), "a Project hold must stop independent check admission")
+		Expect(task.Status.StageCheckExecution).To(BeNil())
+		Expect(reflect.DeepEqual(task.Status.StageExecution, executor)).To(BeTrue())
+	})
 	// Equality is insufficient for a Project cap. A prepared independent intent
 	// may wait without a reservation or Job, and cannot inherit consumed bypass.
 	project.Spec.Budget.AbsoluteCapCents = project.Status.Budget.CostSpentCents + r.Deps.ReserveEstimateCents
