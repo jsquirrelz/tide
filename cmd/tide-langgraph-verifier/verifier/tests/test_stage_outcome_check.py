@@ -136,7 +136,12 @@ def run_outcome(path, body, *, mutate=None):
 
     def infer(model, prompt, **kwargs):
         assert kwargs["level"] == "stage" and kwargs["role"] == "verifier"
-        for criterion in body["stageOutcomeCheck"]["subject"]["scope"]["priorPlan"]["acceptance"]:
+        plan = body["stageOutcomeCheck"]["subject"]["scope"]["priorPlan"]
+        if "noWork" in plan:
+            assert "Include a separate noWork judgment" in prompt
+        else:
+            assert "Omit noWork" in prompt
+        for criterion in plan["acceptance"]:
             assert criterion["description"] in prompt
         kwargs["usage_sink"].update(input_tokens=7, output_tokens=3, iterations=1)
         decision = {"verdict": "APPROVED", "summary": "checked", "findings": [], "criteria": [
@@ -270,6 +275,8 @@ def test_outcome_rejects_incomplete_decisions_and_retains_consumed_usage(outcome
     assert run_outcome(path, body, mutate=mutate) == 1
     out = json.loads(path.with_name("out.json").read_text())
     assert out["terminalReason"] == "invalid_output"
+    if fault == "unexpected no-work":
+        assert "unexpected noWork" in out["reason"]
     assert out["usage"]["inputTokens"] == 7 and out["usage"]["outputTokens"] == 3
     assert out["loopRunID"] == body["loopRunID"] and out["attemptID"] == body["attemptID"]
     assert "stageOutcomeCheck" not in out
@@ -347,6 +354,7 @@ def test_explicit_no_work_requires_separate_independent_judgment(outcome_input):
     add_no_work_evidence(subject, worktree)
     path.write_text(json.dumps(body))
     assert run_outcome(path, body) == 1
+    assert "missing noWork" in json.loads(path.with_name("out.json").read_text())["reason"]
     assert run_outcome(path, body, mutate=lambda d: d.update(noWork={"verdict": "BLOCKED", "reason": "The empty child list cannot prove this outcome"})) == 0
     out = json.loads(path.with_name("out.json").read_text())
     assert out["verdict"]["verdict"] == "BLOCKED" and out["stageOutcomeCheck"]["noWork"]["verdict"] == "BLOCKED"
