@@ -1,0 +1,194 @@
+{
+  "source": "b3212dca8c97e06fc6c7b1ad5fbd12df4a6a96f9",
+  "dashboard": {
+    "configID": "sha256:4de31a6aa785bd5709c46929b3859e33ffc0ff5fcd41871ea792bc4b4db8d6e8",
+    "image": "docker.io/library/tide-candidate-dashboard@sha256:c8b40b4b8d613e1ddc3e776e133c8c04de80cd74ae1f2a8be3a2b77694bde0d1"
+  },
+  "project": {
+    "kind": "Project",
+    "uid": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+    "name": "repository-a02-isolated-uix-b3212dca-g"
+  },
+  "namespace": "stage-isolated-uix-b3212dca-g",
+  "collectorExit": 0,
+  "sequence": 70,
+  "checks": {
+    "planning": {
+      "reportSHA256": "63486b721098b25e77827b163cd48ffb2051b3aca8f63f19dac18727b390f71e",
+      "command": "node watch.mjs planning",
+      "processExit": 0,
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "66a366e895011736e37aec208980a7c11443b739319e5f731d931f6da6da8048",
+      "pass": true
+    },
+    "active": {
+      "reportSHA256": "879eb28c6cf758a63c90ed650d98b1ca9f6e2521244996dda5db283d674db1e2",
+      "command": "node watch.mjs active",
+      "processExit": 0,
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "66a366e895011736e37aec208980a7c11443b739319e5f731d931f6da6da8048",
+      "pass": true
+    },
+    "running-access": {
+      "reportSHA256": "c8f250d58983357072c5d1410aff9beb2081fe514d8d8905aba9f2b680f17197",
+      "command": "node access.mjs running-access",
+      "processExit": 0,
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "842414233970f19b70404ab1a04a2301a5f02da2687e3bd7d3398e0a4ac2d3de",
+      "pass": true
+    },
+    "running-refresh": {
+      "reportSHA256": "429b4444624d3d80ecf9fcabad0a29cb80e9afa8498a61af41ea42d878471ba0",
+      "command": "node refresh.mjs running-refresh",
+      "processExit": 0,
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "9e73a2348b876143fe4e529381bb3f3287e45b3af4cd5b578ca4da85a268f68b",
+      "apiResponseCount": 41,
+      "pass": true
+    },
+    "running-late": {
+      "reportSHA256": "c61735e7ec288b4dceb47e4cbad880e7096b1dafcdfc5863df37cd9977e4cff6",
+      "command": "node refresh.mjs running-late",
+      "processExit": 0,
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "9e73a2348b876143fe4e529381bb3f3287e45b3af4cd5b578ca4da85a268f68b",
+      "apiResponseCount": 36,
+      "pass": true
+    },
+    "access": {
+      "reportSHA256": "daec772a88d9a411e1679dc76d60fa57043c3039c539793b6e96aa9c9fb54376",
+      "command": "node access.mjs access 70",
+      "processExit": 0,
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "842414233970f19b70404ab1a04a2301a5f02da2687e3bd7d3398e0a4ac2d3de",
+      "pass": true
+    },
+    "layout": {
+      "reportSHA256": "fd16102d75d1d4205c1f48b6617bfd806b283076a87b5234f7665db69d71dcbd",
+      "command": "node layout2.mjs layout 70",
+      "processExit": 0,
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "df7fedd79d216726fd0d036667538e32b8301c753f42b451c34cb77883791cf0",
+      "pass": true
+    },
+    "reconciled": {
+      "reportSHA256": "67c3ef80e789bc1939ae796a2d405ac1e273b9439a18233a8a99da70f362732e",
+      "command": "node accepted.mjs reconciled 70",
+      "processExit": 0,
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "7a99201b093bd53ad643aaaa2c8b7172eee0dc786719bab696f107bde5a127be",
+      "pass": true
+    },
+    "join": {
+      "reportSHA256": "cabdc0b70b1801e70855b65229a4ed72870a756369633753a304a5847c0908be",
+      "command": "node verify.mjs join 70",
+      "processExit": 0,
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "83fc99b6d9032cf829e3ac2f144411e5305d0105afbd4ee0169ed48ab1dbde63",
+      "pass": true
+    },
+    "reconnect": {
+      "reportSHA256": "f1277c7efac8b168ef2a87d6363bdbea184d718f48a8b106024bcdf19e7a6e96",
+      "command": "node reconnect.mjs reconnect",
+      "processExit": 0,
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "c888c495a2e6742c7a4578e033e1a0c53430cbcf477df06d8a22b6838c3cf9bc",
+      "pass": true
+    },
+    "join-reconnect": {
+      "reportSHA256": "8879e0f993ced73ab5b0beb8dea2f1a686e91f034283afcdc9f309fa62efc4d5",
+      "command": "node check-join.mjs join-reconnect",
+      "processExit": 0,
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "cbb2de29493e0a9a6a9b104ec35a9d2c7720e26a27ab797f57cec56a808a9ffa",
+      "pass": true
+    },
+    "inventory": {
+      "reportSHA256": "2d68349309c0fa70678b2e36be4244b6181267e03dbd92e81781d4f4d4d2fe19",
+      "command": "node roster.mjs inventory 70",
+      "processExit": 0,
+      "errors": [
+        "Error roster.mjs:55"
+      ],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "12bc3fb5ec4529159df7b8c766b0be41bd47e3014957bc77a962169fbc11f037",
+      "pass": false
+    },
+    "inventory-again-1": {
+      "reportSHA256": "2d68349309c0fa70678b2e36be4244b6181267e03dbd92e81781d4f4d4d2fe19",
+      "command": "node roster.mjs inventory-again-1 70",
+      "processExit": 0,
+      "errors": [
+        "Error roster.mjs:55"
+      ],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "12bc3fb5ec4529159df7b8c766b0be41bd47e3014957bc77a962169fbc11f037",
+      "pass": false
+    },
+    "inventory-again-2": {
+      "reportSHA256": "c91bb77856f3a2f504b03543926609e571a207a1d541b33663222c4324c45af9",
+      "command": "node observed-roster.mjs inventory-again-2 70",
+      "processExit": 0,
+      "errors": [
+        "AssertionError roster.mjs:95"
+      ],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "pass": false
+    },
+    "inventory-again-3": {
+      "reportSHA256": "4157a852c8cbd85981c853ce9027c7146ac70877e2aac2d14dfc5999cecacb54",
+      "command": "node observed-roster.mjs inventory-again-3 70",
+      "processExit": 0,
+      "errors": [
+        "AssertionError roster.mjs:152"
+      ],
+      "httpErrors": [
+        409
+      ],
+      "mutations": 0,
+      "exceptions": 0,
+      "scriptSHA256": "4eb5b4fbe723443bff57a0d3cb46883624809a360d7acb056b628f0f41decf01",
+      "pass": false
+    }
+  },
+  "scope": "Read-only Chrome against the shipping dashboard in isolated Kind. Script exit and assertion results are separate. The last dispatch refresh returned HTTP 409 after 17 terminal source checks. Its response body was not recorded."
+}

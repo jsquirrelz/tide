@@ -1,0 +1,69 @@
+{
+  "fields": {
+    "project": "repository-a02-isolated-uix-b3212dca-g",
+    "projectUid": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+    "namespace": "stage-isolated-uix-b3212dca-g",
+    "kind": "Task",
+    "resource": "task-3dc30b7059bc742280ee915d774e75f99ce1575a097838b4b085",
+    "uid": "7389749a-7f82-434c-b1b5-4b9523c04424",
+    "job": "tide-stage-task-a308bc0adcd6629621211810c5bcca9c1a34bbf7",
+    "jobUid": "93f91a49-e2eb-436e-890c-b00743e0ac79",
+    "pod": "tide-stage-task-a308bc0adcd6629621211810c5bcca9c1a34bbf7-cgr64",
+    "podUid": "1780ed62-6ec1-4227-afd9-cfe0ad04897c",
+    "container": "subagent"
+  },
+  "at": "2026-12-17T00:36:29.507Z",
+  "initialFrames": 1,
+  "initial": {
+    "projectMatched": true,
+    "jobMatched": true,
+    "follow": true,
+    "connected": true,
+    "terminal": false,
+    "lines": 1,
+    "paused": false,
+    "matched": true,
+    "active": "BODY"
+  },
+  "reconnected": true,
+  "pause": {
+    "projectMatched": true,
+    "jobMatched": true,
+    "follow": true,
+    "connected": true,
+    "terminal": false,
+    "lines": 1,
+    "paused": true,
+    "matched": true,
+    "active": "BUTTON"
+  },
+  "after": {
+    "projectMatched": true,
+    "jobMatched": true,
+    "follow": true,
+    "connected": true,
+    "terminal": false,
+    "lines": 1,
+    "paused": false,
+    "matched": true,
+    "active": "BUTTON"
+  },
+  "frames": 1,
+  "reconnectAt": "2026-12-17T00:36:31.510Z",
+  "last": {
+    "projectMatched": true,
+    "jobMatched": true,
+    "follow": true,
+    "connected": false,
+    "terminal": true,
+    "lines": 4,
+    "paused": false,
+    "matched": true,
+    "active": "BUTTON"
+  },
+  "finalFrames": 4,
+  "endAt": "2026-12-17T00:36:52.230Z",
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}

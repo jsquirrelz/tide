@@ -1,0 +1,213 @@
+{
+  "steps": [
+    {
+      "label": "desktop",
+      "width": 1440,
+      "scroll": 1440,
+      "totals": {
+        "Project recorded charges": "$0.18",
+        "Project reserved": "$0.00",
+        "Explicit Project cap": "$2.00",
+        "Headroom against explicit cap": "$1.82",
+        "Unknown-cost dispatches": "0",
+        "Tokens charged": "420"
+      },
+      "roles": {
+        "Executor": "$0.03",
+        "Stage outcome": "$0.06",
+        "Planner": "$0.06",
+        "Task check": "$0.03",
+        "Unattributed": "$0.00"
+      },
+      "uid": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "reserved": true,
+      "count": true,
+      "nodes": [
+        [
+          "1",
+          " Accepted · 9 descendants"
+        ],
+        [
+          "2",
+          " Accepted · 8 descendants"
+        ],
+        [
+          "3",
+          " Accepted · 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted · 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted · 3 descendants"
+        ],
+        [
+          "4",
+          " Accepted · 2 descendants"
+        ],
+        [
+          "5",
+          " Accepted · 1 descendants"
+        ],
+        [
+          "6",
+          " Accepted"
+        ]
+      ]
+    },
+    {
+      "label": "accounting",
+      "width": 1440,
+      "scroll": 1440,
+      "totals": {
+        "Project recorded charges": "$0.18",
+        "Project reserved": "$0.00",
+        "Explicit Project cap": "$2.00",
+        "Headroom against explicit cap": "$1.82",
+        "Unknown-cost dispatches": "0",
+        "Tokens charged": "420"
+      },
+      "roles": {
+        "Executor": "$0.03",
+        "Stage outcome": "$0.06",
+        "Planner": "$0.06",
+        "Task check": "$0.03",
+        "Unattributed": "$0.00"
+      },
+      "uid": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "reserved": true,
+      "count": true,
+      "nodes": [
+        [
+          "1",
+          " Accepted · 9 descendants"
+        ],
+        [
+          "2",
+          " Accepted · 8 descendants"
+        ],
+        [
+          "3",
+          " Accepted · 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted · 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted · 3 descendants"
+        ],
+        [
+          "4",
+          " Accepted · 2 descendants"
+        ],
+        [
+          "5",
+          " Accepted · 1 descendants"
+        ],
+        [
+          "6",
+          " Accepted"
+        ]
+      ]
+    },
+    {
+      "label": "mobile",
+      "width": 390,
+      "scroll": 390,
+      "totals": {
+        "Project recorded charges": "$0.18",
+        "Project reserved": "$0.00",
+        "Explicit Project cap": "$2.00",
+        "Headroom against explicit cap": "$1.82",
+        "Unknown-cost dispatches": "0",
+        "Tokens charged": "420"
+      },
+      "roles": {
+        "Executor": "$0.03",
+        "Stage outcome": "$0.06",
+        "Planner": "$0.06",
+        "Task check": "$0.03",
+        "Unattributed": "$0.00"
+      },
+      "uid": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "reserved": true,
+      "count": true,
+      "nodes": [
+        [
+          "1",
+          " Accepted · 9 descendants"
+        ],
+        [
+          "2",
+          " Accepted · 8 descendants"
+        ],
+        [
+          "3",
+          " Accepted · 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted · 1 descendants"
+        ],
+        [
+          "4",
+          " Accepted"
+        ],
+        [
+          "3",
+          " Accepted · 3 descendants"
+        ],
+        [
+          "4",
+          " Accepted · 2 descendants"
+        ],
+        [
+          "5",
+          " Accepted · 1 descendants"
+        ],
+        [
+          "6",
+          " Accepted"
+        ]
+      ]
+    }
+  ],
+  "errors": [],
+  "visible": [
+    "explorer",
+    "workflow",
+    "agents",
+    "logs",
+    "activity",
+    "budget"
+  ],
+  "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+  "at": "2026-12-17T00:46:32.850Z",
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}

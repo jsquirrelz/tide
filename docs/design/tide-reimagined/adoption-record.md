@@ -1,5 +1,51 @@
 # Adoption implementation record
 
+## December 16 different-depth acceptance on the integrated images
+
+The [original observer](evidence/stage-a02-b3212dca/run.json) passed at
+snapshot 70, 1,982.8 seconds into its 2,400-second window. All three Tasks,
+six Stages and the Project showed current acceptance at the same API version.
+The native authority, history, finance and timing checks passed. The fixture
+settled six planners, three executors, three independent Task checks and
+six Stage outcomes for 18 cents and 420 tokens, with no pending usage.
+Initialization and clone Jobs were accounted for separately. No provider
+was billed. The earlier failed window at `4e2be41c` remains a failure.
+
+The [execution proof](evidence/stage-a02-b3212dca/overlap.json) links each
+reviewed revision to its sealed ancestry, Job and Pod. The executor containers
+overlapped for 38 seconds at depths two and four. Both exited zero. The
+join had no intent at [snapshot 47](evidence/stage-a02-b3212dca/join-dispatch.json),
+when all four branch Stages were already accepted. Snapshot 48 contained
+the request. Both [prerequisite receipts](evidence/stage-a02-b3212dca/prerequisites.json)
+matched the exact accepted revisions and integration commits. The join
+base contained both files. The [inner Stage](evidence/stage-a02-b3212dca/current-observation.json)
+withdrew current acceptance at snapshot 57 and recovered at 58 with the
+same outcome, Job set and balance. No operator intervention was needed.
+
+The [browser record](evidence/stage-a02-b3212dca/browser.json) separates
+process exits from assertions. A11 used the shipped dashboard for the
+[real Project](evidence/stage-a02-b3212dca/active.json) and a separate Chrome
+profile for the [eight-agent read fixture](evidence/stage-a02-b3212dca/eight.json).
+All eight sources scrolled into view and passed hit testing at each size.
+Both desktop sizes showed six panes. Mobile showed one selected pane and
+no page overflow. Only the fixture intercepted API reads. A12 passed 22 layout steps twice while
+running and once after acceptance. A17 passed with 72 keystrokes while
+running and 67 after acceptance. Chrome exposed ten tree items, three named
+separators, the six panes and both expected dependency descriptions.
+The keyboard shortcut reached the end of activity. Reduced motion and
+announcement controls were exercised. The [join stream](evidence/stage-a02-b3212dca/join-reconnect.json)
+kept the same Job and Project across pause and reconnect, grew from one
+to four frames and ended with Follow enabled. The browser issued no writes.
+
+The roster procedure remains open. Two Chrome commands timed out and a
+third probe observed the loading state. Capturing the dashboard's own
+responses after rendering then matched all 18 Job and Pod identities,
+326 events and 17 terminal streams. The next refresh displayed
+[HTTP 409 in Agents](evidence/stage-a02-b3212dca/inventory-again-3-failed.png).
+The probe did not capture the response body. All four failed reports are
+retained. The accepted runtime and its receipts were preserved when the
+fixture webhooks were retired and its deployments scaled down.
+
 ## December 16 integrated checks at `b3212dca`
 
 The [source record](evidence/stage-source-b3212dca.json) binds the controller

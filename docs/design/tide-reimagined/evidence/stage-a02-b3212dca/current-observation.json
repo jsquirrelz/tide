@@ -1,0 +1,74 @@
+{
+  "scope": "Inner Stage, current-condition recovery during settlement of the independent join check. The controller reported accepted evidence changed during observation. The error does not identify which object changed.",
+  "observations": [
+    {
+      "sequence": 56,
+      "version": "134183",
+      "snapshotSHA256": "8ac75ad006402c01088f0a87e518ae3eddd36b480eb569a368753f102736f532",
+      "projectUID": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "projectVersion": "133878",
+      "costCents": 15,
+      "tokens": 360,
+      "uid": "e1c87594-31e5-45fd-aa14-7894a3deca0b",
+      "revision": {
+        "planDigest": "f885710911684693f3670eab788d3da9ccbb3db89ed33329f683278dab983899",
+        "revision": 1
+      },
+      "versionOfStage": "132877",
+      "outcomeSHA256": "1f1159e5b235c9101299842e3d0081125f23eeda59d2757fbfcba2f44c9d111a",
+      "ready": {
+        "status": "True",
+        "reason": "StageAccepted",
+        "observedGeneration": 2,
+        "lastTransitionTime": "2026-12-17T00:31:03Z"
+      },
+      "jobSetSHA256": "a814c8ceff68ac668d4664c4d0ba76e3e27d5830c89deca928e9d30e27479a2a"
+    },
+    {
+      "sequence": 57,
+      "version": "134294",
+      "snapshotSHA256": "71778b2dd3bf45ea60027ee52a6950dc72dfa49c2a16472a347d1f1b3aaee77a",
+      "projectUID": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "projectVersion": "134263",
+      "costCents": 16,
+      "tokens": 380,
+      "uid": "e1c87594-31e5-45fd-aa14-7894a3deca0b",
+      "revision": {
+        "planDigest": "f885710911684693f3670eab788d3da9ccbb3db89ed33329f683278dab983899",
+        "revision": 1
+      },
+      "versionOfStage": "134266",
+      "outcomeSHA256": "1f1159e5b235c9101299842e3d0081125f23eeda59d2757fbfcba2f44c9d111a",
+      "ready": {
+        "status": "False",
+        "reason": "StageAcceptanceUnverified",
+        "observedGeneration": 2,
+        "lastTransitionTime": "2026-12-17T00:39:10Z"
+      },
+      "jobSetSHA256": "a814c8ceff68ac668d4664c4d0ba76e3e27d5830c89deca928e9d30e27479a2a"
+    },
+    {
+      "sequence": 58,
+      "version": "134377",
+      "snapshotSHA256": "ae4272ae9f2697c84c711e97b772d8e3e32085bed13de0f5e6f3d3086398b286",
+      "projectUID": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "projectVersion": "134263",
+      "costCents": 16,
+      "tokens": 380,
+      "uid": "e1c87594-31e5-45fd-aa14-7894a3deca0b",
+      "revision": {
+        "planDigest": "f885710911684693f3670eab788d3da9ccbb3db89ed33329f683278dab983899",
+        "revision": 1
+      },
+      "versionOfStage": "134325",
+      "outcomeSHA256": "1f1159e5b235c9101299842e3d0081125f23eeda59d2757fbfcba2f44c9d111a",
+      "ready": {
+        "status": "True",
+        "reason": "StageAccepted",
+        "observedGeneration": 2,
+        "lastTransitionTime": "2026-12-17T00:39:36Z"
+      },
+      "jobSetSHA256": "a814c8ceff68ac668d4664c4d0ba76e3e27d5830c89deca928e9d30e27479a2a"
+    }
+  ]
+}
