@@ -29,6 +29,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 func TestStageProjectScopeStateUsesCurrentExplicitAcceptance(t *testing.T) {
@@ -335,6 +336,72 @@ func TestScopeInventoryUsesDirectReader(t *testing.T) {
 	}
 	if len(members) != 1 {
 		t.Fatalf("unexpected members: %+v", members)
+	}
+}
+
+func TestDispatchInventoryFinalReadFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want int
+	}{
+		{"Project timeout", 503}, {"Stage list failed", 503}, {"Task timeout", 503},
+		{"replaced", 409}, {"namespace changed", 409}, {"deleting", 409}, {"mode changed", 409},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scheme := runtime.NewScheme()
+			_ = tidev1alpha3.AddToScheme(scheme)
+			_ = batchv1.AddToScheme(scheme)
+			_ = corev1.AddToScheme(scheme)
+			p := newProject("p", "ns", "Running")
+			p.UID, p.Spec.TopologyMode = "p-current", tidev1alpha3.TopologyModeStages
+			base := fake.NewClientBuilder().WithScheme(scheme).WithObjects(p).Build()
+			inventories := 0
+			reader := interceptor.NewClient(base, interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					if err := c.Get(ctx, key, obj, opts...); err != nil || inventories == 0 {
+						return err
+					}
+					project := obj.(*tidev1alpha3.Project)
+					switch tc.name {
+					case "Project timeout":
+						return context.DeadlineExceeded
+					case "replaced":
+						project.UID = "new-uid"
+					case "namespace changed":
+						project.Namespace = "other"
+					case "deleting":
+						project.DeletionTimestamp = new(metav1.Now())
+					case "mode changed":
+						project.Spec.TopologyMode = ""
+					}
+					return nil
+				},
+				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					switch list.(type) {
+					case *batchv1.JobList:
+						inventories++
+					case *tidev1alpha3.StageList:
+						if inventories > 0 && tc.name == "Stage list failed" {
+							return errors.New("unavailable")
+						}
+					case *tidev1alpha3.TaskList:
+						if inventories > 0 && tc.name == "Task timeout" {
+							return context.DeadlineExceeded
+						}
+					}
+					return c.List(ctx, list, opts...)
+				},
+			})
+			h := DispatchesHandler{Client: reader, JobsReader: reader}
+			router := chi.NewRouter()
+			router.Get("/projects/{name}/dispatches", h.Get)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest("GET", "/projects/p/dispatches?namespace=ns&projectUid=p-current", nil))
+			var response map[string]any
+			if w.Code != tc.want || inventories != 1 || json.Unmarshal(w.Body.Bytes(), &response) != nil || response["dispatches"] != nil {
+				t.Fatalf("status %d, inventories %d: %s", w.Code, inventories, w.Body.String())
+			}
+		})
 	}
 }
 

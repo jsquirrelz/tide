@@ -12,6 +12,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	gogit "github.com/go-git/go-git/v5"
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/owner"
@@ -34,6 +36,8 @@ import (
 
 const dispatchInventoryLimit = 4096
 const dispatchReducerRole = "reducer"
+
+var errDispatchMembershipChanged = errors.New("dispatch membership changed during read")
 
 // DispatchesHandler joins actual Job UIDs to retained execution evidence.
 type DispatchesHandler struct {
@@ -90,8 +94,9 @@ func (h *DispatchesHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
+	key := client.ObjectKey{Namespace: ns, Name: chi.URLParam(r, "name")}
 	var project tidev1alpha3.Project
-	if err := h.Client.Get(ctx, client.ObjectKey{Namespace: ns, Name: chi.URLParam(r, "name")}, &project); err != nil {
+	if err := h.Client.Get(ctx, key, &project); err != nil {
 		if apierrors.IsNotFound(err) {
 			writeError(w, 404, "project not found")
 		} else {
@@ -99,7 +104,7 @@ func (h *DispatchesHandler) Get(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if string(project.UID) != uid {
+	if string(project.UID) != uid || client.ObjectKeyFromObject(&project) != key {
 		writeError(w, http.StatusConflict, "project identity changed")
 		return
 	}
@@ -118,8 +123,13 @@ func (h *DispatchesHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	result := projectDispatches(ns, uid, members, jobs, dispatchPodsByJob(pods))
 	if project.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
-		if !h.includeStageHistory(ctx, reader, &project, &result, members, jobs) {
-			writeError(w, http.StatusConflict, "dispatch membership changed during read")
+		err := h.includeStageHistory(ctx, reader, &project, &result, members, jobs)
+		if errors.Is(err, errDispatchMembershipChanged) {
+			writeError(w, http.StatusConflict, errDispatchMembershipChanged.Error())
+			return
+		}
+		if err != nil || ctx.Err() != nil {
+			writeError(w, http.StatusServiceUnavailable, "dispatch inventory recheck unavailable")
 			return
 		}
 	}
@@ -346,26 +356,39 @@ func dispatchOwnerFromObject(kind string, obj client.Object, parentUID string) d
 
 // A missing archive limits coverage. A replaced Project or changed membership
 // invalidates the entire response, including any live log targets.
-func (h *DispatchesHandler) includeStageHistory(ctx context.Context, reader client.Reader, project *tidev1alpha3.Project, result *dispatchInventory, members map[string]dispatchOwner, jobs []batchv1.Job) bool {
+func (h *DispatchesHandler) includeStageHistory(ctx context.Context, reader client.Reader, project *tidev1alpha3.Project, result *dispatchInventory, members map[string]dispatchOwner, jobs []batchv1.Job) error {
 	result.Coverage = "Current Jobs and Pods only. Retained settlement history is unavailable."
 	repo, closeRepo, archiveErr := openStageArtifactRepository(h.StageWorkspaceRoot, string(project.UID))
 	if archiveErr == nil {
 		defer closeRepo()
 		projectRef := tidev1alpha3.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
-		history, err := stage.ReadSettledDispatches(ctx, repo, project.Namespace, projectRef, dispatchInventoryLimit)
+		// Settlement receipts share Git objects. Revalidate the entire observation
+		// before using any of its rows and never reuse proofs across requests.
+		history, err := stage.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) ([]stage.SettledDispatch, error) {
+			return stage.ReadSettledDispatches(ctx, observed, project.Namespace, projectRef, dispatchInventoryLimit)
+		})
 		if err == nil {
 			if err = addSettledDispatches(result, members, jobs, history); err != nil {
 				result.Coverage = "Current Jobs and Pods only. Retained dispatch history could not be reconciled."
 			}
 		}
 	}
+	// A failed authoritative read cannot establish a membership conflict.
+	key := client.ObjectKeyFromObject(project)
 	var fresh tidev1alpha3.Project
-	if err := reader.Get(ctx, client.ObjectKeyFromObject(project), &fresh); err != nil || fresh.UID != project.UID || !fresh.DeletionTimestamp.IsZero() {
-		return false
+	if err := reader.Get(ctx, key, &fresh); err != nil {
+		return err
+	}
+	if fresh.UID != project.UID || client.ObjectKeyFromObject(&fresh) != key || !fresh.DeletionTimestamp.IsZero() ||
+		fresh.Spec.TopologyMode.Effective() != tidev1alpha3.TopologyModeStages {
+		return errDispatchMembershipChanged
 	}
 	observed, objects, err := h.stageScopeMembers(ctx, &fresh)
-	if err != nil || !maps.Equal(members, observed) {
-		return false
+	if err != nil {
+		return err
+	}
+	if !maps.Equal(members, observed) {
+		return errDispatchMembershipChanged
 	}
 	if archiveErr == nil {
 		// Review Jobs use the planner accounting lane. The signed transport
@@ -386,7 +409,7 @@ func (h *DispatchesHandler) includeStageHistory(ctx context.Context, reader clie
 			}
 			e := scope.Status.PlannerExecution
 			if row.Name != e.JobName || row.Owner.UID != e.OwnerUID || row.JobRole != "planner" || row.Attempt == nil || *row.Attempt != int(e.Attempt) {
-				return false
+				return errDispatchMembershipChanged
 			}
 			input, err := stage.ReadPlannerExecutionInput(ctx, repo, scope)
 			if err == nil && input.Round != nil {
@@ -395,7 +418,7 @@ func (h *DispatchesHandler) includeStageHistory(ctx context.Context, reader clie
 			}
 		}
 	}
-	return true
+	return nil
 }
 
 func planningActivity(candidate int32, seat int) string {
