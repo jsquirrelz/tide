@@ -1,5 +1,57 @@
 # Adoption implementation record
 
+## December 16 coding qualification
+
+Both cases used the integrated `b3212dca` CLI and images, the original
+[frozen regression](evidence/stage-coding-blocked-b3212dca/duplicate_declaration_test.go.txt)
+and OpenAI `gpt-5.4-mini`. The exercise used isolated Git repositories.
+Neither candidate was applied to the development checkout.
+
+- The [first candidate](evidence/stage-coding-blocked-b3212dca/candidate.json)
+  passed the [independent checkout checks](evidence/stage-coding-blocked-b3212dca/record.json).
+  The reviewer reported a tool timeout and returned BLOCKED despite
+  successful retained command exits. The CLI refused a stale execution ID.
+  Exact resume released the hold and preserved the unaccepted verdict.
+- The [second candidate](evidence/stage-coding-recheck-b3212dca/candidate.json)
+  used a fresh Project with cold-build retry guidance and a $19 ceiling.
+  Its [Task accepted](evidence/stage-coding-recheck-b3212dca/record.json).
+  The independent review checked the candidate diff and both integration
+  parents. The frozen test, package tests and import firewall passed.
+  The nonempty root failed with an invalid no-work judgment. Project
+  acceptance remains open. No operator granted acceptance.
+
+Nine and fourteen calls respectively cost $0.01800810 and $0.02950365
+at metered token rates with cached-input discounts. The two TIDE totals
+were 4 and 8 cents at the configured fixed rates, rounded by execution.
+All calls settled within the combined $20 authorization. These figures
+use retained usage records, without an invoice comparison.
+
+At `0388eef0` the worker explicitly asks for a separate noWork verdict
+only when the authenticated plan provides no-work evidence. Two prompt
+checks failed before the change and [76 outcome tests passed afterward](evidence/stage-source-followup-20261216.json).
+The rejection rule is unchanged. A new image run is still required.
+
+## December 16 Helm workspace and switch checks
+
+The manager ran as 65532 with only group 65532. The cloned repository
+belonged to 65532 with group 1000 and mode 2775. Root admission reported
+lost shared permissions. Setting the manager group to 1000 allowed the
+same Project to create its Stage. Commit `5ebced79` sets the manager
+identity explicitly and gives the dashboard supplemental group 1000
+while keeping its workspace mounts read-only.
+
+The [Helm release](evidence/stage-helm-5ebced79.json) used scoped webhooks,
+fixture TLS and deterministic inference. The attempted live-worker
+rollout timed out before its required overlap. A separate sequence used
+the corrected chart and the integrated images with dispatch off, both
+off, admission off, then both on. All four manager identities, capability
+conditions and API admission controls matched. The first switch caught
+the second Task with dispatch intent but no bound Job UID. It settled
+Unknown for ten fixture cents. Three known charges and that reserve
+totaled 13 cents. The failed rollback and absent legacy migration remain
+open. The release was scaled down after checking settlement and retaining
+the Project and volume.
+
 ## December 16 integrated A01 and restart
 
 The [CLI run](evidence/stage-a01-b3212dca/run.json) passed on the seven

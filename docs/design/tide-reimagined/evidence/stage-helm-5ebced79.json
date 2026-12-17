@@ -1,0 +1,310 @@
+{
+  "date": "2026-12-16",
+  "controllerSource": "b3212dca",
+  "chart": "5ebced79",
+  "namespace": "tide-rb1816",
+  "project": "07791050-cf26-4f5b-ab5f-79929e46fac2",
+  "retired": {
+    "activePods": 0,
+    "deployments": {
+      "inference": "3ec02638-f914-4849-9dc3-991acb31125f",
+      "repo": "ddda7ac9-2c3e-45b8-b43d-cc9fa23512c7",
+      "tide-rb1816-controller-manager": "b3803ef6-b726-4f48-aa5b-bd58c26b5f7e",
+      "tide-rb1816-dashboard": "286c78ed-8447-4fd0-9825-4916646405c2"
+    },
+    "project": "07791050-cf26-4f5b-ab5f-79929e46fac2"
+  },
+  "flags": {
+    "10": {
+      "release": {
+        "current": "09edb71a-12ef-46ea-b224-6b3e1cf73161",
+        "executions": [
+          "22e63059-e63e-4767-b55f-9e2214d527f5",
+          "8d6e86ae-e1d4-41a3-b306-623db7907b7e",
+          "c5bef9e3-bb10-4e16-bf4d-d21df5007d3f"
+        ],
+        "flags": "10",
+        "previous": "5813a365-2240-4f7a-a830-f92881c09879",
+        "project": "07791050-cf26-4f5b-ab5f-79929e46fac2",
+        "rbac": "7cfea0ebfb6b5746bbff20dc6a4133ff14d2830e02ecd960dc1ff8d62322fa8e",
+        "security": {
+          "fsGroup": 1000,
+          "runAsGroup": 1000,
+          "runAsNonRoot": true,
+          "runAsUser": 65532,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        }
+      },
+      "admission": {
+        "legacyAllowed": true,
+        "stageAllowed": true
+      },
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-17T01:46:11Z",
+          "message": "This manager permits Stage Project creation and revision admission",
+          "observedGeneration": 1,
+          "reason": "EnabledByManager",
+          "status": "True",
+          "type": "StageAdmissionEnabled"
+        },
+        {
+          "lastTransitionTime": "2026-12-17T01:57:21Z",
+          "message": "This manager blocks new Stage Job dispatch",
+          "observedGeneration": 1,
+          "reason": "DisabledByManager",
+          "status": "False",
+          "type": "StageDispatchEnabled"
+        }
+      ],
+      "snapshotSHA256": "41c46aafe8b17e29352952aec79a81d6a54c9e02ac675d01ea95c9405803dca5"
+    },
+    "00": {
+      "release": {
+        "current": "7b27ad4e-f415-4c5b-8109-7d6a10766a1a",
+        "executions": [
+          "22e63059-e63e-4767-b55f-9e2214d527f5",
+          "8d6e86ae-e1d4-41a3-b306-623db7907b7e",
+          "c5bef9e3-bb10-4e16-bf4d-d21df5007d3f"
+        ],
+        "flags": "00",
+        "previous": "09edb71a-12ef-46ea-b224-6b3e1cf73161",
+        "project": "07791050-cf26-4f5b-ab5f-79929e46fac2",
+        "rbac": "7cfea0ebfb6b5746bbff20dc6a4133ff14d2830e02ecd960dc1ff8d62322fa8e",
+        "security": {
+          "fsGroup": 1000,
+          "runAsGroup": 1000,
+          "runAsNonRoot": true,
+          "runAsUser": 65532,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        }
+      },
+      "admission": {
+        "legacyAllowed": true,
+        "stageAllowed": false
+      },
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-17T01:58:12Z",
+          "message": "This manager blocks Stage Project creation and revision admission",
+          "observedGeneration": 1,
+          "reason": "DisabledByManager",
+          "status": "False",
+          "type": "StageAdmissionEnabled"
+        },
+        {
+          "lastTransitionTime": "2026-12-17T01:57:21Z",
+          "message": "This manager blocks new Stage Job dispatch",
+          "observedGeneration": 1,
+          "reason": "DisabledByManager",
+          "status": "False",
+          "type": "StageDispatchEnabled"
+        }
+      ],
+      "snapshotSHA256": "ae6b2b17dc737f5108edcc3025d8c40fe0b5c33ce6f74e68312d465347ab0baa"
+    },
+    "01": {
+      "release": {
+        "current": "b749e135-86c7-4b10-8968-dba0d94df670",
+        "executions": [
+          "22e63059-e63e-4767-b55f-9e2214d527f5",
+          "8d6e86ae-e1d4-41a3-b306-623db7907b7e",
+          "c5bef9e3-bb10-4e16-bf4d-d21df5007d3f"
+        ],
+        "flags": "01",
+        "previous": "7b27ad4e-f415-4c5b-8109-7d6a10766a1a",
+        "project": "07791050-cf26-4f5b-ab5f-79929e46fac2",
+        "rbac": "7cfea0ebfb6b5746bbff20dc6a4133ff14d2830e02ecd960dc1ff8d62322fa8e",
+        "security": {
+          "fsGroup": 1000,
+          "runAsGroup": 1000,
+          "runAsNonRoot": true,
+          "runAsUser": 65532,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        }
+      },
+      "admission": {
+        "legacyAllowed": true,
+        "stageAllowed": false
+      },
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-17T01:58:12Z",
+          "message": "This manager blocks Stage Project creation and revision admission",
+          "observedGeneration": 1,
+          "reason": "DisabledByManager",
+          "status": "False",
+          "type": "StageAdmissionEnabled"
+        },
+        {
+          "lastTransitionTime": "2026-12-17T01:58:51Z",
+          "message": "This manager permits new Stage Job dispatch",
+          "observedGeneration": 1,
+          "reason": "EnabledByManager",
+          "status": "True",
+          "type": "StageDispatchEnabled"
+        }
+      ],
+      "snapshotSHA256": "5ca5149921d5dbbe3c47fdc15c62e243d3ca4450b7a618adedcfac63a3d19fff"
+    },
+    "11": {
+      "release": {
+        "current": "f39027c6-9b23-4d48-89f3-bc6f82dd400a",
+        "executions": [
+          "22e63059-e63e-4767-b55f-9e2214d527f5",
+          "8d6e86ae-e1d4-41a3-b306-623db7907b7e",
+          "c5bef9e3-bb10-4e16-bf4d-d21df5007d3f"
+        ],
+        "flags": "11",
+        "previous": "b749e135-86c7-4b10-8968-dba0d94df670",
+        "project": "07791050-cf26-4f5b-ab5f-79929e46fac2",
+        "rbac": "7cfea0ebfb6b5746bbff20dc6a4133ff14d2830e02ecd960dc1ff8d62322fa8e",
+        "security": {
+          "fsGroup": 1000,
+          "runAsGroup": 1000,
+          "runAsNonRoot": true,
+          "runAsUser": 65532,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        }
+      },
+      "admission": {
+        "legacyAllowed": true,
+        "stageAllowed": true
+      },
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-17T01:59:29Z",
+          "message": "This manager permits Stage Project creation and revision admission",
+          "observedGeneration": 1,
+          "reason": "EnabledByManager",
+          "status": "True",
+          "type": "StageAdmissionEnabled"
+        },
+        {
+          "lastTransitionTime": "2026-12-17T01:58:51Z",
+          "message": "This manager permits new Stage Job dispatch",
+          "observedGeneration": 1,
+          "reason": "EnabledByManager",
+          "status": "True",
+          "type": "StageDispatchEnabled"
+        }
+      ],
+      "snapshotSHA256": "3ae2bf2a36c2833b50e28786671ecbb910a28693b883f1c0d4d68fb22db9721f"
+    }
+  },
+  "release": {
+    "deployment": {
+      "name": "tide-rb1816-controller-manager",
+      "uid": "b3803ef6-b726-4f48-aa5b-bd58c26b5f7e"
+    },
+    "mutatingwebhookconfiguration": {
+      "name": "tide-rb1816-mutating-webhook-configuration",
+      "uid": "5ff40604-a8cf-4ced-bca9-4fc844943f18"
+    },
+    "validatingwebhookconfiguration": {
+      "name": "tide-rb1816-validating-webhook-configuration",
+      "uid": "885656f3-5c63-48ca-91cc-a16482afbff4"
+    }
+  },
+  "workspace": {
+    "before": {
+      "uid": 65532,
+      "group": 65532,
+      "supplementary": [
+        65532
+      ]
+    },
+    "repository": {
+      "uid": 65532,
+      "group": 1000,
+      "mode": "2775"
+    },
+    "error": "root Git directory did not retain shared permissions; verify manager workspace group",
+    "override": {
+      "new": "5813a365-2240-4f7a-a830-f92881c09879",
+      "old": "839f3e56-2f8c-452c-93fa-de726b72d355",
+      "security": {
+        "fsGroup": 1000,
+        "runAsGroup": 1000,
+        "runAsNonRoot": true,
+        "runAsUser": 65532,
+        "seccompProfile": {
+          "type": "RuntimeDefault"
+        }
+      }
+    }
+  },
+  "trial": {
+    "originalExit": 1,
+    "failure": "timeout during trial-00-start",
+    "qualified": false
+  },
+  "scope": "Checks on a single isolated release with namespace-scoped webhooks, local TLS, deterministic inference, real chart permissions and pinned images. The original worker failed to span the intended restart. Legacy admission was dry-run only.",
+  "budget": {
+    "costSpentCents": 13,
+    "tokensSpent": 60,
+    "unknownCostDispatches": 1,
+    "windowStart": "2026-12-17T01:51:36Z"
+  },
+  "attempts": [
+    {
+      "lane": "stageExecution",
+      "ownerUID": "711be29a-246d-4e9c-b043-3f53e676a785",
+      "id": "tide-stage-task-010a3e6131d7122cdf39588b32cb878e56dd77f9",
+      "attempt": 1,
+      "requestedAt": "2026-12-17T01:51:53Z",
+      "dispatchStartedAt": "2026-12-17T01:52:02Z",
+      "jobUID": "22e63059-e63e-4767-b55f-9e2214d527f5",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "finishedAt": "2026-12-17T01:54:17Z"
+    },
+    {
+      "lane": "stageCheckExecution",
+      "ownerUID": "711be29a-246d-4e9c-b043-3f53e676a785",
+      "id": "tide-stage-check-6c20b461ed930b875262ea9dc2b555ec89bdc4da",
+      "attempt": 1,
+      "requestedAt": "2026-12-17T01:54:29Z",
+      "dispatchStartedAt": "2026-12-17T01:55:04Z",
+      "jobUID": "c5bef9e3-bb10-4e16-bf4d-d21df5007d3f",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "finishedAt": "2026-12-17T01:56:11Z"
+    },
+    {
+      "lane": "stageExecution",
+      "ownerUID": "3b71a86e-e8fe-45cc-b600-ff3d0da3f8e6",
+      "id": "tide-stage-task-c94f7af71d090bcf0ba201c6afcf234595b0628b",
+      "attempt": 1,
+      "requestedAt": "2026-12-17T01:56:33Z",
+      "dispatchStartedAt": "2026-12-17T01:56:54Z",
+      "state": "Unknown",
+      "settled": true,
+      "settledCostCents": 10,
+      "finishedAt": "2026-12-17T01:57:18Z"
+    },
+    {
+      "lane": "plannerExecution",
+      "ownerUID": "7e82b718-fa38-4151-b1c4-57db3d734e29",
+      "id": "tide-stage-plan-f910abca51f3c9e38044497ba4c27497854c631e",
+      "attempt": 1,
+      "requestedAt": "2026-12-17T01:50:48Z",
+      "dispatchStartedAt": "2026-12-17T01:50:52Z",
+      "jobUID": "8d6e86ae-e1d4-41a3-b306-623db7907b7e",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "finishedAt": "2026-12-17T01:51:29Z"
+    }
+  ]
+}
