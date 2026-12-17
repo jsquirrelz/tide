@@ -18,8 +18,11 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -27,6 +30,9 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -197,6 +203,56 @@ func TestStageCullUnstartedPlanner(t *testing.T) {
 	}
 }
 
+// The terminal Job and its receipt both remain, so recovery must charge the
+// reported usage and never the larger reservation.
+func completedPlannerFixture(t *testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage) {
+	t.Helper()
+	r, p, s := missingPlannerArchiveFixture(t)
+	ctx := context.Background()
+	if err := corev1.AddToScheme(r.Client.Scheme()); err != nil {
+		t.Fatal(err)
+	}
+	e := s.Status.PlannerExecution
+	e.JobUID, e.State = "original-job", stageExecutionRunning
+	if err := r.Status().Update(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	job := suspendedStageTestJob(s)
+	job.UID = "original-job"
+	job.Spec.Suspend = nil
+	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+	if err := r.Create(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Status().Update(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := r.stageRepository(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(s.UID), AttemptID: e.ID, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Now().UTC(), Usage: dispatch.Usage{EstimatedCostCents: 37, InputTokens: 100, OutputTokens: 20}}
+	if endpoint := input.Provider.Endpoint; endpoint != nil {
+		out.Usage.EndpointName, out.Usage.EndpointDigest, out.Usage.CostSource = endpoint.Name, endpoint.Digest, "fixed"
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(r.WorkspaceRoot, string(p.UID), "workspace", "envelopes", string(s.UID)+"-"+e.ID, "out.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return r, p, s
+}
+
 // Disabling admission holds the replacement, never the charge for work that
 // the original revision already started.
 func TestStageRescopeSettlesWhileAdmissionDisabled(t *testing.T) {
@@ -211,9 +267,10 @@ func TestStageRescopeSettlesWhileAdmissionDisabled(t *testing.T) {
 	}{
 		{"completed verifier", verifier, 13},
 		{"missing planner Job", missingPlannerArchiveFixture, 250},
+		{"completed planner", completedPlannerFixture, 37},
 	} {
-		for _, dispatch := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s dispatch=%v", tc.name, dispatch), func(t *testing.T) {
+		for _, enabled := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s dispatch=%v", tc.name, enabled), func(t *testing.T) {
 				r, p, s := tc.setup(t)
 				ctx := context.Background()
 				spent := p.Status.Budget.CostSpentCents
@@ -226,7 +283,7 @@ func TestStageRescopeSettlesWhileAdmissionDisabled(t *testing.T) {
 					t.Fatal(err)
 				}
 				spec, admitted := s.Spec.DeepCopy(), s.Status.AdmittedRevision.DeepCopy()
-				r.StageAdmissionEnabled, r.PlannerDispatchEnabled, r.OutcomeDispatchEnabled = false, dispatch, dispatch
+				r.StageAdmissionEnabled, r.PlannerDispatchEnabled, r.OutcomeDispatchEnabled = false, enabled, enabled
 				// The repeat proves that a replay neither charges nor advances.
 				for range 3 {
 					if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}); err != nil {
