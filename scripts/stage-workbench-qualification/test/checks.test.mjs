@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  activityOrdered, compareLineSequence, createRecorder, diffInventory, dollarsToCents, duplicateCount, expectedHandoffText, fakeUid,
+  isMutatingMethod, missingObservations, parseArgs, projectLinkURL, requestTargetsProject, roleFromLabel, sha256Hex, streamMatches,
+  sumByRole, timestampsOrdered, workbenchURL,
+} from "../lib/checks.mjs";
+
+const example = JSON.parse(readFileSync(new URL("../observations.example.json", import.meta.url), "utf8"));
+const project = example.project;
+const args = (...extra) => ["--dashboard-url", "http://127.0.0.1:49775", "--debug-port", "49772", "--observations", "o.json", "--out", "out", ...extra];
+
+test("parseArgs accepts loopback endpoints only", () => {
+  assert.deepEqual(parseArgs(args()), { origin: "http://127.0.0.1:49775", debugPort: 49772, observations: "o.json", out: "out" });
+  assert.throws(() => parseArgs(args().map(a => a.replace("127.0.0.1", "10.0.0.5"))), /loopback/);
+  assert.throws(() => parseArgs(args().map(a => a === "49772" ? "70000" : a)), /TCP port/);
+  assert.throws(() => parseArgs(args().slice(0, 6)), /missing --out/);
+  assert.throws(() => parseArgs(["--out"]), /pairs/);
+});
+
+test("only GET and HEAD are reads", () => {
+  for (const m of ["GET", "get", "HEAD"]) assert.equal(isMutatingMethod(m), false);
+  for (const m of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) assert.equal(isMutatingMethod(m), true);
+});
+
+test("recorder fails unobservable values and empty reports", () => {
+  const r = createRecorder();
+  assert.equal(r.verdict(), "FAIL");
+  assert.equal(r.equal("same", { a: 1, b: [2] }, { b: [2], a: 1 }), true);
+  assert.equal(r.verdict(), "PASS");
+  r.check("missing", { observed: undefined, expected: 1, pass: true });
+  assert.equal(r.results.at(-1).verdict, "FAIL");
+  assert.equal(r.results.at(-1).observed, "unobservable");
+  assert.deepEqual(r.counts(), { passed: 1, failed: 1 });
+  assert.equal(r.verdict(), "FAIL");
+});
+
+test("dollarsToCents parses BudgetPane currency exactly", () => {
+  assert.equal(dollarsToCents("$0.18"), 18);
+  assert.equal(dollarsToCents("$1,234.05"), 123405);
+  assert.equal(dollarsToCents("-$0.01"), -1);
+  for (const bad of ["18", "$1.5", "", undefined, "Not set", "$1,23.00"]) assert.equal(dollarsToCents(bad), null);
+});
+
+test("roleFromLabel inverts the rendered role labels", () => {
+  assert.equal(roleFromLabel("Proposal merge"), "reducer");
+  assert.equal(roleFromLabel("Task check"), "taskCheck");
+  assert.equal(roleFromLabel("future-role"), "future-role");
+});
+
+test("workbenchURL builds exact deep links in the identity.ts field set", () => {
+  const url = new URL(workbenchURL("http://127.0.0.1:1", project, example.a13.targets[1], { job: "j", jobUid: "ju", pod: "p", podUid: "pu", container: "subagent" }));
+  assert.equal(url.pathname, "/workbench");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    project: project.name, namespace: project.namespace, projectUid: project.uid, kind: "Task", resource: "first", uid: example.a13.targets[1].uid,
+    job: "j", jobUid: "ju", pod: "p", podUid: "pu", container: "subagent",
+  });
+  const root = new URL(workbenchURL("http://127.0.0.1:1", project));
+  assert.equal(root.searchParams.get("kind"), "Project");
+  assert.equal(root.searchParams.get("uid"), project.uid);
+  assert.equal(root.searchParams.has("job"), false);
+  const link = new URL(projectLinkURL("http://127.0.0.1:1", project, "stale"));
+  assert.deepEqual([...link.searchParams.keys()], ["project", "namespace", "projectUid"]);
+});
+
+test("fakeUid is deterministic, UUID-shaped and never the input", () => {
+  const uid = project.uid;
+  assert.equal(fakeUid(uid), fakeUid(uid));
+  assert.notEqual(fakeUid(uid), uid);
+  assert.match(fakeUid(uid), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test("requestTargetsProject requires the exact name and namespace", () => {
+  const base = "http://127.0.0.1:1/api/v1";
+  assert.equal(requestTargetsProject(`${base}/projects/${project.name}?namespace=${project.namespace}`, project), true);
+  assert.equal(requestTargetsProject(`${base}/projects/${project.name}/budget?namespace=${project.namespace}&projectUid=x`, project), true);
+  assert.equal(requestTargetsProject(`${base}/nodes/stage/s/artifacts?project=${project.name}&namespace=${project.namespace}`, project), true);
+  assert.equal(requestTargetsProject(`${base}/projects/${project.name}/budget?namespace=other`, project), false);
+  assert.equal(requestTargetsProject(`${base}/projects/${project.name}-s/budget?namespace=${project.namespace}`, project), false);
+  assert.equal(requestTargetsProject(`${base}/projects`, project), false);
+});
+
+test("streamMatches binds one exact, unrepeated source identity", () => {
+  const d = example.a14.liveDispatch;
+  const source = { job: d.job, jobUid: d.jobUid, pod: d.pod, podUid: d.podUid, container: d.container };
+  const q = new URLSearchParams({ namespace: project.namespace, projectUid: project.uid, ...source });
+  const href = `http://127.0.0.1:1/api/v1/projects/${project.name}/dispatch-log?${q}`;
+  assert.equal(streamMatches(href, project, source), true);
+  assert.equal(streamMatches(href + "&podUid=" + d.podUid, project, source), false);
+  assert.equal(streamMatches(href, project, { ...source, podUid: fakeUid(d.podUid) }), false);
+});
+
+test("compareLineSequence reports gaps, reordering and digest mismatches", () => {
+  const lines = ["2026-12-16T10:00:00Z a", "2026-12-16T10:00:01Z b", "2026-12-16T10:00:02Z c"];
+  const lineDigests = lines.map(sha256Hex);
+  assert.equal(compareLineSequence(lines, { lines: 3, lineDigests }).match, true);
+  assert.equal(compareLineSequence(lines, { lines: 3, sha256: sha256Hex(lines.join("\n")) }).match, true);
+  assert.deepEqual(compareLineSequence([lines[0], lines[2]], { lines: 3, lineDigests }).firstMismatch, 1);
+  assert.equal(compareLineSequence(lines.slice(0, 2), { lines: 3, lineDigests }).reason, "gap: stream ended early");
+  assert.equal(compareLineSequence([...lines, lines[2]], { lines: 3, lineDigests }).reason, "extra frames");
+  assert.equal(compareLineSequence(lines, { lines: 3, sha256: "0".repeat(64) }).match, false);
+  assert.equal(compareLineSequence(lines, undefined).match, false);
+  assert.equal(compareLineSequence(lines, { lines: 3 }).reason, "no expected digest");
+  const report = JSON.stringify(compareLineSequence(lines, { lines: 3, lineDigests }));
+  assert.equal(report.includes(" a"), false, "line text never appears in a report");
+});
+
+test("timestampsOrdered, duplicateCount and activityOrdered", () => {
+  assert.deepEqual(timestampsOrdered(["2026-12-16T10:00:00.1Z x", "2026-12-16T10:00:00.1Z y", "2026-12-16T10:00:01Z z"]), { ordered: true, unparsable: 0 });
+  assert.equal(timestampsOrdered(["2026-12-16T10:00:01Z x", "2026-12-16T10:00:00Z y"]).firstViolation, 1);
+  assert.equal(timestampsOrdered(["no timestamp"]).ordered, false);
+  assert.equal(duplicateCount(["a", "b", "a", "a"]), 2);
+  assert.deepEqual(activityOrdered([{ time: "2026-12-16T10:00:02Z" }, { time: "2026-12-16T10:00:02Z" }, { time: "2026-12-16T10:00:01Z" }]), { ordered: true });
+  assert.equal(activityOrdered([{ time: "2026-12-16T10:00:01Z" }, { time: "2026-12-16T10:00:02Z" }]).ordered, false);
+});
+
+test("diffInventory names every disagreement with the recorded cluster state", () => {
+  const expected = example.a15.dispatches;
+  const rows = expected.map(e => ({ uid: e.jobUid, name: e.jobName, role: e.role, attempt: e.attempt, archived: e.archived || undefined, settledCents: e.settledCents, owner: e.owner, pods: e.pods }));
+  assert.deepEqual(diffInventory(rows, expected), []);
+  assert.deepEqual(diffInventory(rows.slice(1), expected), [`missing Job ${expected[0].jobName} (${expected[0].jobUid})`]);
+  assert.match(diffInventory([...rows, rows[0]], expected)[0], /duplicate Job UID/);
+  assert.match(diffInventory([...rows, { ...rows[0], uid: "extra", name: "extra" }], expected)[0], /unexpected Job extra/);
+  const wrong = structuredClone(rows);
+  wrong[0].owner = { ...wrong[0].owner, uid: "other" };
+  wrong[0].attempt = 3;
+  wrong[1].archived = false;
+  wrong[0].pods[0].phase = "Running";
+  const problems = diffInventory(wrong, expected);
+  assert.equal(problems.length, 4);
+  assert.ok(problems.some(p => p.includes("owner")) && problems.some(p => p.includes("attempt 3")) && problems.some(p => p.includes("archived false")) && problems.some(p => p.includes("phase Running")));
+});
+
+test("sumByRole and expectedHandoffText", () => {
+  assert.deepEqual(sumByRole([{ role: "executor", cents: 1 }, { role: "executor", cents: 2 }, { role: "planner", cents: 1 }]), { executor: 3, planner: 1 });
+  assert.equal(expectedHandoffText("'tide' 'approve'", true, "o'brien"), "'tide' 'approve' '--actor' 'o'\"'\"'brien'");
+  assert.equal(expectedHandoffText("'tide' 'approve'", false, "ignored"), "'tide' 'approve'");
+});
+
+test("the example observations satisfy every procedure; gaps are named", () => {
+  for (const p of ["a13", "a14", "a15", "a16"]) assert.deepEqual(missingObservations(example, p), [], p);
+  const partial = structuredClone(example);
+  delete partial.a13.replaced;
+  partial.a13.targets = partial.a13.targets.filter(t => t.kind !== "Task");
+  delete partial.a14.missingPod;
+  assert.deepEqual(missingObservations(partial, "a13"), ["a13.replaced.kind", "a13.replaced.name", "a13.replaced.oldUid", "a13.replaced.newUid", "a13.targets[kind=Task]"]);
+  assert.deepEqual(missingObservations(partial, "a14"), ["a14.missingPod.podUid"]);
+  assert.deepEqual(missingObservations({}, "a16").slice(0, 3), ["project.name", "project.namespace", "project.uid"]);
+});

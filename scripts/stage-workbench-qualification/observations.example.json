@@ -1,0 +1,70 @@
+{
+  "project": { "name": "repository-a02", "namespace": "stage-a02-r", "uid": "6f1c2a10-1111-4aaa-8aaa-000000000001" },
+  "a13": {
+    "targets": [
+      { "kind": "Stage", "name": "branch-left", "uid": "6f1c2a10-1111-4aaa-8aaa-000000000002", "title": "Left branch" },
+      { "kind": "Task", "name": "first", "uid": "6f1c2a10-1111-4aaa-8aaa-000000000003" }
+    ],
+    "titleChanges": [{ "uid": "6f1c2a10-1111-4aaa-8aaa-000000000002", "title": "Left branch" }],
+    "replaced": { "kind": "Task", "name": "second", "oldUid": "6f1c2a10-1111-4aaa-8aaa-000000000004", "newUid": "6f1c2a10-1111-4aaa-8aaa-000000000005" },
+    "maxEvents": 40
+  },
+  "a14": {
+    "otherProject": { "name": "repository-a02-s", "namespace": "stage-a02-s", "uid": "6f1c2a10-2222-4aaa-8aaa-000000000001" },
+    "liveDispatch": {
+      "owner": { "kind": "Task", "name": "first", "uid": "6f1c2a10-1111-4aaa-8aaa-000000000003" },
+      "job": "first-executor-1", "jobUid": "6f1c2a10-1111-4aaa-8aaa-0000000000a1",
+      "pod": "first-executor-1-abcde", "podUid": "6f1c2a10-1111-4aaa-8aaa-0000000000b1", "container": "subagent"
+    },
+    "missingPod": {
+      "owner": { "kind": "Stage", "name": "branch-left", "uid": "6f1c2a10-1111-4aaa-8aaa-000000000002" },
+      "job": "branch-left-planner-1", "jobUid": "6f1c2a10-1111-4aaa-8aaa-0000000000a2",
+      "pod": "branch-left-planner-1-fghij", "podUid": "6f1c2a10-1111-4aaa-8aaa-0000000000b2", "container": "subagent"
+    }
+  },
+  "a15": {
+    "pollCycles": 4,
+    "streamTimeoutMs": 30000,
+    "requiredRoles": ["executor", "planner", "reducer", "reporter", "verifier"],
+    "dispatches": [
+      {
+        "jobName": "first-executor-1", "jobUid": "6f1c2a10-1111-4aaa-8aaa-0000000000a1",
+        "owner": { "kind": "Task", "name": "first", "uid": "6f1c2a10-1111-4aaa-8aaa-000000000003" },
+        "role": "executor", "attempt": 1, "archived": false,
+        "pods": [{ "name": "first-executor-1-abcde", "uid": "6f1c2a10-1111-4aaa-8aaa-0000000000b1", "phase": "Succeeded", "containers": ["subagent"] }],
+        "log": { "container": "subagent", "terminal": true, "lines": 16, "sha256": "0000000000000000000000000000000000000000000000000000000000000000" }
+      },
+      {
+        "jobName": "branch-left-planner-1", "jobUid": "6f1c2a10-1111-4aaa-8aaa-0000000000a2",
+        "owner": { "kind": "Stage", "name": "branch-left", "uid": "6f1c2a10-1111-4aaa-8aaa-000000000002" },
+        "role": "planner", "attempt": 2, "archived": true, "settledCents": 1, "pods": []
+      }
+    ],
+    "eventUids": ["6f1c2a10-1111-4aaa-8aaa-0000000000e1"]
+  },
+  "a16": {
+    "actor": "qualification-observer",
+    "projectStatus": { "costSpentCents": 18, "reservedCents": 0, "unknownCostDispatches": 0, "tokensSpent": 420, "explicitCapCents": 0 },
+    "receipts": [
+      { "id": "first-executor-1", "role": "executor", "cents": 1 },
+      { "id": "branch-left-planner-1", "role": "planner", "cents": 1 }
+    ],
+    "scopes": [
+      {
+        "kind": "Stage", "name": "branch-left", "uid": "6f1c2a10-1111-4aaa-8aaa-000000000002",
+        "envelopes": [
+          { "kind": "Stage", "name": "branch-left", "uid": "6f1c2a10-1111-4aaa-8aaa-000000000002", "allocatedCents": 500, "settledCents": 1, "reservedCents": 0, "headroomCents": 499, "holds": 0 }
+        ],
+        "artifacts": [
+          { "path": "PLAN.md", "commit": "befdba7000000000000000000000000000000000", "sha256": "1111111111111111111111111111111111111111111111111111111111111111", "sourceUID": "6f1c2a10-1111-4aaa-8aaa-000000000002" }
+        ],
+        "handoff": { "unavailableReason": "This revision is already admitted; approval does not retry or accept work." },
+        "revisionApproval": "matching"
+      },
+      {
+        "kind": "Task", "name": "first", "uid": "6f1c2a10-1111-4aaa-8aaa-000000000003",
+        "handoff": { "unavailableReason": "Stage revision approval applies to a Stage, not a Project or Task." }
+      }
+    ]
+  }
+}
