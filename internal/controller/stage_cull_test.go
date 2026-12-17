@@ -19,6 +19,8 @@ package controller
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -192,5 +194,61 @@ func TestStageCullUnstartedPlanner(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Disabling admission holds the replacement, never the charge for work that
+// the original revision already started.
+func TestStageRescopeSettlesWhileAdmissionDisabled(t *testing.T) {
+	verifier := func(t *testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage) {
+		r, p, s, _ := terminalSyntheticOutcome(t)
+		return r, p, s
+	}
+	for _, tc := range []struct {
+		name  string
+		setup func(*testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage)
+		cents int64
+	}{
+		{"completed verifier", verifier, 13},
+		{"missing planner Job", missingPlannerArchiveFixture, 250},
+	} {
+		for _, dispatch := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s dispatch=%v", tc.name, dispatch), func(t *testing.T) {
+				r, p, s := tc.setup(t)
+				ctx := context.Background()
+				spent := p.Status.Budget.CostSpentCents
+				request := &tidev1.StageRescope{RequestID: "replace", ToRevision: 2, Mode: "drain", Reason: "replace", RequestedAt: metav1.Now()}
+				if admitted := s.Status.AdmittedRevision; admitted != nil {
+					request.From = admitted.Key
+				}
+				s.Spec.Rescope = request
+				if err := r.Update(ctx, s); err != nil {
+					t.Fatal(err)
+				}
+				spec, admitted := s.Spec.DeepCopy(), s.Status.AdmittedRevision.DeepCopy()
+				r.StageAdmissionEnabled, r.PlannerDispatchEnabled, r.OutcomeDispatchEnabled = false, dispatch, dispatch
+				// The repeat proves that a replay neither charges nor advances.
+				for range 3 {
+					if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, obj := range []client.Object{p, s} {
+					if err := r.Get(ctx, client.ObjectKeyFromObject(obj), obj); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if p.Status.Budget.CostSpentCents != spent+tc.cents || p.Status.Budget.PendingUsage != nil || r.Deps.Reservations.TotalReservedForProject(p) != 0 {
+					t.Fatalf("admitted charge did not settle: spent=%d want=%d reserved=%d", p.Status.Budget.CostSpentCents, spent+tc.cents, r.Deps.Reservations.TotalReservedForProject(p))
+				}
+				if s.Status.Rescope != nil || len(s.Status.Superseded) != 0 || !reflect.DeepEqual(s.Spec, *spec) || !reflect.DeepEqual(s.Status.AdmittedRevision, admitted) {
+					t.Fatal("disabled admission advanced the replacement")
+				}
+				ready := meta.FindStatusCondition(s.Status.Conditions, "Ready")
+				if ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != "StageAdmissionDisabled" {
+					t.Fatalf("hold reason does not identify the admission switch: %+v", ready)
+				}
+			})
+		}
 	}
 }

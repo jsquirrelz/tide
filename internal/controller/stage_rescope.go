@@ -20,11 +20,13 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -32,6 +34,15 @@ const rescopePlanning = "Planning"
 
 func rescopePending(s *tidev1.Stage) bool {
 	return s.Spec.Rescope != nil && (!stageadmission.RescopeMatches(s.Status.Rescope, s.Spec.Rescope) || s.Status.Rescope.State != "Complete")
+}
+
+// Rollback holds the replacement only. Work that the original revision already
+// started must still reach its own settlement before admission resumes.
+func (r *StageReconciler) holdRescope(ctx context.Context, s *tidev1.Stage) (ctrl.Result, error) {
+	if err := r.recordStagePublicationHold(ctx, s, "StageAdmissionDisabled", "The rescope request is retained. New revision admission is disabled in this manager"); err != nil {
+		return ctrl.Result{}, err
+	}
+	return r.recoverWithdrawingStage(ctx, s, ctrl.Result{RequeueAfter: time.Second})
 }
 
 // Each transition is one resource-version-fenced write. The original seal

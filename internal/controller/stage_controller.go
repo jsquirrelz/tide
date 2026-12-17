@@ -77,7 +77,7 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	}
 	if scope.DeletionTimestamp.IsZero() && rescopePending(&scope) {
 		if !r.StageAdmissionEnabled {
-			return ctrl.Result{RequeueAfter: time.Second}, nil
+			return r.holdRescope(ctx, &scope)
 		}
 		if !stageadmission.RescopeInProgress(&scope) && scope.Status.AdmittedRevision == nil {
 			return r.reconcileSuppliedStagePlan(ctx, &scope)
