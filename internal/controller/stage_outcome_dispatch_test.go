@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -123,6 +124,44 @@ func TestStageOutcomePendingChildAvoidsLease(t *testing.T) {
 	}
 	if api.creates != 0 {
 		t.Fatal("preflight dispatched a Job")
+	}
+}
+
+// A running sibling must not hide the child whose executor can never finish.
+func TestStageOutcomeNamesStoppedChild(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, state := range []string{stageExecutionFailed, stageExecutionUnknown} {
+		t.Run(state, func(t *testing.T) {
+			r, project, parent, api := configuredSyntheticOutcomeDispatch(t)
+			var tasks tidev1.TaskList
+			if err := api.List(ctx, &tasks, client.InNamespace(parent.Namespace)); err != nil || len(tasks.Items) < 2 {
+				t.Fatal("fixture requires sibling Tasks", err)
+			}
+			for i := range tasks.Items {
+				tasks.Items[i].Status.StageCheckExecution = nil
+				if err := api.Status().Update(ctx, &tasks.Items[i]); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := checkPendingOutcomeChildren(ctx, r.APIReader, project, parent); !errors.Is(err, stageadmission.ErrTaskAcceptancePending) || strings.Contains(err.Error(), "tide rescope") {
+				t.Fatal("unfinished children were reported as stopped", err)
+			}
+			stopped := &tasks.Items[len(tasks.Items)-1]
+			stopped.Status.StageExecution.State, stopped.Status.StageExecution.Settled = state, true
+			if err := api.Status().Update(ctx, stopped); err != nil {
+				t.Fatal(err)
+			}
+			err := checkPendingOutcomeChildren(ctx, r.APIReader, project, parent)
+			if !errors.Is(err, stageadmission.ErrTaskAcceptancePending) {
+				t.Fatal("stopped child no longer holds its parent", err)
+			}
+			for _, want := range []string{stopped.Name, stopped.Status.StageExecution.ID, state, "tide rescope stage/" + parent.Name} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("parent hold %q omits %q", err, want)
+				}
+			}
+		})
 	}
 }
 
