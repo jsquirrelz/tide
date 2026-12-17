@@ -171,6 +171,23 @@ func taskCheckTransportFailure(out dispatch.EnvelopeOut) bool {
 		len(c.Commands) == 0 && len(c.Artifacts) == 0 && validRootCommit(c.CheckedCommit)
 }
 
+func taskCheckpointRef(checkID string) plumbing.ReferenceName {
+	return plumbing.ReferenceName("refs/tide/task-checkpoints/" + checkID)
+}
+
+// TaskCheckIntegrated reports whether the initializer retained its merge of the
+// base and candidate. A conflicting or interrupted merge leaves no checkpoint.
+// Presence explains a failed check; it never grants retry or acceptance.
+func TaskCheckIntegrated(ctx context.Context, repo *gogit.Repository, checkID string) (bool, error) {
+	return ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (bool, error) {
+		_, err := observed.Reference(taskCheckpointRef(checkID), false)
+		if errors.Is(err, plumbing.ErrReferenceNotFound) {
+			return false, nil
+		}
+		return err == nil, err
+	})
+}
+
 // VerifyTaskCheckRetry authenticates the failed receipt and the native checkpoint
 // retained by the initializer. Accounting may settle a failure without granting
 // retry authority. The caller still fences stopped work and current admission.
@@ -194,7 +211,7 @@ func VerifyTaskCheckRetry(ctx context.Context, repo *gogit.Repository, task *tid
 			return false, fmt.Errorf("task check retry requires an exactly charged inference transport failure")
 		}
 		c := out.StageTaskCheck
-		ref, err := observed.Reference(plumbing.ReferenceName("refs/tide/task-checkpoints/"+e.ID), false)
+		ref, err := observed.Reference(taskCheckpointRef(e.ID), false)
 		if err != nil {
 			return false, err
 		}

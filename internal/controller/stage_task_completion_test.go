@@ -37,6 +37,7 @@ import (
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -292,6 +293,12 @@ func assertStageTaskCompletionReconcile(ctx context.Context, parent *StageReconc
 	Expect(project.Status.Budget.PendingUsage).To(BeNil())
 	Expect(project.Status.Budget.UnknownCostDispatches).To(Equal(wantUnknown))
 	Expect(chargeWriter.charges).To(Equal(1))
+	if missingOutput {
+		Expect(k8sClient.Get(ctx, req.NamespacedName, task)).To(Succeed())
+		ready := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
+		Expect(ready.Reason).To(Equal("TaskExecutorUnknown"), ready.Message)
+		Expect(ready.Message).To(ContainSubstring(e.ID))
+	}
 	Expect(fault.updates).To(Equal(1))
 	archiveRef, _, captureErr := stageadmission.ReadTaskSettlement(ctx, archiveRepo, task.Namespace, *task.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, e.ID)
 	Expect(captureErr).NotTo(HaveOccurred())

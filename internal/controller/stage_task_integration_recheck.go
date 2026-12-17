@@ -127,7 +127,18 @@ func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, tas
 		return result, err
 	}
 	if out.StageTaskCheck == nil || out.StageTaskCheck.InfrastructureFailure != dispatch.TaskCheckInferenceTransport {
-		return result, r.recordStageCheckFailure(ctx, task, "TaskCheckFailed", "Independent check failed without a retryable transport receipt")
+		integrated, err := stageadmission.TaskCheckIntegrated(ctx, repo, e.ID)
+		if err != nil {
+			return result, err
+		}
+		if !integrated {
+			input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)
+			if err != nil {
+				return result, err
+			}
+			return result, r.recordStageCheckFailure(ctx, task, "TaskIntegrationFailed", fmt.Sprintf("Check %s stopped before it integrated candidate %s with base %s. %s", e.ID, input.CandidateCommit, input.BaseCommit, stageTaskReplacement(e.Parent)))
+		}
+		return result, r.recordStageCheckFailure(ctx, task, "TaskCheckFailed", "Independent check failed without a retryable transport receipt. "+stageTaskReplacement(e.Parent))
 	}
 	if out.Usage.CostUnknown && project.Status.Budget.UnknownCostDispatches < 1 {
 		return result, fmt.Errorf("task check retry lacks Project acknowledgement of unknown usage")

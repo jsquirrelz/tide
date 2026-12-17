@@ -121,6 +121,9 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "StageRuntimeUnavailable", Message: "Stage Task dispatch is disabled in this manager pending runtime qualification", ObservedGeneration: current.Generation}
 	if current.Status.StageExecution != nil {
 		ready.Reason, ready.Message = "TaskAcceptancePending", "Executor dispatch and exit status do not establish accepted Task work"
+		if reason, message := r.stageTaskExecutorStopped(ctx, current); reason != "" {
+			ready.Reason, ready.Message = reason, message
+		}
 	}
 	if verdict != "" {
 		markStageTaskCheckObserved(current, verdict)
@@ -135,6 +138,38 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 		return nil
 	}
 	return r.Status().Patch(ctx, current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+}
+
+// Task work never repeats within its admitted revision. Only a reviewed
+// replacement of the containing Stage can supersede the failed attempt.
+func stageTaskReplacement(parent tidev1.TaskStageRef) string {
+	return fmt.Sprintf("Review the retained evidence, then replace revision %d with tide rescope stage/%s", parent.Revision, parent.Name)
+}
+
+// An executor runs once for each admitted revision. Settled work without a
+// completed result can never be accepted, so name the attempt and the reviewed
+// replacement that recovers it instead of reporting acceptance as pending.
+func (r *TaskReconciler) stageTaskExecutorStopped(ctx context.Context, task *tidev1.Task) (reason, message string) {
+	e := task.Status.StageExecution
+	if !e.Settled {
+		return "", ""
+	}
+	recovery := stageTaskReplacement(e.Parent)
+	switch e.State {
+	case stageExecutionFailed:
+		outcome := "without a readable result"
+		if e.Output != nil && task.Spec.ProjectRef != nil {
+			if repo, err := openStageRepository(r.StageWorkspaceRoot, task.Spec.ProjectRef.UID); err == nil {
+				if out, err := stageadmission.ReadTaskOutput(ctx, repo, task, *e.Output); err == nil {
+					outcome = "with " + string(out.TerminalReason)
+				}
+			}
+		}
+		return "TaskExecutorFailed", fmt.Sprintf("Executor %s failed %s. %s", e.ID, outcome, recovery)
+	case stageExecutionUnknown:
+		return "TaskExecutorUnknown", fmt.Sprintf("Executor %s stopped without a result and keeps its reserved charge. %s", e.ID, recovery)
+	}
+	return "", ""
 }
 
 // Missing acceptance is an expected admission hold. Native evidence errors,

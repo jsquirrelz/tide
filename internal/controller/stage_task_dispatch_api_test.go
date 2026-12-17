@@ -264,6 +264,11 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
 	Expect(project.Annotations[budget.StageBypassClaimAnnotation]).To(Equal(string(project.UID) + "/" + string(work.UID) + "/" + work.Status.StageExecution.ID))
 	Expect(project.Annotations["tideproject.k8s/bypass-budget"]).To(BeEmpty())
+	if project.Annotations["test.tideproject.k8s/executor-failure"] == "true" {
+		assertStageTaskExecutorFailedAPI(ctx, tr, scope, project, work, dependent, &job, reconcile)
+		Expect(fault.creates).To(Equal(1), "a failed executor must not start another attempt")
+		return
+	}
 	// Hold new admission and disable dispatch while completing this original Job.
 	tr.StageTaskDispatchEnabled = false
 	ready = false
@@ -322,6 +327,55 @@ func assertStageTaskWorkHeld(ctx context.Context, project *tidev1.Project, refus
 		meta.RemoveStatusCondition(&project.Status.Conditions, hold)
 		Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
 	}
+}
+
+// Dispatch stays enabled throughout. The original Job stops with an authentic
+// failed result, so the Task needs a reviewed replacement, not another attempt.
+func assertStageTaskExecutorFailedAPI(ctx context.Context, tr *TaskReconciler, scope *tidev1.Stage, project *tidev1.Project, work, dependent *tidev1.Task, job *batchv1.Job, reconcile func(*tidev1.Task) error) {
+	GinkgoHelper()
+	attempt := work.Status.StageExecution.DeepCopy()
+	finished := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
+	writeStageTaskCheckFixture(tr.StageWorkspaceRoot, work, dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(work.UID), AttemptID: attempt.ID, ExitCode: 1, TerminalReason: dispatch.TerminalReasonToolFailure, CompletedAt: finished.Time, Usage: dispatch.Usage{EstimatedCostCents: 41, InputTokens: 100, OutputTokens: 20}})
+	failStageTaskJobFixture(job, attempt.DispatchStartedAt, finished)
+	for range 2 {
+		Expect(reconcile(work)).To(Succeed())
+	}
+	failed := work.Status.StageExecution.DeepCopy()
+	Expect(failed.ID).To(Equal(attempt.ID))
+	Expect(failed.Attempt).To(Equal(int32(1)))
+	Expect(failed.State).To(Equal(stageExecutionFailed))
+	Expect(failed.Settled).To(BeTrue())
+	Expect(failed.SettledCostCents).To(HaveValue(Equal(int64(41))))
+	Expect(k8sClient.Delete(ctx, job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+	// A restarted manager recovers the failure from the API and Git alone.
+	tr.Deps.Reservations = budget.NewReservationStore()
+	var version string
+	for range 3 {
+		Expect(reconcile(work)).To(Succeed())
+		ready := meta.FindStatusCondition(work.Status.Conditions, "StageReady")
+		Expect(ready.Status).To(Equal(metav1.ConditionFalse))
+		Expect(ready.Reason).To(Equal("TaskExecutorFailed"), ready.Message)
+		for _, want := range []string{attempt.ID, string(dispatch.TerminalReasonToolFailure), "tide rescope stage/" + scope.Name} {
+			Expect(ready.Message).To(ContainSubstring(want))
+		}
+		Expect(work.Status.StageExecution).To(Equal(failed))
+		Expect(work.Status.StageCheckExecution).To(BeNil(), "failed work must not reach an independent check")
+		if version != "" {
+			Expect(work.ResourceVersion).To(Equal(version), "an unchanged failure must not rewrite status")
+		}
+		version = work.ResourceVersion
+	}
+	Expect(reconcile(dependent)).To(Succeed())
+	Expect(dependent.Status.StageExecution).To(BeNil(), "a failed prerequisite must hold its dependent")
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), scope)).To(Succeed())
+	Expect(meta.IsStatusConditionTrue(scope.Status.Conditions, "Ready")).To(BeFalse())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(78)))
+	Expect(project.Status.Budget.PendingUsage).To(BeNil())
+	Expect(project.Status.Budget.UnknownCostDispatches).To(BeZero())
+	Expect(tr.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
+	work.Finalizers = slices.DeleteFunc(work.Finalizers, func(value string) bool { return value == budget.StageTaskAccountingFinalizer })
+	Expect(k8sClient.Update(ctx, work)).To(Succeed())
 }
 
 func finishStageExecutorFixture(ctx context.Context, parent *StageReconciler, project *tidev1.Project, work *tidev1.Task, job *batchv1.Job) {

@@ -396,8 +396,12 @@ func fixtureStageTaskCheckTransportFailure(root string, task *tidev1.Task, job *
 		ExitCode: 1, TerminalReason: dispatch.TerminalReasonToolFailure, CompletedAt: finished.Time, Usage: dispatch.Usage{InputTokens: 16, OutputTokens: 4, EstimatedCostCents: 13, CostUnknown: unknown},
 		StageTaskCheck: &dispatch.StageTaskCheckResult{StageTaskCheckContext: check, JobUID: string(job.UID), CheckedCommit: checkpoint.String(), InfrastructureFailure: dispatch.TaskCheckInferenceTransport},
 	})
+	failStageTaskJobFixture(job, task.Status.StageCheckExecution.DispatchStartedAt, finished)
+}
+
+func failStageTaskJobFixture(job *batchv1.Job, started *metav1.Time, finished metav1.Time) {
 	job.Status.Failed = 1
-	job.Status.StartTime = task.Status.StageCheckExecution.DispatchStartedAt.DeepCopy()
+	job.Status.StartTime = started.DeepCopy()
 	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobFailureTarget, Status: "True", LastTransitionTime: finished}, {Type: batchv1.JobFailed, Status: "True", LastTransitionTime: finished}}
 	Expect(k8sClient.Status().Update(context.Background(), job)).To(Succeed())
 }

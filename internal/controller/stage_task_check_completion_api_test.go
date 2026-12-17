@@ -55,7 +55,11 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 	}
 	transport := project.Annotations["test.tideproject.k8s/transport"]
 	charge := int64(13)
-	if transport != "" {
+	if transport == "Task integration failure" {
+		// The initializer stopped at its merge: no checkpoint and no output.
+		charge = task.Status.StageCheckExecution.Reservation.Cents
+		failStageTaskJobFixture(job, task.Status.StageCheckExecution.DispatchStartedAt, metav1.NewTime(time.Now().UTC().Truncate(time.Second)))
+	} else if transport != "" {
 		unknown := transport == "Task infrastructure exhaustion"
 		if unknown {
 			charge = task.Status.StageCheckExecution.Reservation.Cents
@@ -100,13 +104,17 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 		Expect(reflect.DeepEqual(task.Status.StageExecution, executor)).To(BeTrue())
 		Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageReady")).To(BeFalse())
 	}
-	if transport != "" {
+	if transport != "" && transport != "Task integration failure" {
 		Expect(meta.FindStatusCondition(task.Status.Conditions, "StageReady").Reason).To(Equal("StageDispatchDisabled"))
 	}
 	Expect(readStageTaskCheckSettlement(ctx, repo, task)).To(Succeed())
 	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
 	ref, _, err := stageadmission.ReadTaskCheckSettlement(ctx, repo, task.Namespace, *task.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, checkID)
 	Expect(err).NotTo(HaveOccurred())
+	if transport == "Task integration failure" {
+		assertStageTaskIntegrationFailedAPI(ctx, r, task, project, *in.StageTaskCheck)
+		return
+	}
 	if verdict == dispatch.VerdictBlocked {
 		Expect(verificationBlocked(task.Status.Conditions)).To(BeTrue())
 		Expect(verificationBlocked(project.Status.Conditions)).To(BeTrue())
@@ -149,6 +157,33 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 			assertStageTaskAcceptedAPI(ctx, r, task, project)
 		}
 	}
+}
+
+// An unintegrated candidate was never judged. It is neither an inference
+// transport failure nor a verifier result, and it must not retry by itself.
+func assertStageTaskIntegrationFailedAPI(ctx context.Context, r *TaskReconciler, task *tidev1.Task, project *tidev1.Project, check dispatch.StageTaskCheckContext) {
+	meta.RemoveStatusCondition(&project.Status.Conditions, tidev1.ConditionBillingHalt)
+	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
+	r.StageTaskDispatchEnabled = true
+	failed, iteration := task.Status.StageCheckExecution.DeepCopy(), task.Status.LoopStatus.Iteration
+	observe := func(reason string, want ...string) {
+		for range 2 {
+			_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+			ready := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
+			Expect(ready.Reason).To(Equal(reason), ready.Message)
+			for _, value := range append(want, "tide rescope stage/"+task.Spec.StageRef.Name) {
+				Expect(ready.Message).To(ContainSubstring(value))
+			}
+			Expect(task.Status.StageCheckExecution).To(Equal(failed))
+			Expect(task.Status.LoopStatus.Iteration).To(Equal(iteration))
+		}
+	}
+	observe("TaskIntegrationFailed", failed.ID, check.BaseCommit, check.CandidateCommit)
+	// The same missing output after a retained checkpoint is a failed check.
+	fixtureStageTaskCheckMerge(r.StageWorkspaceRoot, task, check)
+	observe("TaskCheckFailed")
 }
 
 func fixtureStageTaskCheckTerminalOutput(root string, task *tidev1.Task, job *batchv1.Job, check dispatch.StageTaskCheckContext, candidate string, verdict dispatch.Verdict) {
