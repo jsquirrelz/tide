@@ -1,0 +1,1134 @@
+#!/usr/bin/env python3
+"""Live A08/A09/A10 qualification through the shipping chart and the `tide` CLI.
+
+Import and the default command are inert. `execute` needs an explicit cluster
+identity and refuses to run when it does not match. No model is called: every
+dispatch uses the reviewed deterministic endpoint from ../stage-cpu-comparison.
+Installation, identity, evidence and cleanup come from
+../stage-rollback-qualification/qualify.py. See README.md.
+"""
+import argparse
+import datetime
+import hashlib
+import json
+import pathlib
+import signal
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE.parent / 'stage-rollback-qualification'))
+import qualify  # noqa: E402
+
+shared = qualify.shared
+Failure, Unavailable = qualify.Failure, qualify.Unavailable
+REPO, TIDE_API, ROLES = qualify.REPO, qualify.TIDE_API, qualify.ROLES
+
+PROCEDURES = ('A08', 'A09', 'A10')
+# Every check a procedure must record. A check that was never observed is a FAIL.
+CHECKS = {
+    'A08': (
+        ('drain-requested', 'CLI previews the branch and records a drain rescope of the running left branch'),
+        ('drain-keeps-inflight', 'Draining is observed while the same executor Job and container still run'),
+        ('drain-settles-known', 'The drained executor completes and settles once at a known charge'),
+        ('drain-complete', 'Revision 2 is admitted, the old Task is retained and a new Task UID runs'),
+        ('join-pinned', 'The join keeps its revision 1 pin and holds with PrerequisiteRevisionChanged'),
+        ('cull-terminates', 'A cull rescope deletes the running revision 2 Job, which settles Unknown at its reservation'),
+        ('cull-complete', 'Revision 3 is admitted with both superseded revisions retained'),
+        ('sibling-unaffected', 'The right branch never loses a Job and is accepted'),
+        ('join-recovers', 'A CLI rescope re-pins the join, which is accepted'),
+        ('accepted-exact', 'Root and Project are accepted and every receipt reconciles exactly'),
+    ),
+    'A09': (
+        ('planner-hold', 'A second planner holds with the ancestor planner limit while another plans'),
+        ('executor-hold', 'A second executor holds with the ancestor executor limit while another runs'),
+        ('taskcheck-hold', 'A second Task check holds with the ancestor verifier limit while another verifies'),
+        ('outcome-hold', 'A Stage outcome holds with the ancestor verifier limit while another verifies'),
+        ('limits-invariant', 'No snapshot ever shows more occupants than a role limit'),
+        ('lost-job-unknown', 'A deleted running executor settles Unknown at its reservation, once'),
+        ('restart-preserves-limits', 'After a manager restart the held work starts only after its holder finished'),
+        ('exact-settlement', 'Both Projects reconcile exactly with the expected unknown count'),
+    ),
+    'A10': (
+        ('reservation-interrupted', 'The manager dies while a receipt is reserved but undispatched; it completes once'),
+        ('bind-interrupted', 'The manager dies while a Job is bound; the same container finishes and settles once'),
+        ('completion-before-settlement', 'A Job completes while no manager runs; it settles once as known'),
+        ('ttl-before-observation', 'A completed Job is removed before any manager observes it; it settles once as known'),
+        ('single-dispatch', 'No execution ever has a second Job or a changed charge'),
+        ('exact-settlement', 'Both Projects are accepted and reconcile exactly with no unknown charge'),
+    ),
+}
+TOTAL_SECONDS = 3 * 3600
+STEP_SECONDS = 900
+ROLLOUT_SECONDS = 300
+TERMINAL = ('Completed', 'Failed', 'Unknown')
+SLOTS = (('Stage', 'plannerExecution', 'planner'), ('Stage', 'verificationExecution', 'outcome'),
+         ('Task', 'stageExecution', 'executor'), ('Task', 'stageCheckExecution', 'taskcheck'))
+# Longer than the controllers' 30 second requeue, so a next dispatch had a full
+# opportunity to appear before a Project that cannot be accepted counts as quiet.
+QUIET_SECONDS = 45
+LEADER_LEASE = 'tide-controller-leader.tideproject.k8s'
+PLANNER_FULL = 'stage planning preparation held: ancestor Stage planner concurrency is full'
+FILES = {'first': 'fixture first', 'third': 'fixture third', 'second': 'fixture second'}
+
+
+def project_spec(target, goal, files, base_ref='main'):
+    """The reviewed fixture spec with one outcome and checks for exactly the files it produces."""
+    spec = json.loads((HERE.parent / 'stage-cpu-comparison/testdata/current-project-spec.json').read_text())
+    url = qualify.repository_url(target.namespace)
+    spec.update(outcomePrompt=goal, targetRepo=url)
+    spec['git'] = dict(repoURL=url, credsSecretRef='git-fixture', baseRef=base_ref)
+    spec['subagent']['image'] = target.images['worker']
+    spec['stageDefaults']['verification'].update(
+        commands=[f'test "$(cat {f}.txt)" = "{FILES[f]}"' for f in files], requiredArtifacts=[f + '.txt' for f in files])
+    return spec
+
+
+def verification(files):
+    return dict(verification=dict(commands=[f'test "$(cat {f}.txt)" = "{FILES[f]}"' for f in files],
+                                  requiredArtifacts=[f + '.txt' for f in files]))
+
+
+def task_child(key, prompt_path):
+    path = key + '.txt'
+    return dict(childKey=key, spec=dict(promptPath=prompt_path, declaredOutputPaths=[path], filesTouched=[path], verification=dict(
+        phase='Locked', version=1, gateCommand=f'test "$(cat {path})" = "{FILES[key]}"', requiredArtifacts=[path])))
+
+
+def task_prompt(key, inspect=False):
+    """The fixture recognises these markers; INSPECT keeps an executor running for about two minutes."""
+    text = f'PARALLEL_{key.upper()}_TASK: Write {key}.txt containing exactly {FILES[key]}, with no other file changes.'
+    return text + (' INSPECT_WORKTREE: Inspect the base and README, then verify the file and worktree status.' if inspect else '')
+
+
+def artifact(path, commit, data, source):
+    return dict(path=path, commit=commit, sha256=hashlib.sha256(data).hexdigest(), sourceUID=source)
+
+
+# ------------------------------------------------------------- observations
+
+def condition(value, kind):
+    return qualify.condition(value, kind)
+
+
+def members(snapshot, project_uid, kind):
+    return [v for v in snapshot.get(kind, []) if qualify.belongs(v, project_uid)]
+
+
+def receipts(snapshot, project_uid):
+    """Every current native receipt of one Project, in a form each check can read."""
+    result = []
+    for kind, slot, role in SLOTS:
+        for owner in members(snapshot, project_uid, kind):
+            e = owner.get('status', {}).get(slot)
+            if not e:
+                continue
+            reservation = e.get('reservation') or {}
+            result.append(dict(
+                id=e.get('id', ''), role=role, slot=slot, owner=kind + '/' + owner['metadata']['name'],
+                ownerUID=owner['metadata']['uid'], state=e.get('state', ''), attempt=e.get('attempt'),
+                reservationCents=reservation.get('cents'), dispatchStartedAt=e.get('dispatchStartedAt'),
+                jobName=e.get('jobName', ''), jobUID=e.get('jobUID', ''), finishedAt=e.get('finishedAt'),
+                settled=e.get('settled') is True, cents=e.get('settledCostCents')))
+    return result
+
+
+def boundary(r):
+    """The last durable dispatch boundary a receipt has crossed."""
+    if r['settled']:
+        return 'settled'
+    if r['state'] in TERMINAL:
+        return 'terminal-unsettled'
+    if r['jobUID']:
+        return 'bound'
+    if r['dispatchStartedAt']:
+        return 'dispatching'
+    if r['reservationCents'] is not None:
+        return 'reserved'
+    return 'intent'
+
+
+def occupancy(snapshot, project_uid):
+    """Occupants by limit, counted as the controllers count them."""
+    counts = dict(planner=[], executor=[], verifier=[])
+    for r in receipts(snapshot, project_uid):
+        if r['role'] == 'planner' and r['state'] in ('Requested', 'Running'):
+            counts['planner'].append(r['owner'])
+        elif r['role'] == 'executor' and (r['state'] in ('Requested', 'Running') or not r['settled']):
+            counts['executor'].append(r['owner'])
+        elif r['role'] in ('taskcheck', 'outcome') and not r['settled']:
+            counts['verifier'].append(r['owner'])
+    return counts
+
+
+def verifier_full(root):
+    return f'ancestor Stage {root} verifier concurrency is full'
+
+
+def holds(snapshot, project_uid, root):
+    """Holds whose exact condition names an ancestor limit, by role."""
+    wanted = {
+        'planner': ('Stage', 'PlannerIntentReady', 'PlannerIntentHeld', PLANNER_FULL),
+        'executor': ('Task', 'StageDispatchReady', 'StageDispatchHeld', f'ancestor Stage {root} executor concurrency is full'),
+        'taskcheck': ('Task', 'StageCheckReady', 'StageCheckHeld', verifier_full(root)),
+        'outcome': ('Stage', 'OutcomeIntentReady', 'OutcomeIntentHeld', verifier_full(root)),
+    }
+    found = []
+    for role, (kind, name, reason, message) in wanted.items():
+        for value in members(snapshot, project_uid, kind):
+            c = condition(value, name)
+            if (c.get('status'), c.get('reason'), c.get('message')) == ('False', reason, message):
+                found.append(dict(role=role, owner=kind + '/' + value['metadata']['name'], condition=name, reason=reason, message=message))
+    return found
+
+
+def contended(snapshot, project_uid, root):
+    """Holds observed while another owner occupies the same limit in the same snapshot."""
+    counts, result = occupancy(snapshot, project_uid), []
+    for hold in holds(snapshot, project_uid, root):
+        limit = 'verifier' if hold['role'] in ('taskcheck', 'outcome') else hold['role']
+        others = [o for o in counts[limit] if o != hold['owner']]
+        if others:
+            result.append(dict(hold, occupiedBy=others))
+    return result
+
+
+def project_accepted(project):
+    c = condition(project, 'StageReady')
+    return (c.get('status'), c.get('reason')) == ('True', 'StageProjectAccepted')
+
+
+def stage_accepted(value):
+    if not value:
+        return False
+    c = condition(value, 'Ready')
+    return (c.get('status'), c.get('reason')) == ('True', 'StageAccepted')
+
+
+def task_accepted(value):
+    if not value:
+        return False
+    c = condition(value, 'StageReady')
+    return (c.get('status'), c.get('reason')) == ('True', 'TaskAccepted')
+
+
+def quiet(snapshot, project_uid):
+    """No receipt can still change its charge and no Pod of the Project still runs."""
+    rows = receipts(snapshot, project_uid)
+    owners = {r['ownerUID'] for r in rows}
+    jobs = {j['metadata']['uid'] for j in snapshot.get('Job', [])
+            if any(o['uid'] in owners for o in j['metadata'].get('ownerReferences', []))}
+    running = [p for p in snapshot.get('Pod', []) if p.get('status', {}).get('phase') not in ('Succeeded', 'Failed')
+               and any(o['uid'] in jobs for o in p['metadata'].get('ownerReferences', []))]
+    return bool(rows) and all(r['settled'] for r in rows) and not running
+
+
+def settlement(snapshot, project, budget, unknown):
+    """Exact accounting. Returns (passed, observation); every failed condition is named."""
+    rows = receipts(snapshot, project['metadata']['uid'])
+    spend = project.get('status', {}).get('budget', {})
+    ids = [r['id'] for r in rows]
+    total = sum(r['cents'] for r in rows if type(r['cents']) is int)
+    attribution = (budget or {}).get('attribution')
+    observed = dict(
+        receipts=len(rows), settledCents=total, costSpentCents=spend.get('costSpentCents', 0),
+        unknownCostDispatches=spend.get('unknownCostDispatches', 0), expectedUnknown=unknown,
+        unknownReceipts=sorted(r['id'] for r in rows if r['state'] == 'Unknown'),
+        pendingUsage=bool(spend.get('pendingUsage')), reservedCents=(budget or {}).get('reservedCents'),
+        reservationCount=(budget or {}).get('reservationCount'), recordedCents=(budget or {}).get('recordedCents'),
+        attribution=attribution)
+    problems = []
+    if not rows:
+        problems.append('no receipts')
+    if len(ids) != len(set(ids)):
+        problems.append('duplicate execution ID')
+    for r in rows:
+        if not r['settled'] or r['state'] not in TERMINAL or type(r['cents']) is not int:
+            problems.append('unsettled or uncharged receipt ' + r['id'])
+        elif r['state'] == 'Unknown' and (r['reservationCents'] is None or r['cents'] < r['reservationCents']):
+            problems.append('unknown charge below its reservation ' + r['id'])
+    if total != observed['costSpentCents']:
+        problems.append('receipts do not sum to the Project charge')
+    if observed['pendingUsage']:
+        problems.append('pending usage remains')
+    if observed['unknownCostDispatches'] != unknown or len(observed['unknownReceipts']) != unknown:
+        problems.append('unknown classification differs')
+    if budget is None:
+        problems.append('dashboard budget unobservable')
+    else:
+        if observed['reservedCents'] != 0 or observed['reservationCount'] != 0:
+            problems.append('a reservation remains')
+        if observed['recordedCents'] != observed['costSpentCents']:
+            problems.append('dashboard records a different charge')
+        if not isinstance(attribution, dict) or attribution.get('unattributedCents') != 0 \
+                or sum(attribution.get('roles', {}).values()) != observed['costSpentCents']:
+            problems.append('role attribution does not cover the charge')
+    observed['problems'] = problems
+    return not problems, observed
+
+
+def parse_time(value):
+    return datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
+
+
+# ---------------------------------------------------------------- execution
+
+class Flow(qualify.Qualification):
+    def __init__(self, target, root, procedures=PROCEDURES, processes=None, sleep=time.sleep):
+        super().__init__(target, root, processes or qualify.Runner(), sleep)
+        self.procedures, self.checks, self.observers = tuple(procedures), [], []
+        self.run_id = None
+
+    # -- evidence
+
+    def record(self, procedure, name, passed, **observed):
+        if name not in dict(CHECKS[procedure]):
+            raise Failure('unknown check: ' + name)
+        self.checks.append(dict(procedure=procedure, check=name, result='PASS' if passed is True else 'FAIL', observed=observed))
+        self.event('check', procedure=procedure, check=name, result=self.checks[-1]['result'])
+        return passed is True
+
+    def verdict(self):
+        """Every expected check recorded exactly once and passed; anything unrecorded fails."""
+        table = []
+        for procedure in self.procedures:
+            for name, description in CHECKS[procedure]:
+                found = [c for c in self.checks if (c['procedure'], c['check']) == (procedure, name)]
+                result = found[0]['result'] if len(found) == 1 else 'FAIL'
+                table.append(dict(procedure=procedure, check=name, description=description, result=result,
+                                  recorded=len(found), observed=found[0]['observed'] if len(found) == 1 else 'not observed'))
+        return table
+
+    def save(self, state, **fields):
+        table = self.verdict()
+        if state == 'PASS' and any(row['result'] != 'PASS' for row in table):
+            state = 'FAIL'
+        return super().save(state, checks=table, **fields)
+
+    def run(self):
+        state = super().run()
+        return 'PASS' if state == 'PASS' and all(row['result'] == 'PASS' for row in self.verdict()) else 'FAIL'
+
+    def cleanup(self):
+        """A run that stopped its manager must restore it, or no Project can settle and leave."""
+        if self.ledger.get('namespace'):
+            try:
+                with self.processes.scope(self.processes.clock() + 120):
+                    if self.get('namespace', self.target.namespace) and not self.manager_pods():
+                        self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=1')
+                        self.wait('manager before cleanup', self.manager, 110)
+            except Failure:
+                pass
+        return super().cleanup()
+
+    # -- observations
+
+    def snapshot(self):
+        value = super().snapshot()
+        for observer in list(self.observers):
+            observer(value)
+        return value
+
+    def stage_task_snapshot(self):
+        """A lighter read for tight boundary polling. Observers see only full snapshots."""
+        items = json.loads(self.kubectl('get', 'projects,stages,tasks', '-n', self.target.namespace, '-o', 'json'))['items']
+        return {kind: [v for v in items if v['kind'] == kind] for kind in ('Project', 'Stage', 'Task')}
+
+    def budget(self, name, uid):
+        path = f'/api/v1/namespaces/{self.target.namespace}/services/{self.target.namespace}-dashboard:80/proxy/api/v1'
+        try:
+            return json.loads(self.kubectl('get', '--raw', f'{path}/projects/{name}/budget?namespace={self.target.namespace}&projectUid={uid}'))
+        except (Failure, ValueError):
+            return None
+
+    def root_stage(self, snapshot, uid):
+        roots = [s for s in members(snapshot, uid, 'Stage') if s['spec']['parentRef']['kind'] == 'Project']
+        return roots[0] if len(roots) == 1 else None
+
+    def child(self, snapshot, uid, key, parent=None):
+        """The Stage admitted for one manifest child key, optionally under one parent."""
+        found = [s for s in members(snapshot, uid, 'Stage') if s['spec'].get('parentAdmission', {}).get('childKey') == key
+                 and (parent is None or s['spec']['parentRef'].get('uid') == parent)]
+        return found[0] if len(found) == 1 else None
+
+    def tasks_of(self, snapshot, stage_uid):
+        return [t for t in snapshot['Task'] if (t['spec'].get('stageRef') or {}).get('uid') == stage_uid]
+
+    def running_pod(self, snapshot, job_uid):
+        for pod in snapshot['Pod']:
+            if job_uid and any(o['uid'] == job_uid for o in pod['metadata'].get('ownerReferences', [])) \
+                    and pod.get('status', {}).get('phase') == 'Running':
+                states = [c for c in pod['status'].get('containerStatuses', []) if c.get('state', {}).get('running')]
+                if states:
+                    return dict(podUID=pod['metadata']['uid'], containerID=states[0].get('containerID', ''))
+        return None
+
+    def job_finished(self, snapshot, job_uid):
+        job = next((j for j in snapshot['Job'] if j['metadata']['uid'] == job_uid), None)
+        pods = [p for p in snapshot['Pod'] if any(o['uid'] == job_uid for o in p['metadata'].get('ownerReferences', []))]
+        done = job and any(c.get('type') in ('Complete', 'Failed') and c.get('status') == 'True'
+                           for c in job.get('status', {}).get('conditions', []))
+        return bool(done) and all(p.get('status', {}).get('phase') in ('Succeeded', 'Failed') for p in pods)
+
+    def lease_holder(self):
+        lease = self.get('lease', LEADER_LEASE, '-n', self.target.namespace)
+        return (lease or {}).get('spec', {}).get('holderIdentity', '')
+
+    # -- commands
+
+    def tide_output(self, *args):
+        """Run the CLI and keep both its exit status and its combined output."""
+        output = self.processes.call(['sh', '-c', '"$@" 2>&1; echo "tide-exit=$?"', 'sh', *self.tide_args(*args)],
+                                     allow_nonzero=True, limit=65536).decode()
+        body, _, status = output.rpartition('tide-exit=')
+        return int(status.strip() or 1), body
+
+    def delete_raw(self, path, uid, grace=None):
+        options = dict(apiVersion='v1', kind='DeleteOptions', preconditions=dict(uid=uid), propagationPolicy='Background')
+        if grace is not None:
+            options['gracePeriodSeconds'] = grace
+        self.kubectl('delete', '--raw', path, '-f', '-', input_bytes=shared.raw(options))
+
+    def deployment(self):
+        items = self.get('deployments', '-n', self.target.namespace, '-l', 'control-plane=controller-manager')['items']
+        if len(items) != 1:
+            raise Failure('release has no single manager Deployment')
+        return items[0]['metadata']['name']
+
+    def manager_pods(self):
+        return self.get('pods', '-n', self.target.namespace, '-l', 'control-plane=controller-manager')['items']
+
+    def kill_manager(self):
+        """Delete the Ready manager Pod without a grace period. Returns its identity once it is gone."""
+        pod = self.wait('ready manager', self.manager, ROLLOUT_SECONDS)
+        name, uid = pod['metadata']['name'], pod['metadata']['uid']
+        self.delete_raw(f'/api/v1/namespaces/{self.target.namespace}/pods/{name}', uid, grace=0)
+        self.wait('manager Pod removal', lambda: not any(p['metadata']['uid'] == uid for p in self.manager_pods()), 120)
+        return dict(name=name, uid=uid)
+
+    def await_manager(self, previous):
+        pod = self.wait('replacement manager', lambda: (lambda p: p if p and p['metadata']['uid'] != previous['uid'] else None)(self.manager()),
+                        ROLLOUT_SECONDS)
+        container = next(c for c in pod['spec']['containers'] if c['name'] == 'manager')
+        if container['image'] != self.target.images['manager']:
+            raise Failure('replacement manager runs another image')
+        return dict(name=pod['metadata']['name'], uid=pod['metadata']['uid'])
+
+    def stop_manager(self):
+        """Scale the release's own Deployment to zero and remove its Pod at once."""
+        pod = self.wait('ready manager', self.manager, ROLLOUT_SECONDS)
+        self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=0')
+        for value in self.manager_pods():
+            self.delete_raw(f"/api/v1/namespaces/{self.target.namespace}/pods/{value['metadata']['name']}", value['metadata']['uid'], grace=0)
+        self.wait('manager stopped', lambda: not self.manager_pods(), 120)
+        return dict(name=pod['metadata']['name'], uid=pod['metadata']['uid'])
+
+    def start_manager(self, previous):
+        self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=1')
+        return self.await_manager(previous)
+
+    def delete_job(self, job_uid):
+        """Remove one Job by UID, as the TTL controller would, and wait until it and its Pods are gone."""
+        snapshot = self.snapshot()
+        job = next((j for j in snapshot['Job'] if j['metadata']['uid'] == job_uid), None)
+        if job is None:
+            raise Failure('Job to delete is absent')
+        self.delete_raw(f"/apis/batch/v1/namespaces/{self.target.namespace}/jobs/{job['metadata']['name']}", job_uid)
+
+        def gone():
+            s = self.snapshot()
+            return not any(j['metadata']['uid'] == job_uid for j in s['Job']) and not any(
+                any(o['uid'] == job_uid for o in p['metadata'].get('ownerReferences', [])) for p in s['Pod'])
+        self.wait('Job removal', gone, 180)
+        return job['metadata']['name']
+
+    # -- fixture repository
+
+    def publish(self, label, commits):
+        """Commit reviewed files on a new branch of the fixture remote. Returns each commit SHA in order."""
+        ns, repository = self.target.namespace, self.root / ('git-' + label)
+        repo = 'deployment/repo'
+
+        def git(*args):
+            return self.call('git', ['git', '-C', str(repository), '-c', 'user.name=Fixture', '-c',
+                                     'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false',
+                                     '-c', 'core.hooksPath=/dev/null', *args]).decode().strip()
+        bundle = self.kubectl('exec', '-n', ns, repo, '--', 'git', '--git-dir=/srv/git/repo.git', 'bundle', 'create',
+                              '-', 'main', limit=1024**2)
+        self.write(label + '-seed.bundle', bundle)
+        self.call('git clone', ['git', 'clone', '-q', '-b', 'main', str(self.root / (label + '-seed.bundle')), str(repository)])
+        result = []
+        for message, files in commits(result):
+            for path, data in files.items():
+                (repository / path).parent.mkdir(parents=True, exist_ok=True)
+                (repository / path).write_bytes(data)
+                git('add', path)
+            git('commit', '-qm', 'qualification: ' + message)
+            result.append(git('rev-parse', 'HEAD'))
+        branch = f'qualification/{self.run_id}/{label}'
+        git('bundle', 'create', str(self.root / (label + '.bundle')), 'main')
+        self.kubectl('exec', '-i', '-n', ns, repo, '--', 'sh', '-c',
+                     f'cat > /tmp/{label}.bundle && git --git-dir=/srv/git/repo.git fetch -q /tmp/{label}.bundle main:refs/heads/{branch}',
+                     input_bytes=(self.root / (label + '.bundle')).read_bytes())
+        return result
+
+    def pending_project(self, name, goal, files):
+        """Create a Project whose base does not exist yet, so its UID can be bound into reviewed files first."""
+        spec = project_spec(self.target, goal, files, base_ref=f'qualification/{self.run_id}/pending-{name}')
+        manifest = self.write(name + '.json', shared.raw(qualify.tide_object('Project', name, self.target.namespace, spec)))
+        self.call('tide apply', self.tide_args('apply', '-f', str(manifest)))
+
+        def held():
+            project = self.project(name, self.stage_task_snapshot())
+            c = condition(project, 'CloneFailed')
+            return project if (c.get('status'), c.get('reason')) == ('True', 'BaseRefUnresolvable') else None
+        return self.wait('unresolvable base hold ' + name, held, 300)
+
+    def release_project(self, name, project, commit, roots=None):
+        """Point the held Project at its reviewed base. The resource version makes the edit exact."""
+        spec = dict(git=dict(baseRef=commit))
+        if roots:
+            spec['stageRootManifest'] = roots
+        patch = dict(metadata=dict(resourceVersion=project['metadata']['resourceVersion']), spec=spec)
+        self.kubectl('patch', 'project', name, '-n', self.target.namespace, '--type', 'merge', '-p', json.dumps(patch))
+
+        def cloned():
+            git = self.project(name, self.stage_task_snapshot()).get('status', {}).get('git', {})
+            return git if git.get('cloneComplete') and git.get('baseSHA') == commit else None
+        return self.wait('reviewed base clone ' + name, cloned, 300)
+
+    def apply_project(self, name, goal, files):
+        spec = project_spec(self.target, goal, files)
+        manifest = self.write(name + '.json', shared.raw(qualify.tide_object('Project', name, self.target.namespace, spec)))
+        self.call('tide apply', self.tide_args('apply', '-f', str(manifest)))
+        return self.project(name, self.stage_task_snapshot())['metadata']['uid']
+
+    def plan_digest(self, request):
+        output = self.call('plan digest', ['go', '-C', str(REPO), 'run', './scripts/stage-qualification-flow/plandigest'],
+                           input_bytes=shared.raw(request), seconds=300)
+        digest = output.decode().strip()
+        if len(digest) != 64:
+            raise Failure('plan digest helper returned no digest')
+        return digest
+
+    def settled(self, name, unknown, accepted=True):
+        """Wait for quiet exact accounting and return the observation; a timeout records the last one.
+
+        Without acceptance, the same receipts must stay settled for QUIET_SECONDS.
+        """
+        last, stable = {}, {}
+
+        def exact():
+            snapshot = self.snapshot()
+            project = self.project(name, snapshot)
+            uid = project['metadata']['uid']
+            if accepted and not project_accepted(project) or not quiet(snapshot, uid):
+                last.update(accepted=project_accepted(project), quiet=quiet(snapshot, uid))
+                stable.clear()
+                return None
+            if not accepted:
+                signature = sorted((r['id'], r['state'], r['cents']) for r in receipts(snapshot, uid))
+                if stable.get('signature') != signature:
+                    stable.update(signature=signature, since=self.processes.clock())
+                if self.processes.clock() - stable['since'] < QUIET_SECONDS:
+                    return None
+            passed, observed = settlement(snapshot, project, self.budget(name, uid), unknown)
+            last.update(observed, accepted=project_accepted(project))
+            return passed and dict(observed, accepted=project_accepted(project))
+        try:
+            return True, self.wait('exact settlement ' + name, exact)
+        except Failure as error:
+            return False, dict(last, error=str(error))
+
+    def track_dispatches(self, uid, seen):
+        """Observer: every Job UID and charge each execution ID ever showed."""
+        def observe(snapshot):
+            for r in receipts(snapshot, uid):
+                row = seen.setdefault(r['id'], dict(jobs=set(), charges=set(), role=r['role']))
+                if r['jobUID']:
+                    row['jobs'].add(r['jobUID'])
+                if r['settled']:
+                    row['charges'].add(r['cents'])
+        return observe
+
+    # -- A08
+
+    def a08(self):
+        name = 'flow-a08'
+        pending = self.pending_project(name, 'PARALLEL_DEPTH_ROOT', ('first', 'third', 'second'))
+        uid = pending['metadata']['uid']
+        base, replacement = self.a08_base(pending)
+        self.release_project(name, self.project(name, self.stage_task_snapshot()), base)
+        seen = {}
+        self.observers.append(self.track_dispatches(uid, seen))
+        try:
+            self.a08_branch(name, uid, replacement, seen)
+        finally:
+            self.observers.clear()
+
+    def a08_base(self, pending):
+        """Commit both reviewed left-branch replacements before the base exists.
+
+        A replacement names its Project UID and must be reachable from the run
+        branch, and the controller never fetches. The base is the only reviewed
+        content a Project receives, so revisions 2 and 3 are committed into it.
+        """
+        uid = pending['metadata']['uid']
+        policy = verification(('first',))
+        # Only the policy layers and the Project UID enter the digest. The
+        # default root has no policy and the replaced Stage's layer is replaced.
+        chain = [dict(metadata=dict(name='root', uid='root')), dict(metadata=dict(name='shallow', uid='shallow'))]
+
+        def commits(done):
+            prompts = {f'a08/r{n}/first.md': task_prompt('first', inspect=n == 2).encode() for n in (2, 3)}
+            plans = {f'a08/r{n}/children.json': shared.raw(dict(manifestVersion=1, childMode='tasks', children=[task_child('first', f'a08/r{n}/first.md')]))
+                     for n in (2, 3)}
+            notes = {f'a08/r{n}/plan.json': json.dumps(f'Revision {n} of the left branch rewrites first.txt.').encode() for n in (2, 3)}
+            yield 'reviewed left branch plans', {**prompts, **plans, **notes}
+            replacements = {}
+            for n in (2, 3):
+                plan = dict(revision=n, childMode='tasks', digest='0' * 64,
+                            artifact=artifact(f'a08/r{n}/plan.json', done[0], notes[f'a08/r{n}/plan.json'], uid),
+                            childrenManifest=artifact(f'a08/r{n}/children.json', done[0], plans[f'a08/r{n}/children.json'], uid),
+                            acceptance=[dict(id=f'left-r{n}', description='first.txt passes its independent check.')])
+                proposal = dict(title='shallow', goal='PARALLEL_DEPTH_FIRST', policy=policy, plan=plan)
+                plan['digest'] = self.plan_digest(dict(project=pending, ancestors=chain, proposal=proposal,
+                                                       manifest=json.loads(plans[f'a08/r{n}/children.json'])))
+                replacements[f'a08/r{n}/replacement.json'] = shared.raw(proposal)
+            yield 'reviewed left branch replacements', replacements
+        _, base = self.publish('a08', commits)
+        reviewed = self.root / 'git-a08'
+
+        def replacement(n):
+            return artifact(f'a08/r{n}/replacement.json', base, (reviewed / f'a08/r{n}/replacement.json').read_bytes(), uid)
+        return base, replacement
+
+    def left(self, snapshot, uid):
+        root = self.root_stage(snapshot, uid)
+        return root and self.child(snapshot, uid, 'shallow', root['metadata']['uid'])
+
+    def running_executor(self, name, uid, revision):
+        """The left branch's executor for one revision while its container runs."""
+        def running():
+            s = self.snapshot()
+            scope = self.left(s, uid)
+            if not scope:
+                return None
+            for task in self.tasks_of(s, scope['metadata']['uid']):
+                e = task.get('status', {}).get('stageExecution') or {}
+                pod = task['spec']['stageRef'].get('revision') == revision and self.running_pod(s, e.get('jobUID'))
+                if pod and e.get('state') == 'Running':
+                    return s, scope, task, dict(pod, id=e['id'], jobUID=e['jobUID'])
+            return None
+        return self.wait(f'left branch revision {revision} executor', running)
+
+    def rescope(self, scope, request, mode, replacement, reason):
+        key = scope['status']['admittedRevision']['key']
+        args = ['rescope', 'stage/' + scope['metadata']['name'], '--expected-uid', scope['metadata']['uid'],
+                '--project-uid', scope['spec']['projectRef']['uid'], '--resource-version', scope['metadata']['resourceVersion'],
+                '--revision', str(key['revision']), '--digest', key['planDigest'], '--to-revision', str(key['revision'] + 1),
+                '--request-id', request, '--mode', mode, '--reason', reason, '--replacement', json.dumps(replacement, separators=(',', ':'))]
+        preview = self.tide_output(*args, '--dry-run')
+        applied = self.tide_output(*args, '--force') if preview[0] == 0 else (None, 'not attempted')
+        return dict(preview=dict(exit=preview[0], output=preview[1][-2000:]), force=dict(exit=applied[0], output=applied[1][-2000:]),
+                    fromRevision=key['revision'])
+
+    def rescope_state(self, name, uid, state, revision=None):
+        def reached():
+            s = self.snapshot()
+            scope = self.left(s, uid)
+            status = (scope or {}).get('status', {})
+            if (status.get('rescope') or {}).get('state') != state:
+                return None
+            if revision is not None and (status.get('admittedRevision') or {}).get('key', {}).get('revision') != revision:
+                return None
+            return s, scope
+        return self.wait(f'left branch rescope {state}', reached)
+
+    def join_hold(self, snapshot, uid, left_uid, pinned):
+        """The join's current pin on the left branch and its prerequisite hold."""
+        root = self.root_stage(snapshot, uid)
+        join = root and self.child(snapshot, uid, 'join', root['metadata']['uid'])
+        if not join:
+            return None
+        pins = [p for p in join['spec'].get('executionDependencies', []) if p['target']['uid'] == left_uid]
+        conditions = [dict(owner='Stage/' + join['metadata']['name'], type=t, reason=condition(join, t).get('reason'))
+                      for t in ('PlannerIntentReady', 'Ready')]
+        for task in self.tasks_of(snapshot, join['metadata']['uid']):
+            conditions.append(dict(owner='Task/' + task['metadata']['name'], type='StageDispatchReady',
+                                   reason=condition(task, 'StageDispatchReady').get('reason')))
+        started = [t['metadata']['name'] for t in self.tasks_of(snapshot, join['metadata']['uid'])
+                   if (t.get('status', {}).get('stageExecution') or {}).get('dispatchStartedAt')]
+        held = any(c['reason'] == 'PrerequisiteRevisionChanged' for c in conditions)
+        return dict(join=join, pins=pins, conditions=conditions, started=started,
+                    passed=held and [p['revision'] for p in pins] == [pinned] and not started)
+
+    def a08_branch(self, name, uid, replacement, seen):
+        snapshot, scope, task, work = self.running_executor(name, uid, 1)
+        request = f'a08-drain-{self.run_id}'
+        drain = self.rescope(scope, request, 'drain', replacement(2), 'Qualification drains the running left branch.')
+        recorded = self.left(self.snapshot(), uid)['spec'].get('rescope') or {}
+        self.record('A08', 'drain-requested', drain['preview']['exit'] == 0 and 'affects' in drain['preview']['output']
+                    and drain['force']['exit'] == 0 and recorded.get('requestID') == request and recorded.get('mode') == 'drain',
+                    cli=drain, recorded=recorded)
+
+        def draining():
+            s = self.snapshot()
+            current = self.left(s, uid)
+            if ((current or {}).get('status', {}).get('rescope') or {}).get('state') != 'Draining':
+                return None
+            job = next((j for j in s['Job'] if j['metadata']['uid'] == work['jobUID']), None)
+            return dict(jobUID=job and job['metadata']['uid'], deleting=bool(job and job['metadata'].get('deletionTimestamp')),
+                        pod=self.running_pod(s, work['jobUID']))
+        try:
+            during = self.wait('left branch draining', draining, 120)
+            self.record('A08', 'drain-keeps-inflight', during['jobUID'] == work['jobUID'] and not during['deleting']
+                        and during['pod'] == {k: work[k] for k in ('podUID', 'containerID')}, before=work, during=during)
+        except Failure as error:
+            self.record('A08', 'drain-keeps-inflight', False, before=work, error=str(error))
+
+        s, scope = self.rescope_state(name, uid, 'Complete', 2)
+        old = next(r for r in receipts(s, uid) if r['id'] == work['id'])
+        unknown_before = self.project(name, s)['status'].get('budget', {}).get('unknownCostDispatches', 0)
+        self.record('A08', 'drain-settles-known', old['state'] == 'Completed' and old['settled'] and type(old['cents']) is int
+                    and old['jobUID'] == work['jobUID'] and seen[work['id']]['jobs'] == {work['jobUID']}
+                    and unknown_before == 0, receipt=old, unknownCostDispatches=unknown_before)
+        tasks = self.tasks_of(s, scope['metadata']['uid'])
+        fresh = [t for t in tasks if t['spec']['stageRef'].get('revision') == 2]
+        superseded = scope['status'].get('superseded', [])
+        self.record('A08', 'drain-complete', any(t['metadata']['uid'] == task['metadata']['uid'] for t in tasks)
+                    and len(fresh) == 1 and fresh[0]['metadata']['uid'] != task['metadata']['uid']
+                    and [v['request']['mode'] for v in superseded] == ['drain'],
+                    oldTask=task['metadata']['uid'], newTasks=[t['metadata']['uid'] for t in fresh],
+                    superseded=[v['request']['requestID'] for v in superseded], rescope=scope['status'].get('rescope'))
+        try:
+            hold = self.wait('join prerequisite hold', lambda: (lambda h: h if h and h['passed'] else None)(
+                self.join_hold(self.snapshot(), uid, scope['metadata']['uid'], 1)), 180)
+        except Failure as error:
+            hold = dict(self.join_hold(self.snapshot(), uid, scope['metadata']['uid'], 1) or {}, passed=False, error=str(error))
+        self.record('A08', 'join-pinned', hold['passed'], **{k: v for k, v in hold.items() if k != 'join'})
+
+        s, scope, task, work = self.running_executor(name, uid, 2)
+        cull = self.rescope(scope, f'a08-cull-{self.run_id}', 'cull', replacement(3), 'Qualification culls the replacement in flight.')
+        s, scope = self.rescope_state(name, uid, 'Complete', 3)
+        ended = next(r for r in receipts(s, uid) if r['id'] == work['id'])
+        project = self.project(name, s)
+        self.record('A08', 'cull-terminates', cull['force']['exit'] == 0 and ended['state'] == 'Unknown' and ended['settled']
+                    and ended['cents'] == ended['reservationCents'] and ended['jobUID'] == work['jobUID']
+                    and not any(j['metadata']['uid'] == work['jobUID'] for j in s['Job'])
+                    and project['status']['budget'].get('unknownCostDispatches') == 1,
+                    cli=cull, receipt=ended, unknownCostDispatches=project['status']['budget'].get('unknownCostDispatches'))
+        superseded = scope['status'].get('superseded', [])
+        self.record('A08', 'cull-complete', [v['request']['mode'] for v in superseded] == ['drain', 'cull']
+                    and len([t for t in self.tasks_of(s, scope['metadata']['uid']) if t['spec']['stageRef'].get('revision') == 3]) == 1,
+                    superseded=[dict(mode=v['request']['mode'], revision=v['admission']['key']['revision']) for v in superseded],
+                    rescope=scope['status'].get('rescope'))
+        self.a08_join(name, uid, scope, seen)
+
+    def a08_join(self, name, uid, left, seen):
+        """Re-pin the join through the CLI. Its replacement names live UIDs, so it is authored now."""
+        s = self.snapshot()
+        root = self.root_stage(s, uid)
+        right = self.child(s, uid, 'deep', root['metadata']['uid'])
+        self.wait('right branch acceptance', lambda: stage_accepted(self.child(self.snapshot(), uid, 'deep', root['metadata']['uid'])))
+        s = self.snapshot()
+        right = self.child(s, uid, 'deep', root['metadata']['uid'])
+        right_rows = [r for r in receipts(s, uid) if r['id'] in seen and r['ownerUID'] in self.subtree(s, uid, right['metadata']['uid'])]
+        self.record('A08', 'sibling-unaffected', stage_accepted(right) and bool(right_rows)
+                    and all(r['state'] == 'Completed' and len(seen[r['id']]['jobs']) <= 1 for r in right_rows),
+                    receipts=[dict(id=r['id'], state=r['state'], cents=r['cents']) for r in right_rows])
+        join = self.child(s, uid, 'join', root['metadata']['uid'])
+        project = self.project(name, s)
+        pins = [dict(target=dict(kind='Stage', name=v['metadata']['name'], uid=v['metadata']['uid']),
+                     revision=v['status']['admittedRevision']['key']['revision'], evidence='accepted') for v in (right, left)]
+        result = dict(pins=pins)
+        try:
+            key = join['status']['admittedRevision']['key']
+            revision = key['revision'] + 1
+            plan_path, children_path = f'a08/join-r{revision}/plan.json', f'a08/join-r{revision}/children.json'
+            prompt = task_prompt('second').encode()
+            children = shared.raw(dict(manifestVersion=1, childMode='tasks', children=[task_child('second', f'a08/join-r{revision}/second.md')]))
+            note = json.dumps('The join re-pins both accepted branches.').encode()
+            chain = [v for v in (root, join)]
+
+            def commits(done):
+                yield 'reviewed join plan', {f'a08/join-r{revision}/second.md': prompt, children_path: children, plan_path: note}
+                plan = dict(revision=revision, childMode='tasks', digest='0' * 64,
+                            artifact=artifact(plan_path, done[0], note, uid), childrenManifest=artifact(children_path, done[0], children, uid),
+                            acceptance=[dict(id='join', description='second.txt passes with both accepted inputs.')])
+                proposal = dict(title='join', goal='PARALLEL_DEPENDENT', policy=verification(('second',)), executionDependencies=pins, plan=plan)
+                plan['digest'] = self.plan_digest(dict(project=project, ancestors=chain, proposal=proposal, manifest=json.loads(children)))
+                yield 'reviewed join replacement', {f'a08/join-r{revision}/replacement.json': shared.raw(proposal)}
+            _, commit = self.publish('a08-join', commits)
+            data = (self.root / 'git-a08-join' / f'a08/join-r{revision}/replacement.json').read_bytes()
+            result['cli'] = self.rescope(join, f'a08-join-{self.run_id}', 'drain', artifact(f'a08/join-r{revision}/replacement.json', commit, data, uid),
+                                         'Qualification re-pins the join to the accepted branches.')
+
+            def recovered():
+                current = self.child(self.snapshot(), uid, 'join', root['metadata']['uid'])
+                return current if ((current or {}).get('status', {}).get('rescope') or {}).get('state') == 'Complete' else None
+            if result['cli']['force']['exit'] == 0:
+                current = self.wait('join rescope Complete', recovered)
+                result['accepted'] = self.wait('join acceptance', lambda: stage_accepted(
+                    self.child(self.snapshot(), uid, 'join', root['metadata']['uid'])))
+                result['revision'] = current['status']['admittedRevision']['key']['revision']
+        except Failure as error:
+            result['error'] = str(error)
+        self.record('A08', 'join-recovers', result.get('accepted') is True and result.get('revision') == join['status']['admittedRevision']['key']['revision'] + 1, **result)
+        passed, observed = self.settled(name, unknown=1)
+        self.record('A08', 'accepted-exact', passed and observed.get('accepted') is True, **observed)
+
+    def subtree(self, snapshot, uid, top):
+        """UIDs of one Stage, its descendant Stages and their Tasks."""
+        stages, changed = {top}, True
+        while changed:
+            more = {s['metadata']['uid'] for s in members(snapshot, uid, 'Stage') if s['spec']['parentRef'].get('uid') in stages}
+            changed = not more <= stages
+            stages |= more
+        return stages | {t['metadata']['uid'] for t in members(snapshot, uid, 'Task') if (t['spec'].get('stageRef') or {}).get('uid') in stages}
+
+    # -- A09
+
+    def limited_project(self, name, goal, files, limits):
+        """A Project whose single root Stage carries the requested ancestor limits."""
+        pending = self.pending_project(name, goal, files)
+        uid = pending['metadata']['uid']
+        roots = shared.raw(dict(manifestVersion=1, childMode='stages', children=[
+            dict(childKey='root', spec=dict(title='Limited root', goal=goal, concurrency=limits))]))
+        (commit,) = self.publish(name, lambda done: iter([('limited root', {'roots.json': roots})]))
+        self.release_project(name, self.project(name, self.stage_task_snapshot()), commit, artifact('roots.json', commit, roots, uid))
+        return uid
+
+    def watch_limits(self, uid, limits, state):
+        """Observer: largest occupancy per limited role and every contended hold, across every snapshot."""
+        def observe(snapshot):
+            root = self.root_stage(snapshot, uid)
+            if not root:
+                return
+            state['snapshots'] += 1
+            for role, names in occupancy(snapshot, uid).items():
+                if role in limits:
+                    state['max'][role] = max(state['max'].get(role, 0), len(names))
+                    if len(names) > limits[role]:
+                        state['violations'].append(dict(role=role, occupants=names))
+            for hold in contended(snapshot, uid, root['metadata']['name']):
+                state['holds'].setdefault(hold['role'], hold)
+        return observe
+
+    def a09(self):
+        limits = dict(planner=1, executor=1, verifier=1)
+        first = dict(snapshots=0, max={}, violations=[], holds={})
+        second = dict(snapshots=0, max={}, violations=[], holds={})
+        restarts = {}
+        try:
+            uid = self.limited_project('flow-a09-exec', 'PARALLEL_ROOT', ('first', 'third', 'second'), limits)
+            self.observers.append(self.watch_limits(uid, limits, first))
+            restarts['executor'], lost = self.a09_lost_job('flow-a09-exec', uid)
+            exact_first = self.settled('flow-a09-exec', unknown=1, accepted=False)
+        finally:
+            self.observers.clear()
+        try:
+            uid = self.limited_project('flow-a09-verify', 'PARALLEL_LEAF', ('first', 'third'), dict(verifier=1))
+            self.observers.append(self.watch_limits(uid, dict(verifier=1), second))
+            restarts['verifier'] = self.a09_held_check('flow-a09-verify', uid, second)
+            exact_second = self.settled('flow-a09-verify', unknown=0)
+        finally:
+            self.observers.clear()
+        holds = {**second['holds'], **first['holds']}
+        for role in ('planner', 'executor', 'taskcheck', 'outcome'):
+            self.record('A09', role + '-hold', role in holds, hold=holds.get(role))
+        self.record('A09', 'limits-invariant', first['snapshots'] > 0 and second['snapshots'] > 0
+                    and not first['violations'] and not second['violations'],
+                    executionProject=dict(first, holds=sorted(first['holds'])), verificationProject=dict(second, holds=sorted(second['holds'])))
+        self.record('A09', 'lost-job-unknown', lost['passed'], **lost)
+        self.record('A09', 'restart-preserves-limits', all(r.get('passed') for r in restarts.values()) and len(restarts) == 2, **restarts)
+        self.record('A09', 'exact-settlement', exact_first[0] and exact_second[0] and exact_second[1].get('accepted') is True,
+                    executionProject=exact_first[1], verificationProject=exact_second[1])
+
+    def contention(self, uid, role):
+        """A snapshot with a contended hold for one role, its holder and the held owner."""
+        def found():
+            s = self.snapshot()
+            root = self.root_stage(s, uid)
+            hold = root and next((h for h in contended(s, uid, root['metadata']['name']) if h['role'] == role), None)
+            return hold and (s, hold)
+        return self.wait(role + ' contention', found)
+
+    def a09_lost_job(self, name, uid):
+        """Delete the running executor that holds the slot while no manager runs, then restart the manager."""
+        snapshot, hold = self.contention(uid, 'executor')
+        holder = next(r for r in receipts(snapshot, uid) if r['role'] == 'executor' and r['owner'] in hold['occupiedBy'])
+
+        def running():
+            s = self.snapshot()
+            r = next(r for r in receipts(s, uid) if r['id'] == holder['id'])
+            return r if r['state'] == 'Running' and self.running_pod(s, r['jobUID']) else None
+        holder = self.wait('holding executor container', running)
+        previous = self.stop_manager()
+        self.delete_job(holder['jobUID'])
+        outage = next(r for r in receipts(self.snapshot(), uid) if r['id'] == holder['id'])
+        replacement = self.start_manager(previous)
+        unknown = self.wait('lost executor settlement', lambda: (lambda r: r if r['settled'] else None)(
+            next(r for r in receipts(self.snapshot(), uid) if r['id'] == holder['id'])))
+        held_owner = hold['owner']
+
+        def sibling():
+            r = next((r for r in receipts(self.snapshot(), uid) if r['role'] == 'executor' and r['owner'] == held_owner), None)
+            return r if r and r['settled'] else None
+        try:
+            follower = self.wait('held executor completion', sibling)
+        except Failure as error:
+            follower = dict(error=str(error))
+        project = self.project(name, self.snapshot())
+        lost = dict(holder=holder['id'], outageBoundary=boundary(outage), receipt=unknown,
+                    unknownCostDispatches=project['status'].get('budget', {}).get('unknownCostDispatches'))
+        lost['passed'] = lost['outageBoundary'] == 'bound' and unknown['state'] == 'Unknown' and unknown['cents'] == unknown['reservationCents'] \
+            and unknown['jobUID'] == holder['jobUID'] and lost['unknownCostDispatches'] == 1
+        order = dict(manager=dict(previous=previous['uid'], replacement=replacement['uid']), held=held_owner, follower=follower,
+                     holderFinishedAt=unknown['finishedAt'])
+        order['passed'] = previous['uid'] != replacement['uid'] and follower.get('state') == 'Completed' \
+            and bool(follower.get('dispatchStartedAt')) and bool(unknown['finishedAt']) \
+            and parse_time(follower['dispatchStartedAt']) >= parse_time(unknown['finishedAt'])
+        return order, lost
+
+    def a09_held_check(self, name, uid, state):
+        """Restart the manager while a Task check is held, then show the held check waited for its holder."""
+        snapshot, hold = self.contention(uid, 'taskcheck')
+        holder = next(r for r in receipts(snapshot, uid) if r['role'] in ('taskcheck', 'outcome') and r['owner'] in hold['occupiedBy'])
+        previous = self.kill_manager()
+        replacement = self.await_manager(previous)
+
+        def done():
+            rows = receipts(self.snapshot(), uid)
+            first = next(r for r in rows if r['id'] == holder['id'])
+            held = next((r for r in rows if r['role'] == 'taskcheck' and r['owner'] == hold['owner']), None)
+            return first['settled'] and held and held['settled'] and (first, held)
+        try:
+            first, held = self.wait('held check completion', done)
+        except Failure as error:
+            return dict(passed=False, error=str(error))
+        return dict(manager=dict(previous=previous['uid'], replacement=replacement['uid']), holder=first, held=held,
+                    passed=previous['uid'] != replacement['uid'] and bool(first['finishedAt']) and bool(held['dispatchStartedAt'])
+                    and parse_time(held['dispatchStartedAt']) >= parse_time(first['finishedAt']))
+
+    # -- A10
+
+    def interrupt_at(self, uid, wanted, seconds=STEP_SECONDS):
+        """Kill the manager when a receipt first shows one boundary, and read that receipt while no leader exists."""
+        attempts, tried, end = [], set(), self.processes.clock() + seconds
+        pod = self.wait('ready manager', self.manager, ROLLOUT_SECONDS)
+        while self.processes.clock() < end:
+            self.processes.check()
+            try:
+                snapshot = self.stage_task_snapshot()
+            except Unavailable:
+                self.sleep(.2)
+                continue
+            project = next((p for p in snapshot['Project'] if p['metadata']['uid'] == uid), None)
+            if project is None:
+                raise Failure('interrupted Project is absent')
+            target = next((r for r in receipts(snapshot, uid) if r['id'] not in tried and boundary(r) == wanted), None)
+            if target is None:
+                if project_accepted(project):
+                    break
+                self.sleep(.1)
+                continue
+            tried.add(target['id'])
+            self.delete_raw(f"/api/v1/namespaces/{self.target.namespace}/pods/{pod['metadata']['name']}", pod['metadata']['uid'], grace=0)
+            self.wait('manager Pod removal', lambda: not any(p['metadata']['uid'] == pod['metadata']['uid'] for p in self.manager_pods()), 120)
+            during = next((r for r in receipts(self.stage_task_snapshot(), uid) if r['id'] == target['id']), None)
+            holder = self.lease_holder()
+            attempt = dict(id=target['id'], role=target['role'], seen=wanted, duringOutage=during and boundary(during),
+                           leaseHolder=holder, killedPod=pod['metadata']['uid'],
+                           leaderAbsent=holder.startswith(pod['metadata']['name'] + '_') or holder == '')
+            replacement = self.await_manager(dict(uid=pod['metadata']['uid']))
+            attempt['replacement'] = replacement['uid']
+            attempts.append(attempt)
+            pod = self.wait('ready manager', self.manager, ROLLOUT_SECONDS)
+            if attempt['duringOutage'] == wanted and attempt['leaderAbsent']:
+                return attempts, attempt
+        return attempts, None
+
+    def a10(self):
+        seen = {}
+        reserve_uid = self.apply_project('flow-a10-reserve', 'PARALLEL_DEPTH_FIRST', ('first',))
+        self.observers.append(self.track_dispatches(reserve_uid, seen))
+        try:
+            attempts, hit = self.interrupt_at(reserve_uid, 'reserved')
+            reserve_exact = self.settled('flow-a10-reserve', unknown=0)
+        finally:
+            self.observers.clear()
+        if hit:
+            final = next((r for r in receipts(self.snapshot(), reserve_uid) if r['id'] == hit['id']), None)
+            hit['final'] = final
+        self.record('A10', 'reservation-interrupted', bool(hit) and hit['final'] is not None and hit['final']['state'] == 'Completed'
+                    and hit['final']['settled'] and len(seen.get(hit['id'], {}).get('jobs', ())) == 1, attempts=attempts, hit=hit)
+
+        uid = self.apply_project('flow-a10-outage', 'PARALLEL_DEPTH_FIRST', ('first',))
+        self.observers.append(self.track_dispatches(uid, seen))
+        try:
+            self.a10_planner(uid, seen)
+            self.a10_executor(uid, seen)
+            outage_exact = self.settled('flow-a10-outage', unknown=0)
+        finally:
+            self.observers.clear()
+        repeated = {i: dict(jobs=sorted(v['jobs']), charges=sorted(v['charges'])) for i, v in seen.items()
+                    if len(v['jobs']) > 1 or len(v['charges']) > 1}
+        self.record('A10', 'single-dispatch', bool(seen) and not repeated, executions=len(seen), repeated=repeated)
+        self.record('A10', 'exact-settlement', reserve_exact[0] and outage_exact[0], reserveProject=reserve_exact[1], outageProject=outage_exact[1])
+
+    def receipt(self, uid, predicate, label):
+        return self.wait(label, lambda: next((r for r in receipts(self.snapshot(), uid) if predicate(r)), None))
+
+    def a10_planner(self, uid, seen):
+        """Stop every manager while the root planner runs; its Job completes unobserved."""
+        try:
+            def running():
+                s = self.snapshot()
+                return next((r for r in receipts(s, uid) if r['role'] == 'planner' and r['state'] == 'Running'
+                             and self.running_pod(s, r['jobUID'])), None)
+            work = self.wait('running root planner', running)
+            previous = self.stop_manager()
+            self.wait('planner Job completion without a manager', lambda: self.job_finished(self.snapshot(), work['jobUID']))
+            outage = next(r for r in receipts(self.snapshot(), uid) if r['id'] == work['id'])
+            self.start_manager(previous)
+            final = self.receipt(uid, lambda r: r['id'] == work['id'] and r['settled'], 'planner settlement')
+            project = self.project('flow-a10-outage', self.snapshot())
+            observed = dict(work=work, outageBoundary=boundary(outage), final=final,
+                            unknownCostDispatches=project['status'].get('budget', {}).get('unknownCostDispatches', 0))
+            passed = observed['outageBoundary'] == 'bound' and final['state'] == 'Completed' and type(final['cents']) is int \
+                and observed['unknownCostDispatches'] == 0 and seen[work['id']]['jobs'] == {work['jobUID']}
+        except Failure as error:
+            passed, observed = False, dict(error=str(error))
+        self.record('A10', 'completion-before-settlement', passed, **observed)
+
+    def a10_executor(self, uid, seen):
+        """Kill the manager while the executor is bound, then remove the finished Job before any manager sees it."""
+        def running():
+            s = self.snapshot()
+            r = next((r for r in receipts(s, uid) if r['role'] == 'executor' and r['state'] == 'Running'), None)
+            pod = r and self.running_pod(s, r['jobUID'])
+            return pod and dict(r, pod=pod)
+        try:
+            work = self.wait('running executor', running)
+            killed = self.kill_manager()
+            during = next(r for r in receipts(self.snapshot(), uid) if r['id'] == work['id'])
+            holder = self.lease_holder()
+            replacement = self.await_manager(killed)
+            self.wait('replacement leadership', lambda: self.lease_holder().startswith(replacement['name'] + '_'), ROLLOUT_SECONDS)
+            # The new leader has a full requeue period to disturb the running container.
+            continuity, end = [], self.processes.clock() + QUIET_SECONDS
+            while self.processes.clock() < end:
+                s = self.snapshot()
+                r = next((r for r in receipts(s, uid) if r['id'] == work['id']), {})
+                continuity.append(dict(jobUID=r.get('jobUID'), boundary=r and boundary(r), pod=self.running_pod(s, r.get('jobUID'))))
+                self.sleep(5)
+            observed = dict(work=work, killed=killed['uid'], replacement=replacement['uid'], duringOutage=boundary(during),
+                            leaseHolder=holder, continuity=continuity)
+            bound = observed['duringOutage'] == 'bound' and (holder.startswith(killed['name'] + '_') or holder == '') \
+                and bool(continuity) and all(c['jobUID'] == work['jobUID'] and c['boundary'] == 'bound' and c['pod'] == work['pod']
+                                             for c in continuity)
+        except Failure as error:
+            bound, observed, work = False, dict(error=str(error)), None
+        try:
+            if work is None:
+                raise Failure('no bound executor to observe')
+            previous = self.stop_manager()
+            self.wait('executor Job completion without a manager', lambda: self.job_finished(self.snapshot(), work['jobUID']))
+            removed = self.delete_job(work['jobUID'])
+            outage = next(r for r in receipts(self.snapshot(), uid) if r['id'] == work['id'])
+            self.start_manager(previous)
+            final = self.receipt(uid, lambda r: r['id'] == work['id'] and r['settled'], 'executor settlement')
+            project = self.project('flow-a10-outage', self.snapshot())
+            ttl = dict(job=removed, outageBoundary=boundary(outage), final=final,
+                       unknownCostDispatches=project['status'].get('budget', {}).get('unknownCostDispatches', 0))
+            expired = ttl['outageBoundary'] == 'bound' and final['state'] == 'Completed' and type(final['cents']) is int \
+                and ttl['unknownCostDispatches'] == 0 and seen[work['id']]['jobs'] == {work['jobUID']}
+        except Failure as error:
+            expired, ttl = False, dict(error=str(error))
+        if work is not None and bound:
+            settled = next((r for r in receipts(self.snapshot(), uid) if r['id'] == work['id']), {})
+            bound = settled.get('state') == 'Completed' and settled.get('settled') is True
+            observed['final'] = settled
+        self.record('A10', 'bind-interrupted', bound, **observed)
+        self.record('A10', 'ttl-before-observation', expired, **ttl)
+
+    # -- protocol
+
+    def execute(self):
+        with self.processes.scope(self.processes.clock() + TOTAL_SECONDS):
+            self.preflight()
+            self.prepare()
+            self.run_id = self.ledger['run']
+            self.event('installed', rollout=self.switch(True, True))
+            for procedure in self.procedures:
+                try:
+                    with self.processes.scope(self.processes.clock() + TOTAL_SECONDS // len(self.procedures)):
+                        getattr(self, procedure.lower())()
+                except Failure as error:
+                    self.observers.clear()
+                    self.event('procedure-failed', procedure=procedure, error=str(error)[:500])
+                    try:
+                        self.event('diagnosis', procedure=procedure, diagnosis=self.diagnose())
+                    except Exception as failure:
+                        self.event('diagnosis', procedure=procedure, diagnosis=type(failure).__name__)
+                    # The release may still be degraded. A stopped manager must run again before more work.
+                    if not self.manager_pods():
+                        self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=1')
+                        self.wait('manager after failure', self.manager, ROLLOUT_SECONDS)
+
+
+def plan(procedures=PROCEDURES):
+    return dict(mode='INERT', liveActions='NOT RUN', roles=list(ROLES), totalSeconds=TOTAL_SECONDS,
+                procedures={p: [dict(check=n, asserts=d) for n, d in CHECKS[p]] for p in procedures},
+                sourceSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest())
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('mode', nargs='?', choices=['plan', 'execute', 'cleanup'], default='plan')
+    parser.add_argument('--procedure', action='append', choices=PROCEDURES, help='repeat to select; default all three')
+    parser.add_argument('--kubeconfig')
+    parser.add_argument('--context')
+    parser.add_argument('--node-uid')
+    parser.add_argument('--namespace')
+    parser.add_argument('--image', action='append', default=[], metavar='ROLE=REF@sha256:DIGEST')
+    parser.add_argument('--tide', help='absolute path of the tide CLI built from this checkout')
+    parser.add_argument('--root', help='fresh evidence directory, or the retained one for cleanup')
+    args = parser.parse_args(argv)
+    procedures = tuple(p for p in PROCEDURES if p in (args.procedure or PROCEDURES))
+    if args.mode == 'plan':
+        print(json.dumps(plan(procedures), indent=1))
+        return 0
+    required = ('kubeconfig', 'context', 'node_uid', 'namespace', 'image', 'tide', 'root')
+    if not all(getattr(args, name) for name in required):
+        raise Failure('missing explicit arguments: ' + ', '.join('--' + n.replace('_', '-') for n in required if not getattr(args, n)))
+    if any('=' not in value for value in args.image) or len({v.split('=', 1)[0] for v in args.image}) != len(args.image):
+        raise Failure('each --image must name one distinct role')
+    target = qualify.Target(args.kubeconfig, args.context, args.node_uid, args.namespace,
+                            dict(value.split('=', 1) for value in args.image), args.tide)
+    root = pathlib.Path(args.root).resolve()
+    if args.mode == 'execute':
+        root.mkdir(mode=0o700)
+    flow = Flow(target, root, procedures)
+
+    def interrupt(*_):
+        raise KeyboardInterrupt()
+    previous = signal.signal(signal.SIGTERM, interrupt)
+    try:
+        if args.mode == 'cleanup':
+            flow.ledger = json.loads((root / 'created.json').read_text())
+            result = flow.cleanup()
+            flow.write('cleanup.json', shared.raw(result))
+            print(json.dumps(result))
+            return 0
+        state = flow.run()
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    print(json.dumps(dict(state=state, evidence=str(root / 'evidence.json'))))
+    return 0 if state == 'PASS' else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
