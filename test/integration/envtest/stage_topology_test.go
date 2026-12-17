@@ -18,6 +18,7 @@ package envtest_integration
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -597,12 +598,20 @@ var _ = Describe("Stage approval", Label("envtest", "stage-approval"), func() {
 			{ChildKey: "work", Spec: &stage.StageProposal{Title: "Work", Goal: "Perform the reviewed work"}},
 		}}
 		plan := suppliedPlan(save, goal, children, stage.PolicyLayer{Policy: policy})
+		// The replacement keeps the approval policy and changes the reviewed work.
+		revised := &stage.StageProposal{Title: "First", Goal: "Review the revised proposal", Policy: policy}
+		revised.Plan = suppliedPlan(save, revised.Goal, &stage.ChildManifest[stage.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stage.ManifestChild[stage.StageProposal]{
+			{ChildKey: "work", Spec: &stage.StageProposal{Title: "Work", Goal: "Perform the revised work"}},
+		}}, stage.PolicyLayer{Policy: policy})
+		revised.Plan.Revision = 2
+		replacement := save("revised.json", revised)
 		// Identical digests must never make the two branches interchangeable.
 		roots := save("roots.json", stage.ChildManifest[stage.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stage.ManifestChild[stage.StageProposal]{
 			{ChildKey: "first", Spec: &stage.StageProposal{Title: "First", Goal: goal, Policy: policy, Plan: plan}},
 			{ChildKey: "second", Spec: &stage.StageProposal{Title: "Second", Goal: goal, Policy: policy, Plan: plan}},
 		}})
 		bindTopologyRoots(project, roots)
+		Expect(repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), plumbing.NewHash(project.Status.Git.BaseSHA)))).To(Succeed())
 		Expect(admitTopologyRoots(repo, project, "review", nil)).To(Succeed())
 		awaitRootObservation(project)
 		parents := projectRoots(project)
@@ -666,6 +675,63 @@ var _ = Describe("Stage approval", Label("envtest", "stage-approval"), func() {
 		Expect(other.Status.Approval).To(BeNil())
 		Expect(other.Status.AdmittedRevision).To(BeNil())
 		verifyOnlySelectedBatch(repo, project, selected)
+
+		By("publishing a material second revision under the first approval")
+		first := selected.Status.AdmittedRevision.DeepCopy()
+		raw, err := json.Marshal(replacement)
+		Expect(err).NotTo(HaveOccurred())
+		output, err = runStageCLI("rescope", "stage/"+selected.Name, "--expected-uid", uid, "--project-uid", string(project.UID), "--resource-version", selected.ResourceVersion,
+			"--revision", "1", "--digest", plan.Digest, "--to-revision", "2", "--request-id", "revise-first", "--mode", "drain", "--reason", "change the reviewed work", "--replacement", string(raw), "--force")
+		Expect(err).NotTo(HaveOccurred(), string(output))
+		advance := func(reached func() bool) {
+			GinkgoHelper()
+			Eventually(func() (bool, error) {
+				if err := reconcileSuppliedAfterContention(ctx, k8sClient, selected); err != nil {
+					return false, StopTrying("second revision failed").Wrap(err)
+				}
+				return reached(), k8sClient.Get(ctx, client.ObjectKeyFromObject(selected), selected)
+			}, "60s", "200ms").Should(BeTrue())
+		}
+		advance(func() bool {
+			ready := meta.FindStatusCondition(selected.Status.Conditions, "Ready")
+			return selected.Status.PendingRevision != nil && selected.Status.PendingRevision.Key.Revision == 2 && ready != nil && ready.Reason == "ApprovalRequired"
+		})
+		Expect(selected.Status.AdmittedRevision).To(BeNil())
+		Expect(selected.Status.Approval).To(Equal(approved), "the first decision remains recorded")
+		Expect(stage.ApprovalMatches(selected, selected.Status.PendingRevision.EffectivePolicyDigest)).To(BeFalse())
+		version = selected.ResourceVersion
+
+		output, err = runStageCLI("approve", project.Name)
+		Expect(err).To(HaveOccurred())
+		Expect(string(output)).To(ContainSubstring("stage/" + selected.Name + " revision 2"))
+		Expect(string(output)).To(ContainSubstring("stage/" + other.Name + " revision 1"))
+		for _, stale := range []struct{ revision, digest string }{{"1", plan.Digest}, {"2", plan.Digest}, {"1", revised.Plan.Digest}} {
+			output, err = approve(uid, version, stale.revision, stale.digest)
+			Expect(err).To(HaveOccurred())
+			Expect(string(output)).To(ContainSubstring("no matching pending revision"))
+		}
+		Expect(reconcileSuppliedAfterContention(ctx, k8sClient, selected)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(selected), selected)).To(Succeed())
+		Expect(selected.ResourceVersion).To(Equal(version), "stale decisions must leave revision two held")
+		members, err := stage.ReadProjectInventory(ctx, k8sClient, project)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(members.Stages).To(HaveLen(3), "held revision two created a child")
+
+		output, err = approve(uid, version, "2", revised.Plan.Digest)
+		Expect(err).NotTo(HaveOccurred(), string(output))
+		advance(func() bool { return selected.Status.Rescope != nil && selected.Status.Rescope.State == "Complete" })
+		Expect(selected.Status.AdmittedRevision.Key).To(Equal(tidev1.StageRevisionKey{Revision: 2, PlanDigest: revised.Plan.Digest}))
+		Expect(selected.Status.Approval.Key).To(Equal(selected.Status.AdmittedRevision.Key))
+		Expect(selected.Status.Approval.ArtifactHash).To(Equal(revised.Plan.Artifact.SHA256))
+		Expect(selected.Status.Superseded).To(HaveLen(1))
+		Expect(selected.Status.Superseded[0].Admission).To(Equal(*first))
+		_, _, err = stage.VerifyStageMaterialization(ctx, k8sClient, repo, selected)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(other), other)).To(Succeed())
+		Expect(other.Status.Approval).To(BeNil())
+		Expect(other.Status.AdmittedRevision).To(BeNil())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(project.Status.Budget.CostSpentCents).To(BeZero())
 	})
 })
 
