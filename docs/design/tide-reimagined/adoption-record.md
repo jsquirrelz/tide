@@ -1,5 +1,32 @@
 # Adoption implementation record
 
+## December 16 second nested execution
+
+The [second nested run](evidence/stage-a02-nested2-b3212dca/record.json)
+used a fresh namespace and the same pinned binaries and policies. The two
+depth-four subagents overlapped for 134 seconds. Both branches were
+accepted at [sequence 30 before the join request at 31](evidence/stage-a02-nested2-b3212dca/join-dispatch.json).
+The join had [both exact receipts](evidence/stage-a02-nested2-b3212dca/prerequisites.json).
+All three Tasks and the leaf accepted. The browser observed one to three
+frames and [the same Project at three widths](evidence/stage-a02-nested2-b3212dca/active.json).
+
+The primary observer failed during collection at sequence 45. Its
+failure and data remain intact. A separate read-only audit checked
+the same Project UID and prior Job and Pod snapshots against their
+hashes, reused the original live stream observation and used a cutoff
+no later than 2,400 seconds from launch. It verified timing and 12
+known settlements for 12 fixture cents and 360 tokens. The next
+ancestor never bound a Job. Its dispatch hold reported insufficient
+remaining verification time for the original worker and Job grace.
+The audit closed at sequence 88. Timing and finance passed. Authority
+and history failed. After checking the Project UID, unchanged budget,
+and absence of active Jobs or pending charges, we removed the fixture
+webhooks and scaled its four deployments to zero. We retained the 12
+terminal worker Pods and paused the dedicated node.
+
+The diagnostic does not qualify A02. The two nested failures occurred
+at different points in dispatch and need separate regression coverage.
+
 ## December 16 coding qualification
 
 Both cases used the integrated `b3212dca` CLI and images, the original

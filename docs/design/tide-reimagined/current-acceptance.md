@@ -2,10 +2,37 @@
 
 ## Qualification checklist · December 16
 
-**Four of 19 procedures passed on the integrated images, A01, A11, A12 and A17.** Each checked item names the specific
-result demonstrated. Each open item names what the shipping run must still
-prove. The [detailed evidence matrix](#acceptance-matrix-updated-december-14)
-links the underlying runs and earlier failures.
+**4 of 19 procedures passed on the integrated `b3212dca` images.** The
+dashboard handler, chart and verifier changed after that build. The
+final integrated release is unqualified. The checklist below counts
+each procedure once. The evidence sections that follow distinguish
+completed substeps from outstanding work.
+
+- [x] **A01** Two Tasks, root and Project accepted. All eight Jobs reconciled.
+- [ ] **A02** Different-depth concurrency passed. Nested concurrency and joins worked, but ancestor acceptance failed.
+- [ ] **A03** Complete pending and concurrent admission negatives on the deployed controller.
+- [ ] **A04** Recover creation and sealing faults with a manager restart and reporter replay.
+- [ ] **A05** Exercise stale, ambiguous and exact approvals on one material plan revision.
+- [ ] **A06** Verify failure holds and sibling progress across restart and exact resume.
+- [ ] **A07** Complete tournament, repair, integration and retry fault tests.
+- [ ] **A08** Demonstrate live rescope, drainage and join recovery.
+- [ ] **A09** Verify role budgets and ancestor contention through restart.
+- [ ] **A10** Finish interruption coverage. Six-dispatch expiry and recovery passed.
+- [x] **A11** Inspect running and accepted layouts at desktop and mobile widths.
+- [x] **A12** Verify persistent panel changes and selection across reloads.
+- [ ] **A13** Complete selection, identity and history navigation cases.
+- [ ] **A14** Verify late responses, disconnects, missing Pods and scroll retention together.
+- [ ] **A15** Repeat the live inventory and every stream with the new handler.
+- [ ] **A16** Complete accounting, attribution and artifact handoff scenarios.
+- [x] **A17** Verify keyboard navigation and Chrome accessibility semantics.
+- [ ] **A18** Demonstrate live legacy and Stage coexistence under Helm.
+- [ ] **A19** Complete reviewed import and rollback. All four live switch checks passed.
+
+**Remaining release gates**
+
+- [ ] Pass the controller race suite and full integration suite.
+- [ ] Rebuild and repeat affected workflows with all fixes together.
+- [ ] Obtain root and Project acceptance for the representative code change.
 
 ### Source and build
 
@@ -45,6 +72,7 @@ links the underlying runs and earlier failures.
 - [x] **A02** Verify [all ten current acceptances](evidence/stage-a02-b3212dca/run.json) after 1,982.8 seconds of the original 2,400-second window. All 18 charges reconciled. The [four branch Stages were accepted before join intent](evidence/stage-a02-b3212dca/join-dispatch.json).
 - [x] **A02** Retain the previous failure separately. The [observer failed](evidence/stage-a02-4e2be41c/timeline.json) at the work cutoff. Join Stage acceptance was unverified, root acceptance was pending and Project acceptance was unverified.
 - [x] **A02** Verify [127 seconds of nested overlap](evidence/stage-a02-nested-b3212dca/root-unknown.json), [identical resolved policies](evidence/stage-a02-nested-b3212dca/policies.json) and [both accepted inputs before dispatch](evidence/stage-a02-nested-b3212dca/join-dispatch.json).
+- [x] **A02** Verify [134 seconds of overlap](evidence/stage-a02-nested2-b3212dca/record.json) in a second namespace. [Both branches accepted before join intent](evidence/stage-a02-nested2-b3212dca/join-dispatch.json). The original observer failed and its separate diagnostic could not verify ancestor acceptance.
 - [ ] **A02** Obtain nested root and Project acceptance with every charge known in one window. The suspended root expired and settled as Unknown.
 - [x] **A03** Reject invalid identities and cycles and enforce limits under competing admissions in API tests.
 - [x] **A03** [Verify 11 sealed API controls](evidence/stage-a01-b3212dca/sealed.json) with unchanged membership, seal and charges.
@@ -488,7 +516,7 @@ Scoped results below leave the shipping procedures open.
 | ID | Current result | Proven scope / remaining acceptance |
 | --- | --- | --- |
 | A01 | Integrated PASS | [Integrated run](evidence/stage-a01-b3212dca/run.json) verified current acceptance, all eight Jobs and six settled charges. Earlier evidence follows. [December CLI and inventory](evidence/stage-a01-candidate-20261216/run.json) reconciled all eight Jobs across 81 snapshots after the original paid-count assertion failed. [Tournament API](evidence/stage-tournament-20261216/run.json) verified a panel veto, merge and seal. [Generate-and-filter API test](evidence/stage-planning-round-20261216.json) admitted the approved candidate under installed webhooks, with four simulated charges. [`1b11959f` two-Task run](evidence/stage-clean-a01-direct-two.json): Tasks/root/Project accepted, six settlements, 6 fixture cents / 120 tokens, no Unknown/pending usage. [Retained-run browser checks](evidence/stage-resume-clean-build-20261007.json) pass six panes/dispatches, accounting, second artifact and exact checkout logs; full procedure remains. |
-| A02 | Different-depth PASS, nested open | [Nested root expired](evidence/stage-a02-nested-b3212dca/root-unknown.json) after both branches and their join accepted. [b3212dca](evidence/stage-a02-b3212dca/run.json) passed all four native gates, current API acceptance and growing stream in one window. Earlier evidence follows. [Final audit](evidence/stage-a02-4e2be41c/settlement.json) passed timing, history and finance for all 18 executions. Authority failed. The [observer](evidence/stage-a02-4e2be41c/timeline.json) stopped at the work cutoff. [Rebuilt images](evidence/stage-a02-4e2be41c/overlap.json) demonstrated 43 seconds of independent executor overlap. [Native temporal checks passed with the accepted join Task](evidence/stage-a02-4e2be41c/join-accepted.json). [Uninterrupted primary run](evidence/stage-a02-primary-20261215/run.json) passed with 35 seconds of verified overlap. Earlier interrupted run had [31 seconds of overlap](evidence/stage-a02-integrated-20261215/overlap.json), [both prerequisite receipts](evidence/stage-a02-integrated-20261215/prerequisites.json), all ancestors, join and Project [accepted and settled](evidence/stage-a02-integrated-20261215/run.json). Shipping run remains open. [Gated run](evidence/stage-a02-gated-20261215/overlap.json) proved 75 seconds of independent overlap. The join, Project and exact settlement [failed](evidence/stage-a02-gated-20261215/run.json). [December 15](evidence/stage-a02-20261215/run.json) recorded two accepted Tasks, no executor overlap, one Unknown and no join execution. [October20 isolated evidence](evidence/stage-isolated-admission-20261020.json): three Tasks, four Stages, root/Project and complete native history/finance accept in two finite runs; independent overlap25/9seconds. The depth-two and depth-four fixture and join controls pass offline. The [October12 candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) retains its original FAIL. |
+| A02 | Different-depth PASS, nested open | [Second nested diagnostic](evidence/stage-a02-nested2-b3212dca/record.json) confirmed temporal and financial checks with 12 settlements. Authority and history remain incomplete. [Nested root expired](evidence/stage-a02-nested-b3212dca/root-unknown.json) after both branches and their join accepted. [b3212dca](evidence/stage-a02-b3212dca/run.json) passed all four native gates, current API acceptance and growing stream in one window. Earlier evidence follows. [Final audit](evidence/stage-a02-4e2be41c/settlement.json) passed timing, history and finance for all 18 executions. Authority failed. The [observer](evidence/stage-a02-4e2be41c/timeline.json) stopped at the work cutoff. [Rebuilt images](evidence/stage-a02-4e2be41c/overlap.json) demonstrated 43 seconds of independent executor overlap. [Native temporal checks passed with the accepted join Task](evidence/stage-a02-4e2be41c/join-accepted.json). [Uninterrupted primary run](evidence/stage-a02-primary-20261215/run.json) passed with 35 seconds of verified overlap. Earlier interrupted run had [31 seconds of overlap](evidence/stage-a02-integrated-20261215/overlap.json), [both prerequisite receipts](evidence/stage-a02-integrated-20261215/prerequisites.json), all ancestors, join and Project [accepted and settled](evidence/stage-a02-integrated-20261215/run.json). Shipping run remains open. [Gated run](evidence/stage-a02-gated-20261215/overlap.json) proved 75 seconds of independent overlap. The join, Project and exact settlement [failed](evidence/stage-a02-gated-20261215/run.json). [December 15](evidence/stage-a02-20261215/run.json) recorded two accepted Tasks, no executor overlap, one Unknown and no join execution. [October20 isolated evidence](evidence/stage-isolated-admission-20261020.json): three Tasks, four Stages, root/Project and complete native history/finance accept in two finite runs; independent overlap25/9seconds. The depth-two and depth-four fixture and join controls pass offline. The [October12 candidate](evidence/stage-dependent-task-check-candidate-runtime-20261012.json) retains its original FAIL. |
 | A03 | Scoped API and contention PASS | [Eleven sealed controls](evidence/stage-a01-b3212dca/sealed.json) passed. Sealed mutations were rejected before graph validation. [Self-reference and expanded cycle](evidence/stage-admission-reads-20261216.json) left the root unsealed with no Jobs. [API checks](evidence/stage-admission-20261215.json) rejected a replaced UID at the same name, a foreign Project and an expanded cycle. A correct replacement UID passed a dry run. Three overlapping controller pairs enforced Stage, Task and expanded edge limits. The deployed negative family remains open. |
 | A04 | Scoped materialization recovery PASS | [Reconciler replay](evidence/stage-admission-20261215.json) retained both Task UIDs and the seal across six write interruptions. A foreign same-name child stayed unchanged and prevented a seal. Reporter replay and manager process restart remain open. |
 | A05 | Live revision change demonstrated, shipping replay open | [Revision 2](evidence/stage-gated-repair-20261216/run.json) stayed held after both stale CLI attempts. The [inspector](evidence/stage-gated-repair-20261216/accepted.png) showed the matching replacement. Earlier [CLI and API checks](evidence/stage-admission-20261215.json) cover ambiguity and stale identity. Repeat ambiguous discovery in the same shipping run. |
