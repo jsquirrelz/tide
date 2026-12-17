@@ -1,0 +1,571 @@
+"""Offline checks of the A06/A07 driver. Fakes stand in for the cluster; no process is started."""
+import contextlib
+import copy
+import hashlib
+import json
+import pathlib
+import re
+import sys
+import tempfile
+import unittest
+
+sys.dont_write_bytecode = True
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import failure  # noqa: E402
+
+base, shared, Failure = failure.base, failure.shared, failure.Failure
+NS = 'tide-failure-test'
+PROJECT_UID = '11111111-2222-3333-4444-555555555555'
+NODE_UID = '99999999-8888-7777-6666-555555555555'
+DENIED_AT = '2026-12-17T10:00:00Z'
+
+
+def target():
+    images = {role: f'example.invalid/{role}@sha256:' + '0' * 64 for role in failure.ROLES}
+    return base.Target('/fake/kubeconfig', 'fake', NODE_UID, NS, images, '/fake/tide')
+
+
+def cond(kind, status, reason, message='', at='2026-12-17T10:00:00Z'):
+    return dict(type=kind, status=status, reason=reason, message=message, lastTransitionTime=at, observedGeneration=1)
+
+
+def exe(id_, job, state='Running', settled=False, cents=None, attempt=1, **fields):
+    value = dict(id=id_, jobUID=job, state=state, settled=settled, attempt=attempt, requestedAt='2026-12-17T09:00:00Z',
+                 executorID='tide-stage-task-exec', dispatchStartedAt='2026-12-17T09:00:01Z', **fields)
+    if cents is not None:
+        value['settledCostCents'] = cents
+    return value
+
+
+def check_exe(id_, job, **fields):
+    fields.setdefault('parent', dict(name='stage-root', uid='stage-uid', revision=1, planDigest='a' * 64, childKey='x'))
+    return exe(id_, job, **fields)
+
+
+def task(key, conditions=(), work=None, check=None):
+    status = dict(conditions=list(conditions))
+    if work:
+        status['stageExecution'] = work
+    if check:
+        status['stageCheckExecution'] = check
+    return dict(kind='Task', metadata=dict(name='task-' + key, uid='uid-' + key, generation=1),
+                spec=dict(projectRef=dict(kind='Project', name='p', uid=PROJECT_UID), stageRef=dict(childKey=key)), status=status)
+
+
+def stage(goal, conditions=(), parent='Stage', **status):
+    return dict(kind='Stage', metadata=dict(name='stage-' + goal.lower(), uid='uid-' + goal, generation=1),
+                spec=dict(projectRef=dict(kind='Project', name='p', uid=PROJECT_UID), parentRef=dict(kind=parent), goal=goal),
+                status=dict(conditions=list(conditions), **status))
+
+
+def project(name, conditions=(), cents=0, annotations=None):
+    return dict(kind='Project', metadata=dict(name=name, uid=PROJECT_UID, generation=1, annotations=annotations or {}),
+                spec=dict(topologyMode='stages'),
+                status=dict(conditions=list(conditions), budget=dict(costSpentCents=cents, tokensSpent=10 * cents)))
+
+
+def pod(job, running=False, finished=None, exit_code=0):
+    state = dict(running=dict(startedAt='2026-12-17T09:00:02Z')) if running else dict(
+        terminated=dict(exitCode=exit_code, finishedAt=finished or '2026-12-17T10:05:00Z'))
+    return dict(kind='Pod', metadata=dict(uid='pod-' + job, ownerReferences=[dict(kind='Job', uid=job)]),
+                status=dict(containerStatuses=[dict(name='subagent', containerID='c-' + job, state=state)]))
+
+
+def job(uid, owner, active=0):
+    return dict(kind='Job', metadata=dict(name='job-' + uid, uid=uid, ownerReferences=[dict(uid=owner)]), status=dict(active=active))
+
+
+def snapshot(projects, stages=(), tasks=(), jobs=(), pods=()):
+    return dict(Project=list(projects), Stage=list(stages), Task=list(tasks), Job=list(jobs), Pod=list(pods))
+
+
+def receipt(kind, owner, execution):
+    return dict(ref=f'refs/tide/{kind}/x/{execution["id"]}', object='0' * 40, kind=kind, owner=dict(uid=owner), execution=execution)
+
+
+def accepted_task(key, work, check):
+    return task(key, [cond('StageReady', 'True', 'TaskAccepted')], work, check)
+
+
+class Clock(shared.Processes):
+    def __init__(self):
+        super().__init__()
+        self.now = 0.0
+
+    def clock(self):
+        return self.now
+
+    def call(self, *args, **kwargs):
+        raise AssertionError('offline tests start no process')
+
+
+class Scripted(failure.Qualification):
+    """A driver whose cluster is a function of the faults it has injected."""
+
+    def __init__(self, root, procedure, scene, receipts=(), refs=(), events=(), tide=None):
+        clock = Clock()
+        super().__init__(target(), root, clock, lambda seconds: setattr(clock, 'now', clock.now + seconds), [procedure])
+        self.scene, self.phase, self.calls = scene, set(), 0
+        self.fixed_receipts, self.fixed_refs, self.fixed_events = list(receipts), list(refs), list(events)
+        self.tide_answers = tide or {}
+
+    def snapshot(self):
+        self.calls += 1
+        return copy.deepcopy(self.scene(self))
+
+    def apply(self, procedure):
+        self.project_uids[procedure] = PROJECT_UID
+        return failure.PROCEDURES[procedure][0], PROJECT_UID
+
+    def deny(self, resource):
+        self.phase.add('denied')
+        self.denials.append(dict(resource=resource))
+        return dict(resource=resource, canI=dict(patch='no', update='no'), deniedAt=DENIED_AT)
+
+    def restore(self):
+        result = [dict(resource=d['resource'], rulesSHA256='r', originalRulesSHA256='r', canI=dict(patch='yes', update='yes'))
+                  for d in self.denials]
+        self.denials = []
+        self.phase.add('restored')
+        return result
+
+    def restart_manager(self):
+        self.phase.add('restarted')
+        return dict(previousPodUID='m1', podUID='m2')
+
+    def delete_job(self, value):
+        self.phase.add('deleted:' + value['metadata']['uid'])
+        return dict(jobUID=value['metadata']['uid'])
+
+    def receipts(self, uid):
+        return self.fixed_receipts, self.fixed_refs
+
+    def fault_events(self):
+        return self.fixed_events
+
+    def tide(self, *args):
+        self.phase.add('tide:' + args[-1])
+        return self.tide_answers[args[-1]]
+
+
+@contextlib.contextmanager
+def scripted(procedure, scene, **fields):
+    with tempfile.TemporaryDirectory() as root:
+        yield Scripted(pathlib.Path(root), procedure, scene, **fields)
+
+
+def states(q):
+    return {c['name']: c['state'] for c in q.checks}
+
+
+# ------------------------------------------------------------------ A07 accept
+
+def accept_scene(changed_check=False):
+    running = check_exe('check-1', 'jc')
+
+    def scene(q):
+        name = 'a07-accept'
+        if 'restored' not in q.phase:
+            pods = [pod('jc', running='denied' not in q.phase)]
+            return snapshot([project(name)], [stage('FAILURE_A07_ACCEPT_ROOT', parent='Project')],
+                            [task('gate', [cond('StageReady', 'False', 'TaskAcceptancePending')], exe('exec-1', 'je', 'Completed', True, 1), running)],
+                            [job('jc', 'uid-gate', active=1)], pods)
+        final = check_exe('check-2' if changed_check else 'check-1', 'jc', state='Completed', settled=True, settledCostCents=1)
+        return snapshot([project(name, [cond('StageReady', 'True', 'StageProjectAccepted')], cents=2)],
+                        [stage('FAILURE_A07_ACCEPT_ROOT', [cond('Ready', 'True', 'StageAccepted')], parent='Project')],
+                        [accepted_task('gate', exe('exec-1', 'je', 'Completed', True, 1), final)], [job('jc', 'uid-gate')], [pod('jc')])
+    return scene
+
+
+def accept_receipts(check_id='check-1'):
+    return [receipt('task-settlements', 'uid-gate', exe('exec-1', 'je', 'Completed', True, 1)),
+            receipt('task-check-settlements', 'uid-gate', check_exe(check_id, 'jc', state='Completed', settled=True, cents=1))]
+
+
+ACCEPT_REFS = [failure.owner_prefix('task-acceptances', 'uid-gate') + 'abc']
+
+
+class AcceptProcedure(unittest.TestCase):
+    def test_interrupted_acceptance_passes_every_check(self):
+        with scripted('a07-accept', accept_scene(), receipts=accept_receipts(), refs=ACCEPT_REFS) as q:
+            q.a07_accept()
+            self.assertEqual(set(states(q).values()), {'PASS'})
+            self.assertEqual([c['name'] for c in q.complete()], list(failure.PROCEDURES['a07-accept'][3]))
+
+    def test_a_second_check_is_not_an_exact_acceptance(self):
+        with scripted('a07-accept', accept_scene(changed_check=True), receipts=accept_receipts('check-2'), refs=ACCEPT_REFS) as q:
+            with self.assertRaises(Failure):
+                q.a07_accept()
+            self.assertEqual(states(q)['accepted-once'], 'FAIL')
+
+    def test_a_second_acceptance_reference_fails(self):
+        with scripted('a07-accept', accept_scene(), receipts=accept_receipts(), refs=ACCEPT_REFS * 2) as q:
+            with self.assertRaises(Failure):
+                q.a07_accept()
+            self.assertEqual(states(q)['accepted-once'], 'FAIL')
+
+    def test_one_cent_of_unarchived_spend_fails_settlement(self):
+        def scene(q):
+            value = accept_scene()(q)
+            value['Project'][0]['status']['budget']['costSpentCents'] += 1
+            return value
+        with scripted('a07-accept', scene, receipts=accept_receipts(), refs=ACCEPT_REFS) as q:
+            with self.assertRaises(Failure):
+                q.a07_accept()
+            self.assertEqual(states(q)['exact-settlement'], 'FAIL')
+            self.assertEqual(q.checks[-1]['observed']['errors'], ['archived 2 cents, Project 3'])
+
+    def test_status_that_moves_during_the_denial_fails(self):
+        def scene(q):
+            value = accept_scene()(q)
+            if 'denied' in q.phase and 'restored' not in q.phase:
+                value['Task'][0]['status']['conditions'][0]['message'] = str(q.calls)
+            return value
+        with scripted('a07-accept', scene, receipts=accept_receipts(), refs=ACCEPT_REFS) as q:
+            with self.assertRaises(Failure):
+                q.a07_accept()
+            self.assertEqual(states(q), {'status-denied': 'FAIL'})
+
+
+# ------------------------------------------------------------------- A07 stale
+
+def stale_scene(outcome, late_requested='2026-12-17T09:00:00Z'):
+    def scene(q):
+        early_ready = [cond('StageReady', 'True', 'TaskAccepted', at='2026-12-17T09:05:00Z')] if q.calls > 2 else []
+        first = check_exe('late-1', 'jl', state='Completed' if q.calls > 2 else 'Running', settled=q.calls > 2, cents=1)
+        first['requestedAt'] = late_requested
+        late, conditions = first, []
+        if q.calls > 4:
+            if outcome == 'refused':
+                conditions = [cond('StageCheckReady', 'False', 'TaskIntegrationRecheckExhausted', 'original infrastructure attempt bound reached')]
+            elif outcome == 'rechecked':
+                late = check_exe('late-2', 'jl2', state='Completed', settled=True, cents=1, attempt=2)
+                conditions = [cond('StageReady', 'True', 'TaskAccepted')]
+            else:
+                conditions = [cond('StageReady', 'True', 'TaskAccepted')]
+        tasks = [task('early', early_ready, exe('e1', 'je1', 'Completed', True, 1), check_exe('early-1', 'jc1', state='Completed', settled=True, cents=1)),
+                 task('late', conditions, exe('e2', 'je2', 'Completed', True, 1), late)]
+        return snapshot([project('a07-stale', cents=4 if outcome != 'rechecked' else 5)], tasks=tasks)
+    return scene
+
+
+def stale_receipts(outcome):
+    result = [receipt('task-settlements', 'uid-early', exe('e1', 'je1', 'Completed', True, 1)),
+              receipt('task-check-settlements', 'uid-early', check_exe('early-1', 'jc1', state='Completed', settled=True, cents=1)),
+              receipt('task-settlements', 'uid-late', exe('e2', 'je2', 'Completed', True, 1)),
+              receipt('task-check-settlements', 'uid-late', check_exe('late-1', 'jl', state='Completed', settled=True, cents=1))]
+    if outcome == 'rechecked':
+        result.append(receipt('task-check-settlements', 'uid-late', check_exe('late-2', 'jl2', state='Completed', settled=True, cents=1, attempt=2)))
+    return result
+
+
+class StaleProcedure(unittest.TestCase):
+    def run_stale(self, outcome, **scene):
+        with scripted('a07-stale', stale_scene(outcome, **scene), receipts=stale_receipts(outcome)) as q:
+            try:
+                q.a07_stale()
+            except Failure:
+                pass
+            return next(c for c in q.checks if c['name'] == 'stale-base-recheck'), states(q)
+
+    def test_refused_recheck_records_that_it_consumes_an_attempt(self):
+        check, all_states = self.run_stale('refused')
+        self.assertEqual(check['state'], 'PASS')
+        self.assertIs(check['observed']['consumesInfrastructureAttempt'], True)
+        self.assertEqual(set(all_states.values()), {'PASS'})
+
+    def test_second_check_records_that_it_does_not(self):
+        check, _ = self.run_stale('rechecked')
+        self.assertEqual(check['state'], 'PASS')
+        self.assertIs(check['observed']['consumesInfrastructureAttempt'], False)
+
+    def test_acceptance_without_a_stale_base_is_unobserved(self):
+        check, _ = self.run_stale('accepted')
+        self.assertEqual((check['state'], check['observed']['consumesInfrastructureAttempt']), ('FAIL', 'unobserved'))
+
+    def test_a_check_requested_after_the_base_moved_is_not_stale(self):
+        check, _ = self.run_stale('refused', late_requested='2026-12-17T09:06:00Z')
+        self.assertEqual(check['state'], 'FAIL')
+
+
+# ------------------------------------------------------------------- A07 relay
+
+def relay_scene(q):
+    if q.calls <= 2:
+        check, conditions = check_exe('relay-1', 'j1'), []
+    elif 'restarted' not in q.phase:
+        check = check_exe('relay-1', 'j1', state='Failed', settled=True, cents=10)
+        conditions = [cond('StageCheckReady', 'False', 'TaskInfrastructureRetry')]
+    else:
+        check = check_exe('relay-2', 'j2', state='Completed', settled=True, cents=1, attempt=2)
+        conditions = [cond('StageReady', 'True', 'TaskAccepted')]
+    project_conditions = [cond('StageReady', 'True', 'StageProjectAccepted')] if 'restarted' in q.phase else []
+    return snapshot([project('a07-relay', project_conditions, cents=12)], tasks=[task('relay', conditions, exe('e', 'je', 'Completed', True, 1), check)])
+
+
+RELAY_RECEIPTS = [receipt('task-settlements', 'uid-relay', exe('e', 'je', 'Completed', True, 1)),
+                  receipt('task-check-settlements', 'uid-relay', check_exe('relay-1', 'j1', state='Failed', settled=True, cents=10)),
+                  receipt('task-check-settlements', 'uid-relay', check_exe('relay-2', 'j2', state='Completed', settled=True, cents=1, attempt=2))]
+RESET = dict(event='fixture-fault', kind='transport-reset', task='relay')
+
+
+class RelayProcedure(unittest.TestCase):
+    def test_one_reset_and_an_accepted_retry_pass(self):
+        with scripted('a07-relay', relay_scene, receipts=RELAY_RECEIPTS, events=[RESET]) as q:
+            q.a07_relay()
+            self.assertEqual(set(states(q).values()), {'PASS'})
+
+    def test_a_second_reset_fails(self):
+        with scripted('a07-relay', relay_scene, receipts=RELAY_RECEIPTS, events=[RESET, RESET]) as q:
+            with self.assertRaises(Failure):
+                q.a07_relay()
+            self.assertEqual(states(q)['fault-injected'], 'FAIL')
+
+    def test_a_repeated_check_identity_fails(self):
+        repeated = RELAY_RECEIPTS[:2] + [receipt('task-check-settlements', 'uid-relay', check_exe('relay-1', 'j2', state='Completed', settled=True, cents=1, attempt=2))]
+        with scripted('a07-relay', relay_scene, receipts=repeated, events=[RESET]) as q:
+            with self.assertRaises(Failure):
+                q.a07_relay()
+            self.assertEqual(states(q)['no-duplicate-executions'], 'FAIL')
+
+
+# ---------------------------------------------------------------------- A06
+
+def a06_scene(dependent_message='prerequisite: task acceptance receipt absent', failed_reason='TaskExecutorFailed',
+              failed_message='Executor exec-f failed with blocked. Review'):
+    blocked_check = check_exe('check-b', 'jb')
+    message = ('Verification blocked. Review the retained verdict before running tide resume task/task-blocked --namespace '
+               f'{NS} --project-uid {PROJECT_UID} --expected-uid uid-blocked --stage-uid stage-uid --revision 1 --digest '
+               + 'a' * 64 + ' --execution-id check-b')
+
+    def scene(q):
+        p, done = 'restored' in q.phase, 'tide:check-b' in q.phase
+        unknown_job = 'deleted:ju' not in q.phase
+        sibling_work = exe('exec-s', 'js', 'Completed' if p else 'Running', p, 1 if p else None)
+        blocked = task('blocked', [], exe('exec-b', 'jbe', 'Completed', True, 1),
+                       dict(blocked_check, state='Completed', settled=True, settledCostCents=1) if p else blocked_check)
+        project_conditions = []
+        annotations = {}
+        if p and not done:
+            blocked['status']['conditions'] = [cond('VerifyHalt', 'True', 'StageVerificationBlocked', message),
+                                               cond('StageReady', 'False', 'StageVerificationBlocked', message)]
+            project_conditions = [cond('VerifyHalt', 'True', 'StageVerificationBlocked', message),
+                                  cond('StageReady', 'False', 'StageVerificationBlocked', message)]
+        if done:
+            resolved = cond('VerifyHalt', 'False', 'StageVerificationResolved', 'released')
+            blocked['status']['conditions'] = [resolved, cond('StageReady', 'False', 'StageVerificationResolved')]
+            project_conditions = [resolved, cond('StageReady', 'False', 'StageVerificationResolved')]
+            annotations = {failure.RESOLUTION: 'check-b'}
+        sibling = task('sibling', [cond('StageReady', 'True', 'TaskAccepted')] if done else [], sibling_work,
+                       check_exe('check-s', 'jcs', state='Completed', settled=True, cents=1) if done else None)
+        tasks = [blocked, sibling,
+                 task('unknown', [cond('StageReady', 'False', 'TaskExecutorUnknown')] if not unknown_job else [],
+                      exe('exec-u', 'ju', 'Unknown' if not unknown_job else 'Running', not unknown_job, 10 if not unknown_job else None)),
+                 task('failed', [cond('StageReady', 'False', failed_reason, failed_message)],
+                      exe('exec-f', 'jf', 'Failed', True, 1)),
+                 task('dependent', [cond('StageDispatchReady', 'False', 'StageDispatchHeld', dependent_message)])]
+        pods = [pod('jb', running='denied' not in q.phase), pod('js', running=not p, finished='2026-12-17T10:01:00Z')]
+        jobs = [job('jb', 'uid-blocked'), job('js', 'uid-sibling')]
+        if unknown_job:
+            pods.append(pod('ju', running=True))
+            jobs.append(job('ju', 'uid-unknown', active=1))
+        return snapshot([project('a06-failure', project_conditions, cents=15, annotations=annotations)],
+                        [stage('FAILURE_A06_ROOT', [cond('Ready', 'False', 'StageAcceptancePending')], parent='Project')], tasks, jobs, pods)
+    return scene
+
+
+A06_RECEIPTS = [receipt('task-settlements', 'uid-' + k, exe('exec-' + k[0], 'j' + k[0] + ('e' if k == 'blocked' else ''), s, True, c))
+                for k, s, c in (('blocked', 'Completed', 1), ('sibling', 'Completed', 1), ('unknown', 'Unknown', 10), ('failed', 'Failed', 1))]
+A06_RECEIPTS[1]['execution']['jobUID'] = 'js'
+A06_RECEIPTS[2]['execution']['jobUID'] = 'ju'
+A06_RECEIPTS += [receipt('task-check-settlements', 'uid-blocked', check_exe('check-b', 'jb', state='Completed', settled=True, cents=1)),
+                 receipt('task-check-settlements', 'uid-sibling', check_exe('check-s', 'jcs', state='Completed', settled=True, cents=1))]
+A06_TIDE = {'exec-b': (1, 'Error: verification owner or execution changed'),
+            'check-b': (0, 'tide: released task/task-blocked verification hold for check-b at revision 1.')}
+
+
+class A06Procedure(unittest.TestCase):
+    def run_a06(self, scene, **fields):
+        fields.setdefault('receipts', A06_RECEIPTS)
+        fields.setdefault('tide', A06_TIDE)
+        with scripted('a06', scene, **fields) as q:
+            try:
+                q.a06()
+            except Failure:
+                pass
+            return q
+
+    def test_holds_progress_and_exact_resume_pass(self):
+        q = self.run_a06(a06_scene())
+        self.assertEqual([c['name'] for c in q.checks if c['state'] != 'PASS'], [])
+        self.assertEqual(len(q.complete()), len(failure.PROCEDURES['a06'][3]))
+        self.assertEqual(q.checks[[c['name'] for c in q.checks].index('stale-resume-refused')]['observed']['exit'], 1)
+
+    def test_accepted_stale_resume_fails(self):
+        q = self.run_a06(a06_scene(), tide=dict(A06_TIDE, **{'exec-b': (0, 'released')}))
+        self.assertEqual(states(q)['stale-resume-refused'], 'FAIL')
+
+    def test_dependent_held_for_another_reason_fails(self):
+        q = self.run_a06(a06_scene(dependent_message='billing hold'))
+        self.assertEqual(states(q)['dependent-held'], 'FAIL')
+
+    def test_failed_executor_needs_its_own_reason(self):
+        q = self.run_a06(a06_scene(failed_reason='TaskAcceptancePending'))
+        self.assertEqual(states(q)['failed-executor'], 'FAIL')
+
+    def test_failed_executor_needs_the_worker_terminal_reason(self):
+        q = self.run_a06(a06_scene(failed_message='Executor exec-f failed with exit 137. Review'))
+        self.assertEqual(states(q)['failed-executor'], 'FAIL')
+
+
+# ------------------------------------------------------------------ functions
+
+class Functions(unittest.TestCase):
+    def test_without_resource_removes_exactly_one_grant(self):
+        rules = [dict(apiGroups=['x'], resources=['tasks/status', 'stages/status'], verbs=['patch']),
+                 dict(apiGroups=['x'], resources=['projects/status'], verbs=['patch']), dict(apiGroups=['y'], resources=['jobs'], verbs=['get'])]
+        self.assertEqual(failure.without_resource(rules, 'projects/status'), [rules[0], rules[2]])
+        self.assertEqual(failure.without_resource(rules, 'tasks/status')[0]['resources'], ['stages/status'])
+        with self.assertRaises(Failure):
+            failure.without_resource(rules, 'plans/status')
+        with self.assertRaises(Failure):
+            failure.without_resource(rules + [rules[1]], 'projects/status')
+
+    def test_chart_manager_role_grants_each_denied_status_in_one_rule(self):
+        text = (failure.base.REPO / 'charts/tide/templates/manager-rbac.yaml').read_text().split('\n---', 1)[0]
+        rules = [block for block in text.split('\n- apiGroups:')[1:]]
+        for resource in ('projects/status', 'tasks/status'):
+            self.assertEqual(sum(re.search(r'^  - ' + re.escape(resource) + '$', r, re.M) is not None for r in rules), 1, resource)
+
+    def test_receipt_listing(self):
+        record = dict(task=dict(uid='t'), execution=dict(id='e', settled=True, settledCostCents=1))
+        text = ('@@ref refs/tide/task-acceptances/a/b 1\n@@receipt refs/tide/task-settlements/a/b 2\n'
+                + json.dumps(record, indent=1) + '\n\n@@end\n')
+        receipts, refs = failure.parse_receipts(text)
+        self.assertEqual((receipts[0]['kind'], receipts[0]['owner'], refs), ('task-settlements', dict(uid='t'), ['refs/tide/task-acceptances/a/b']))
+        for broken in (text.replace('@@end\n', ''), text + 'stray\n', text.replace('"task"', '"other"')):
+            with self.assertRaises(Failure):
+                failure.parse_receipts(broken)
+
+    def test_duplicates(self):
+        one = receipt('task-settlements', 't', exe('a', 'j1', 'Completed', True, 1))
+        self.assertEqual(failure.duplicates([one])['duplicateIDs'], [])
+        again = receipt('task-settlements', 't', exe('b', 'j2', 'Completed', True, 1))
+        found = failure.duplicates([one, again, receipt('task-check-settlements', 'u', exe('a', 'j1', 'Completed', True, 1))])
+        self.assertEqual((found['duplicateIDs'], found['duplicateJobUIDs'], found['tasksWithRepeatedExecutor']), (['a'], ['j1'], ['t']))
+
+    def test_resume_arguments_match_the_advertised_command(self):
+        t = task('blocked', check=check_exe('check-b', 'jb'))
+        args = failure.resume_args(t, PROJECT_UID)
+        message = ('Verification blocked. Review the retained verdict before running tide resume task/task-blocked '
+                   f'--namespace {NS} ' + ' '.join(args[2:]))
+        self.assertEqual(failure.advertised_resume(message), dict(address=args[1], namespace=NS, flags=args[2:]))
+        self.assertIsNone(failure.advertised_resume('Verification blocked. Inspect the original receipt before resuming.'))
+
+    def test_support_resources_change_only_the_fixture_entry_point(self):
+        mine, reviewed = failure.support_resources(target()), base.support_resources(target())
+        changed = [(a['kind'], a['metadata']['name']) for a, b in zip(mine, reviewed) if a != b]
+        self.assertEqual(changed, [('ConfigMap', 'stage-inference-fixture'), ('Deployment', 'inference')])
+        config = next(v for v in mine if v['kind'] == 'ConfigMap')
+        self.assertEqual(config['data']['fault_server.py'], (HERE / 'fault_server.py').read_text())
+        self.assertEqual(set(config['data']) - {'fault_server.py'}, set(next(v for v in reviewed if v['kind'] == 'ConfigMap')['data']))
+
+    def test_chart_values_enable_both_switches_and_a_valid_stage_panel(self):
+        values = failure.chart_values(target())
+        self.assertEqual((values['stageAdmissionEnabled'], values['stageDispatchEnabled']), (True, True))
+        stage_ = values['subagent']['tournament']['levels']['stage']
+        panel = stage_['panel']
+        # The manager's ParseTournamentLevelDefaults and validateVerifyPanel rules.
+        self.assertTrue(stage_['enabled'] and stage_['n'] >= 2 and len(panel['seats']) == panel['k'] > 1)
+        self.assertEqual(len({json.dumps(s, sort_keys=True) for s in panel['seats']}), panel['k'])
+        self.assertIn(panel['reduce']['strategy'], ('dominance', 'quorum'))
+        self.assertTrue(1 <= panel['reduce']['minSuccess'] <= panel['k'])
+        self.assertEqual(failure.ROUND_JOBS, 7)
+        self.assertEqual(values['subagent']['verify'], dict(posture='disabled'))
+
+    def test_projects(self):
+        for procedure, (name, goal, attempts, _) in failure.PROCEDURES.items():
+            spec = failure.failure_project(target(), name, goal, attempts)['spec']
+            self.assertEqual((spec['outcomePrompt'], spec['topologyMode']), (goal, 'stages'))
+            self.assertEqual(spec['stageDefaults']['integration'].get('maxInfrastructureAttempts'), attempts)
+            self.assertNotIn('baseRef', json.dumps(spec['subagent']))
+        self.assertEqual(failure.PROCEDURES['a07-stale'][2], 1)
+
+    def test_every_asserted_reason_exists_in_go_source(self):
+        source = ''.join(p.read_text() for d in ('internal/controller', 'internal/stage', 'api/v1alpha3')
+                         for p in (failure.base.REPO / d).glob('*.go') if not p.name.endswith('_test.go'))
+        driver = (HERE / 'failure.py').read_text()
+        names = set(re.findall(r"'((?:Task|Stage)[A-Z][A-Za-z]+)'", driver)) | {'VerifyHalt', 'Ready', 'Completed', 'Failed', 'Unknown'}
+        self.assertGreater(len(names), 20)
+        for name in sorted(names):
+            self.assertIn('"' + name + '"', source, name)
+        for text in failure.PREREQUISITE_HOLDS + (failure.RESOLUTION,):
+            self.assertIn('"' + text + '"', source, text)
+        for field in ('stageExecution', 'stageCheckExecution', 'plannerExecution', 'verificationExecution', 'admittedRevision',
+                      'executorID', 'targetRevision', 'settledCostCents', 'childKey', 'planDigest', 'maxInfrastructureAttempts'):
+            self.assertIn('json:"' + field, source, field)
+
+    def test_plan_is_inert(self):
+        value = failure.plan()
+        self.assertEqual((value['mode'], value['liveActions']), ('INERT', 'NOT RUN'))
+        self.assertEqual(set(value['sourceSHA256']), {'failure.py', 'fault_server.py'})
+
+
+class Protocol(unittest.TestCase):
+    def test_unreached_checks_fail_and_block_a_pass(self):
+        with scripted('a07-merge', lambda q: snapshot([project('a07-merge')])) as q:
+            q.execute = lambda: q.record('a07-merge', 'one-accepted', True, 'x')
+            q.cleanup = lambda: dict(state='removed')
+            q.diagnose = lambda: {}
+            self.assertEqual(q.run(), 'FAIL')
+            evidence = json.loads((q.root / 'evidence.json').read_text())
+            self.assertEqual([c['state'] for c in evidence['checks']], ['PASS', 'FAIL', 'FAIL', 'FAIL', 'FAIL'])
+            self.assertEqual(evidence['checks'][1]['observed']['unobservable'], 'the procedure stopped before this check')
+
+    def test_pass_requires_every_check_and_cleanup(self):
+        with scripted('a07-merge', lambda q: snapshot([project('a07-merge')])) as q:
+            def everything():
+                for name in failure.PROCEDURES['a07-merge'][3]:
+                    q.record('a07-merge', name, True, 'x')
+            q.execute, q.diagnose = everything, lambda: {}
+            q.cleanup = lambda: dict(state='removed')
+            self.assertEqual(q.run(), 'PASS')
+        with scripted('a07-merge', lambda q: snapshot([project('a07-merge')])) as q:
+            q.execute, q.diagnose = lambda: [q.record('a07-merge', n, True, 'x') for n in failure.PROCEDURES['a07-merge'][3]], lambda: {}
+            q.cleanup = lambda: dict(state='INCOMPLETE')
+            self.assertEqual(q.run(), 'FAIL')
+
+    def test_a_denial_is_restored_before_cleanup(self):
+        order = []
+        with scripted('a07-accept', lambda q: snapshot([project('a07-accept')])) as q:
+            def execute():
+                q.deny('tasks/status')
+                raise KeyboardInterrupt()
+            q.execute, q.diagnose = execute, lambda: {}
+            def restore():
+                order.append('restore')
+                q.denials.clear()
+                return []
+            q.restore = restore
+            q.cleanup = lambda: order.append('cleanup') or dict(state='removed')
+            self.assertEqual(q.run(), 'FAIL')
+            self.assertEqual(order, ['restore', 'cleanup'])
+
+    def test_records_are_declared_and_single(self):
+        with scripted('a07-merge', lambda q: snapshot([project('a07-merge')])) as q:
+            with self.assertRaises(Failure):
+                q.record('a07-merge', 'invented', True, 'x')
+            q.record('a07-merge', 'restart', True, 'x')
+            with self.assertRaises(Failure):
+                q.record('a07-merge', 'restart', True, 'x')
+
+    def test_evidence_never_keeps_a_credential(self):
+        with scripted('a07-merge', lambda q: snapshot([project('a07-merge')])) as q:
+            q.secrets.append(b'secret-value')
+            with self.assertRaises(Failure):
+                q.save('RUNNING', leaked='secret-value')
+
+
+if __name__ == '__main__':
+    unittest.main()
