@@ -21,17 +21,15 @@ Subagents are for understanding architecture and authoring artifacts. Runtime ar
 
 ### 2. Execute, Don't Ask
 
-When the next step is obvious and non-destructive AND inside an active GSD workflow: do it. Don't present the command and ask for confirmation. This includes running `make test-int`, rerunning failing tests, creating planning artifacts, applying fixes specified in an approved `PLAN.md`, and committing per the executor's task protocol.
+When the next step is obvious and non-destructive: do it. Don't present the command and ask for confirmation. This includes running `make test-int`, rerunning failing tests, creating planning artifacts, and applying obvious fixes.
 
 **Exceptions — always confirm or refuse:**
 
-- **Production code edits outside an active GSD plan.** The `GSD Workflow Enforcement` section below is binding. Even if the fix is obvious, route through `/gsd-quick` or `/gsd-debug` so artifacts stay in sync.
 - **Edits to `charts/tide/values.yaml`** — chart is FIXED contract per Phase 02.2's anti-pattern. Binary catches up to chart, never reverse.
 - **`git push --force`** to any branch, especially `main`.
 - **`git reset --hard`** outside a worktree's own HEAD-correction step.
 - **`kind delete cluster`** outside an explicit clean-rerun sequence (it destroys all test state).
 - **`rm -rf`** on `.git/`, `.planning/`, `.claude/`, or any directory containing uncommitted user work.
-- **`gsd-sdk query state-set ...`** that downgrades phase status or rewrites tracked progress fields.
 
 ### 3. Verify Before Claiming
 
@@ -58,15 +56,10 @@ Rules learned from 10 BLOCKED iterations across Phase 02.2. Trust them.
   UNTRACKED=$(git status --porcelain | grep '^??' | grep "<plan>-" || true)
   ```
   If non-empty, diff against the worktree branch's commits; remove duplicates before `git merge`. (Plan 02.2-09 merge failed without this; Plan 02.2-10 succeeded with it.)
-- **`gsd-sdk query state.begin-phase` resets STATE.md body fields.** It re-derives `Current Position` and `Status` from current plan inventory. Edit body fields AFTER `state.begin-phase` runs, not before, or the edit gets clobbered.
 - **Question implicit framings when cascade classes diverge.** If 3+ consecutive cascades are the same class (e.g. cascades 2/3 both flag-mismatches), trust tactical iteration. If consecutive cascades differ in class (e.g. cascade-4 budget → cascade-5 harness-bug → cascade-6 timeouts), surface "is the underlying assumption still right?" before authoring the next plan. The cascade-8 debug session forced this question 7 plans late.
-- **Use `--wave N` filter when a closeout plan is gated on a BLOCKED artifact.** Plan 02.2-02's `checkpoint:human-verify` reads `gate_decision: APPROVED` from a verification artifact; `--auto` mode would false-approve against a BLOCKED gate. Filter dispatch with `--wave <new-gap-wave>` until any plan records APPROVED and the rewire fires.
 - **Subagent prompts: focus, don't restate.** Agents have their own system prompts that cover anti-patterns and protocols. `<additional_context>` blocks should carry decision-only context (the specific gap, the user's choice, the corrected hypothesis) — not the full cascade history or the entire anti-pattern table. Token budget directly affects subagent quality.
-- **Honor `workflow.auto_advance: true` literally** — fire the chain across phase boundaries. But ASK FIRST at fix-shape decision points (Option A vs B at scope-defining moments). The user memory note covers this; respect it.
-- **Decorative banners are noise unless they signal a real workflow transition.** `━━━ GSD ► STAGE ━━━` belongs at PLANNING / VERIFYING / EXECUTING boundaries (per `references/ui-brand.md`), not on every status update. Routine progress can be one-line.
 - **End-of-turn summary: one or two sentences.** What changed and what's next. Resist the urge to recap multi-section status when the conversation thread is fresh.
 - **Use TaskCreate for multi-cycle workflows.** A plan-check-commit-execute loop repeated 5+ times in one session genuinely benefits from task tracking. The system reminders about TaskCreate are not boilerplate.
-- **STATE.md "Current Position" body text drifts.** It's prose, not derived; updates to it need to happen explicitly. The frontmatter (`progress.completed_plans`) is computed by SDK verbs; the body text is not.
 - **Constrained-VM full-suite recipe (the dev Docker VM is ~7.65 GiB).** It DOES fit a clean `make test-int` if you don't accumulate state: delete → recreate → pre-warm (provisioner Ready + `kind load busybox:1.36`) a fresh kind cluster per heavy run, one heavy run at a time. Never let `make acceptance-v1-smoke` (it spins its OWN `tide-acceptance-<ts>` cluster) run while a `tide-test` cluster is still up — two single-node clusters OOM the node (exit 137). Phase 7's "env-gated, needs a bigger VM" deferral was actually solvable this way on the same 7.65 GiB host.
 - **The acceptance `$0` path is a different deploy surface than Layer B — peel it one layer at a time.** Layer B fixtures carry a dummy `providerSecretRef` and use the test harness's helm install; the `$0` small-project has none and uses the chart defaults. So `$0` acceptance surfaces bugs Layer B masks (cascade-12 chart `default "latest"` image tags; cascade-13 credproxy hard-requiring `ANTHROPIC_API_KEY`). Expect each green layer to expose the next; don't predict the terminator.
 
@@ -123,7 +116,6 @@ The five-level paradigm now lives in `docs/concepts.md` (operator-facing prose),
 - When a doc argues a design choice, keep the "alternatives considered and rejected" framing — record the rejected options, not just the winner.
 - Voice across docs is tight, declarative, em-dash-heavy. Match it rather than reverting to hedged corporate prose.
 
-<!-- GSD:project-start source:PROJECT.md -->
 ## Project
 
 **TIDE — Topologically-Indexed Dependency Execution**
@@ -142,9 +134,7 @@ A Kubernetes-native orchestrator that runs hierarchical agentic coding work as a
 - **Failure semantics**: Wave boundary contract from spec §"Failure handling at wave boundaries" must be preserved exactly — failed task → siblings continue, dependents in later waves never dispatch, non-dependents dispatch in strict profile. Resumption state = indegree map + completed-task set, nothing more.
 - **Resumability**: Long-running agentic work outlives single context windows. Every level boundary is a saved artifact; a fresh orchestrator restart re-derives waves from the task DAG + completed-task set in O(V+E).
 - **Observability**: OpenTelemetry tracing must use OpenInference conventions for LLM/agent spans so traces are queryable in standard AI observability tools (Phoenix, LangSmith, Arize) without bespoke instrumentation.
-<!-- GSD:project-end -->
 
-<!-- GSD:stack-start source:research/STACK.md -->
 ## Technology Stack
 
 Pinned versions. See `research/STACK.md` for rationale, alternatives, and citations.
@@ -185,9 +175,7 @@ Pinned versions. See `research/STACK.md` for rationale, alternatives, and citati
 - Don't add cycle "recovery" features. Refuse a cyclic DAG with a clear error.
 - Don't vendor GSD Markdown. Re-implement planner/executor prompts as compiled-in Go templates.
 - Default the chart's `ServiceMonitor` to `prometheus.enabled=false` to avoid CRD-not-found on plain clusters.
-<!-- GSD:stack-end -->
 
-<!-- GSD:conventions-start source:CONVENTIONS.md -->
 ## Conventions
 
 Established patterns, verified against the codebase 2026-07-30. Per-phase pattern detail lives in `.planning/phases/<N>-*/N-PATTERNS.md` and plan SUMMARYs' `tech-stack.patterns`.
@@ -202,9 +190,7 @@ Established patterns, verified against the codebase 2026-07-30. Per-phase patter
 - **Every new loop-closing path gets ONE live billable proof** on a fresh kind cluster; cheap-tier laps shake out mechanics first. Evidence informs, the human decides (SYS-01 park; `tide approve --system`).
 - **Go's `-run` filter silently no-ops on zero matches; `pytest` hard-errors on a missing file target.** Cite test names that exist (grep first), and prefer directory-scoped pytest commands where a file is authored later in the same plan.
 - **A test filename ending in a GOOS/GOARCH suffix is silently excluded from the build.** `plan_park_arm_test.go` never compiled (`_arm` is a GOARCH), so `go test -run` said "no tests to run" and even `go vet` ignored a deliberate syntax error in it. Avoid `_arm`/`_arm64`/`_amd64`/`_linux`/`_darwin`/`_windows`/`_unix`/`_js`/`_wasm` before `_test.go`; when a new test "passes" without running, check `go list -f '{{range .IgnoredGoFiles}}{{.}}{{end}}' ./pkg/`. Same family as the `-run` no-op: both let a suite stay green without executing the assertion — which is why every new regression here is proven by mutation (revert the fix, expect RED).
-<!-- GSD:conventions-end -->
 
-<!-- GSD:architecture-start source:ARCHITECTURE.md -->
 ## Architecture
 
 Package map (not exhaustive), verified 2026-07-30. The paradigm doc is `docs/concepts.md`; current implementation state is `git log` + `.planning/`.
@@ -219,26 +205,3 @@ Package map (not exhaustive), verified 2026-07-30. The paradigm doc is `docs/con
 - `pkg/dag/` — layered Kahn (stdlib, iteration-by-iteration on purpose).
 - `internal/harness/` — dispatch-pod git harness (worktrees, redaction); `pkg/git/` — branch integration (`IntegrateTaskBranches`).
 - `cmd/manager/` — controller-runtime manager entry; `cmd/dashboard/` — chi-served React SPA (embedded `embed/dist`, rebuilt by `Dockerfile.dashboard` — never hand-edit); `cmd/credproxy/` + `internal/credproxy/` — provider-credential proxy.
-<!-- GSD:architecture-end -->
-
-<!-- GSD:workflow-start source:GSD defaults -->
-## GSD Workflow Enforcement
-
-Before using Edit, Write, or other file-changing tools, start work through a GSD command so planning artifacts and execution context stay in sync.
-
-Use these entry points:
-- `/gsd-quick` for small fixes, doc updates, and ad-hoc tasks
-- `/gsd-debug` for investigation and bug fixing
-- `/gsd-execute-phase` for planned phase work
-
-GSD commands are dash-form (`/gsd-<cmd>`). The pre-migration `/gsd:<cmd>` namespace is dead — when an older doc or a workflow routing footer prints one, translate it before suggesting or invoking it.
-
-Do not make direct repo edits outside a GSD workflow unless the user explicitly asks to bypass it.
-<!-- GSD:workflow-end -->
-
-<!-- GSD:profile-start -->
-## Developer Profile
-
-> Profile not yet configured. Run `/gsd-profile-user` to generate your developer profile.
-> This section is managed by `generate-claude-profile` -- do not edit manually.
-<!-- GSD:profile-end -->
