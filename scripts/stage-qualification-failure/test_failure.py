@@ -422,6 +422,26 @@ class A06Procedure(unittest.TestCase):
 # ------------------------------------------------------------------ functions
 
 class Functions(unittest.TestCase):
+    def test_authorization_review_names_the_subresource(self):
+        # kubectl reads projects/status as resource projects named status, which
+        # the main projects grant answers. Only --subresource reviews the status grant.
+        calls = []
+
+        class Review(Clock):
+            def call(self, args, **kwargs):
+                calls.append(args)
+                return b'no\n'
+
+        with scripted('a06', lambda q: snapshot([])) as q:
+            q.processes = Review()
+            q.manager = lambda: dict(spec=dict(serviceAccountName='manager'))
+            self.assertEqual(q.can_i('patch', 'projects/status'), 'no')
+            self.assertEqual(q.can_i('update', 'tasks'), 'no')
+        status, plain = calls[0][calls[0].index('can-i'):], calls[1][calls[1].index('can-i'):]
+        self.assertEqual(status[:5], ['can-i', 'patch', 'projects', '--subresource', 'status'])
+        self.assertEqual(plain[:3], ['can-i', 'update', 'tasks'])
+        self.assertNotIn('--subresource', plain)
+
     def test_without_resource_removes_exactly_one_grant(self):
         rules = [dict(apiGroups=['x'], resources=['tasks/status', 'stages/status'], verbs=['patch']),
                  dict(apiGroups=['x'], resources=['projects/status'], verbs=['patch']), dict(apiGroups=['y'], resources=['jobs'], verbs=['get'])]

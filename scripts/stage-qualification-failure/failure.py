@@ -404,9 +404,12 @@ class Qualification(base.Qualification):
         return json.loads(self.kubectl('replace', '-f', '-', '-o', 'json', input_bytes=shared.raw(value)))
 
     def can_i(self, verb, resource):
+        """kubectl reads kind/x as a named object, so a subresource must be reviewed through --subresource."""
         account = self.wait('current manager', self.manager, ROLLOUT_SECONDS)['spec']['serviceAccountName']
+        kind, _, subresource = resource.partition('/')
+        review = [kind, '--subresource', subresource] if subresource else [kind]
         output = self.processes.call(self.kubectl_args(
-            'auth', 'can-i', verb, resource, '-n', self.target.namespace,
+            'auth', 'can-i', verb, *review, '-n', self.target.namespace,
             '--as', f'system:serviceaccount:{self.target.namespace}:{account}'), allow_nonzero=True).decode().strip()
         if output not in ('yes', 'no'):
             raise Unavailable('authorization review gave no answer')
