@@ -77,7 +77,7 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	}
 	if scope.DeletionTimestamp.IsZero() && rescopePending(&scope) {
 		if !r.StageAdmissionEnabled {
-			return ctrl.Result{RequeueAfter: time.Second}, nil
+			return r.holdRescope(ctx, &scope)
 		}
 		if !stageadmission.RescopeInProgress(&scope) && scope.Status.AdmittedRevision == nil {
 			return r.reconcileSuppliedStagePlan(ctx, &scope)
@@ -170,6 +170,7 @@ func (r *StageReconciler) reconcileStageAdmission(ctx context.Context, scope *ti
 
 const (
 	stageAcceptancePendingReason  = "StageAcceptancePending"
+	stageAdmissionDisabledReason  = "StageAdmissionDisabled"
 	outcomeDispatchDisabledReason = "OutcomeDispatchDisabled"
 	outcomeDispatchHeldReason     = "OutcomeDispatchHeld"
 )
@@ -182,7 +183,7 @@ func (r *StageReconciler) pendingStageReadiness(scope *tidev1.Stage, containing 
 	case containing.Status != metav1.ConditionTrue:
 		ready.Reason, ready.Message = containing.Reason, containing.Message
 	case scope.Spec.Plan != nil && scope.Status.AdmittedRevision == nil && !r.StageAdmissionEnabled:
-		ready.Reason, ready.Message = "StageAdmissionDisabled", "New revision admission is disabled in this manager"
+		ready.Reason, ready.Message = stageAdmissionDisabledReason, "New revision admission is disabled in this manager"
 	case scope.Spec.Plan != nil && r.OutcomeDispatchEnabled:
 		ready.Reason, ready.Message = stageAcceptancePendingReason, "Independent Stage outcome and acceptance are pending"
 	case scope.Spec.Plan != nil:

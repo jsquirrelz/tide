@@ -123,6 +123,8 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 		ready.Reason, ready.Message = "TaskAcceptancePending", "Executor dispatch and exit status do not establish accepted Task work"
 		if reason, message := r.stageTaskExecutorStopped(ctx, current); reason != "" {
 			ready.Reason, ready.Message = reason, message
+		} else if !r.StageTaskDispatchEnabled && stageTaskAwaitsDispatch(current) {
+			ready.Reason, ready.Message = "StageDispatchDisabled", "Retained Task work is waiting. New Stage Job dispatch is disabled in this manager"
 		}
 	}
 	if verdict != "" {
@@ -170,6 +172,16 @@ func (r *TaskReconciler) stageTaskExecutorStopped(ctx context.Context, task *tid
 		return "TaskExecutorUnknown", fmt.Sprintf("Executor %s stopped without a result and keeps its reserved charge. %s", e.ID, recovery)
 	}
 	return "", ""
+}
+
+// stageTaskAwaitsDispatch reports that the latest execution is either settled
+// successfully or was never started, so only new dispatch can advance the Task.
+func stageTaskAwaitsDispatch(task *tidev1.Task) bool {
+	if e := task.Status.StageCheckExecution; e != nil {
+		return e.DispatchStartedAt == nil || e.State == stageExecutionCompleted && e.Settled
+	}
+	e := task.Status.StageExecution
+	return e != nil && (e.DispatchStartedAt == nil || e.State == stageExecutionCompleted && e.Settled)
 }
 
 // Missing acceptance is an expected admission hold. Native evidence errors,

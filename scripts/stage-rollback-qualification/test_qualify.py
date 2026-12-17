@@ -1,0 +1,423 @@
+"""Offline controls. Git, OpenSSL and chart rendering are real. No cluster is contacted."""
+import contextlib
+import copy
+import io
+import json
+import pathlib
+import tempfile
+import unittest
+
+import yaml
+
+import qualify
+
+NODE = '11111111-2222-3333-4444-555555555555'
+NS = 'tide-offline'
+
+
+def target(**changes):
+    images = {role: f'docker.io/library/tide-candidate-{role}@sha256:{index:064x}' for index, role in enumerate(qualify.ROLES, 1)}
+    values = dict(kubeconfig='/fixture/kubeconfig', context='fixture', node_uid=NODE, namespace=NS, images=images, tide='/fixture/tide')
+    return qualify.Target(**{**values, **changes})
+
+
+class Cluster(qualify.Runner):
+    """A deterministic cluster with virtual time. Faults corrupt one behaviour each."""
+
+    def __init__(self, fault=None):
+        super().__init__()
+        self.real, self.now, self.fault, self.commands = qualify.Runner(), 0., fault, []
+        self.count, self.objects, self.born, self.flags = 0, {}, {}, None
+        self.node, self.released, self.repository = NODE, set(), None
+        self.docs, self.deleted = [], []
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def uid(self, prefix='uid'):
+        self.count += 1
+        return f'{prefix}-{self.count}'
+
+    def add(self, value, **status):
+        value = copy.deepcopy(value)
+        name, kind = value['metadata']['name'], value['kind']
+        if (kind, name) in self.objects:
+            raise qualify.Failure('already exists')
+        value['metadata'].update(uid=self.uid(kind.lower()), generation=1)
+        value.setdefault('status', status)
+        self.objects[kind, name] = value
+        self.born[value['metadata']['uid']] = self.now
+        return value
+
+    def job(self, name, owner, role='', running=True):
+        key = ('Job', name)
+        if key not in self.objects:
+            job = self.add(dict(kind='Job', metadata=dict(
+                name=name, labels={'tideproject.k8s/role': role}, ownerReferences=[dict(uid=owner['metadata']['uid'])])))
+            self.add(dict(kind='Pod', metadata=dict(name=name + '-pod', ownerReferences=[dict(uid=job['metadata']['uid'])])),
+                     containerStatuses=[dict(name='subagent', containerID=self.uid('container'),
+                                             state=dict(running=dict(startedAt='t' + str(self.now))))])
+        if not running:
+            for status in self.objects['Pod', name + '-pod']['status']['containerStatuses']:
+                status['state'] = dict(terminated=dict(exitCode=0))
+        return self.objects[key]['metadata']['uid']
+
+    def execution(self, owner, slot, name, start, finish, cents):
+        """One paid attempt that starts once and settles at its own exact cost."""
+        current = owner['status'].get(slot)
+        if not current:
+            current = owner['status'][slot] = dict(id=name, state='Running', dispatchStartedAt='t', born=start)
+        done = self.now >= current['born'] + finish
+        current['jobUID'] = self.job(name, owner, 'stage', not done)
+        if done and not current.get('settled'):
+            current.update(state='Completed', settled=True, settledCostCents=cents)
+            project = next(p for (k, _), p in self.objects.items() if k == 'Project' and p['metadata']['uid'] == owner['spec']['projectRef']['uid'])
+            project['status']['budget']['costSpentCents'] += 250 if self.fault == 'wrong-cost' and slot == 'stageExecution' else cents
+        return done
+
+    def advance(self):
+        for (kind, name), value in list(self.objects.items()):
+            if kind == 'Project':
+                (self.stage if value['spec'].get('topologyMode') == 'stages' else self.legacy)(name, value)
+
+    def legacy(self, name, project):
+        status = project['status']
+        status.setdefault('budget', dict(costSpentCents=0))
+        if name == qualify.SOURCE and self.now > self.born[project['metadata']['uid']] + 30:
+            status.update(phase='Complete', git=dict(baseSHA=self.base, cloneComplete=True))
+            status['budget']['costSpentCents'] = 5 if self.fault == 'source-changed' and self.flags == (True, True) and len(self.released) > 2 else 4
+        if name != qualify.RUNNING:
+            return
+        previous = True
+        for hold in qualify.HOLDS:
+            task = self.objects.get(('Task', hold))
+            if not task or not previous:
+                return
+            done = hold in self.released
+            if done and task['status'].get('phase') != 'Succeeded':
+                task['status']['phase'] = 'Succeeded'
+                status['budget']['costSpentCents'] += 1
+            self.job(hold, task, 'executor', not done)
+            previous = done
+
+    def stage(self, name, project):
+        status, uid = project['status'], project['metadata']['uid']
+        status.setdefault('budget', dict(costSpentCents=0))
+        status['conditions'] = [dict(type=t, status=str(on), observedGeneration=1, message='',
+                                     reason='EnabledByManager' if on else 'DisabledByManager')
+                                for t, on in zip(('StageAdmissionEnabled', 'StageDispatchEnabled'), self.flags)]
+        ref = dict(kind='Project', name=name, uid=uid)
+        if ('Stage', name) not in self.objects:
+            spec = dict(projectRef=ref, parentRef=ref)
+            if 'stageRootManifest' in project['spec']:
+                spec['contextRefs'] = [self.artifact]
+            self.add(dict(kind='Stage', metadata=dict(name=name), spec=spec))
+        stage = self.objects['Stage', name]
+        if not self.execution(stage, 'plannerExecution', 'tide-stage-plan-' + name, self.now, 20, 2):
+            return
+        if ('Task', name) not in self.objects:
+            self.add(dict(kind='Task', metadata=dict(name=name), spec=dict(projectRef=ref)))
+        task = self.objects['Task', name]
+        if not self.execution(task, 'stageExecution', 'tide-stage-task-' + name, self.now, 140, 9):
+            return
+        reason = 'TaskAcceptancePending' if self.flags[1] else 'StageDispatchDisabled'
+        task['status']['conditions'] = [dict(type='StageReady', status='False', reason=reason, message='held')]
+        if not self.flags[1] and self.fault != 'leaked-job' and not task['status'].get('stageCheckExecution'):
+            return
+        if not self.execution(task, 'stageCheckExecution', 'tide-stage-check-' + name, self.now, 20, 3):
+            return
+        if self.execution(stage, 'verificationExecution', 'tide-stage-outcome-' + name, self.now, 20, 3):
+            status['conditions'].append(dict(type='StageReady', status='True', reason='StageProjectAccepted', message=''))
+
+    # -- command surface
+
+    def first_line(self, args, seconds):
+        self.commands.append(args)
+        self.advance()
+        show = lambda on: 'True(EnabledByManager)' if on else 'False(DisabledByManager)'  # noqa: E731
+        return f'{NS}/{args[-1]} uid=x topology=stages ready=x admission={show(self.flags[0])} dispatch={show(self.flags[1])}'
+
+    def call(self, args, seconds=30, input_bytes=None, limit=64 * 1024**2, allow_nonzero=False):
+        self.check()
+        self.commands.append(args)
+        self.now += .1
+        if args[0] in ('git', 'openssl') or args[0] == 'helm' and 'template' in args:
+            data = self.real.call(args, 60, input_bytes, limit, allow_nonzero)
+            if args[0] == 'helm' and NS in args:
+                self.docs = [d for d in yaml.safe_load_all(data) if d]
+            return data
+        if args[0] == 'helm':
+            return self.upgrade(json.loads(pathlib.Path(args[args.index('--values') + 1]).read_text()))
+        if args[0] == 'sh':
+            value = json.loads(input_bytes)
+            refused = value['spec'].get('topologyMode') == 'stages' and not self.flags[0]
+            return b'denied: stage admission is disabled' if refused else b'project/x created (server dry run)'
+        if args[0].endswith('/tide'):
+            return self.tide(args[args.index('--namespace') + 2:], allow_nonzero)
+        assert args[:5] == ['kubectl', '--kubeconfig', '/fixture/kubeconfig', '--context', 'fixture']
+        return self.kubectl(args[6:], input_bytes)
+
+    def upgrade(self, values):
+        self.flags = values['stageAdmissionEnabled'], values['stageDispatchEnabled']
+        self.objects.pop(('Pod', 'manager'), None)
+        manager = next(d for d in self.docs if d['kind'] == 'Deployment' and 'controller' in d['metadata']['name'])
+        spec = copy.deepcopy(manager['spec']['template']['spec'])
+        spec['containers'][0]['args'] = [f'--stage-{n}-enabled={str(on).lower()}' for n, on in zip(('admission', 'dispatch'), self.flags)]
+        self.add(dict(kind='Pod', metadata=dict(name='manager'), spec=spec), conditions=[dict(type='Ready', status='True')])
+        for d in self.docs:
+            if d['kind'] in qualify.CLUSTER_PATHS and (d['kind'], d['metadata']['name']) not in self.objects:
+                d = copy.deepcopy(d)
+                d['metadata']['annotations'] = {'meta.helm.sh/release-name': NS, 'meta.helm.sh/release-namespace': NS}
+                self.add(d)
+        if self.fault == 'worker-restart':
+            for (kind, name), value in self.objects.items():
+                if kind == 'Pod' and name.startswith('tide-stage-task-'):
+                    value['status']['containerStatuses'][0]['containerID'] = self.uid('container')
+        return b''
+
+    def tide(self, args, allow_nonzero):
+        manifest = json.loads(pathlib.Path(args[args.index('-f') + 1]).read_text())
+        if args[0] == 'apply':
+            self.add(manifest)
+            return b''
+        checkout, review = args[args.index('--repository') + 1], manifest['spec']['stageRootManifest']
+        document = json.loads(self.real.call(['git', '-C', checkout, 'show', review['commit'] + ':' + review['path']]))
+        self.artifact = document['artifacts'][0]
+        digest = qualify.shared.sha(qualify.shared.raw(document))
+        if '--create' in args:
+            if args[-1] != digest:
+                assert allow_nonzero
+                return b''
+            self.add(manifest)
+            return b''
+        return json.dumps(dict(reviewSHA256=digest, provenance=document, roots=dict(
+            children=[dict(spec=dict(contextRefs=[self.artifact]))]))).encode()
+
+    def kubectl(self, args, input_bytes):
+        if args[0] == 'create':
+            return json.dumps(self.add(json.loads(input_bytes))).encode()
+        if args[0] == 'exec':
+            return self.exec(args, input_bytes)
+        if args[0] == 'delete':
+            path, options = args[args.index('--raw') + 1], json.loads(input_bytes)
+            key = next(k for k, v in self.objects.items() if v['metadata']['uid'] == options['preconditions']['uid'])
+            assert path.endswith('/' + key[1])
+            self.deleted.append(key)
+            if key[0] == 'Project' and self.fault == 'stuck-finalizer':
+                self.objects[key]['metadata']['deletionTimestamp'] = 'now'
+            else:
+                del self.objects[key]
+            if key[0] == 'Namespace':
+                self.objects = {k: v for k, v in self.objects.items() if k[0] in qualify.CLUSTER_PATHS}
+            return b''
+        assert args[0] == 'get', args
+        return self.read(args[1:])
+
+    def exec(self, args, input_bytes):
+        command = args[args.index('--') + 1:]
+        if 'bundle' in command:
+            return self.real.call(['git', '-C', self.repository, 'bundle', 'create', '-', 'main'])
+        if command[0] == 'sh' and 'review.bundle' in command[2]:
+            assert input_bytes
+            return b''
+        task = next(v for (k, _), v in self.objects.items() if k == 'Task' and v['metadata']['uid'] == command[-1])
+        assert args[3] == task['metadata']['name'] + '-pod'
+        self.released.add(task['metadata']['name'])
+        return b''
+
+    def read(self, args):
+        if args[0] == '--raw':
+            return json.dumps([dict(name=n, uid=v['metadata']['uid'], topologyMode=v['spec'].get('topologyMode', 'legacy'))
+                               for (k, n), v in self.objects.items() if k == 'Project']).encode()
+        kind, name = args[0], args[1] if not args[1].startswith('-') else None
+        if kind == 'nodes':
+            return json.dumps(dict(items=[dict(metadata=dict(uid=self.node))])).encode()
+        if kind == 'customresourcedefinition':
+            crds = yaml.safe_load_all(self.real.call(['helm', 'template', 'tide-crds', str(qualify.REPO / 'charts/tide-crds')]))
+            return json.dumps(next(c for c in crds if c and c['metadata']['name'] == name)).encode()
+        if kind.endswith('webhookconfigurations'):
+            return json.dumps(dict(items=[])).encode()
+        if kind == 'projects,stages,tasks,jobs,pods':
+            self.advance()
+            kinds = ('Project', 'Stage', 'Task', 'Job', 'Pod')
+            return json.dumps(dict(items=[v for (k, _), v in self.objects.items() if k in kinds])).encode()
+        if kind == 'pods':
+            return json.dumps(dict(items=[self.objects['Pod', 'manager']])).encode()
+        if kind == 'projects':
+            return json.dumps(dict(items=[v for (k, _), v in self.objects.items() if k == 'Project'])).encode()
+        value = next((v for (k, n), v in self.objects.items() if k.lower() == kind.lower() and n == name), None)
+        return json.dumps(value).encode() if value else b''
+
+
+class ProtocolTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = pathlib.Path(directory.name)
+        seed = self.directory / 'seed'
+        seed.mkdir()
+        (seed / 'README.md').write_text('# CPU fixture\n')
+        git = ['git', '-C', str(seed), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false']
+        real = qualify.Runner()
+        for args in (['init', '-q', '-b', 'main'], ['add', '.'], ['commit', '-qm', 'fixture']):
+            real.call(git + args)
+        self.seed, self.base = str(seed), real.call(git + ['rev-parse', 'HEAD']).decode().strip()
+
+    def qualification(self, fault=None, name='root'):
+        cluster = Cluster(fault)
+        cluster.repository, cluster.base = self.seed, self.base
+        root = self.directory / name
+        root.mkdir(mode=0o700)
+        return qualify.Qualification(target(), root, cluster, cluster.sleep), cluster
+
+    def evidence(self, q):
+        return json.loads((q.root / 'evidence.json').read_text())
+
+    def test_complete_protocol(self):
+        q, cluster = self.qualification()
+        state = q.run()
+        evidence = self.evidence(q)
+        self.assertEqual(state, 'PASS', evidence.get('error'))
+        steps = [e for e in evidence['events'] if e['step'] == 'configuration']
+        self.assertEqual([e['name'] for e in steps], [c[0] for c in qualify.CONFIGURATIONS])
+        for event in steps:
+            with self.subTest(configuration=event['name']):
+                work = event['overlap']['stage']
+                settled = event['settlement']['executions'][work['id']]
+                self.assertEqual((settled['jobUID'], settled['cents'], settled['state']), (work['jobUID'], 9, 'Completed'))
+                self.assertNotEqual(event['rollout']['managerPodUID'], event['rollout']['previousManagerPodUID'])
+                self.assertEqual(event['legacy']['after']['costSpentCents'], event['legacy']['before']['costSpentCents'] + 1)
+                self.assertNotEqual(event['legacy']['next']['jobUID'], event['overlap']['legacy']['jobUID'])
+                self.assertEqual(event['taskHold'] is None, event['rollout']['dispatch'])
+        imported = next(e for e in evidence['events'] if e['step'] == 'import')
+        self.assertEqual((imported['target']['costSpentCents'], imported['target']['tokensSpent']), (0, 0))
+        self.assertNotEqual(imported['target']['uid'], imported['source'])
+        self.assertEqual(evidence['cleanup']['state'], 'removed')
+        self.assertEqual(cluster.objects, {})
+        retained = b''.join(p.read_bytes() for p in q.root.rglob('*') if p.is_file())
+        self.assertFalse([s for s in q.secrets if s in retained])
+
+    def test_each_defect_fails_and_still_cleans_up(self):
+        for fault, message in {
+                'worker-restart': 'did not span the manager restart', 'leaked-job': 'started while dispatch was disabled',
+                'wrong-cost': 'timed out: exact Stage settlement', 'source-changed': 'changed the legacy source'}.items():
+            with self.subTest(fault=fault):
+                q, cluster = self.qualification(fault, fault)
+                self.assertEqual(q.run(), 'FAIL')
+                self.assertIn(message, self.evidence(q)['error'])
+                self.assertEqual(cluster.objects, {})
+
+    def test_overdue_accounting_keeps_every_resource(self):
+        q, cluster = self.qualification('stuck-finalizer')
+        self.assertEqual(q.run(), 'FAIL')
+        self.assertEqual(self.evidence(q)['cleanup']['state'], 'INCOMPLETE')
+        self.assertEqual({k for k, _ in cluster.deleted}, {'Project'})
+        self.assertIn(('Namespace', NS), cluster.objects)
+
+    def test_wrong_cluster_is_never_changed(self):
+        q, cluster = self.qualification()
+        cluster.node = 'another-node'
+        self.assertEqual(q.run(), 'FAIL')
+        self.assertIn('identity differs', self.evidence(q)['error'])
+        self.assertEqual([c for c in cluster.commands if 'get' not in c], [])
+
+    def test_cleanup_spares_replaced_objects_and_other_clusters(self):
+        q, cluster = self.qualification()
+        q.prepare()
+        q.switch(False, False)
+        key = next(k for k in cluster.objects if k[0] == 'ClusterRole')
+        cluster.objects[key]['metadata']['uid'] = 'someone-else'
+        cluster.node = 'another-node'
+        with self.assertRaisesRegex(qualify.Failure, 'nothing was removed'):
+            q.cleanup()
+        self.assertEqual(cluster.deleted, [])
+        cluster.node = NODE
+        resumed = qualify.Qualification(target(), q.root, cluster, cluster.sleep)
+        resumed.ledger = json.loads((q.root / 'created.json').read_text())
+        self.assertEqual(resumed.cleanup()['state'], 'removed')
+        self.assertEqual(list(cluster.objects), [key])
+
+    def test_existing_cluster_object_is_never_adopted(self):
+        q, cluster = self.qualification()
+        cluster.add(dict(kind='ClusterRole', metadata=dict(name=NS + '-manager-role')))
+        self.assertEqual(q.run(), 'FAIL')
+        self.assertIn('already exists', self.evidence(q)['error'])
+        self.assertEqual(list(cluster.objects), [('ClusterRole', NS + '-manager-role')])
+
+
+class InputTests(unittest.TestCase):
+    def test_default_is_inert_and_execution_needs_every_identity(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(qualify.main([]), 0)
+        self.assertEqual(json.loads(out.getvalue())['mode'], 'INERT')
+        with self.assertRaisesRegex(qualify.Failure, '--kubeconfig.*--node-uid.*--tide'):
+            qualify.main(['execute'])
+
+    def test_target_rejects_ambient_or_mutable_identity(self):
+        unpinned = dict(target().images, manager='docker.io/library/tide:latest')
+        missing = {k: v for k, v in target().images.items() if k != 'stub'}
+        for change in (dict(kubeconfig='config'), dict(context=''), dict(node_uid='node'), dict(namespace='default'),
+                       dict(namespace='tide-' + 'a' * 25), dict(images=unpinned), dict(images=missing), dict(tide='tide')):
+            with self.subTest(change=list(change)), self.assertRaises(qualify.Failure):
+                target(**change)
+
+    def test_evidence_refuses_credentials(self):
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory, Cluster())
+            q.secrets.append(b'private-value')
+            for value in ('private-value', qualify.base64.b64encode(b'private-value').decode()):
+                with self.assertRaisesRegex(qualify.Failure, 'credential'):
+                    q.save('FAIL', error=value)
+            self.assertFalse(list(pathlib.Path(directory).iterdir()))
+
+
+class ChartTests(unittest.TestCase):
+    """The real chart and the real post-renderer, for every switch combination."""
+
+    def test_overlay_changes_only_what_the_operator_owns(self):
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory)
+            q.write('overlay.json', json.dumps(dict(namespace=NS, caBundle='Y2E=')).encode())
+            for admission in (False, True):
+                for dispatch in (False, True):
+                    with self.subTest(admission=admission, dispatch=dispatch):
+                        q.write('values.json', json.dumps(qualify.chart_values(q.target, admission, dispatch)).encode())
+                        plain = qualify.Runner().call(['helm', 'template', NS, str(qualify.REPO / 'charts/tide'),
+                                                       '-n', NS, '--values', directory + '/values.json'])
+                        self.compare(list(yaml.safe_load_all(plain)), list(yaml.safe_load_all(q.helm('template'))), admission, dispatch)
+
+    def compare(self, plain, adapted, admission, dispatch):
+        def index(documents):
+            return {(d['kind'], d['metadata']['name']): d for d in documents if d and d['kind'] != 'Secret'}
+        before, after = index(plain), index(adapted)
+        self.assertEqual({k[0] for k in set(before) - set(after)}, {'Certificate', 'Issuer'})
+        changed = {k for k in after if after[k] != before[k]}
+        self.assertEqual({k[0] for k in changed}, {'Deployment', 'MutatingWebhookConfiguration', 'ValidatingWebhookConfiguration'})
+        (deployment,) = [after[k] for k in changed if k[0] == 'Deployment']
+        container = deployment['spec']['template']['spec']['containers'][0]
+        registry = container['env'].pop()
+        self.assertEqual(deployment, before['Deployment', deployment['metadata']['name']])
+        self.assertEqual(registry['name'], 'TIDE_INFERENCE_ENDPOINTS')
+        self.assertEqual(container['image'], target().images['manager'])
+        self.assertIn(f'--stage-admission-enabled={str(admission).lower()}', container['args'])
+        self.assertIn(f'--stage-dispatch-enabled={str(dispatch).lower()}', container['args'])
+        self.assertFalse([a for a in container['args'] if a.startswith('--verify-levels-json')])
+        hooks = [h for k in changed if 'Webhook' in k[0] for h in after[k]['webhooks']]
+        self.assertTrue(all(h['namespaceSelector']['matchLabels'] == {'kubernetes.io/metadata.name': NS} for h in hooks))
+        images = {c['image'] for d in after.values() if d['kind'] == 'Deployment' for c in d['spec']['template']['spec']['containers']}
+        self.assertTrue(all('@sha256:' in i for i in images), images)
+
+    def test_support_fixtures_use_only_requested_images(self):
+        values = qualify.support_resources(target())
+        text = json.dumps(values)
+        self.assertNotIn(qualify.shared.NAMESPACES[0], text)
+        for pin in qualify.shared.PINS.values():
+            self.assertNotIn(pin, text)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -112,7 +112,7 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 	ref, _, err := stageadmission.ReadTaskCheckSettlement(ctx, repo, task.Namespace, *task.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}, checkID)
 	Expect(err).NotTo(HaveOccurred())
 	if transport == "Task integration failure" {
-		assertStageTaskIntegrationFailedAPI(ctx, r, task, project, *in.StageTaskCheck)
+		assertStageTaskIntegrationIncompleteAPI(ctx, r, task, project, *in.StageTaskCheck)
 		return
 	}
 	if verdict == dispatch.VerdictBlocked {
@@ -161,7 +161,7 @@ func assertStageTaskCheckCompletionAPI(ctx context.Context, r *TaskReconciler, t
 
 // An unintegrated candidate was never judged. It is neither an inference
 // transport failure nor a verifier result, and it must not retry by itself.
-func assertStageTaskIntegrationFailedAPI(ctx context.Context, r *TaskReconciler, task *tidev1.Task, project *tidev1.Project, check dispatch.StageTaskCheckContext) {
+func assertStageTaskIntegrationIncompleteAPI(ctx context.Context, r *TaskReconciler, task *tidev1.Task, project *tidev1.Project, check dispatch.StageTaskCheckContext) {
 	meta.RemoveStatusCondition(&project.Status.Conditions, tidev1.ConditionBillingHalt)
 	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
 	r.StageTaskDispatchEnabled = true
@@ -180,7 +180,7 @@ func assertStageTaskIntegrationFailedAPI(ctx context.Context, r *TaskReconciler,
 			Expect(task.Status.LoopStatus.Iteration).To(Equal(iteration))
 		}
 	}
-	observe("TaskIntegrationFailed", failed.ID, check.BaseCommit, check.CandidateCommit)
+	observe("TaskIntegrationIncomplete", failed.ID, check.BaseCommit, check.CandidateCommit)
 	// The same missing output after a retained checkpoint is a failed check.
 	fixtureStageTaskCheckMerge(r.StageWorkspaceRoot, task, check)
 	observe("TaskCheckFailed")

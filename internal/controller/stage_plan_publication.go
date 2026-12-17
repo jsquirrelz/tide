@@ -46,7 +46,7 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 	}
 	replacing := isStageRepairPlanner(&current) && (current.Status.AdmittedRevision == nil || current.Status.AdmittedRevision.Key.Revision != e.TargetRevision)
 	if !r.StageAdmissionEnabled && (current.Status.AdmittedRevision == nil || replacing) {
-		return r.recordStagePublicationHold(ctx, &current, "StageAdmissionDisabled", "Planner settlement is retained. New revision admission is disabled in this manager")
+		return r.recordStagePublicationHold(ctx, &current, stageAdmissionDisabledReason, "Planner settlement is retained. New revision admission is disabled in this manager")
 	}
 	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &current)
 	if err != nil {

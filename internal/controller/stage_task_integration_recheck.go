@@ -136,7 +136,7 @@ func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, tas
 			if err != nil {
 				return result, err
 			}
-			return result, r.recordStageCheckFailure(ctx, task, "TaskIntegrationFailed", fmt.Sprintf("Check %s stopped before it integrated candidate %s with base %s. %s", e.ID, input.CandidateCommit, input.BaseCommit, stageTaskReplacement(e.Parent)))
+			return result, r.recordStageCheckFailure(ctx, task, "TaskIntegrationIncomplete", fmt.Sprintf("Check %s stopped before it integrated candidate %s with base %s. %s", e.ID, input.CandidateCommit, input.BaseCommit, stageTaskReplacement(e.Parent)))
 		}
 		return result, r.recordStageCheckFailure(ctx, task, "TaskCheckFailed", "Independent check failed without a retryable transport receipt. "+stageTaskReplacement(e.Parent))
 	}

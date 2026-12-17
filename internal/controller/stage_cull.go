@@ -130,6 +130,23 @@ func (r *StageReconciler) recoverWithdrawingStage(ctx context.Context, scope *ti
 			return result, err
 		}
 	}
+	if e := scope.Status.PlannerExecution; e != nil && e.DispatchStartedAt != nil && !e.Settled {
+		// A finished repair planner keeps its Job. Charge its own receipt,
+		// since missing Job recovery would wait for that Job to disappear.
+		var job batchv1.Job
+		err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: e.JobName}, &job)
+		if client.IgnoreNotFound(err) != nil {
+			return wait, err
+		}
+		if err == nil && (isJobSucceeded(&job) || isJobFailed(&job)) {
+			if handled, err := r.recoverStagePlannerOutput(ctx, scope); handled || err != nil {
+				if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
+					err = nil
+				}
+				return wait, err
+			}
+		}
+	}
 	_, err := r.recoverMissingStageJob(ctx, scope)
 	return wait, err
 }
