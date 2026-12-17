@@ -2,14 +2,15 @@
 
 ## Qualification checklist · December 16
 
-**4 of 19 procedures passed on the integrated `b3212dca` images.** The
-dashboard handler, chart and verifier changed after that build. The
-final integrated release is unqualified. The checklist below counts
+**5 of 19 procedures passed.** A01, A11, A12 and A17 passed on the
+integrated `b3212dca` images and must be repeated on the `b7213899`
+images. A02 passed on the `b7213899` images. The final integrated
+release is unqualified. The checklist below counts
 each procedure once. The evidence sections that follow distinguish
 completed substeps from outstanding work.
 
 - [x] **A01** Two Tasks, root and Project accepted. All eight Jobs reconciled.
-- [ ] **A02** Different-depth concurrency passed. Nested concurrency and joins worked, but ancestor acceptance failed.
+- [x] **A02** [Different-depth](evidence/stage-a02-b7213899/run.json) and [nested same-depth](evidence/stage-a02-nested-b7213899/run.json) concurrency passed on the `b7213899` images, with every ancestor, root and Project accepted in the original window.
 - [ ] **A03** Complete pending and concurrent admission negatives on the deployed controller.
 - [ ] **A04** Recover creation and sealing faults with a manager restart and reporter replay.
 - [ ] **A05** Exercise stale, ambiguous and exact approvals on one material plan revision.
@@ -30,7 +31,8 @@ completed substeps from outstanding work.
 
 **Remaining release gates**
 
-- [ ] Pass the controller race suite and full integration suite.
+- [x] Pass both uncached race suites at `b7213899`.
+- [ ] Pass the full integration suite including the kind tier on final source.
 - [ ] Rebuild and repeat affected workflows with all fixes together.
 - [ ] Obtain root and Project acceptance for the representative code change.
 
@@ -76,6 +78,7 @@ completed substeps from outstanding work.
 - [x] **A02** Verify [134 seconds of overlap](evidence/stage-a02-nested2-b3212dca/record.json) in a second namespace. [Both branches accepted before join intent](evidence/stage-a02-nested2-b3212dca/join-dispatch.json). The original observer failed and its separate diagnostic could not verify ancestor acceptance.
 - [x] **A02** [Cut the nested intent step from 2,671 to 347 API reads](evidence/stage-nested-admission-reads-20261217.json) in a replay of the captured run, with every shared read fenced before success. Resample a capture whose producer loses its exit status. Both fixes still need the rebuilt images.
 - [x] **A02** [Accept the nested root and Project in one window on the `b7213899` images](evidence/stage-a02-nested-b7213899/run.json), 946 seconds into the original 2,400. The two executors [overlapped for 130 seconds](evidence/stage-a02-nested-b7213899/overlap.json) at depth four on distinct Jobs. All four Stages, three Tasks and the Project were accepted, and 15 receipts reconciled exactly to 15 fixture cents and 420 tokens. The earlier run's suspended root expired and settled as Unknown.
+- [x] **A02** [Accept all ten scopes of the different-depth run on the `b7213899` images](evidence/stage-a02-b7213899/run.json) 883 seconds into the original 2,400. Executors at depths two and four [overlapped for 28 seconds](evidence/stage-a02-b7213899/overlap.json) before the join. 18 receipts reconciled to 18 fixture cents and 420 tokens. Five browser checks recorded no errors, exceptions or mutations, and the mobile budget matched the receipts.
 - [x] **A02** Account for the repeated check in the nested run. The `first` Task's check passed on base `ac537a1`, then `third` was integrated as `befdba7`, so a second check covered `first` merged onto `befdba7`. Both attempts settled at one cent and are retained.
 - [ ] **A07** Decide whether a stale-base recheck should count against `MaxInfrastructureAttempts`. The Task check window counts every paid check of one executor, so repeated sibling integrations could exhaust the infrastructure retry budget without an infrastructure failure.
 - [x] **A03** Reject invalid identities and cycles and enforce limits under competing admissions in API tests.
