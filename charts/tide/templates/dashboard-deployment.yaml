@@ -32,6 +32,8 @@ spec:
       serviceAccountName: {{ include "tide.fullname" . }}-dashboard
       securityContext:
         runAsNonRoot: true
+        # Read the manager's group-shared Git workspace through the read-only PVC.
+        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:

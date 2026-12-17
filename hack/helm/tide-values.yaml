@@ -54,6 +54,11 @@ controllerManager:
         memory: 64Mi
   podSecurityContext:
     runAsNonRoot: true
+    # Match clone and push Jobs so Git directories retain the shared setgid bit.
+    # Some runtimes resolve the image user to its private group unless pinned.
+    runAsUser: 65532
+    runAsGroup: 1000
+    fsGroup: 1000
     seccompProfile:
       type: RuntimeDefault
   replicas: 1

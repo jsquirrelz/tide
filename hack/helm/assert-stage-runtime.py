@@ -31,6 +31,22 @@ def check_manager(objects, admit, dispatch, namespace, planning=None):
     (pod, manager), = [(spec, container) for obj in objects if obj["kind"] == "Deployment"
                        for spec in [obj["spec"]["template"]["spec"]]
                        for container in spec["containers"] if container["name"] == "manager"]
+    # The runtime can resolve the image's numeric user to its private group.
+    # Git must retain setgid on directories shared with clone and worker Jobs.
+    security = pod.get("securityContext", {})
+    container = manager.get("securityContext", {})
+    if (container.get("runAsUser", security.get("runAsUser")) != 65532 or
+            container.get("runAsGroup", security.get("runAsGroup")) != 1000 or
+            security.get("fsGroup") != 1000):
+        sys.exit("Manager must use UID 65532 and workspace primary group and fsGroup 1000")
+    (dashboard, reader), = [(spec, c) for obj in objects if obj["kind"] == "Deployment"
+                            for spec in [obj["spec"]["template"]["spec"]]
+                            for c in spec["containers"] if c["name"] == "dashboard"]
+    mount, = [v for v in reader["volumeMounts"] if v["mountPath"] == "/workspaces"]
+    volume, = [v for v in dashboard["volumes"] if v["name"] == mount["name"]]
+    if (dashboard.get("securityContext", {}).get("fsGroup") != 1000 or
+            mount.get("readOnly") is not True or volume["persistentVolumeClaim"].get("readOnly") is not True):
+        sys.exit("Dashboard must use workspace fsGroup 1000 with a read-only volume and mount")
     args = manager["args"]
     for strategy, flag in (("generateFilter", "--generate-filter-levels-json="),
                            ("tournament", "--tournament-levels-json=")):
