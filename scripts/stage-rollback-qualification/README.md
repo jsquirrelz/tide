@@ -1,0 +1,60 @@
+# Stage import, coexistence and rollback qualification
+
+`qualify.py` runs acceptance procedures A18 and A19 against the shipping Helm chart and the `tide` CLI. The default command is inert. It calls no model: Stage work uses the reviewed deterministic endpoint in `../stage-cpu-comparison`, legacy work uses the stub executor.
+
+It is a separate directory because the CPU comparison authorizes itself by hashing every file in its own.
+
+## Requirements
+
+- `python3` with PyYAML, `helm` 3, `kubectl`, `git` and `openssl` on `PATH`.
+- A single-node cluster that already has the CRDs from this checkout. The script compares them and never installs or changes them.
+- No other TIDE webhook may select the new namespace.
+- Every image present on the node by digest: `manager`, `dashboard`, `worker` (LangGraph), `credproxy`, `push`, `reporter`, `import`, `stub` (stub-subagent), `git-http`.
+
+## Run
+
+```sh
+go build -o "$PWD/bin/tide" ./cmd/tide
+python3 -B -m unittest discover -s scripts/stage-rollback-qualification
+kubectl --kubeconfig "$KUBECONFIG_PATH" --context "$CONTEXT" get nodes \
+  -o jsonpath='{.items[*].metadata.uid}{"\n"}'   # compare with the UID you expect
+
+scripts/stage-rollback-qualification/qualify.py execute \
+  --kubeconfig "$KUBECONFIG_PATH" --context "$CONTEXT" --node-uid "$NODE_UID" \
+  --namespace tide-rb-1 --tide "$PWD/bin/tide" --root /absolute/fresh/evidence-directory \
+  --image manager=REF@sha256:DIGEST --image dashboard=REF@sha256:DIGEST \
+  --image worker=REF@sha256:DIGEST --image credproxy=REF@sha256:DIGEST \
+  --image push=REF@sha256:DIGEST --image reporter=REF@sha256:DIGEST \
+  --image import=REF@sha256:DIGEST --image stub=REF@sha256:DIGEST \
+  --image git-http=REF@sha256:DIGEST
+```
+
+The run has one 90 minute deadline. Exit 0 means every step below passed and cleanup finished.
+
+## What it checks
+
+| Event in `evidence.json` | Observation |
+|---|---|
+| `installed` | Both switches off, the chart default. The webhook refuses a new Stage Project and accepts a legacy one |
+| `legacy` | An existing manifest without `topologyMode` completes. A second legacy Project has an executor running |
+| `import` | Review creates nothing, a wrong digest creates nothing, the reviewed digest creates a new UID with zero spend |
+| `configuration` (three) | `admission-off`, `dispatch-off`, `both-off`. Legacy and Stage executors run in the same snapshot, the manager Pod rotates, and the same Stage container continues and settles once at its exact cost. Conditions, webhook and `tide watch` agree. One legacy executor settles and the next one starts |
+| `configuration.taskHold` | With dispatch off, the Task reports `StageDispatchDisabled` and no Stage Job starts for 40 seconds |
+| `restored` (three) | Both switches return, the Project is accepted, and all receipts sum to its spend |
+| `finished` | The legacy source is unchanged, the imported root keeps its provenance, no execution ID repeats, and the dashboard lists both topologies |
+
+## Overlay
+
+A Helm post-renderer makes three changes the chart leaves to the operator: webhooks select only this namespace and trust a local certificate, cert-manager objects are omitted, and the manager receives `TIDE_INFERENCE_ENDPOINTS`. `ChartTests` proves that nothing else differs.
+
+## Cleanup
+
+The script records each object it creates in `created.json` and deletes by UID, after failures too. Projects go first so the manager can settle them. If a Project still holds its accounting finalizer after three minutes, cleanup stops and keeps everything. Inspect it, then repeat with the same arguments:
+
+```sh
+scripts/stage-rollback-qualification/qualify.py cleanup ...same arguments...
+```
+
+## Not covered
+
+Opening old browser links, policies, checks and artifact paths in the dashboard (A18) needs a browser against the same release. Independent verification here comes from the deterministic fixture, so it does not assess a model.

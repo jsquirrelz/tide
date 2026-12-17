@@ -1,0 +1,981 @@
+#!/usr/bin/env python3
+"""Live A18/A19 qualification through the shipping chart and the `tide` CLI.
+
+Import and the default command are inert. `execute` needs an explicit cluster
+identity and refuses to run when it does not match. No model is called: Stage
+work uses the reviewed deterministic endpoint from ../stage-cpu-comparison and
+legacy work uses the shipping stub-subagent image. See README.md.
+"""
+import argparse
+import base64
+import hashlib
+import json
+import os
+import pathlib
+import re
+import secrets
+import select
+import signal
+import subprocess
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+# The shared package is content addressed, so importing it must leave no trace.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE.parent / 'stage-cpu-comparison'))
+import run as shared  # noqa: E402
+
+Failure = shared.Failure
+
+
+class Unavailable(Failure):
+    """An observation could not be read. Only a bounded wait may try it again."""
+
+
+ROLES = ('manager', 'dashboard', 'worker', 'credproxy', 'push', 'reporter', 'import', 'stub', 'git-http')
+# The first configuration carries the import. Each one interrupts a fresh
+# executor, since a settled one proves nothing about recovery.
+CONFIGURATIONS = (('admission-off', False, True), ('dispatch-off', True, False), ('both-off', False, False))
+SOURCE, RUNNING, IMPORTED = 'legacy-source', 'legacy-running', 'stage-imported'
+HOLDS = tuple(f'legacy-hold-{n}' for n in range(1, len(CONFIGURATIONS) + 2))
+SLOTS = ('plannerExecution', 'verificationExecution', 'stageExecution', 'stageCheckExecution')
+TOTAL_SECONDS = 5400
+STEP_SECONDS = 600
+ROLLOUT_SECONDS = 120
+# Longer than the controllers' 30 second poll, so a suppressed dispatch had
+# at least one complete opportunity to appear.
+QUIET_SECONDS = 40
+CLEANUP_SECONDS = 300
+EVIDENCE_LIMIT = 512 * 1024
+CLUSTER_PATHS = {
+    'ClusterRole': '/apis/rbac.authorization.k8s.io/v1/clusterroles/',
+    'ClusterRoleBinding': '/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/',
+    'MutatingWebhookConfiguration': '/apis/admissionregistration.k8s.io/v1/mutatingwebhookconfigurations/',
+    'ValidatingWebhookConfiguration': '/apis/admissionregistration.k8s.io/v1/validatingwebhookconfigurations/',
+}
+TIDE_API = 'tideproject.k8s/v1alpha3'
+RUN_LABEL = 'tide-qualification-run'
+
+
+class Target:
+    """Explicit cluster and image identity. Nothing falls back to ambient state."""
+
+    def __init__(self, kubeconfig, context, node_uid, namespace, images, tide):
+        self.kubeconfig, self.context, self.node_uid = str(kubeconfig), context, node_uid
+        self.namespace, self.images, self.tide = namespace, dict(images), str(tide)
+        if not pathlib.Path(self.kubeconfig).is_absolute() or not pathlib.Path(self.tide).is_absolute():
+            raise Failure('kubeconfig and tide must be absolute paths')
+        if not context:
+            raise Failure('context is required')
+        if not re.fullmatch(r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', node_uid):
+            raise Failure('node UID is malformed')
+        # The release reuses this name, and the chart shortens names that
+        # already contain its own.
+        if not re.fullmatch(r'tide-[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?', namespace):
+            raise Failure('namespace must match tide-<name> with at most 24 characters after the prefix')
+        if set(self.images) != set(ROLES):
+            raise Failure('images must bind exactly: ' + ', '.join(ROLES))
+        for role, ref in self.images.items():
+            if not re.fullmatch(r'[a-z0-9][a-z0-9./_:-]*@sha256:[0-9a-f]{64}', ref):
+                raise Failure('image must be pinned by digest: ' + role)
+
+    def public(self):
+        return dict(context=self.context, nodeUID=self.node_uid, namespace=self.namespace, images=self.images)
+
+
+# ---------------------------------------------------------------- manifests
+
+def chart_image(ref):
+    """The chart joins repository and tag with a colon, so a split digest stays pinned."""
+    repository, digest = ref.rsplit(':', 1)
+    return dict(repository=repository, tag=digest)
+
+
+def chart_values(target, admission, dispatch):
+    image = {role: chart_image(ref) for role, ref in target.images.items()}
+    return dict(
+        stageAdmissionEnabled=admission, stageDispatchEnabled=dispatch,
+        controllerManager=dict(manager=dict(image=image['manager'], env=dict(watchNamespace=target.namespace))),
+        dashboard=dict(enabled=True, image=image['dashboard']),
+        images=dict(credProxy=image['credproxy'], tidePush=image['push'], tideReporter=image['reporter'],
+                    tideImport=image['import'], stubSubagent=image['stub'],
+                    tideLanggraph=image['worker'], tideLanggraphVerifier=image['worker']),
+        # Legacy verification would call a paid provider. Stage verification
+        # follows each Project's own policy instead of these levels.
+        subagent=dict(defaults=dict(image=target.images['stub']),
+                      verify=dict(posture='disabled')),
+        budget=dict(reservePerDispatchCents=10),
+        workspaces=dict(pvc=dict(size='1Gi', accessModes=['ReadWriteOnce'])))
+
+
+def registry(namespace):
+    # The manager computes the digest and rejects one supplied by an operator.
+    return json.dumps([{k: v for k, v in shared.endpoint(namespace).items() if k != 'digest'}], separators=(',', ':'))
+
+
+def adapt(documents, namespace, ca):
+    """Apply the operator overlay the chart leaves open, and nothing else."""
+    result, manager, hooks = [], 0, 0
+    for value in documents:
+        if not value:
+            continue
+        if value['apiVersion'].startswith('cert-manager.io/'):
+            continue
+        if value['kind'] in ('MutatingWebhookConfiguration', 'ValidatingWebhookConfiguration'):
+            value['metadata'].get('annotations', {}).pop('cert-manager.io/inject-ca-from', None)
+            for hook in value['webhooks']:
+                hook['namespaceSelector'] = dict(matchLabels={'kubernetes.io/metadata.name': namespace})
+                hook['clientConfig']['caBundle'] = ca
+                hooks += 1
+        if value['kind'] == 'Deployment' and value['metadata']['labels'].get('control-plane') == 'controller-manager':
+            container = next(c for c in value['spec']['template']['spec']['containers'] if c['name'] == 'manager')
+            container['env'].append(dict(name='TIDE_INFERENCE_ENDPOINTS', value=registry(namespace)))
+            manager += 1
+        result.append(value)
+    if manager != 1 or not hooks:
+        raise Failure('chart render lacks the expected manager or webhooks')
+    return result
+
+
+def post_render(path):
+    import yaml
+    settings = json.loads(pathlib.Path(path).read_text())
+    documents = adapt(yaml.safe_load_all(sys.stdin), settings['namespace'], settings['caBundle'])
+    yaml.safe_dump_all(documents, sys.stdout, sort_keys=False)
+
+
+def support_resources(target):
+    """The reviewed repository and inference fixtures, bound to this namespace and these images."""
+    namespaces = shared.NAMESPACES
+    shared.NAMESPACES = (target.namespace, target.namespace)
+    try:
+        items = shared.resources(0)
+    finally:
+        shared.NAMESPACES = namespaces
+    wanted = {('PersistentVolumeClaim', 'fixture-repo'), ('ConfigMap', 'stage-inference-fixture'),
+              ('Deployment', 'repo'), ('Deployment', 'inference'), ('Service', 'repo'), ('Service', 'inference')}
+    result = [v for v in items if (v['kind'], v['metadata']['name']) in wanted]
+    if len(result) != len(wanted):
+        raise Failure('shared fixture resources changed')
+    for value in result:
+        if value['kind'] != 'Deployment':
+            continue
+        spec = value['spec']['template']['spec']
+        spec['serviceAccountName'] = 'default'
+        spec['automountServiceAccountToken'] = False
+        role = 'git-http' if value['metadata']['name'] == 'repo' else 'worker'
+        for container in spec['containers'] + spec.get('initContainers', []):
+            container.update(image=target.images[role], imagePullPolicy='IfNotPresent')
+    return result
+
+
+def repository_url(namespace):
+    return f'http://repo.{namespace}.svc:8080/repo.git'
+
+
+def tide_object(kind, name, namespace, spec, **labels):
+    metadata = dict(name=name, namespace=namespace)
+    if labels:
+        metadata['labels'] = {'tideproject.k8s/' + k.replace('_', '-'): v for k, v in labels.items()}
+    return dict(apiVersion=TIDE_API, kind=kind, metadata=metadata, spec=spec)
+
+
+def stage_project(target, name, review=None):
+    """One Stage with one Task. Its executor inspects for over two minutes, longer than a rollout."""
+    spec = json.loads((HERE.parent / 'stage-cpu-comparison/testdata/current-project-spec.json').read_text())
+    url = repository_url(target.namespace)
+    spec.update(outcomePrompt='PARALLEL_DEPTH_FIRST', targetRepo=url)
+    spec['git'] = dict(repoURL=url, credsSecretRef='git-fixture', baseRef='main')
+    spec['subagent']['image'] = target.images['worker']
+    spec['stageDefaults']['verification'].update(
+        commands=['test "$(cat first.txt)" = "fixture first"'], requiredArtifacts=['first.txt'])
+    if review is not None:
+        del spec['git']['baseRef']
+        spec['stageRootManifest'] = review
+    return tide_object('Project', name, target.namespace, spec)
+
+
+def legacy_source(target):
+    """A pre-Stage manifest: no topologyMode, completed by the stub cascade."""
+    url = repository_url(target.namespace)
+    return tide_object('Project', SOURCE, target.namespace, dict(
+        schemaRevision='v1alpha3', targetRepo=url, git=dict(repoURL=url, credsSecretRef='git-fixture', baseRef='main'),
+        budget=dict(absoluteCapCents=500), subagent=dict(image=target.images['stub'], model='stub'),
+        gates=dict(milestone='auto', phase='auto', plan='auto', task='auto', pauseBetweenWaves=False)))
+
+
+def legacy_running(target):
+    """A legacy hierarchy whose executors each wait for their own release file."""
+    ns = target.namespace
+    project = legacy_source(target)
+    project['metadata']['name'] = RUNNING
+    del project['spec']['git']
+    result = [project,
+              tide_object('Milestone', RUNNING, ns, dict(projectRef=RUNNING)),
+              tide_object('Phase', RUNNING, ns, dict(milestoneRef=RUNNING)),
+              tide_object('Plan', RUNNING, ns, dict(phaseRef=RUNNING), project=RUNNING)]
+    for index, name in enumerate(HOLDS):
+        result.append(tide_object('Task', name, ns, dict(
+            planRef=RUNNING, promptPath=f'children/{name}.json', dependsOn=list(HOLDS[index - 1:index]) if index else [],
+            filesTouched=[name + '.txt'], declaredOutputPaths=[name + '.txt'],
+            dev=dict(testMode='wait-for-signal'), caps=dict(wallClockSeconds=3600)),
+            project=RUNNING, wave_index=str(index)))
+    return result
+
+
+# ------------------------------------------------------------- observations
+
+def condition(value, kind):
+    return next((c for c in value.get('status', {}).get('conditions', []) if c['type'] == kind), {})
+
+
+def belongs(value, project_uid):
+    ref = value['spec'].get('projectRef')
+    return isinstance(ref, dict) and ref.get('uid') == project_uid
+
+
+def executions(snapshot, project_uid):
+    """Every current paid Stage execution of one Project, keyed by its execution ID."""
+    result = {}
+    for value in (v for v in snapshot['Stage'] + snapshot['Task'] if belongs(v, project_uid)):
+        for slot in SLOTS:
+            e = value.get('status', {}).get(slot)
+            if e:
+                result[e['id']] = dict(
+                    owner=value['kind'] + '/' + value['metadata']['name'], slot=slot, jobUID=e.get('jobUID', ''),
+                    state=e['state'], settled=e.get('settled', False), cents=e.get('settledCostCents'),
+                    started=bool(e.get('dispatchStartedAt')))
+    return result
+
+
+def project_view(value):
+    status = value.get('status', {})
+    spend, git = status.get('budget', {}), status.get('git', {})
+    names = ('StageReady', 'StageAdmissionEnabled', 'StageDispatchEnabled')
+    return dict(
+        uid=value['metadata']['uid'], topologyMode=value['spec'].get('topologyMode', ''), phase=status.get('phase', ''),
+        specSHA256=shared.sha(shared.raw(value['spec'])), costSpentCents=spend.get('costSpentCents', 0),
+        tokensSpent=spend.get('tokensSpent', 0), unknownCostDispatches=spend.get('unknownCostDispatches', 0),
+        pendingUsage=bool(spend.get('pendingUsage')), baseSHA=git.get('baseSHA', ''),
+        lastPushedSHA=git.get('lastPushedSHA', ''),
+        conditions={n: {k: condition(value, n).get(k, '') for k in ('status', 'reason', 'message')} for n in names})
+
+
+def live_pod(snapshot, job_uid):
+    """The Pod of one Job whose agent container runs in this exact observation."""
+    for pod in snapshot['Pod']:
+        if not job_uid or not any(o['uid'] == job_uid for o in pod['metadata'].get('ownerReferences', [])):
+            continue
+        for container in pod.get('status', {}).get('containerStatuses', []):
+            started = container.get('state', {}).get('running', {}).get('startedAt')
+            if container['name'] == 'subagent' and started:
+                return dict(podUID=pod['metadata']['uid'], containerID=container.get('containerID', ''), startedAt=started)
+    return None
+
+
+def legacy_job(snapshot, task_name):
+    task = next((t for t in snapshot['Task'] if t['metadata']['name'] == task_name), None)
+    if task is None:
+        return None
+    return next((j for j in snapshot['Job'] if j['metadata'].get('labels', {}).get('tideproject.k8s/role') == 'executor'
+                 and any(o['uid'] == task['metadata']['uid'] for o in j['metadata'].get('ownerReferences', []))), None)
+
+
+def settlement(snapshot, project):
+    """Exact accounting: settled receipts are known, unique and sum to the Project charge."""
+    view, roles = project_view(project), executions(snapshot, project['metadata']['uid'])
+    settled = [e for e in roles.values() if e['settled']]
+    if any(type(e['cents']) is not int or e['state'] != 'Completed' for e in settled):
+        raise Failure('a settled execution lacks its exact known charge')
+    if sum(e['cents'] for e in settled) != view['costSpentCents'] or view['unknownCostDispatches'] or view['pendingUsage']:
+        return None
+    return dict(costSpentCents=view['costSpentCents'], executions=roles)
+
+
+def gates(admission, dispatch):
+    return {'StageAdmissionEnabled': admission, 'StageDispatchEnabled': dispatch}
+
+
+def gates_match(project, admission, dispatch):
+    for name, enabled in gates(admission, dispatch).items():
+        c = condition(project, name)
+        if (c.get('status'), c.get('reason')) != (('True', 'EnabledByManager') if enabled else ('False', 'DisabledByManager')) \
+                or c.get('observedGeneration') != project['metadata']['generation']:
+            return False
+    return True
+
+
+# ---------------------------------------------------------------- execution
+
+class Runner(shared.Processes):
+    def first_line(self, args, seconds):
+        """Read one line from a command that streams until it is stopped."""
+        start = self.clock()
+        hard, work = self.limits(seconds)
+        p, data, state = None, b'', 'FAIL'
+        try:
+            p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            while b'\n' not in data:
+                left = work - self.clock()
+                if left <= 0 or len(data) > 65536:
+                    raise Failure('no complete line before the bound')
+                if select.select([p.stdout], [], [], min(.05, left))[0]:
+                    chunk = os.read(p.stdout.fileno(), 4096)
+                    if not chunk:
+                        raise Failure('command ended without a line')
+                    data += chunk
+            state = 'PASS'
+            return data.split(b'\n', 1)[0].decode()
+        finally:
+            if p is not None:
+                self.finish(p, hard, start, state)
+
+
+class Qualification:
+    def __init__(self, target, root, processes=None, sleep=time.sleep):
+        self.target, self.root, self.processes, self.sleep = target, pathlib.Path(root), processes or Runner(), sleep
+        self.secrets, self.events, self.ca = [], [], ''
+        self.switches = None
+        self.ledger = dict(run=None, namespace=None, expected=[], created=[])
+
+    # -- commands
+
+    def call(self, label, args, **kwargs):
+        try:
+            return self.processes.call(args, **kwargs)
+        except Failure as error:
+            raise Failure(f'{label}: {error}') from error
+
+    def kubectl_args(self, *args):
+        return ['kubectl', '--kubeconfig', self.target.kubeconfig, '--context', self.target.context,
+                '--request-timeout=25s', *args]
+
+    def kubectl(self, *args, **kwargs):
+        try:
+            return self.call('kubectl ' + args[0], self.kubectl_args(*args), **kwargs)
+        except Failure as error:
+            if args[0] == 'get':
+                raise Unavailable(str(error)) from error
+            raise
+
+    def get(self, *args):
+        data = self.kubectl('get', *args, '--ignore-not-found', '-o', 'json')
+        return json.loads(data) if data.strip() else None
+
+    def tide_args(self, *args):
+        return [self.target.tide, '--kubeconfig', self.target.kubeconfig, '--context', self.target.context,
+                '--namespace', self.target.namespace, *args]
+
+    def helm(self, action, *args, **kwargs):
+        return self.call('helm ' + action, [
+            'helm', '--kubeconfig', self.target.kubeconfig, '--kube-context', self.target.context, action,
+            self.target.namespace, str(REPO / 'charts/tide'), '--namespace', self.target.namespace,
+            '--values', str(self.root / 'values.json'), '--post-renderer', str(HERE / 'qualify.py'),
+            '--post-renderer-args', 'post-render', '--post-renderer-args', str(self.root / 'overlay.json'), *args], **kwargs)
+
+    def write(self, name, data):
+        path = self.root / name
+        temporary = self.root / (name + '.tmp')
+        temporary.write_bytes(data)
+        temporary.chmod(0o600)
+        temporary.replace(path)
+        return path
+
+    def event(self, step, **fields):
+        self.events.append(dict(step=step, at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), **fields))
+        self.save('RUNNING')
+
+    def save(self, state, **fields):
+        data = shared.raw(dict(state=state, target=self.target.public(), events=self.events, **fields))
+        if len(data) > EVIDENCE_LIMIT:
+            raise Failure('evidence exceeds its bound')
+        for value in self.secrets:
+            if value in data or base64.b64encode(value) in data:
+                raise Failure('evidence would retain a credential')
+        return self.write('evidence.json', data)
+
+    def save_ledger(self):
+        self.write('created.json', shared.raw(self.ledger))
+
+    def wait(self, label, check, seconds=STEP_SECONDS):
+        """Poll one observation against one absolute deadline. A false result never extends it."""
+        with self.processes.scope(self.processes.clock() + seconds):
+            while True:
+                try:
+                    value = check()
+                    if value:
+                        return value
+                except Unavailable:
+                    pass
+                self.sleep(2)
+                try:
+                    self.processes.check()
+                except Failure as error:
+                    raise Failure('timed out: ' + label) from error
+
+    # -- identity
+
+    def verify_identity(self):
+        nodes = self.get('nodes')['items']
+        if [n['metadata']['uid'] for n in nodes] != [self.target.node_uid]:
+            raise Failure('cluster node identity differs from the requested target')
+        if self.ledger['namespace']:
+            current = self.get('namespace', self.target.namespace)
+            if not current or current['metadata']['uid'] != self.ledger['namespace']:
+                raise Failure('namespace was replaced')
+
+    def preflight(self):
+        import yaml
+        self.verify_identity()
+        if self.get('namespace', self.target.namespace):
+            raise Failure('namespace already exists')
+        crds = {c['metadata']['name']: c for c in yaml.safe_load_all(
+            self.call('helm template', ['helm', 'template', 'tide-crds', str(REPO / 'charts/tide-crds')])) if c}
+        for name, wanted in crds.items():
+            current = self.get('customresourcedefinition', name)
+            if not current or current['spec']['versions'][0]['schema'] != wanted['spec']['versions'][0]['schema']:
+                raise Failure('installed CRD differs from this checkout: ' + name)
+        labels = {'kubernetes.io/metadata.name': self.target.namespace}
+        for kind in ('mutatingwebhookconfigurations', 'validatingwebhookconfigurations'):
+            for configuration in self.get(kind)['items']:
+                for hook in configuration.get('webhooks', []):
+                    groups = {g for rule in hook.get('rules', []) for g in rule.get('apiGroups', [])}
+                    if groups & {'*', 'tideproject.k8s'} and shared.selector_matches(hook.get('namespaceSelector', {}), labels):
+                        raise Failure('another TIDE admission webhook selects this namespace: ' + configuration['metadata']['name'])
+        self.event('preflight', crds=len(crds))
+
+    # -- installation
+
+    def create(self, value):
+        return json.loads(self.kubectl('create', '-f', '-', '-o', 'json', input_bytes=shared.raw(value)))
+
+    def prepare(self):
+        ns = self.target.namespace
+        # A lost create response must not orphan the namespace.
+        self.ledger['run'] = secrets.token_hex(8)
+        self.save_ledger()
+        namespace = self.create(dict(apiVersion='v1', kind='Namespace', metadata=dict(name=ns, labels={RUN_LABEL: self.ledger['run']})))
+        self.ledger['namespace'] = namespace['metadata']['uid']
+        self.save_ledger()
+        inference, webhook = self.certificate('inference'), self.certificate(ns + '-webhook-service')
+        self.ca = base64.b64encode(webhook[0]).decode()
+        self.write('overlay.json', shared.raw(dict(namespace=ns, caBundle=self.ca)))
+
+        def token():
+            value = secrets.token_hex(32).encode()
+            self.secrets.append(value)
+            return value
+        for name, data in {
+                'tide-signing-key': {'TIDE_SIGNING_KEY': token()}, 'inference-key': {'api-key': token()},
+                'inference-ca': {'ca.crt': inference[0]}, 'inference-tls': {'tls.crt': inference[0], 'tls.key': inference[1]},
+                'webhook-server-cert': {'tls.crt': webhook[0], 'tls.key': webhook[1]},
+                'git-fixture': {'username': b'fixture', 'password': token()}}.items():
+            self.create(dict(apiVersion='v1', kind='Secret', metadata=dict(name=name, namespace=ns),
+                             data={k: base64.b64encode(v).decode() for k, v in data.items()}))
+        for value in support_resources(self.target):
+            self.create(value)
+        self.write('values.json', shared.raw(chart_values(self.target, False, False)))
+        self.expect_cluster_objects()
+
+    def certificate(self, service):
+        name = f'{service}.{self.target.namespace}.svc'
+        cert, key = self.root / (service + '.crt'), self.root / (service + '.key')
+        try:
+            self.call('openssl', ['openssl', 'req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-days', '1',
+                                  '-keyout', str(key), '-out', str(cert), '-subj', '/CN=' + service,
+                                  '-addext', f'subjectAltName=DNS:{name},DNS:{name}.cluster.local'])
+            result = cert.read_bytes(), key.read_bytes()
+            self.secrets.append(result[1])
+            return result
+        finally:
+            key.unlink(missing_ok=True)
+
+    def expect_cluster_objects(self):
+        """Name every cluster-scoped object before Helm runs, and prove that none exists yet."""
+        import yaml
+        rendered = [v for v in yaml.safe_load_all(self.helm('template')) if v]
+        expected = [(v['kind'], v['metadata']['name']) for v in rendered if v['kind'] in CLUSTER_PATHS]
+        if not expected or any(v['kind'].startswith('Cluster') and v['kind'] not in CLUSTER_PATHS for v in rendered):
+            raise Failure('chart renders an unknown cluster-scoped kind')
+        for kind, name in expected:
+            if self.get(kind, name):
+                raise Failure(f'cluster-scoped object already exists: {kind}/{name}')
+        self.ledger['expected'] = expected
+        self.save_ledger()
+
+    def adopt(self):
+        """Record the UID of each expected object that this exact release owns."""
+        known = {(v['kind'], v['name']) for v in self.ledger['created']}
+        for kind, name in self.ledger['expected']:
+            if (kind, name) in known:
+                continue
+            value = self.get(kind, name)
+            if value is None:
+                continue
+            notes = value['metadata'].get('annotations', {})
+            if notes.get('meta.helm.sh/release-name') != self.target.namespace \
+                    or notes.get('meta.helm.sh/release-namespace') != self.target.namespace:
+                raise Failure(f'{kind}/{name} belongs to another release')
+            self.ledger['created'].append(dict(kind=kind, name=name, uid=value['metadata']['uid']))
+        self.save_ledger()
+
+    def manager(self):
+        pods = self.get('pods', '-n', self.target.namespace, '-l', 'control-plane=controller-manager')['items']
+        if len(pods) != 1 or pods[0]['metadata'].get('deletionTimestamp'):
+            return None
+        ready = any(c['type'] == 'Ready' and c['status'] == 'True' for c in pods[0].get('status', {}).get('conditions', []))
+        return pods[0] if ready else None
+
+    def switch(self, admission, dispatch):
+        """Roll the release to one configuration and prove that its manager Pod is new."""
+        self.verify_identity()
+        previous = None
+        if self.switches is not None:
+            if self.switches == (admission, dispatch):
+                return None
+            previous = self.wait('current manager', self.manager, ROLLOUT_SECONDS)
+        self.write('values.json', shared.raw(chart_values(self.target, admission, dispatch)))
+        self.helm('upgrade', '--install', seconds=ROLLOUT_SECONDS)
+        self.switches = (admission, dispatch)
+        self.adopt()
+
+        def rotated():
+            pod = self.manager()
+            return pod if pod and (previous is None or pod['metadata']['uid'] != previous['metadata']['uid']) else None
+        pod = self.wait('manager rollout', rotated, 300 if previous is None else ROLLOUT_SECONDS)
+        container = next(c for c in pod['spec']['containers'] if c['name'] == 'manager')
+        for flag, enabled in (('admission', admission), ('dispatch', dispatch)):
+            if f'--stage-{flag}-enabled={str(enabled).lower()}' not in container['args']:
+                raise Failure('manager runs without the requested switch: ' + flag)
+        if container['image'] != self.target.images['manager']:
+            raise Failure('manager image differs from its digest')
+        role = self.get('clusterrole', self.target.namespace + '-manager-role')
+        return dict(admission=admission, dispatch=dispatch, managerPodUID=pod['metadata']['uid'],
+                    previousManagerPodUID=previous and previous['metadata']['uid'],
+                    managerRoleUID=role['metadata']['uid'], managerRulesSHA256=shared.sha(shared.raw(role['rules'])))
+
+    # -- observations
+
+    def snapshot(self):
+        items = json.loads(self.kubectl('get', 'projects,stages,tasks,jobs,pods', '-n', self.target.namespace,
+                                        '-o', 'json'))['items']
+        return {kind: [v for v in items if v['kind'] == kind] for kind in ('Project', 'Stage', 'Task', 'Job', 'Pod')}
+
+    def project(self, name, snapshot=None):
+        items = (snapshot or self.snapshot())['Project']
+        value = next((p for p in items if p['metadata']['name'] == name), None)
+        if value is None:
+            raise Failure('Project is absent: ' + name)
+        return value
+
+    def probe(self, admission):
+        """Ask the live webhook about both topologies without persisting either Project."""
+        result = {}
+        legacy = legacy_source(self.target)
+        for topology, value in (('stages', stage_project(self.target, 'probe')), ('legacy', legacy)):
+            value['metadata']['name'] = 'probe-' + topology
+            result[topology] = self.wait('admission webhook', lambda value=value: self.answer(value), 60)
+        if result['legacy'] != 'allowed' or (result['stages'] == 'allowed') != admission:
+            raise Failure('webhook differs from the admission switch')
+        return result
+
+    def answer(self, value):
+        """Permission or the exact hold. A webhook that is still starting gives neither."""
+        output = self.processes.call(
+            ['sh', '-c', 'exec "$@" 2>&1', 'sh', *self.kubectl_args('create', '--dry-run=server', '-f', '-')],
+            input_bytes=shared.raw(value), allow_nonzero=True, limit=65536).decode()
+        if ' created (server dry run)' in output:
+            return 'allowed'
+        return 'stage admission is disabled' if 'stage admission is disabled' in output else None
+
+    def watch(self, name, admission, dispatch):
+        def matching():
+            try:
+                line = self.processes.first_line(self.tide_args('watch', name), 20)
+            except Failure as error:
+                raise Unavailable(str(error)) from error
+            expected = [f'{flag}={"True(EnabledByManager)" if on else "False(DisabledByManager)"}'
+                        for flag, on in (('admission', admission), ('dispatch', dispatch))]
+            return line if 'topology=stages' in line and all(v in line for v in expected) else None
+        return self.wait('tide watch capability line', matching, 60)
+
+    def dashboard(self, names):
+        path = f'/api/v1/namespaces/{self.target.namespace}/services/{self.target.namespace}-dashboard:80/proxy/api/v1'
+        listed = {p['name']: p for p in json.loads(
+            self.kubectl('get', '--raw', f'{path}/projects?namespace={self.target.namespace}'))}
+        for name, topology in names.items():
+            if listed.get(name, {}).get('topologyMode') != topology:
+                raise Failure('dashboard lost a Project or its topology: ' + name)
+        return {name: dict(uid=listed[name]['uid'], topologyMode=topology) for name, topology in names.items()}
+
+    # -- legacy work
+
+    def release(self, name):
+        """Let one executor finish. Its own container owns the envelope directory, the manager does not."""
+        snapshot = self.snapshot()
+        task = next(t for t in snapshot['Task'] if t['metadata']['name'] == name)
+        job = legacy_job(snapshot, name)
+        pod = next(p for p in snapshot['Pod'] if any(
+            o['uid'] == job['metadata']['uid'] for o in p['metadata'].get('ownerReferences', [])))
+        self.kubectl('exec', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'subagent', '--',
+                     'sh', '-c', ': > "/workspace/envelopes/$1/release"', 'sh', task['metadata']['uid'])
+
+    def hold(self, name):
+        def running():
+            snapshot = self.snapshot()
+            job = legacy_job(snapshot, name)
+            pod = job and live_pod(snapshot, job['metadata']['uid'])
+            return pod and dict(pod, jobUID=job['metadata']['uid'])
+        return self.wait('legacy executor ' + name, running)
+
+    def legacy_settled(self, name, before):
+        """The released legacy Task succeeds and its Project alone takes the charge."""
+        def done():
+            snapshot = self.snapshot()
+            task = next(t for t in snapshot['Task'] if t['metadata']['name'] == name)
+            view = project_view(self.project(RUNNING, snapshot))
+            if task.get('status', {}).get('phase') == 'Failed':
+                raise Failure('legacy executor failed: ' + name)
+            return view if task.get('status', {}).get('phase') == 'Succeeded' \
+                and view['costSpentCents'] > before['costSpentCents'] else None
+        return self.wait('legacy settlement ' + name, done)
+
+    def start_legacy(self):
+        manifest = self.write('legacy-source.json', shared.raw(legacy_source(self.target)))
+        self.call('tide apply', self.tide_args('apply', '-f', str(manifest)))
+
+        def complete():
+            view = project_view(self.project(SOURCE))
+            return view if view['phase'] == 'Complete' and view['baseSHA'] and view['costSpentCents'] else None
+        source = self.wait('legacy source completion', complete)
+        for value in legacy_running(self.target):
+            self.create(value)
+        self.event('legacy', source=source, hold=self.hold(HOLDS[0]))
+        return source
+
+    # -- import
+
+    def import_project(self, source):
+        """Commit a review of the legacy result, inspect it through the CLI, then create exactly it."""
+        ns, repository = self.target.namespace, self.root / 'review'
+        repo = 'deployment/repo'
+
+        def git(*args):
+            return self.call('git', ['git', '-C', str(repository), '-c', 'user.name=Fixture', '-c',
+                                     'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false',
+                                     '-c', 'core.hooksPath=/dev/null', *args]).decode().strip()
+        bundle = self.kubectl('exec', '-n', ns, repo, '--', 'git', '--git-dir=/srv/git/repo.git', 'bundle', 'create',
+                              '-', 'main', limit=1024**2)
+        self.write('seed.bundle', bundle)
+        self.call('git clone', ['git', 'clone', '-q', '-b', 'main', str(self.root / 'seed.bundle'), str(repository)])
+        if git('rev-parse', 'HEAD') != source['baseSHA']:
+            raise Failure('legacy source does not name the fixture commit')
+
+        def artifact(path, commit):
+            content = self.call('git', ['git', '-C', str(repository), 'show', commit + ':' + path])
+            return dict(path=path, commit=commit, sha256=shared.sha(content), sourceUID=source['uid'])
+
+        def commit(path, value):
+            (repository / path).write_bytes(shared.raw(value))
+            git('add', path)
+            git('commit', '-qm', 'qualification: ' + path)
+            return artifact(path, git('rev-parse', 'HEAD'))
+        retained = artifact('README.md', source['baseSHA'])
+        roots = commit('roots.json', dict(manifestVersion=1, childMode='stages', children=[
+            dict(childKey='first', spec=dict(title='Imported outcome', goal='PARALLEL_DEPTH_FIRST'))]))
+        review = commit('review.json', dict(
+            apiVersion='tide.stage-import/v1', sourceProject=dict(namespace=ns, name=SOURCE, uid=source['uid']),
+            sourceCommit=source['baseSHA'], artifacts=[retained], rootProposals=[roots],
+            target=dict(namespace=ns, name=IMPORTED, goal='PARALLEL_DEPTH_FIRST'),
+            mapping=[dict(source=retained, targetChildKey='first', use='context')]))
+        git('bundle', 'create', str(self.root / 'review.bundle'), 'main')
+        self.kubectl('exec', '-i', '-n', ns, repo, '--', 'sh', '-c',
+                     'cat > /tmp/review.bundle && git --git-dir=/srv/git/repo.git fetch -q /tmp/review.bundle main:main',
+                     input_bytes=(self.root / 'review.bundle').read_bytes())
+        manifest = self.write('imported.json', shared.raw(stage_project(self.target, IMPORTED, review)))
+        command = self.tide_args('stage-import', '-f', str(manifest), '--repository', str(repository))
+        proposal = json.loads(self.call('tide stage-import review', command))
+        if self.get('project', IMPORTED, '-n', ns):
+            raise Failure('review created the destination')
+        if proposal['provenance']['sourceProject']['uid'] != source['uid'] or \
+                proposal['roots']['children'][0]['spec']['contextRefs'] != [retained]:
+            raise Failure('review lost its provenance')
+        digest = proposal['reviewSHA256']
+        wrong = self.processes.call(command + ['--create', '0' * 64], allow_nonzero=True)
+        if wrong or self.get('project', IMPORTED, '-n', ns):
+            raise Failure('an unreviewed digest created the destination')
+        self.call('tide stage-import create', command + ['--create', digest])
+        created = project_view(self.project(IMPORTED))
+        if created['uid'] == source['uid'] or created['costSpentCents'] or created['tokensSpent']:
+            raise Failure('imported Project inherited identity or spend')
+        self.event('import', reviewSHA256=digest, artifact=retained, source=source['uid'], target=created)
+        return retained
+
+    # -- one configuration
+
+    def executor(self, name):
+        """Wait for the Stage executor and the held legacy executor in one observation."""
+        def overlap():
+            snapshot = self.snapshot()
+            uid = self.project(name, snapshot)['metadata']['uid']
+            for identity, e in executions(snapshot, uid).items():
+                pod = e['slot'] == 'stageExecution' and live_pod(snapshot, e['jobUID'])
+                if pod:
+                    return snapshot, dict(pod, id=identity, jobUID=e['jobUID'])
+            return None
+        return self.wait('Stage executor ' + name, overlap)
+
+    def configuration(self, label, admission, dispatch, hold, following):
+        name = IMPORTED if label == CONFIGURATIONS[0][0] else 'stage-' + label
+        if name != IMPORTED:
+            manifest = self.write(name + '.json', shared.raw(stage_project(self.target, name)))
+            self.call('tide apply', self.tide_args('apply', '-f', str(manifest)))
+        legacy = self.hold(hold)
+        snapshot, work = self.executor(name)
+        both = live_pod(snapshot, legacy['jobUID'])
+        if not both:
+            raise Failure('legacy and Stage executors did not overlap')
+        overlap = dict(legacy=legacy, stage=work)
+        before = project_view(self.project(RUNNING, snapshot))
+        stage_before = project_view(self.project(name, snapshot))
+        rollout = self.switch(admission, dispatch)
+        after = self.snapshot()
+        if live_pod(after, work['jobUID']) != {k: work[k] for k in ('podUID', 'containerID', 'startedAt')}:
+            raise Failure('Stage executor did not span the manager restart')
+        held = self.wait('capability conditions', lambda: (lambda s: s if gates_match(
+            self.project(name, s), admission, dispatch) else None)(self.snapshot()), 120)
+        capability = project_view(self.project(name, held))['conditions']
+        surfaces = dict(webhook=self.probe(admission), watch=self.watch(name, admission, dispatch))
+
+        # Legacy work both finishes and starts while this configuration holds.
+        self.release(hold)
+        legacy_after = self.legacy_settled(hold, before)
+        next_hold = self.hold(following)
+
+        def settled():
+            s = self.snapshot()
+            e = executions(s, self.project(name, s)['metadata']['uid']).get(work['id'])
+            if not e or e['jobUID'] != work['jobUID']:
+                raise Failure('Stage execution identity changed after restart')
+            return (s, settlement(s, self.project(name, s))) if e['settled'] else None
+        def exact():
+            found = settled()
+            return found and found[1] and found
+        snapshot, charge = self.wait('exact Stage settlement', exact)
+        reason = None
+        if not dispatch:
+            reason = self.hold_dispatch(name)
+        self.event('configuration', name=label, project=name, overlap=overlap, rollout=rollout, conditions=capability,
+                   surfaces=surfaces, stageBefore=stage_before, settlement=charge, taskHold=reason,
+                   legacy=dict(before=before, after=legacy_after, next=next_hold))
+        restored = self.switch(True, True)
+
+        def accepted():
+            s = self.snapshot()
+            value = self.project(name, s)
+            c = condition(value, 'StageReady')
+            if (c.get('status'), c.get('reason')) != ('True', 'StageProjectAccepted'):
+                return None
+            final = settlement(s, value)
+            return final and all(e['settled'] for e in final['executions'].values()) and (value, final)
+        value, final = self.wait('Stage acceptance ' + name, accepted)
+        if final['executions'][work['id']] != charge['executions'][work['id']]:
+            raise Failure('restored dispatch changed the settled execution')
+        self.event('restored', name=label, rollout=restored, project=project_view(value), settlement=final)
+
+    def hold_dispatch(self, name):
+        """With dispatch off, no Job starts and the Task names the switch as its reason."""
+        def task():
+            s = self.snapshot()
+            uid = self.project(name, s)['metadata']['uid']
+            for t in s['Task']:
+                if belongs(t, uid):
+                    c = condition(t, 'StageReady')
+                    if c.get('reason') == 'StageDispatchDisabled':
+                        return s, {k: c[k] for k in ('status', 'reason', 'message')}
+            return None
+        snapshot, reason = self.wait('Task dispatch hold', task, 120)
+
+        def jobs(s):
+            uid = self.project(name, s)['metadata']['uid']
+            owners = {v['metadata']['uid'] for v in s['Stage'] + s['Task'] if belongs(v, uid)}
+            return sorted(j['metadata']['uid'] for j in s['Job'] if j['metadata']['name'].startswith('tide-stage-')
+                          and any(o['uid'] in owners for o in j['metadata'].get('ownerReferences', [])))
+        first, end = jobs(snapshot), self.processes.clock() + QUIET_SECONDS
+        while self.processes.clock() < end:
+            self.processes.check()
+            self.sleep(5)
+            if jobs(self.snapshot()) != first:
+                raise Failure('a Stage Job started while dispatch was disabled')
+        return dict(condition=reason, jobUIDs=first, quietSeconds=QUIET_SECONDS)
+
+    # -- protocol
+
+    def execute(self):
+        with self.processes.scope(self.processes.clock() + TOTAL_SECONDS):
+            self.preflight()
+            self.prepare()
+            self.event('installed', rollout=self.switch(False, False), webhook=self.probe(False))
+            source = self.start_legacy()
+            self.event('enabled', rollout=self.switch(True, True), webhook=self.probe(True))
+            retained = self.import_project(source)
+            for index, (label, admission, dispatch) in enumerate(CONFIGURATIONS):
+                self.configuration(label, admission, dispatch, HOLDS[index], HOLDS[index + 1])
+            self.finish(source, retained)
+
+    def finish(self, source, retained):
+        before = project_view(self.project(RUNNING))
+        self.release(HOLDS[-1])
+        running = self.legacy_settled(HOLDS[-1], before)
+        snapshot = self.snapshot()
+        if project_view(self.project(SOURCE, snapshot)) != source:
+            raise Failure('qualification changed the legacy source Project')
+        uid = self.project(IMPORTED, snapshot)['metadata']['uid']
+        root = next(s for s in snapshot['Stage'] if s['spec']['projectRef']['uid'] == uid and s['spec']['parentRef']['kind'] == 'Project')
+        if root['spec'].get('contextRefs') != [retained]:
+            raise Failure('imported root lost its retained provenance')
+        identities = [i for p in snapshot['Project'] for i in executions(snapshot, p['metadata']['uid'])]
+        if len(identities) != len(set(identities)):
+            raise Failure('Projects share an execution identity')
+        names = {SOURCE: 'legacy', RUNNING: 'legacy', IMPORTED: 'stages'}
+        self.event('finished', legacyRunning=running, legacySource=source, stageExecutions=len(identities),
+                   dashboard=self.dashboard(names))
+
+    def diagnose(self):
+        """Keep a bounded account of a failure before its namespace is removed."""
+        s = self.snapshot()
+        return dict(
+            projects={p['metadata']['name']: project_view(p) for p in s['Project'][:10]},
+            conditions={f"{v['kind']}/{v['metadata']['name']}": [
+                {k: str(c.get(k, ''))[:300] for k in ('type', 'status', 'reason', 'message')}
+                for c in v.get('status', {}).get('conditions', [])][:12] for v in (s['Stage'] + s['Task'])[:20]},
+            pods={p['metadata']['name']: p.get('status', {}).get('phase', '') for p in s['Pod'][:60]})
+
+    # -- cleanup
+
+    def delete(self, path, uid):
+        """The API server rejects this deletion if the name now belongs to another object."""
+        options = dict(apiVersion='v1', kind='DeleteOptions', preconditions=dict(uid=uid), propagationPolicy='Background')
+        self.kubectl('delete', '--raw', path, '-f', '-', input_bytes=shared.raw(options))
+
+    def cleanup(self):
+        """Retire Projects while their manager can still settle them, then everything recorded by UID."""
+        if not self.ledger['run']:
+            return dict(state='nothing created')
+        ns = self.target.namespace
+        with self.processes.scope(self.processes.clock() + CLEANUP_SECONDS):
+            nodes = self.get('nodes')['items']
+            if [n['metadata']['uid'] for n in nodes] != [self.target.node_uid]:
+                raise Failure('cluster node identity differs, nothing was removed')
+            current = self.get('namespace', ns)
+            if current and not self.ledger['namespace'] and current['metadata'].get('labels', {}).get(RUN_LABEL) == self.ledger['run']:
+                self.ledger['namespace'] = current['metadata']['uid']
+            self.adopt()
+            if current and current['metadata']['uid'] != self.ledger['namespace']:
+                raise Failure('namespace was replaced, nothing was removed')
+            if current:
+                for value in self.get('projects', '-n', ns)['items']:
+                    if not value['metadata'].get('deletionTimestamp'):
+                        self.delete(f"/apis/{TIDE_API}/namespaces/{ns}/projects/{value['metadata']['name']}", value['metadata']['uid'])
+                # A finalizer protects unsettled usage. Removing one by hand would
+                # discard that accounting, so an overdue Project keeps everything.
+                self.wait('Project accounting cleanup', lambda: not self.get('projects', '-n', ns)['items'], 180)
+            webhooks = [v for v in self.ledger['created'] if v['kind'].endswith('WebhookConfiguration')]
+            for value in webhooks:
+                self.retire(value)
+            if current:
+                self.delete('/api/v1/namespaces/' + ns, self.ledger['namespace'])
+                self.wait('namespace removal', lambda: not self.get('namespace', ns), 180)
+            for value in self.ledger['created']:
+                if value not in webhooks:
+                    self.retire(value)
+            remaining = [v for v in self.ledger['created'] if (self.get(v['kind'], v['name']) or {}).get('metadata', {}).get('uid') == v['uid']]
+            if remaining:
+                raise Failure('cluster-scoped objects remain')
+        return dict(state='removed', namespaceUID=self.ledger['namespace'], clusterObjects=len(self.ledger['created']))
+
+    def retire(self, value):
+        current = self.get(value['kind'], value['name'])
+        if current and current['metadata']['uid'] == value['uid']:
+            self.delete(CLUSTER_PATHS[value['kind']] + value['name'], value['uid'])
+
+    def run(self):
+        state, fields = 'FAIL', {}
+        try:
+            self.execute()
+            state = 'PASS'
+        except BaseException as error:
+            fields['error'] = f'{type(error).__name__}: {error}'[:500]
+            if self.ledger['namespace']:
+                try:
+                    with self.processes.scope(self.processes.clock() + 30):
+                        fields['diagnosis'] = self.diagnose()
+                except Exception as failure:
+                    fields['diagnosis'] = type(failure).__name__
+        finally:
+            try:
+                fields['cleanup'] = self.cleanup()
+            except BaseException as error:
+                state = 'FAIL'
+                fields['cleanup'] = dict(state='INCOMPLETE', error=f'{type(error).__name__}: {error}'[:500])
+        self.save(state, **fields)
+        return state
+
+
+def plan():
+    return dict(mode='INERT', liveActions='NOT RUN', roles=list(ROLES), totalSeconds=TOTAL_SECONDS,
+                configurations=[dict(name=n, admission=a, dispatch=d) for n, a, d in CONFIGURATIONS],
+                legacyHolds=list(HOLDS), sourceSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest())
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('mode', nargs='?', choices=['plan', 'execute', 'cleanup', 'post-render'], default='plan')
+    parser.add_argument('settings', nargs='?', help='overlay file, only for the Helm post-renderer')
+    parser.add_argument('--kubeconfig')
+    parser.add_argument('--context')
+    parser.add_argument('--node-uid')
+    parser.add_argument('--namespace')
+    parser.add_argument('--image', action='append', default=[], metavar='ROLE=REF@sha256:DIGEST')
+    parser.add_argument('--tide', help='absolute path of the tide CLI built from this checkout')
+    parser.add_argument('--root', help='fresh evidence directory, or the retained one for cleanup')
+    args = parser.parse_args(argv)
+    if args.mode == 'post-render':
+        post_render(args.settings)
+        return 0
+    if args.mode == 'plan':
+        print(json.dumps(plan(), indent=1))
+        return 0
+    required = ('kubeconfig', 'context', 'node_uid', 'namespace', 'image', 'tide', 'root')
+    if not all(getattr(args, name) for name in required):
+        raise Failure('missing explicit arguments: ' + ', '.join('--' + n.replace('_', '-') for n in required if not getattr(args, n)))
+    if any('=' not in value for value in args.image) or len({v.split('=', 1)[0] for v in args.image}) != len(args.image):
+        raise Failure('each --image must name one distinct role')
+    target = Target(args.kubeconfig, args.context, args.node_uid, args.namespace,
+                    dict(value.split('=', 1) for value in args.image), args.tide)
+    root = pathlib.Path(args.root).resolve()
+    if args.mode == 'execute':
+        root.mkdir(mode=0o700)
+    qualification = Qualification(target, root)
+
+    def interrupt(*_):
+        raise KeyboardInterrupt()
+    previous = signal.signal(signal.SIGTERM, interrupt)
+    try:
+        if args.mode == 'cleanup':
+            qualification.ledger = json.loads((root / 'created.json').read_text())
+            result = qualification.cleanup()
+            qualification.write('cleanup.json', shared.raw(result))
+            print(json.dumps(result))
+            return 0
+        state = qualification.run()
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    print(json.dumps(dict(state=state, evidence=str(root / 'evidence.json'))))
+    return 0 if state == 'PASS' else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
