@@ -1555,6 +1555,57 @@ func TestStageProjectGateObservations(t *testing.T) {
 	}
 }
 
+// With dispatch off, settled executor work waits for the manager switch. The
+// reason must name it only when nothing else is pending.
+func TestStageTaskNamesDisabledDispatch(t *testing.T) {
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	started := metav1.Now()
+	execution := func(state string, settled bool) *tideprojectv1alpha3.StageTaskExecution {
+		return &tideprojectv1alpha3.StageTaskExecution{State: state, Settled: settled, DispatchStartedAt: &started}
+	}
+	check := func(state string, settled bool) *tideprojectv1alpha3.StageTaskCheckExecution {
+		return &tideprojectv1alpha3.StageTaskCheckExecution{State: state, Settled: settled, DispatchStartedAt: &started}
+	}
+	prepared := execution("Requested", false)
+	prepared.DispatchStartedAt = nil
+	for name, tc := range map[string]struct {
+		enabled bool
+		work    *tideprojectv1alpha3.StageTaskExecution
+		check   *tideprojectv1alpha3.StageTaskCheckExecution
+		reason  string
+	}{
+		"prepared executor":          {work: prepared, reason: "StageDispatchDisabled"},
+		"settled executor":           {work: execution("Completed", true), reason: "StageDispatchDisabled"},
+		"settled check":              {work: execution("Completed", true), check: check("Completed", true), reason: "StageDispatchDisabled"},
+		"running executor":           {work: execution("Running", false), reason: "TaskAcceptancePending"},
+		"running check":              {work: execution("Completed", true), check: check("Running", false), reason: "TaskAcceptancePending"},
+		"failed executor":            {work: execution("Failed", true), reason: "TaskAcceptancePending"},
+		"settled executor, enabled":  {enabled: true, work: execution("Completed", true), reason: "TaskAcceptancePending"},
+		"no execution before launch": {reason: "StageRuntimeUnavailable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			task := &tideprojectv1alpha3.Task{ObjectMeta: metav1.ObjectMeta{Name: "stage-task", Namespace: "fixture", UID: "stage-task-uid"}, Spec: tideprojectv1alpha3.TaskSpec{StageRef: &tideprojectv1alpha3.TaskStageRef{Name: "stage", UID: "stage-uid"}}}
+			task.Status.StageExecution, task.Status.StageCheckExecution = tc.work, tc.check
+			c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(task).WithObjects(task).Build()
+			r := &TaskReconciler{Client: c, Scheme: scheme, StageTaskDispatchEnabled: tc.enabled}
+			if err := c.Get(ctx, client.ObjectKeyFromObject(task), task); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.observeStageTaskAdmission(ctx, task, ""); err != nil {
+				t.Fatal(err)
+			}
+			ready := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
+			if ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != tc.reason {
+				t.Fatalf("want %s: %+v", tc.reason, ready)
+			}
+		})
+	}
+}
+
 func TestStageTaskStaysOutsideLegacyLifecycle(t *testing.T) {
 	ctx := context.Background()
 	scheme := runtime.NewScheme()

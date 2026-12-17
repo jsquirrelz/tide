@@ -121,6 +121,9 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "StageRuntimeUnavailable", Message: "Stage Task dispatch is disabled in this manager pending runtime qualification", ObservedGeneration: current.Generation}
 	if current.Status.StageExecution != nil {
 		ready.Reason, ready.Message = "TaskAcceptancePending", "Executor dispatch and exit status do not establish accepted Task work"
+		if !r.StageTaskDispatchEnabled && stageTaskAwaitsDispatch(current) {
+			ready.Reason, ready.Message = "StageDispatchDisabled", "Retained Task work is waiting. New Stage Job dispatch is disabled in this manager"
+		}
 	}
 	if verdict != "" {
 		markStageTaskCheckObserved(current, verdict)
@@ -135,6 +138,16 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 		return nil
 	}
 	return r.Status().Patch(ctx, current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+}
+
+// stageTaskAwaitsDispatch reports that the latest execution is either settled
+// successfully or was never started, so only new dispatch can advance the Task.
+func stageTaskAwaitsDispatch(task *tidev1.Task) bool {
+	if e := task.Status.StageCheckExecution; e != nil {
+		return e.DispatchStartedAt == nil || e.State == stageExecutionCompleted && e.Settled
+	}
+	e := task.Status.StageExecution
+	return e != nil && (e.DispatchStartedAt == nil || e.State == stageExecutionCompleted && e.Settled)
 }
 
 // Missing acceptance is an expected admission hold. Native evidence errors,
