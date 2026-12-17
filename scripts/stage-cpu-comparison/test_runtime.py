@@ -104,6 +104,14 @@ class AdditionalProcessControls(unittest.TestCase):
    try:m=store.receive_fd(fd,metadata(),seconds=2)
    finally:os.close(fd)
    self.assertEqual(identity['sha256'],m['archiveSHA256']);self.assertEqual(identity['bytes'],m['archiveBytes']);self.assertEqual(p.receipts[-1]['actualWaitExit'],0)
+ def test_lost_producer_exit_retries_without_accepting_the_archive(self):
+  script='import sys;sys.stdout.buffer.write(open(sys.argv[1],"rb").read());sys.stdout.flush();sys.exit(1)'
+  with tempfile.TemporaryDirectory() as d:
+   root=pathlib.Path(d);source=root/'source';source.write_bytes(archive());store=Store(root);p=run.Processes();out=root/'spool'
+   with self.assertRaises(run.TransientCapture):p.spool([sys.executable,'-c',script,str(source)],store,out,seconds=5)
+   self.assertEqual(out.read_bytes(),source.read_bytes());self.assertEqual(p.receipts[-1]['state'],'FAIL')
+   with self.assertRaises(run.Failure) as stalled:p.spool([sys.executable,'-c','import time;time.sleep(10)'],store,root/'stalled',seconds=.5)
+   self.assertNotIsInstance(stalled.exception,run.TransientCapture)
  def test_spool_growth_refuses_before_excess_write(self):
   with tempfile.TemporaryDirectory() as d:
    root=pathlib.Path(d);store=Store(root);p=run.Processes();out=root/'spool'
