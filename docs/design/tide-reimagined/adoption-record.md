@@ -1,5 +1,37 @@
 # Adoption implementation record
 
+## December 16 integrated checks at `b3212dca`
+
+The [source record](evidence/stage-source-b3212dca.json) binds the controller
+regression and test logs to the clean archive of 4,475 tracked files and
+2,229 shipping inputs. Both lint targets reported zero issues. Generation
+and formatting left the tracked application files unchanged. The normal
+unit target passed 47 package checks, including ten cached results.
+Both dashboard runs passed 531 tests across 55 files. The embedded bundle
+matched the fresh build. Eleven repository checks and both Helm lints passed.
+
+The native audit tests ran uncached. The 101 collector and archive tests
+included two end-to-end replays. Both readers accepted the positive fixture
+and rejected the stale acceptance. The second reader was bound to the new
+manager digest. These replays test the observer independently of the live
+Project, whose original 2,400-second window is still required.
+
+The [shipping build](evidence/stage-shipping-b3212dca.json) verified the CLI,
+seven OCI archives, three embedded assets and 34 worker files. The dedicated
+node matched each config ID and repository digest. All four switch combinations
+rendered with the same RBAC. The temporary builder, cache volume and builder
+image were removed. After validating 17 archived images and checking for
+active consumers, the node reclaimed 1.37 GB of superseded image cache.
+
+The previous controller race run reached its package timeout 150 seconds
+into the archived cleanup group. A [test-only change](evidence/stage-archived-cleanup-20261216.json)
+now prepares the archive and replacement intent once and gives each case
+its own Git repository, API objects and reservation store. All 16 cases
+passed under the race detector in 46.28 seconds on a separate run with
+different machine load. Both lint gates and unit tests passed again.
+The test inventory assigned each of 2,791 tests to one tier. The complete
+controller race suite still requires its own pass.
+
 ## December 16 A02 recovery and read retry
 
 After the original observer stopped, the dedicated node resumed with the

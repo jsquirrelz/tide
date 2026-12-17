@@ -21,6 +21,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -374,35 +375,56 @@ func TestStageTaskCheckArchivedUnknownCleanupAfterReplacement(t *testing.T) {
 	}
 }
 
-func newStageTaskCheckReplacementCleanupFixture(t *testing.T, replaceCheck bool) (*stageTaskCheckDeletionFixture, *tidev1.Task, *batchv1.Job) {
+// Only the immutable setup is shared. The fence cases can delete Git
+// references, replace owners and lose Leases, so each needs private state.
+func (seed *stageTaskCheckDeletionFixture) copyForArchivedCleanup(t *testing.T) *stageTaskCheckDeletionFixture {
 	t.Helper()
-	ctx := context.Background()
-	f := newStageTaskCheckCompletionFixture(t, false, "archived")
-	original := f.task.DeepCopy()
-	input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, f.repo, original)
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(seed.r.StageWorkspaceRoot)); err != nil {
+		t.Fatal(err)
+	}
+	task, project := seed.task.DeepCopy(), seed.project.DeepCopy()
+	repo, err := stageadmission.OpenStageRepository(root, string(project.UID))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if replaceCheck {
-		f.task, err = (stageadmission.TaskCheckIntentWriter{Reader: f.api, Status: f.api.Status(), Repository: f.repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *tidev1.Task, *stageadmission.TaskCheckInput) error { return nil }}).Ensure(ctx, f.task, input, 2, metav1.NewTime(time.Unix(1010, 0).UTC()))
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	job := suspendedStageTaskCheckTestJob(original)
-	job.UID, job.Spec.Suspend = "late-original-check", new(false)
-	job.Labels["tideproject.k8s/estimated-cost"] = "100"
-	if err := f.api.Create(ctx, job); err != nil {
-		t.Fatal(err)
-	}
-	return f, original, job
+	api := fake.NewClientBuilder().WithScheme(seed.api.Scheme()).WithInterceptorFuncs(stageDeletionTestInterceptors()).
+		WithStatusSubresource(task, project, &batchv1.Job{}).WithObjects(task, project).Build()
+	r := &TaskReconciler{Client: api, StageWorkspaceRoot: root, Deps: TaskReconcilerDeps{CompletionReader: api, Reservations: budget.NewReservationStore()}}
+	return &stageTaskCheckDeletionFixture{api: api, repo: repo, task: task, project: project, r: r}
 }
 
 func TestStageTaskCheckArchivedCleanupFences(t *testing.T) {
+	archived := newStageTaskCheckCompletionFixture(t, false, "archived")
+	replacement := archived.copyForArchivedCleanup(t)
+	ctx := context.Background()
+	input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, replacement.repo, replacement.task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := stageadmission.TaskCheckIntentWriter{
+		Reader: replacement.api, Status: replacement.api.Status(), Repository: replacement.repo,
+		AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid",
+		Check: func(context.Context, *tidev1.Task, *stageadmission.TaskCheckInput) error { return nil },
+	}
+	replacement.task, err = writer.Ensure(ctx, replacement.task, input, 2, metav1.NewTime(time.Unix(1010, 0).UTC()))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, mode := range []string{"late Pod", "deleting Job", "deleting Task", "wrong owner", "wrong attempt", "wrong estimate", "missing protection", "missing reader", "missing archive", "archive changed before delete", "owner changed before delete", "Lease lost before delete", "lost deletion response", "replaced executor", "replaced executor with check", "current check work"} {
 		t.Run(mode, func(t *testing.T) {
-			ctx := context.Background()
-			f, original, job := newStageTaskCheckReplacementCleanupFixture(t, mode != "replaced executor" && mode != "replaced executor with check")
+			seed := replacement
+			if mode == "replaced executor" || mode == "replaced executor with check" {
+				seed = archived
+			}
+			f := seed.copyForArchivedCleanup(t)
+			original := archived.task.DeepCopy()
+			job := suspendedStageTaskCheckTestJob(original)
+			job.UID, job.Spec.Suspend = "late-original-check", new(false)
+			job.Labels["tideproject.k8s/estimated-cost"] = "100"
+			if err := f.api.Create(ctx, job); err != nil {
+				t.Fatal(err)
+			}
 			owner := tidev1.ScopeRef{Kind: "Task", Name: original.Name, UID: string(original.UID)}
 			archive, receipt, err := stageadmission.ReadTaskCheckSettlement(ctx, f.repo, original.Namespace, *original.Spec.ProjectRef, owner, original.Status.StageCheckExecution.ID)
 			if err != nil {

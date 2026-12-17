@@ -18,7 +18,10 @@ links the underlying runs and earlier failures.
 - [x] Verify [4,440 files against Git at `4e2be41c`](evidence/stage-source-4e2be41c.json). Pass both lint gates and 47 Go package checks with the prior embedded dashboard. Pass 530 frontend tests twice and verify the new bundle separately.
 - [x] Pass eleven repository checks and lint both Helm charts at `4e2be41c`. Verify the 2,229 shipping build inputs and restore their Git file modes.
 - [x] [Rebuild the CLI and seven images](evidence/stage-shipping-4e2be41c.json) from the verified `4e2be41c` inputs. Match each image to the dedicated node and bind the live audit reader to the source revision and manager digest.
-- [ ] Repeat lint, unit tests, generated-file and repository checks on the final revision.
+- [x] [Verify the integrated revision at `b3212dca`](evidence/stage-source-b3212dca.json). Both lint gates, 47 Go package checks, 531 frontend tests twice, generated files, eleven repository checks and both Helm lints passed.
+- [x] Pass the uncached native audit tests and 101 collector and archive tests. Both the canonical and manager-bound readers accepted the positive replay and rejected stale acceptance.
+- [x] [Load seven rebuilt images](evidence/stage-shipping-b3212dca.json) into the dedicated node, verify their config IDs and digests, and render all four Helm flag combinations with stable RBAC.
+- [x] Pass [16 archived cleanup cases under the race detector](evidence/stage-archived-cleanup-20261216.json). Repeat lint and unit tests after the test-only change. Verify that all 2,791 tests have exactly one assigned tier.
 - [ ] Pass full integration. The latest API run timed out in cull after 70 of 83 cases.
 - [x] [Pass the uncached Stage race suite at `4e2be41c`](evidence/stage-source-4e2be41c.json) in 924.7 seconds with 331 top-level passes and two existing optional skips.
 - [ ] Pass the uncached Stage and Native controller race suite. At `4e2be41c`, 98 top-level tests passed and six failed before the 20-minute timeout. Three focused recovery failures reproduced with zero Job creates.
