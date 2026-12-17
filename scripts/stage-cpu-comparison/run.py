@@ -275,7 +275,9 @@ class Processes:
      view=view[n:]
     digest.update(data);count+=len(data)
    status=p.wait(timeout=max(0,work-self.clock()))
-   if status:raise Failure('raw producer nonzero exit')
+   # A producer can deliver bytes and still lose its exit status. Keep the raw
+   # bytes, never accept them, and resample only within the original deadline.
+   if status:raise TransientCapture('raw producer nonzero exit')
    state='PASS';return dict(bytes=count,sha256=digest.hexdigest())
   finally:
    if fd is not None:os.close(fd)

@@ -69,8 +69,10 @@ type OutcomeSubject struct {
 // an independent outcome check. Empty work requires the authored no-work
 // contract and readable pinned evidence, and still requires that later check.
 func ReadOutcomeSubject(ctx context.Context, reader client.Reader, repo *gogit.Repository, scope *tidev1.Stage) (*OutcomeSubject, error) {
-	return observeNativeRead(ctx, repo, func(observed *gogit.Repository) (*OutcomeSubject, error) {
-		return readObservedOutcomeSubject(ctx, reader, observed, scope)
+	return observeCurrentRead(ctx, reader, func(current client.Reader) (*OutcomeSubject, error) {
+		return observeNativeRead(ctx, repo, func(observed *gogit.Repository) (*OutcomeSubject, error) {
+			return readObservedOutcomeSubject(ctx, current, observed, scope)
+		})
 	})
 }
 
