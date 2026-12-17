@@ -274,20 +274,14 @@ func readOutcomeEvidence(ctx context.Context, repo *gogit.Repository, subject *O
 	for _, child := range subject.Children {
 		allowed[child.Binding.Scope.UID] = true
 	}
-	refs := append([]tidev1.StageArtifactRef{}, subject.Scope.ContextRefs...)
-	for _, criterion := range subject.Scope.PriorPlan.Acceptance {
-		refs = append(refs, criterion.CheckRefs...)
-	}
-	if noWork := subject.Scope.PriorPlan.NoWork; noWork != nil {
-		refs = append(refs, noWork.EvidenceRefs...)
+	refs, foreign := outcomeEvidenceRefs(subject, allowed)
+	if foreign != nil {
+		return nil, fmt.Errorf("stage outcome evidence source UID %s is outside its verified subject", foreign.SourceUID)
 	}
 	seen := make(map[tidev1.StageArtifactRef]bool)
 	evidence := make([]OutcomeEvidence, 0, len(refs))
 	total := 0
 	for _, ref := range refs {
-		if !allowed[ref.SourceUID] {
-			return nil, fmt.Errorf("stage outcome evidence source UID %s is outside its verified subject", ref.SourceUID)
-		}
 		if seen[ref] {
 			continue
 		}

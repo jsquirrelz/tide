@@ -374,3 +374,82 @@ func TestReadOutcomeSubjectExplicitNoWorkStillRequiresIndependentCheck(t *testin
 		})
 	}
 }
+
+// A reviewed import maps prior Project artifacts into a new root's sealed
+// context. Admission authorizes that context, so the outcome must carry it
+// with verified bytes while acceptance evidence stays inside the subject.
+func TestReadOutcomeSubjectCarriesAdmittedForeignContext(t *testing.T) {
+	for _, scenario := range []string{"admitted import context", "foreign acceptance evidence", "unretained context"} {
+		t.Run(scenario, func(t *testing.T) {
+			api, repo, project, scope, _ := outcomeSubjectFixture(t)
+			proof := scope.Spec.Plan.Artifact
+			imported := scope.Spec.Plan.Artifact
+			imported.SourceUID = "imported-legacy-project-uid"
+			switch scenario {
+			case "foreign acceptance evidence":
+				proof.SourceUID = "imported-legacy-project-uid"
+			case "unretained context":
+				imported.Path = "absent-context.txt"
+			}
+			manifest := &ChildManifest[TaskProposal]{ManifestVersion: 1, ChildMode: childModeTasks, Children: []ManifestChild[TaskProposal]{}}
+			scope.Spec.ContextRefs = []tidev1.StageArtifactRef{imported}
+			scope.Spec.Plan = scope.Spec.Plan.DeepCopy()
+			scope.Spec.Plan.Revision = 2
+			scope.Spec.Plan.NoWork = &tidev1.StageNoWork{Reason: "Existing accepted work already provides the requested outcome", EvidenceRefs: []tidev1.StageArtifactRef{proof}}
+			policy := ResolvePolicy(PolicyLayer{Policy: project.Spec.StageDefaults}, PolicyLayer{Policy: scope.Spec.Policy})
+			digest, err := ManifestPlanDigest(scope, manifest, policy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := canonicalJSON(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writer := PlannerArtifactWriter{Repository: repo, Project: project, Stage: scope, Revision: 2, ExecutionID: "fixture-import-context-revision-2", BaseCommit: project.Status.Git.BaseSHA, Policy: policy, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", CheckCurrent: func(context.Context) error { return nil }, Validate: func(*PlannerProposal) error { return nil }}
+			commit, err := writer.commit(t.Context(), "An imported root with no further work", raw, nil, digest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			scope.Spec.Plan.Digest = digest
+			scope.Spec.Plan.Artifact = writer.artifactRef("plan.md", commit, []byte("An imported root with no further work"))
+			scope.Spec.Plan.ChildrenManifest = writer.artifactRef("manifest.json", commit, raw)
+			pending := scope.Status.PendingRevision.DeepCopy()
+			pending.Key = tidev1.StageRevisionKey{Revision: 2, PlanDigest: digest}
+			pending.Artifact, pending.Manifest = scope.Spec.Plan.Artifact, scope.Spec.Plan.ChildrenManifest
+			pending.ManifestDigest = pending.Manifest.SHA256
+			admitted := pending.DeepCopy()
+			admitted.Seal, err = MaterializationSeal(projectScope(project), tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}, pending.Key, manifest, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			admitted.AdmittedAt = scope.Status.AdmittedRevision.AdmittedAt.DeepCopy()
+			if err := api.Update(t.Context(), scope); err != nil {
+				t.Fatal(err)
+			}
+			scope.Status.PendingRevision, scope.Status.AdmittedRevision = pending, admitted
+			if err := api.Status().Update(t.Context(), scope); err != nil {
+				t.Fatal(err)
+			}
+			subject, err := ReadOutcomeSubject(t.Context(), api, repo, scope)
+			if scenario != "admitted import context" {
+				if err == nil || subject != nil {
+					t.Fatalf("%s supplied executable outcome input: %+v, %v", scenario, subject, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("admitted import context held the outcome: %v", err)
+			}
+			found := false
+			for _, evidence := range subject.Evidence {
+				found = found || evidence.Artifact == imported && len(evidence.Bytes) > 0
+			}
+			if !found || !reflect.DeepEqual(subject.Scope.ContextRefs, []tidev1.StageArtifactRef{imported}) {
+				t.Fatalf("outcome input lost the admitted import context: %+v", subject.Evidence)
+			}
+			if err := validateOutcomeSubject(subject); err != nil {
+				t.Fatalf("retained outcome subject rejected admitted import context: %v", err)
+			}
+		})
+	}
+}

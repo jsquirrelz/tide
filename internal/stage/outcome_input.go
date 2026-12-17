@@ -220,19 +220,35 @@ func validateOutcomeChildren(subject *OutcomeSubject, allowed map[string]bool) e
 	return nil
 }
 
-func validateOutcomeEvidence(subject *OutcomeSubject, allowed map[string]bool) error {
+// outcomeEvidenceRefs lists every artifact the outcome must read and returns
+// the first acceptance reference produced outside the verified subject.
+// Context is admitted input: the sealed plan digest binds it, including a
+// reviewed import's prior-Project sources, and its bytes are verified like
+// every other reference. Acceptance evidence must come from the subject.
+func outcomeEvidenceRefs(subject *OutcomeSubject, allowed map[string]bool) ([]tidev1.StageArtifactRef, *tidev1.StageArtifactRef) {
 	refs := append([]tidev1.StageArtifactRef{}, subject.Scope.ContextRefs...)
+	inputs := len(refs)
 	for _, criterion := range subject.Scope.PriorPlan.Acceptance {
 		refs = append(refs, criterion.CheckRefs...)
 	}
 	if noWork := subject.Scope.PriorPlan.NoWork; noWork != nil {
 		refs = append(refs, noWork.EvidenceRefs...)
 	}
+	for i := inputs; i < len(refs); i++ {
+		if !allowed[refs[i].SourceUID] {
+			return nil, &refs[i]
+		}
+	}
+	return refs, nil
+}
+
+func validateOutcomeEvidence(subject *OutcomeSubject, allowed map[string]bool) error {
+	refs, foreign := outcomeEvidenceRefs(subject, allowed)
+	if foreign != nil {
+		return fmt.Errorf("stage outcome evidence has a foreign source")
+	}
 	expected := make(map[tidev1.StageArtifactRef]bool)
 	for _, ref := range refs {
-		if !allowed[ref.SourceUID] {
-			return fmt.Errorf("stage outcome evidence has a foreign source")
-		}
 		expected[ref] = true
 	}
 	seen := make(map[tidev1.StageArtifactRef]bool)
