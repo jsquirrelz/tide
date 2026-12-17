@@ -1,0 +1,115 @@
+# Stage flow qualification (A08, A09, A10)
+
+`flow.py` drives acceptance procedures A08, A09 and A10 from
+`docs/design/tide-reimagined/current-acceptance.md` against one dedicated
+single-node cluster. Every action goes through the shipping chart, the `tide`
+CLI, the dashboard API or a UID-preconditioned deletion. No model is called —
+every dispatch uses the reviewed deterministic endpoint from
+`../stage-cpu-comparison`.
+
+Installation, identity checks, the post-renderer overlay (namespace-scoped
+webhooks, local certificates), the `created.json` ledger, fail-closed
+`evidence.json` and UID-exact cleanup are imported from
+`../stage-rollback-qualification/qualify.py`. Neither sibling directory is
+modified.
+
+## Running
+
+The default command is inert — it prints the check catalog and the driver's
+own SHA-256:
+
+```
+python3 -B scripts/stage-qualification-flow/flow.py
+```
+
+A live run needs every identity explicitly and a fresh evidence directory:
+
+```
+python3 -B scripts/stage-qualification-flow/flow.py execute \
+  --kubeconfig /abs/kubeconfig --context kind-qualify --node-uid <node metadata.uid> \
+  --namespace tide-flow --tide /abs/bin/tide --root /abs/evidence/flow-<date> \
+  --image manager=REF@sha256:… --image dashboard=… --image worker=… --image credproxy=… \
+  --image push=… --image reporter=… --image import=… --image stub=… --image git-http=…
+```
+
+`--procedure A08` (repeatable) narrows the run. `cleanup --root <dir>` with the
+same identity flags removes a retained run by UID. Go must be on `PATH`: plan
+digests for reviewed rescope replacements come from `go run ./plandigest`,
+which mirrors `internal/stage/rescope.go`'s own resolution.
+
+The run takes up to three hours, one absolute deadline shared by every step.
+The state is `PASS` only if every catalogued check was recorded exactly once
+as `PASS` and cleanup removed everything. A check that was never observed is
+`FAIL`.
+
+## Checks
+
+| Procedure | Check | Asserts |
+|---|---|---|
+| A08 | drain-requested | CLI dry-run previews, `--force` records `spec.rescope` with this request ID and mode `drain` |
+| A08 | drain-keeps-inflight | `status.rescope.state=Draining` while the same Job UID, Pod UID and container ID run, with no deletion |
+| A08 | drain-settles-known | drained receipt `Completed`, settled with integer cents, one Job UID ever, `unknownCostDispatches=0` |
+| A08 | drain-complete | rescope `Complete` at revision 2; old Task UID retained; one new Task at `stageRef.revision=2`; `superseded[]` = drain |
+| A08 | join-pinned | join still pins the left branch at revision 1, holds with `PrerequisiteRevisionChanged`, nothing dispatched |
+| A08 | cull-terminates | `--mode cull` to revision 3 deletes the running Job; receipt `Unknown` charged its reservation; unknown = 1 |
+| A08 | cull-complete | `Complete` at revision 3; `superseded[]` = drain, cull; one revision 3 Task |
+| A08 | sibling-unaffected | right branch accepted; every receipt in its subtree `Completed` on one Job UID |
+| A08 | join-recovers | a CLI rescope re-pins the join to both accepted branches; join accepted at the next revision |
+| A08 | accepted-exact | Project `StageProjectAccepted`; exact settlement with unknown = 1 |
+| A09 | planner-hold | `PlannerIntentReady=False/PlannerIntentHeld`, exact planner-limit message, another planner occupying |
+| A09 | executor-hold | `StageDispatchReady=False/StageDispatchHeld`, `ancestor Stage <root> executor concurrency is full`, another occupant |
+| A09 | taskcheck-hold | `StageCheckReady=False/StageCheckHeld`, verifier-limit message, another verifier occupant |
+| A09 | outcome-hold | `OutcomeIntentReady=False/OutcomeIntentHeld`, verifier-limit message, another verifier occupant |
+| A09 | limits-invariant | in every snapshot, occupants ≤ limit for each limited role (controller counting rules) |
+| A09 | lost-job-unknown | manager stopped, holder's running Job deleted by UID; restarted manager settles it `Unknown` at its reservation; unknown = 1 |
+| A09 | restart-preserves-limits | after each restart, held work's `dispatchStartedAt` ≥ its holder's `finishedAt` |
+| A09 | exact-settlement | both Projects exact (unknown 1 and 0); the verifier Project accepted |
+| A10 | reservation-interrupted | manager killed (grace 0) while a receipt is reserved but undispatched; still reserved with no live leader; completes on one Job |
+| A10 | bind-interrupted | manager killed while bound; for a full requeue period after the new leader, same Job, Pod and container; completes once |
+| A10 | completion-before-settlement | managers stopped while the planner runs; Job completes unobserved; settles `Completed`, known, one Job |
+| A10 | ttl-before-observation | managers stopped; completed executor Job deleted by UID before observation; settles `Completed`, known, one Job |
+| A10 | single-dispatch | no execution ID ever showed two Job UIDs or two settled charges |
+| A10 | exact-settlement | both Projects accepted and exact with unknown = 0 |
+
+Exact settlement means: every receipt terminal, settled, integer-charged and
+uniquely identified; receipts sum to `status.budget.costSpentCents`; no
+`pendingUsage`; `unknownCostDispatches` and the count of `Unknown` receipts both
+equal the expectation; `Unknown` charges ≥ their reservation; and the dashboard
+budget shows `reservedCents=0`, `reservationCount=0`, `recordedCents` equal to
+the Project charge, and role attribution covering it with no unattributed cents.
+
+## Known gaps — these checks are expected to FAIL or are not covered
+
+- **A08 join-recovers.** A rescope replacement must name runtime Stage UIDs,
+  carry the Project UID, and be reachable from the run branch inside the
+  controller's own workspace repository. The controller never fetches, and no
+  CLI path places a commit there after the clone. The driver authors and
+  publishes the replacement and invokes the CLI; the expected refusal is
+  recorded as evidence of the product gap.
+- **A09 outcome-hold.** The deterministic fixture gives no reliable moment when
+  an outcome verifier contends with another verifier under one ancestor. It is
+  recorded only if observed.
+- **A10 ttl-before-observation is a simulation.** Native Stage Jobs carry no
+  `ttlSecondsAfterFinished` (`internal/dispatch/podjob/jobspec.go`), and manager
+  startup strips any patched TTL. Expiry is reproduced by the same deletion the
+  TTL controller performs, while no manager runs.
+- **A10 reservation-interrupted is opportunistic.** The reservation and
+  `dispatchStartedAt` are written in one reconcile pass. The driver polls and
+  kills on first sight, retrying on each new execution, and passes only if the
+  receipt was still reserved once no leader remained.
+- **Not covered:** the full A10 matrix over every write, acknowledgement and
+  refund boundary; only the named reservation, bind, completion and TTL
+  boundaries are exercised.
+
+## Tests
+
+Offline only. No cluster, Helm, image or model is contacted; git is real.
+
+```
+python3 -B -m unittest discover -s scripts/stage-qualification-flow
+go test ./scripts/stage-qualification-flow/plandigest/
+```
+
+The A10 tests run the real procedure against a virtual-time namespace simulator.
+Each fault (skipped reservation write, late kill, unknown TTL classification,
+restarted container, second Job, wrong charge) must fail its own check.

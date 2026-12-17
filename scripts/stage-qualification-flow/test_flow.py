@@ -1,0 +1,574 @@
+"""Offline controls. Git is real. No cluster, Helm, image or model is contacted."""
+import contextlib
+import copy
+import io
+import json
+import pathlib
+import tempfile
+import unittest
+
+import flow
+
+qualify = flow.qualify
+NODE = '11111111-2222-3333-4444-555555555555'
+NS = 'tide-offline'
+LANES = (('Stage', 'plannerExecution', 'plan', 3), ('Task', 'stageExecution', 'task', 120),
+         ('Task', 'stageCheckExecution', 'check', 3), ('Stage', 'verificationExecution', 'outcome', 3))
+
+
+def target():
+    images = {role: f'docker.io/library/tide-candidate-{role}@sha256:{index:064x}' for index, role in enumerate(qualify.ROLES, 1)}
+    return qualify.Target('/fixture/kubeconfig', 'fixture', NODE, NS, images, '/fixture/tide')
+
+
+def ref(kind, name, uid):
+    return dict(kind=kind, name=name, uid=uid)
+
+
+class World(qualify.Runner):
+    """One namespace in virtual time. Dispatch advances one durable boundary per poll
+    while a leader runs; Jobs finish on the clock alone. Each fault corrupts one behaviour."""
+
+    def __init__(self, fault=None):
+        super().__init__()
+        self.now, self.fault, self.count = 0., fault, 0
+        self.projects, self.stages, self.tasks, self.jobs, self.pods = {}, {}, {}, {}, {}
+        self.replicas, self.manager, self.lease, self.lease_expiry = 1, None, '', 0.
+        self.deleted, self.commands = [], []
+        self.spawn()
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def uid(self, prefix):
+        self.count += 1
+        return f'{prefix}-{self.count}'
+
+    # -- manager
+
+    def spawn(self):
+        name = self.uid('manager')
+        self.manager = dict(name=name, uid=name + '-uid', active=max(self.now, self.lease_expiry), id=name + '_' + self.uid('lease'))
+
+    def leading(self):
+        if not self.manager or self.now < self.manager['active']:
+            return False
+        self.lease = self.manager['id']
+        return True
+
+    def manager_pod(self):
+        m = self.manager
+        return dict(metadata=dict(name=m['name'], uid=m['uid'], labels={'control-plane': 'controller-manager'}),
+                    spec=dict(containers=[dict(name='manager', image=target().images['manager'])]),
+                    status=dict(conditions=[dict(type='Ready', status='True')]))
+
+    # -- dispatch
+
+    def receipt(self, owner, slot, lane):
+        e = owner['status'].get(slot)
+        if e is None and self.leading():
+            e = owner['status'][slot] = dict(id=f"tide-stage-{lane}-{owner['metadata']['uid']}", state='Requested', attempt=1,
+                                              jobName=f"tide-stage-{lane}-{owner['metadata']['uid']}")
+        return e
+
+    def job_done(self, e):
+        job = self.jobs.get(e.get('jobUID'))
+        return job is not None and job['done']
+
+    def advance(self):
+        for job in self.jobs.values():
+            if not job['done'] and self.now >= job['start'] + job['duration']:
+                job['done'] = True
+                pod = self.pods[job['pod']]
+                pod['status'] = dict(phase='Succeeded', containerStatuses=[dict(name='subagent', state=dict(terminated=dict(exitCode=0)))])
+        for project in self.projects.values():
+            self.step(project)
+
+    def step(self, project):
+        uid = project['metadata']['uid']
+        root = self.stages[uid]
+        for kind, slot, lane, duration in LANES:
+            owner = root if kind == 'Stage' else self.tasks.get(uid)
+            if owner is None:
+                if not self.leading():
+                    return
+                owner = self.tasks[uid] = dict(kind='Task', metadata=dict(name='task-' + uid, uid=self.uid('task')),
+                                               spec=dict(projectRef=ref('Project', project['metadata']['name'], uid),
+                                                         stageRef=dict(uid=root['metadata']['uid'], revision=1)), status={})
+            e = self.receipt(owner, slot, lane)
+            if e is None or not e.get('settled') and not self.dispatch(project, e, duration):
+                return
+        if self.leading():
+            project['status']['conditions'] = [dict(type='StageReady', status='True', reason='StageProjectAccepted')]
+
+    def dispatch(self, project, e, duration):
+        """One boundary per call while leading. True once the receipt is settled."""
+        if not self.leading():
+            return False
+        if 'reservation' not in e:
+            e['reservation'] = dict(cents=10)
+            if self.fault != 'skip-reserved':
+                return False
+        if 'dispatchStartedAt' not in e:
+            e['dispatchStartedAt'] = self.stamp()
+            return False
+        if 'jobUID' not in e:
+            e.update(jobUID=self.create_job(e, duration), state='Running')
+            return False
+        if e['state'] == 'Running':
+            job = self.jobs.get(e['jobUID'])
+            if job is not None and not job['done']:
+                return False
+            completed = job is not None or e.get('removedAfterCompletion')
+            unknown = not completed or self.fault == 'unknown-ttl' and e.get('removedAfterCompletion')
+            e.update(state='Unknown' if unknown else 'Completed', finishedAt=self.stamp())
+            return False
+        cents = 10 if e['state'] == 'Unknown' else 1
+        e.update(settled=True, settledCostCents=cents)
+        budget = project['status']['budget']
+        budget['costSpentCents'] += cents + (5 if self.fault == 'wrong-cost' else 0)
+        budget['unknownCostDispatches'] += e['state'] == 'Unknown'
+        return True
+
+    def stamp(self):
+        return '2026-12-17T00:%02d:%02dZ' % divmod(int(self.now), 60)
+
+    def create_job(self, e, duration):
+        uid = self.uid('job')
+        pod = self.uid('pod')
+        self.jobs[uid] = dict(name=e['jobName'], uid=uid, start=self.now, duration=duration, done=False, pod=pod)
+        self.pods[pod] = dict(name=e['jobName'] + '-pod', uid=pod, job=uid, status=dict(phase='Running', containerStatuses=[
+            dict(name='subagent', containerID=self.uid('container'), state=dict(running=dict(startedAt=self.stamp())))]))
+        return uid
+
+    # -- reads
+
+    def objects(self, kinds):
+        result = []
+        if 'projects' in kinds:
+            result += self.projects.values()
+        if 'stages' in kinds:
+            result += self.stages.values()
+        if 'tasks' in kinds:
+            result += self.tasks.values()
+        if 'jobs' in kinds:
+            for job in self.jobs.values():
+                conditions = [dict(type='Complete', status='True')] if job['done'] else []
+                result.append(dict(kind='Job', metadata=dict(name=job['name'], uid=job['uid'], ownerReferences=[]), status=dict(conditions=conditions)))
+        if 'pods' in kinds:
+            for pod in self.pods.values():
+                result.append(dict(kind='Pod', metadata=dict(name=pod['name'], uid=pod['uid'], ownerReferences=[dict(kind='Job', uid=pod['job'])]),
+                                   status=copy.deepcopy(pod['status'])))
+        return copy.deepcopy(result)
+
+    def budget(self, name):
+        project = self.projects[name]
+        rows = [e for owner in list(self.stages.values()) + list(self.tasks.values()) if flow.qualify.belongs(owner, project['metadata']['uid'])
+                for e in owner['status'].values() if isinstance(e, dict) and 'id' in e]
+        reserved = [e for e in rows if 'reservation' in e and not e.get('settled')]
+        spent = project['status']['budget']['costSpentCents']
+        return dict(reservedCents=sum(e['reservation']['cents'] for e in reserved), reservationCount=len(reserved),
+                    recordedCents=spent, unknownCostDispatches=project['status']['budget']['unknownCostDispatches'],
+                    attribution=dict(roles=dict(all=spent), unattributedCents=0))
+
+    # -- command surface
+
+    def call(self, args, seconds=30, input_bytes=None, limit=64 * 1024**2, allow_nonzero=False):
+        self.check()
+        self.commands.append(args)
+        self.now += .1
+        if args[0] == 'git':
+            return qualify.Runner().call(args, 60, input_bytes, limit, allow_nonzero)
+        if args[0] == '/fixture/tide':
+            command = args[args.index('--namespace') + 2:]
+            assert command[:2] == ['apply', '-f'], command
+            self.create(json.loads(pathlib.Path(command[2]).read_text()))
+            return b''
+        assert args[:5] == ['kubectl', '--kubeconfig', '/fixture/kubeconfig', '--context', 'fixture'], args
+        return self.kubectl(args[6:], input_bytes)
+
+    def create(self, manifest):
+        name, uid = manifest['metadata']['name'], self.uid('project')
+        project = dict(manifest, kind='Project', metadata=dict(manifest['metadata'], uid=uid, generation=1),
+                       status=dict(budget=dict(costSpentCents=0, unknownCostDispatches=0)))
+        self.projects[name] = project
+        self.stages[uid] = dict(kind='Stage', metadata=dict(name='root-' + uid, uid=self.uid('stage')),
+                                spec=dict(projectRef=ref('Project', name, uid), parentRef=ref('Project', name, uid),
+                                          parentAdmission=dict(childKey='root')), status={})
+
+    def kubectl(self, args, input_bytes):
+        verb = args[0]
+        if verb == 'get':
+            return self.read(args[1:])
+        if verb == 'delete':
+            return self.delete(args[args.index('--raw') + 1], json.loads(input_bytes))
+        if verb == 'scale':
+            self.replicas = int(args[-1].split('=')[1])
+            if self.replicas and not self.manager:
+                self.spawn()
+            return b''
+        raise AssertionError(args)
+
+    def delete(self, path, options):
+        uid = options['preconditions']['uid']
+        self.deleted.append(path)
+        if '/pods/' in path:
+            assert self.manager and self.manager['uid'] == uid and options.get('gracePeriodSeconds') == 0
+            if self.fault == 'late-kill':
+                for project in self.projects.values():
+                    self.step(project)
+            self.manager, self.lease_expiry = None, self.now + 15
+            if self.replicas:
+                self.spawn()
+            return b''
+        assert '/jobs/' in path and options['propagationPolicy'] == 'Background'
+        job = self.jobs.pop(uid)
+        self.pods.pop(job['pod'])
+        for owner in list(self.stages.values()) + list(self.tasks.values()):
+            for e in owner['status'].values():
+                if isinstance(e, dict) and e.get('jobUID') == uid:
+                    e['removedAfterCompletion'] = job['done']
+        return b''
+
+    def read(self, args):
+        if args[0] == '--raw':
+            name = args[1].split('/projects/')[1].split('/budget')[0]
+            return json.dumps(self.budget(name)).encode()
+        if args[0] in ('projects,stages,tasks,jobs,pods', 'projects,stages,tasks'):
+            shown = {e.get('jobUID') for o in self.tasks.values() for e in [o['status'].get('stageExecution') or {}]}
+            self.advance()
+            if self.fault == 'restart-container' and self.manager and self.leading():
+                for pod in self.pods.values():
+                    for c in pod['status'].get('containerStatuses', []):
+                        if c.get('state', {}).get('running') and self.manager.get('restarted'):
+                            c['containerID'] = c['containerID'] + '-restarted'
+            if self.fault == 'double-job' and self.manager and self.manager.get('restarted') and self.leading():
+                for owner in self.tasks.values():
+                    e = owner['status'].get('stageExecution')
+                    if e and e.get('state') == 'Running' and e['jobUID'] in shown and not e.get('swapped'):
+                        e['swapped'], e['jobUID'] = True, self.create_job(e, 5)
+            return json.dumps(dict(items=self.objects(args[0]))).encode()
+        if args[0] == 'pods':
+            return json.dumps(dict(items=[self.manager_pod()] if self.manager else [])).encode()
+        if args[0] == 'deployments':
+            return json.dumps(dict(items=[dict(metadata=dict(name=NS + '-controller-manager'))])).encode()
+        if args[0] == 'lease':
+            self.leading()
+            return json.dumps(dict(spec=dict(holderIdentity=self.lease))).encode()
+        raise AssertionError(args)
+
+
+class Restarts(World):
+    def spawn(self):
+        restarted = self.manager is not None or self.count > 1
+        super().spawn()
+        self.manager['restarted'] = restarted
+
+
+class A10Tests(unittest.TestCase):
+    def flow(self, fault=None):
+        world = Restarts(fault)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        f = flow.Flow(target(), directory.name, ('A10',), world, world.sleep)
+        f.run_id = 'offline'
+        return f, world
+
+    def results(self, f):
+        return {row['check']: row['result'] for row in f.verdict()}
+
+    def test_every_boundary_settles_once_as_known(self):
+        f, world = self.flow()
+        with f.processes.scope(world.clock() + 7200):
+            f.a10()
+        self.assertEqual(set(self.results(f).values()), {'PASS'}, [c for c in f.checks if c['result'] != 'PASS'])
+        observed = {c['check']: c['observed'] for c in f.checks}
+        self.assertEqual(observed['reservation-interrupted']['hit']['duringOutage'], 'reserved')
+        self.assertEqual(observed['bind-interrupted']['duringOutage'], 'bound')
+        self.assertEqual(observed['completion-before-settlement']['outageBoundary'], 'bound')
+        self.assertEqual(observed['ttl-before-observation']['final']['state'], 'Completed')
+        # Each outage killed or stopped a manager without a grace period.
+        self.assertTrue(all('/pods/' in p or '/jobs/' in p for p in world.deleted))
+
+    def test_each_defect_fails_its_own_check(self):
+        for fault, failed in {
+                'skip-reserved': {'reservation-interrupted'},
+                'late-kill': {'reservation-interrupted'},
+                'unknown-ttl': {'ttl-before-observation', 'exact-settlement'},
+                'restart-container': {'bind-interrupted'},
+                'double-job': {'single-dispatch'},
+                'wrong-cost': {'exact-settlement'}}.items():
+            with self.subTest(fault=fault):
+                f, world = self.flow(fault)
+                with f.processes.scope(world.clock() + 7200):
+                    f.a10()
+                results = self.results(f)
+                self.assertEqual({k for k, v in results.items() if v != 'PASS'} & failed, failed, results)
+                for name in failed:
+                    self.assertTrue([c for c in f.checks if c['check'] == name], 'a failed check must still be recorded')
+
+
+def receipt(**fields):
+    value = dict(id='x', state='Running', attempt=1, jobName='x')
+    value.update(fields)
+    return value
+
+
+def snapshot(stages=(), tasks=(), project=None, jobs=(), pods=()):
+    return dict(Project=[project] if project else [], Stage=list(stages), Task=list(tasks), Job=list(jobs), Pod=list(pods))
+
+
+def stage(name, status=None, conditions=(), parent=None, key='root', uid=None, **spec):
+    owner = ref('Project', 'p', 'P') if parent is None else ref('Stage', parent, parent + '-uid')
+    return dict(kind='Stage', metadata=dict(name=name, uid=uid or name + '-uid'),
+                spec=dict(projectRef=ref('Project', 'p', 'P'), parentRef=owner, parentAdmission=dict(childKey=key), **spec),
+                status=dict(status or {}, conditions=list(conditions)))
+
+
+def task(name, status=None, conditions=(), stage_uid='root-uid', revision=1):
+    return dict(kind='Task', metadata=dict(name=name, uid=name + '-uid'),
+                spec=dict(projectRef=ref('Project', 'p', 'P'), stageRef=dict(uid=stage_uid, revision=revision)),
+                status=dict(status or {}, conditions=list(conditions)))
+
+
+def held(kind, reason, message):
+    return dict(type=kind, status='False', reason=reason, message=message)
+
+
+class JudgmentTests(unittest.TestCase):
+    def test_boundary_names_each_durable_write(self):
+        cases = [({}, 'intent'), (dict(reservation=dict(cents=10)), 'reserved'),
+                 (dict(reservation=dict(cents=10), dispatchStartedAt='t'), 'dispatching'),
+                 (dict(reservation=dict(cents=10), dispatchStartedAt='t', jobUID='j'), 'bound'),
+                 (dict(jobUID='j', state='Completed'), 'terminal-unsettled'),
+                 (dict(jobUID='j', state='Unknown', settled=True, settledCostCents=10), 'settled')]
+        for fields, expected in cases:
+            with self.subTest(expected=expected):
+                rows = flow.receipts(snapshot([stage('root', dict(plannerExecution=receipt(**fields)))]), 'P')
+                self.assertEqual(flow.boundary(rows[0]), expected)
+
+    def test_contention_requires_exact_hold_and_another_occupant(self):
+        busy = task('a', dict(stageExecution=receipt(state='Running', jobUID='j')))
+        hold = task('b', conditions=[held('StageDispatchReady', 'StageDispatchHeld', 'ancestor Stage root executor concurrency is full')])
+        self.assertEqual([h['role'] for h in flow.contended(snapshot([stage('root')], [busy, hold]), 'P', 'root')], ['executor'])
+        for name, tasks in {
+                'no occupant': [hold],
+                'self occupied': [task('b', dict(stageExecution=receipt(state='Running')), hold['status']['conditions'])],
+                'other ancestor': [busy, task('b', conditions=[held('StageDispatchReady', 'StageDispatchHeld', 'ancestor Stage other executor concurrency is full')])],
+                'other reason': [busy, task('b', conditions=[held('StageDispatchReady', 'StageDispatchBlocked', 'ancestor Stage root executor concurrency is full')])],
+                'settled occupant': [task('a', dict(stageExecution=receipt(state='Completed', settled=True, settledCostCents=1))), hold]}.items():
+            with self.subTest(case=name):
+                self.assertEqual(flow.contended(snapshot([stage('root')], tasks), 'P', 'root'), [])
+
+    def test_shared_verifier_limit_counts_checks_and_outcomes(self):
+        outcome = stage('child', dict(verificationExecution=receipt(state='Running')), parent='root', key='child')
+        hold = task('b', conditions=[held('StageCheckReady', 'StageCheckHeld', flow.verifier_full('root'))])
+        found = flow.contended(snapshot([stage('root'), outcome], [hold]), 'P', 'root')
+        self.assertEqual([(h['role'], h['occupiedBy']) for h in found], [('taskcheck', ['Stage/child'])])
+        planner = stage('child', dict(plannerExecution=receipt(state='Requested')), parent='root', key='child')
+        waiting = stage('other', conditions=[held('PlannerIntentReady', 'PlannerIntentHeld', flow.PLANNER_FULL)], parent='root', key='other')
+        self.assertEqual([h['role'] for h in flow.contended(snapshot([stage('root'), planner, waiting]), 'P', 'root')], ['planner'])
+        # A terminal unsettled executor still occupies its slot; a terminal planner does not.
+        counts = flow.occupancy(snapshot([stage('root', dict(plannerExecution=receipt(state='Completed')))],
+                                         [task('a', dict(stageExecution=receipt(state='Unknown')))]), 'P')
+        self.assertEqual((counts['planner'], counts['executor']), ([], ['Task/a']))
+
+    def exact(self, **change):
+        rows = [stage('root', dict(plannerExecution=receipt(id='p', state='Completed', settled=True, settledCostCents=1, reservation=dict(cents=10)))),
+                ]
+        tasks = [task('a', dict(stageExecution=receipt(id='e', state='Unknown', settled=True, settledCostCents=10, reservation=dict(cents=10))))]
+        project = dict(kind='Project', metadata=dict(name='p', uid='P'), status=dict(budget=dict(costSpentCents=11, unknownCostDispatches=1)))
+        budget = dict(reservedCents=0, reservationCount=0, recordedCents=11, attribution=dict(roles=dict(planner=1, executor=10), unattributedCents=0))
+        s = snapshot(rows, tasks, project)
+        missing = change.pop('nobudget', False)
+        for path, value in change.items():
+            holder, key = {'spent': (project['status']['budget'], 'costSpentCents'), 'unknown': (project['status']['budget'], 'unknownCostDispatches'),
+                           'pending': (project['status']['budget'], 'pendingUsage'), 'reserved': (budget, 'reservedCents'),
+                           'count': (budget, 'reservationCount'), 'recorded': (budget, 'recordedCents'),
+                           'unattributed': (budget['attribution'], 'unattributedCents'), 'roles': (budget['attribution'], 'roles'),
+                           'cents': (tasks[0]['status']['stageExecution'], 'settledCostCents'),
+                           'settled': (tasks[0]['status']['stageExecution'], 'settled'),
+                           'id': (tasks[0]['status']['stageExecution'], 'id')}[path]
+            holder[key] = value
+        return flow.settlement(s, project, None if missing else budget, 1)
+
+    def test_settlement_is_exact_and_names_every_difference(self):
+        passed, observed = self.exact()
+        self.assertTrue(passed, observed['problems'])
+        for change in (dict(spent=12), dict(unknown=0), dict(pending=dict(sourceKind='Task')), dict(reserved=10), dict(count=1),
+                       dict(recorded=10), dict(unattributed=1), dict(roles=dict(planner=1)), dict(cents=9, spent=10, recorded=10,
+                       roles=dict(planner=1, executor=9)), dict(settled=False), dict(id='p'), dict(nobudget=True)):
+            with self.subTest(change=change):
+                passed, observed = self.exact(**change)
+                self.assertFalse(passed)
+                self.assertTrue(observed['problems'])
+
+    def test_join_hold_needs_the_stale_pin_and_no_dispatch(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        pin = [dict(target=ref('Stage', 'left', 'left-uid'), revision=1, evidence='accepted')]
+        join = stage('join', key='join', parent='root', executionDependencies=pin)
+        waiting = task('j', conditions=[held('StageDispatchReady', 'PrerequisiteRevisionChanged', 'Stage left is changing revision')],
+                       stage_uid='join-uid')
+        root = stage('root')
+        self.assertTrue(f.join_hold(snapshot([root, join], [waiting]), 'P', 'left-uid', 1)['passed'])
+        repinned = copy.deepcopy(join)
+        repinned['spec']['executionDependencies'][0]['revision'] = 2
+        started = copy.deepcopy(waiting)
+        started['status']['stageExecution'] = receipt(dispatchStartedAt='t')
+        ready = task('j', conditions=[dict(type='StageDispatchReady', status='True', reason='StageExecutionObserved')], stage_uid='join-uid')
+        for name, value in {'re-pinned': snapshot([root, repinned], [waiting]), 'dispatched': snapshot([root, join], [started]),
+                            'not held': snapshot([root, join], [ready])}.items():
+            with self.subTest(case=name):
+                self.assertFalse(f.join_hold(value, 'P', 'left-uid', 1)['passed'])
+
+    def test_limit_observer_records_every_violation(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        state = dict(snapshots=0, max={}, violations=[], holds={})
+        observe = f.watch_limits('P', dict(executor=1), state)
+        two = [task(n, dict(stageExecution=receipt(id=n, state='Running'))) for n in 'ab']
+        observe(snapshot([stage('root')], two[:1]))
+        self.assertEqual((state['max'], state['violations']), ({'executor': 1}, []))
+        observe(snapshot([stage('root')], two))
+        self.assertEqual(state['max'], {'executor': 2})
+        self.assertEqual(len(state['violations']), 1)
+
+
+class Repository(World):
+    """The fixture remote: a real seed repository whose fetches are recorded."""
+
+    def __init__(self, seed):
+        super().__init__()
+        self.seed, self.fetched = seed, []
+
+    def kubectl(self, args, input_bytes):
+        if args[0] == 'exec':
+            command = args[args.index('--') + 1:]
+            if 'bundle' in command and 'create' in command:
+                return qualify.Runner().call(['git', '-C', self.seed, 'bundle', 'create', '-', 'main'])
+            self.fetched.append((command[-1], input_bytes))
+            return b''
+        return super().kubectl(args, input_bytes)
+
+
+class BaseTests(unittest.TestCase):
+    def test_reviewed_replacements_bind_their_project_and_plan_commit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            seed = pathlib.Path(directory) / 'seed'
+            seed.mkdir()
+            (seed / 'README.md').write_text('# fixture\n')
+            git = ['git', '-C', str(seed), '-c', 'user.name=F', '-c', 'user.email=f@example.invalid', '-c', 'commit.gpgsign=false']
+            for args in (['init', '-q', '-b', 'main'], ['add', '.'], ['commit', '-qm', 'seed']):
+                qualify.Runner().call(git + args)
+            root = pathlib.Path(directory) / 'root'
+            root.mkdir()
+            world = Repository(str(seed))
+            f = flow.Flow(target(), root, ('A08',), world, world.sleep)
+            f.run_id = 'offline'
+            requests = []
+            f.plan_digest = lambda request: requests.append(request) or 'd' * 64
+            pending = dict(metadata=dict(name='flow-a08', uid='project-uid'), spec=dict(stageDefaults=dict(planning=dict(enabled=True))))
+            base, replacement = f.a08_base(pending)
+            reviewed = root / 'git-a08'
+            show = lambda commit, path: qualify.Runner().call(['git', '-C', str(reviewed), 'show', f'{commit}:{path}'])  # noqa: E731
+            parent = qualify.Runner().call(['git', '-C', str(reviewed), 'rev-parse', base + '^']).decode().strip()
+            for n in (2, 3):
+                ref_ = replacement(n)
+                self.assertEqual((ref_['commit'], ref_['sourceUID']), (base, 'project-uid'))
+                document = json.loads(show(base, ref_['path']))
+                self.assertEqual(flow.shared.sha(show(base, ref_['path'])), ref_['sha256'])
+                plan = document['plan']
+                self.assertEqual((plan['revision'], plan['digest']), (n, 'd' * 64))
+                for key in ('artifact', 'childrenManifest'):
+                    self.assertEqual((plan[key]['commit'], plan[key]['sourceUID']), (parent, 'project-uid'))
+                    self.assertEqual(flow.shared.sha(show(parent, plan[key]['path'])), plan[key]['sha256'])
+                children = json.loads(show(parent, plan['childrenManifest']['path']))
+                prompt = show(parent, children['children'][0]['spec']['promptPath']).decode()
+                self.assertIn('PARALLEL_FIRST_TASK', prompt)
+                self.assertEqual('INSPECT_WORKTREE' in prompt, n == 2)
+            # The digest helper saw the live Project and the replaced branch's own chain.
+            self.assertEqual([r['project'] for r in requests], [pending, pending])
+            self.assertEqual([len(r['ancestors']) for r in requests], [2, 2])
+            self.assertEqual(world.fetched[0][0].split()[-1], 'main:refs/heads/qualification/offline/a08')
+
+
+class EvidenceTests(unittest.TestCase):
+    def flow(self, directory, execute):
+        f = flow.Flow(target(), directory, ('A09',), World())
+        f.execute = lambda: execute(f)
+        return f
+
+    def test_unrecorded_or_failed_checks_fail_the_run(self):
+        names = [n for n, _ in flow.CHECKS['A09']]
+        for name, execute in {
+                'none': lambda f: None,
+                'one failed': lambda f: [f.record('A09', n, n != 'outcome-hold') for n in names],
+                'repeated': lambda f: [f.record('A09', n, True) for n in names + names[:1]]}.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as directory:
+                f = self.flow(directory, execute)
+                self.assertEqual(f.run(), 'FAIL')
+                evidence = json.loads((pathlib.Path(directory) / 'evidence.json').read_text())
+                self.assertEqual(evidence['state'], 'FAIL')
+        with tempfile.TemporaryDirectory() as directory:
+            f = self.flow(directory, lambda f: [f.record('A09', n, True) for n in names])
+            self.assertEqual(f.run(), 'PASS')
+            self.assertEqual({r['result'] for r in json.loads((pathlib.Path(directory) / 'evidence.json').read_text())['checks']}, {'PASS'})
+
+    def test_records_only_known_checks_and_only_true_passes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            f = flow.Flow(target(), directory, ('A09',), World())
+            with self.assertRaises(flow.Failure):
+                f.record('A09', 'invented', True)
+            f.record('A09', 'planner-hold', 'yes')
+            self.assertEqual(f.checks[-1]['result'], 'FAIL')
+
+
+class InputTests(unittest.TestCase):
+    def test_default_is_inert_and_lists_every_check(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(flow.main([]), 0)
+        value = json.loads(out.getvalue())
+        self.assertEqual((value['mode'], value['liveActions']), ('INERT', 'NOT RUN'))
+        self.assertEqual({p: len(v) for p, v in value['procedures'].items()}, {p: len(flow.CHECKS[p]) for p in flow.PROCEDURES})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            flow.main(['plan', '--procedure', 'A10'])
+        self.assertEqual(list(json.loads(out.getvalue())['procedures']), ['A10'])
+
+    def test_execution_needs_every_identity(self):
+        with self.assertRaisesRegex(flow.Failure, '--kubeconfig.*--node-uid.*--tide'):
+            flow.main(['execute'])
+
+    def test_cli_output_keeps_exit_status(self):
+        class Shell(qualify.Runner):
+            def call(self, args, **kwargs):
+                assert args[:3] == ['sh', '-c', '"$@" 2>&1; echo "tide-exit=$?"'] and kwargs['allow_nonzero']
+                return b'Stage snapshot changed, inspect again\ntide-exit=1\n'
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), Shell())
+        self.assertEqual(f.tide_output('rescope', 'stage/x'), (1, 'Stage snapshot changed, inspect again\n'))
+
+    def test_rescope_names_the_inspected_revision_exactly(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        calls = []
+        f.tide_output = lambda *args: calls.append(args) or (0, 'stage/left revision 1 → 2 (drain) affects 1 Stage(s) and 1 Task(s).')
+        scope = dict(metadata=dict(name='left', uid='L', resourceVersion='42'), spec=dict(projectRef=ref('Project', 'p', 'P')),
+                     status=dict(admittedRevision=dict(key=dict(revision=1, planDigest='a' * 64))))
+        result = f.rescope(scope, 'req', 'drain', dict(path='r.json'), 'why')
+        preview, applied = calls
+        self.assertEqual((preview[-1], applied[-1]), ('--dry-run', '--force'))
+        flags = dict(zip(preview[2:-1:2], preview[3:-1:2]))
+        self.assertEqual({k: flags[k] for k in ('--expected-uid', '--project-uid', '--resource-version', '--revision', '--digest', '--to-revision', '--mode')},
+                         {'--expected-uid': 'L', '--project-uid': 'P', '--resource-version': '42', '--revision': '1',
+                          '--digest': 'a' * 64, '--to-revision': '2', '--mode': 'drain'})
+        self.assertEqual(result['fromRevision'], 1)
+        f.tide_output = lambda *args: calls.append(args) or (1, 'refused')
+        calls.clear()
+        self.assertEqual(f.rescope(scope, 'req', 'drain', {}, 'why')['force']['exit'], None)
+        self.assertEqual(len(calls), 1, 'a refused preview must not be forced')
+
+
+if __name__ == '__main__':
+    unittest.main()
