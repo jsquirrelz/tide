@@ -24,6 +24,13 @@ and absence of active Jobs or pending charges, we removed the fixture
 webhooks and scaled its four deployments to zero. We retained the 12
 terminal worker Pods and paused the dedicated node.
 
+[Snapshots 44–46](evidence/stage-a02-nested2-b3212dca/intent-timing.json)
+place loop start at 01:51:10 UTC and the intent-ready transition at
+01:54:21 UTC, 191 seconds later. For a 12-minute loop the controller
+sets aside 180 seconds for activation if the worker uses its maximum
+allowance. Profile the interval from intent persistence to readiness
+before repeating the run. The snapshots do not isolate the slow call.
+
 The diagnostic does not qualify A02. The two nested failures occurred
 at different points in dispatch and need separate regression coverage.
 
