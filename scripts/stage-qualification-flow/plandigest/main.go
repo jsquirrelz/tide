@@ -80,8 +80,10 @@ func digest(req *request) (string, error) {
 		return "", err
 	}
 	next := current.DeepCopy()
-	next.Spec = tidev1.StageSpec{ProjectRef: current.Spec.ProjectRef, ParentRef: current.Spec.ParentRef, ParentAdmission: current.Spec.ParentAdmission,
-		Title: p.Title, Goal: p.Goal, ContextRefs: p.ContextRefs, Policy: p.Policy, Plan: p.Plan, Budget: p.Budget, Concurrency: p.Concurrency}
+	next.Spec = tidev1.StageSpec{
+		ProjectRef: current.Spec.ProjectRef, ParentRef: current.Spec.ParentRef, ParentAdmission: current.Spec.ParentAdmission,
+		Title: p.Title, Goal: p.Goal, ContextRefs: p.ContextRefs, Policy: p.Policy, Plan: p.Plan,
+		Budget: p.Budget, Concurrency: p.Concurrency}
 	if len(planning) > 0 {
 		next.Spec.PlanningPrerequisites = planning
 	}
@@ -94,13 +96,15 @@ func digest(req *request) (string, error) {
 	limits := req.Project.Spec.StageLimits
 	switch p.Plan.ChildMode {
 	case "tasks":
-		manifest, err := stage.DecodeTaskProposalsWithLimits(req.Manifest, limits, func(*stage.TaskProposal) error { return nil })
+		accept := func(*stage.TaskProposal) error { return nil }
+		manifest, err := stage.DecodeTaskProposalsWithLimits(req.Manifest, limits, accept)
 		if err != nil {
 			return "", err
 		}
 		return stage.ManifestPlanDigest(next, manifest, policy)
 	case "stages":
-		manifest, err := stage.DecodeStageProposalsWithLimits(req.Manifest, limits, func(*stage.StageProposal) error { return nil })
+		accept := func(*stage.StageProposal) error { return nil }
+		manifest, err := stage.DecodeStageProposalsWithLimits(req.Manifest, limits, accept)
 		if err != nil {
 			return "", err
 		}
