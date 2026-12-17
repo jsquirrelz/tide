@@ -1,0 +1,772 @@
+"""Offline controls. Git is real. kubectl, helm, openssl and the tide CLI are fakes; no cluster is contacted."""
+import contextlib
+import copy
+import hashlib
+import io
+import json
+import pathlib
+import tempfile
+import unittest
+
+import yaml
+
+import admission
+import fixture_server
+
+base = admission.base
+NODE = '11111111-2222-3333-4444-555555555555'
+NS = 'tide-offline'
+TIDE = '/fixture/tide'
+ROLE = NS + '-manager-role'
+ACCOUNT = NS + '-controller-manager'
+
+
+def target():
+    images = {role: f'docker.io/library/tide-candidate-{role}@sha256:{index:064x}' for index, role in enumerate(base.ROLES, 1)}
+    return base.Target('/fixture/kubeconfig', 'fixture', NODE, NS, images, TIDE)
+
+
+def digest_name(kind, *parts):
+    project_uid, parent_uid, revision, key = parts
+    return admission.expected_task_name(project_uid, parent_uid, revision, key).replace('task-', kind + '-', 1)
+
+
+def log_line(name, error):
+    return json.dumps(dict(level='error', msg='Reconciler error', name=name, namespace=NS, error=error))
+
+
+class Cluster(base.Runner):
+    """A deterministic cluster and manager with virtual time. Each fault corrupts one behaviour."""
+
+    def __init__(self, repository, *faults):
+        super().__init__()
+        self.real, self.repository, self.faults = base.Runner(), repository, set(faults)
+        self.now, self.count, self.commands, self.objects, self.born = 0., 0, [], {}, {}
+        self.flags, self.node, self.logs, self.plans, self.deleted = None, NODE, [], {}, []
+        self.blobs = {}
+
+    # -- clock and identity
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def uid(self):
+        self.count += 1
+        return f'00000000-0000-0000-0000-{self.count:012d}'
+
+    def touch(self, value):
+        self.count += 1
+        value['metadata']['resourceVersion'] = str(self.count)
+
+    def add(self, value):
+        value = copy.deepcopy(value)
+        key = value['kind'], value['metadata']['name']
+        if key in self.objects:
+            raise base.Failure(f'{key} already exists')
+        value['metadata'].update(uid=self.uid(), generation=1)
+        value.setdefault('status', {})
+        self.touch(value)
+        self.objects[key] = value
+        self.born[value['metadata']['uid']] = self.now
+        return value
+
+    def items(self, kind):
+        return [v for (k, _), v in self.objects.items() if k == kind]
+
+    def by_uid(self, uid):
+        return next((v for v in self.objects.values() if v['metadata']['uid'] == uid), None)
+
+    def log(self, name, error):
+        self.logs.append(log_line(name, error))
+
+    # -- manager
+
+    def manager_pod(self):
+        return next((v for v in self.items('Pod') if v['metadata'].get('labels', {}).get('control-plane')), None)
+
+    def start_manager(self, restarted=False):
+        old = self.manager_pod()
+        if old:
+            del self.objects['Pod', old['metadata']['name']]
+        self.logs = []
+        admission_on, dispatch_on = self.flags
+        args = [f'--stage-admission-enabled={str(admission_on).lower()}', f'--stage-dispatch-enabled={str(dispatch_on).lower()}']
+        self.add(dict(kind='Pod', metadata=dict(name=f'manager-{self.count}', labels={'control-plane': 'controller-manager'}),
+                      spec=dict(serviceAccountName=ACCOUNT, containers=[dict(name='manager', args=args, image=target().images['manager'])]),
+                      status=dict(conditions=[dict(type='Ready', status='True')])))
+        if restarted:
+            self.after_restart()
+
+    def after_restart(self):
+        for stage in self.items('Stage'):
+            status = stage['status']
+            pending, admitted = status.get('pendingRevision'), status.get('admittedRevision')
+            if 'replan-after-restart' in self.faults and pending and not admitted:
+                self.job(admission.PLANNER_PREFIX + 'again-' + stage['metadata']['uid'], stage)
+            if 'duplicate-child-after-restart' in self.faults and pending and not admitted and self.children(stage):
+                first = self.children(stage)[0]
+                duplicate = copy.deepcopy(first)
+                duplicate['metadata'] = dict(name=first['metadata']['name'] + '-dup', ownerReferences=first['metadata']['ownerReferences'])
+                self.add(duplicate)
+            if 'reseal-after-restart' in self.faults and admitted:
+                admitted['seal'] = hashlib.sha256(admitted['seal'].encode()).hexdigest()
+                self.touch(stage)
+
+    def allowed(self, resource):
+        role = self.objects.get(('ClusterRole', ROLE))
+        return bool(role) and any(resource in r.get('resources', []) for r in role['rules'])
+
+    # -- controller model
+
+    def advance(self):
+        if self.flags is None:
+            return
+        for project in self.items('Project'):
+            if project['spec'].get('topologyMode') == 'stages':
+                self.project_step(project)
+        for stage in list(self.items('Stage')):
+            if ('Stage', stage['metadata']['name']) in self.objects:
+                self.stage_step(stage)
+
+    def project_step(self, project):
+        status, name = project['status'], project['metadata']['name']
+        if not status.get('git') and self.now - self.born[project['metadata']['uid']] >= 5:
+            status['git'] = dict(cloneComplete=True, baseSHA=project['spec']['git']['baseRef'], branchName='tide/run')
+        if status.get('stageRootAdmission'):
+            return
+        reason = 'RootAdmissionPending' if self.flags[0] else 'StageRuntimeUnavailable'
+        status['conditions'] = [dict(type='StageReady', status='False', reason=reason, message='')]
+        if self.flags[0] and status.get('git'):
+            error = self.admit_root(project)
+            if error:
+                self.log(name, error)
+
+    def admit_root(self, project):
+        ref, limits, status = project['spec']['stageRootManifest'], project['spec'].get('stageLimits') or {}, project['status']
+        location = ref['commit'] + ':' + ref['path']
+        if location not in self.blobs:
+            self.blobs[location] = self.real.call(['git', '--git-dir', self.repository, 'show', location])
+        raw = self.blobs[location]
+        if len(raw) > limits.get('maxManifestBytes', 262144):
+            return 'manifest blob exceeds configured byte limit'
+        manifest = json.loads(raw)
+        children, most = manifest['children'], limits.get('maxChildren', 16)
+        if len(children) > most:
+            return f'child manifest requires an array of at most {most} children'
+        keys = [c['childKey'] for c in children]
+        duplicate = len(set(keys)) != len(keys)
+        if duplicate and 'decode-records-pending' not in self.faults:
+            return 'invalid or duplicate manifest child key'
+        if not status.get('stageRootPending'):
+            status['stageRootPending'] = dict(key=dict(revision=1, planDigest=hashlib.sha256(raw).hexdigest()))
+            self.touch(project)
+        if duplicate:
+            return 'invalid or duplicate manifest child key'
+        for c in children:
+            for d in c['spec'].get('executionDependencies', []):
+                if d['childKey'] == c['childKey']:
+                    return 'child cannot depend on itself'
+                if d['childKey'] not in keys:
+                    return f'unresolved manifest child key "{d["childKey"]}"'
+        deps = {c['childKey']: [d['childKey'] for d in c['spec'].get('executionDependencies', [])] for c in children}
+        if any(self.reaches(deps, d, k) for k in deps for d in deps[k]):
+            return 'project dependency barrier cycle: cycle detected'
+        puid, pending = project['metadata']['uid'], status['stageRootPending']
+        made = {}
+        for c in children:
+            spec = dict(projectRef=self.ref(project), parentRef=self.ref(project), title=c['spec']['title'], goal=c['spec']['goal'],
+                        parentAdmission=dict(revision=1, planDigest=pending['key']['planDigest'], childKey=c['childKey']))
+            if 'policy' in c['spec']:
+                spec['policy'] = c['spec']['policy']
+            made[c['childKey']] = self.add(dict(apiVersion=base.TIDE_API, kind='Stage', spec=spec, metadata=dict(
+                name=digest_name('stage', puid, puid, 1, c['childKey']), ownerReferences=[self.owner(project)])))
+        for key, deps_of in deps.items():
+            if deps_of:
+                made[key]['spec']['executionDependencies'] = [dict(target=self.ref(made[d]), revision=1, evidence='accepted') for d in deps_of]
+        status['stageRootAdmission'] = dict(pending, seal='root-' + pending['key']['planDigest'], admittedAt=str(self.now))
+        status['conditions'] = [dict(type='StageReady', status='False', reason='RootStagesPending', message='')]
+        self.touch(project)
+
+    @staticmethod
+    def reaches(deps, start, goal, seen=()):
+        return start == goal or start not in seen and any(Cluster.reaches(deps, n, goal, seen + (start,)) for n in deps.get(start, []))
+
+    @staticmethod
+    def ref(value):
+        return dict(kind=value['kind'], name=value['metadata']['name'], uid=value['metadata']['uid'])
+
+    @staticmethod
+    def owner(value):
+        return dict(apiVersion=base.TIDE_API, kind=value['kind'], name=value['metadata']['name'], uid=value['metadata']['uid'], controller=True)
+
+    def job(self, name, owner):
+        project_uid = owner['spec']['projectRef']['uid']
+        return self.add(dict(kind='Job', metadata=dict(name=name, ownerReferences=[self.owner(owner)],
+                                                         labels={'tideproject.k8s/project-uid': project_uid})))
+
+    def children(self, stage):
+        uid = stage['metadata']['uid']
+        return [v for v in self.items('Stage') if v['spec']['parentRef']['uid'] == uid] + \
+            [t for t in self.items('Task') if (t['spec'].get('stageRef') or {}).get('uid') == uid]
+
+    def project_of(self, value):
+        return self.by_uid(value['spec']['projectRef']['uid'])
+
+    def stage_step(self, stage):
+        admission_on, dispatch_on = self.flags
+        project, status, uid = self.project_of(stage), stage['status'], stage['metadata']['uid']
+        planner = status.get('plannerExecution')
+        if not planner or planner['revision'] < status.get('repairRevision', 0):
+            if dispatch_on:
+                revision = status.get('repairRevision', 1)
+                job = self.job(f'{admission.PLANNER_PREFIX}{revision}-{uid}', stage)
+                status['plannerExecution'] = dict(id=job['metadata']['name'], jobUID=job['metadata']['uid'], revision=revision, at=self.now)
+                self.touch(stage)
+            return
+        if not planner.get('settled'):
+            if self.now - planner['at'] >= 3:
+                self.publish(stage, project, planner['revision'])
+            return
+        pending, admitted = status.get('pendingRevision'), status.get('admittedRevision')
+        if pending and (not admitted or admitted['key'] != pending['key']):
+            mode = ((stage['spec'].get('policy') or {}).get('approval') or {}).get('mode') or \
+                project['spec']['stageDefaults']['approval']['mode']
+            approval = status.get('approval') or {}
+            if mode == 'required' and approval.get('key') != pending['key']:
+                if (status.get('conditions') or [{}])[0].get('reason') != 'ApprovalRequired':
+                    status['conditions'] = [dict(type='Ready', status='False', reason='ApprovalRequired', message='')]
+                    self.touch(stage)
+                return
+            if admission_on:
+                error = self.materialize(stage, project)
+                if error:
+                    self.log(stage['metadata']['name'], error)
+            return
+        if not admitted or not dispatch_on:
+            return
+        for child in self.children(stage):
+            if child['kind'] == 'Task' and not [j for j in self.items('Job') if j['metadata']['ownerReferences'][0]['uid'] == child['metadata']['uid']]:
+                self.job('tide-stage-task-' + child['metadata']['uid'], child)
+        plan = self.plans[uid, admitted['key']['revision']]
+        repairs = project['spec']['stageDefaults']['verification'].get('maxRepairAttempts', 0)
+        if not plan['manifest']['children'] and admitted['key']['revision'] == 1 and repairs and not status.get('repairRevision') \
+                and fixture_server.outcome(self.subject(plan))['verdict'] == 'REPAIRABLE':
+            status['repairRevision'] = 2
+            status['conditions'] = [dict(type='Ready', status='False', reason='StageRepairRequested', message='')]
+            self.touch(stage)
+
+    @staticmethod
+    def subject(plan):
+        return dict(subject=dict(scope=dict(priorPlan=dict(acceptance=plan['acceptance'], noWork=plan.get('noWork')))))
+
+    def publish(self, stage, project, revision):
+        pinned = dict(scope=dict(goal=stage['spec']['goal'], projectRef=stage['spec']['projectRef']), targetRevision=revision,
+                      baseCommit=project['status']['git']['baseSHA'], repair=dict(findings=['missing first.txt'] if revision > 1 else []))
+        plan = fixture_server.emission(pinned)
+        digest = hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
+        self.plans[stage['metadata']['uid'], revision] = plan
+        stage['spec']['plan'] = dict(revision=revision, digest=digest, childMode=plan['manifest']['childMode'])
+        stage['status']['pendingRevision'] = dict(key=dict(revision=revision, planDigest=digest), childMode=plan['manifest']['childMode'])
+        stage['status']['plannerExecution']['settled'] = True
+        stage['metadata']['generation'] += 1
+        self.touch(stage)
+
+    def members(self, project_uid):
+        return [s for s in self.items('Stage') if s['spec']['projectRef']['uid'] == project_uid] + \
+            [t for t in self.items('Task') if (t['spec'].get('projectRef') or {}).get('uid') == project_uid]
+
+    def desired(self, stage, project, pending):
+        plan = self.plans[stage['metadata']['uid'], pending['key']['revision']]
+        kind = 'Task' if plan['manifest']['childMode'] == 'tasks' else 'Stage'
+        result = []
+        for c in plan['manifest']['children']:
+            name = digest_name(kind.lower(), project['metadata']['uid'], stage['metadata']['uid'], pending['key']['revision'], c['childKey'])
+            if kind == 'Task':
+                spec = dict(c['spec'], projectRef=self.ref(project), stageRef=dict(
+                    name=stage['metadata']['name'], uid=stage['metadata']['uid'], childKey=c['childKey'], **pending['key']))
+            else:
+                spec = dict(c['spec'], projectRef=self.ref(project), parentRef=self.ref(stage),
+                            parentAdmission=dict(childKey=c['childKey'], **pending['key']))
+            result.append(dict(apiVersion=base.TIDE_API, kind=kind, spec=spec,
+                               metadata=dict(name=name, ownerReferences=[self.owner(stage)])))
+        return result
+
+    def materialize(self, stage, project):
+        pending, puid = stage['status']['pendingRevision'], project['metadata']['uid']
+        wanted = self.desired(stage, project, pending)
+        missing = [w for w in wanted if (w['kind'], w['metadata']['name']) not in self.objects]
+        error = self.capacity(project, missing)
+        if error and 'over-limit-admitted' not in self.faults:
+            if 'partial-over-limit' in self.faults and missing:
+                self.add(missing[0])
+            return error
+        for value in wanted:
+            existing = self.objects.get((value['kind'], value['metadata']['name']))
+            if existing:
+                if existing['metadata'].get('ownerReferences') != value['metadata']['ownerReferences']:
+                    if 'adopt-foreign' in self.faults:
+                        existing['metadata']['ownerReferences'] = value['metadata']['ownerReferences']
+                        self.touch(existing)
+                    if 'label-foreign' in self.faults:
+                        existing['metadata'].setdefault('labels', {})['tideproject.k8s/stage-uid'] = stage['metadata']['uid']
+                        self.touch(existing)
+                    return 'pending child identity or ownership collision'
+                continue
+            quota = self.objects.get(('ResourceQuota', admission.QUOTA))
+            if value['kind'] == 'Task' and quota:
+                used, hard = len(self.items('Task')), int(quota['spec']['hard']['count/tasks.tideproject.k8s'])
+                if used >= hard:
+                    return (f'tasks.tideproject.k8s "{value["metadata"]["name"]}" is forbidden: exceeded quota: {admission.QUOTA}, '
+                            f'requested: count/tasks.tideproject.k8s=1, used: count/tasks.tideproject.k8s={used}, '
+                            f'limited: count/tasks.tideproject.k8s={hard}')
+            self.add(value)
+        if not self.allowed('stages/status') and 'rbac-ignored' not in self.faults:
+            return f'stages.tideproject.k8s "{stage["metadata"]["name"]}" is forbidden: cannot patch resource "stages/status"'
+        stage['status']['admittedRevision'] = dict(pending, seal=hashlib.sha256(json.dumps(
+            sorted(c['metadata']['uid'] for c in self.children(stage))).encode()).hexdigest(), admittedAt=str(self.now))
+        stage['status']['conditions'] = [dict(type='Ready', status='False', reason='StageAcceptancePending', message='')]
+        self.touch(stage)
+        return None
+
+    def capacity(self, project, missing):
+        limits, uid = project['spec'].get('stageLimits') or {}, project['metadata']['uid']
+        members = self.members(uid) + missing
+        stages, tasks = sum(m['kind'] == 'Stage' for m in members), sum(m['kind'] == 'Task' for m in members)
+        most_stages, most_tasks = limits.get('maxActiveStages', 64), limits.get('maxActiveTasks', 256)
+        if stages > most_stages or tasks > most_tasks:
+            return f'project active capacity exceeded: Stages {stages}/{most_stages}, Tasks {tasks}/{most_tasks}'
+        hypothetical = dict(Stage=[m for m in members if m['kind'] == 'Stage'], Task=[m for m in members if m['kind'] == 'Task'])
+        for value in hypothetical['Stage'] + hypothetical['Task']:
+            value['metadata'].setdefault('uid', 'proposed-' + value['metadata']['name'])
+        if admission.expanded_edges(hypothetical, uid) > limits.get('maxExpandedEdges', 4096):
+            return 'expanded Project dependency graph exceeds configured edge limit'
+        return None
+
+    # -- command surface
+
+    def call(self, args, seconds=30, input_bytes=None, limit=64 * 1024**2, allow_nonzero=False):
+        self.check()
+        self.commands.append(args)
+        self.now += .1
+        if args[0] == 'git':
+            return self.real.call(args, 60, input_bytes, limit, allow_nonzero)
+        if args[0] == 'sh':
+            inner = args[4:]
+            code, output = self.run(inner, input_bytes)
+            if args[2].startswith('exec'):
+                return output
+            return output + f'\nEXIT={code}\n'.encode()
+        code, output = self.run(args, input_bytes)
+        if code and not allow_nonzero:
+            raise base.Failure('direct process nonzero exit')
+        return output
+
+    def run(self, args, input_bytes):
+        if args[0] == 'openssl':
+            for flag in ('-keyout', '-out'):
+                pathlib.Path(args[args.index(flag) + 1]).write_bytes(b'fixture ' + flag.encode())
+            return 0, b''
+        if args[0] == 'helm':
+            return self.helm(args)
+        if args[0] == TIDE:
+            return self.tide(args[args.index('--namespace') + 2:])
+        assert args[:6] == ['kubectl', '--kubeconfig', '/fixture/kubeconfig', '--context', 'fixture', '--request-timeout=25s'], args
+        self.advance()
+        return self.kubectl(args[6:], input_bytes)
+
+    def helm(self, args):
+        if 'tide-crds' in args:
+            return 0, yaml.safe_dump(dict(kind='CustomResourceDefinition', metadata=dict(name='stages.tideproject.k8s'),
+                                          spec=dict(versions=[dict(schema=dict(openAPIV3Schema=dict(type='object')))]))).encode()
+        if 'template' in args:
+            return 0, yaml.safe_dump_all(self.rendered()).encode()
+        values = json.loads(pathlib.Path(args[args.index('--values') + 1]).read_text())
+        self.flags = values['stageAdmissionEnabled'], values['stageDispatchEnabled']
+        for value in self.rendered():
+            if (value['kind'], value['metadata']['name']) not in self.objects:
+                value['metadata']['annotations'] = {'meta.helm.sh/release-name': NS, 'meta.helm.sh/release-namespace': NS}
+                self.add(value)
+        self.start_manager()
+        return 0, b''
+
+    def rendered(self):
+        rules = [dict(apiGroups=['tideproject.k8s'], resources=['plans/status', 'stages/status', 'tasks/status'], verbs=['get', 'patch', 'update']),
+                 dict(apiGroups=['tideproject.k8s'], resources=['stages', 'tasks'], verbs=['*'])]
+        return [dict(kind='ClusterRole', metadata=dict(name=ROLE), rules=rules),
+                dict(kind='ClusterRoleBinding', metadata=dict(name=NS + '-manager-rolebinding')),
+                dict(kind='ValidatingWebhookConfiguration', metadata=dict(name=NS + '-validating'), webhooks=[]),
+                dict(kind='Deployment', metadata=dict(name=NS + '-controller-manager'))]
+
+    def tide(self, args):
+        if args[0] == 'apply':
+            manifest = json.loads(pathlib.Path(args[args.index('-f') + 1]).read_text())
+            if manifest['spec'].get('topologyMode') == 'stages' and not self.flags[0]:
+                return 1, b'Error: stage admission is disabled'
+            self.add(manifest)
+            return 0, b''
+        assert args[0] == 'approve', args
+        if not args[1].startswith('stage/'):
+            return self.candidates(args[1])
+        flags = dict(zip(args[2::2], args[3::2]))
+        stage = self.objects.get(('Stage', args[1][6:]))
+        if stage['metadata']['uid'] != flags['--expected-uid'] or stage['metadata']['resourceVersion'] != flags['--resource-version'] \
+                or stage['spec']['projectRef']['uid'] != flags['--project-uid']:
+            return 1, b'Error: tide: Stage snapshot or Project identity changed; inspect again'
+        key = dict(revision=int(flags['--revision']), planDigest=flags['--digest'])
+        plan, pending = stage['spec'].get('plan') or {}, stage['status'].get('pendingRevision') or {}
+        if 'stale-approval-admits' not in self.faults and (
+                (plan.get('revision'), plan.get('digest')) != (key['revision'], key['planDigest']) or pending.get('key') != key):
+            return 1, b'Error: tide: Stage has no matching pending revision and reviewed artifact; inspect again'
+        stage['status']['approval'] = dict(key=key, actor=flags['--actor'])
+        self.touch(stage)
+        return 0, f'Recorded approval for {NS}/{args[1]} revision {key["revision"]} ({key["planDigest"]}); admission and dispatch checks remain pending.'.encode()
+
+    def candidates(self, name):
+        project = self.objects[('Project', name)]
+        lines = []
+        for stage in self.items('Stage'):
+            plan, pending = stage['spec'].get('plan'), stage['status'].get('pendingRevision')
+            if stage['spec']['projectRef']['uid'] != project['metadata']['uid'] or not plan or not pending:
+                continue
+            if (stage['status'].get('admittedRevision') or {}).get('key') == pending['key'] or (stage['status'].get('approval') or {}).get('key') == pending['key']:
+                continue
+            lines.append((stage, f"stage/{stage['metadata']['name']} revision {plan['revision']} digest {plan['digest']} "
+                                 f"UID {stage['metadata']['uid']} resourceVersion {stage['metadata']['resourceVersion']}"))
+        if 'ambiguous-approves' in self.faults and lines:
+            stage = lines[0][0]
+            stage['status']['approval'] = dict(key=stage['status']['pendingRevision']['key'], actor='ambiguous')
+            self.touch(stage)
+            return 0, b'Recorded approval'
+        detail = 'Pending Stage snapshots (inspect before approving):\n  ' + '\n  '.join(sorted(line for _, line in lines))
+        return 1, ('Error: tide: Stage approval requires an explicit stage/name and revision/identity flags. ' + detail).encode()
+
+    def kubectl(self, args, input_bytes):
+        verb = args[0]
+        if verb == 'create':
+            return self.create(args, json.loads(input_bytes))
+        if verb == 'patch':
+            return self.patch(args)
+        if verb == 'delete':
+            return self.delete(args, json.loads(input_bytes))
+        if verb == 'exec':
+            return self.exec(args, input_bytes)
+        if verb == 'logs':
+            assert args[3] == self.manager_pod()['metadata']['name']
+            return 0, '\n'.join(self.logs).encode()
+        if verb == 'auth':
+            allowed = self.allowed('stages/status') or 'rbac-ignored' in self.faults
+            return (0, b'yes') if allowed else (1, b'no')
+        assert verb == 'get', args
+        return 0, self.read(args[1:])
+
+    def refuse(self, webhook, message):
+        return 1, f'Error from server (Forbidden): admission webhook "{webhook}" denied the request: {message}'.encode()
+
+    def create(self, args, value):
+        dry = '--dry-run=server' in args
+        if dry and value['kind'] == 'Project':
+            refused = value['spec'].get('topologyMode') == 'stages' and not self.flags[0]
+            return (1, b'denied: stage admission is disabled') if refused else (0, b'project.tideproject.k8s/x created (server dry run)')
+        if value['kind'] == 'Stage':
+            project = self.objects.get(('Project', value['spec']['projectRef']['name']))
+            if not project or project['metadata']['uid'] != value['spec']['projectRef']['uid']:
+                return self.refuse('vstage-v1alpha3.kb.io', 'project identity changed')
+            if project['status'].get('stageRootAdmission'):
+                return self.refuse('vstage-v1alpha3.kb.io', 'cannot add a child to a sealed Stage batch')
+        if value['kind'] == 'Task' and value['spec'].get('stageRef'):
+            parent = self.objects[('Stage', value['spec']['stageRef']['name'])]
+            if (parent['status'].get('admittedRevision') or {}).get('key', {}).get('revision', 0) >= value['spec']['stageRef']['revision']:
+                return self.refuse('vtask-v1alpha3.kb.io', 'cannot add a Task to a sealed Stage batch')
+        if dry:
+            return 0, b'created (server dry run)'
+        return 0, json.dumps(self.add(value)).encode()
+
+    def patch(self, args):
+        kind, name = args[1], args[2]
+        body = json.loads(args[args.index('-p') + 1])
+        if kind in ('stage', 'task'):
+            assert '--dry-run=server' in args and '--type=merge' in args
+            if kind == 'stage' and 'webhook-allows-sealed-goal' not in self.faults:
+                return self.refuse('vstage-v1alpha3.kb.io', 'sealed Stage proposal is immutable')
+            if kind == 'task':
+                return self.refuse('vtask-v1alpha3.kb.io', 'admitted task proposal is immutable; rescope its parent Stage')
+            return 0, b'patched (server dry run)'
+        value = self.objects[{'clusterrole': 'ClusterRole', 'resourcequota': 'ResourceQuota'}[kind], name]
+        test, replace = body
+        assert test == dict(op='test', path='/metadata/uid', value=value['metadata']['uid'])
+        field = replace['path'].strip('/').split('/')
+        target = value
+        for part in field[:-1]:
+            target = target[part]
+        target[field[-1]] = replace['value']
+        self.touch(value)
+        return 0, b''
+
+    def delete(self, args, options):
+        value = self.by_uid(options['preconditions']['uid'])
+        path = args[args.index('--raw') + 1]
+        assert value and path.endswith('/' + value['metadata']['name']), path
+        self.deleted.append((value['kind'], value['metadata']['name']))
+        del self.objects[value['kind'], value['metadata']['name']]
+        if value['kind'] == 'Pod':
+            self.start_manager(restarted=True)
+        if value['kind'] == 'Project':
+            for member in self.members(value['metadata']['uid']):
+                for job in [j for j in self.items('Job') if j['metadata']['ownerReferences'][0]['uid'] == member['metadata']['uid']]:
+                    del self.objects['Job', job['metadata']['name']]
+                del self.objects[member['kind'], member['metadata']['name']]
+        if value['kind'] == 'Namespace':
+            self.objects = {k: v for k, v in self.objects.items() if k[0] in base.CLUSTER_PATHS}
+        return 0, b''
+
+    def exec(self, args, input_bytes):
+        command = args[args.index('--') + 1:]
+        if 'bundle' in command:
+            return 0, self.real.call(['git', '--git-dir', self.repository, 'bundle', 'create', '-', 'main'])
+        if 'rev-parse' in command:
+            return 0, self.real.call(['git', '--git-dir', self.repository, 'rev-parse', 'main'])
+        with tempfile.NamedTemporaryFile(suffix='.bundle') as bundle:
+            bundle.write(input_bytes)
+            bundle.flush()
+            self.real.call(['git', '--git-dir', self.repository, 'fetch', '-q', bundle.name, 'main:main'])
+        return 0, b''
+
+    def read(self, args):
+        kind = args[0]
+        name = args[1] if len(args) > 1 and not args[1].startswith('-') else None
+        if kind == 'nodes':
+            return json.dumps(dict(items=[dict(metadata=dict(uid=self.node))])).encode()
+        if kind == 'customresourcedefinition':
+            return json.dumps(yaml.safe_load(self.helm(['helm', 'template', 'tide-crds'])[1])).encode()
+        if kind.endswith('webhookconfigurations'):
+            return json.dumps(dict(items=[])).encode()
+        if kind == 'projects,stages,tasks,jobs,pods':
+            wanted = ('Project', 'Stage', 'Task', 'Job', 'Pod')
+            return json.dumps(dict(items=[v for (k, _), v in self.objects.items() if k in wanted])).encode()
+        if kind == 'pods':
+            return json.dumps(dict(items=[self.manager_pod()])).encode()
+        if kind == 'projects':
+            return json.dumps(dict(items=self.items('Project'))).encode()
+        if kind == 'deployment':
+            value = self.objects.get(('Deployment', name))
+            return json.dumps(dict(value, status=dict(availableReplicas=1))).encode() if value else b''
+        value = next((v for (k, n), v in self.objects.items() if k.lower() == kind.lower() and n == name), None)
+        return json.dumps(value).encode() if value else b''
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = pathlib.Path(directory.name)
+        seed = self.directory / 'seed'
+        seed.mkdir()
+        (seed / 'README.md').write_bytes(admission.FIXTURE_README)
+        git = ['git', '-C', str(seed), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false']
+        real = base.Runner()
+        for args in (['init', '-q', '-b', 'main'], ['add', '.'], ['commit', '-qm', 'fixture']):
+            real.call(git + args)
+        self.seed = seed
+
+    def qualification(self, *faults, name='root'):
+        repository = self.directory / (name + '.git')
+        base.Runner().call(['git', 'clone', '-q', '--bare', str(self.seed), str(repository)])
+        cluster = Cluster(str(repository), *faults)
+        root = self.directory / name
+        root.mkdir(mode=0o700)
+        return admission.Admission(target(), root, cluster, cluster.sleep), cluster
+
+    def evidence(self, q):
+        return json.loads((q.root / 'evidence.json').read_text())
+
+    def results(self, q):
+        return {r['id']: r['result'] for r in self.evidence(q)['checks']}
+
+
+class ProtocolTests(Fixture):
+    def test_complete_protocol_records_every_check(self):
+        q, cluster = self.qualification()
+        state = q.run()
+        evidence = self.evidence(q)
+        self.assertEqual(state, 'PASS', [e for e in evidence['events'] if e['step'] == 'procedure-failed'])
+        self.assertEqual([r['id'] for r in evidence['checks']], list(admission.CHECKS))
+        self.assertEqual({r['result'] for r in evidence['checks']}, {'PASS'})
+        self.assertEqual(evidence['cleanup']['state'], 'removed')
+        self.assertEqual(cluster.objects, {})
+        restarts = [e for e in evidence['events'] if e['step'] == 'restart']
+        self.assertEqual([e['label'] for e in restarts], ['after-first-child', 'before-seal', 'after-seal'])
+        self.assertTrue(all(e['before'] != e['after'] for e in restarts))
+        retained = b''.join(p.read_bytes() for p in q.root.rglob('*') if p.is_file())
+        self.assertFalse([s for s in q.secrets if s in retained])
+
+    def test_contested_batches_are_both_eligible_before_admission_returns(self):
+        q, cluster = self.qualification()
+        q.run()
+        contested = next(e for e in self.evidence(q)['events'] if e['step'] == 'contested-admission')
+        self.assertEqual(set(contested['approvals'].values()), {0})
+        self.assertFalse([k for k, v in contested['beforeEnable'].items() if v])
+        self.assertEqual((contested['disabled']['admission'], contested['enabled']['admission']), (False, True))
+        checks = {r['id']: r for r in self.evidence(q)['checks']}
+        self.assertEqual(checks['A03.limit.edges.exact']['observed']['observed']['edges'], 4)
+        self.assertEqual(len(checks['A03.limit.tasks.over']['observed']['winners']), 1)
+
+    def test_each_product_defect_fails_its_check_and_later_procedures_still_run(self):
+        for fault, check in {
+                'replan-after-restart': 'A04.restart-after-first-child',
+                'duplicate-child-after-restart': 'A04.restart-after-first-child',
+                'rbac-ignored': 'A04.before-seal',
+                'reseal-after-restart': 'A04.restart-after-seal',
+                'adopt-foreign': 'A04.foreign-child-refused',
+                'label-foreign': 'A04.foreign-child-refused',
+                'decode-records-pending': 'A03.invalid-root.duplicate-key',
+                'over-limit-admitted': 'A03.limit.stages.over',
+                'partial-over-limit': 'A03.limit.stages.over',
+                'webhook-allows-sealed-goal': 'A03.api.sealed-goal',
+                'stale-approval-admits': 'A05.stale-r1',
+                'ambiguous-approves': 'A05.ambiguous'}.items():
+            with self.subTest(fault=fault):
+                q, cluster = self.qualification(fault, name=fault)
+                self.assertEqual(q.run(), 'FAIL')
+                results = self.results(q)
+                self.assertEqual(results[check], 'FAIL')
+                self.assertEqual(sorted(results), sorted(admission.CHECKS))
+                procedure = check.split('.')[0]
+                self.assertEqual({v for k, v in results.items() if not k.startswith(procedure)}, {'PASS'})
+                self.assertEqual(cluster.objects, {})
+
+    def test_denied_rbac_is_restored_after_a_failed_procedure(self):
+        q, cluster = self.qualification('duplicate-child-after-restart')
+        rules = copy.deepcopy(cluster.rendered()[0]['rules'])
+        original = q.cleanup
+        observed = []
+
+        def cleanup():
+            observed.append(copy.deepcopy(cluster.objects[('ClusterRole', ROLE)]['rules']))
+            return original()
+        q.cleanup = cleanup
+        self.assertEqual(q.run(), 'FAIL')
+        self.assertEqual(observed, [rules])
+
+    def test_unobserved_steps_fail_closed(self):
+        q, cluster = self.qualification()
+        cluster.node = 'another-node'
+        self.assertEqual(q.run(), 'FAIL')
+        evidence = self.evidence(q)
+        self.assertIn('identity differs', evidence['error'])
+        self.assertEqual({r['result'] for r in evidence['checks']}, {'FAIL'})
+        self.assertEqual({r['observed'] for r in evidence['checks']}, {'not observed'})
+        self.assertEqual([c for c in cluster.commands if 'get' not in c], [])
+
+
+class ViewTests(unittest.TestCase):
+    def test_child_names_match_the_go_derivation(self):
+        # Pinned from internal/stage pendingChildName for the same tuple.
+        self.assertEqual(admission.expected_task_name('11111111-2222-3333-4444-555555555555',
+                                                      'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 1, 'solo'),
+                         'task-ac88b82701adbf6c8ad8996f5ef3bfc55c156cddfd81f023bb9f')
+
+    def test_status_denial_removes_only_the_named_subresource(self):
+        rules = [dict(resources=['plans/status', 'stages/status'], verbs=['patch']), dict(resources=['stages/status'], verbs=['update']),
+                 dict(resources=['stages'], verbs=['*'])]
+        self.assertEqual(admission.deny_status(rules, 'stages/status'),
+                         [dict(resources=['plans/status'], verbs=['patch']), dict(resources=['stages'], verbs=['*'])])
+        self.assertEqual(rules[0]['resources'], ['plans/status', 'stages/status'])
+
+    def test_expanded_edges_follow_leaves_of_accepted_targets(self):
+        def stage(uid, parent, deps=()):
+            return dict(kind='Stage', metadata=dict(uid=uid), spec=dict(projectRef=dict(uid='p'), parentRef=dict(uid=parent),
+                        executionDependencies=[dict(target=dict(uid=d), evidence='accepted') for d in deps]))
+
+        def task(uid, parent):
+            return dict(kind='Task', metadata=dict(uid=uid), spec=dict(projectRef=dict(uid='p'), stageRef=dict(uid=parent)))
+        snapshot = dict(Stage=[stage('x', 'p'), stage('y', 'p'), stage('z', 'p', ('x', 'y'))], Task=[])
+        self.assertEqual(admission.expanded_edges(snapshot, 'p'), 2)
+        snapshot['Task'] = [task('x1', 'x'), task('x2', 'x'), task('y1', 'y')]
+        self.assertEqual(admission.expanded_edges(snapshot, 'p'), 3)
+
+    def test_project_manifest_pins_the_root_commit_and_limits(self):
+        fixture = dict(path='roots/a.json', commit='a' * 40, sha256='b' * 64, sourceUID=admission.FIXTURE_SOURCE)
+        value = admission.project_manifest(target(), 'neg-a', fixture, dict(maxChildren=2), 'required', 1)
+        spec = value['spec']
+        self.assertEqual((spec['git']['baseRef'], spec['stageRootManifest']), (fixture['commit'], fixture))
+        self.assertEqual((spec['stageLimits'], spec['stageDefaults']['approval'], spec['topologyMode']),
+                         (dict(maxChildren=2), dict(mode='required'), 'stages'))
+        self.assertEqual(spec['stageDefaults']['verification']['maxRepairAttempts'], 1)
+        self.assertEqual(spec['subagent']['image'], target().images['worker'])
+
+    def test_fixture_resources_replace_only_the_planner(self):
+        items = admission.fixture_resources(target())
+        config = next(v for v in items if v['metadata']['name'] == 'stage-inference-fixture')
+        self.assertEqual(config['data']['server.py'], (admission.HERE / 'fixture_server.py').read_text())
+        self.assertEqual(config['data']['launcher.py'], (base.HERE.parent / 'stage-cpu-comparison/testdata/parent-reviewed-auth-launcher.py').read_text())
+        self.assertEqual(len(items), len(base.support_resources(target())))
+
+
+class FixtureServerTests(unittest.TestCase):
+    def pinned(self, goal, revision=1, findings=()):
+        return dict(scope=dict(goal=goal, projectRef=dict(uid='p')), targetRevision=revision, baseCommit='c' * 40,
+                    repair=dict(findings=list(findings)))
+
+    def test_every_root_goal_has_a_valid_emission(self):
+        goals = {c['spec']['goal'] for m in [admission.A04_ROOTS, admission.A05_ROOTS] + [v[0] for v in admission.LIMITS.values()]
+                 for c in m['children']} | {'A03_HOLD'}
+        for goal in sorted(goals):
+            with self.subTest(goal=goal):
+                value = fixture_server.emission(self.pinned(goal))
+                manifest = value['manifest']
+                self.assertEqual(manifest['manifestVersion'], 1)
+                self.assertEqual(bool(manifest['children']), not value.get('noWork'))
+                for child in manifest['children']:
+                    if manifest['childMode'] == 'tasks':
+                        self.assertIn(child['spec']['promptPath'], value['taskPrompts'])
+                        self.assertEqual(child['spec']['declaredOutputPaths'], child['spec']['filesTouched'])
+
+    def test_limit_batches_have_the_sizes_the_driver_expects(self):
+        for name, (manifest, _, _, per_batch, _) in admission.LIMITS.items():
+            with self.subTest(limit=name):
+                goal = next(c['spec']['goal'] for c in manifest['children'] if c['childKey'] == 'x')
+                self.assertEqual(len(fixture_server.emission(self.pinned(goal))['manifest']['children']), per_batch)
+
+    def test_gated_goal_claims_no_work_then_repairs(self):
+        first = fixture_server.emission(self.pinned('A05_GATED'))
+        self.assertEqual(first['noWork']['evidenceRefs'][0]['sha256'], hashlib.sha256(admission.FIXTURE_README).hexdigest())
+        self.assertEqual(fixture_server.outcome(dict(subject=dict(scope=dict(priorPlan=first))))['verdict'], 'REPAIRABLE')
+        second = fixture_server.emission(self.pinned('A05_GATED', 2, ['missing first.txt']))
+        self.assertEqual([c['childKey'] for c in second['manifest']['children']], ['first'])
+        self.assertEqual(fixture_server.outcome(dict(subject=dict(scope=dict(priorPlan=second))))['verdict'], 'APPROVED')
+        with self.assertRaises(ValueError):
+            fixture_server.emission(self.pinned('UNKNOWN'))
+
+    def test_executor_writes_the_file_its_prompt_names(self):
+        value = fixture_server.emission(self.pinned('A03_PAIR:x'))
+        prompt = value['taskPrompts']['tasks/x-2.md']
+        body = dict(tools=[], messages=[dict(role='user', content=prompt)])
+        self.assertEqual(fixture_server.respond(body), ('write_file', dict(path='x-2.txt', content='fixture x-2')))
+        gate = value['manifest']['children'][1]['spec']['verification']['gateCommand']
+        self.assertEqual(gate, 'test "$(cat x-2.txt)" = "fixture x-2"')
+        body['messages'].append(dict(role='tool', content='ok'))
+        self.assertIsNone(fixture_server.respond(body))
+
+    def test_server_binds_one_fresh_credential(self):
+        self.assertEqual((admission.HERE / 'fixture_server.py').read_text().count('__FRESH_INFERENCE_AUTHORIZATION__'), 1)
+
+
+class InputTests(unittest.TestCase):
+    def test_default_is_inert_and_execution_needs_every_identity(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(admission.main([]), 0)
+        plan = json.loads(out.getvalue())
+        self.assertEqual((plan['mode'], plan['checks']), ('INERT', list(admission.CHECKS)))
+        with self.assertRaisesRegex(base.Failure, '--kubeconfig.*--node-uid.*--tide'):
+            admission.main(['execute'])
+
+    def test_checks_are_unique(self):
+        self.assertEqual(len(set(admission.CHECKS)), len(admission.CHECKS))
+
+
+if __name__ == '__main__':
+    unittest.main()

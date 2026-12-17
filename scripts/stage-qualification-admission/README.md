@@ -1,0 +1,103 @@
+# Stage admission, replay and approval qualification
+
+`admission.py` runs acceptance procedures A03, A04 and A05 against the shipping Helm chart and the `tide` CLI. The default command is inert. It calls no model: planners, executors and verifiers use `fixture_server.py`, a local variant of the reviewed deterministic endpoint in `../stage-cpu-comparison`, keyed by each Stage goal.
+
+Install, overlay, identity checks and cleanup are imported from `../stage-rollback-qualification/qualify.py`. Neither sibling directory is changed — the CPU comparison authorizes itself by hashing its own files.
+
+## Requirements
+
+- `python3` with PyYAML, `helm` 3, `kubectl`, `git` and `openssl` on `PATH`.
+- A single-node cluster that already has the CRDs from this checkout. The script compares them and never installs or changes them.
+- No other TIDE webhook may select the new namespace.
+- Every image present on the node by digest: `manager`, `dashboard`, `worker` (LangGraph), `credproxy`, `push`, `reporter`, `import`, `stub` (stub-subagent), `git-http`.
+
+## Run
+
+```sh
+python3 -B -m unittest discover -s scripts/stage-qualification-admission
+go build -o "$PWD/bin/tide" ./cmd/tide
+kubectl --kubeconfig "$KUBECONFIG_PATH" --context "$CONTEXT" get nodes \
+  -o jsonpath='{.items[*].metadata.uid}{"\n"}'   # compare with the UID you expect
+
+scripts/stage-qualification-admission/admission.py execute \
+  --kubeconfig "$KUBECONFIG_PATH" --context "$CONTEXT" --node-uid "$NODE_UID" \
+  --namespace tide-adm-1 --tide "$PWD/bin/tide" --root /absolute/fresh/evidence-directory \
+  --image manager=REF@sha256:DIGEST --image dashboard=REF@sha256:DIGEST \
+  --image worker=REF@sha256:DIGEST --image credproxy=REF@sha256:DIGEST \
+  --image push=REF@sha256:DIGEST --image reporter=REF@sha256:DIGEST \
+  --image import=REF@sha256:DIGEST --image stub=REF@sha256:DIGEST \
+  --image git-http=REF@sha256:DIGEST
+```
+
+The run has one 90 minute deadline. Exit 0 means every check passed and cleanup finished. `evidence.json` records each check's observed values and `PASS`/`FAIL`; a check the run never reached is `FAIL` with `not observed`.
+
+The procedures run in order A04, A03, A05. A failed check ends its own procedure, and the next one still runs. Each procedure's Projects are deleted by UID before the next starts, so one manager log covers one procedure.
+
+## What it checks
+
+Root manifests are committed to the in-cluster fixture repository at one pinned commit and referenced by `spec.stageRootManifest`. Planner proposals come from the fixture.
+
+### A04 — creation and sealing faults
+
+Project `a04` has two root Stages: `replay` (automatic approval, two Tasks) and `foreign` (approval required, one Task).
+
+| Check | Fault | Asserts |
+|---|---|---|
+| `first-child-held` | ResourceQuota `count/tasks=1` | One child exists, the revision is pending and unsealed, the manager log names the quota, one planner Job |
+| `restart-after-first-child` | Manager Pod deleted by UID | Same child UID, same planner execution and Job, same pending key, no seal — for a 45 s quiet window |
+| `before-seal` | `stages/status` removed from the driver-installed ClusterRole (UID-preconditioned JSON patch), quota raised to 2 | `auth can-i` says `no`, both children exist with the original first UID, no seal |
+| `restart-before-seal` | Manager Pod deleted again | The observation is unchanged for the quiet window |
+| `sealed-after-restore` | Rules restored | Rules equal the originals, the admitted key equals the pending key, the same two child UIDs |
+| `restart-after-seal` | Manager Pod deleted a third time | Seal, `admittedAt`, children and planner unchanged; one planner Job; at most one Job per child |
+| `foreign-child-refused` | A legacy-shaped Task pre-created at the name the controller derives for `foreign/solo` | The exact approval records; the log shows `pending child identity or ownership collision`; the foreign Task keeps its UID, generation, spec, owners, labels, annotations and finalizers; the batch stays unsealed with no children and no Jobs |
+
+### A03 — admission negatives and limits
+
+| Check | Asserts |
+|---|---|
+| `invalid-root.{duplicate-key,fanout,manifest-bytes}` | The manager logs the decode refusal; no pending intent is recorded; no seal, Stage or Job; `StageReady=False/RootAdmissionPending` for the quiet window |
+| `invalid-root.{self,cycle,unknown-key}` | The graph refusal is logged; the pending intent is recorded but never sealed; no Stage or Job; same condition |
+| `limit.{stages,tasks,edges}.exact` | Two approved batches become eligible in the same manager start and both seal at exactly the limit |
+| `limit.{stages,tasks,edges}.over` | With the limit one lower, exactly one batch seals; the other logs the capacity or edge-limit refusal, keeps its pending revision, has no seal and no children; totals stay within the limit |
+| `api.extra-root-child` | The webhook refuses a new root Stage in a sealed root batch |
+| `api.foreign-project` | The webhook refuses a Stage whose Project UID differs |
+| `api.sealed-goal` | The webhook refuses a goal change on a sealed Stage |
+| `api.task-into-sealed-batch` | The webhook refuses a new Task in a sealed batch |
+| `api.admitted-task-prompt` | The webhook refuses a prompt change on an admitted Task |
+
+The API cases use `--dry-run=server`. Each also reads the one object it could have written before and after: a proposal stays absent and an admitted object keeps its UID and spec.
+
+Contested batches are approved while admission is switched off through Helm, so nothing seals early. Switching it back on starts one manager that sees both batches eligible at once. Scaling the manager to zero would also have stopped the webhook that validates the approvals.
+
+### A05 — approvals bound to a revision
+
+Project `a05` has `gated` (approval required, one repair attempt) and a `sibling` Stage that also waits for approval.
+
+| Check | Asserts |
+|---|---|
+| `approve-r1` | The exact r1 approval records |
+| `r2-published` | r1 claims no work, the outcome verifier returns REPAIRABLE, the repair planner publishes r2 with a new digest, and r2 waits for approval |
+| `stale-r1`, `stale-digest` | Refused with `Stage has no matching pending revision and reviewed artifact`; approval and admission are unchanged |
+| `stale-version` | The r1 resourceVersion is refused with `Stage snapshot or Project identity changed` |
+| `ambiguous` | `tide approve a05` is refused and lists both pending Stage snapshots without choosing one |
+| `held-under-stale` | r2 stays unsealed with no Tasks for the quiet window |
+| `exact-r2` | The exact r2 approval admits; r2's Task names its Stage, revision and digest |
+
+## Overlay
+
+The same Helm post-renderer as `../stage-rollback-qualification`: webhooks select only this namespace and trust a local certificate, cert-manager objects are omitted, and the manager receives `TIDE_INFERENCE_ENDPOINTS`. The fixture ConfigMap carries `fixture_server.py` in place of the reviewed planner server.
+
+## Cleanup
+
+Every created object is recorded in `created.json` and deleted by UID, after failures too. A ClusterRole whose rules are still denied is restored first, and the A04 quota is removed even when A04 fails. If a Project still holds its accounting finalizer after three minutes, cleanup stops and keeps everything. Inspect it, then repeat with the same arguments:
+
+```sh
+scripts/stage-qualification-admission/admission.py cleanup ...same arguments...
+```
+
+## Not covered
+
+- **Rescope to r2.** `tide rescope` needs a replacement artifact committed in the manager-private Stage repository. That repository never fetches from the remote, so no client can produce one. A05 produces r2 through the controller's repair path instead, which is the other route that changes a Stage revision.
+- **Invalid planner-authored child graphs.** The self, cycle and unknown-key negatives are root intents. Root admission and planner child graphs both call `ProjectInventory.ValidateProposedGraph` (`internal/stage/root_admission.go`, `planner_graph.go`), but this driver does not make the fixture planner emit an invalid child graph. That path is shared code, not something observed live here.
+- **The foreign Task's resourceVersion.** It is not compared, because the legacy Task controller may write the foreign Task's status. Every field the Stage controller could take over is compared.
+- **Model judgment.** Every verdict comes from the deterministic fixture.
