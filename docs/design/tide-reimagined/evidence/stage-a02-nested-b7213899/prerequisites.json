@@ -1,0 +1,72 @@
+{
+  "task": {
+    "kind": "Task",
+    "name": "task-6ff664898bfa6b090d9f9a749322a3545b6736178cbee625b281",
+    "uid": "c33b3a8a-4e74-4157-9a27-7ef2d4f6c0c6"
+  },
+  "source": {
+    "commit": "23b35c5fca5ea04c9b2acb014bc0c2f2bcea6c73",
+    "path": "task-input.json",
+    "sha256": "15fe4eb1cab68feebaf3050dedd8e4b5bc56de4e546af9df9a8e44e46ef464e8",
+    "sourceUID": "c33b3a8a-4e74-4157-9a27-7ef2d4f6c0c6"
+  },
+  "prerequisites": [
+    {
+      "acceptance": {
+        "commit": "6e92f90dda302e5612af40441db1c5d0e84d5ef8",
+        "executionID": "tide-stage-task-47325597443348d3740b019808204545fcdcfb91",
+        "path": "acceptance.json",
+        "sha256": "4aadc4fb47f8842f63500d96a6635bfbc2639db22bf74dde1eb951e51fc1b1ad",
+        "sourceUID": "5d0cfa17-c3b1-43a8-abdc-95a12744292e"
+      },
+      "integratedCommit": "befdba750c4589688feb1600148d7f652a59412f",
+      "prerequisite": {
+        "evidence": "accepted",
+        "revision": 1,
+        "target": {
+          "kind": "Task",
+          "name": "task-b0de1c16db0467bf312c67d75b0a69516ba602725f198df34867",
+          "uid": "5d0cfa17-c3b1-43a8-abdc-95a12744292e"
+        }
+      },
+      "scope": {
+        "kind": "Task",
+        "name": "task-6ff664898bfa6b090d9f9a749322a3545b6736178cbee625b281",
+        "uid": "c33b3a8a-4e74-4157-9a27-7ef2d4f6c0c6"
+      }
+    },
+    {
+      "acceptance": {
+        "commit": "5650a38540a6c664d8f2357a2859ef90dbc534b3",
+        "executionID": "tide-stage-task-c6449a8cbdc7223069496c5c0d9cf5f4f6134db3",
+        "path": "acceptance.json",
+        "sha256": "c02cb0d9e6dd86c6c0a3907eebb28889f1c21b918ce4b1a840401678e32d5a5f",
+        "sourceUID": "ff8bc16e-59bf-4d7c-bbd7-0913413c80fc"
+      },
+      "integratedCommit": "2706995a5c8c59069dd50783b83877fded7b5485",
+      "prerequisite": {
+        "evidence": "accepted",
+        "revision": 1,
+        "target": {
+          "kind": "Task",
+          "name": "task-9f22f9ca8e1fa736d6c52cfd34bf3197add99e29586b5de64b88",
+          "uid": "ff8bc16e-59bf-4d7c-bbd7-0913413c80fc"
+        }
+      },
+      "scope": {
+        "kind": "Task",
+        "name": "task-6ff664898bfa6b090d9f9a749322a3545b6736178cbee625b281",
+        "uid": "c33b3a8a-4e74-4157-9a27-7ef2d4f6c0c6"
+      }
+    }
+  ],
+  "baseCommit": "2706995a5c8c59069dd50783b83877fded7b5485",
+  "baseContents": {
+    "first.txt": "fixture first",
+    "third.txt": "fixture third"
+  },
+  "verification": [
+    "test \"$(cat first.txt)\" = \"fixture first\"",
+    "test \"$(cat third.txt)\" = \"fixture third\""
+  ]
+}
