@@ -364,6 +364,11 @@ class Qualification:
         data = self.kubectl('get', *args, '--ignore-not-found', '-o', 'json')
         return json.loads(data) if data.strip() else None
 
+    def items(self, *args):
+        """List read; kubectl prints nothing for an empty list with --ignore-not-found."""
+        value = self.get(*args)
+        return [] if value is None else value['items']
+
     def tide_args(self, *args):
         return [self.target.tide, '--kubeconfig', self.target.kubeconfig, '--context', self.target.context,
                 '--namespace', self.target.namespace, *args]
@@ -418,7 +423,7 @@ class Qualification:
     # -- identity
 
     def verify_identity(self):
-        nodes = self.get('nodes')['items']
+        nodes = self.items('nodes')
         if [n['metadata']['uid'] for n in nodes] != [self.target.node_uid]:
             raise Failure('cluster node identity differs from the requested target')
         if self.ledger['namespace']:
@@ -439,7 +444,7 @@ class Qualification:
                 raise Failure('installed CRD differs from this checkout: ' + name)
         labels = {'kubernetes.io/metadata.name': self.target.namespace}
         for kind in ('mutatingwebhookconfigurations', 'validatingwebhookconfigurations'):
-            for configuration in self.get(kind)['items']:
+            for configuration in self.items(kind):
                 for hook in configuration.get('webhooks', []):
                     groups = {g for rule in hook.get('rules', []) for g in rule.get('apiGroups', [])}
                     if groups & {'*', 'tideproject.k8s'} and shared.selector_matches(hook.get('namespaceSelector', {}), labels):
@@ -522,7 +527,7 @@ class Qualification:
         self.save_ledger()
 
     def manager(self):
-        pods = self.get('pods', '-n', self.target.namespace, '-l', 'control-plane=controller-manager')['items']
+        pods = self.items('pods', '-n', self.target.namespace, '-l', 'control-plane=controller-manager')
         if len(pods) != 1 or pods[0]['metadata'].get('deletionTimestamp'):
             return None
         ready = any(c['type'] == 'Ready' and c['status'] == 'True' for c in pods[0].get('status', {}).get('conditions', []))
@@ -866,7 +871,7 @@ class Qualification:
             return dict(state='nothing created')
         ns = self.target.namespace
         with self.processes.scope(self.processes.clock() + CLEANUP_SECONDS):
-            nodes = self.get('nodes')['items']
+            nodes = self.items('nodes')
             if [n['metadata']['uid'] for n in nodes] != [self.target.node_uid]:
                 raise Failure('cluster node identity differs, nothing was removed')
             current = self.get('namespace', ns)
@@ -876,12 +881,12 @@ class Qualification:
             if current and current['metadata']['uid'] != self.ledger['namespace']:
                 raise Failure('namespace was replaced, nothing was removed')
             if current:
-                for value in self.get('projects', '-n', ns)['items']:
+                for value in self.items('projects', '-n', ns):
                     if not value['metadata'].get('deletionTimestamp'):
                         self.delete(f"/apis/{TIDE_API}/namespaces/{ns}/projects/{value['metadata']['name']}", value['metadata']['uid'])
                 # A finalizer protects unsettled usage. Removing one by hand would
                 # discard that accounting, so an overdue Project keeps everything.
-                self.wait('Project accounting cleanup', lambda: not self.get('projects', '-n', ns)['items'], 180)
+                self.wait('Project accounting cleanup', lambda: not self.items('projects', '-n', ns), 180)
             webhooks = [v for v in self.ledger['created'] if v['kind'].endswith('WebhookConfiguration')]
             for value in webhooks:
                 self.retire(value)

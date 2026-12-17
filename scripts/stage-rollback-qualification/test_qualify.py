@@ -214,7 +214,11 @@ class Cluster(qualify.Runner):
                 self.objects = {k: v for k, v in self.objects.items() if k[0] in qualify.CLUSTER_PATHS}
             return b''
         assert args[0] == 'get', args
-        return self.read(args[1:])
+        data = self.read(args[1:])
+        # kubectl prints nothing for an empty list read with --ignore-not-found.
+        if '--ignore-not-found' in args and data and json.loads(data) == {'items': []}:
+            return b''
+        return data
 
     def exec(self, args, input_bytes):
         command = args[args.index('--') + 1:]
