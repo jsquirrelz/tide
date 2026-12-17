@@ -49,10 +49,11 @@ completed substeps from outstanding work.
 - [x] Pass the uncached native audit tests and 101 collector and archive tests. Both the canonical and manager-bound readers accepted the positive replay and rejected stale acceptance.
 - [x] [Load seven rebuilt images](evidence/stage-shipping-b3212dca.json) into the dedicated node, verify their config IDs and digests, and render all four Helm flag combinations with stable RBAC.
 - [x] Pass [16 archived cleanup cases under the race detector](evidence/stage-archived-cleanup-20261216.json). Repeat lint and unit tests after the test-only change. Verify that all 2,791 tests have exactly one assigned tier.
-- [ ] Pass full integration. The latest API run timed out in cull after 70 of 83 cases.
+- [x] [Pass full integration without the kind tier at `214f4bea`](evidence/stage-integration-214f4bea.json). All 83 API and 481 controller specs passed in 1,691 seconds. Generated files were unchanged.
+- [ ] Pass the kind integration tier.
 - [x] [Pass the uncached Stage race suite at `4e2be41c`](evidence/stage-source-4e2be41c.json) in 924.7 seconds with 331 top-level passes and two existing optional skips.
 - [x] Pass [331 uncached Stage race tests](evidence/stage-race-b4896fd0.json) with two optional skips. Repeat both lint checks and 47 Go package checks after the dashboard change. Verify all 2,792 tests have exactly one assigned tier.
-- [ ] Pass the uncached Stage and Native controller race suite. At `b4896fd0`, 154 top-level tests passed and 37 failed before timeout. At `4e2be41c`, 98 top-level tests passed and six failed before the 20-minute timeout. Three focused recovery failures reproduced with zero Job creates.
+- [ ] Pass the uncached Stage and Native controller race suite. At `b4896fd0`, 154 top-level tests passed and 37 failed before timeout. At `4e2be41c`, 98 top-level tests passed and six failed before the 20-minute timeout. Three focused recovery failures reproduced with zero Job creates. At `214f4bea`, [210 passed in 764 seconds and one failed](evidence/stage-race-214f4bea.json) when macOS crashed a forked test process before Git started.
 
 ### Runtime and concurrency
 
