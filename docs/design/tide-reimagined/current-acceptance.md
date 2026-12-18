@@ -151,6 +151,34 @@ completed substeps from outstanding work.
 
 Production rollout and legacy API removal remain separate.
 
+## 2026-12-18 — A06–A07 pass on shipping images
+
+The [A06–A07 driver](evidence/stage-failure-425900b6/run-1.json) passed all 43
+checks on the `425900b6` images, and cleanup removed the namespace and all 33
+cluster objects. Four earlier runs that day exposed two product defects and
+five driver defects:
+
+- **Tournament planning never admitted a revision.** A tournament round accepts
+  a planning slot only when its output names the Stage UID as its loop run, but
+  the worker echoed `loopRunID` only for Stage checks, so every tournament Stage
+  stalled in `StagePlanPending` (`61e22062`).
+- **`tide resume` lost races with the manager.** It failed with "project
+  admission lease is held by another worker" whenever a reconcile held the
+  Project Lease, so an exact resume passed or failed by timing. It now waits
+  briefly like cull and rescope (`8420d48e`).
+- **Driver:** absent optional status fields, an empty denial time, absent
+  objects during polling, unlocated procedure errors, and failure evidence lost
+  to later manager restarts (`3f194247`, `e3760ff8`, `03b37a46`). The repair
+  fixture renamed its acceptance criterion, which the manager correctly refuses
+  (`425900b6`).
+
+A passing run took about 59 minutes. Measurement showed the Stage controller
+ran a single worker at about 1.7 s per reconcile, and planning waited the full
+30 s polling interval after losing the Project Lease. Stage now reconciles
+distinct Stages in parallel (`1b19bf6e`) and retries contention after one
+second (`aea959a9`). Both follow the run, so A06–A07 is rerun on the final
+images.
+
 ## 2026-12-17 — First shipping runs of the failure, rollback and rescope procedures
 
 The first [A06–A07 driver run](evidence/stage-failure-b7213899/run-1.json) on
@@ -565,8 +593,8 @@ Scoped results below leave the shipping procedures open.
 | A03 | Scoped API and contention PASS | [Eleven sealed controls](evidence/stage-a01-b3212dca/sealed.json) passed. Sealed mutations were rejected before graph validation. [Self-reference and expanded cycle](evidence/stage-admission-reads-20261216.json) left the root unsealed with no Jobs. [API checks](evidence/stage-admission-20261215.json) rejected a replaced UID at the same name, a foreign Project and an expanded cycle. A correct replacement UID passed a dry run. Three overlapping controller pairs enforced Stage, Task and expanded edge limits. The deployed negative family remains open. |
 | A04 | Scoped materialization recovery PASS | [Reconciler replay](evidence/stage-admission-20261215.json) retained both Task UIDs and the seal across six write interruptions. A foreign same-name child stayed unchanged and prevented a seal. Reporter replay and manager process restart remain open. |
 | A05 | Live revision change demonstrated, shipping replay open | [Revision 2](evidence/stage-gated-repair-20261216/run.json) stayed held after both stale CLI attempts. The [inspector](evidence/stage-gated-repair-20261216/accepted.png) showed the matching replacement. Earlier [CLI and API checks](evidence/stage-admission-20261215.json) cover ambiguity and stale identity. Repeat ambiguous discovery in the same shipping run. |
-| A06 | Recovery checks and live diagnostic PASS, shipping open | [API and CLI checks](evidence/stage-halt-20261215.json), [unknown holds](evidence/stage-admission-20261215.json), [live restart](evidence/stage-halt-live-20261215/run.json) and [status replay](evidence/stage-halt-live-20261215/replay.json) demonstrate repair, stale refusal, exact resume and sibling acceptance. Open controls include terminal executor failure, independently eligible executor and verifier holds and the shipping rerun. |
-| A07 | Partial | [Activation expiry](evidence/stage-outcome-activation-expiry.json), [Task transport retries](evidence/stage-task-infrastructure-20261216/qualification.json) and [bounded Stage repairs](evidence/stage-quality-20261216/qualification.json) passed scoped checks. The [live repair](evidence/stage-gated-repair-20261216/run.json) survived a planner restart and required an endpoint fix. Independent infrastructure, integration and acceptance faults with restarts remain open on shipping images. |
+| A06 | Shipping driver PASS on `425900b6`; final-image rerun open | [API and CLI checks](evidence/stage-halt-20261215.json), [unknown holds](evidence/stage-admission-20261215.json), [live restart](evidence/stage-halt-live-20261215/run.json) and [status replay](evidence/stage-halt-live-20261215/replay.json) demonstrate repair, stale refusal, exact resume and sibling acceptance. Open controls include terminal executor failure, independently eligible executor and verifier holds and the shipping rerun. |
+| A07 | Shipping driver PASS on `425900b6`; final-image rerun open | [Activation expiry](evidence/stage-outcome-activation-expiry.json), [Task transport retries](evidence/stage-task-infrastructure-20261216/qualification.json) and [bounded Stage repairs](evidence/stage-quality-20261216/qualification.json) passed scoped checks. The [live repair](evidence/stage-gated-repair-20261216/run.json) survived a planner restart and required an endpoint fix. Independent infrastructure, integration and acceptance faults with restarts remain open on shipping images. |
 | A08 | Scoped API and CLI checks PASS | [Cull and drain](evidence/stage-rescope-20261216.json) preserved the sibling and held the stale join. [Explicit join revalidation](evidence/stage-revalidation-20261216.json) passed in envtest. The [order regression](evidence/stage-join-recovery-20261216.json) now checks a stale sibling on either side of a pending pin. Live workers and shipping replay remain open. |
 | A09 | Scoped API contention and recovery PASS | [Four nested cases](evidence/stage-ancestor-limits-20261216.json) interleaved two Task controllers, enforced the ancestor slot, executor envelope and Project headroom, and admitted both with capacity. Three lost-Job cases recovered a full reservation, settled Unknown once and rechecked the sibling after another restart. Live execution, all-role reconciliation and shipping controls remain open. |
 | A10 | Partial | [Integrated recovery](evidence/stage-a01-b3212dca/ttl.json) preserved six dispatch settlements through expiry and restart. [Job expiry and restart](evidence/stage-gated-repair-20261216/readyttl.png) retained accepted identities, exact spend and zero reservations. The [lost create response](evidence/stage-join-recovery-20261216.json) recovered one suspended Job, its original reservation and an unchanged settlement digest on replay. The full write, acknowledgement and refund interruption matrix remains open. |
