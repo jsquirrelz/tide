@@ -544,7 +544,7 @@ class Qualification(base.Qualification):
             unknown = task_named(s, uid, 'unknown')
             e = execution(unknown, 'stageExecution')
             job = e and next((j for j in s['Job'] if j['metadata']['uid'] == e.get('jobUID')), None)
-            if state['unknown'] is None and job and live_pod(s, e['jobUID']):
+            if state['unknown'] is None and job and live_pod(s, e.get('jobUID')):
                 state['unknown'] = dict(execution=identity(e), deleted=self.delete_job(job))
                 self.event('a06-unknown', **state['unknown'])
             blocked, sibling = task_named(s, uid, 'blocked'), task_named(s, uid, 'sibling')
@@ -602,10 +602,10 @@ class Qualification(base.Qualification):
             sibling = task_named(s, uid, 'sibling')
             e = execution(sibling, 'stageExecution')
             exit_ = terminated(s, denial['sibling']['jobUID'])
-            return (e, exit_) if e and e['settled'] and exit_ else None
+            return (e, exit_) if e and e.get('settled') is True and exit_ else None
         e, exit_ = self.observe(P, 'sibling-progress', 'the sibling executor finishes and settles', 'sibling executor', sibling_done)
         finished, denied = timestamp(exit_['finishedAt']), timestamp(denial['rbac']['deniedAt'])
-        self.record(P, 'sibling-progress', e['id'] == denial['sibling']['id'] and e['jobUID'] == denial['sibling']['jobUID']
+        self.record(P, 'sibling-progress', e['id'] == denial['sibling']['id'] and e.get('jobUID') == denial['sibling']['jobUID']
                     and e['state'] == 'Completed' and exit_['exitCode'] == 0 and finished is not None and denied is not None and finished > denied,
                     'the sibling executor that was running at the denial exits 0 after it, then settles Completed with the same execution and Job',
                     before=denial['sibling'], after=identity(e), exit=exit_, deniedAt=denial['rbac']['deniedAt'])
@@ -645,14 +645,14 @@ class Qualification(base.Qualification):
         e = execution(failed, 'stageExecution')
         ready = status_of(failed, 'StageReady')
         self.record(P, 'failed-executor', ready['status'] == 'False' and ready['reason'] == 'TaskExecutorFailed'
-                    and 'failed with blocked' in ready['message'] and bool(e) and e['state'] == 'Failed' and e['settled'],
+                    and 'failed with blocked' in ready['message'] and bool(e) and e['state'] == 'Failed' and e.get('settled') is True,
                     'the out-of-scope executor settles Failed and its Task reports TaskExecutorFailed with the worker reason',
                     ready=ready, execution=identity(e))
         unknown = task_named(snapshot, uid, 'unknown')
         e, ready = execution(unknown, 'stageExecution'), status_of(unknown, 'StageReady')
         archived = [r['execution'] for r in receipts if r['kind'] == 'task-settlements' and r['owner'].get('uid') == unknown['metadata']['uid']]
         self.record(P, 'unknown-executor', ready['status'] == 'False' and ready['reason'] == 'TaskExecutorUnknown' and bool(e)
-                    and e['state'] == 'Unknown' and e['settled'] and e['id'] == state['unknown']['execution']['id']
+                    and e['state'] == 'Unknown' and e.get('settled') is True and e['id'] == state['unknown']['execution']['id']
                     and len(archived) == 1 and archived[0]['id'] == e['id'],
                     'the executor whose Job was deleted settles Unknown once and its Task reports TaskExecutorUnknown',
                     injected=state['unknown'], ready=ready, execution=identity(e), receipts=len(archived))
@@ -694,7 +694,7 @@ class Qualification(base.Qualification):
                          lambda: (lambda s: s if task_accepted(task_named(s, uid, 'relay')) else None)(self.snapshot()))
         e = execution(task_named(s, uid, 'relay'), 'stageCheckExecution')
         self.record(P, 'retry-accepted', e['attempt'] == 2 and e['executorID'] == first['executorID']
-                    and e['id'] != first['check']['id'] and e['jobUID'] != first['check']['jobUID']
+                    and e['id'] != first['check']['id'] and e.get('jobUID') not in (None, first['check']['jobUID'])
                     and e['attempt'] <= DEFAULT_INFRASTRUCTURE_ATTEMPTS,
                     'the Task is accepted by check attempt 2 of the same executor, with a new check identity and Job',
                     first=first, accepted=identity(e))

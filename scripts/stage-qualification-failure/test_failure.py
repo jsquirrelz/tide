@@ -31,8 +31,13 @@ def cond(kind, status, reason, message='', at='2026-12-17T10:00:00Z'):
 
 
 def exe(id_, job, state='Running', settled=False, cents=None, attempt=1, **fields):
-    value = dict(id=id_, jobUID=job, state=state, settled=settled, attempt=attempt, requestedAt='2026-12-17T09:00:00Z',
+    # The API omits settled, jobUID and settledCostCents while they are empty.
+    value = dict(id=id_, state=state, attempt=attempt, requestedAt='2026-12-17T09:00:00Z',
                  executorID='tide-stage-task-exec', dispatchStartedAt='2026-12-17T09:00:01Z', **fields)
+    if job:
+        value['jobUID'] = job
+    if settled:
+        value['settled'] = True
     if cents is not None:
         value['settledCostCents'] = cents
     return value
@@ -333,7 +338,7 @@ class RelayProcedure(unittest.TestCase):
 # ---------------------------------------------------------------------- A06
 
 def a06_scene(dependent_message='prerequisite: task acceptance receipt absent', failed_reason='TaskExecutorFailed',
-              failed_message='Executor exec-f failed with blocked. Review'):
+              failed_message='Executor exec-f failed with blocked. Review', late_sibling=False):
     blocked_check = check_exe('check-b', 'jb')
     message = ('Verification blocked. Review the retained verdict before running tide resume task/task-blocked --namespace '
                f'{NS} --project-uid {PROJECT_UID} --expected-uid uid-blocked --stage-uid stage-uid --revision 1 --digest '
@@ -342,7 +347,12 @@ def a06_scene(dependent_message='prerequisite: task acceptance receipt absent', 
     def scene(q):
         p, done = 'restored' in q.phase, 'tide:check-b' in q.phase
         unknown_job = 'deleted:ju' not in q.phase
-        sibling_work = exe('exec-s', 'js', 'Completed' if p else 'Running', p, 1 if p else None)
+        settled = p
+        if p and late_sibling:
+            # The sibling executor keeps running for a few observations after the hold is released.
+            q.sibling_polls = getattr(q, 'sibling_polls', 0) + 1
+            settled = q.sibling_polls > 4
+        sibling_work = exe('exec-s', 'js', 'Completed' if settled else 'Running', settled, 1 if settled else None)
         blocked = task('blocked', [], exe('exec-b', 'jbe', 'Completed', True, 1),
                        dict(blocked_check, state='Completed', settled=True, settledCostCents=1) if p else blocked_check)
         project_conditions = []
@@ -365,7 +375,7 @@ def a06_scene(dependent_message='prerequisite: task acceptance receipt absent', 
                  task('failed', [cond('StageReady', 'False', failed_reason, failed_message)],
                       exe('exec-f', 'jf', 'Failed', True, 1)),
                  task('dependent', [cond('StageDispatchReady', 'False', 'StageDispatchHeld', dependent_message)])]
-        pods = [pod('jb', running='denied' not in q.phase), pod('js', running=not p, finished='2026-12-17T10:01:00Z')]
+        pods = [pod('jb', running='denied' not in q.phase), pod('js', running=not settled, finished='2026-12-17T10:01:00Z')]
         jobs = [job('jb', 'uid-blocked'), job('js', 'uid-sibling')]
         if unknown_job:
             pods.append(pod('ju', running=True))
@@ -401,6 +411,10 @@ class A06Procedure(unittest.TestCase):
         self.assertEqual([c['name'] for c in q.checks if c['state'] != 'PASS'], [])
         self.assertEqual(len(q.complete()), len(failure.PROCEDURES['a06'][3]))
         self.assertEqual(q.checks[[c['name'] for c in q.checks].index('stale-resume-refused')]['observed']['exit'], 1)
+
+    def test_sibling_still_running_after_release_is_awaited(self):
+        q = self.run_a06(a06_scene(late_sibling=True))
+        self.assertEqual([c['name'] for c in q.checks if c['state'] != 'PASS'], [])
 
     def test_accepted_stale_resume_fails(self):
         q = self.run_a06(a06_scene(), tide=dict(A06_TIDE, **{'exec-b': (0, 'released')}))
