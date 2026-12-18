@@ -1,0 +1,74 @@
+{
+ "dateLocal": "2026-12-17",
+ "timezone": "America/New_York",
+ "source": "a6161121f157",
+ "note": "The tested working tree equals this commit: the race-runner change was present uncommitted during the run and is the only difference from 9d9b9bbb.",
+ "command": "make test-stage-race",
+ "runs": [
+  {
+   "label": "loaded",
+   "result": "FAIL",
+   "when": "concurrent rescope implementation agent running controller and Stage test binaries; host load average about 30 on 12 cores",
+   "stage": {
+    "platform": "linux/amd64, golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786, --network none, 6 CPU 4 GiB, read-only source and module cache",
+    "result": "PASS",
+    "passes": 336,
+    "failures": 0,
+    "elapsedSeconds": 999.7
+   },
+   "controller": {
+    "platform": "darwin host, GOMAXPROCS=4 -p=2 -parallel=3",
+    "result": "TIMEOUT",
+    "passes": 172,
+    "failures": 6,
+    "elapsedSeconds": 1253.8,
+    "failed": [
+     "TestStageOutcomeDispatchLostResponses",
+     "TestStageOutcomeReconcileStartsOwnJob",
+     "TestStageOutcomeReconcileUsesOneProjectLease",
+     "TestStageOutcomeReconcileSingleLease",
+     "TestStageOutcomeDispatchFinancialAndWorkerGates",
+     "TestStageOutcomeDispatchHoldsOriginalLoopDeadline"
+    ],
+    "cause": "verification loop remaining duration could not contain the original worker and Job grace under host contention"
+   }
+  },
+  {
+   "label": "quiet targeted rerun",
+   "result": "PASS",
+   "command": "GOMAXPROCS=4 GOFLAGS=-p=2 GOGC=250 go test -parallel=3 -race -count=1 ./internal/controller/ -run '^TestStageOutcome(DispatchLostResponses|ReconcileStartsOwnJob|ReconcileUsesOneProjectLease|ReconcileSingleLease|DispatchFinancialAndWorkerGates|DispatchHoldsOriginalLoopDeadline)$'",
+   "passes": 42,
+   "failures": 0,
+   "elapsedSeconds": 284.0
+  },
+  {
+   "label": "final, nothing else running",
+   "result": "PASS",
+   "stage": {
+    "platform": "linux/amd64, golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786, --network none, 6 CPU 4 GiB, read-only source and module cache",
+    "result": "PASS",
+    "passes": 338,
+    "failures": 0,
+    "races": 0,
+    "elapsedSeconds": 640.8,
+    "skipped": [
+     "TestOutcomeOutputWorkerWireRoundTrip",
+     "TestExportStageCPUFullFixture"
+    ]
+   },
+   "controller": {
+    "platform": "darwin host, GOMAXPROCS=4 -p=2 -parallel=3 GOGC=250",
+    "result": "PASS",
+    "passes": 216,
+    "failures": 0,
+    "races": 0,
+    "elapsedSeconds": 798.9,
+    "skipped": [
+     "TestStageOutcomeAdmissionProfile",
+     "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+     "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+    ]
+   }
+  }
+ ]
+}
