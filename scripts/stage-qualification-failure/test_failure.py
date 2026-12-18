@@ -111,7 +111,7 @@ class Scripted(failure.Qualification):
     def __init__(self, root, procedure, scene, receipts=(), refs=(), events=(), tide=None):
         clock = Clock()
         super().__init__(target(), root, clock, lambda seconds: setattr(clock, 'now', clock.now + seconds), [procedure])
-        self.scene, self.phase, self.calls = scene, set(), 0
+        self.scene, self.phase, self.calls, self.actions = scene, set(), 0, []
         self.fixed_receipts, self.fixed_refs, self.fixed_events = list(receipts), list(refs), list(events)
         self.tide_answers = tide or {}
 
@@ -125,6 +125,7 @@ class Scripted(failure.Qualification):
 
     def deny(self, resource):
         self.phase.add('denied')
+        self.actions.append('deny')
         self.denials.append(dict(resource=resource))
         return dict(resource=resource, canI=dict(patch='no', update='no'), deniedAt=DENIED_AT)
 
@@ -137,7 +138,12 @@ class Scripted(failure.Qualification):
 
     def restart_manager(self):
         self.phase.add('restarted')
+        self.actions.append('restart')
         return dict(previousPodUID='m1', podUID='m2')
+
+    def release(self, name):
+        self.phase.add('released:' + name)
+        self.actions.append('release:' + name)
 
     def delete_job(self, value):
         self.phase.add('deleted:' + value['metadata']['uid'])
@@ -172,7 +178,7 @@ def accept_scene(changed_check=False):
     def scene(q):
         name = 'a07-accept'
         if 'restored' not in q.phase:
-            pods = [pod('jc', running='denied' not in q.phase)]
+            pods = [pod('jc', running='released:gate.check' not in q.phase)]
             return snapshot([project(name)], [stage('FAILURE_A07_ACCEPT_ROOT', parent='Project')],
                             [task('gate', [cond('StageReady', 'False', 'TaskAcceptancePending')], exe('exec-1', 'je', 'Completed', True, 1), running)],
                             [job('jc', 'uid-gate', active=1)], pods)
@@ -197,6 +203,8 @@ class AcceptProcedure(unittest.TestCase):
             q.a07_accept()
             self.assertEqual(set(states(q).values()), {'PASS'})
             self.assertEqual([c['name'] for c in q.complete()], list(failure.PROCEDURES['a07-accept'][3]))
+            # The held check is released only once the denial is in force.
+            self.assertEqual(q.actions, ['deny', 'release:gate.check', 'restart'])
 
     def test_a_second_check_is_not_an_exact_acceptance(self):
         with scripted('a07-accept', accept_scene(changed_check=True), receipts=accept_receipts('check-2'), refs=ACCEPT_REFS) as q:
@@ -237,11 +245,12 @@ class AcceptProcedure(unittest.TestCase):
 
 def stale_scene(outcome, late_requested='2026-12-17T09:00:00Z'):
     def scene(q):
-        early_ready = [cond('StageReady', 'True', 'TaskAccepted', at='2026-12-17T09:05:00Z')] if q.calls > 2 else []
-        first = check_exe('late-1', 'jl', state='Completed' if q.calls > 2 else 'Running', settled=q.calls > 2, cents=1)
+        early_done, late_done = 'released:early.executor' in q.phase, 'released:late.check' in q.phase
+        early_ready = [cond('StageReady', 'True', 'TaskAccepted', at='2026-12-17T09:05:00Z')] if early_done else []
+        first = check_exe('late-1', 'jl', state='Completed' if late_done else 'Running', settled=late_done, cents=1)
         first['requestedAt'] = late_requested
         late, conditions = first, []
-        if q.calls > 4:
+        if late_done:
             if outcome == 'refused':
                 conditions = [cond('StageCheckReady', 'False', 'TaskIntegrationRecheckExhausted', 'original infrastructure attempt bound reached')]
             elif outcome == 'rechecked':
@@ -251,7 +260,7 @@ def stale_scene(outcome, late_requested='2026-12-17T09:00:00Z'):
                 conditions = [cond('StageReady', 'True', 'TaskAccepted')]
         tasks = [task('early', early_ready, exe('e1', 'je1', 'Completed', True, 1), check_exe('early-1', 'jc1', state='Completed', settled=True, cents=1)),
                  task('late', conditions, exe('e2', 'je2', 'Completed', True, 1), late)]
-        return snapshot([project('a07-stale', cents=4 if outcome != 'rechecked' else 5)], tasks=tasks)
+        return snapshot([project('a07-stale', cents=4 if outcome != 'rechecked' else 5)], tasks=tasks, pods=[pod('jl', running=not late_done)])
     return scene
 
 
@@ -279,6 +288,11 @@ class StaleProcedure(unittest.TestCase):
         self.assertEqual(check['state'], 'PASS')
         self.assertIs(check['observed']['consumesInfrastructureAttempt'], True)
         self.assertEqual(set(all_states.values()), {'PASS'})
+
+    def test_the_fast_sibling_runs_only_after_the_slow_check_and_the_slow_check_ends_after_it(self):
+        with scripted('a07-stale', stale_scene('refused'), receipts=stale_receipts('refused')) as q:
+            q.a07_stale()
+            self.assertEqual(q.actions, ['release:early.executor', 'release:late.check'])
 
     def test_second_check_records_that_it_does_not(self):
         check, _ = self.run_stale('rechecked')
@@ -335,6 +349,33 @@ class RelayProcedure(unittest.TestCase):
             self.assertEqual(states(q)['no-duplicate-executions'], 'FAIL')
 
 
+# ------------------------------------------------------------------- A07 merge
+
+def merge_scene(q):
+    left_done, right_done = 'released:left.executor' in q.phase, 'released:right.check' in q.phase
+    left = task('left', [cond('StageReady', 'True', 'TaskAccepted')] if left_done else [],
+                exe('el', 'jel', 'Completed' if left_done else 'Running', left_done, 1 if left_done else None),
+                check_exe('cl', 'jcl', state='Completed', settled=True, cents=1) if left_done else None)
+    right_conditions = [cond('StageCheckReady', 'False', 'TaskIntegrationIncomplete')] if right_done else []
+    right = task('right', right_conditions, exe('er', 'jer', 'Completed', True, 1),
+                 check_exe('cr', 'jcr', state='Completed' if right_done else 'Running', settled=right_done, cents=1 if right_done else None))
+    return snapshot([project('a07-merge', cents=4)], tasks=[left, right], pods=[pod('jcr', running=not right_done)])
+
+
+MERGE_RECEIPTS = [receipt('task-settlements', 'uid-left', exe('el', 'jel', 'Completed', True, 1)),
+                  receipt('task-check-settlements', 'uid-left', check_exe('cl', 'jcl', state='Completed', settled=True, cents=1)),
+                  receipt('task-settlements', 'uid-right', exe('er', 'jer', 'Completed', True, 1)),
+                  receipt('task-check-settlements', 'uid-right', check_exe('cr', 'jcr', state='Completed', settled=True, cents=1))]
+
+
+class MergeProcedure(unittest.TestCase):
+    def test_the_conflict_is_released_only_after_the_restart(self):
+        with scripted('a07-merge', merge_scene, receipts=MERGE_RECEIPTS) as q:
+            q.a07_merge()
+            self.assertEqual(set(states(q).values()), {'PASS'})
+            self.assertEqual(q.actions, ['release:left.executor', 'restart', 'release:right.check'])
+
+
 # ---------------------------------------------------------------------- A06
 
 def a06_scene(dependent_message='prerequisite: task acceptance receipt absent', failed_reason='TaskExecutorFailed',
@@ -347,8 +388,8 @@ def a06_scene(dependent_message='prerequisite: task acceptance receipt absent', 
     def scene(q):
         p, done = 'restored' in q.phase, 'tide:check-b' in q.phase
         unknown_job = 'deleted:ju' not in q.phase
-        settled = p
-        if p and late_sibling:
+        settled = p and 'released:sibling.executor' in q.phase
+        if settled and late_sibling:
             # The sibling executor keeps running for a few observations after the hold is released.
             q.sibling_polls = getattr(q, 'sibling_polls', 0) + 1
             settled = q.sibling_polls > 4
@@ -375,7 +416,7 @@ def a06_scene(dependent_message='prerequisite: task acceptance receipt absent', 
                  task('failed', [cond('StageReady', 'False', failed_reason, failed_message)],
                       exe('exec-f', 'jf', 'Failed', True, 1)),
                  task('dependent', [cond('StageDispatchReady', 'False', 'StageDispatchHeld', dependent_message)])]
-        pods = [pod('jb', running='denied' not in q.phase), pod('js', running=not settled, finished='2026-12-17T10:01:00Z')]
+        pods = [pod('jb', running='released:blocked.check' not in q.phase), pod('js', running=not settled, finished='2026-12-17T10:01:00Z')]
         jobs = [job('jb', 'uid-blocked'), job('js', 'uid-sibling')]
         if unknown_job:
             pods.append(pod('ju', running=True))
@@ -409,6 +450,8 @@ class A06Procedure(unittest.TestCase):
     def test_holds_progress_and_exact_resume_pass(self):
         q = self.run_a06(a06_scene())
         self.assertEqual([c['name'] for c in q.checks if c['state'] != 'PASS'], [])
+        # Both held Jobs are released only once the denial is in force; the deleted executor never is.
+        self.assertEqual(q.actions, ['deny', 'release:blocked.check', 'release:sibling.executor', 'restart'])
         self.assertEqual(len(q.complete()), len(failure.PROCEDURES['a06'][3]))
         self.assertEqual(q.checks[[c['name'] for c in q.checks].index('stale-resume-refused')]['observed']['exit'], 1)
 

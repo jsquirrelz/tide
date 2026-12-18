@@ -36,7 +36,7 @@ Each record in `evidence.json` `checks` carries the observed values and `PASS` o
 
 ### A06 `a06-failure`: failure holds, sibling progress, exact resume
 
-Five Tasks: `blocked` (its check answers BLOCKED after about two minutes), `failed` (its executor writes outside `declaredOutputPaths`), `unknown` (a slow executor), `sibling` (a slow executor) and `dependent` (depends on `failed`).
+Five Tasks: `blocked` (its check is held, then answers BLOCKED), `failed` (its executor writes outside `declaredOutputPaths`), `unknown` (a held executor that is never released), `sibling` (a held executor) and `dependent` (depends on `failed`).
 
 | Check | Assertion |
 |---|---|
@@ -86,6 +86,17 @@ Every A07 procedure also ends with `no-duplicate-executions` and `exact-settleme
 - The post-renderer, webhook scope and certificates are the ones from `../stage-rollback-qualification`, and the webhooks select only this run's namespace.
 - The values add `subagent.tournament.levels.stage` and turn on both Stage switches. Install checks that the manager runs with both switches and with this exact panel.
 - The reviewed fixture ConfigMap gains `fault_server.py`, and the inference Deployment runs that script instead of `launcher.py`. Its SHA-256 is in the `installed` event. Every fault it injects is logged as one `{"event": "fixture-fault", ...}` line.
+- Fault windows are holds, not fixed delays. A held request waits until the driver creates `/tmp/fixture-releases/<task>.<executor|check>` in the fixture container (`kubectl exec`, recorded as a `fixture-release` event), then every request of that hold answers at once. Each held request ends by itself after 45 s, below the worker client's 60 s timeout, so a lost release ends after the hold's rounds. Every held request logs one `fixture-hold` line.
+
+| Hold | Released when |
+|---|---|
+| `blocked.check`, `sibling.executor` | `projects/status` is denied and `can-i` answers `no` |
+| `unknown.executor` | never: its Job is deleted while it waits |
+| `gate.check` | `tasks/status` is denied and `can-i` answers `no` |
+| `left.executor` | `right`'s check Pod runs, so that check starts on the base without `left` |
+| `right.check` | `left` is accepted and the manager has restarted |
+| `early.executor` | `late`'s first check Pod runs, so that check starts on the base without `early` |
+| `late.check` | `early` is accepted |
 
 ## Cleanup
 

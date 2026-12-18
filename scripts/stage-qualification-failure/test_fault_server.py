@@ -3,7 +3,9 @@ import io
 import json
 import pathlib
 import socket
+import subprocess
 import sys
+import tempfile
 import types
 import unittest
 
@@ -83,11 +85,20 @@ class Decisions(unittest.TestCase):
         child, _ = fs.task_spec('failed')
         self.assertEqual(child['spec']['declaredOutputPaths'], ['failed.txt'])
 
-    def test_slow_executors_read_before_writing_and_stay_below_the_client_timeout(self):
+    def test_held_executors_read_before_writing_and_every_request_waits_on_one_hold(self):
         prompt = [user('FAILURE_TASK:sibling Write')]
         calls = [self.decide(prompt + [tool('x')] * n, EXECUTOR_TOOLS) for n in range(10)]
         self.assertEqual([c.call[0] if c.call else None for c in calls], ['git_read'] * 8 + ['write_file', None])
-        self.assertTrue(all(0 < c.delay <= fs.MAX_DELAY < 60 for c in calls))
+        self.assertEqual({c.hold for c in calls}, {'sibling.executor'})
+        # A lost release ends each request below the worker client's 60 second timeout.
+        self.assertLess(fs.HOLD_SECONDS, 60)
+        self.assertIsNone(self.decide([user('FAILURE_TASK:relay Write')], EXECUTOR_TOOLS).hold)
+
+    def test_held_checks_hold_every_round_after_the_diff(self):
+        steps = [self.decide(check_messages('gate', n), CHECK_TOOLS) for n in range(5)]
+        self.assertEqual([s.hold for s in steps], [None] + ['gate.check'] * 4)
+        self.assertEqual(steps[-1].call[0], 'GateDecision')
+        self.assertIsNone(self.decide(check_messages('sibling', 1), CHECK_TOOLS).hold)
 
     def test_check_identifies_its_task_from_the_candidate_diff(self):
         first = self.decide(check_messages('blocked', 0), CHECK_TOOLS)
@@ -154,11 +165,62 @@ class Decisions(unittest.TestCase):
         for goal, (mode, keys) in fs.GOALS.items():
             if mode == 'tasks':
                 self.assertTrue(set(keys) <= set(fs.TASKS), goal)
-        self.assertTrue(all(fs.TASKS[k].check_delay <= fs.MAX_DELAY for k in fs.TASKS))
+        holds = {k + '.executor' for k, t in fs.TASKS.items() if t.executor_hold} | {k + '.check' for k, t in fs.TASKS.items() if t.check_hold}
+        self.assertEqual(holds, {'blocked.check', 'unknown.executor', 'sibling.executor', 'left.executor', 'right.check',
+                                 'early.executor', 'late.check', 'gate.check'})
+        self.assertTrue(all(fs.HOLD_NAME.fullmatch(h) for h in holds))
 
     def test_reviewed_source_must_carry_one_placeholder(self):
         with self.assertRaises(ValueError):
             fs.load_reviewed(REVIEWED_SOURCE.replace(fs.TOKEN, 'x'), AUTH)
+
+
+class Clock:
+    def __init__(self, release_at=None, holds_dir=None, name=None):
+        self.now, self.release_at, self.dir, self.name = 0.0, release_at, holds_dir, name
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+        if self.release_at is not None and self.now >= self.release_at:
+            pathlib.Path(self.dir, self.name).touch()
+
+
+class Holds(unittest.TestCase):
+    def test_a_hold_ends_when_the_driver_releases_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            clock = Clock(release_at=7, holds_dir=directory, name='gate.check')
+            holds = fs.Holds(directory, clock.sleep, clock)
+            self.assertEqual(holds.wait('gate.check'), dict(hold='gate.check', released=True, seconds=7.0))
+            # Every later request of a released hold answers at once.
+            self.assertEqual(holds.wait('gate.check')['seconds'], 0)
+
+    def test_a_lost_release_ends_at_the_bound(self):
+        with tempfile.TemporaryDirectory() as directory:
+            clock = Clock()
+            result = fs.Holds(directory, clock.sleep, clock).wait('gate.check')
+            self.assertEqual((result['released'], result['seconds']), (False, fs.HOLD_SECONDS))
+
+    def test_holds_are_independent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pathlib.Path(directory, 'late.check').touch()
+            clock = Clock()
+            self.assertFalse(fs.Holds(directory, clock.sleep, clock).wait('gate.check')['released'])
+
+    def test_the_release_command_creates_the_file_the_hold_reads(self):
+        with tempfile.TemporaryDirectory() as directory:
+            command = fs.release_command('right.check')
+            self.assertEqual(command[:2] + command[4:], ['python', '-c', 'right.check'])
+            self.assertEqual(command[3], fs.RELEASES)
+            command[3] = directory + '/releases'
+            subprocess.run([sys.executable] + command[1:], check=True)
+            self.assertTrue(fs.Holds(command[3]).released('right.check'))
+            self.assertFalse(fs.Holds(command[3]).released('late.check'))
+        for name in ('../x', 'right', 'right.check/x'):
+            with self.assertRaises(ValueError):
+                fs.release_command(name)
 
 
 class Connection:
@@ -176,7 +238,12 @@ class Handler(unittest.TestCase):
     def serve(self, payload, path=fs.PATH, auth=AUTH):
         namespace = reviewed()
         events, sleeps = [], []
-        cls = fs.handler(namespace, fs.Faults(namespace), AUTH, sleep=sleeps.append, emit=lambda line, flush: events.append(json.loads(line)))
+
+        class Held:
+            def wait(self, name):
+                sleeps.append(name)
+                return dict(hold=name, released=True, seconds=3.0)
+        cls = fs.handler(namespace, fs.Faults(namespace), AUTH, holds=Held(), emit=lambda line, flush: events.append(json.loads(line)))
         h = cls.__new__(cls)
         raw = json.dumps(payload).encode()
         h.path, h.headers = path, {'Authorization': auth, 'Content-Length': str(len(raw))}
@@ -197,8 +264,10 @@ class Handler(unittest.TestCase):
         self.assertEqual(status, b'HTTP/1.0 200 OK')
         call = data['choices'][0]['message']['tool_calls'][0]['function']
         self.assertEqual((call['name'], json.loads(call['arguments'])['verdict']), ('GateDecision', 'BLOCKED'))
-        self.assertEqual(sleeps, [40])
-        self.assertEqual(events[0], dict(event='fixture-fault', kind='check-verdict', task='blocked', verdict='BLOCKED'))
+        self.assertEqual(sleeps, ['blocked.check'])
+        self.assertEqual(events, [dict(event='fixture-fault', kind='check-verdict', task='blocked', verdict='BLOCKED'),
+                                  dict(event='fixture-hold', hold='blocked.check', released=True, seconds=3.0),
+                                  dict(event='fixture-request', tool='GateDecision', tokens=10, scenario='failure')])
 
     def test_reset_aborts_the_connection_without_a_response(self):
         h, events, _ = self.serve(body(check_messages('relay', 1), CHECK_TOOLS))

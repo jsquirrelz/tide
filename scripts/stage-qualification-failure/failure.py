@@ -30,6 +30,9 @@ _spec = importlib.util.spec_from_file_location('rollback_qualify', HERE.parent /
 base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(base)
 shared = base.shared
+_spec = importlib.util.spec_from_file_location('failure_fixture', HERE / 'fault_server.py')
+fixture = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fixture)
 
 Failure, Unavailable = base.Failure, base.Unavailable
 ROLES = base.ROLES
@@ -462,6 +465,19 @@ class Qualification(base.Qualification):
         self.delete(f'/apis/batch/v1/namespaces/{ns}/jobs/{job["metadata"]["name"]}', job['metadata']['uid'])
         return dict(job=job['metadata']['name'], jobUID=job['metadata']['uid'])
 
+    def release(self, name):
+        """Open one fixture hold. A lost release would only end at the fixture's own bound, so a failed exec is retried."""
+        command = fixture.release_command(name)
+
+        def attempt():
+            try:
+                self.kubectl('exec', '-n', self.target.namespace, 'deployment/inference', '--', *command)
+            except Failure as error:
+                raise Unavailable(str(error)) from error
+            return True
+        self.wait('fixture release ' + name, attempt, 60)
+        self.event('fixture-release', hold=name)
+
     def fault_events(self):
         output = self.kubectl('logs', '-n', self.target.namespace, 'deployment/inference', '--tail=-1', limit=8 * 1024**2).decode()
         events = []
@@ -557,6 +573,9 @@ class Qualification(base.Qualification):
                 state['denial'] = dict(check=identity(check), sibling=identity(work), project=self.project(name)['status'], rbac=rbac)
                 self.event('a06-denied', check=state['denial']['check'], sibling=state['denial']['sibling'],
                            rbac=state['denial']['rbac'])
+                # Both now finish while the denial holds.
+                self.release('blocked.check')
+                self.release('sibling.executor')
             return state['unknown'] is not None and state['denial'] is not None
         self.wait('A06 fault windows', faults, STEP_SECONDS)
         denial = state['denial']
@@ -763,9 +782,15 @@ class Qualification(base.Qualification):
     def a07_merge(self):
         P = 'a07-merge'
         name, uid = self.apply(P)
+        opened = set()
 
         def first():
+            """Left executes only once right's check runs, so right's check starts on the base without left."""
             s = self.snapshot()
+            right = execution(task_named(s, uid, 'right'), 'stageCheckExecution')
+            if not opened and right and live_pod(s, right.get('jobUID')):
+                self.release('left.executor')
+                opened.add('left.executor')
             accepted = [k for k in ('left', 'right') if task_accepted(task_named(s, uid, k))]
             return accepted or None
         accepted = self.observe(P, 'one-accepted', 'one sibling is accepted', 'first sibling acceptance', first)
@@ -774,6 +799,7 @@ class Qualification(base.Qualification):
         winner, loser = accepted[0], 'right' if accepted == ['left'] else 'left'
         self.record(P, 'restart', True, 'the manager restarts between the acceptance and the conflicting integration',
                     **self.restart_manager())
+        self.release('right.check')
         self.observe(P, 'conflict-held', 'the other sibling stops at integration', 'integration conflict',
                      lambda: status_of(task_named(self.snapshot(), uid, loser), 'StageCheckReady')['reason'] == 'TaskIntegrationIncomplete')
         held = self.unchanged('conflicted Task', lambda: (lambda t: (task_accepted(t), status_of(t, 'StageCheckReady')['reason']))(
@@ -798,11 +824,16 @@ class Qualification(base.Qualification):
             late = execution(task_named(s, uid, 'late'), 'stageCheckExecution')
             if late and late['attempt'] == 1 and 'late' not in seen:
                 seen['late'] = dict(identity(late), requestedAt=late['requestedAt'], executorID=late['executorID'])
+            # The fast sibling executes only once the slow check runs on the base without it.
+            if 'early' not in seen and late and late['attempt'] == 1 and live_pod(s, late.get('jobUID')):
+                self.release('early.executor')
+                seen['early'] = True
             early = task_named(s, uid, 'early')
             return early if task_accepted(early) else None
         early = self.observe(P, 'early-accepted', 'the fast sibling is accepted', 'early acceptance', accepted_early)
         accepted_at = condition(early, 'StageReady').get('lastTransitionTime', '')
         self.record(P, 'early-accepted', True, 'the fast sibling reaches TaskAccepted', acceptedAt=accepted_at)
+        self.release('late.check')
 
         def resolved():
             s = self.snapshot()
@@ -841,6 +872,7 @@ class Qualification(base.Qualification):
         task, check = self.wait('gate check', running)
         before = identity(check)
         rbac = self.deny('tasks/status')
+        self.release('gate.check')
         exited = self.wait('gate check exit', lambda: terminated(self.snapshot(), before['jobUID']), 600)
 
         def task_status():
