@@ -54,7 +54,8 @@ func ResumeVerification(ctx context.Context, c client.Client, owner client.Objec
 		ref = *o.Spec.ProjectRef
 	}
 	p := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: owner.GetNamespace(), Name: ref.Name, UID: types.UID(ref.UID)}}
-	lease, err := (AdmissionLeaseStore{Reader: c, Writer: c}).Acquire(ctx, p, string(uuid.NewUUID()))
+	// The manager holds this Lease briefly and often; the target is revalidated under it.
+	lease, err := (AdmissionLeaseStore{Reader: c, Writer: c}).AcquireForOperator(ctx, p, string(uuid.NewUUID()))
 	if err != nil {
 		return err
 	}

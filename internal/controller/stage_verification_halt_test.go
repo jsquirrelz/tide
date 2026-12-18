@@ -23,6 +23,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
@@ -107,6 +108,16 @@ func TestStageBlockedOutcomeProjectWriteInterruption(t *testing.T) {
 					}
 				}
 			}
+			// The manager briefly holds the Project Lease while the operator resumes.
+			worker, err := (stageadmission.AdmissionLeaseStore{Reader: api, Writer: api}).Acquire(ctx, p, "manager-worker")
+			if err != nil {
+				t.Fatal(err)
+			}
+			released := make(chan error, 1)
+			go func() {
+				time.Sleep(300 * time.Millisecond)
+				released <- worker.Release(context.Background())
+			}()
 			for range 2 {
 				if err := stageadmission.ResumeVerification(ctx, api, s.DeepCopy(), target); err != nil {
 					t.Fatal(err)
@@ -120,6 +131,9 @@ func TestStageBlockedOutcomeProjectWriteInterruption(t *testing.T) {
 				if fence == "" || p.Annotations[tidev1.AnnotationVerifyResumedAt] != fence || !meta.IsStatusConditionFalse(p.Status.Conditions, tidev1.ConditionVerifyHalt) || !meta.IsStatusConditionFalse(s.Status.Conditions, tidev1.ConditionVerifyHalt) || !reflect.DeepEqual(execution, s.Status.VerificationExecution) || p.Status.Budget.CostSpentCents != spent+13 || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") || meta.IsStatusConditionTrue(p.Status.Conditions, "StageReady") {
 					t.Fatal("resume changed evidence, cost, acceptance or fence")
 				}
+			}
+			if err := <-released; err != nil {
+				t.Fatal(err)
 			}
 			lease, err = acquireStageWork(ctx, api, api, p)
 			if err != nil {
