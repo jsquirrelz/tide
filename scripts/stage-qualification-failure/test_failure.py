@@ -458,6 +458,7 @@ class Functions(unittest.TestCase):
         with scripted('a07-relay', lambda q: snapshot([])) as q:
             q.procedures = ['a07-repair', 'a07-relay']
             q.preflight = q.prepare = q.install = q.verify_identity = lambda: None
+            q.kubectl = lambda *args, **kwargs: b''
             q.a07_repair = lambda: None.get('x')
             q.a07_relay = lambda: ran.append('a07-relay')
             q.execute()
@@ -466,6 +467,29 @@ class Functions(unittest.TestCase):
         self.assertEqual([e['procedure'] for e in failed], ['a07-repair'])
         self.assertIn('AttributeError', failed[0]['error'])
         self.assertIn('test_failure.py', failed[0]['where'])
+
+    def test_failed_procedure_keeps_its_manager_log_and_objects(self):
+        # Later procedures restart the manager, so its log is kept when the failure happens.
+        with scripted('a07-repair', lambda q: snapshot([project('a07-repair')])) as q:
+            q.procedures = ['a07-repair', 'a07-relay']
+            q.preflight = q.prepare = q.install = q.verify_identity = lambda: None
+            logs = []
+
+            def kubectl(*args, **kwargs):
+                logs.append(args)
+                return b'{"msg":"planner held"}\n'
+            q.kubectl = kubectl
+
+            def stalled():
+                raise failure.Failure('timed out: tournament repair')
+            q.a07_repair = stalled
+            q.a07_relay = lambda: None.get('x')
+            q.execute()
+            self.assertIn('deployment/' + NS + '-controller-manager', logs[0])
+            self.assertEqual((q.root / 'a07-repair-manager.log').read_bytes(), b'{"msg":"planner held"}\n')
+            self.assertEqual([v['metadata']['name'] for v in json.loads((q.root / 'a07-repair-objects.json').read_text())['Project']],
+                             ['a07-repair'])
+            self.assertTrue((q.root / 'a07-relay-manager.log').exists())
 
     def test_authorization_review_names_the_subresource(self):
         # kubectl reads projects/status as resource projects named status, which

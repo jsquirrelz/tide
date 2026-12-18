@@ -621,6 +621,7 @@ class Qualification(base.Qualification):
                     'resume naming another execution exits nonzero and leaves the Project hold and annotations untouched',
                     exit=code, output=output, projectHalt=status_of(after, 'VerifyHalt'))
         code, output = self.tide(*exact)
+        self.event('a06-resume', exit=code, output=output[:2000])
 
         def resolved():
             s = self.snapshot()
@@ -888,15 +889,28 @@ class Qualification(base.Qualification):
                     getattr(self, procedure.replace('-', '_'))()
                 except Failure as error:
                     self.event('procedure-failed', procedure=procedure, error=str(error)[:500])
+                    self.preserve(procedure)
                 except Exception as error:
                     # A driver defect ends this procedure only; the location makes it actionable.
                     frame = traceback.extract_tb(error.__traceback__)[-1]
                     self.event('procedure-failed', procedure=procedure, error=f'{type(error).__name__}: {error}'[:500],
                                where=f'{pathlib.Path(frame.filename).name}:{frame.lineno} in {frame.name}')
+                    self.preserve(procedure)
                 finally:
                     if self.denials:
                         self.event('restored', procedure=procedure, rules=self.restore())
                 self.verify_identity()
+
+    def preserve(self, procedure):
+        """Keep a failed procedure's manager log and objects; later procedures restart the manager."""
+        ns = self.target.namespace
+        try:
+            self.write(procedure + '-manager.log', self.kubectl(
+                'logs', '-n', ns, 'deployment/' + ns + '-controller-manager', '--tail=-1', limit=32 * 1024**2))
+            s = self.snapshot()
+            self.write(procedure + '-objects.json', shared.raw({k: s[k] for k in ('Project', 'Stage', 'Task', 'Job')}))
+        except (Failure, Unavailable) as error:
+            self.event('preserve-failed', procedure=procedure, error=str(error)[:300])
 
     def run(self):
         state, fields = 'FAIL', {}
