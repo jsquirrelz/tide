@@ -80,6 +80,7 @@ completed substeps from outstanding work.
 - [x] **A02** [Accept the nested root and Project in one window on the `b7213899` images](evidence/stage-a02-nested-b7213899/run.json), 946 seconds into the original 2,400. The two executors [overlapped for 130 seconds](evidence/stage-a02-nested-b7213899/overlap.json) at depth four on distinct Jobs. All four Stages, three Tasks and the Project were accepted, and 15 receipts reconciled exactly to 15 fixture cents and 420 tokens. The earlier run's suspended root expired and settled as Unknown.
 - [x] **A02** [Accept all ten scopes of the different-depth run on the `b7213899` images](evidence/stage-a02-b7213899/run.json) 883 seconds into the original 2,400. Executors at depths two and four [overlapped for 28 seconds](evidence/stage-a02-b7213899/overlap.json) before the join. 18 receipts reconciled to 18 fixture cents and 420 tokens. Five browser checks recorded no errors, exceptions or mutations, and the mobile budget matched the receipts.
 - [x] **A02** Account for the repeated check in the nested run. The `first` Task's check passed on base `ac537a1`, then `third` was integrated as `befdba7`, so a second check covered `first` merged onto `befdba7`. Both attempts settled at one cent and are retained.
+- [ ] **A06** Stop returning holds as reconcile errors. A held Task reached the maximum controller backoff, so its deletion retry ran about 17 minutes late.
 - [ ] **A07** Decide whether a stale-base recheck should count against `MaxInfrastructureAttempts`. The Task check window counts every paid check of one executor, so repeated sibling integrations could exhaust the infrastructure retry budget without an infrastructure failure.
 - [x] **A03** Reject invalid identities and cycles and enforce limits under competing admissions in API tests.
 - [x] **A03** [Verify 11 sealed API controls](evidence/stage-a01-b3212dca/sealed.json) with unchanged membership, seal and charges.
@@ -149,6 +150,43 @@ completed substeps from outstanding work.
 - [ ] Obtain independent root and Project acceptance. The root returned invalid output on a nonempty Stage. [All 76 outcome tests](evidence/stage-source-followup-20261216.json) passed after clarifying the prompt. The worker image predates that change.
 
 Production rollout and legacy API removal remain separate.
+
+## 2026-12-17 — First shipping runs of the failure, rollback and rescope procedures
+
+The first [A06–A07 driver run](evidence/stage-failure-b7213899/run-1.json) on
+the `b7213899` images failed both procedures it reached, for two different
+reasons. A06 failed in the driver: `kubectl auth can-i patch projects/status`
+reviews an object named `status`, which the plain `projects` grant allows, so
+a correct denial read as `yes`. The review now uses `--subresource`
+(`ae853162`). A07's relay reset exposed a product defect: the credential relay
+turned every failed upstream round trip into an empty 502, so a Stage check
+could never retry after a real network failure in a deployed pod and settled
+`TaskCheckFailed`. The relay now aborts the worker connection on a network
+error or truncated exchange, the worker counts the resulting disconnect as
+transport, and a refused egress CONNECT stays a 502 (`80ad3f8d`). Cleanup then
+waited about 17 minutes on one Task: while the Project verification halt held
+it, every reconcile returned the hold as an error, which pushed
+controller-runtime's per-item backoff to its cap, so the deletion retry came
+late. Cleanup removed the namespace and all 33 cluster objects. Returning a
+hold as an error remains an open finding.
+
+The first [A18–A19 rollback run](evidence/stage-rollback-b7213899/run-1.json) held the imported root at `OutcomeIntentHeld`:
+the outcome subject applied its inside-the-subject source rule to the sealed
+context that a reviewed import maps from the prior Project. Context is now
+admitted input with byte and inventory checks; acceptance evidence still
+must come from the subject (`bc5ca452`). The run's cleanup crashed on an
+empty Project list and was fixed in `84202076`.
+
+Writing the A03–A10 drivers showed that live Stage rescope is unreachable.
+The replacement must be on the Project integration branch, which Stage mode
+never publishes, and the webhook validates synchronously, so no client can
+supply one. Five independent designs were compared. The chosen fix fetches an
+operator-pushed named ref through a fetch-only push Job into a retained
+Project-owned ref, without moving the integration branch. Merging into the
+branch was rejected because moving the tip forces paid sibling rechecks;
+ConfigMap transport and a manager-built bundle were rejected for etcd blobs,
+an in-memory overlay store and byte-identical CLI coupling. A05 rescope and
+A08 join recovery wait on this fix.
 
 ## 2026-12-16 — Join and interrupted import
 
