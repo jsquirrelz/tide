@@ -28,21 +28,29 @@ import (
 func TestStagePlannerIntentResultRetriesContentionPromptly(t *testing.T) {
 	failure := errors.New("read failed")
 	for _, tc := range []struct {
-		name  string
-		work  error
-		after time.Duration
-		err   error
+		name   string
+		work   error
+		after  time.Duration
+		err    error
+		reason string
 	}{
 		// Every Stage and Task of a Project contends for one Lease when a Job
 		// finishes; losing that race must not cost a full polling interval.
-		{"lease contention", stageadmission.ErrAdmissionLeaseBusy, time.Second, nil},
-		{"wrapped lease contention", fmt.Errorf("prepare: %w", stageadmission.ErrAdmissionLeaseBusy), time.Second, nil},
-		{"planning hold", errStagePlanningHeld, 30 * time.Second, nil},
-		{"recorded", nil, 30 * time.Second, nil},
-		{"failure", failure, 30 * time.Second, failure},
+		{"lease contention", stageadmission.ErrAdmissionLeaseBusy, time.Second, nil, ""},
+		{"wrapped lease contention", fmt.Errorf("prepare: %w", stageadmission.ErrAdmissionLeaseBusy), time.Second, nil, ""},
+		{"planning hold", errStagePlanningHeld, 30 * time.Second, nil, "PlanningHeld"},
+		{"planning hold with a detail cause", fmt.Errorf("%w: %w", errStagePlanningHeld, failure), 30 * time.Second, nil, "PlanningHeld"},
+		{"capability", fmt.Errorf("%w: %w: missing Stage planning strategy", errStagePlanningHeld, errStageCapabilityUnavailable), 30 * time.Second, nil, "CapabilityUnavailable"},
+		{"recorded", nil, 30 * time.Second, nil, ""},
+		{"failure", failure, 30 * time.Second, failure, ""},
+		{"contention joined with a failure", errors.Join(stageadmission.ErrAdmissionLeaseBusy, failure), 30 * time.Second, failure, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := stagePlannerIntentResult(tc.work)
+			result, work := stagePlannerIntentResult(tc.work)
+			if waiting, ok := waitingFor(work); tc.reason != "" && (!ok || waiting.Reason != tc.reason) {
+				t.Fatalf("published %+v for %v", waiting, work)
+			}
+			result, err := reconcileExit(result, work)
 			if result.RequeueAfter != tc.after || !errors.Is(err, tc.err) || (tc.err == nil) != (err == nil) {
 				t.Fatalf("got %v, %v; want %v, %v", result.RequeueAfter, err, tc.after, tc.err)
 			}
@@ -54,19 +62,25 @@ func TestStageOutcomeIntentResultRetriesContentionPromptly(t *testing.T) {
 	hold := errors.New("capacity held")
 	joined := errors.Join(stageadmission.ErrAdmissionLeaseBusy, errors.New("release failed"))
 	for _, tc := range []struct {
-		name  string
-		work  error
-		after time.Duration
-		err   error
+		name   string
+		work   error
+		after  time.Duration
+		err    error
+		reason string
 	}{
-		{"lease contention", stageadmission.ErrAdmissionLeaseBusy, time.Second, nil},
-		{"recorded", nil, 30 * time.Second, nil},
-		{"hold", hold, 30 * time.Second, nil},
+		{"lease contention", stageadmission.ErrAdmissionLeaseBusy, time.Second, nil, ""},
+		{"recorded", nil, 30 * time.Second, nil, ""},
+		{"recorded hold", hold, 30 * time.Second, nil, ""},
+		{"acceptance pending", fmt.Errorf("child: %w", stageadmission.ErrStageAcceptanceMissing), 30 * time.Second, nil, "StageAcceptanceMissing"},
 		// A contended Lease joined with an independent failure is still a failure.
-		{"joined failure", joined, 0, joined},
+		{"joined failure", joined, 0, joined, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := stageOutcomeIntentResult(tc.work)
+			result, work := stageOutcomeIntentResult(tc.work)
+			if waiting, ok := waitingFor(work); tc.reason != "" && (!ok || waiting.Reason != tc.reason) {
+				t.Fatalf("published %+v for %v", waiting, work)
+			}
+			result, err := reconcileExit(result, work)
 			if result.RequeueAfter != tc.after || !errors.Is(err, tc.err) || (tc.err == nil) != (err == nil) {
 				t.Fatalf("got %v, %v; want %v, %v", result.RequeueAfter, err, tc.after, tc.err)
 			}

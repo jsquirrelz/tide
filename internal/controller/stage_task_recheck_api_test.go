@@ -94,9 +94,15 @@ func assertStageTaskIntegrationRecheckAPI(ctx context.Context, r *TaskReconciler
 	}
 	// The predecessor's paid amount is part of new-check coverage. Equality
 	// is allowed by the Stage verification envelope; exceeding it is held.
+	// The original window is durably exhausted: parked, named, never retried as a failure.
+	expectRecheckParked := func() {
+		Expect(reconcile()).To(Succeed())
+		Expect(meta.FindStatusCondition(task.Status.Conditions, stageWaitingCondition).Reason).To(Equal("TaskIntegrationRecheckExhausted"))
+		Expect(meta.FindStatusCondition(task.Status.Conditions, "StageCheckReady").Reason).To(Equal("TaskIntegrationRecheckExhausted"))
+	}
 	estimate := r.Deps.ReserveEstimateCents
 	r.Deps.ReserveEstimateCents = 1000
-	Expect(errors.Is(reconcile(), errStageTaskCheckWindowExhausted)).To(BeTrue())
+	expectRecheckParked()
 	Expect(task.Status.StageCheckExecution).To(Equal(first))
 	r.Deps.ReserveEstimateCents = estimate
 	window, err := readStageTaskCheckWindow(ctx, repo, task)
@@ -106,7 +112,7 @@ func assertStageTaskIntegrationRecheckAPI(ctx context.Context, r *TaskReconciler
 	Expect(window.checkAdmission(time.Now(), original.Caps, 1000-charge, true)).To(Succeed())
 	Expect(errors.Is(window.checkAdmission(time.Now(), original.Caps, 1001-charge, true), errStageTaskCheckWindowExhausted)).To(BeTrue())
 	r.StageTaskCheckNow = func() time.Time { return window.deadline }
-	Expect(errors.Is(reconcile(), errStageTaskCheckWindowExhausted)).To(BeTrue())
+	expectRecheckParked()
 	Expect(task.Status.StageCheckExecution).To(Equal(first))
 	r.StageTaskCheckNow = nil
 	if transport != "" {

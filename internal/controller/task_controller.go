@@ -380,7 +380,10 @@ func (r *TaskReconciler) sharedPVCName() string {
 
 // Reconcile implements the six-step Standard-depth Reconcile pattern.
 func (r *TaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	return leaseContentionExit(r.reconcileTask(ctx, req))
+	ctx, seen := observeWaiting(ctx)
+	result, err := r.reconcileTask(ctx, req)
+	publishTaskWaiting(ctx, r.Client, req.NamespacedName, err, seen)
+	return reconcileExit(result, err)
 }
 
 func (r *TaskReconciler) reconcileTask(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -395,6 +398,7 @@ func (r *TaskReconciler) reconcileTask(ctx context.Context, req ctrl.Request) (c
 	if err := r.Get(ctx, req.NamespacedName, &task); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	noteWaiting(ctx, task.Status.Conditions)
 
 	// 2. Handle deletion with a bounded-deadline cleanup (CTRL-05, Pitfall 21).
 	if !task.DeletionTimestamp.IsZero() {

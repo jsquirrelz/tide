@@ -32,7 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-var errStageOutcomeExecutionActive = errors.New("stage outcome execution remains active")
+var errStageOutcomeExecutionActive = stageadmission.Wait("ExecutionActive", stageBoundJobBackstop, errors.New("stage outcome execution remains active"))
 
 // Cleanup authenticates the original receipt, including a deleting owner.
 // Current admission, credentials and endpoint availability confer no authority.

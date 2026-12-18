@@ -123,14 +123,13 @@ func (r *StageReconciler) reconcileStageOutcomeIntent(ctx context.Context, scope
 	return stageOutcomeIntentResult(workErr)
 }
 
-// Plain Lease contention retries promptly, as planning and Task dispatch do.
-// Other recorded holds keep the polling interval; a contended Lease joined
-// with an independent failure remains an error.
+// A declared outcome returns to the reconcile exit, which polls it and names it
+// in the Waiting condition. Other recorded holds keep the polling interval; a
+// contended Lease joined with an independent failure remains an error.
 func stageOutcomeIntentResult(workErr error) (ctrl.Result, error) {
-	if workErr == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // only plain contention is cooperative
-		return ctrl.Result{RequeueAfter: time.Second}, nil
-	}
-	if errors.Is(workErr, stageadmission.ErrAdmissionLeaseBusy) {
+	workErr = prerequisiteOutcome(workErr)
+	if _, ok := stageadmission.OutcomeOf(workErr); ok || errors.Is(workErr, stageadmission.ErrAdmissionLeaseBusy) {
+		// A declared outcome polls at the exit; contention joined with a failure stays one.
 		return ctrl.Result{}, workErr
 	}
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil

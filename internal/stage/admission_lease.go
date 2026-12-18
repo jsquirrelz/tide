@@ -33,7 +33,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-var ErrAdmissionLeaseBusy = errors.New("project admission lease is held by another worker")
+var ErrAdmissionLeaseBusy = Wait("LeaseContended", time.Second, errors.New("project admission lease is held by another worker"))
 var ErrAdmissionLeaseLost = errors.New("project admission lease ownership was lost")
 
 // AdmissionLeaseStore coordinates cooperative admission writers per Project UID.

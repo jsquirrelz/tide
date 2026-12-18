@@ -73,7 +73,10 @@ type StageReconciler struct {
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=tasks,verbs=get;list;watch;create;update;patch
 
 func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	return leaseContentionExit(r.reconcileStage(ctx, req))
+	ctx, seen := observeWaiting(ctx)
+	result, err := r.reconcileStage(ctx, req)
+	publishStageWaiting(ctx, r.Client, req.NamespacedName, err, seen)
+	return reconcileExit(result, err)
 }
 
 func (r *StageReconciler) reconcileStage(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -84,6 +87,7 @@ func (r *StageReconciler) reconcileStage(ctx context.Context, req ctrl.Request) 
 	if err := r.APIReader.Get(ctx, req.NamespacedName, &scope); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	noteWaiting(ctx, scope.Status.Conditions)
 	if scope.DeletionTimestamp.IsZero() && rescopePending(&scope) {
 		if !r.StageAdmissionEnabled {
 			return r.holdRescope(ctx, &scope)

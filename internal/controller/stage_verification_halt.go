@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
@@ -30,7 +31,7 @@ import (
 )
 
 var errVerificationHalt = errors.New("project verification halt")
-var errProjectVerificationHeld = fmt.Errorf("%w: %w", errStagePlanningHeld, errVerificationHalt)
+var errProjectVerificationHeld = stageadmission.Wait("VerificationHalted", 30*time.Second, fmt.Errorf("%w: %w", errStagePlanningHeld, errVerificationHalt))
 
 // All planner, executor and verifier work enters here. Terminal recovery
 // still uses AcquireForCleanup, including while the halt write is failing.

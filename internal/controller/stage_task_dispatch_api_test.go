@@ -214,11 +214,19 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	ready = true
 	Expect(reconcile(dependent)).To(Succeed(), "unaccepted prerequisite must hold without an error retry")
 	Expect(lastResult.RequeueAfter).To(Equal(30 * time.Second))
+	waiting := meta.FindStatusCondition(dependent.Status.Conditions, stageWaitingCondition)
+	Expect(waiting).NotTo(BeNil(), "a held prerequisite must be visible on the Task")
+	Expect(waiting.Status).To(Equal(metav1.ConditionTrue))
+	Expect(waiting.Reason).To(BeElementOf("TaskAcceptancePending", "TaskAcceptanceMissing", "StageAcceptancePending", "StageAcceptanceMissing", "PrerequisiteRevisionChanged"))
 	Expect(dependent.Status.StageExecution).To(BeNil())
 	Expect(store.TotalReservedForProject(project)).To(BeZero())
 	assertStageTaskWorkHeld(ctx, project, func() {
 		Expect(reconcile(work)).To(Succeed(), "a Project hold must stop executor admission without an error retry")
 		Expect(lastResult.RequeueAfter).To(Equal(30 * time.Second))
+		held := meta.FindStatusCondition(work.Status.Conditions, stageWaitingCondition)
+		Expect(held).NotTo(BeNil(), "a Project hold must be visible on the Task")
+		Expect(held.Status).To(Equal(metav1.ConditionTrue))
+		Expect(held.Reason).To(BeElementOf("ExecutionHeld", "VerificationHalted"))
 		Expect(work.Status.StageExecution).To(BeNil())
 		Expect(fault.creates).To(BeZero())
 		Expect(store.TotalReservedForProject(project)).To(BeZero())
@@ -241,7 +249,9 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 			// creation attempt, even after repeated production reconciliation.
 			tr.Deps.EndpointAdmission.ExecutorCapacity = initialOccupancy
 			for range 2 {
-				Expect(reconcile(work)).NotTo(Succeed())
+				Expect(reconcile(work)).To(Succeed(), "full executor capacity is a polled hold")
+				Expect(lastResult.RequeueAfter).To(Equal(10 * time.Second))
+				Expect(meta.FindStatusCondition(work.Status.Conditions, stageWaitingCondition).Reason).To(Equal("ExecutorCapacityFull"))
 				Expect(work.Status.StageExecution.DispatchStartedAt).To(BeNil(), "capacity refusal recorded Job creation intent")
 				Expect(work.Status.StageExecution.JobUID).To(BeEmpty())
 				Expect(work.Status.StageExecution.Settled).To(BeFalse())

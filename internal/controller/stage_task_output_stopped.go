@@ -33,7 +33,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-var errStageTaskExecutionActive = errors.New("task execution remains active")
+var errStageTaskExecutionActive = stageadmission.Wait("ExecutionActive", stageBoundJobBackstop, errors.New("task execution remains active"))
 
 // checkStageTaskOutputStopped proves the original bound execution is stopped.
 // Missing Job storage alone is insufficient: remaining Pods must also stop.

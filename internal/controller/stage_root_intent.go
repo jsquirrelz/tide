@@ -32,7 +32,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 )
 
-var errStageRootHeld = errors.New("project root admission is held")
+var errStageRootHeld = stageadmission.Wait("RootAdmissionHeld", 30*time.Second, errors.New("project root admission is held"))
 
 // reconcileStageRootIntent persists the generated default proposal only. Child
 // materialization/sealing and Stage execution remain separate admission steps.

@@ -87,14 +87,19 @@ func (r *StageReconciler) reconcileStagePlannerIntent(ctx context.Context, scope
 	return stagePlannerIntentResult(workErr)
 }
 
-// stagePlannerIntentResult turns a planning preparation outcome into its retry.
-// A planning hold and Lease contention are cooperative waits, not failures.
+// stagePlannerIntentResult returns a planning preparation outcome for the
+// reconcile exit. A planning hold names its detail as a second cause, so it is
+// re-declared as one outcome; Lease contention is already one.
 func stagePlannerIntentResult(workErr error) (ctrl.Result, error) {
-	if errors.Is(workErr, stageadmission.ErrAdmissionLeaseBusy) {
-		return ctrl.Result{RequeueAfter: time.Second}, nil
+	if _, ok := stageadmission.OutcomeOf(workErr); ok {
+		return ctrl.Result{}, workErr
 	}
-	if errors.Is(workErr, errStagePlanningHeld) {
-		workErr = nil
+	if errors.Is(workErr, errStagePlanningHeld) && !errors.Is(workErr, stageadmission.ErrAdmissionLeaseBusy) {
+		reason := "PlanningHeld"
+		if errors.Is(workErr, errStageCapabilityUnavailable) {
+			reason = "CapabilityUnavailable"
+		}
+		return ctrl.Result{}, stageadmission.Wait(reason, 30*time.Second, workErr)
 	}
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, workErr
 }

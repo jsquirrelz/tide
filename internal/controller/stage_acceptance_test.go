@@ -349,8 +349,10 @@ func TestStageAcceptanceControllerHoldsNewPublication(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := r.Reconcile(ctx, request); err == nil {
-				t.Fatal("held authority published Stage acceptance")
+			// A declared hold polls without an error; a changed runtime or failed Job is a failure.
+			held := fault == "billing" || fault == "verify hold"
+			if result, err := r.Reconcile(ctx, request); held && (err != nil || result.RequeueAfter == 0) || !held && err == nil {
+				t.Fatal("held authority published Stage acceptance", result, err)
 			}
 			repo, err := r.stageRepository(s)
 			if err != nil {
@@ -368,6 +370,9 @@ func TestStageAcceptanceControllerHoldsNewPublication(t *testing.T) {
 			}
 			if p.Status.Budget.CostSpentCents != spent || !reflect.DeepEqual(receipt, s.Status.VerificationExecution) || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") {
 				t.Fatal("acceptance hold changed original charge or attempt")
+			}
+			if held && !meta.IsStatusConditionTrue(s.Status.Conditions, stageWaitingCondition) {
+				t.Fatal("a held acceptance is not visible on the Stage", s.Status.Conditions)
 			}
 		})
 	}

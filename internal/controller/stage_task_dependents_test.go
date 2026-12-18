@@ -279,7 +279,7 @@ func TestNativeTaskWaitsForStagePrerequisiteBeforeLease(t *testing.T) {
 func TestNativeTaskLeaseContentionIsARecordedHold(t *testing.T) {
 	ctx := context.Background()
 	r, c, _, task := contendedNativeTask(t)
-	result, err := r.reconcileStageTaskAdmission(ctx, task)
+	result, err := reconcileExit(r.reconcileStageTaskAdmission(ctx, task))
 	if err != nil || result.RequeueAfter <= 0 || result.RequeueAfter > 5*time.Second {
 		t.Fatalf("ordinary Lease contention should retain bounded polling without error backoff: result=%v err=%v", result, err)
 	}

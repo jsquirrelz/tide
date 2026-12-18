@@ -23,6 +23,7 @@ import (
 
 	"testing"
 
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	dispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -72,6 +73,8 @@ func TestEndpointAdmissionWaitsForRecovery(t *testing.T) {
 			admission := &EndpointAdmission{Reader: c, ReadyForDispatch: func() bool { return ready }}
 			if err := admission.Create(context.Background(), c, job); err == nil || calls != 0 {
 				t.Errorf("admission touched credentials or Jobs during recovery: calls=%d err=%v", calls, err)
+			} else if o, ok := stageadmission.OutcomeOf(err); !ok || o.Reason != "ReservationRecoveryPending" {
+				t.Errorf("recovery refusal is not a recovery wait: %v", err)
 			}
 			ready = true
 			if err := admission.Create(context.Background(), c, job); err != nil {

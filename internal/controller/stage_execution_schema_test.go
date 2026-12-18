@@ -18,7 +18,6 @@ package controller
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 
@@ -251,8 +250,10 @@ var _ = Describe("Stage durable planner execution schema", Label("envtest", "sta
 		result, err := pr.Reconcile(ctx, preq)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.RequeueAfter).To(BeNumerically(">", 0))
-		_, err = sr.Reconcile(ctx, sreq)
-		Expect(errors.Is(err, stageadmission.ErrAdmissionLeaseBusy)).To(BeTrue())
+		// Contention is a prompt retry, not an error backoff.
+		result, err = sr.Reconcile(ctx, sreq)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(Equal(time.Second))
 		Expect(k8sClient.Get(ctx, sreq.NamespacedName, scope)).To(Succeed())
 		Expect(scope.Status.PlannerExecution.Settled).To(BeFalse())
 		Expect(k8sClient.Get(ctx, preq.NamespacedName, project)).To(Succeed())

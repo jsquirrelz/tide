@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -62,6 +63,8 @@ func TestExecutorCapacityPrecedesCreationIntent(t *testing.T) {
 	for err := range results {
 		if err == nil {
 			accepted++
+		} else if o, ok := stageadmission.OutcomeOf(err); !ok || o.Reason != "ExecutorCapacityFull" {
+			t.Errorf("capacity refusal is not a capacity wait: %v", err)
 		}
 	}
 	var jobs batchv1.JobList
@@ -111,6 +114,8 @@ func TestExecutorCapacitySerializesProjects(t *testing.T) {
 	for err := range results {
 		if err == nil {
 			accepted++
+		} else if o, ok := stageadmission.OutcomeOf(err); !ok || o.Reason != "ExecutorCapacityFull" {
+			t.Errorf("capacity refusal is not a capacity wait: %v", err)
 		}
 	}
 	var jobs batchv1.JobList

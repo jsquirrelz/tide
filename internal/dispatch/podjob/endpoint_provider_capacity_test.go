@@ -154,6 +154,11 @@ func TestEndpointProviderPreflightRetainsJobAndPodSlots(t *testing.T) {
 			if (err != nil) != wantErr {
 				t.Fatal("endpoint preflight occupancy differs", err)
 			}
+			// Occupancy refusals poll; identity and observation changes stay failures.
+			occupied := wantErr && scenario != "same name different UID" && scenario != "changed Job"
+			if o, ok := stageadmission.OutcomeOf(err); ok != occupied || ok && o.Reason != "EndpointCapacityExhausted" {
+				t.Fatal("endpoint occupancy outcome", scenario, err)
+			}
 		})
 	}
 }

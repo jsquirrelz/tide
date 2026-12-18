@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -104,13 +105,13 @@ func checkExecutionHoldConditions(kind, name string, conditions []metav1.Conditi
 // ErrExecutionHeld marks a declared hold (a halt, rescope or cull condition,
 // a declared cull or a halted verification phase). Admission records it and
 // polls; it is never an execution failure.
-var ErrExecutionHeld = errors.New("ExecutionHeld")
+var ErrExecutionHeld = Wait("ExecutionHeld", 30*time.Second, errors.New("ExecutionHeld"))
 
-var ErrPrerequisiteRevisionChanged = errors.New("PrerequisiteRevisionChanged")
+var ErrPrerequisiteRevisionChanged = Wait("PrerequisiteRevisionChanged", 30*time.Second, errors.New("PrerequisiteRevisionChanged"))
 
 // ErrBlockedByCulledScope distinguishes withdrawn work from a prerequisite
 // that can still become ready without rescoping.
-var ErrBlockedByCulledScope = errors.New("BlockedByCulledScope")
+var ErrBlockedByCulledScope = Wait("BlockedByCulledScope", 30*time.Second, errors.New("BlockedByCulledScope"))
 
 func checkCulledScopes(scopes []*tidev1.Stage) error {
 	for _, scope := range scopes {

@@ -47,9 +47,15 @@ func assertStageTaskAcceptedAPI(ctx context.Context, r *TaskReconciler, task *ti
 	executor, check := task.Status.StageExecution.DeepCopy(), task.Status.StageCheckExecution.DeepCopy()
 	spent := project.Status.Budget.CostSpentCents
 	r.StageTaskDispatchEnabled = true
-	assertHeld := func() {
-		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
-		Expect(err).To(HaveOccurred())
+	// A declared hold polls without an error; a changed runtime or a suspended Job is a failure.
+	assertHeld := func(declared bool) {
+		result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		if declared {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.RequeueAfter).To(BeNumerically(">", 0))
+		} else {
+			Expect(err).To(HaveOccurred())
+		}
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 		_, _, err = stageadmission.ReadTaskAcceptance(ctx, repo, task.Namespace, *task.Spec.ProjectRef, input.Subject.Task, executor.ID)
 		Expect(errors.Is(err, stageadmission.ErrTaskAcceptanceMissing)).To(BeTrue())
@@ -57,23 +63,23 @@ func assertStageTaskAcceptedAPI(ctx context.Context, r *TaskReconciler, task *ti
 		Expect(err).NotTo(HaveOccurred())
 		Expect(branch.Hash().String()).To(Equal(input.BaseCommit))
 	}
-	assertHeld() // Existing Project billing halt holds publication, not settlement.
+	assertHeld(true) // Existing Project billing halt holds publication, not settlement.
 	meta.RemoveStatusCondition(&project.Status.Conditions, tidev1.ConditionBillingHalt)
 	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
 	meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold acceptance"})
 	Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
-	assertHeld()
+	assertHeld(true)
 	meta.RemoveStatusCondition(&task.Status.Conditions, tidev1.ConditionVerifyHalt)
 	Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
 	model := r.Deps.VerifyDefaults.Model
 	r.Deps.VerifyDefaults.Model = "changed-check-runtime"
-	assertHeld()
+	assertHeld(false)
 	r.Deps.VerifyDefaults.Model = model
 	checkJob := &batchv1.Job{}
 	Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Status.StageCheckExecution.JobName}, checkJob)).To(Succeed())
 	checkJob.Spec.Suspend = new(true)
 	Expect(k8sClient.Update(ctx, checkJob)).To(Succeed())
-	assertHeld()
+	assertHeld(false)
 	checkJob.Spec.Suspend = new(false)
 	Expect(k8sClient.Update(ctx, checkJob)).To(Succeed())
 	lost := errors.New("lost accepted effect response")

@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -32,6 +33,7 @@ import (
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	dispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
@@ -134,13 +136,21 @@ func (a *EndpointAdmission) Create(ctx context.Context, c client.Client, job *ba
 	return a.CreateWithIntent(ctx, c, job, nil)
 }
 
+// Admission holds clear without operator action: recovery completes and
+// running Jobs release their slots. Callers poll them; they are not failures.
+var (
+	ErrReservationRecoveryPending = stageadmission.Wait("ReservationRecoveryPending", 2*time.Second, errors.New("reservation recovery incomplete; dispatch held"))
+	ErrExecutorCapacityFull       = stageadmission.Wait("ExecutorCapacityFull", 10*time.Second, errors.New("executor worker capacity is full"))
+	ErrEndpointCapacityExhausted  = stageadmission.Wait("EndpointCapacityExhausted", 10*time.Second, errors.New("inference endpoint capacity exhausted; dispatch held"))
+)
+
 // CreateWithIntent checks shared capacity before persisting native creation
 // intent. The synchronous callback runs under the list/create lock, immediately
 // before the API create; it must not call admission methods or spawn work.
 // Callback/API failures remain uncertain and must retain conservative recovery.
 func (a *EndpointAdmission) CreateWithIntent(ctx context.Context, c client.Client, job *batchv1.Job, intent func(context.Context) error) error {
 	if a != nil && a.ReadyForDispatch != nil && !a.ReadyForDispatch() {
-		return errors.New("reservation recovery incomplete; dispatch held")
+		return ErrReservationRecoveryPending
 	}
 	prepared, err := a.prepareMCP(ctx, job)
 	if err != nil {
@@ -198,7 +208,7 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 // the retained Job specification before activation.
 func (a *EndpointAdmission) CheckExisting(ctx context.Context, job *batchv1.Job) error {
 	if a != nil && a.ReadyForDispatch != nil && !a.ReadyForDispatch() {
-		return errors.New("reservation recovery incomplete; dispatch held")
+		return ErrReservationRecoveryPending
 	}
 	if job == nil || job.UID == "" || job.ResourceVersion == "" {
 		return errors.New("endpoint recovery requires a retained Job identity")
@@ -264,7 +274,7 @@ func (a *EndpointAdmission) checkExecutorCapacity(ctx context.Context, job *batc
 		occupied++
 	}
 	if occupied > a.ExecutorCapacity {
-		return errors.New("executor worker capacity is full")
+		return ErrExecutorCapacityFull
 	}
 	return nil
 }
@@ -338,7 +348,7 @@ func (a *EndpointAdmission) checkEndpointJob(ctx context.Context, job *batchv1.J
 		reserved += o.Cents
 	}
 	if active > e.MaxConcurrent || !existingSlot && active == e.MaxConcurrent {
-		return errors.New("inference endpoint capacity exhausted; dispatch held")
+		return ErrEndpointCapacityExhausted
 	}
 	if err := checkEndpointProjectBudget(ctx, a.Reader, job, projectUID, reserved); err != nil {
 		return err

@@ -85,7 +85,7 @@ func TestStageTaskAdmissionRetriesSuspendedLeaseContention(t *testing.T) {
 				}
 				before := task.DeepCopy()
 				for range 3 {
-					result, err := r.reconcileStageTaskAdmission(ctx, task)
+					result, err := reconcileExit(r.reconcileStageTaskAdmission(ctx, task))
 					if joined {
 						if !errors.Is(err, failure) {
 							t.Fatalf("joined cleanup failure was hidden: %v", err)

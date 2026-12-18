@@ -161,11 +161,15 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	Expect(scope.Status.PlannerExecution).To(Equal(intent))
 	r.StageAdmissionEnabled = true
 	r.OutcomeNow = func() time.Time { return e.RequestedAt.Add(time.Hour) }
-	Expect(reconcile()).NotTo(Succeed())
+	// The original loop window is durably exhausted: parked and named, not a failure.
+	Expect(reconcile()).To(Succeed())
+	Expect(meta.FindStatusCondition(scope.Status.Conditions, stageWaitingCondition).Reason).To(Equal("VerificationLoopExhausted"))
 	Expect(scope.Status.PlannerExecution).To(Equal(intent))
 	r.OutcomeNow = nil
+	// An estimate beyond the settled remainder cannot clear with time either.
 	r.Deps.ReserveEstimateCents = 1000
-	Expect(reconcile()).NotTo(Succeed())
+	Expect(reconcile()).To(Succeed())
+	Expect(meta.FindStatusCondition(scope.Status.Conditions, stageWaitingCondition).Reason).To(Equal("VerificationLoopExhausted"))
 	Expect(scope.Status.PlannerExecution).To(Equal(intent))
 	r.Deps.ReserveEstimateCents = 250
 	if round {

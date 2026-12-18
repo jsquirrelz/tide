@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -31,9 +32,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
-func TestLeaseContentionExitRetriesPromptlyWithoutError(t *testing.T) {
+func TestReconcileExitPollsDeclaredOutcomesWithoutError(t *testing.T) {
 	busy := stageadmission.ErrAdmissionLeaseBusy
 	failure := errors.New("release failed")
+	held := fmt.Errorf("%w: Project has VerifyHalt", stageadmission.ErrExecutionHeld)
+	exhausted := fmt.Errorf("%w: original duration cannot contain worker and Job grace", errStageTaskCheckWindowExhausted)
 	for _, tc := range []struct {
 		name  string
 		in    ctrl.Result
@@ -44,13 +47,17 @@ func TestLeaseContentionExitRetriesPromptlyWithoutError(t *testing.T) {
 		{"bare contention", ctrl.Result{RequeueAfter: 30 * time.Second}, busy, ctrl.Result{RequeueAfter: time.Second}, false},
 		{"wrapped contention", ctrl.Result{}, fmt.Errorf("repair planner: %w", busy), ctrl.Result{RequeueAfter: time.Second}, false},
 		{"contention joined alone", ctrl.Result{RequeueAfter: 30 * time.Second}, errors.Join(busy, nil), ctrl.Result{RequeueAfter: time.Second}, false},
+		{"declared hold", ctrl.Result{RequeueAfter: time.Second}, held, ctrl.Result{RequeueAfter: 30 * time.Second}, false},
+		{"verification halt", ctrl.Result{}, errProjectVerificationHeld, ctrl.Result{RequeueAfter: 30 * time.Second}, false},
+		{"executor capacity", ctrl.Result{RequeueAfter: time.Second}, fmt.Errorf("dispatch: %w", podjob.ErrExecutorCapacityFull), ctrl.Result{RequeueAfter: 10 * time.Second}, false},
+		{"parked window", ctrl.Result{}, exhausted, ctrl.Result{RequeueAfter: parkedBackstop}, false},
 		{"contention joined with a failure", ctrl.Result{RequeueAfter: time.Second}, errors.Join(busy, failure), ctrl.Result{RequeueAfter: time.Second}, true},
 		{"other failure", ctrl.Result{}, failure, ctrl.Result{}, true},
 		{"success", ctrl.Result{RequeueAfter: 30 * time.Second}, nil, ctrl.Result{RequeueAfter: 30 * time.Second}, false},
 		{"lookalike text", ctrl.Result{}, errors.New(busy.Error()), ctrl.Result{}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := leaseContentionExit(tc.in, tc.err)
+			got, err := reconcileExit(tc.in, tc.err)
 			if (err != nil) != tc.fails || got != tc.want {
 				t.Fatalf("got %+v, %v", got, err)
 			}

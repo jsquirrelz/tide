@@ -31,7 +31,7 @@ import (
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
-var errStageTaskCheckWindowExhausted = errors.New("task integration check window exhausted")
+var errStageTaskCheckWindowExhausted = stageadmission.Park("TaskIntegrationRecheckExhausted", errors.New("task integration check window exhausted"))
 
 // This transient projection is not a tally. Immutable paid receipts retain the
 // first clock, policy and every charge for one original executor's checks.

@@ -393,6 +393,13 @@ func TestVerificationLoopAccountingLiveCandidate(t *testing.T) {
 			if (err != nil) != wantError {
 				t.Fatal("loop financial admission", scenario, err)
 			}
+			// Only the original window and settled budget are final; a live
+			// reservation can be released, and every other refusal stays a failure.
+			want := map[string]string{"over budget": "VerificationLoopExhausted", "expired": "VerificationLoopExhausted", "worker exceeds remaining": "VerificationLoopExhausted", "grace exceeds remaining": "VerificationLoopExhausted", "changed desired policy": "VerificationLoopExhausted", "conservative local coverage": "VerificationLoopReserved"}[scenario]
+			o, ok := stage.OutcomeOf(err)
+			if ok != (want != "") || ok && (o.Reason != want || (o.After == 0) != (want == "VerificationLoopExhausted")) {
+				t.Fatal("loop exhaustion outcome", scenario, err)
+			}
 		})
 	}
 }

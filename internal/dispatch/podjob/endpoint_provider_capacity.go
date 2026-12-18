@@ -66,7 +66,7 @@ func (a *EndpointAdmission) CheckProviderCapacity(ctx context.Context, namespace
 	}
 	included := existing != nil && slots[executorSlot{existing.Namespace, existing.Name, existing.UID}]
 	if len(slots) > endpoint.MaxConcurrent || len(slots) == endpoint.MaxConcurrent && !included {
-		return errors.New("inference endpoint capacity exhausted; dispatch held")
+		return ErrEndpointCapacityExhausted
 	}
 	if existing != nil {
 		observed = append(observed, existing)

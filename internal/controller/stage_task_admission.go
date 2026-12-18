@@ -56,16 +56,9 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 		return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
 	}
 	if handled, result, err := r.reconcileStageTaskDispatch(ctx, &current); handled {
-		conditionErr := r.recordStageTaskDispatchCondition(ctx, &current, err)
-		if stageTaskPrerequisitePending(err) {
-			return ctrl.Result{RequeueAfter: 30 * time.Second}, conditionErr
-		}
-		if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
-			// Cooperative contention is a held observation, not an execution
-			// failure. Preserve bounded polling and any condition write error.
-			return result, conditionErr
-		}
-		return result, errors.Join(err, conditionErr)
+		// A declared hold returns as itself; the reconcile exit polls it and a
+		// failed condition write joined to it stays an error.
+		return result, errors.Join(prerequisiteOutcome(err), r.recordStageTaskDispatchCondition(ctx, &current, err))
 	}
 	if handled, result, err := r.reconcileStageTaskCompletion(ctx, &current); handled {
 		if r.StageTaskDispatchEnabled {
@@ -74,14 +67,7 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 		return result, err
 	}
 	if handled, result, err := r.reconcileStageTaskCheckDispatch(ctx, &current); handled {
-		conditionErr := r.recordStageTaskCheckCondition(ctx, &current, err)
-		if stageTaskPrerequisitePending(err) {
-			return ctrl.Result{RequeueAfter: 30 * time.Second}, conditionErr
-		}
-		if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
-			return result, conditionErr
-		}
-		return result, errors.Join(err, conditionErr)
+		return result, errors.Join(prerequisiteOutcome(err), r.recordStageTaskCheckCondition(ctx, &current, err))
 	}
 	if handled, result, err := r.reconcileStageTaskCheckCompletion(ctx, &current); handled {
 		return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
@@ -190,6 +176,31 @@ func stageTaskAwaitsDispatch(task *tidev1.Task) bool {
 // errors, identity changes, transport failures, failed halt writes and joined
 // cleanup failures still use error recovery. Dependency watches may wake the
 // Task before bounded polling.
+// prerequisiteOutcome re-declares a prerequisite that is pending at this site
+// as a wait. An absent or pending acceptance receipt only means "not yet" for a
+// dependent; elsewhere it remains a failure.
+func prerequisiteOutcome(err error) error {
+	if _, ok := stageadmission.OutcomeOf(err); ok || !stageTaskPrerequisitePending(err) {
+		return err
+	}
+	reason := "PrerequisitePending"
+	for _, pending := range []struct {
+		err    error
+		reason string
+	}{
+		{stageadmission.ErrStageAcceptanceMissing, "StageAcceptanceMissing"},
+		{stageadmission.ErrStageAcceptancePending, "StageAcceptancePending"},
+		{stageadmission.ErrTaskAcceptanceMissing, "TaskAcceptanceMissing"},
+		{stageadmission.ErrTaskAcceptancePending, "TaskAcceptancePending"},
+	} {
+		if errors.Is(err, pending.err) {
+			reason = pending.reason
+			break
+		}
+	}
+	return stageadmission.Wait(reason, 30*time.Second, err)
+}
+
 func stageTaskPrerequisitePending(err error) bool {
 	for err != nil {
 		if err == errProjectVerificationHeld { //nolint:errorlint // only the clean halt sentinel; failed halt writes stay errors
