@@ -21,6 +21,7 @@ import secrets
 import signal
 import sys
 import time
+import traceback
 
 # The shared packages are content addressed, so importing them must leave no trace.
 sys.dont_write_bytecode = True
@@ -401,7 +402,8 @@ class Qualification(base.Qualification):
         metadata = {k: v for k, v in role['metadata'].items() if k != 'managedFields'}
         # resourceVersion stays, so a concurrent change to the role fails this write.
         value = dict(apiVersion=role['apiVersion'], kind=role['kind'], metadata=metadata, rules=rules)
-        return json.loads(self.kubectl('replace', '-f', '-', '-o', 'json', input_bytes=shared.raw(value)))
+        # kubectl strips managedFields from its output unless asked; deny reads the write time from them.
+        return json.loads(self.kubectl('replace', '-f', '-', '-o', 'json', '--show-managed-fields', input_bytes=shared.raw(value)))
 
     def can_i(self, verb, resource):
         """kubectl reads kind/x as a named object, so a subresource must be reviewed through --subresource."""
@@ -886,6 +888,11 @@ class Qualification(base.Qualification):
                     getattr(self, procedure.replace('-', '_'))()
                 except Failure as error:
                     self.event('procedure-failed', procedure=procedure, error=str(error)[:500])
+                except Exception as error:
+                    # A driver defect ends this procedure only; the location makes it actionable.
+                    frame = traceback.extract_tb(error.__traceback__)[-1]
+                    self.event('procedure-failed', procedure=procedure, error=f'{type(error).__name__}: {error}'[:500],
+                               where=f'{pathlib.Path(frame.filename).name}:{frame.lineno} in {frame.name}')
                 finally:
                     if self.denials:
                         self.event('restored', procedure=procedure, rules=self.restore())

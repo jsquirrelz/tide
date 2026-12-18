@@ -436,6 +436,37 @@ class A06Procedure(unittest.TestCase):
 # ------------------------------------------------------------------ functions
 
 class Functions(unittest.TestCase):
+    def test_denial_records_the_apiserver_write_time(self):
+        # kubectl prints managedFields only with --show-managed-fields.
+        rules = [dict(apiGroups=['x'], resources=['projects/status'], verbs=['patch'])]
+        role = dict(apiVersion='rbac.authorization.k8s.io/v1', kind='ClusterRole', rules=rules,
+                    metadata=dict(name='r', uid='role-uid', resourceVersion='1'))
+        with scripted('a06', lambda q: snapshot([])) as q:
+            q.role = lambda: role
+
+            def kubectl(*args, **kwargs):
+                written = dict(role, rules=[], metadata=dict(role['metadata']))
+                if '--show-managed-fields' in args:
+                    written['metadata']['managedFields'] = [dict(manager='kubectl-replace', time='2026-12-18T02:12:59Z')]
+                return json.dumps(written).encode()
+            q.kubectl = kubectl
+            q.can_i = lambda verb, resource: 'no'
+            self.assertEqual(failure.Qualification.deny(q, 'projects/status')['deniedAt'], '2026-12-18T02:12:59Z')
+
+    def test_unexpected_error_in_one_procedure_is_located_and_the_next_runs(self):
+        ran = []
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            q.procedures = ['a07-repair', 'a07-relay']
+            q.preflight = q.prepare = q.install = q.verify_identity = lambda: None
+            q.a07_repair = lambda: None.get('x')
+            q.a07_relay = lambda: ran.append('a07-relay')
+            q.execute()
+        self.assertEqual(ran, ['a07-relay'])
+        failed = [e for e in q.events if e.get('step') == 'procedure-failed']
+        self.assertEqual([e['procedure'] for e in failed], ['a07-repair'])
+        self.assertIn('AttributeError', failed[0]['error'])
+        self.assertIn('test_failure.py', failed[0]['where'])
+
     def test_authorization_review_names_the_subresource(self):
         # kubectl reads projects/status as resource projects named status, which
         # the main projects grant answers. Only --subresource reviews the status grant.

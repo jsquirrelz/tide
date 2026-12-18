@@ -352,6 +352,15 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(list(cluster.objects), [('ClusterRole', NS + '-manager-role')])
 
 
+class ConditionTests(unittest.TestCase):
+    def test_an_absent_object_has_no_condition(self):
+        # A poll can run before the object it waits for exists; it reads as not ready.
+        self.assertEqual(qualify.condition(None, 'Ready'), {})
+        ready = dict(type='Ready', status='True', reason='Accepted')
+        self.assertEqual(qualify.condition(dict(status=dict(conditions=[ready])), 'Ready'), ready)
+        self.assertEqual(qualify.condition(dict(metadata={}), 'Ready'), {})
+
+
 class InputTests(unittest.TestCase):
     def test_default_is_inert_and_execution_needs_every_identity(self):
         out = io.StringIO()

@@ -228,7 +228,8 @@ def legacy_running(target):
 # ------------------------------------------------------------- observations
 
 def condition(value, kind):
-    return next((c for c in value.get('status', {}).get('conditions', []) if c['type'] == kind), {})
+    """An absent object, such as one a poll is still waiting for, has no condition."""
+    return next((c for c in (value or {}).get('status', {}).get('conditions', []) if c['type'] == kind), {})
 
 
 def belongs(value, project_uid):
