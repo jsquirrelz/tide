@@ -57,6 +57,7 @@ func TestConfigLoad_DefaultsApplied(t *testing.T) {
 		Plan:      4,
 		Wave:      8,
 		Task:      16,
+		Stage:     8,
 	}
 	if cfg.MaxConcurrentReconciles != want {
 		t.Errorf("MaxConcurrentReconciles = %+v, want %+v",
@@ -74,6 +75,7 @@ maxConcurrentReconciles:
   plan: 11
   wave: 13
   task: 17
+  stage: 19
 `
 	p := writeConfig(t, yaml)
 	cfg, err := Load(p)
@@ -87,7 +89,7 @@ maxConcurrentReconciles:
 		t.Errorf("ExecutorConcurrency = %d, want 8", cfg.ExecutorConcurrency)
 	}
 	want := MaxConcurrentReconciles{
-		Project: 3, Milestone: 5, Phase: 7, Plan: 11, Wave: 13, Task: 17,
+		Project: 3, Milestone: 5, Phase: 7, Plan: 11, Wave: 13, Task: 17, Stage: 19,
 	}
 	if cfg.MaxConcurrentReconciles != want {
 		t.Errorf("MaxConcurrentReconciles = %+v, want %+v",

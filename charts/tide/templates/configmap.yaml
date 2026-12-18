@@ -28,5 +28,6 @@ data:
       plan: {{ .Values.maxConcurrentReconciles.plan | default 4 }}
       wave: {{ .Values.maxConcurrentReconciles.wave | default 8 }}
       task: {{ .Values.maxConcurrentReconciles.task | default 16 }}
+      stage: {{ .Values.maxConcurrentReconciles.stage | default 8 }}
     leaderElection:
       enabled: {{ if hasKey .Values.leaderElection "enabled" }}{{ .Values.leaderElection.enabled }}{{ else }}true{{ end }}

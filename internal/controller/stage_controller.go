@@ -33,6 +33,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -59,7 +60,11 @@ type StageReconciler struct {
 	// OutcomeNow supplies the clock for original intent and loop admission.
 	// Production uses time.Now when unset.
 	OutcomeNow func() time.Time
-	Deps       PlannerReconcilerDeps
+	// MaxConcurrentReconciles is the per-Kind reconcile parallelism budget.
+	// Distinct Stages reconcile in parallel; the Project admission Lease and
+	// optimistic resourceVersion fences serialize their shared writes.
+	MaxConcurrentReconciles int
+	Deps                    PlannerReconcilerDeps
 }
 
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=stages,verbs=get;list;watch;create;update;patch;delete
@@ -247,5 +252,6 @@ func (r *StageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&tidev1.Project{}, handler.EnqueueRequestsFromMapFunc(r.relatedStages)).
 		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.relatedStages)).
 		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.taskContainingStage)).
+		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles}).
 		Named("stage").Complete(r)
 }

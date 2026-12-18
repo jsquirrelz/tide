@@ -1012,15 +1012,16 @@ func main() {
 	}
 
 	if err := (&controller.StageReconciler{
-		StageAdmissionEnabled:  stageAdmissionEnabled,
-		PlannerDispatchEnabled: stageDispatchEnabled,
-		OutcomeDispatchEnabled: stageDispatchEnabled,
-		Deps:                   plannerDeps,
-		APIReader:              mgr.GetAPIReader(),
-		WorkspaceRoot:          "/workspaces",
-		SharedPVCName:          sharedPVCName,
-		Client:                 mgr.GetClient(),
-		Scheme:                 mgr.GetScheme(),
+		StageAdmissionEnabled:   stageAdmissionEnabled,
+		PlannerDispatchEnabled:  stageDispatchEnabled,
+		OutcomeDispatchEnabled:  stageDispatchEnabled,
+		Deps:                    plannerDeps,
+		APIReader:               mgr.GetAPIReader(),
+		WorkspaceRoot:           "/workspaces",
+		SharedPVCName:           sharedPVCName,
+		Client:                  mgr.GetClient(),
+		Scheme:                  mgr.GetScheme(),
+		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Stage,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "failed to create controller", "controller", "stage")
 		os.Exit(1)

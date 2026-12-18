@@ -59,6 +59,7 @@ type Config struct {
 //	Plan:      4   (multiple plans per phase parallel)
 //	Wave:      8   (waves fan out across plans)
 //	Task:      16  (task reconciler is the hot path)
+//	Stage:     8   (Stages advance independently; each reconcile reads ancestry and Git)
 type MaxConcurrentReconciles struct {
 	Project   int `yaml:"project"`
 	Milestone int `yaml:"milestone"`
@@ -66,6 +67,7 @@ type MaxConcurrentReconciles struct {
 	Plan      int `yaml:"plan"`
 	Wave      int `yaml:"wave"`
 	Task      int `yaml:"task"`
+	Stage     int `yaml:"stage"`
 }
 
 // rawConfig mirrors Config but with pointer-int fields so we can distinguish
@@ -85,6 +87,7 @@ type rawMaxConcurrent struct {
 	Plan      *int `yaml:"plan"`
 	Wave      *int `yaml:"wave"`
 	Task      *int `yaml:"task"`
+	Stage     *int `yaml:"stage"`
 }
 
 // Load reads path, parses it as YAML, applies defaults for omitted fields,
@@ -138,6 +141,9 @@ func applyAndValidate(raw *rawConfig, out *Config) error {
 		return err
 	}
 	if err := resolveField("maxConcurrentReconciles.task", m.Task, 16, &out.MaxConcurrentReconciles.Task); err != nil {
+		return err
+	}
+	if err := resolveField("maxConcurrentReconciles.stage", m.Stage, 8, &out.MaxConcurrentReconciles.Stage); err != nil {
 		return err
 	}
 	return nil
