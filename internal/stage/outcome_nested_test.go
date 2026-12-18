@@ -29,6 +29,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
+	pkggit "github.com/jsquirrelz/tide/pkg/git"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -416,7 +417,7 @@ func TestRetainedReplacementProposal(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := commitManifestFixture(t, repo, dir, raw)
-	for _, fault := range []string{"valid", "missing", "author", "digest", "execution", "goal", "revision", "lineage", "dependency", "policy"} {
+	for _, fault := range []string{"valid", "missing", "author", "digest", "execution", "goal", "revision", "lineage", "dependency", "policy", "retained elsewhere", "retained off branch"} {
 		t.Run(fault, func(t *testing.T) {
 			actual := &OutcomeSubject{Stage: member.Binding.Scope, BaseCommit: ref.Commit, Policy: ResolvePolicy(), Replacement: ref.DeepCopy(), Scope: PlannerScopeInput{ProjectRef: project, ParentRef: parent.Stage, Goal: proposal.Goal, PriorPlan: plan.DeepCopy()}}
 			switch fault {
@@ -438,9 +439,17 @@ func TestRetainedReplacementProposal(t *testing.T) {
 				actual.Scope.ExecutionDependencies = []tidev1.StagePrerequisite{{Target: parent.Stage, Revision: 1, Evidence: evidenceAccepted}}
 			case "policy":
 				actual.Policy.Policy.Verification.Commands = new([]string{"false"})
+			case "retained elsewhere", "retained off branch":
+				// A retained proposal authenticates history the tip never contained.
+				uid := project.UID
+				if fault == "retained elsewhere" {
+					uid = "other-project"
+				}
+				setReference(t, repo, plumbing.NewHashReference(pkggit.RescopeProposalReference(uid, ref.Commit), plumbing.NewHash(ref.Commit)))
+				actual.BaseCommit = original.Commit
 			}
 			err := validateRetainedNestedProposal(ctx, repo, parent, member, actual)
-			if (fault == "valid") != (err == nil) {
+			if (fault == "valid" || fault == "retained off branch") != (err == nil) {
 				t.Fatalf("retained replacement %s: %v", fault, err)
 			}
 		})

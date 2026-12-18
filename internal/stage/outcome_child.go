@@ -118,7 +118,12 @@ func retainedReplacementProposal(ctx context.Context, repo *gogit.Repository, su
 	if ref == nil || ref.SourceUID != uid || ref.ExecutionID != "" || plan == nil || plan.Revision < 2 {
 		return nil, fmt.Errorf("invalid retained Stage replacement")
 	}
-	if err := verifySuppliedLineage(ctx, repo, uid, subject.BaseCommit, ref.Commit, plan); err != nil {
+	// Admission already proved a retained proposal contains the Project base.
+	anchor, err := replacementAnchor(ctx, repo, uid, subject.BaseCommit, ref.Commit)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifySuppliedLineage(ctx, repo, uid, anchor, ref.Commit, plan); err != nil {
 		return nil, err
 	}
 	p, err := readReplacementProposal(ctx, repo, *ref, nil)

@@ -26,7 +26,9 @@ import (
 	"unicode/utf8"
 
 	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	pkggit "github.com/jsquirrelz/tide/pkg/git"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -168,14 +170,7 @@ func readReplacement(ctx context.Context, repo *gogit.Repository, chain *Ancestr
 	if p.Plan == nil || p.Plan.Revision != req.ToRevision || req.ToRevision <= req.From.Revision {
 		return nil, fmt.Errorf("replacement must supply the requested new plan revision")
 	}
-	// A reviewed replacement may pin sibling UIDs assigned after bootstrap.
-	// Both the reviewed commit and the initialized base must be reachable
-	// from the Project branch. Initial supplied plans still require the base.
-	branch, err := projectIntegrationBranch(ctx, repo, project)
-	if err != nil {
-		return nil, err
-	}
-	if err := verifySuppliedLineage(ctx, repo, string(project.UID), branch.Hash().String(), req.Replacement.Commit, p.Plan); err != nil {
+	if err := verifyReplacementLineage(ctx, repo, project, req.Replacement.Commit, p.Plan); err != nil {
 		return nil, err
 	}
 	owner := tidev1.ScopeRef{Kind: kindStage, Name: current.Name, UID: string(current.UID)}
@@ -203,6 +198,46 @@ func readReplacement(ctx context.Context, repo *gogit.Repository, chain *Ancestr
 		return nil, err
 	}
 	return &reviewedReplacement{spec: &next.Spec, proposal: proposal, manifest: manifest}, nil
+}
+
+// A reviewed replacement may pin sibling UIDs assigned after bootstrap.
+// The reviewed commit is anchored by the Project branch when that branch
+// contains it, otherwise by the Project's retained proposal reference.
+// A retained proposal must itself contain the initialized base. Neither
+// anchor moves the branch. Initial supplied plans still require the base.
+func verifyReplacementLineage(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, commit string, plan *tidev1.StagePlanBinding) error {
+	branch, err := projectIntegrationBranch(ctx, repo, project)
+	if err != nil {
+		return err
+	}
+	anchor, err := replacementAnchor(ctx, repo, string(project.UID), branch.Hash().String(), commit)
+	if err != nil {
+		return err
+	}
+	if anchor == commit {
+		if err := requireCommitContains(ctx, repo, commit, project.Status.Git.BaseSHA); err != nil {
+			return err
+		}
+	}
+	return verifySuppliedLineage(ctx, repo, string(project.UID), anchor, commit, plan)
+}
+
+// replacementAnchor selects the integration tip when it contains the
+// replacement, else the replacement itself when the Project retained it under
+// a direct reference. The caller decides what that retained commit must contain.
+func replacementAnchor(ctx context.Context, repo *gogit.Repository, projectUID, tip, commit string) (string, error) {
+	contains, err := commitContains(ctx, repo, tip, commit)
+	if err == nil && contains {
+		return tip, nil
+	}
+	if retained, refErr := repo.Storer.Reference(pkggit.RescopeProposalReference(projectUID, commit)); refErr == nil &&
+		retained.Type() == plumbing.HashReference && retained.Hash().String() == commit {
+		return commit, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return "", fmt.Errorf("commit %s does not contain required commit %s and no retained rescope proposal names it", tip, commit)
 }
 
 // ValidateRescopeUpdate permits either an immutable request or the exact
