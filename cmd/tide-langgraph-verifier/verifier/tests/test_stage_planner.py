@@ -124,6 +124,8 @@ def test_stage_dispatch_terminal_output_is_separate(tmp_path, envelope_in_dict, 
                 role="planner",
                 level="stage",
                 attemptID="tide-stage-plan-fixture",
+                loopRunID="stage-uid-fixture",
+                taskUID="stage-uid-fixture",
                 provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"},
             )
         )
@@ -155,6 +157,9 @@ def test_stage_dispatch_terminal_output_is_separate(tmp_path, envelope_in_dict, 
     source = json.loads(in_path.read_text())
     assert out["taskUID"] == source["taskUID"]
     assert out["attemptID"] == source["attemptID"]
+    # A tournament round admits a slot only when its output names the Stage run
+    # (internal/stage/planner_round.go validateResult).
+    assert out["loopRunID"] == source["loopRunID"]
     completed = datetime.fromisoformat(out["completedAt"].replace("Z", "+00:00"))
     assert completed.utcoffset().total_seconds() == 0
     assert 0 <= (datetime.now(timezone.utc) - completed).total_seconds() < 30

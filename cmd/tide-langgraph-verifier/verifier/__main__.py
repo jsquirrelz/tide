@@ -211,7 +211,9 @@ def _stage_output_identity(env: EnvelopeIn | None) -> dict[str, str]:
         "attempt_id": env.raw.get("attemptID", ""),
         "completed_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
-    if "stageTaskCheck" in env.raw or "stageOutcomeCheck" in env.raw:
+    # Every Stage-level output and every Stage check names the manager-issued run;
+    # a tournament round admits a planning slot only when it matches the Stage UID.
+    if env.level == "stage" or "stageTaskCheck" in env.raw or "stageOutcomeCheck" in env.raw:
         identity["loop_run_id"] = env.raw.get("loopRunID", "")
     return identity
 
