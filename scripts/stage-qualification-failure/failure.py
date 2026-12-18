@@ -12,6 +12,7 @@ See README.md.
 import argparse
 import base64
 import calendar
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -62,6 +63,12 @@ TOURNAMENT = dict(enabled=True, n=2, panel=dict(k=2, seats=[dict(lens='scope'), 
 # Each tournament round is N candidates, N*K seats and one merge.
 ROUND_JOBS = TOURNAMENT['n'] * (1 + TOURNAMENT['panel']['k']) + 1
 DEFAULT_INFRASTRUCTURE_ATTEMPTS = 3
+# A06 and A07-accept each withdraw a manager status permission that every other
+# Project's progress needs, so each runs alone. The rest run together.
+EXCLUSIVE = ('a06', 'a07-accept')
+# Concurrent procedures share the fixture endpoint. Its reviewed 3 slots would
+# queue their Jobs behind held fault windows.
+ENDPOINT_SLOTS = 8
 PREREQUISITE_HOLDS = ('task acceptance receipt absent', 'accepted Task requires authoritative observed execution')
 RECEIPT_FILES = {'stage-planner-settlements': 'planner-settlement.json', 'stage-outcome-settlements': 'outcome-settlement.json',
                  'task-settlements': 'settlement.json', 'task-check-settlements': 'check-settlement.json'}
@@ -88,6 +95,10 @@ PROCEDURES = {
 
 
 # ---------------------------------------------------------------- manifests
+
+def overlay(namespace, ca):
+    return dict(namespace=namespace, caBundle=ca, maxConcurrent=ENDPOINT_SLOTS)
+
 
 def chart_values(target):
     values = base.chart_values(target, True, True)
@@ -331,8 +342,10 @@ class Qualification(base.Qualification):
         super().__init__(target, root, processes or base.Runner(), sleep)
         self.procedures = list(procedures or PROCEDURES)
         self.checks, self.denials, self.project_uids = [], [], {}
-        # The last snapshot each thread read, which a stall check compares.
+        # The last snapshot each thread read, which a stall check compares, and the thread's procedure.
         self.seen = threading.local()
+        # Restarts and in-Pod reads take turns, so none meets a manager Pod another procedure is deleting.
+        self.manager_lock = threading.Lock()
 
     # -- check records
 
@@ -341,7 +354,9 @@ class Qualification(base.Qualification):
             raise Failure('undeclared check ' + procedure + '.' + name)
         if any(c['procedure'] == procedure and c['name'] == name for c in self.checks):
             raise Failure('check recorded twice: ' + procedure + '.' + name)
-        self.checks.append(dict(procedure=procedure, name=name, state='PASS' if ok else 'FAIL', assertion=assertion, observed=observed))
+        # The time lets each check be placed against the manager restarts other procedures made.
+        self.checks.append(dict(procedure=procedure, name=name, state='PASS' if ok else 'FAIL', assertion=assertion,
+                                at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), observed=observed))
         self.save('RUNNING')
         if not ok:
             raise Failure(f'{procedure}.{name} failed')
@@ -407,7 +422,7 @@ class Qualification(base.Qualification):
         self.save_ledger()
         inference, webhook = self.certificate('inference'), self.certificate(ns + '-webhook-service')
         self.ca = base64.b64encode(webhook[0]).decode()
-        self.write('overlay.json', shared.raw(dict(namespace=ns, caBundle=self.ca)))
+        self.write('overlay.json', shared.raw(overlay(ns, self.ca)))
 
         def token():
             value = secrets.token_hex(32).encode()
@@ -510,17 +525,41 @@ class Qualification(base.Qualification):
                                originalRulesSHA256=shared.sha(shared.raw(denial['rules'])), canI=answer))
         return result
 
-    def restart_manager(self):
-        """Delete the manager Pod by UID and wait for a different Pod to become Ready."""
-        previous = self.wait('current manager', self.manager, ROLLOUT_SECONDS)
-        ns, name, uid = self.target.namespace, previous['metadata']['name'], previous['metadata']['uid']
-        self.delete(f'/api/v1/namespaces/{ns}/pods/{name}', uid)
+    @contextlib.contextmanager
+    def manager_turn(self):
+        deadline = self.processes.deadline
+        if not self.manager_lock.acquire(timeout=-1 if deadline is None else max(0, deadline - self.processes.clock())):
+            raise Failure('timed out waiting for the manager turn')
+        try:
+            yield
+        finally:
+            self.manager_lock.release()
 
-        def rotated():
-            pod = self.manager()
-            return pod if pod and pod['metadata']['uid'] != uid else None
-        current = self.wait('manager restart', rotated, ROLLOUT_SECONDS)
-        return dict(previousPodUID=uid, podUID=current['metadata']['uid'])
+    def restart_manager(self):
+        """Delete the manager Pod by UID and wait for a different Pod to become Ready.
+
+        One restart at a time, so each rotates exactly the Pod it read. The outgoing
+        Pod's log is kept first: another procedure's restart would otherwise lose it
+        before a later failure is preserved.
+        """
+        asked = self.processes.clock()
+        with self.manager_turn():
+            turn = self.processes.clock()
+            previous = self.wait('current manager', self.manager, ROLLOUT_SECONDS)
+            ns, name, uid = self.target.namespace, previous['metadata']['name'], previous['metadata']['uid']
+            try:
+                self.write(f'manager-{uid}.log', self.kubectl('logs', '-n', ns, name, '-c', 'manager', '--tail=-1', limit=32 * 1024**2))
+            except Failure as error:
+                self.event('manager-log-lost', podUID=uid, error=str(error)[:300])
+            self.delete(f'/api/v1/namespaces/{ns}/pods/{name}', uid)
+
+            def rotated():
+                pod = self.manager()
+                return pod if pod and pod['metadata']['uid'] != uid else None
+            current = self.wait('manager restart', rotated, ROLLOUT_SECONDS)
+        result = dict(previousPodUID=uid, podUID=current['metadata']['uid'], turnWaitSeconds=round(turn - asked, 1))
+        self.event('manager-restart', procedure=getattr(self.seen, 'procedure', None), **result)
+        return result
 
     def delete_job(self, job):
         ns = self.target.namespace
@@ -558,14 +597,15 @@ class Qualification(base.Qualification):
         """Every settlement receipt and other TIDE reference in the Project's native repository."""
         if not re.fullmatch(r'[0-9a-f-]{36}', project_uid):
             raise Failure('Project UID is malformed')
-        pod = self.wait('current manager', self.manager, ROLLOUT_SECONDS)
         cases = ''.join(f'refs/tide/{kind}/*) file={file} ;; ' for kind, file in RECEIPT_FILES.items())
         script = ('set -eu; cd "/workspaces/$1/workspace/repo.git"; '
                   "git for-each-ref --format='%(refname) %(objectname)' refs/tide/ | while read -r ref obj; do "
                   f'case "$ref" in {cases}*) echo "@@ref $ref $obj"; continue ;; esac; '
                   'echo "@@receipt $ref $obj"; git show "$obj:$file"; echo; echo "@@end"; done')
-        output = self.kubectl('exec', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--',
-                              'sh', '-c', script, 'sh', project_uid, limit=32 * 1024**2).decode()
+        with self.manager_turn():
+            pod = self.wait('current manager', self.manager, ROLLOUT_SECONDS)
+            output = self.kubectl('exec', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--',
+                                  'sh', '-c', script, 'sh', project_uid, limit=32 * 1024**2).decode()
         return parse_receipts(output)
 
     def tide(self, *args):
@@ -982,24 +1022,66 @@ class Qualification(base.Qualification):
             self.prepare()
             self.install()
             for procedure in self.procedures:
-                try:
-                    getattr(self, procedure.replace('-', '_'))()
-                except Failure as error:
-                    self.event('procedure-failed', procedure=procedure, error=str(error)[:500])
-                    self.preserve(procedure)
-                except Exception as error:
-                    # A driver defect ends this procedure only; the location makes it actionable.
-                    frame = traceback.extract_tb(error.__traceback__)[-1]
-                    self.event('procedure-failed', procedure=procedure, error=f'{type(error).__name__}: {error}'[:500],
-                               where=f'{pathlib.Path(frame.filename).name}:{frame.lineno} in {frame.name}')
-                    self.preserve(procedure)
-                finally:
-                    if self.denials:
-                        self.event('restored', procedure=procedure, rules=self.restore())
-                self.verify_identity()
+                if procedure in EXCLUSIVE:
+                    self.attempt(procedure)
+            self.together([p for p in self.procedures if p not in EXCLUSIVE])
+
+    def attempt(self, procedure):
+        """Run one procedure. Its failure ends it alone; a changed cluster identity ends the run."""
+        self.seen.procedure = procedure
+        try:
+            getattr(self, procedure.replace('-', '_'))()
+        except Failure as error:
+            self.event('procedure-failed', procedure=procedure, error=str(error)[:500])
+            self.preserve(procedure)
+        except Exception as error:
+            # A driver defect ends this procedure only; the location makes it actionable.
+            frame = traceback.extract_tb(error.__traceback__)[-1]
+            self.event('procedure-failed', procedure=procedure, error=f'{type(error).__name__}: {error}'[:500],
+                       where=f'{pathlib.Path(frame.filename).name}:{frame.lineno} in {frame.name}')
+            self.preserve(procedure)
+        finally:
+            if self.denials:
+                self.event('restored', procedure=procedure, rules=self.restore())
+        self.verify_identity()
+
+    def together(self, procedures):
+        """Run procedures in threads under this thread's deadline. Anything that would end the run halts them all first.
+
+        Completion is read from events, not Thread.join: an interrupt inside join can leave a finished thread joinable only at the bound.
+        """
+        deadline, errors = self.processes.deadline, []
+        done = [threading.Event() for _ in procedures]
+
+        def run(procedure, finished):
+            try:
+                with self.processes.scope(deadline):
+                    self.attempt(procedure)
+            except BaseException as error:
+                errors.append(error)
+                self.processes.halt.set()
+            finally:
+                finished.set()
+        threads = [threading.Thread(target=run, args=(p, e), name=p, daemon=True) for p, e in zip(procedures, done)]
+        try:
+            for thread in threads:
+                thread.start()
+            for finished in done:
+                while not finished.wait(.2):
+                    pass
+        except BaseException:
+            self.processes.halt.set()
+            # Every command a procedure runs is bounded, so each thread sees the halt soon.
+            end = time.monotonic() + 120
+            for thread, finished in zip(threads, done):
+                if thread.ident is not None:
+                    finished.wait(max(0, end - time.monotonic()))
+            raise
+        if errors:
+            raise errors[0]
 
     def preserve(self, procedure):
-        """Keep a failed procedure's manager log and objects; later procedures restart the manager."""
+        """Keep a failed procedure's manager log and objects. Each restart already kept its outgoing Pod's log."""
         ns = self.target.namespace
         try:
             self.write(procedure + '-manager.log', self.kubectl(
@@ -1016,6 +1098,8 @@ class Qualification(base.Qualification):
         except BaseException as error:
             fields['error'] = f'{type(error).__name__}: {error}'[:500]
         finally:
+            # Every procedure thread has stopped; restore, diagnosis and cleanup run again.
+            self.processes.halt.clear()
             # A denied role would keep cleanup from settling the Projects.
             try:
                 if self.denials:

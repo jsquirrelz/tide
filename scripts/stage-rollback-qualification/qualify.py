@@ -35,6 +35,10 @@ class Unavailable(Failure):
     """An observation could not be read. Only a bounded wait may try it again."""
 
 
+class Stopped(Failure):
+    """The run was halted. A wait reports this, not its own timeout."""
+
+
 ROLES = ('manager', 'dashboard', 'worker', 'credproxy', 'push', 'reporter', 'import', 'stub', 'git-http')
 # The first configuration carries the import. Each one interrupts a fresh
 # executor, since a settled one proves nothing about recovery.
@@ -336,7 +340,7 @@ class Runner(shared.Processes):
 
     def check(self):
         if self.halt.is_set():
-            raise Failure('stopped')
+            raise Stopped('stopped')
         super().check()
 
     def limits(self, seconds):
@@ -472,6 +476,8 @@ class Qualification:
                 self.sleep(2)
                 try:
                     self.processes.check()
+                except Stopped:
+                    raise
                 except Failure as error:
                     raise Failure('timed out: ' + label) from error
 

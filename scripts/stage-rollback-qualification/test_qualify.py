@@ -478,6 +478,10 @@ class ConcurrencyTests(unittest.TestCase):
             runner.check()
         with self.assertRaisesRegex(qualify.Failure, 'stopped'):
             runner.call(['true'])
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory, runner, lambda seconds: None)
+            with self.assertRaisesRegex(qualify.Stopped, '^stopped$'):
+                q.wait('never', lambda: None, 60)
 
     def test_a_worker_thread_can_stop_an_overdue_child(self):
         runner = qualify.Runner()

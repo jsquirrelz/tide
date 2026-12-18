@@ -8,6 +8,7 @@ import pathlib
 import re
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.dont_write_bytecode = True
@@ -94,7 +95,7 @@ def accepted_task(key, work, check):
     return task(key, [cond('StageReady', 'True', 'TaskAccepted')], work, check)
 
 
-class Clock(shared.Processes):
+class Clock(base.Runner):
     def __init__(self):
         super().__init__()
         self.now = 0.0
@@ -723,6 +724,225 @@ class Functions(unittest.TestCase):
         value = failure.plan()
         self.assertEqual((value['mode'], value['liveActions']), ('INERT', 'NOT RUN'))
         self.assertEqual(set(value['sourceSHA256']), {'failure.py', 'fault_server.py'})
+
+
+# ------------------------------------------------------------------ concurrency
+
+def runnable(q, procedures):
+    q.procedures = list(procedures)
+    q.preflight = q.prepare = q.install = q.verify_identity = lambda: None
+    q.kubectl = lambda *args, **kwargs: b''
+
+
+class Schedule(unittest.TestCase):
+    def test_exclusive_procedures_run_alone_and_the_rest_together(self):
+        active, overlaps, lock, met = set(), {}, threading.Lock(), []
+        # Serial execution would break this barrier; its action sees who is inside together.
+        together = threading.Barrier(4, action=lambda: met.append(set(active)), timeout=5)
+
+        def procedure(name):
+            def body():
+                with lock:
+                    overlaps[name] = set(active)
+                    active.add(name)
+                try:
+                    if name in failure.EXCLUSIVE:
+                        threading.Event().wait(.1)
+                    else:
+                        together.wait()
+                    with lock:
+                        overlaps[name] |= active - {name}
+                finally:
+                    with lock:
+                        active.discard(name)
+            return body
+        with scripted('a06', lambda q: snapshot([])) as q:
+            runnable(q, failure.PROCEDURES)
+            for name in failure.PROCEDURES:
+                setattr(q, name.replace('-', '_'), procedure(name))
+            q.execute()
+        self.assertEqual([e for e in q.events if e['step'] == 'procedure-failed'], [])
+        for name in failure.EXCLUSIVE:
+            self.assertEqual(overlaps[name], set())
+        self.assertEqual(met, [set(failure.PROCEDURES) - set(failure.EXCLUSIVE)])
+
+    def test_concurrent_checks_are_reported_in_declared_order(self):
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            runnable(q, ['a07-relay', 'a07-merge'])
+            merge_done = threading.Event()
+
+            def relay():
+                merge_done.wait(5)
+                for name in failure.PROCEDURES['a07-relay'][3]:
+                    q.record('a07-relay', name, True, 'x')
+
+            def merge():
+                for name in failure.PROCEDURES['a07-merge'][3]:
+                    q.record('a07-merge', name, True, 'x')
+                merge_done.set()
+            q.a07_relay, q.a07_merge = relay, merge
+            q.execute()
+            self.assertEqual([c['procedure'] for c in q.checks][0], 'a07-merge')
+            self.assertTrue(all(re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', c['at']) for c in q.checks))
+            self.assertEqual([(c['procedure'], c['name']) for c in q.complete()],
+                             [(p, n) for p in ('a07-relay', 'a07-merge') for n in failure.PROCEDURES[p][3]])
+
+    def test_one_failed_concurrent_procedure_is_preserved_and_the_others_finish(self):
+        with scripted('a07-relay', lambda q: snapshot([project('a07-merge')])) as q:
+            runnable(q, ['a07-relay', 'a07-merge', 'a07-stale'])
+            finished = []
+
+            def stalled():
+                raise Failure('timed out: integration conflict')
+            q.a07_merge = stalled
+            q.a07_relay = lambda: finished.append('a07-relay')
+            q.a07_stale = lambda: finished.append('a07-stale')
+            q.execute()
+            self.assertEqual(sorted(finished), ['a07-relay', 'a07-stale'])
+            self.assertEqual([e['procedure'] for e in q.events if e['step'] == 'procedure-failed'], ['a07-merge'])
+            self.assertTrue((q.root / 'a07-merge-objects.json').exists())
+
+    def test_an_interrupt_halts_every_procedure_before_cleanup(self):
+        import _thread
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            runnable(q, ['a07-relay', 'a07-merge'])
+            q.sleep = lambda seconds: threading.Event().wait(.01)
+            q.processes.clock = lambda: 0.0
+            waiting = threading.Event()
+
+            def forever():
+                waiting.set()
+                q.wait('never', lambda: None, 3600)
+
+            def interrupt():
+                waiting.wait(5)
+                _thread.interrupt_main()
+                q.wait('never', lambda: None, 3600)
+            q.a07_relay, q.a07_merge = forever, interrupt
+            q.diagnose = lambda: {}
+            # Cleanup runs its own commands, so the halt must be over by then.
+            q.cleanup = lambda: q.processes.check() or dict(state='removed')
+            self.assertEqual(q.run(), 'FAIL')
+            for thread in [t for t in threading.enumerate() if t.name in ('a07-relay', 'a07-merge')]:
+                # Each procedure has finished; only its thread's exit may still be under way.
+                thread.join(1)
+                self.assertFalse(thread.is_alive())
+            evidence = json.loads((q.root / 'evidence.json').read_text())
+            self.assertEqual(evidence['cleanup'], dict(state='removed'))
+            self.assertIn('KeyboardInterrupt', evidence['error'])
+            stopped = [e for e in q.events if e['step'] == 'procedure-failed']
+            self.assertEqual(sorted(e['procedure'] for e in stopped), ['a07-merge', 'a07-relay'])
+            self.assertTrue(all('stopped' in e['error'] for e in stopped))
+
+    def test_the_concurrent_endpoint_has_room_for_every_held_window(self):
+        value = failure.overlay(NS, 'Y2E=')
+        self.assertEqual(value['maxConcurrent'], failure.ENDPOINT_SLOTS)
+        # Merge and stale each hold one check while their sibling runs; relay and repair need at least one more each.
+        self.assertGreaterEqual(failure.ENDPOINT_SLOTS, 2 + 2 + 1 + 1)
+
+
+class Manager:
+    """One manager Deployment. A deleted Pod is replaced after a few reads."""
+
+    def __init__(self):
+        self.pod, self.count, self.deleting, self.lock = 'm1', 1, 0, threading.Lock()
+        self.deleted, self.execs, self.first_read = [], [], threading.Event()
+
+    def read(self):
+        with self.lock:
+            if self.deleting:
+                self.deleting -= 1
+                if not self.deleting:
+                    self.count += 1
+                    self.pod = 'm' + str(self.count)
+                return None
+            pod = self.pod
+        return dict(metadata=dict(name='manager-' + pod, uid=pod), spec=dict(serviceAccountName='manager'))
+
+    def delete(self, path, uid):
+        with self.lock:
+            if uid != self.pod or self.deleting:
+                # The API server accepts a repeated delete of a terminating Pod.
+                self.deleted.append(uid)
+                return
+            self.deleted.append(uid)
+            self.deleting = 3
+
+
+def managed(q, cluster):
+    q.manager = cluster.read
+    q.delete = cluster.delete
+
+    def kubectl(*args, **kwargs):
+        if args[0] == 'logs':
+            return ('log of ' + args[3]).encode()
+        if args[0] == 'exec':
+            pod = args[3].split('-', 1)[1]
+            # Give a concurrent restart the chance to delete this Pod mid-read.
+            threading.Event().wait(.2)
+            with cluster.lock:
+                cluster.execs.append((pod, pod == cluster.pod and not cluster.deleting))
+            return b''
+        raise AssertionError(args)
+    q.kubectl = kubectl
+
+
+class ManagerTurns(unittest.TestCase):
+    def concurrently(self, *work):
+        errors = []
+
+        def body(w):
+            try:
+                w()
+            except BaseException as error:
+                errors.append(error)
+        threads = [threading.Thread(target=body, args=(w,)) for w in work]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        if errors:
+            raise errors[0]
+
+    def test_concurrent_restarts_each_rotate_their_own_pod(self):
+        cluster, results = Manager(), []
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            managed(q, cluster)
+            q.sleep = lambda seconds: threading.Event().wait(.01)
+            read = cluster.read
+            both = threading.Barrier(2, timeout=.5)
+
+            def first_read():
+                # Unserialized restarts would both read m1 here before either deletes it.
+                try:
+                    both.wait()
+                except threading.BrokenBarrierError:
+                    pass
+                return read()
+            q.manager = first_read
+            restart = lambda: results.append(failure.Qualification.restart_manager(q))
+            self.concurrently(restart, restart)
+            self.assertEqual(sorted(r['previousPodUID'] for r in results), ['m1', 'm2'])
+            self.assertEqual(sorted(r['podUID'] for r in results), ['m2', 'm3'])
+            # Each outgoing Pod's log is kept before it is deleted.
+            self.assertEqual((q.root / 'manager-m1.log').read_bytes(), b'log of manager-m1')
+            self.assertEqual((q.root / 'manager-m2.log').read_bytes(), b'log of manager-m2')
+            self.assertEqual(sorted(e['podUID'] for e in q.events if e['step'] == 'manager-restart'), ['m2', 'm3'])
+
+    def test_receipts_never_read_a_pod_being_restarted(self):
+        cluster = Manager()
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            managed(q, cluster)
+            q.sleep = lambda seconds: threading.Event().wait(.01)
+            started = threading.Event()
+            read = cluster.read
+            q.manager = lambda: (started.set(), read())[1]
+
+            def restart():
+                started.wait(5)
+                failure.Qualification.restart_manager(q)
+            self.concurrently(lambda: failure.Qualification.receipts(q, PROJECT_UID), restart)
+            self.assertEqual(cluster.execs, [('m1', True)])
 
 
 class Protocol(unittest.TestCase):
