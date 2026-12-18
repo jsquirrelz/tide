@@ -28,6 +28,8 @@ import (
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
+	batchv1 "k8s.io/api/batch/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/uuid"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -56,6 +58,9 @@ func (r *TaskReconciler) reconcileStageTaskCompletion(ctx context.Context, task 
 	if !needed {
 		return false, ctrl.Result{}, nil
 	}
+	if stageAttemptAwaitsJob(ctx, r.Deps.CompletionReader, task, project, e.State, e.Settled, e.Output != nil || e.FinishedAt != nil, e.JobName, e.JobUID, stageTaskExecutorNeverActivated) {
+		return true, ctrl.Result{RequeueAfter: stageBoundJobBackstop}, nil
+	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
 	if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
 		return true, result, nil
@@ -64,46 +69,72 @@ func (r *TaskReconciler) reconcileStageTaskCompletion(ctx context.Context, task 
 		return true, result, err
 	}
 	err = lease.Run(ctx, func(ctx context.Context) error {
-		if err := lease.CheckProject(ctx, project); err != nil {
-			return err
-		}
-		if err := budget.FinishPendingUsage(ctx, r.Client, r.Deps.CompletionReader, project); err != nil {
-			return err
-		}
-		var current tidev1.Task
-		if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
-			return err
-		}
-		if current.UID != task.UID || current.Spec.ProjectRef == nil || *current.Spec.ProjectRef != *task.Spec.ProjectRef || current.Status.StageExecution == nil || current.Status.StageExecution.ID != e.ID || !current.DeletionTimestamp.IsZero() {
-			return fmt.Errorf("task changed before completion")
-		}
-		repo, err := openStageRepository(r.StageWorkspaceRoot, current.Spec.ProjectRef.UID)
-		if err != nil {
-			return err
-		}
-		if current.Status.StageExecution.State == stageExecutionUnknown {
-			if _, err := stageadmission.ReadTaskExecutionInput(ctx, repo, &current); err != nil {
-				return err
-			}
-			if err := r.stopStageTaskUnknownWork(ctx, &current, func(ctx context.Context) error { return lease.CheckProject(ctx, project) }); err != nil {
-				return err
-			}
-		}
-		if current.Status.StageExecution.Settled {
-			return r.archiveStageTaskSettlement(ctx, repo, &current, project, lease)
-		}
-		if found, err := r.recoverStageTaskJobIdentity(ctx, repo, &current, lease); found || err != nil {
-			return err
-		}
-		if handled, err := r.expireStageTaskActivation(ctx, repo, &current, project, lease); handled || err != nil {
-			return err
-		}
-		return r.completeStageTaskOutput(ctx, repo, &current, project, lease)
+		return r.runStageTaskCompletionSession(ctx, lease, project, task, e.ID)
 	})
 	if errors.Is(err, errStageTaskExecutionActive) {
 		return true, result, nil
 	}
 	return true, result, err
+}
+
+// The Lease-held completion session re-reads the attempt and recovers,
+// archives or completes it under the Project fence.
+func (r *TaskReconciler) runStageTaskCompletionSession(ctx context.Context, lease *stageadmission.AdmissionLease, project *tidev1.Project, task *tidev1.Task, id string) error {
+	if err := lease.CheckProject(ctx, project); err != nil {
+		return err
+	}
+	if err := budget.FinishPendingUsage(ctx, r.Client, r.Deps.CompletionReader, project); err != nil {
+		return err
+	}
+	var current tidev1.Task
+	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
+		return err
+	}
+	if current.UID != task.UID || current.Spec.ProjectRef == nil || *current.Spec.ProjectRef != *task.Spec.ProjectRef || current.Status.StageExecution == nil || current.Status.StageExecution.ID != id || !current.DeletionTimestamp.IsZero() {
+		return fmt.Errorf("task changed before completion")
+	}
+	repo, err := openStageRepository(r.StageWorkspaceRoot, current.Spec.ProjectRef.UID)
+	if err != nil {
+		return err
+	}
+	if current.Status.StageExecution.State == stageExecutionUnknown {
+		if _, err := stageadmission.ReadTaskExecutionInput(ctx, repo, &current); err != nil {
+			return err
+		}
+		if err := r.stopStageTaskUnknownWork(ctx, &current, func(ctx context.Context) error { return lease.CheckProject(ctx, project) }); err != nil {
+			return err
+		}
+	}
+	if current.Status.StageExecution.Settled {
+		return r.archiveStageTaskSettlement(ctx, repo, &current, project, lease)
+	}
+	if found, err := r.recoverStageTaskJobIdentity(ctx, repo, &current, lease); found || err != nil {
+		return err
+	}
+	if handled, err := r.expireStageTaskActivation(ctx, repo, &current, project, lease); handled || err != nil {
+		return err
+	}
+	return r.completeStageTaskOutput(ctx, repo, &current, project, lease)
+}
+
+// stageBoundJobBackstop bounds a wait that the Job watch normally ends.
+const stageBoundJobBackstop = 30 * time.Second
+
+// An unsettled running attempt whose own activated Job has not terminated can
+// only wait. Its terminal condition arrives through the Task's Owns(Job)
+// watch, so the wait takes no Project Lease. Any other shape (pending usage, a
+// deleting Task, a missing, foreign, deleting, suspended or terminal Job)
+// takes the Lease-held completion session.
+func stageAttemptAwaitsJob(ctx context.Context, reader client.Reader, task *tidev1.Task, project *tidev1.Project, state string, settled, finished bool, jobName, jobUID string, neverActivated func(*batchv1.Job) bool) bool {
+	if state != stageExecutionRunning || settled || finished || jobUID == "" || project.Status.Budget.PendingUsage != nil || !task.DeletionTimestamp.IsZero() {
+		return false
+	}
+	var job batchv1.Job
+	if err := reader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: jobName}, &job); err != nil {
+		return false
+	}
+	owner := metav1.GetControllerOf(&job)
+	return string(job.UID) == jobUID && job.DeletionTimestamp.IsZero() && owner != nil && owner.APIVersion == tidev1.GroupVersion.String() && owner.Kind == "Task" && owner.Name == task.Name && owner.UID == task.UID && !neverActivated(&job) && !isJobSucceeded(&job) && !isJobFailed(&job)
 }
 
 func (r *TaskReconciler) stageTaskCompletionProject(ctx context.Context, task *tidev1.Task) (*tidev1.Project, error) {

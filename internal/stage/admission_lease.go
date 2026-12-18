@@ -82,7 +82,9 @@ func (s AdmissionLeaseStore) configuration() (AdmissionLeaseStore, int32, error)
 }
 
 // Acquire creates, recovers or conditionally takes over an expired Lease.
-// Conflicts and lost API responses return errors without automatic retry.
+// A lost create or takeover race is ErrAdmissionLeaseBusy: the other writer
+// holds the Lease. Nothing is retried in place, and a lost API response is
+// still an error.
 func (s AdmissionLeaseStore) Acquire(ctx context.Context, expected *tidev1alpha3.Project, holder string) (*AdmissionLease, error) {
 	return s.acquire(ctx, expected, holder, false)
 }
@@ -120,7 +122,7 @@ func (s AdmissionLeaseStore) acquire(ctx context.Context, expected *tidev1alpha3
 		current = coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace, OwnerReferences: []metav1.OwnerReference{{APIVersion: tidev1alpha3.GroupVersion.String(), Kind: kindProject, Name: project.Name, UID: project.UID, Controller: new(true), BlockOwnerDeletion: new(true)}}}}
 		setLeaseClaim(&current, holder, seconds, 0, s.Now())
 		if err := s.Writer.Create(ctx, &current); err != nil {
-			return nil, err
+			return nil, leaseWriteRace(err)
 		}
 	} else {
 		if err != nil {
@@ -263,10 +265,15 @@ func (s AdmissionLeaseStore) claimExisting(ctx context.Context, current *coordin
 		return fmt.Errorf("admission lease acquisition generation is invalid or exhausted")
 	}
 	setLeaseClaim(current, holder, seconds, generation+1, s.Now())
-	if err := s.Writer.Update(ctx, current); err != nil {
-		return err
+	return leaseWriteRace(s.Writer.Update(ctx, current))
+}
+
+// A rejected conditional write leaves no claim of ours on the Lease.
+func leaseWriteRace(err error) error {
+	if apierrors.IsConflict(err) || apierrors.IsAlreadyExists(err) {
+		return ErrAdmissionLeaseBusy
 	}
-	return nil
+	return err
 }
 
 // AdmissionContended recognizes only contention on the original Project

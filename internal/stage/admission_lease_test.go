@@ -242,7 +242,9 @@ func TestAdmissionLeaseRecoversLostTakeoverResponse(t *testing.T) {
 	}
 }
 
-func TestAdmissionLeaseTakeoverReturnsConflictWithoutRetry(t *testing.T) {
+// A lost write race on the Lease means another writer holds it. It is
+// contention, never a reconcile error, and it is never retried in place.
+func TestAdmissionLeaseTakeoverConflictIsContentionWithoutRetry(t *testing.T) {
 	store, creator, project, now := admissionLeaseFixture(t)
 	old, err := store.Acquire(context.Background(), project, "worker-a")
 	if err != nil {
@@ -251,8 +253,8 @@ func TestAdmissionLeaseTakeoverReturnsConflictWithoutRetry(t *testing.T) {
 	*now = now.Add(10 * time.Second)
 	writer := &dependencyTestWriter{Client: creator.Client, raceMetadata: true}
 	store.Writer = writer
-	if got, err := store.Acquire(context.Background(), project, "worker-b"); got != nil || !apierrors.IsConflict(err) || writer.updates != 1 {
-		t.Fatalf("takeover conflict retried or hidden: %+v %v", got, err)
+	if got, err := store.Acquire(context.Background(), project, "worker-b"); got != nil || err != ErrAdmissionLeaseBusy || writer.updates != 1 { //nolint:errorlint // callers compare identity
+		t.Fatalf("takeover conflict retried or not contention: %+v %v", got, err)
 	}
 	var current coordinationv1.Lease
 	if err := creator.Get(context.Background(), client.ObjectKey{Namespace: project.Namespace, Name: old.name}, &current); err != nil {
@@ -260,6 +262,28 @@ func TestAdmissionLeaseTakeoverReturnsConflictWithoutRetry(t *testing.T) {
 	}
 	if *current.Spec.HolderIdentity != "worker-a" || current.Annotations["concurrent"] != "preserved" {
 		t.Fatal("conflicting takeover overwrote live record")
+	}
+}
+
+type leaseCreateRaceWriter struct {
+	client.Client
+	creates int
+}
+
+func (w *leaseCreateRaceWriter) Create(context.Context, client.Object, ...client.CreateOption) error {
+	w.creates++
+	return apierrors.NewAlreadyExists(coordinationv1.Resource("leases"), "raced")
+}
+
+func TestAdmissionLeaseCreateRaceIsContentionWithoutRetry(t *testing.T) {
+	store, creator, project, _ := admissionLeaseFixture(t)
+	writer := &leaseCreateRaceWriter{Client: creator.Client}
+	store.Writer = writer
+	for _, acquire := range []func(context.Context, *tidev1alpha3.Project, string) (*AdmissionLease, error){store.Acquire, store.AcquireForCleanup} {
+		writer.creates = 0
+		if got, err := acquire(context.Background(), project, "worker-b"); got != nil || err != ErrAdmissionLeaseBusy || writer.creates != 1 { //nolint:errorlint // callers compare identity
+			t.Fatalf("create race retried or not contention: %+v %v creates=%d", got, err, writer.creates)
+		}
 	}
 }
 

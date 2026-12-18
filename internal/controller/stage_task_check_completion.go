@@ -55,6 +55,9 @@ func (r *TaskReconciler) reconcileStageTaskCheckCompletion(ctx context.Context, 
 	if !needed {
 		return false, ctrl.Result{}, nil
 	}
+	if stageAttemptAwaitsJob(ctx, r.Deps.CompletionReader, task, project, e.State, e.Settled, e.Output != nil || e.FinishedAt != nil, e.JobName, e.JobUID, stageTaskCheckNeverActivated) {
+		return true, ctrl.Result{RequeueAfter: stageBoundJobBackstop}, nil
+	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
 	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
 		return true, result, nil
@@ -63,46 +66,52 @@ func (r *TaskReconciler) reconcileStageTaskCheckCompletion(ctx context.Context, 
 		return true, result, err
 	}
 	err = lease.Run(ctx, func(ctx context.Context) error {
-		if err := lease.CheckProject(ctx, project); err != nil {
-			return err
-		}
-		if err := budget.FinishPendingUsage(ctx, r.Client, r.Deps.CompletionReader, project); err != nil {
-			return err
-		}
-		var current tidev1.Task
-		if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
-			return err
-		}
-		if current.UID != task.UID || current.Spec.ProjectRef == nil || *current.Spec.ProjectRef != *task.Spec.ProjectRef || current.Status.StageCheckExecution == nil || current.Status.StageCheckExecution.ID != e.ID || !current.DeletionTimestamp.IsZero() {
-			return fmt.Errorf("task changed before completion")
-		}
-		repo, err := openStageRepository(r.StageWorkspaceRoot, current.Spec.ProjectRef.UID)
-		if err != nil {
-			return err
-		}
-		if current.Status.StageCheckExecution.State == stageExecutionUnknown {
-			if _, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, &current); err != nil {
-				return err
-			}
-			if err := r.stopStageTaskCheckUnknownWork(ctx, &current, func(ctx context.Context) error { return lease.CheckProject(ctx, project) }); err != nil {
-				return err
-			}
-		}
-		if current.Status.StageCheckExecution.Settled {
-			return r.archiveStageTaskCheckSettlement(ctx, repo, &current, project, lease)
-		}
-		if found, err := r.recoverStageTaskCheckJobIdentity(ctx, repo, &current, lease); found || err != nil {
-			return err
-		}
-		if expired, err := r.expireStageTaskCheckActivation(ctx, repo, &current, project, lease); expired || err != nil {
-			return err
-		}
-		return r.completeStageTaskCheckOutput(ctx, repo, &current, project, lease)
+		return r.runStageTaskCheckCompletionSession(ctx, lease, project, task, e.ID)
 	})
 	if errors.Is(err, errStageTaskCheckExecutionActive) {
 		return true, result, nil
 	}
 	return true, result, err
+}
+
+// The Lease-held check completion session re-reads the attempt and recovers,
+// archives or completes it under the Project fence.
+func (r *TaskReconciler) runStageTaskCheckCompletionSession(ctx context.Context, lease *stageadmission.AdmissionLease, project *tidev1.Project, task *tidev1.Task, id string) error {
+	if err := lease.CheckProject(ctx, project); err != nil {
+		return err
+	}
+	if err := budget.FinishPendingUsage(ctx, r.Client, r.Deps.CompletionReader, project); err != nil {
+		return err
+	}
+	var current tidev1.Task
+	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
+		return err
+	}
+	if current.UID != task.UID || current.Spec.ProjectRef == nil || *current.Spec.ProjectRef != *task.Spec.ProjectRef || current.Status.StageCheckExecution == nil || current.Status.StageCheckExecution.ID != id || !current.DeletionTimestamp.IsZero() {
+		return fmt.Errorf("task changed before completion")
+	}
+	repo, err := openStageRepository(r.StageWorkspaceRoot, current.Spec.ProjectRef.UID)
+	if err != nil {
+		return err
+	}
+	if current.Status.StageCheckExecution.State == stageExecutionUnknown {
+		if _, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, &current); err != nil {
+			return err
+		}
+		if err := r.stopStageTaskCheckUnknownWork(ctx, &current, func(ctx context.Context) error { return lease.CheckProject(ctx, project) }); err != nil {
+			return err
+		}
+	}
+	if current.Status.StageCheckExecution.Settled {
+		return r.archiveStageTaskCheckSettlement(ctx, repo, &current, project, lease)
+	}
+	if found, err := r.recoverStageTaskCheckJobIdentity(ctx, repo, &current, lease); found || err != nil {
+		return err
+	}
+	if expired, err := r.expireStageTaskCheckActivation(ctx, repo, &current, project, lease); expired || err != nil {
+		return err
+	}
+	return r.completeStageTaskCheckOutput(ctx, repo, &current, project, lease)
 }
 
 func (r *TaskReconciler) completeStageTaskCheckOutput(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease) error {

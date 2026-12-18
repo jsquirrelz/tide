@@ -120,7 +120,17 @@ func (r *StageReconciler) reconcileStageOutcomeIntent(ctx context.Context, scope
 			return ctrl.Result{}, err
 		}
 	}
-	if workErr != stageadmission.ErrAdmissionLeaseBusy && errors.Is(workErr, stageadmission.ErrAdmissionLeaseBusy) { //nolint:errorlint // only plain contention is cooperative; independent failures remain errors
+	return stageOutcomeIntentResult(workErr)
+}
+
+// Plain Lease contention retries promptly, as planning and Task dispatch do.
+// Other recorded holds keep the polling interval; a contended Lease joined
+// with an independent failure remains an error.
+func stageOutcomeIntentResult(workErr error) (ctrl.Result, error) {
+	if workErr == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // only plain contention is cooperative
+		return ctrl.Result{RequeueAfter: time.Second}, nil
+	}
+	if errors.Is(workErr, stageadmission.ErrAdmissionLeaseBusy) {
 		return ctrl.Result{}, workErr
 	}
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil

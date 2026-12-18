@@ -49,3 +49,27 @@ func TestStagePlannerIntentResultRetriesContentionPromptly(t *testing.T) {
 		})
 	}
 }
+
+func TestStageOutcomeIntentResultRetriesContentionPromptly(t *testing.T) {
+	hold := errors.New("capacity held")
+	joined := errors.Join(stageadmission.ErrAdmissionLeaseBusy, errors.New("release failed"))
+	for _, tc := range []struct {
+		name  string
+		work  error
+		after time.Duration
+		err   error
+	}{
+		{"lease contention", stageadmission.ErrAdmissionLeaseBusy, time.Second, nil},
+		{"recorded", nil, 30 * time.Second, nil},
+		{"hold", hold, 30 * time.Second, nil},
+		// A contended Lease joined with an independent failure is still a failure.
+		{"joined failure", joined, 0, joined},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := stageOutcomeIntentResult(tc.work)
+			if result.RequeueAfter != tc.after || !errors.Is(err, tc.err) || (tc.err == nil) != (err == nil) {
+				t.Fatalf("got %v, %v; want %v, %v", result.RequeueAfter, err, tc.after, tc.err)
+			}
+		})
+	}
+}

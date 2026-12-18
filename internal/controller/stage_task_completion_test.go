@@ -36,12 +36,23 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+func stageAdmissionLeaseVersions(ctx context.Context, namespace string) map[string]string {
+	var leases coordinationv1.LeaseList
+	Expect(k8sClient.List(ctx, &leases, client.InNamespace(namespace))).To(Succeed())
+	versions := map[string]string{}
+	for _, lease := range leases.Items {
+		versions[lease.Name] = lease.ResourceVersion
+	}
+	return versions
+}
 
 // Normal Task Reconcile completes a fixture-dispatched attempt whose admitted
 // input is real. The fixture supplies Job execution/output, not an executor Pod.
@@ -157,9 +168,13 @@ func assertStageTaskCompletionReconcile(ctx context.Context, parent *StageReconc
 			tr.Client = k8sClient
 		}
 		if scenario != "recover terminal Task Job" {
+			leasesBefore := stageAdmissionLeaseVersions(ctx, task.Namespace)
 			result, err := tr.Reconcile(ctx, req)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.RequeueAfter).To(BeNumerically(">", 0))
+			if !recoverJob {
+				Expect(stageAdmissionLeaseVersions(ctx, task.Namespace)).To(Equal(leasesBefore), "waiting on an active Job must not write the Project Lease")
+			}
 		}
 		Expect(k8sClient.Get(ctx, req.NamespacedName, task)).To(Succeed())
 		if recoverJob {
