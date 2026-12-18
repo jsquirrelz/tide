@@ -46,6 +46,21 @@ func TestStageTaskPrerequisiteHoldPreservesFailures(t *testing.T) {
 			}
 		})
 	}
+	// A clean Project verification halt is a held observation: the condition
+	// records it and the Task polls, so a later deletion or resume is not
+	// delayed by error backoff. A halt whose write or lease release failed is
+	// still an error.
+	for _, err := range []error{errProjectVerificationHeld, fmt.Errorf("lease-acquire: %w", errProjectVerificationHeld)} {
+		if !stageTaskPrerequisitePending(err) {
+			t.Fatal("a clean verification halt became an error retry", err)
+		}
+	}
+	for _, err := range []error{errors.Join(errVerificationHalt, readFailure), errVerificationHalt,
+		errors.Join(errProjectVerificationHeld, cleanupFailure)} {
+		if stageTaskPrerequisitePending(err) {
+			t.Fatal("a failed halt write or release became a quiet hold", err)
+		}
+	}
 	for _, err := range []error{nil, readFailure, stageadmission.ErrAdmissionLeaseBusy,
 		errors.New(stageadmission.ErrStageAcceptancePending.Error()),
 		errors.New(stageadmission.ErrTaskAcceptancePending.Error())} {
