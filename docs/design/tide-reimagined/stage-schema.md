@@ -77,7 +77,11 @@ requirements. All-role Stage budgets and the Stage outcome loop also apply.
 
 A verifier can report `stageTaskCheck.infrastructureFailure` with value
 `inference_transport` after a typed network error or timeout during
-inference. It first revalidates the clean Git checkpoint. The result binds
+inference. The credential relay aborts its worker connection when its
+upstream round trip fails with a network error or truncated exchange, so the
+interruption stays typed; a deterministic refusal such as denied egress
+remains an HTTP error that never earns a retry. It first revalidates the clean
+Git checkpoint. The result binds
 the original check and Job UID and carries no verdict, commands, artifacts,
 integration result or Git promotion. The controller authenticates the
 failure and checkpoint under the Project Lease before replacing the intent.

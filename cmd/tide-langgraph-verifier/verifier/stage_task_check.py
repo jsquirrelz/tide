@@ -99,8 +99,10 @@ class TaskCheck:
     def transport_failure(self, error: BaseException) -> dict[str, Any] | None:
         # Provider SDKs can wrap the network exception. Never classify by
         # matching model output, exception messages or a generic tool failure.
+        # The credential relay aborts its connection when its upstream round
+        # trip fails, which reaches the worker as a remote protocol error.
         for _ in range(8):
-            if isinstance(error, (httpx.NetworkError, httpx.TimeoutException)):
+            if isinstance(error, (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)):
                 self.validate_checkpoint()
                 return dict(self.context, jobUID=self.job_uid, checkedCommit=self.checkpoint,
                             infrastructureFailure="inference_transport", commands=[], artifacts=[])

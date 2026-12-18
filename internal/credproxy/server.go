@@ -20,9 +20,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"os"
@@ -251,6 +253,22 @@ func (p *Proxy) Handler() (http.Handler, error) {
 		routeKey := realKey
 		classifier := route.IsBillingExhaustion
 		routePrefix := route.Prefix
+		// ModifyResponse never fails, so this sees only a failed upstream round
+		// trip. The worker may retry inference only after a typed transport
+		// failure (stage-schema inference_transport), which a synthesized 502
+		// would hide. A typed network error or truncated exchange aborts the
+		// downstream connection so the interruption reaches the worker as one.
+		// Anything else, such as a refused egress CONNECT, is a deterministic
+		// refusal and stays a 502 that never earns a retry.
+		rp.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+			// stdlib log — credproxy must NOT import controller-runtime (providerfirewall boundary).
+			log.Printf("upstream round trip failed: %s %s: %v", routePrefix, r.URL.Path, err)
+			var network net.Error
+			if errors.As(err, &network) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+				panic(http.ErrAbortHandler)
+			}
+			w.WriteHeader(http.StatusBadGateway)
+		}
 
 		//nolint:staticcheck // SA1019: rp.Director is load-bearing credproxy security semantics (header rewrite firewall);
 		// migrating to Rewrite is out of scope for lint hygiene and would alter the security-critical request path.

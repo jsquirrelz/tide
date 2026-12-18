@@ -182,7 +182,7 @@ def test_checkpoint_changed_after_inference_preserves_usage_and_rejects_result(c
     assert out["usage"] == stub["usage"] and out["usage"]["inputTokens"] == 11
 
 
-@pytest.mark.parametrize("failure", ["connection", "timeout", "ordinary", "changed"])
+@pytest.mark.parametrize("failure", ["connection", "timeout", "disconnected", "ordinary", "local", "changed"])
 def test_transport_failure_requires_intact_checkpoint_and_typed_cause(check_input, failure):
     from verifier import __main__ as entrypoint
 
@@ -196,6 +196,11 @@ def test_transport_failure_requires_intact_checkpoint_and_typed_cause(check_inpu
             (worktree / "unexpected").write_text("changed")
         if failure == "timeout":
             raise httpx.ReadTimeout("timeout")
+        if failure == "disconnected":
+            # The relay aborts its downstream connection when the upstream round trip fails.
+            raise RuntimeError("inference failed") from httpx.RemoteProtocolError("Server disconnected without sending a response.")
+        if failure == "local":
+            raise RuntimeError("inference failed") from httpx.LocalProtocolError("illegal request")
         raise RuntimeError("inference failed") from httpx.ConnectError("connection unavailable")
 
     assert entrypoint.main(
@@ -205,7 +210,7 @@ def test_transport_failure_requires_intact_checkpoint_and_typed_cause(check_inpu
     out = json.loads(in_path.with_name("out.json").read_text())
     assert out["terminalReason"] == "tool_failure" and out["usage"]["inputTokens"] == 3
     assert out["attemptID"] == body["attemptID"] and "verdict" not in out
-    if failure in ("changed", "ordinary"):
+    if failure in ("changed", "ordinary", "local"):
         assert "stageTaskCheck" not in out
     else:
         stub = json.loads(in_path.with_name("termination-log").read_text())
