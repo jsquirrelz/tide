@@ -217,7 +217,8 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	Expect(dependent.Status.StageExecution).To(BeNil())
 	Expect(store.TotalReservedForProject(project)).To(BeZero())
 	assertStageTaskWorkHeld(ctx, project, func() {
-		Expect(reconcile(work)).NotTo(Succeed(), "a Project hold must stop executor admission")
+		Expect(reconcile(work)).To(Succeed(), "a Project hold must stop executor admission without an error retry")
+		Expect(lastResult.RequeueAfter).To(Equal(30 * time.Second))
 		Expect(work.Status.StageExecution).To(BeNil())
 		Expect(fault.creates).To(BeZero())
 		Expect(store.TotalReservedForProject(project)).To(BeZero())

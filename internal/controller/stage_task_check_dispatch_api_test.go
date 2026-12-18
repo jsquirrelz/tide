@@ -100,8 +100,10 @@ func assertStageTaskCheckNormalDispatch(ctx context.Context, r *TaskReconciler, 
 	meta.RemoveStatusCondition(&project.Status.Conditions, tidev1.ConditionBillingHalt)
 	Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
 	assertStageTaskWorkHeld(ctx, project, func() {
-		_, _, err := stageTaskCheckReconcileFixture(ctx, r, task)
-		Expect(err).To(HaveOccurred(), "a Project hold must stop independent check admission")
+		result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		Expect(err).NotTo(HaveOccurred(), "a Project hold must stop independent check admission without an error retry")
+		Expect(result.RequeueAfter).To(Equal(30 * time.Second))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 		Expect(task.Status.StageCheckExecution).To(BeNil())
 		Expect(reflect.DeepEqual(task.Status.StageExecution, executor)).To(BeTrue())
 	})

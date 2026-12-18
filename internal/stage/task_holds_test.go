@@ -18,6 +18,7 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -58,7 +59,7 @@ func TestTaskExecutionHoldsAcrossAncestry(t *testing.T) {
 						t.Fatal(err)
 					}
 					err := VerifyTaskExecutionHolds(ctx, c, task)
-					if (err != nil) != (status != metav1.ConditionFalse) {
+					if (err != nil) != (status != metav1.ConditionFalse) || err != nil && !errors.Is(err, ErrExecutionHeld) {
 						t.Fatalf("hold status=%s err=%v", status, err)
 					}
 				}
@@ -84,8 +85,8 @@ func TestTaskExecutionHoldsRejectsCallerStatusAndVerificationPhase(t *testing.T)
 	if err := c.Update(ctx, task); err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyTaskExecutionHolds(ctx, c, task); err == nil {
-		t.Fatal("verification phase bypassed hold")
+	if err := VerifyTaskExecutionHolds(ctx, c, task); !errors.Is(err, ErrExecutionHeld) {
+		t.Fatal("verification phase bypassed hold", err)
 	}
 }
 
@@ -104,8 +105,8 @@ func TestTaskExecutionHoldsRejectsDeclaredCullBeforeStatus(t *testing.T) {
 			if err := c.Update(ctx, task); err != nil {
 				t.Fatal(err)
 			}
-			if err := VerifyTaskExecutionHolds(ctx, c, task); err == nil {
-				t.Fatal("declared cull did not stop execution before status propagation")
+			if err := VerifyTaskExecutionHolds(ctx, c, task); !errors.Is(err, ErrExecutionHeld) {
+				t.Fatal("declared cull did not stop execution before status propagation", err)
 			}
 			forged := task.DeepCopy()
 			forged.Spec.Culled = nil

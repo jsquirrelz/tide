@@ -61,7 +61,19 @@ func TestStageTaskPrerequisiteHoldPreservesFailures(t *testing.T) {
 			t.Fatal("a failed halt write or release became a quiet hold", err)
 		}
 	}
+	// A declared Project, Stage or Task hold is recorded on the condition and
+	// polled; a hold joined with an independent failure is still an error.
+	held := fmt.Errorf("%w: Project p has FailureHalt", stageadmission.ErrExecutionHeld)
+	for _, err := range []error{held, errors.Join(held), fmt.Errorf("admission: %w", held)} {
+		if !stageTaskPrerequisitePending(err) {
+			t.Fatal("a declared execution hold became an error retry", err)
+		}
+	}
+	if stageTaskPrerequisitePending(errors.Join(held, cleanupFailure)) {
+		t.Fatal("an execution hold hid a cleanup failure")
+	}
 	for _, err := range []error{nil, readFailure, stageadmission.ErrAdmissionLeaseBusy,
+		errors.New(stageadmission.ErrExecutionHeld.Error()),
 		errors.New(stageadmission.ErrStageAcceptancePending.Error()),
 		errors.New(stageadmission.ErrTaskAcceptancePending.Error())} {
 		if stageTaskPrerequisitePending(err) {

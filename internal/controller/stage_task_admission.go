@@ -184,8 +184,8 @@ func stageTaskAwaitsDispatch(task *tidev1.Task) bool {
 	return e != nil && (e.DispatchStartedAt == nil || e.State == stageExecutionCompleted && e.Settled)
 }
 
-// Missing acceptance and a cleanly recorded Project verification halt are
-// expected admission holds: the condition records them and the Task polls, so
+// Missing acceptance, a declared execution hold and a cleanly recorded Project
+// verification halt are expected admission holds: the condition records them and the Task polls, so
 // error backoff never delays a later resume or deletion. Native evidence
 // errors, identity changes, transport failures, failed halt writes and joined
 // cleanup failures still use error recovery. Dependency watches may wake the
@@ -205,7 +205,7 @@ func stageTaskPrerequisitePending(err error) bool {
 		}
 		switch err {
 		case stageadmission.ErrPrerequisiteRevisionChanged, stageadmission.ErrBlockedByCulledScope, stageadmission.ErrStageAcceptanceMissing, stageadmission.ErrTaskAcceptanceMissing,
-			stageadmission.ErrStageAcceptancePending, stageadmission.ErrTaskAcceptancePending:
+			stageadmission.ErrStageAcceptancePending, stageadmission.ErrTaskAcceptancePending, stageadmission.ErrExecutionHeld:
 			return true
 		}
 		err = errors.Unwrap(err)

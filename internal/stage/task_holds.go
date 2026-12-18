@@ -52,7 +52,7 @@ func VerifyTaskExecutionHolds(ctx context.Context, reader client.Reader, task *t
 func checkTaskExecutionHolds(current *tidev1.Task, ancestry *Ancestry) error {
 	// Cull intent is authoritative before its status condition is propagated.
 	if current.Spec.Culled != nil {
-		return fmt.Errorf("task %s has a declared cull execution hold", current.Name)
+		return fmt.Errorf("%w: task %s has a declared cull execution hold", ErrExecutionHeld, current.Name)
 	}
 	if err := CheckAncestryExecutionHolds(ancestry); err != nil {
 		return err
@@ -61,7 +61,7 @@ func checkTaskExecutionHolds(current *tidev1.Task, ancestry *Ancestry) error {
 		return err
 	}
 	if current.Status.Phase == tidev1.LevelPhaseVerifyHalted {
-		return fmt.Errorf("task %s verification remains halted", current.Name)
+		return fmt.Errorf("%w: task %s verification remains halted", ErrExecutionHeld, current.Name)
 	}
 	return nil
 }
@@ -76,7 +76,7 @@ func CheckAncestryExecutionHolds(ancestry *Ancestry) error {
 		return err
 	}
 	if ancestry.Project.Status.Phase == tidev1.LevelPhaseVerifyHalted {
-		return fmt.Errorf("project %s verification remains halted", ancestry.Project.Name)
+		return fmt.Errorf("%w: project %s verification remains halted", ErrExecutionHeld, ancestry.Project.Name)
 	}
 	if err := checkCulledScopes(ancestry.Stages); err != nil {
 		return err
@@ -95,11 +95,16 @@ func checkExecutionHoldConditions(kind, name string, conditions []metav1.Conditi
 	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionRescopeHold, tidev1.ConditionCulled} {
 		condition := meta.FindStatusCondition(conditions, hold)
 		if condition != nil && condition.Status != metav1.ConditionFalse {
-			return fmt.Errorf("%s %s has %s execution hold", kind, name, hold)
+			return fmt.Errorf("%w: %s %s has %s execution hold", ErrExecutionHeld, kind, name, hold)
 		}
 	}
 	return nil
 }
+
+// ErrExecutionHeld marks a declared hold (a halt, rescope or cull condition,
+// a declared cull or a halted verification phase). Admission records it and
+// polls; it is never an execution failure.
+var ErrExecutionHeld = errors.New("ExecutionHeld")
 
 var ErrPrerequisiteRevisionChanged = errors.New("PrerequisiteRevisionChanged")
 
