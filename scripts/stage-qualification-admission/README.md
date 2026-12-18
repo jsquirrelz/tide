@@ -97,7 +97,7 @@ scripts/stage-qualification-admission/admission.py cleanup ...same arguments...
 
 ## Not covered
 
-- **Rescope to r2.** `tide rescope` needs a replacement artifact committed in the manager-private Stage repository. That repository never fetches from the remote, so no client can produce one. A05 produces r2 through the controller's repair path instead, which is the other route that changes a Stage revision.
+- **Rescope to r2.** A05 produces r2 through the controller's repair path, the other route that changes a Stage revision. `tide rescope --replacement-ref` can now place a replacement in the manager's Stage repository (the manager retains it from a remote branch through a tide-push `fetch-proposal` Job), but this driver does not exercise it.
 - **Invalid planner-authored child graphs.** The self, cycle and unknown-key negatives are root intents. Root admission and planner child graphs both call `ProjectInventory.ValidateProposedGraph` (`internal/stage/root_admission.go`, `planner_graph.go`), but this driver does not make the fixture planner emit an invalid child graph. That path is shared code, not something observed live here.
 - **The foreign Task's resourceVersion.** It is not compared, because the legacy Task controller may write the foreign Task's status. Every field the Stage controller could take over is compared.
 - **Model judgment.** Every verdict comes from the deterministic fixture.
