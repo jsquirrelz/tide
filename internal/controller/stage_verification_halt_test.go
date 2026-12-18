@@ -29,6 +29,7 @@ import (
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -141,6 +142,60 @@ func TestStageBlockedOutcomeProjectWriteInterruption(t *testing.T) {
 			}
 			if err := lease.Release(ctx); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// The manager writes owner and Project status outside the Project Lease, so a
+// resume write can lose an optimistic-lock race at every boundary.
+func TestStageVerificationResumeSurvivesConcurrentStatusWrites(t *testing.T) {
+	for _, boundary := range []string{"resume fence", "local resolution", "project resolution"} {
+		t.Run(boundary, func(t *testing.T) {
+			ctx := context.Background()
+			r, p, s, _ := syntheticStageVerdict(t, dispatch.VerdictBlocked)
+			api := r.Client
+			req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+			if _, err := r.Reconcile(ctx, req); err != nil {
+				t.Fatal(err)
+			}
+			if err := api.Get(ctx, req.NamespacedName, s); err != nil {
+				t.Fatal(err)
+			}
+			const observed = "ManagerObserved"
+			race := func(ctx context.Context, obj client.Object) error {
+				current := obj.DeepCopyObject().(client.Object)
+				if err := api.Get(ctx, client.ObjectKeyFromObject(obj), current); err != nil {
+					return err
+				}
+				condition := metav1.Condition{Type: observed, Status: metav1.ConditionTrue, Reason: observed}
+				switch o := current.(type) {
+				case *tidev1.Stage:
+					meta.SetStatusCondition(&o.Status.Conditions, condition)
+					return api.Status().Update(ctx, o)
+				case *tidev1.Project:
+					meta.SetStatusCondition(&o.Status.Conditions, condition)
+					return api.Status().Update(ctx, o)
+				}
+				return fmt.Errorf("unexpected %T", obj)
+			}
+			fault := &outcomeCompletionFault{Client: api, boundary: boundary, race: race}
+			execution := s.Status.VerificationExecution.DeepCopy()
+			target := stageadmission.VerificationTarget{ProjectUID: string(p.UID), UID: string(s.UID), StageUID: string(s.UID), ExecutionID: execution.ID, Revision: execution.Revision.Revision, Digest: execution.Revision.PlanDigest}
+			if err := stageadmission.ResumeVerification(ctx, fault, s.DeepCopy(), target); err != nil || !fault.fired {
+				t.Fatalf("resume lost a status race at %s: %v", boundary, err)
+			}
+			if err := api.Get(ctx, req.NamespacedName, s); err != nil {
+				t.Fatal(err)
+			}
+			if err := api.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			if !meta.IsStatusConditionFalse(s.Status.Conditions, tidev1.ConditionVerifyHalt) || !meta.IsStatusConditionFalse(p.Status.Conditions, tidev1.ConditionVerifyHalt) || !reflect.DeepEqual(execution, s.Status.VerificationExecution) {
+				t.Fatal("resume did not release exactly the addressed hold")
+			}
+			if boundary != "resume fence" && !meta.IsStatusConditionTrue(s.Status.Conditions, observed) && !meta.IsStatusConditionTrue(p.Status.Conditions, observed) {
+				t.Fatal("resume erased the concurrent manager write")
 			}
 		})
 	}

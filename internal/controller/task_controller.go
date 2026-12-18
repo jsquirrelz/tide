@@ -380,6 +380,10 @@ func (r *TaskReconciler) sharedPVCName() string {
 
 // Reconcile implements the six-step Standard-depth Reconcile pattern.
 func (r *TaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	return leaseContentionExit(r.reconcileTask(ctx, req))
+}
+
+func (r *TaskReconciler) reconcileTask(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	if !r.Deps.Reservations.RecoveryReady() {
 		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}

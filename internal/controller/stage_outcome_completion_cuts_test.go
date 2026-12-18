@@ -37,6 +37,8 @@ type outcomeCompletionFault struct {
 	after, fired bool
 	planner      bool
 	failure      error
+	// race, when set, lands a concurrent write before the selected write proceeds.
+	race func(context.Context, client.Object) error
 }
 
 func (f *outcomeCompletionFault) selected(ctx context.Context, obj client.Object) bool {
@@ -79,6 +81,12 @@ func (f *outcomeCompletionFault) cut(ctx context.Context, obj client.Object, wri
 		return write()
 	}
 	f.fired = true
+	if f.race != nil {
+		if err := f.race(ctx, obj); err != nil {
+			return err
+		}
+		return write()
+	}
 	if f.after {
 		if err := write(); err != nil {
 			return err

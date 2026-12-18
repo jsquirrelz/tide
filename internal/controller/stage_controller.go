@@ -73,6 +73,10 @@ type StageReconciler struct {
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=tasks,verbs=get;list;watch;create;update;patch
 
 func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	return leaseContentionExit(r.reconcileStage(ctx, req))
+}
+
+func (r *StageReconciler) reconcileStage(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	if r.APIReader == nil {
 		return ctrl.Result{}, fmt.Errorf("stage controller requires an authoritative API reader")
 	}

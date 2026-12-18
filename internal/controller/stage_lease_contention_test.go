@@ -1,0 +1,78 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package controller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/jsquirrelz/tide/internal/budget"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+)
+
+func TestLeaseContentionExitRetriesPromptlyWithoutError(t *testing.T) {
+	busy := stageadmission.ErrAdmissionLeaseBusy
+	failure := errors.New("release failed")
+	for _, tc := range []struct {
+		name  string
+		in    ctrl.Result
+		err   error
+		want  ctrl.Result
+		fails bool
+	}{
+		{"bare contention", ctrl.Result{RequeueAfter: 30 * time.Second}, busy, ctrl.Result{RequeueAfter: time.Second}, false},
+		{"wrapped contention", ctrl.Result{}, fmt.Errorf("repair planner: %w", busy), ctrl.Result{RequeueAfter: time.Second}, false},
+		{"contention joined alone", ctrl.Result{RequeueAfter: 30 * time.Second}, errors.Join(busy, nil), ctrl.Result{RequeueAfter: time.Second}, false},
+		{"contention joined with a failure", ctrl.Result{RequeueAfter: time.Second}, errors.Join(busy, failure), ctrl.Result{RequeueAfter: time.Second}, true},
+		{"other failure", ctrl.Result{}, failure, ctrl.Result{}, true},
+		{"success", ctrl.Result{RequeueAfter: 30 * time.Second}, nil, ctrl.Result{RequeueAfter: 30 * time.Second}, false},
+		{"lookalike text", ctrl.Result{}, errors.New(busy.Error()), ctrl.Result{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := leaseContentionExit(tc.in, tc.err)
+			if (err != nil) != tc.fails || got != tc.want {
+				t.Fatalf("got %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestReconcilersRetryLeaseContentionWithoutErrorBackoff(t *testing.T) {
+	base := newFakeClientForController(t)
+	scheme := base.Scheme()
+	busy := interceptor.NewClient(base.(client.WithWatch), interceptor.Funcs{
+		Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+			return fmt.Errorf("read: %w", stageadmission.ErrAdmissionLeaseBusy)
+		},
+	})
+	req := ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "ns", Name: "contended"}}
+	stage := &StageReconciler{Client: busy, APIReader: busy, Scheme: scheme}
+	task := &TaskReconciler{Client: busy, Scheme: scheme, Deps: TaskReconcilerDeps{Reservations: budget.NewReservationStore()}}
+	for name, reconcile := range map[string]func(context.Context, ctrl.Request) (ctrl.Result, error){"stage": stage.Reconcile, "task": task.Reconcile} {
+		result, err := reconcile(context.Background(), req)
+		if err != nil || result.RequeueAfter != time.Second {
+			t.Fatalf("%s reconciler returned %+v, %v", name, result, err)
+		}
+	}
+}

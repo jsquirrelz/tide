@@ -26,6 +26,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/uuid"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -59,18 +60,22 @@ func ResumeVerification(ctx context.Context, c client.Client, owner client.Objec
 	if err != nil {
 		return err
 	}
+	// The manager writes owner and Project status outside the Lease. A lost
+	// optimistic-lock race rereads and revalidates; the fence keeps it single.
 	return lease.Run(ctx, func(ctx context.Context) error {
-		inv, err := ReadProjectInventory(ctx, c, p)
-		if err != nil {
-			return err
-		}
-		if err := c.Get(ctx, client.ObjectKeyFromObject(owner), owner); err != nil {
-			return err
-		}
-		if err := inv.checkVerificationResume(owner, target); err != nil {
-			return err
-		}
-		return resolveVerification(ctx, c, lease, inv.Project, owner, target)
+		return retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+			inv, err := ReadProjectInventory(ctx, c, p)
+			if err != nil {
+				return err
+			}
+			if err := c.Get(ctx, client.ObjectKeyFromObject(owner), owner); err != nil {
+				return err
+			}
+			if err := inv.checkVerificationResume(owner, target); err != nil {
+				return err
+			}
+			return resolveVerification(ctx, c, lease, inv.Project, owner, target)
+		})
 	})
 }
 

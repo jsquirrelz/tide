@@ -18,7 +18,6 @@ package controller
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -69,8 +68,9 @@ func TestStageDeletionSettlesBeforeRemovingProtection(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)}); !errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
-					t.Fatalf("deletion bypassed active admission: %v", err)
+				// Contention is a prompt retry, not an error backoff.
+				if result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)}); err != nil || result.RequeueAfter != time.Second {
+					t.Fatalf("deletion bypassed active admission: %+v, %v", result, err)
 				}
 				if err := c.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
 					t.Fatal("deletion removed protected Stage", err)
