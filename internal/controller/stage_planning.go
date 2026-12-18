@@ -84,7 +84,16 @@ func (r *StageReconciler) reconcileStagePlannerIntent(ctx context.Context, scope
 			return ctrl.Result{}, err
 		}
 	}
-	if errors.Is(workErr, errStagePlanningHeld) || errors.Is(workErr, stageadmission.ErrAdmissionLeaseBusy) {
+	return stagePlannerIntentResult(workErr)
+}
+
+// stagePlannerIntentResult turns a planning preparation outcome into its retry.
+// A planning hold and Lease contention are cooperative waits, not failures.
+func stagePlannerIntentResult(workErr error) (ctrl.Result, error) {
+	if errors.Is(workErr, stageadmission.ErrAdmissionLeaseBusy) {
+		return ctrl.Result{RequeueAfter: time.Second}, nil
+	}
+	if errors.Is(workErr, errStagePlanningHeld) {
 		workErr = nil
 	}
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, workErr
