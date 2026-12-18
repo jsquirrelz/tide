@@ -236,15 +236,57 @@ request is idempotent. Replacement contains the complete proposed goal,
 policy, dependencies and acceptance. Validation precedes new admission.
 
 The operator supplies a Project-owned reference to a complete Stage proposal.
-The controller verifies the path and hash at the reviewed commit. The
-Project's direct integration branch must contain both that commit and the
-initialized base. This permits a later proposal to name the exact sibling
-UIDs assigned by Kubernetes. The initial root manifest and supplied plans
-remain bound to initialization. An admission keeps its original member
-UIDs and child keys across replacement. A sibling's earlier revision pin
-continues to identify the old work until the operator explicitly revises
-the consumer. The independent check retains the replacement reference and
-authenticates it again when reading historical evidence.
+The controller verifies the path and hash at the reviewed commit. That
+commit is anchored one of two ways — the Project's direct integration
+branch contains it, or the Project retained it under
+`refs/tide/rescope-proposals/<sha256(projectUID)>/<commit>`, a direct
+reference naming exactly that commit, and the commit contains the
+initialized base. The integration branch itself must still contain the
+base; neither anchor moves it. This permits a later proposal to name the
+exact sibling UIDs assigned by Kubernetes. The initial root manifest and
+supplied plans remain bound to initialization. An admission keeps its
+original member UIDs and child keys across replacement. A sibling's earlier
+revision pin continues to identify the old work until the operator
+explicitly revises the consumer. The independent check retains the
+replacement reference and authenticates it again, by either anchor, when
+reading historical evidence.
+
+The integration branch is local to the manager in Stage mode and moves only
+by Task acceptance, so the operator cannot place a replacement there.
+Retention is how a replacement reaches the manager's repository. The
+operator pushes the replacement to a `refs/heads/` branch of the Project
+remote and sets the Project annotation
+`tideproject.k8s/stage-rescope-proposal` to
+`{"remoteRef": "refs/heads/...", "commit": "<40-hex>"}` (normally via
+`tide rescope --replacement-ref`). With Stage admission enabled and the
+workspace cloned, the controller creates one deterministic tide-push Job
+per Project, branch and commit, with the clone Job's ServiceAccount,
+credential Secret and workspace mount. Only that Job reads the credential.
+It fetches the *named* branch — never a bare hash, never tags — into a
+temporary reference, and retains the commit with create-only semantics only
+when the fetched tip contains it, it descends from the base, and walking it
+without passing the base visits at most 256 commits and never reaches a
+root. That narrow-history bound keeps every later ancestry read inside the
+8192-object observation bound. The controller then re-reads Git itself;
+`StageProposalRetained=True` names the commit only when the retained
+reference verifies, whatever the Job reported. Failures stay `False` with
+`RefNotFound`, `CommitNotOnRef`, `NotDescendedFromBase`, `HistoryTooWide`,
+`RetentionConflict`, `FetchFailed`, `TimedOut` or `RetentionUnverified`;
+the failed Job is kept as that outcome until deleted to retry. Retention
+grants nothing: the Stage webhook still authenticates the complete
+replacement before any rescope is recorded. No ledger beyond Git and the Job
+is kept.
+
+Alternatives considered and rejected:
+
+- **Adopt or merge the operator branch into the integration branch.**
+  Moving the tip changes the subject of every in-flight acceptance and
+  outcome check, forcing paid rechecks of sibling work the rescope never
+  touched.
+- **Carry the proposal in a ConfigMap pack, or have the manager build a
+  bundle.** Both put blobs in etcd, need an overlay object store beside the
+  Project repository, and couple admission to a byte-identical
+  reconstruction of the operator's commit.
 
 Hold new work in the selected branch immediately. Drain mode lets admitted
 Jobs settle before supersession; cull mode invokes bounded cancellation and

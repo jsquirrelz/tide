@@ -367,7 +367,32 @@ tide resume my-project
 This removes the `tideproject.k8s/reject` annotation and allows
 reconciliation to resume.
 
-### 3.11 `completion` — generate shell completion scripts
+### 3.11 `rescope` — replace a Stage revision
+
+Push the complete replacement Stage proposal to a branch of the Project
+remote, then review and apply it against the inspected revision:
+
+```bash
+tide rescope stage/"$STAGE_NAME" --namespace team --project-uid "$PROJECT_UID" \
+  --expected-uid "$STAGE_UID" --resource-version "$RV" --revision 1 \
+  --digest "$PLAN_DIGEST" --to-revision 2 --request-id replace-left \
+  --mode drain --reason "replace left" \
+  --replacement "$REPLACEMENT_ARTIFACT_REF_JSON" \
+  --replacement-ref refs/heads/operator/replace-left --dry-run
+```
+
+`--replacement-ref` sets the Project's `tideproject.k8s/stage-rescope-proposal`
+annotation and waits for `StageProposalRetained` to name the replacement
+commit. A manager Job fetches only that branch and retains the commit
+without moving the integration branch; the branch must contain the commit,
+the commit must descend from the Project base, and it may add at most 256
+commits above it. A `False` condition fails the command with its reason
+(for example `HistoryTooWide`); fix the branch, or delete the named failed
+Job to retry a transient fetch failure. Repeat with `--force` in place of
+`--dry-run` to record the rescope. Replaying the same command is
+idempotent. `--mode cull` cancels admitted Jobs instead of draining them.
+
+### 3.12 `completion` — generate shell completion scripts
 
 ```bash
 tide completion bash > /etc/bash_completion.d/tide
@@ -379,7 +404,7 @@ tide completion powershell > $PROFILE/tide-completion.ps1
 Provided by cobra's built-in `completion` subcommand. See
 §4 below for the Krew-renamed-binary form.
 
-### 3.12 `export-envelopes` — export a Project's planner envelopes to a portable bundle
+### 3.13 `export-envelopes` — export a Project's planner envelopes to a portable bundle
 
 ```bash
 # Write a self-contained bundle (project.yaml + per-level CR lists +
@@ -396,7 +421,7 @@ Milestone/Phase/Plan CRs. Only Milestone/Phase/Plan envelopes are exported
 (never Wave or Task). The emitted `project.yaml` is namespace-portable and
 carries `spec.importSource` so it can be re-applied into any namespace.
 
-### 3.13 `import-envelopes` — stage a bundle into a new run (resumption)
+### 3.14 `import-envelopes` — stage a bundle into a new run (resumption)
 
 ```bash
 # Offline preview — no cluster writes, no pods. Reports which envelopes would
