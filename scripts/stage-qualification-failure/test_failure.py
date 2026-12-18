@@ -1,4 +1,5 @@
 """Offline checks of the A06/A07 driver. Fakes stand in for the cluster; no process is started."""
+import ast
 import contextlib
 import copy
 import hashlib
@@ -7,6 +8,7 @@ import pathlib
 import re
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.dont_write_bytecode = True
@@ -93,7 +95,7 @@ def accepted_task(key, work, check):
     return task(key, [cond('StageReady', 'True', 'TaskAccepted')], work, check)
 
 
-class Clock(shared.Processes):
+class Clock(base.Runner):
     def __init__(self):
         super().__init__()
         self.now = 0.0
@@ -111,11 +113,11 @@ class Scripted(failure.Qualification):
     def __init__(self, root, procedure, scene, receipts=(), refs=(), events=(), tide=None):
         clock = Clock()
         super().__init__(target(), root, clock, lambda seconds: setattr(clock, 'now', clock.now + seconds), [procedure])
-        self.scene, self.phase, self.calls = scene, set(), 0
+        self.scene, self.phase, self.calls, self.actions = scene, set(), 0, []
         self.fixed_receipts, self.fixed_refs, self.fixed_events = list(receipts), list(refs), list(events)
         self.tide_answers = tide or {}
 
-    def snapshot(self):
+    def list_objects(self):
         self.calls += 1
         return copy.deepcopy(self.scene(self))
 
@@ -125,6 +127,7 @@ class Scripted(failure.Qualification):
 
     def deny(self, resource):
         self.phase.add('denied')
+        self.actions.append('deny')
         self.denials.append(dict(resource=resource))
         return dict(resource=resource, canI=dict(patch='no', update='no'), deniedAt=DENIED_AT)
 
@@ -137,7 +140,12 @@ class Scripted(failure.Qualification):
 
     def restart_manager(self):
         self.phase.add('restarted')
+        self.actions.append('restart')
         return dict(previousPodUID='m1', podUID='m2')
+
+    def release(self, name):
+        self.phase.add('released:' + name)
+        self.actions.append('release:' + name)
 
     def delete_job(self, value):
         self.phase.add('deleted:' + value['metadata']['uid'])
@@ -172,7 +180,7 @@ def accept_scene(changed_check=False):
     def scene(q):
         name = 'a07-accept'
         if 'restored' not in q.phase:
-            pods = [pod('jc', running='denied' not in q.phase)]
+            pods = [pod('jc', running='released:gate.check' not in q.phase)]
             return snapshot([project(name)], [stage('FAILURE_A07_ACCEPT_ROOT', parent='Project')],
                             [task('gate', [cond('StageReady', 'False', 'TaskAcceptancePending')], exe('exec-1', 'je', 'Completed', True, 1), running)],
                             [job('jc', 'uid-gate', active=1)], pods)
@@ -197,6 +205,8 @@ class AcceptProcedure(unittest.TestCase):
             q.a07_accept()
             self.assertEqual(set(states(q).values()), {'PASS'})
             self.assertEqual([c['name'] for c in q.complete()], list(failure.PROCEDURES['a07-accept'][3]))
+            # The held check is released only once the denial is in force.
+            self.assertEqual(q.actions, ['deny', 'release:gate.check', 'restart'])
 
     def test_a_second_check_is_not_an_exact_acceptance(self):
         with scripted('a07-accept', accept_scene(changed_check=True), receipts=accept_receipts('check-2'), refs=ACCEPT_REFS) as q:
@@ -237,11 +247,12 @@ class AcceptProcedure(unittest.TestCase):
 
 def stale_scene(outcome, late_requested='2026-12-17T09:00:00Z'):
     def scene(q):
-        early_ready = [cond('StageReady', 'True', 'TaskAccepted', at='2026-12-17T09:05:00Z')] if q.calls > 2 else []
-        first = check_exe('late-1', 'jl', state='Completed' if q.calls > 2 else 'Running', settled=q.calls > 2, cents=1)
+        early_done, late_done = 'released:early.executor' in q.phase, 'released:late.check' in q.phase
+        early_ready = [cond('StageReady', 'True', 'TaskAccepted', at='2026-12-17T09:05:00Z')] if early_done else []
+        first = check_exe('late-1', 'jl', state='Completed' if late_done else 'Running', settled=late_done, cents=1)
         first['requestedAt'] = late_requested
         late, conditions = first, []
-        if q.calls > 4:
+        if late_done:
             if outcome == 'refused':
                 conditions = [cond('StageCheckReady', 'False', 'TaskIntegrationRecheckExhausted', 'original infrastructure attempt bound reached')]
             elif outcome == 'rechecked':
@@ -251,7 +262,7 @@ def stale_scene(outcome, late_requested='2026-12-17T09:00:00Z'):
                 conditions = [cond('StageReady', 'True', 'TaskAccepted')]
         tasks = [task('early', early_ready, exe('e1', 'je1', 'Completed', True, 1), check_exe('early-1', 'jc1', state='Completed', settled=True, cents=1)),
                  task('late', conditions, exe('e2', 'je2', 'Completed', True, 1), late)]
-        return snapshot([project('a07-stale', cents=4 if outcome != 'rechecked' else 5)], tasks=tasks)
+        return snapshot([project('a07-stale', cents=4 if outcome != 'rechecked' else 5)], tasks=tasks, pods=[pod('jl', running=not late_done)])
     return scene
 
 
@@ -279,6 +290,11 @@ class StaleProcedure(unittest.TestCase):
         self.assertEqual(check['state'], 'PASS')
         self.assertIs(check['observed']['consumesInfrastructureAttempt'], True)
         self.assertEqual(set(all_states.values()), {'PASS'})
+
+    def test_the_fast_sibling_runs_only_after_the_slow_check_and_the_slow_check_ends_after_it(self):
+        with scripted('a07-stale', stale_scene('refused'), receipts=stale_receipts('refused')) as q:
+            q.a07_stale()
+            self.assertEqual(q.actions, ['release:early.executor', 'release:late.check'])
 
     def test_second_check_records_that_it_does_not(self):
         check, _ = self.run_stale('rechecked')
@@ -335,6 +351,33 @@ class RelayProcedure(unittest.TestCase):
             self.assertEqual(states(q)['no-duplicate-executions'], 'FAIL')
 
 
+# ------------------------------------------------------------------- A07 merge
+
+def merge_scene(q):
+    left_done, right_done = 'released:left.executor' in q.phase, 'released:right.check' in q.phase
+    left = task('left', [cond('StageReady', 'True', 'TaskAccepted')] if left_done else [],
+                exe('el', 'jel', 'Completed' if left_done else 'Running', left_done, 1 if left_done else None),
+                check_exe('cl', 'jcl', state='Completed', settled=True, cents=1) if left_done else None)
+    right_conditions = [cond('StageCheckReady', 'False', 'TaskIntegrationIncomplete')] if right_done else []
+    right = task('right', right_conditions, exe('er', 'jer', 'Completed', True, 1),
+                 check_exe('cr', 'jcr', state='Completed' if right_done else 'Running', settled=right_done, cents=1 if right_done else None))
+    return snapshot([project('a07-merge', cents=4)], tasks=[left, right], pods=[pod('jcr', running=not right_done)])
+
+
+MERGE_RECEIPTS = [receipt('task-settlements', 'uid-left', exe('el', 'jel', 'Completed', True, 1)),
+                  receipt('task-check-settlements', 'uid-left', check_exe('cl', 'jcl', state='Completed', settled=True, cents=1)),
+                  receipt('task-settlements', 'uid-right', exe('er', 'jer', 'Completed', True, 1)),
+                  receipt('task-check-settlements', 'uid-right', check_exe('cr', 'jcr', state='Completed', settled=True, cents=1))]
+
+
+class MergeProcedure(unittest.TestCase):
+    def test_the_conflict_is_released_only_after_the_restart(self):
+        with scripted('a07-merge', merge_scene, receipts=MERGE_RECEIPTS) as q:
+            q.a07_merge()
+            self.assertEqual(set(states(q).values()), {'PASS'})
+            self.assertEqual(q.actions, ['release:left.executor', 'restart', 'release:right.check'])
+
+
 # ---------------------------------------------------------------------- A06
 
 def a06_scene(dependent_message='prerequisite: task acceptance receipt absent', failed_reason='TaskExecutorFailed',
@@ -347,8 +390,8 @@ def a06_scene(dependent_message='prerequisite: task acceptance receipt absent', 
     def scene(q):
         p, done = 'restored' in q.phase, 'tide:check-b' in q.phase
         unknown_job = 'deleted:ju' not in q.phase
-        settled = p
-        if p and late_sibling:
+        settled = p and 'released:sibling.executor' in q.phase
+        if settled and late_sibling:
             # The sibling executor keeps running for a few observations after the hold is released.
             q.sibling_polls = getattr(q, 'sibling_polls', 0) + 1
             settled = q.sibling_polls > 4
@@ -375,7 +418,7 @@ def a06_scene(dependent_message='prerequisite: task acceptance receipt absent', 
                  task('failed', [cond('StageReady', 'False', failed_reason, failed_message)],
                       exe('exec-f', 'jf', 'Failed', True, 1)),
                  task('dependent', [cond('StageDispatchReady', 'False', 'StageDispatchHeld', dependent_message)])]
-        pods = [pod('jb', running='denied' not in q.phase), pod('js', running=not settled, finished='2026-12-17T10:01:00Z')]
+        pods = [pod('jb', running='released:blocked.check' not in q.phase), pod('js', running=not settled, finished='2026-12-17T10:01:00Z')]
         jobs = [job('jb', 'uid-blocked'), job('js', 'uid-sibling')]
         if unknown_job:
             pods.append(pod('ju', running=True))
@@ -409,6 +452,8 @@ class A06Procedure(unittest.TestCase):
     def test_holds_progress_and_exact_resume_pass(self):
         q = self.run_a06(a06_scene())
         self.assertEqual([c['name'] for c in q.checks if c['state'] != 'PASS'], [])
+        # Both held Jobs are released only once the denial is in force; the deleted executor never is.
+        self.assertEqual(q.actions, ['deny', 'release:blocked.check', 'release:sibling.executor', 'restart'])
         self.assertEqual(len(q.complete()), len(failure.PROCEDURES['a06'][3]))
         self.assertEqual(q.checks[[c['name'] for c in q.checks].index('stale-resume-refused')]['observed']['exit'], 1)
 
@@ -431,6 +476,86 @@ class A06Procedure(unittest.TestCase):
     def test_failed_executor_needs_the_worker_terminal_reason(self):
         q = self.run_a06(a06_scene(failed_message='Executor exec-f failed with exit 137. Review'))
         self.assertEqual(states(q)['failed-executor'], 'FAIL')
+
+
+# --------------------------------------------------------------------- budgets
+
+def frozen(name, **tasks_):
+    """A Project whose work never changes."""
+    return lambda q: snapshot([project(name)], tasks=[task(k, [], exe('e-' + k, 'j-' + k)) for k in tasks_ or ('x',)])
+
+
+def churning(name):
+    """A Project whose work keeps changing but never reaches what the procedure waits for."""
+    return lambda q: snapshot([project(name, [cond('Progress', 'True', 'Step' + str(q.calls))])])
+
+
+class Budgets(unittest.TestCase):
+    def stuck(self, procedure, scene):
+        with scripted(procedure, scene) as q:
+            with self.assertRaises(Failure):
+                getattr(q, procedure.replace('-', '_'))()
+            failed = [c for c in q.checks if c['state'] == 'FAIL']
+            return q.processes.now, failed[0]['observed'].get('unobservable', '') if failed else ''
+
+    def test_a_stalled_step_fails_within_the_stall_bound(self):
+        for procedure in ('a07-relay', 'a07-merge', 'a07-stale', 'a07-repair'):
+            with self.subTest(procedure=procedure):
+                elapsed, reason = self.stuck(procedure, frozen(failure.PROCEDURES[procedure][0]))
+                self.assertLessEqual(elapsed, failure.STALL_SECONDS + 4)
+                self.assertIn('stalled', reason)
+
+    def test_moving_work_never_extends_the_wait_budget(self):
+        for procedure, budget in (('a07-relay', failure.FIRST_CHECK_SECONDS), ('a07-merge', failure.FIRST_ACCEPTANCE_SECONDS),
+                                  ('a07-stale', failure.FIRST_ACCEPTANCE_SECONDS), ('a07-repair', failure.TOURNAMENT_SECONDS)):
+            with self.subTest(procedure=procedure):
+                elapsed, reason = self.stuck(procedure, churning(failure.PROCEDURES[procedure][0]))
+                self.assertLessEqual(elapsed, budget + 4)
+                self.assertGreaterEqual(elapsed, budget)
+                self.assertIn('timed out', reason)
+
+    def test_first_waits_fail_within_six_minutes_and_repair_within_fifteen(self):
+        self.assertLessEqual(max(failure.FIRST_CHECK_SECONDS, failure.FIRST_ACCEPTANCE_SECONDS, failure.OUTCOME_SECONDS,
+                                 failure.SETTLE_SECONDS, failure.HELD_EXIT_SECONDS, failure.STEP_SECONDS), 360)
+        self.assertLessEqual(failure.TOURNAMENT_SECONDS, 900)
+        self.assertLessEqual(failure.STALL_SECONDS, 180)
+
+    def test_every_wait_names_its_budget(self):
+        """No wait falls back to the base default, and none outlasts a named budget."""
+        allowed = {'FIRST_CHECK_SECONDS', 'FIRST_ACCEPTANCE_SECONDS', 'STEP_SECONDS', 'OUTCOME_SECONDS', 'HELD_EXIT_SECONDS',
+                   'SETTLE_SECONDS', 'TOURNAMENT_SECONDS', 'ROLLOUT_SECONDS', 'seconds'}
+        calls = [c for c in ast.walk(ast.parse((HERE / 'failure.py').read_text())) if isinstance(c, ast.Call)
+                 and isinstance(c.func, ast.Attribute) and c.func.attr in ('wait', 'observe') and isinstance(c.func.value, ast.Name)
+                 and c.func.value.id == 'self']
+        self.assertGreater(len(calls), 25)
+        for call in calls:
+            budget = call.args[2 if call.func.attr == 'wait' else 5] if len(call.args) > (2 if call.func.attr == 'wait' else 5) else None
+            with self.subTest(line=call.lineno):
+                self.assertIsNotNone(budget)
+                if isinstance(budget, ast.Constant):
+                    self.assertLessEqual(budget.value, 360)
+                else:
+                    self.assertIn(getattr(budget, 'id', None), allowed)
+
+    def test_a_held_check_that_never_exits_fails_soon_after_the_denial(self):
+        def scene(q):
+            value = accept_scene()(q)
+            value['Pod'] = [pod('jc', running=True)]
+            return value
+        with scripted('a07-accept', scene) as q:
+            with self.assertRaisesRegex(Failure, 'gate check exit'):
+                q.a07_accept()
+            self.assertLessEqual(q.processes.now, failure.HELD_EXIT_SECONDS + 4)
+
+    def test_a_repair_that_moves_but_never_ends_fails_at_its_own_budget(self):
+        def scene(q):
+            tour = stage('FAILURE_A07_TOUR', [cond('Ready', 'False', 'StageRepairPlanning'), cond('Progress', 'True', 'Step' + str(q.calls))])
+            return snapshot([project('a07-repair')], [tour])
+        with scripted('a07-repair', scene) as q:
+            with self.assertRaises(Failure):
+                q.a07_repair()
+            self.assertEqual(states(q), {'repairable': 'PASS', 'restart': 'PASS', 'repair-accepted': 'FAIL'})
+            self.assertLessEqual(q.processes.now, failure.TOURNAMENT_SECONDS + 4)
 
 
 # ------------------------------------------------------------------ functions
@@ -599,6 +724,225 @@ class Functions(unittest.TestCase):
         value = failure.plan()
         self.assertEqual((value['mode'], value['liveActions']), ('INERT', 'NOT RUN'))
         self.assertEqual(set(value['sourceSHA256']), {'failure.py', 'fault_server.py'})
+
+
+# ------------------------------------------------------------------ concurrency
+
+def runnable(q, procedures):
+    q.procedures = list(procedures)
+    q.preflight = q.prepare = q.install = q.verify_identity = lambda: None
+    q.kubectl = lambda *args, **kwargs: b''
+
+
+class Schedule(unittest.TestCase):
+    def test_exclusive_procedures_run_alone_and_the_rest_together(self):
+        active, overlaps, lock, met = set(), {}, threading.Lock(), []
+        # Serial execution would break this barrier; its action sees who is inside together.
+        together = threading.Barrier(4, action=lambda: met.append(set(active)), timeout=5)
+
+        def procedure(name):
+            def body():
+                with lock:
+                    overlaps[name] = set(active)
+                    active.add(name)
+                try:
+                    if name in failure.EXCLUSIVE:
+                        threading.Event().wait(.1)
+                    else:
+                        together.wait()
+                    with lock:
+                        overlaps[name] |= active - {name}
+                finally:
+                    with lock:
+                        active.discard(name)
+            return body
+        with scripted('a06', lambda q: snapshot([])) as q:
+            runnable(q, failure.PROCEDURES)
+            for name in failure.PROCEDURES:
+                setattr(q, name.replace('-', '_'), procedure(name))
+            q.execute()
+        self.assertEqual([e for e in q.events if e['step'] == 'procedure-failed'], [])
+        for name in failure.EXCLUSIVE:
+            self.assertEqual(overlaps[name], set())
+        self.assertEqual(met, [set(failure.PROCEDURES) - set(failure.EXCLUSIVE)])
+
+    def test_concurrent_checks_are_reported_in_declared_order(self):
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            runnable(q, ['a07-relay', 'a07-merge'])
+            merge_done = threading.Event()
+
+            def relay():
+                merge_done.wait(5)
+                for name in failure.PROCEDURES['a07-relay'][3]:
+                    q.record('a07-relay', name, True, 'x')
+
+            def merge():
+                for name in failure.PROCEDURES['a07-merge'][3]:
+                    q.record('a07-merge', name, True, 'x')
+                merge_done.set()
+            q.a07_relay, q.a07_merge = relay, merge
+            q.execute()
+            self.assertEqual([c['procedure'] for c in q.checks][0], 'a07-merge')
+            self.assertTrue(all(re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', c['at']) for c in q.checks))
+            self.assertEqual([(c['procedure'], c['name']) for c in q.complete()],
+                             [(p, n) for p in ('a07-relay', 'a07-merge') for n in failure.PROCEDURES[p][3]])
+
+    def test_one_failed_concurrent_procedure_is_preserved_and_the_others_finish(self):
+        with scripted('a07-relay', lambda q: snapshot([project('a07-merge')])) as q:
+            runnable(q, ['a07-relay', 'a07-merge', 'a07-stale'])
+            finished = []
+
+            def stalled():
+                raise Failure('timed out: integration conflict')
+            q.a07_merge = stalled
+            q.a07_relay = lambda: finished.append('a07-relay')
+            q.a07_stale = lambda: finished.append('a07-stale')
+            q.execute()
+            self.assertEqual(sorted(finished), ['a07-relay', 'a07-stale'])
+            self.assertEqual([e['procedure'] for e in q.events if e['step'] == 'procedure-failed'], ['a07-merge'])
+            self.assertTrue((q.root / 'a07-merge-objects.json').exists())
+
+    def test_an_interrupt_halts_every_procedure_before_cleanup(self):
+        import _thread
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            runnable(q, ['a07-relay', 'a07-merge'])
+            q.sleep = lambda seconds: threading.Event().wait(.01)
+            q.processes.clock = lambda: 0.0
+            waiting = threading.Event()
+
+            def forever():
+                waiting.set()
+                q.wait('never', lambda: None, 3600)
+
+            def interrupt():
+                waiting.wait(5)
+                _thread.interrupt_main()
+                q.wait('never', lambda: None, 3600)
+            q.a07_relay, q.a07_merge = forever, interrupt
+            q.diagnose = lambda: {}
+            # Cleanup runs its own commands, so the halt must be over by then.
+            q.cleanup = lambda: q.processes.check() or dict(state='removed')
+            self.assertEqual(q.run(), 'FAIL')
+            for thread in [t for t in threading.enumerate() if t.name in ('a07-relay', 'a07-merge')]:
+                # Each procedure has finished; only its thread's exit may still be under way.
+                thread.join(1)
+                self.assertFalse(thread.is_alive())
+            evidence = json.loads((q.root / 'evidence.json').read_text())
+            self.assertEqual(evidence['cleanup'], dict(state='removed'))
+            self.assertIn('KeyboardInterrupt', evidence['error'])
+            stopped = [e for e in q.events if e['step'] == 'procedure-failed']
+            self.assertEqual(sorted(e['procedure'] for e in stopped), ['a07-merge', 'a07-relay'])
+            self.assertTrue(all('stopped' in e['error'] for e in stopped))
+
+    def test_the_concurrent_endpoint_has_room_for_every_held_window(self):
+        value = failure.overlay(NS, 'Y2E=')
+        self.assertEqual(value['maxConcurrent'], failure.ENDPOINT_SLOTS)
+        # Merge and stale each hold one check while their sibling runs; relay and repair need at least one more each.
+        self.assertGreaterEqual(failure.ENDPOINT_SLOTS, 2 + 2 + 1 + 1)
+
+
+class Manager:
+    """One manager Deployment. A deleted Pod is replaced after a few reads."""
+
+    def __init__(self):
+        self.pod, self.count, self.deleting, self.lock = 'm1', 1, 0, threading.Lock()
+        self.deleted, self.execs, self.first_read = [], [], threading.Event()
+
+    def read(self):
+        with self.lock:
+            if self.deleting:
+                self.deleting -= 1
+                if not self.deleting:
+                    self.count += 1
+                    self.pod = 'm' + str(self.count)
+                return None
+            pod = self.pod
+        return dict(metadata=dict(name='manager-' + pod, uid=pod), spec=dict(serviceAccountName='manager'))
+
+    def delete(self, path, uid):
+        with self.lock:
+            if uid != self.pod or self.deleting:
+                # The API server accepts a repeated delete of a terminating Pod.
+                self.deleted.append(uid)
+                return
+            self.deleted.append(uid)
+            self.deleting = 3
+
+
+def managed(q, cluster):
+    q.manager = cluster.read
+    q.delete = cluster.delete
+
+    def kubectl(*args, **kwargs):
+        if args[0] == 'logs':
+            return ('log of ' + args[3]).encode()
+        if args[0] == 'exec':
+            pod = args[3].split('-', 1)[1]
+            # Give a concurrent restart the chance to delete this Pod mid-read.
+            threading.Event().wait(.2)
+            with cluster.lock:
+                cluster.execs.append((pod, pod == cluster.pod and not cluster.deleting))
+            return b''
+        raise AssertionError(args)
+    q.kubectl = kubectl
+
+
+class ManagerTurns(unittest.TestCase):
+    def concurrently(self, *work):
+        errors = []
+
+        def body(w):
+            try:
+                w()
+            except BaseException as error:
+                errors.append(error)
+        threads = [threading.Thread(target=body, args=(w,)) for w in work]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        if errors:
+            raise errors[0]
+
+    def test_concurrent_restarts_each_rotate_their_own_pod(self):
+        cluster, results = Manager(), []
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            managed(q, cluster)
+            q.sleep = lambda seconds: threading.Event().wait(.01)
+            read = cluster.read
+            both = threading.Barrier(2, timeout=.5)
+
+            def first_read():
+                # Unserialized restarts would both read m1 here before either deletes it.
+                try:
+                    both.wait()
+                except threading.BrokenBarrierError:
+                    pass
+                return read()
+            q.manager = first_read
+            restart = lambda: results.append(failure.Qualification.restart_manager(q))
+            self.concurrently(restart, restart)
+            self.assertEqual(sorted(r['previousPodUID'] for r in results), ['m1', 'm2'])
+            self.assertEqual(sorted(r['podUID'] for r in results), ['m2', 'm3'])
+            # Each outgoing Pod's log is kept before it is deleted.
+            self.assertEqual((q.root / 'manager-m1.log').read_bytes(), b'log of manager-m1')
+            self.assertEqual((q.root / 'manager-m2.log').read_bytes(), b'log of manager-m2')
+            self.assertEqual(sorted(e['podUID'] for e in q.events if e['step'] == 'manager-restart'), ['m2', 'm3'])
+
+    def test_receipts_never_read_a_pod_being_restarted(self):
+        cluster = Manager()
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            managed(q, cluster)
+            q.sleep = lambda seconds: threading.Event().wait(.01)
+            started = threading.Event()
+            read = cluster.read
+            q.manager = lambda: (started.set(), read())[1]
+
+            def restart():
+                started.wait(5)
+                failure.Qualification.restart_manager(q)
+            self.concurrently(lambda: failure.Qualification.receipts(q, PROJECT_UID), restart)
+            self.assertEqual(cluster.execs, [('m1', True)])
 
 
 class Protocol(unittest.TestCase):

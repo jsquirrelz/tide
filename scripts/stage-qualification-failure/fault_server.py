@@ -5,6 +5,10 @@ is loaded unchanged and still answers every request this module does not claim.
 Claimed requests belong to the FAILURE_* goals and the `FAILURE_TASK:<key>`
 prompts authored here. Each injected fault prints one `fixture-fault` line so
 the driver can prove the fault happened from the inference Pod log.
+
+A held request waits until the driver releases its hold by creating a file named
+after it in RELEASES, then answers at once. Every later request of a released hold
+answers at once too. A lost release ends each request at HOLD_SECONDS.
 """
 import io
 import json
@@ -28,16 +32,19 @@ TASK_MARKER = re.compile(r'FAILURE_TASK:([a-z]+)')
 CHECKED_CONTENT = re.compile(r'^\+fixture ([a-z]+)$', re.M)
 PLANNING = ('StagePlannerEmission', 'StageOutcomeDecision', 'GateDecision', 'ChildCRDEmission')
 # The worker's client times out a single request after 60 seconds.
-MAX_DELAY = 45
+HOLD_SECONDS = 45
+RELEASES = '/tmp/fixture-releases'
+HOLD_NAME = re.compile(r'[a-z]+\.(executor|check)')
 
 
 class Task:
     """Executor and independent check behaviour for one FAILURE_TASK key."""
 
-    def __init__(self, written=None, declared=None, executor_delay=0, executor_reads=0, check_delay=0, check_rounds=0, verdict='APPROVED'):
+    def __init__(self, written=None, declared=None, executor_hold=False, executor_reads=0, check_hold=False, check_rounds=0,
+                 verdict='APPROVED'):
         self.written, self.declared = written, declared
-        self.executor_delay, self.executor_reads = executor_delay, executor_reads
-        self.check_delay, self.check_rounds, self.verdict = check_delay, check_rounds, verdict
+        self.executor_hold, self.executor_reads = executor_hold, executor_reads
+        self.check_hold, self.check_rounds, self.verdict = check_hold, check_rounds, verdict
 
 
 def _task(key, **fields):
@@ -46,20 +53,22 @@ def _task(key, **fields):
     return key, Task(**fields)
 
 
-# Delays keep each fault window open long enough for the driver to observe it.
+# Holds keep each fault window open until the driver has acted in it. Each held
+# request of a Task waits on the same hold, so the rounds bound a lost release.
 TASKS = dict([
-    _task('blocked', check_delay=40, check_rounds=3, verdict='BLOCKED'),
+    _task('blocked', check_hold=True, check_rounds=3, verdict='BLOCKED'),
     # Writing outside the declared path makes the worker stop with `blocked`.
     _task('failed', written='undeclared.txt', declared='failed.txt'),
-    _task('unknown', executor_delay=30, executor_reads=8),
-    _task('sibling', executor_delay=30, executor_reads=8),
+    # Never released: the driver deletes this executor's Job while it waits.
+    _task('unknown', executor_hold=True, executor_reads=8),
+    _task('sibling', executor_hold=True, executor_reads=8),
     _task('dependent'),
     _task('relay'),
-    _task('left', written='shared.txt', executor_delay=20),
-    _task('right', written='shared.txt', check_delay=45, check_rounds=1),
-    _task('early', executor_delay=20),
-    _task('late', check_delay=45, check_rounds=1),
-    _task('gate', check_delay=45, check_rounds=1),
+    _task('left', written='shared.txt', executor_hold=True, executor_reads=2),
+    _task('right', written='shared.txt', check_hold=True, check_rounds=3),
+    _task('early', executor_hold=True, executor_reads=2),
+    _task('late', check_hold=True, check_rounds=3),
+    _task('gate', check_hold=True, check_rounds=3),
     _task('draft'),
     _task('final'),
     _task('bounded'),
@@ -145,11 +154,11 @@ def tool_text(messages):
 
 
 class Action:
-    def __init__(self, kind, call=None, delay=0, event=None):
-        self.kind, self.call, self.delay, self.event = kind, call, delay, event
+    def __init__(self, kind, call=None, hold=None, event=None):
+        self.kind, self.call, self.hold, self.event = kind, call, hold, event
 
     def __repr__(self):
-        return f'Action({self.kind!r}, {self.call!r}, {self.delay!r}, {self.event!r})'
+        return f'Action({self.kind!r}, {self.call!r}, {self.hold!r}, {self.event!r})'
 
 
 DELEGATE = Action('delegate')
@@ -189,7 +198,7 @@ class Faults:
         task = TASKS[key]
         steps = [('git_read', {'git_args': 'show HEAD:README.md'})] * task.executor_reads
         steps.append(('write_file', {'path': task.written, 'content': 'fixture ' + key}))
-        return Action('reply', steps[rounds] if rounds < len(steps) else None, task.executor_delay)
+        return Action('reply', steps[rounds] if rounds < len(steps) else None, key + '.executor' if task.executor_hold else None)
 
     def check(self, messages, rounds):
         if rounds == 0:
@@ -202,12 +211,13 @@ class Faults:
         task, verdict = TASKS[key], TASKS[key].verdict
         if key in DROP_ONCE and self.once('reset:' + key):
             return Action('reset', event=dict(kind='transport-reset', task=key))
+        hold = key + '.check' if task.check_hold else None
         if rounds <= task.check_rounds:
-            return Action('reply', ('git_read', {'git_args': 'log --oneline -2'}), task.check_delay)
+            return Action('reply', ('git_read', {'git_args': 'log --oneline -2'}), hold)
         decision = {'verdict': verdict, 'summary': f'fixture {verdict.lower()} for {key}', 'findings': []}
         if verdict != 'APPROVED':
             decision['findings'] = [{'severity': 'blocker', 'summary': 'Operator resolution required', 'detail': key}]
-        return Action('reply', ('GateDecision', decision), task.check_delay, dict(kind='check-verdict', task=key, verdict=verdict))
+        return Action('reply', ('GateDecision', decision), hold, dict(kind='check-verdict', task=key, verdict=verdict))
 
     def planner(self, messages, text, rounds):
         if rounds == 0:
@@ -257,8 +267,38 @@ def completion(call, rounds):
             'usage': {'prompt_tokens': 8, 'completion_tokens': 2, 'total_tokens': 10}}
 
 
-def handler(reviewed, faults, authorization, sleep=time.sleep, emit=print):
+class Holds:
+    """Hold a request until the driver creates the hold's release file, at most HOLD_SECONDS."""
+
+    def __init__(self, directory=RELEASES, sleep=time.sleep, clock=time.monotonic):
+        self.directory, self.sleep, self.clock = directory, sleep, clock
+
+    def released(self, name):
+        return os.path.exists(os.path.join(self.directory, name))
+
+    def wait(self, name):
+        if not HOLD_NAME.fullmatch(name):
+            raise ValueError('malformed hold ' + name)
+        start = self.clock()
+        while not self.released(name):
+            if self.clock() - start >= HOLD_SECONDS:
+                return dict(hold=name, released=False, seconds=round(self.clock() - start, 1))
+            self.sleep(.5)
+        return dict(hold=name, released=True, seconds=round(self.clock() - start, 1))
+
+
+def release_command(name):
+    """The command the driver runs in the fixture container to release one hold."""
+    if not HOLD_NAME.fullmatch(name):
+        raise ValueError('malformed hold ' + name)
+    script = ('import os, sys; os.makedirs(sys.argv[1], exist_ok=True); '
+              'open(os.path.join(sys.argv[1], sys.argv[2]), "a").close()')
+    return ['python', '-c', script, RELEASES, name]
+
+
+def handler(reviewed, faults, authorization, holds=None, emit=print):
     base = reviewed['Handler']
+    holds = holds or Holds()
 
     class FaultHandler(base):
         def do_POST(self):
@@ -274,7 +314,8 @@ def handler(reviewed, faults, authorization, sleep=time.sleep, emit=print):
                 emit(json.dumps(dict(event='fixture-fault', **action.event), sort_keys=True), flush=True)
             if action.kind == 'reset':
                 return self.reset()
-            sleep(min(action.delay, MAX_DELAY))
+            if action.hold:
+                emit(json.dumps(dict(event='fixture-hold', **holds.wait(action.hold)), sort_keys=True), flush=True)
             rounds = sum(m.get('role') == 'tool' for m in body.get('messages', []))
             data = json.dumps(completion(action.call, rounds)).encode()
             self.send_response(200)

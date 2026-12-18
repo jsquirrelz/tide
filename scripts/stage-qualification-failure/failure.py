@@ -12,6 +12,7 @@ See README.md.
 import argparse
 import base64
 import calendar
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -20,6 +21,7 @@ import re
 import secrets
 import signal
 import sys
+import threading
 import time
 import traceback
 
@@ -30,11 +32,28 @@ _spec = importlib.util.spec_from_file_location('rollback_qualify', HERE.parent /
 base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(base)
 shared = base.shared
+_spec = importlib.util.spec_from_file_location('failure_fixture', HERE / 'fault_server.py')
+fixture = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fixture)
 
 Failure, Unavailable = base.Failure, base.Unavailable
 ROLES = base.ROLES
-TOTAL_SECONDS = 9000
-STEP_SECONDS = 900
+TOTAL_SECONDS = 4800
+# Each wait's budget is about 2-3x what it took in a passing run with 45 s Stage
+# steps, and never more than the former 900 s step budget. A wait that names its
+# Project also fails once that Project's work stops changing for STALL_SECONDS.
+FIRST_CHECK_SECONDS = 360  # apply, planner, executors, then a check Pod runs: about three steps
+FIRST_ACCEPTANCE_SECONDS = 360  # apply, planner, executor and check, then TaskAccepted: three to four steps
+STEP_SECONDS = 180  # one Job or one reconcile, across at most one manager restart
+OUTCOME_SECONDS = 240  # one check or evaluation, then the acceptance or outcome it decides
+# A released check exits in seconds. A lost release ends after 4 held rounds of 45 s.
+HELD_EXIT_SECONDS = 180
+SETTLE_SECONDS = 240
+# Repair and its acceptance are each a tournament round of 7 Jobs, a Task and an
+# evaluation: about 8 minutes at 45 s steps. The stall bound is what fails them fast.
+TOURNAMENT_SECONDS = 900
+# Over three 45 s steps, and over one manager restart, without any change.
+STALL_SECONDS = 150
 ROLLOUT_SECONDS = 180
 # Longer than the controllers' 30 second poll, so a suppressed write had at
 # least one complete opportunity to appear.
@@ -44,6 +63,12 @@ TOURNAMENT = dict(enabled=True, n=2, panel=dict(k=2, seats=[dict(lens='scope'), 
 # Each tournament round is N candidates, N*K seats and one merge.
 ROUND_JOBS = TOURNAMENT['n'] * (1 + TOURNAMENT['panel']['k']) + 1
 DEFAULT_INFRASTRUCTURE_ATTEMPTS = 3
+# A06 and A07-accept each withdraw a manager status permission that every other
+# Project's progress needs, so each runs alone. The rest run together.
+EXCLUSIVE = ('a06', 'a07-accept')
+# Concurrent procedures share the fixture endpoint. Its reviewed 3 slots would
+# queue their Jobs behind held fault windows.
+ENDPOINT_SLOTS = 8
 PREREQUISITE_HOLDS = ('task acceptance receipt absent', 'accepted Task requires authoritative observed execution')
 RECEIPT_FILES = {'stage-planner-settlements': 'planner-settlement.json', 'stage-outcome-settlements': 'outcome-settlement.json',
                  'task-settlements': 'settlement.json', 'task-check-settlements': 'check-settlement.json'}
@@ -70,6 +95,10 @@ PROCEDURES = {
 
 
 # ---------------------------------------------------------------- manifests
+
+def overlay(namespace, ca):
+    return dict(namespace=namespace, caBundle=ca, maxConcurrent=ENDPOINT_SLOTS)
+
 
 def chart_values(target):
     values = base.chart_values(target, True, True)
@@ -215,6 +244,21 @@ def parse_receipts(text):
     return receipts, refs
 
 
+def progress(snapshot, uid):
+    """What changes whenever a Project's work moves: its Jobs, their Pods, its executions and its conditions."""
+    owned = [p for p in snapshot['Project'] if p['metadata']['uid'] == uid] + members(snapshot, uid)
+    owners = {v['metadata']['uid'] for v in owned}
+    jobs = [j for j in snapshot['Job'] if any(o['uid'] in owners for o in j['metadata'].get('ownerReferences', []))]
+    job_uids = {j['metadata']['uid'] for j in jobs}
+    return shared.sha(shared.raw(dict(
+        jobs=sorted([j['metadata']['uid']] + [j.get('status', {}).get(k, 0) for k in ('active', 'succeeded', 'failed')] for j in jobs),
+        pods=sorted([p['metadata']['uid']] + sorted(s for c in p.get('status', {}).get('containerStatuses', []) for s in c.get('state', {}))
+                    for p in snapshot['Pod'] if any(o['uid'] in job_uids for o in p['metadata'].get('ownerReferences', []))),
+        executions=sorted([k, e['state'], e['settled']] for k, e in base.executions(snapshot, uid).items()),
+        conditions=sorted([v['kind'], v['metadata']['name'], c.get('type', ''), c.get('status', ''), c.get('reason', '')]
+                          for v in owned for c in v.get('status', {}).get('conditions', [])))))
+
+
 def owner_prefix(kind, uid):
     return f'refs/tide/{kind}/{hashlib.sha256(uid.encode()).hexdigest()}/'
 
@@ -298,6 +342,10 @@ class Qualification(base.Qualification):
         super().__init__(target, root, processes or base.Runner(), sleep)
         self.procedures = list(procedures or PROCEDURES)
         self.checks, self.denials, self.project_uids = [], [], {}
+        # The last snapshot each thread read, which a stall check compares, and the thread's procedure.
+        self.seen = threading.local()
+        # Restarts and in-Pod reads take turns, so none meets a manager Pod another procedure is deleting.
+        self.manager_lock = threading.Lock()
 
     # -- check records
 
@@ -306,17 +354,49 @@ class Qualification(base.Qualification):
             raise Failure('undeclared check ' + procedure + '.' + name)
         if any(c['procedure'] == procedure and c['name'] == name for c in self.checks):
             raise Failure('check recorded twice: ' + procedure + '.' + name)
-        self.checks.append(dict(procedure=procedure, name=name, state='PASS' if ok else 'FAIL', assertion=assertion, observed=observed))
+        # The time lets each check be placed against the manager restarts other procedures made.
+        self.checks.append(dict(procedure=procedure, name=name, state='PASS' if ok else 'FAIL', assertion=assertion,
+                                at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), observed=observed))
         self.save('RUNNING')
         if not ok:
             raise Failure(f'{procedure}.{name} failed')
 
-    def observe(self, procedure, name, assertion, label, check, seconds=STEP_SECONDS):
-        """Wait for an observation. Timing out records the check as unobservable, which is a failure."""
+    def observe(self, procedure, name, assertion, label, check, seconds, moving=None):
+        """Wait for an observation. Timing out or stalling records the check as unobservable, which is a failure."""
         try:
-            return self.wait(label, check, seconds)
+            return self.wait(label, check, seconds, moving)
         except Failure as error:
             self.record(procedure, name, False, assertion, unobservable=str(error)[:300])
+
+    def wait(self, label, check, seconds, moving=None):
+        """The base wait. With a Project UID it also fails once that Project's work shows no change for STALL_SECONDS.
+
+        Progress never extends the absolute deadline; it only keeps the earlier stall bound from ending the wait.
+        """
+        if moving is None:
+            return super().wait(label, check, seconds)
+        last = dict(token=None, at=self.processes.clock())
+
+        def watched():
+            value = check()
+            if value:
+                return value
+            observed = getattr(self.seen, 'snapshot', None)
+            token, now = observed and progress(observed, moving), self.processes.clock()
+            if token != last['token']:
+                last.update(token=token, at=now)
+            elif now - last['at'] >= STALL_SECONDS:
+                raise Failure(f'stalled: {label}: no change in the Project\'s Jobs, Pods, executions or conditions for {STALL_SECONDS} s')
+            return None
+        return super().wait(label, watched, seconds)
+
+    def snapshot(self):
+        value = self.list_objects()
+        self.seen.snapshot = value
+        return value
+
+    def list_objects(self):
+        return super().snapshot()
 
     def complete(self):
         """Every declared check, in declaration order. Anything not observed is a failure."""
@@ -342,7 +422,7 @@ class Qualification(base.Qualification):
         self.save_ledger()
         inference, webhook = self.certificate('inference'), self.certificate(ns + '-webhook-service')
         self.ca = base64.b64encode(webhook[0]).decode()
-        self.write('overlay.json', shared.raw(dict(namespace=ns, caBundle=self.ca)))
+        self.write('overlay.json', shared.raw(overlay(ns, self.ca)))
 
         def token():
             value = secrets.token_hex(32).encode()
@@ -445,22 +525,59 @@ class Qualification(base.Qualification):
                                originalRulesSHA256=shared.sha(shared.raw(denial['rules'])), canI=answer))
         return result
 
-    def restart_manager(self):
-        """Delete the manager Pod by UID and wait for a different Pod to become Ready."""
-        previous = self.wait('current manager', self.manager, ROLLOUT_SECONDS)
-        ns, name, uid = self.target.namespace, previous['metadata']['name'], previous['metadata']['uid']
-        self.delete(f'/api/v1/namespaces/{ns}/pods/{name}', uid)
+    @contextlib.contextmanager
+    def manager_turn(self):
+        deadline = self.processes.deadline
+        if not self.manager_lock.acquire(timeout=-1 if deadline is None else max(0, deadline - self.processes.clock())):
+            raise Failure('timed out waiting for the manager turn')
+        try:
+            yield
+        finally:
+            self.manager_lock.release()
 
-        def rotated():
-            pod = self.manager()
-            return pod if pod and pod['metadata']['uid'] != uid else None
-        current = self.wait('manager restart', rotated, ROLLOUT_SECONDS)
-        return dict(previousPodUID=uid, podUID=current['metadata']['uid'])
+    def restart_manager(self):
+        """Delete the manager Pod by UID and wait for a different Pod to become Ready.
+
+        One restart at a time, so each rotates exactly the Pod it read. The outgoing
+        Pod's log is kept first: another procedure's restart would otherwise lose it
+        before a later failure is preserved.
+        """
+        asked = self.processes.clock()
+        with self.manager_turn():
+            turn = self.processes.clock()
+            previous = self.wait('current manager', self.manager, ROLLOUT_SECONDS)
+            ns, name, uid = self.target.namespace, previous['metadata']['name'], previous['metadata']['uid']
+            try:
+                self.write(f'manager-{uid}.log', self.kubectl('logs', '-n', ns, name, '-c', 'manager', '--tail=-1', limit=32 * 1024**2))
+            except Failure as error:
+                self.event('manager-log-lost', podUID=uid, error=str(error)[:300])
+            self.delete(f'/api/v1/namespaces/{ns}/pods/{name}', uid)
+
+            def rotated():
+                pod = self.manager()
+                return pod if pod and pod['metadata']['uid'] != uid else None
+            current = self.wait('manager restart', rotated, ROLLOUT_SECONDS)
+        result = dict(previousPodUID=uid, podUID=current['metadata']['uid'], turnWaitSeconds=round(turn - asked, 1))
+        self.event('manager-restart', procedure=getattr(self.seen, 'procedure', None), **result)
+        return result
 
     def delete_job(self, job):
         ns = self.target.namespace
         self.delete(f'/apis/batch/v1/namespaces/{ns}/jobs/{job["metadata"]["name"]}', job['metadata']['uid'])
         return dict(job=job['metadata']['name'], jobUID=job['metadata']['uid'])
+
+    def release(self, name):
+        """Open one fixture hold. A lost release would only end at the fixture's own bound, so a failed exec is retried."""
+        command = fixture.release_command(name)
+
+        def attempt():
+            try:
+                self.kubectl('exec', '-n', self.target.namespace, 'deployment/inference', '--', *command)
+            except Failure as error:
+                raise Unavailable(str(error)) from error
+            return True
+        self.wait('fixture release ' + name, attempt, 60)
+        self.event('fixture-release', hold=name)
 
     def fault_events(self):
         output = self.kubectl('logs', '-n', self.target.namespace, 'deployment/inference', '--tail=-1', limit=8 * 1024**2).decode()
@@ -480,14 +597,15 @@ class Qualification(base.Qualification):
         """Every settlement receipt and other TIDE reference in the Project's native repository."""
         if not re.fullmatch(r'[0-9a-f-]{36}', project_uid):
             raise Failure('Project UID is malformed')
-        pod = self.wait('current manager', self.manager, ROLLOUT_SECONDS)
         cases = ''.join(f'refs/tide/{kind}/*) file={file} ;; ' for kind, file in RECEIPT_FILES.items())
         script = ('set -eu; cd "/workspaces/$1/workspace/repo.git"; '
                   "git for-each-ref --format='%(refname) %(objectname)' refs/tide/ | while read -r ref obj; do "
                   f'case "$ref" in {cases}*) echo "@@ref $ref $obj"; continue ;; esac; '
                   'echo "@@receipt $ref $obj"; git show "$obj:$file"; echo; echo "@@end"; done')
-        output = self.kubectl('exec', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--',
-                              'sh', '-c', script, 'sh', project_uid, limit=32 * 1024**2).decode()
+        with self.manager_turn():
+            pod = self.wait('current manager', self.manager, ROLLOUT_SECONDS)
+            output = self.kubectl('exec', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--',
+                                  'sh', '-c', script, 'sh', project_uid, limit=32 * 1024**2).decode()
         return parse_receipts(output)
 
     def tide(self, *args):
@@ -521,7 +639,8 @@ class Qualification(base.Qualification):
     def final_accounting(self, procedure, name, expect_project=None):
         """Wait for quiet work, then check execution identity and exact settlement against the archive."""
         snapshot = self.observe(procedure, 'exact-settlement', 'all work settles', 'quiet ' + name,
-                                lambda: (lambda s: s if quiet(s, self.project(name, s)) else None)(self.snapshot()))
+                                lambda: (lambda s: s if quiet(s, self.project(name, s)) else None)(self.snapshot()),
+                                SETTLE_SECONDS, self.project_uids[procedure])
         project = self.project(name, snapshot)
         receipts, refs = self.receipts(project['metadata']['uid'])
         found = duplicates(receipts)
@@ -557,15 +676,18 @@ class Qualification(base.Qualification):
                 state['denial'] = dict(check=identity(check), sibling=identity(work), project=self.project(name)['status'], rbac=rbac)
                 self.event('a06-denied', check=state['denial']['check'], sibling=state['denial']['sibling'],
                            rbac=state['denial']['rbac'])
+                # Both now finish while the denial holds.
+                self.release('blocked.check')
+                self.release('sibling.executor')
             return state['unknown'] is not None and state['denial'] is not None
-        self.wait('A06 fault windows', faults, STEP_SECONDS)
+        self.wait('A06 fault windows', faults, FIRST_CHECK_SECONDS, uid)
         denial = state['denial']
 
         # The check finishes while its result cannot reach the Project.
         def check_exited():
             s = self.snapshot()
             return terminated(s, denial['check']['jobUID'])
-        exited = self.wait('blocked check exit', check_exited, 600)
+        exited = self.wait('blocked check exit', check_exited, HELD_EXIT_SECONDS)
         quiet_denied = self.unchanged('Project status while denied', lambda: self.project(name)['status'])
         self.record(P, 'status-denied', denial['rbac']['canI'] == dict(patch='no', update='no') and quiet_denied['unchanged'],
                     'the manager may not patch or update projects/status, and the Project status stays unchanged after the blocked check exits',
@@ -587,7 +709,7 @@ class Qualification(base.Qualification):
             if local['status'] == 'True' and is_reason(project, 'VerifyHalt', 'True', 'StageVerificationBlocked'):
                 return s
             return None
-        s = self.observe(P, 'blocked-hold', 'the blocked verdict halts the Task and the Project', 'verification hold', halted)
+        s = self.observe(P, 'blocked-hold', 'the blocked verdict halts the Task and the Project', 'verification hold', halted, STEP_SECONDS)
         project, blocked = self.project(name, s), task_named(s, uid, 'blocked')
         local, held = status_of(blocked, 'VerifyHalt'), status_of(project, 'VerifyHalt')
         exact = resume_args(blocked, uid)
@@ -605,7 +727,7 @@ class Qualification(base.Qualification):
             e = execution(sibling, 'stageExecution')
             exit_ = terminated(s, denial['sibling']['jobUID'])
             return (e, exit_) if e and e.get('settled') is True and exit_ else None
-        e, exit_ = self.observe(P, 'sibling-progress', 'the sibling executor finishes and settles', 'sibling executor', sibling_done)
+        e, exit_ = self.observe(P, 'sibling-progress', 'the sibling executor finishes and settles', 'sibling executor', sibling_done, STEP_SECONDS)
         finished, denied = timestamp(exit_['finishedAt']), timestamp(denial['rbac']['deniedAt'])
         self.record(P, 'sibling-progress', e['id'] == denial['sibling']['id'] and e.get('jobUID') == denial['sibling']['jobUID']
                     and e['state'] == 'Completed' and exit_['exitCode'] == 0 and finished is not None and denied is not None and finished > denied,
@@ -629,7 +751,7 @@ class Qualification(base.Qualification):
             if is_reason(task, 'VerifyHalt', 'False', 'StageVerificationResolved') and is_reason(project, 'VerifyHalt', 'False', 'StageVerificationResolved'):
                 return s
             return None
-        s = self.observe(P, 'exact-resume', 'exact resume releases both holds', 'verification release', resolved)
+        s = self.observe(P, 'exact-resume', 'exact resume releases both holds', 'verification release', resolved, STEP_SECONDS)
         project = self.project(name, s)
         self.record(P, 'exact-resume', code == 0 and 'released task/' in output
                     and project['metadata'].get('annotations', {}).get(RESOLUTION) == exact[-1],
@@ -638,7 +760,7 @@ class Qualification(base.Qualification):
                     project=status_of(project, 'VerifyHalt'), resolution=project['metadata'].get('annotations', {}).get(RESOLUTION))
 
         s = self.observe(P, 'sibling-accepted', 'the sibling is accepted after resume', 'sibling acceptance',
-                         lambda: (lambda s: s if task_accepted(task_named(s, uid, 'sibling')) else None)(self.snapshot()))
+                         lambda: (lambda s: s if task_accepted(task_named(s, uid, 'sibling')) else None)(self.snapshot()), OUTCOME_SECONDS)
         sibling = task_named(s, uid, 'sibling')
         self.record(P, 'sibling-accepted', True, 'the independent sibling reaches TaskAccepted',
                     ready=status_of(sibling, 'StageReady'), check=identity(execution(sibling, 'stageCheckExecution')))
@@ -689,12 +811,12 @@ class Qualification(base.Qualification):
             if first and e and (e['attempt'] >= 2 or status_of(task, 'StageCheckReady')['reason'] == 'TaskInfrastructureRetry'):
                 return s, task
             return None
-        s, task = self.observe(P, 'retry-prepared', 'a transport failure prepares a second check', 'relay retry', retry)
+        s, task = self.observe(P, 'retry-prepared', 'a transport failure prepares a second check', 'relay retry', retry, FIRST_CHECK_SECONDS, uid)
         self.record(P, 'retry-prepared', True, 'the reset check is followed by TaskInfrastructureRetry or a second check attempt',
                     first=first, current=identity(execution(task, 'stageCheckExecution')), condition=status_of(task, 'StageCheckReady'))
         self.record(P, 'restart', True, 'the manager restarts during the retry', **self.restart_manager())
         s = self.observe(P, 'retry-accepted', 'the retried check accepts the Task', 'relay acceptance',
-                         lambda: (lambda s: s if task_accepted(task_named(s, uid, 'relay')) else None)(self.snapshot()))
+                         lambda: (lambda s: s if task_accepted(task_named(s, uid, 'relay')) else None)(self.snapshot()), OUTCOME_SECONDS)
         e = execution(task_named(s, uid, 'relay'), 'stageCheckExecution')
         self.record(P, 'retry-accepted', e['attempt'] == 2 and e['executorID'] == first['executorID']
                     and e['id'] != first['check']['id'] and e.get('jobUID') not in (None, first['check']['jobUID'])
@@ -702,7 +824,7 @@ class Qualification(base.Qualification):
                     'the Task is accepted by check attempt 2 of the same executor, with a new check identity and Job',
                     first=first, accepted=identity(e))
         events = [v for v in self.fault_events() if v.get('kind') == 'transport-reset']
-        self.wait('Project acceptance', lambda: project_accepted(self.project(name)))
+        self.wait('Project acceptance', lambda: project_accepted(self.project(name)), OUTCOME_SECONDS)
         snapshot, receipts, _ = self.final_accounting(P, name)
         relay = task_named(snapshot, uid, 'relay')
         checks = sorted((r['execution'] for r in receipts if r['kind'] == 'task-check-settlements'
@@ -724,13 +846,13 @@ class Qualification(base.Qualification):
             if ready['reason'] in ('StageRepairRequested', 'StageRepairPlanning') or (planner and planner['targetRevision'] == 2):
                 return tour
             return None
-        tour = self.observe(P, 'repairable', 'the tournament Stage requests repair', 'tournament repair', repairing)
+        tour = self.observe(P, 'repairable', 'the tournament Stage requests repair', 'tournament repair', repairing, TOURNAMENT_SECONDS, uid)
         self.record(P, 'repairable', True, 'the first outcome is REPAIRABLE and a repair planner targets revision 2',
                     ready=status_of(tour, 'Ready'), verification=identity(execution(tour, 'verificationExecution')),
                     planner=dict(identity(execution(tour, 'plannerExecution')) or {}, targetRevision=(execution(tour, 'plannerExecution') or {}).get('targetRevision')))
         self.record(P, 'restart', True, 'the manager restarts during repair', **self.restart_manager())
         s = self.observe(P, 'repair-accepted', 'the repaired Stage is accepted', 'repair acceptance',
-                         lambda: (lambda s: s if stage_accepted(stage_goal(s, uid, 'FAILURE_A07_TOUR')) else None)(self.snapshot()), 2400)
+                         lambda: (lambda s: s if stage_accepted(stage_goal(s, uid, 'FAILURE_A07_TOUR')) else None)(self.snapshot()), TOURNAMENT_SECONDS, uid)
         tour = stage_goal(s, uid, 'FAILURE_A07_TOUR')
         admitted = tour['status'].get('admittedRevision', {}).get('key', {}).get('revision')
         verification = execution(tour, 'verificationExecution')
@@ -739,7 +861,8 @@ class Qualification(base.Qualification):
                     admittedRevision=admitted, verification=dict(identity(verification), targetRevision=verification['targetRevision']),
                     ready=status_of(tour, 'Ready'))
         s = self.observe(P, 'bounded-exhaustion', 'the bounded Stage exhausts repair', 'repair exhaustion',
-                         lambda: (lambda s: s if status_of(stage_goal(s, uid, 'FAILURE_A07_BOUND'), 'Ready')['reason'] == 'StageRepairExhausted' else None)(self.snapshot()))
+                         lambda: (lambda s: s if status_of(stage_goal(s, uid, 'FAILURE_A07_BOUND'), 'Ready')['reason'] == 'StageRepairExhausted' else None)(self.snapshot()),
+                         OUTCOME_SECONDS, uid)
         snapshot, receipts, _ = self.final_accounting(P, name)
         tour, bound = stage_goal(snapshot, uid, 'FAILURE_A07_TOUR'), stage_goal(snapshot, uid, 'FAILURE_A07_BOUND')
 
@@ -763,19 +886,27 @@ class Qualification(base.Qualification):
     def a07_merge(self):
         P = 'a07-merge'
         name, uid = self.apply(P)
+        opened = set()
 
         def first():
+            """Left executes only once right's check runs, so right's check starts on the base without left."""
             s = self.snapshot()
+            right = execution(task_named(s, uid, 'right'), 'stageCheckExecution')
+            if not opened and right and live_pod(s, right.get('jobUID')):
+                self.release('left.executor')
+                opened.add('left.executor')
             accepted = [k for k in ('left', 'right') if task_accepted(task_named(s, uid, k))]
             return accepted or None
-        accepted = self.observe(P, 'one-accepted', 'one sibling is accepted', 'first sibling acceptance', first)
+        accepted = self.observe(P, 'one-accepted', 'one sibling is accepted', 'first sibling acceptance', first, FIRST_ACCEPTANCE_SECONDS, uid)
         self.record(P, 'one-accepted', len(accepted) == 1, 'exactly one of the two siblings writing the same line is accepted first',
                     accepted=accepted)
         winner, loser = accepted[0], 'right' if accepted == ['left'] else 'left'
         self.record(P, 'restart', True, 'the manager restarts between the acceptance and the conflicting integration',
                     **self.restart_manager())
+        self.release('right.check')
         self.observe(P, 'conflict-held', 'the other sibling stops at integration', 'integration conflict',
-                     lambda: status_of(task_named(self.snapshot(), uid, loser), 'StageCheckReady')['reason'] == 'TaskIntegrationIncomplete')
+                     lambda: status_of(task_named(self.snapshot(), uid, loser), 'StageCheckReady')['reason'] == 'TaskIntegrationIncomplete',
+                     OUTCOME_SECONDS)
         held = self.unchanged('conflicted Task', lambda: (lambda t: (task_accepted(t), status_of(t, 'StageCheckReady')['reason']))(
             task_named(self.snapshot(), uid, loser)))
         snapshot = self.snapshot()
@@ -798,11 +929,16 @@ class Qualification(base.Qualification):
             late = execution(task_named(s, uid, 'late'), 'stageCheckExecution')
             if late and late['attempt'] == 1 and 'late' not in seen:
                 seen['late'] = dict(identity(late), requestedAt=late['requestedAt'], executorID=late['executorID'])
+            # The fast sibling executes only once the slow check runs on the base without it.
+            if 'early' not in seen and late and late['attempt'] == 1 and live_pod(s, late.get('jobUID')):
+                self.release('early.executor')
+                seen['early'] = True
             early = task_named(s, uid, 'early')
             return early if task_accepted(early) else None
-        early = self.observe(P, 'early-accepted', 'the fast sibling is accepted', 'early acceptance', accepted_early)
+        early = self.observe(P, 'early-accepted', 'the fast sibling is accepted', 'early acceptance', accepted_early, FIRST_ACCEPTANCE_SECONDS, uid)
         accepted_at = condition(early, 'StageReady').get('lastTransitionTime', '')
         self.record(P, 'early-accepted', True, 'the fast sibling reaches TaskAccepted', acceptedAt=accepted_at)
+        self.release('late.check')
 
         def resolved():
             s = self.snapshot()
@@ -814,7 +950,7 @@ class Qualification(base.Qualification):
             if reason == 'TaskIntegrationRecheckExhausted' or (e and e['attempt'] >= 2) or task_accepted(late):
                 return late
             return None
-        late = self.observe(P, 'stale-base-recheck', 'the slow sibling meets the moved base', 'stale base', resolved)
+        late = self.observe(P, 'stale-base-recheck', 'the slow sibling meets the moved base', 'stale base', resolved, OUTCOME_SECONDS)
         e = execution(late, 'stageCheckExecution')
         check = status_of(late, 'StageCheckReady')
         first = seen.get('late')
@@ -838,10 +974,11 @@ class Qualification(base.Qualification):
             task = task_named(s, uid, 'gate')
             e = execution(task, 'stageCheckExecution')
             return (task, e) if e and live_pod(s, e.get('jobUID')) else None
-        task, check = self.wait('gate check', running)
+        task, check = self.wait('gate check', running, FIRST_CHECK_SECONDS, uid)
         before = identity(check)
         rbac = self.deny('tasks/status')
-        exited = self.wait('gate check exit', lambda: terminated(self.snapshot(), before['jobUID']), 600)
+        self.release('gate.check')
+        exited = self.wait('gate check exit', lambda: terminated(self.snapshot(), before['jobUID']), HELD_EXIT_SECONDS)
 
         def task_status():
             return task_named(self.snapshot(), uid, 'gate')['status']
@@ -860,7 +997,7 @@ class Qualification(base.Qualification):
                     and restored[0]['canI'] == dict(patch='yes', update='yes'),
                     'the manager role returns to its exact original rules', restored=restored)
         s = self.observe(P, 'accepted-once', 'the Task is accepted after restore', 'gate acceptance',
-                         lambda: (lambda s: s if task_accepted(task_named(s, uid, 'gate')) else None)(self.snapshot()))
+                         lambda: (lambda s: s if task_accepted(task_named(s, uid, 'gate')) else None)(self.snapshot()), STEP_SECONDS)
         task = task_named(s, uid, 'gate')
         after = identity(execution(task, 'stageCheckExecution'))
         receipts, refs = self.receipts(uid)
@@ -871,7 +1008,7 @@ class Qualification(base.Qualification):
                     'the original check completes the acceptance, with one check receipt and one acceptance reference',
                     before=before, after=after, checkReceipts=len(checks), acceptanceRefs=acceptances)
         s = self.observe(P, 'project-accepted', 'the Project is accepted', 'Project acceptance',
-                         lambda: (lambda s: s if project_accepted(self.project(name, s)) else None)(self.snapshot()))
+                         lambda: (lambda s: s if project_accepted(self.project(name, s)) else None)(self.snapshot()), OUTCOME_SECONDS)
         self.record(P, 'project-accepted', stage_accepted(root_stage(s, uid)),
                     'the root Stage and the Project are accepted after the interrupted acceptance',
                     root=status_of(root_stage(s, uid), 'Ready'), project=status_of(self.project(name, s), 'StageReady'))
@@ -885,24 +1022,66 @@ class Qualification(base.Qualification):
             self.prepare()
             self.install()
             for procedure in self.procedures:
-                try:
-                    getattr(self, procedure.replace('-', '_'))()
-                except Failure as error:
-                    self.event('procedure-failed', procedure=procedure, error=str(error)[:500])
-                    self.preserve(procedure)
-                except Exception as error:
-                    # A driver defect ends this procedure only; the location makes it actionable.
-                    frame = traceback.extract_tb(error.__traceback__)[-1]
-                    self.event('procedure-failed', procedure=procedure, error=f'{type(error).__name__}: {error}'[:500],
-                               where=f'{pathlib.Path(frame.filename).name}:{frame.lineno} in {frame.name}')
-                    self.preserve(procedure)
-                finally:
-                    if self.denials:
-                        self.event('restored', procedure=procedure, rules=self.restore())
-                self.verify_identity()
+                if procedure in EXCLUSIVE:
+                    self.attempt(procedure)
+            self.together([p for p in self.procedures if p not in EXCLUSIVE])
+
+    def attempt(self, procedure):
+        """Run one procedure. Its failure ends it alone; a changed cluster identity ends the run."""
+        self.seen.procedure = procedure
+        try:
+            getattr(self, procedure.replace('-', '_'))()
+        except Failure as error:
+            self.event('procedure-failed', procedure=procedure, error=str(error)[:500])
+            self.preserve(procedure)
+        except Exception as error:
+            # A driver defect ends this procedure only; the location makes it actionable.
+            frame = traceback.extract_tb(error.__traceback__)[-1]
+            self.event('procedure-failed', procedure=procedure, error=f'{type(error).__name__}: {error}'[:500],
+                       where=f'{pathlib.Path(frame.filename).name}:{frame.lineno} in {frame.name}')
+            self.preserve(procedure)
+        finally:
+            if self.denials:
+                self.event('restored', procedure=procedure, rules=self.restore())
+        self.verify_identity()
+
+    def together(self, procedures):
+        """Run procedures in threads under this thread's deadline. Anything that would end the run halts them all first.
+
+        Completion is read from events, not Thread.join: an interrupt inside join can leave a finished thread joinable only at the bound.
+        """
+        deadline, errors = self.processes.deadline, []
+        done = [threading.Event() for _ in procedures]
+
+        def run(procedure, finished):
+            try:
+                with self.processes.scope(deadline):
+                    self.attempt(procedure)
+            except BaseException as error:
+                errors.append(error)
+                self.processes.halt.set()
+            finally:
+                finished.set()
+        threads = [threading.Thread(target=run, args=(p, e), name=p, daemon=True) for p, e in zip(procedures, done)]
+        try:
+            for thread in threads:
+                thread.start()
+            for finished in done:
+                while not finished.wait(.2):
+                    pass
+        except BaseException:
+            self.processes.halt.set()
+            # Every command a procedure runs is bounded, so each thread sees the halt soon.
+            end = time.monotonic() + 120
+            for thread, finished in zip(threads, done):
+                if thread.ident is not None:
+                    finished.wait(max(0, end - time.monotonic()))
+            raise
+        if errors:
+            raise errors[0]
 
     def preserve(self, procedure):
-        """Keep a failed procedure's manager log and objects; later procedures restart the manager."""
+        """Keep a failed procedure's manager log and objects. Each restart already kept its outgoing Pod's log."""
         ns = self.target.namespace
         try:
             self.write(procedure + '-manager.log', self.kubectl(
@@ -919,6 +1098,8 @@ class Qualification(base.Qualification):
         except BaseException as error:
             fields['error'] = f'{type(error).__name__}: {error}'[:500]
         finally:
+            # Every procedure thread has stopped; restore, diagnosis and cleanup run again.
+            self.processes.halt.clear()
             # A denied role would keep cleanup from settling the Projects.
             try:
                 if self.denials:

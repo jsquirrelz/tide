@@ -9,7 +9,7 @@ The installation, ledger, deadline, evidence scrub and UID-guarded cleanup come 
 The same requirements as `../stage-rollback-qualification/README.md`, plus:
 
 - The manager image must ship `git` and `sh`. Settlement receipts are read from the native repository inside the manager Pod.
-- About 2.5 hours on a 4 CPU / 6 GiB node. Projects run one at a time.
+- About 35 minutes on a 4 CPU / 6 GiB node with 45 s Stage steps. `a06` and `a07-accept` run alone, one after the other; `a07-relay`, `a07-repair`, `a07-merge` and `a07-stale` then run together (see Schedule).
 
 ## Run
 
@@ -28,15 +28,45 @@ scripts/stage-qualification-failure/failure.py execute \
   --image git-http=REF@sha256:DIGEST
 ```
 
-Add `--procedure a07-relay` (repeatable) to run a subset. The run has one 150 minute deadline. Exit 0 means every declared check of every selected procedure passed, no denial is outstanding and cleanup finished. A procedure stops at its first failed check and the driver moves on to the next one. Every check it never reached is recorded as `FAIL` with `the procedure stopped before this check`.
+Add `--procedure a07-relay` (repeatable) to run a subset. The run has one 80 minute deadline, and each wait has its own budget (see Budgets). Exit 0 means every declared check of every selected procedure passed, no denial is outstanding and cleanup finished. A procedure stops at its first failed check; the others go on. Every check it never reached is recorded as `FAIL` with `the procedure stopped before this check`.
+
+### Schedule
+
+| Order | Procedures | Why |
+|---|---|---|
+| 1 | `a06` alone | It removes `projects/status` from the manager role, which every other Project needs to progress |
+| 2 | `a07-accept` alone | It removes `tasks/status`, which every other Project, `a06` included, needs to progress |
+| 3 | `a07-relay`, `a07-repair`, `a07-merge`, `a07-stale` together, one thread each | Each reads only its own Project, Tasks, Jobs, receipts and fixture holds |
+
+What keeps the concurrent procedures exact:
+
+- **Restarts take turns.** `a07-relay`, `a07-repair` and `a07-merge` each restart the shared manager. Restarts and the in-Pod receipt reads hold one lock, so each restart deletes exactly the Pod it read and no receipt read meets a Pod being deleted. Each restart records its Pod UIDs and how long it waited for its turn in a `manager-restart` event, and each check records its time, so a check can be placed against every restart. A restart by another procedure can only delay a Project, never change what its checks assert; a restart that did would be the product defect `a07-*` `restart` exists to catch.
+- **Every outgoing manager log is kept** as `manager-<podUID>.log` before the Pod is deleted, since a later failure in another procedure would otherwise find that log gone. A failed procedure still keeps `<procedure>-manager.log` and `<procedure>-objects.json`.
+- **The fixture is shared but keyed.** `fault-injected` counts only `transport-reset` events for the `relay` Task, which only `a07-relay` has. Each hold is named after one Task and released once.
+- **The fixture endpoint has 8 slots.** The reviewed fixture registers 3, which would queue concurrent Jobs behind held windows; the overlay widens it for this driver only.
+- **Deadlines are per thread** and share the run deadline. An interrupt halts every procedure before restore and cleanup run. Checks are reported in declared order, whatever order they finished in.
 
 ## What it checks
 
-Each record in `evidence.json` `checks` carries the observed values and `PASS` or `FAIL`. A wait that times out is `FAIL` with `unobservable`.
+Each record in `evidence.json` `checks` carries the observed values and `PASS` or `FAIL`. A wait that times out or stalls is `FAIL` with `unobservable`.
+
+### Budgets
+
+Each wait's budget is about 2-3x what it took in a passing run with 45 s Stage steps, never more than the former 900 s. A wait over several Stage steps also fails as `stalled` once its own Project's Jobs, Pods, executions and conditions stop changing for 150 s, which is over three steps and one manager restart. Progress never extends a budget.
+
+| Budget | Seconds | Waits |
+|---|---|---|
+| First check | 360 | A06 fault windows, `relay` retry, `gate` check Pod (stall-checked) |
+| First acceptance | 360 | `merge` and `stale` first acceptance (stall-checked) |
+| Step | 180 | holds and releases after restore or resume, sibling exit, gate acceptance |
+| Outcome | 240 | sibling and relay acceptance, Project acceptance, integration conflict, stale base, bounded exhaustion (stall-checked) |
+| Held exit | 180 | a released check exits in seconds; a lost release ends after 4 held rounds of 45 s |
+| Settle | 240 | `exact-settlement` quiet work (stall-checked) |
+| Tournament | 900 | `repairable` and `repair-accepted`: a 7-Job round, a Task and an evaluation each (stall-checked) |
 
 ### A06 `a06-failure`: failure holds, sibling progress, exact resume
 
-Five Tasks: `blocked` (its check answers BLOCKED after about two minutes), `failed` (its executor writes outside `declaredOutputPaths`), `unknown` (a slow executor), `sibling` (a slow executor) and `dependent` (depends on `failed`).
+Five Tasks: `blocked` (its check is held, then answers BLOCKED), `failed` (its executor writes outside `declaredOutputPaths`), `unknown` (a held executor that is never released), `sibling` (a held executor) and `dependent` (depends on `failed`).
 
 | Check | Assertion |
 |---|---|
@@ -86,10 +116,21 @@ Every A07 procedure also ends with `no-duplicate-executions` and `exact-settleme
 - The post-renderer, webhook scope and certificates are the ones from `../stage-rollback-qualification`, and the webhooks select only this run's namespace.
 - The values add `subagent.tournament.levels.stage` and turn on both Stage switches. Install checks that the manager runs with both switches and with this exact panel.
 - The reviewed fixture ConfigMap gains `fault_server.py`, and the inference Deployment runs that script instead of `launcher.py`. Its SHA-256 is in the `installed` event. Every fault it injects is logged as one `{"event": "fixture-fault", ...}` line.
+- Fault windows are holds, not fixed delays. A held request waits until the driver creates `/tmp/fixture-releases/<task>.<executor|check>` in the fixture container (`kubectl exec`, recorded as a `fixture-release` event), then every request of that hold answers at once. Each held request ends by itself after 45 s, below the worker client's 60 s timeout, so a lost release ends after the hold's rounds. Every held request logs one `fixture-hold` line.
+
+| Hold | Released when |
+|---|---|
+| `blocked.check`, `sibling.executor` | `projects/status` is denied and `can-i` answers `no` |
+| `unknown.executor` | never: its Job is deleted while it waits |
+| `gate.check` | `tasks/status` is denied and `can-i` answers `no` |
+| `left.executor` | `right`'s check Pod runs, so that check starts on the base without `left` |
+| `right.check` | `left` is accepted and the manager has restarted |
+| `early.executor` | `late`'s first check Pod runs, so that check starts on the base without `early` |
+| `late.check` | `early` is accepted |
 
 ## Cleanup
 
-Withdrawn status permissions are restored before cleanup, on every exit path. Cleanup is the base one: Projects first, so their manager can settle them, then the webhooks, the namespace and every recorded cluster object, each by UID. If a run is interrupted:
+Withdrawn status permissions are restored before cleanup, on every exit path, after every procedure thread has stopped. Cleanup is the base one: Projects first, so their manager can settle them, then the webhooks, the namespace and every recorded cluster object, each by UID. If a run is interrupted:
 
 ```sh
 scripts/stage-qualification-failure/failure.py cleanup --kubeconfig ... --context ... --node-uid ... \
