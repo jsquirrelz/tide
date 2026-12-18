@@ -268,6 +268,11 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 				return ctrl.Result{}, err
 			}
 		}
+		// Proposal retention only adds a Git reference. It neither gates nor
+		// replaces workspace bootstrap or acceptance below.
+		if err := r.reconcileStageRescopeProposal(ctx, &project); err != nil {
+			return ctrl.Result{}, err
+		}
 		if project.Status.StageRootAdmission != nil {
 			return r.reconcileStageProjectAcceptance(ctx, &project)
 		}

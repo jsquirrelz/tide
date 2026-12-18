@@ -437,7 +437,7 @@ class JudgmentTests(unittest.TestCase):
 
 
 class Repository(World):
-    """The fixture remote: a real seed repository whose fetches are recorded."""
+    """The fixture remote: a real seed repository whose fetches are recorded and applied."""
 
     def __init__(self, seed):
         super().__init__()
@@ -447,8 +447,12 @@ class Repository(World):
         if args[0] == 'exec':
             command = args[args.index('--') + 1:]
             if 'bundle' in command and 'create' in command:
-                return qualify.Runner().call(['git', '-C', self.seed, 'bundle', 'create', '-', 'main'])
+                return qualify.Runner().call(['git', '-C', self.seed, 'bundle', 'create', '-', command[-1]])
             self.fetched.append((command[-1], input_bytes))
+            with tempfile.NamedTemporaryFile(suffix='.bundle') as bundle:
+                bundle.write(input_bytes)
+                bundle.flush()
+                qualify.Runner().call(['git', '-C', self.seed, 'fetch', '-q', bundle.name, command[-1].split()[-1]])
             return b''
         return super().kubectl(args, input_bytes)
 
@@ -492,6 +496,11 @@ class BaseTests(unittest.TestCase):
             self.assertEqual([r['project'] for r in requests], [pending, pending])
             self.assertEqual([len(r['ancestors']) for r in requests], [2, 2])
             self.assertEqual(world.fetched[0][0].split()[-1], 'main:refs/heads/qualification/offline/a08')
+            # A later replacement starts from the published base, so the manager can retain it.
+            (join,) = f.publish('a08-join', lambda done: iter([('join', {'join.json': b'{}'})]), start=f.published_branch('a08'))
+            qualify.Runner().call(['git', '-C', str(root / 'git-a08-join'), 'merge-base', '--is-ancestor', base, join])
+            self.assertEqual(world.fetched[1][0].split()[-1], 'main:refs/heads/qualification/offline/a08-join')
+            self.assertEqual(qualify.Runner().call(['git', '-C', str(seed), 'rev-parse', 'refs/heads/qualification/offline/a08-join']).decode().strip(), join)
 
 
 class EvidenceTests(unittest.TestCase):
@@ -564,6 +573,10 @@ class InputTests(unittest.TestCase):
                          {'--expected-uid': 'L', '--project-uid': 'P', '--resource-version': '42', '--revision': '1',
                           '--digest': 'a' * 64, '--to-revision': '2', '--mode': 'drain'})
         self.assertEqual(result['fromRevision'], 1)
+        calls.clear()
+        f.rescope(scope, 'req', 'drain', dict(path='r.json'), 'why', replacement_ref='refs/heads/review')
+        for args in calls:
+            self.assertEqual(args[args.index('--replacement-ref') + 1], 'refs/heads/review')
         f.tide_output = lambda *args: calls.append(args) or (1, 'refused')
         calls.clear()
         self.assertEqual(f.rescope(scope, 'req', 'drain', {}, 'why')['force']['exit'], None)

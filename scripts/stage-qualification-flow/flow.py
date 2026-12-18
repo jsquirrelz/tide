@@ -445,8 +445,8 @@ class Flow(qualify.Qualification):
 
     # -- fixture repository
 
-    def publish(self, label, commits):
-        """Commit reviewed files on a new branch of the fixture remote. Returns each commit SHA in order."""
+    def publish(self, label, commits, start='main'):
+        """Commit reviewed files on a new branch of the fixture remote, starting from start. Returns each commit SHA in order."""
         ns, repository = self.target.namespace, self.root / ('git-' + label)
         repo = 'deployment/repo'
 
@@ -455,9 +455,11 @@ class Flow(qualify.Qualification):
                                      'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false',
                                      '-c', 'core.hooksPath=/dev/null', *args]).decode().strip()
         bundle = self.kubectl('exec', '-n', ns, repo, '--', 'git', '--git-dir=/srv/git/repo.git', 'bundle', 'create',
-                              '-', 'main', limit=1024**2)
+                              '-', 'refs/heads/' + start, limit=1024**2)
         self.write(label + '-seed.bundle', bundle)
-        self.call('git clone', ['git', 'clone', '-q', '-b', 'main', str(self.root / (label + '-seed.bundle')), str(repository)])
+        self.call('git clone', ['git', 'clone', '-q', '-b', start, str(self.root / (label + '-seed.bundle')), str(repository)])
+        if start != 'main':
+            git('checkout', '-qB', 'main')
         result = []
         for message, files in commits(result):
             for path, data in files.items():
@@ -466,12 +468,15 @@ class Flow(qualify.Qualification):
                 git('add', path)
             git('commit', '-qm', 'qualification: ' + message)
             result.append(git('rev-parse', 'HEAD'))
-        branch = f'qualification/{self.run_id}/{label}'
+        branch = self.published_branch(label)
         git('bundle', 'create', str(self.root / (label + '.bundle')), 'main')
         self.kubectl('exec', '-i', '-n', ns, repo, '--', 'sh', '-c',
                      f'cat > /tmp/{label}.bundle && git --git-dir=/srv/git/repo.git fetch -q /tmp/{label}.bundle main:refs/heads/{branch}',
                      input_bytes=(self.root / (label + '.bundle')).read_bytes())
         return result
+
+    def published_branch(self, label):
+        return f'qualification/{self.run_id}/{label}'
 
     def pending_project(self, name, goal, files):
         """Create a Project whose base does not exist yet, so its UID can be bound into reviewed files first."""
@@ -570,9 +575,8 @@ class Flow(qualify.Qualification):
     def a08_base(self, pending):
         """Commit both reviewed left-branch replacements before the base exists.
 
-        A replacement names its Project UID and must be reachable from the run
-        branch, and the controller never fetches. The base is the only reviewed
-        content a Project receives, so revisions 2 and 3 are committed into it.
+        A replacement names its Project UID. These two need no runtime UIDs, so
+        they are committed into the base, which the run branch already contains.
         """
         uid = pending['metadata']['uid']
         policy = verification(('first',))
@@ -623,12 +627,15 @@ class Flow(qualify.Qualification):
             return None
         return self.wait(f'left branch revision {revision} executor', running)
 
-    def rescope(self, scope, request, mode, replacement, reason):
+    def rescope(self, scope, request, mode, replacement, reason, replacement_ref=None):
+        """Preview, then force. A replacement_ref asks the manager to retain the commit from that remote branch first."""
         key = scope['status']['admittedRevision']['key']
         args = ['rescope', 'stage/' + scope['metadata']['name'], '--expected-uid', scope['metadata']['uid'],
                 '--project-uid', scope['spec']['projectRef']['uid'], '--resource-version', scope['metadata']['resourceVersion'],
                 '--revision', str(key['revision']), '--digest', key['planDigest'], '--to-revision', str(key['revision'] + 1),
                 '--request-id', request, '--mode', mode, '--reason', reason, '--replacement', json.dumps(replacement, separators=(',', ':'))]
+        if replacement_ref:
+            args += ['--replacement-ref', replacement_ref]
         preview = self.tide_output(*args, '--dry-run')
         applied = self.tide_output(*args, '--force') if preview[0] == 0 else (None, 'not attempted')
         return dict(preview=dict(exit=preview[0], output=preview[1][-2000:]), force=dict(exit=applied[0], output=applied[1][-2000:]),
@@ -727,7 +734,11 @@ class Flow(qualify.Qualification):
         self.a08_join(name, uid, scope, seen)
 
     def a08_join(self, name, uid, left, seen):
-        """Re-pin the join through the CLI. Its replacement names live UIDs, so it is authored now."""
+        """Re-pin the join through the CLI. Its replacement names live UIDs, so it is authored now.
+
+        It is pushed to a branch descending from the Project base, and the CLI
+        asks the manager to retain it from there without moving the run branch.
+        """
         s = self.snapshot()
         root = self.root_stage(s, uid)
         right = self.child(s, uid, 'deep', root['metadata']['uid'])
@@ -760,10 +771,11 @@ class Flow(qualify.Qualification):
                 proposal = dict(title='join', goal='PARALLEL_DEPENDENT', policy=verification(('second',)), executionDependencies=pins, plan=plan)
                 plan['digest'] = self.plan_digest(dict(project=project, ancestors=chain, proposal=proposal, manifest=json.loads(children)))
                 yield 'reviewed join replacement', {f'a08/join-r{revision}/replacement.json': shared.raw(proposal)}
-            _, commit = self.publish('a08-join', commits)
+            _, commit = self.publish('a08-join', commits, start=self.published_branch('a08'))
             data = (self.root / 'git-a08-join' / f'a08/join-r{revision}/replacement.json').read_bytes()
             result['cli'] = self.rescope(join, f'a08-join-{self.run_id}', 'drain', artifact(f'a08/join-r{revision}/replacement.json', commit, data, uid),
-                                         'Qualification re-pins the join to the accepted branches.')
+                                         'Qualification re-pins the join to the accepted branches.',
+                                         replacement_ref='refs/heads/' + self.published_branch('a08-join'))
 
             def recovered():
                 current = self.child(self.snapshot(), uid, 'join', root['metadata']['uid'])

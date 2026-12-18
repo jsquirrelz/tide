@@ -80,12 +80,13 @@ the Project charge, and role attribution covering it with no unattributed cents.
 
 ## Known gaps — these checks are expected to FAIL or are not covered
 
-- **A08 join-recovers.** A rescope replacement must name runtime Stage UIDs,
-  carry the Project UID, and be reachable from the run branch inside the
-  controller's own workspace repository. The controller never fetches, and no
-  CLI path places a commit there after the clone. The driver authors and
-  publishes the replacement and invokes the CLI; the expected refusal is
-  recorded as evidence of the product gap.
+- **A08 join-recovers needs the proposal fetch.** The join replacement names
+  runtime Stage UIDs, so it is authored after the run starts and pushed to a
+  branch descending from the Project base. `tide rescope --replacement-ref`
+  makes the manager retain that commit through a tide-push `fetch-proposal`
+  Job without moving the run branch. A candidate image without that Job (or
+  with Stage admission disabled) refuses the rescope, and the check fails
+  with the `StageProposalRetained` reason as evidence.
 - **A09 outcome-hold.** The deterministic fixture gives no reliable moment when
   an outcome verifier contends with another verifier under one ancestor. It is
   recorded only if observed.

@@ -442,6 +442,23 @@ const (
 	AnnotationRetryImport = "tideproject.k8s/retry-import"
 )
 
+// Stage rescope proposal retention vocabulary.
+const (
+	// AnnotationStageRescopeProposal — applied by an operator (normally via
+	// `tide rescope --replacement-ref`) to a Stage Project. Its JSON value
+	// {"remoteRef":"refs/heads/...","commit":"<40-hex>"} asks the controller
+	// to fetch that one remote branch in a tide-push Job and retain the exact
+	// commit under a create-only Project reference. The integration branch
+	// never moves. Retention grants no rescope; the Stage webhook still
+	// authenticates the complete replacement.
+	AnnotationStageRescopeProposal = "tideproject.k8s/stage-rescope-proposal"
+
+	// ConditionStageProposalRetained — True when Git holds the annotated
+	// commit under the Project's retained proposal reference, False with the
+	// fetch outcome otherwise. The message names the commit it describes.
+	ConditionStageProposalRetained = "StageProposalRetained"
+)
+
 // Phase 31 condition + reason vocabulary — project-planner adoption suppression (ADOPT-01 / D-01).
 const (
 	// ConditionProjectPlannerSuppressed — durable .status condition that permanently

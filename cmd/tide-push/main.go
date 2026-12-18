@@ -41,6 +41,13 @@ limitations under the License.
 //	                 bare repo on the shared PVC. No push, no GIT_PAT, no
 //	                 network access.
 //
+//	--mode=fetch-proposal — fetches one named refs/heads/ reference from
+//	                 origin into a temporary reference and retains the exact
+//	                 --proposal-commit under a create-only Project reference
+//	                 when the branch contains it, it descends from --base-sha
+//	                 and its history above the base is narrow. Moves no branch.
+//	                 Reads GIT_PAT; never prints it.
+//
 //	--mode=push    — level-boundary push (Phase 3 D-B2). Stages
 //	                 --artifact-paths into the per-run worktree at
 //	                 <workspace>/worktrees/run-<branch>, creates a single
@@ -170,6 +177,12 @@ type pushConfig struct {
 	// CandidateCommit is the exact executor commit for task-check-checkout.
 	// Branch carries the exact integration base in that mode.
 	CandidateCommit string
+	// ProposalRef, ProposalCommit and BaseSHA drive fetch-proposal: the named
+	// refs/heads/ reference on origin, the exact Project-authored replacement
+	// commit it must contain, and the Project base that commit must descend from.
+	ProposalRef    string
+	ProposalCommit string
+	BaseSHA        string
 }
 
 // EnvelopeStage maps one on-PVC envelope directory (UID-keyed, the same key the
@@ -370,7 +383,7 @@ func agentSignature() object.Signature {
 func main() {
 	fs := flag.NewFlagSet("tide-push", flag.ExitOnError)
 	mode := fs.String("mode", "", "operating mode: clone | push | worktree-checkout | "+
-		"task-attempt-checkout | task-check-checkout | stage-outcome-checkout")
+		"task-attempt-checkout | task-check-checkout | stage-outcome-checkout | fetch-proposal")
 	repoURL := fs.String("repo-url", "", "clone-mode: remote URL")
 	branch := fs.String("branch", "", "push-mode: per-run branch (D-B6 format)")
 	lastPushedSHA := fs.String("last-pushed-sha", "", "push-mode: lease anchor (empty on first push)")
@@ -404,6 +417,10 @@ func main() {
 	uid := fs.String("uid", "",
 		"worktree-checkout mode: the checked level's own UID (mirrors envelopeUID; Phase 52 D-07)")
 	candidateCommit := fs.String("candidate-commit", "", "task-check-checkout mode: exact executor commit")
+	proposalRef := fs.String("proposal-ref", "", "fetch-proposal mode: refs/heads/ reference on origin")
+	proposalCommit := fs.String("proposal-commit", "",
+		"fetch-proposal mode: exact replacement commit the reference contains")
+	baseSHA := fs.String("base-sha", "", "fetch-proposal mode: Project base commit the replacement descends from")
 
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "tide-push: flag parse: %v\n", err)
@@ -429,6 +446,9 @@ func main() {
 		DeleteBranches:        *deleteBranches,
 		Repo:                  *repo,
 		UID:                   *uid,
+		ProposalRef:           *proposalRef,
+		ProposalCommit:        *proposalCommit,
+		BaseSHA:               *baseSHA,
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -474,9 +494,11 @@ func run(ctx context.Context, cfg pushConfig, _ io.Writer, stderr io.Writer) int
 		return runTaskCheckCheckout(ctx, cfg, stderr)
 	case "stage-outcome-checkout":
 		return runStageOutcomeCheckout(ctx, cfg, stderr)
+	case "fetch-proposal":
+		return runFetchProposal(ctx, cfg, stderr)
 	default:
 		fmt.Fprintf(stderr, "tide-push: unknown mode %q (want %s)\n", cfg.Mode,
-			"clone|push|worktree-checkout|task-attempt-checkout|task-check-checkout|stage-outcome-checkout")
+			"clone|push|worktree-checkout|task-attempt-checkout|task-check-checkout|stage-outcome-checkout|fetch-proposal")
 		return exitInvariant
 	}
 }
