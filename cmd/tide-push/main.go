@@ -418,7 +418,8 @@ func main() {
 		"worktree-checkout mode: the checked level's own UID (mirrors envelopeUID; Phase 52 D-07)")
 	candidateCommit := fs.String("candidate-commit", "", "task-check-checkout mode: exact executor commit")
 	proposalRef := fs.String("proposal-ref", "", "fetch-proposal mode: refs/heads/ reference on origin")
-	proposalCommit := fs.String("proposal-commit", "", "fetch-proposal mode: exact replacement commit the reference contains")
+	proposalCommit := fs.String("proposal-commit", "",
+		"fetch-proposal mode: exact replacement commit the reference contains")
 	baseSHA := fs.String("base-sha", "", "fetch-proposal mode: Project base commit the replacement descends from")
 
 	if err := fs.Parse(os.Args[1:]); err != nil {

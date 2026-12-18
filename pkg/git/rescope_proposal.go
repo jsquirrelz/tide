@@ -86,18 +86,21 @@ func FetchRef(ctx context.Context, repo *gogit.Repository, pat, remoteRef, local
 // Project-authored replacement commit. The Project UID is hashed so the
 // name is a fixed-width, valid reference for any UID.
 func RescopeProposalReference(projectUID, commit string) plumbing.ReferenceName {
-	return plumbing.ReferenceName(fmt.Sprintf("%s%x/%s", rescopeProposalPrefix, sha256.Sum256([]byte(projectUID)), commit))
+	uid := sha256.Sum256([]byte(projectUID))
+	return plumbing.ReferenceName(fmt.Sprintf("%s%x/%s", rescopeProposalPrefix, uid, commit))
 }
 
 func rescopeProposalFetchReference(projectUID, commit string) plumbing.ReferenceName {
-	return plumbing.ReferenceName(fmt.Sprintf("%s%x/%s", rescopeProposalFetchPrefix, sha256.Sum256([]byte(projectUID)), commit))
+	uid := sha256.Sum256([]byte(projectUID))
+	return plumbing.ReferenceName(fmt.Sprintf("%s%x/%s", rescopeProposalFetchPrefix, uid, commit))
 }
 
 // RetainRescopeProposal fetches one named branch from origin and retains the
 // named commit for this Project when the branch contains it, it descends
 // from base, and its history above base is narrow. Neither the integration
 // branch nor any other existing reference moves. Replay is idempotent.
-func RetainRescopeProposal(ctx context.Context, repo *gogit.Repository, pat, projectUID, remoteRef, commit, base string) error {
+func RetainRescopeProposal(ctx context.Context, repo *gogit.Repository,
+	pat, projectUID, remoteRef, commit, base string) error {
 	name := plumbing.ReferenceName(remoteRef)
 	if repo == nil || projectUID == "" || len(projectUID) > 128 || !name.IsBranch() || name.Validate() != nil ||
 		!taskAttemptCommit.MatchString(commit) || !taskAttemptCommit.MatchString(base) {
@@ -182,7 +185,8 @@ func proposalOnRef(ctx context.Context, repo *gogit.Repository, tip, commit, bas
 			continue
 		}
 		if len(seen) >= proposalReachabilityBound {
-			return fmt.Errorf("%w: reference tip history exceeds %d commits", ErrProposalHistoryTooWide, proposalReachabilityBound)
+			return fmt.Errorf("%w: reference tip history exceeds %d commits",
+				ErrProposalHistoryTooWide, proposalReachabilityBound)
 		}
 		seen[hash] = true
 		c, err := repo.CommitObject(hash)
@@ -216,7 +220,8 @@ func proposalHistory(ctx context.Context, repo *gogit.Repository, commit, base s
 			continue
 		}
 		if len(seen) >= RescopeProposalHistoryBound {
-			return fmt.Errorf("%w: more than %d commits above the Project base", ErrProposalHistoryTooWide, RescopeProposalHistoryBound)
+			return fmt.Errorf("%w: more than %d commits above the Project base",
+				ErrProposalHistoryTooWide, RescopeProposalHistoryBound)
 		}
 		seen[hash] = true
 		c, err := repo.CommitObject(hash)

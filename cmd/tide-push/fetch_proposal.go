@@ -68,8 +68,9 @@ func runFetchProposal(ctx context.Context, cfg pushConfig, stderr io.Writer) int
 // /dev/termination-log and, keyed by Project and commit, to the PVC.
 // Both writes are best-effort, as in writeCloneEnvelope.
 func writeProposalEnvelope(cfg pushConfig, exit int, reason string) {
-	data, err := json.Marshal(pushResult{APIVersion: envelopeAPIVersion, Kind: envelopeKindProposal, ProjectUID: cfg.ProjectUID,
-		Branch: cfg.ProposalRef, HeadSHA: cfg.ProposalCommit, BaseSHA: cfg.BaseSHA, ExitCode: exit, Reason: reason})
+	data, err := json.Marshal(pushResult{APIVersion: envelopeAPIVersion, Kind: envelopeKindProposal,
+		ProjectUID: cfg.ProjectUID, Branch: cfg.ProposalRef, HeadSHA: cfg.ProposalCommit, BaseSHA: cfg.BaseSHA,
+		ExitCode: exit, Reason: reason})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tide-push: marshal proposal envelope: %v\n", err)
 		return
@@ -77,7 +78,8 @@ func writeProposalEnvelope(cfg pushConfig, exit int, reason string) {
 	if err := os.WriteFile(terminationMessagePath, data, 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "tide-push: write terminationMessage (best-effort): %v\n", err)
 	}
-	if cfg.ProjectUID == "" || filepath.Base(cfg.ProjectUID) != cfg.ProjectUID || filepath.Base(cfg.ProposalCommit) != cfg.ProposalCommit {
+	if cfg.ProjectUID == "" || filepath.Base(cfg.ProjectUID) != cfg.ProjectUID ||
+		filepath.Base(cfg.ProposalCommit) != cfg.ProposalCommit {
 		return
 	}
 	envDir := filepath.Join(cfg.Workspace, "envelopes", "rescope-proposal")
