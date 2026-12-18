@@ -1,4 +1,10 @@
-"""Run both Stage race suites serially and retain each Go event stream."""
+"""Run both Stage race suites serially and retain each Go event stream.
+
+The Stage group runs in the shipping Go builder image on linux/amd64. The
+macOS race runtime intermittently crashes forked git children before exec,
+which fails tests without any race or assertion. Set STAGE_RACE_HOST=1 to run
+it on the host instead. The controller group needs host envtest binaries.
+"""
 
 import json
 import os
@@ -9,6 +15,10 @@ import shutil
 import subprocess
 import tempfile
 import time
+
+# Must match the builder stage of the repository Dockerfile.
+STAGE_IMAGE = "golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786"
+STAGE_ENV = {"GOMAXPROCS": "4", "GOFLAGS": "-p=2"}
 
 
 def summarize(log, stderr, code):
@@ -70,6 +80,20 @@ def summarize(log, stderr, code):
     return status == "PASS", details
 
 
+def stage_command(timeout, flags, root, modcache, name, host=False):
+    suite = ["go", "test", *flags, "./internal/stage/..."]
+    if host:
+        return [timeout, "1500s", *suite]
+    env = {**STAGE_ENV, "GOFLAGS": STAGE_ENV["GOFLAGS"] + " -mod=readonly",
+           "GOMODCACHE": "/mod", "GOPROXY": "off", "GOTOOLCHAIN": "local"}
+    command = ["docker", "run", "--rm", "--name", name, "--platform", "linux/amd64",
+               "--network", "none", "--cpus", "6", "--memory", "4g",
+               "-v", f"{root}:/src:ro", "-v", f"{modcache}:/mod:ro", "-w", "/src"]
+    for key, value in env.items():
+        command += ["-e", f"{key}={value}"]
+    return [*command, STAGE_IMAGE, "timeout", "1500s", *suite]
+
+
 def main():
     timeout = shutil.which("timeout") or shutil.which("gtimeout")
     if not timeout:
@@ -84,23 +108,33 @@ def main():
         with (directory / "summary.txt").open("a") as summary:
             print(message, file=summary)
 
+    host = os.environ.get("STAGE_RACE_HOST") == "1"
+    if not host and not shutil.which("docker"):
+        raise SystemExit("Install Docker to run the Stage group on linux/amd64, or set STAGE_RACE_HOST=1.")
     flags = ["-race", "-count=1", "-v", "-json", "-timeout=20m"]
+    modcache = "" if host else subprocess.check_output(["go", "env", "GOMODCACHE"], text=True).strip()
+    container = f"tide-{directory.name}"
+    stage = stage_command(timeout, flags, Path.cwd(), modcache, container, host=host)
     groups = [
-        ("stage", {}, [*flags, "./internal/stage/..."]),
+        ("stage", {} if host else None, stage),
         ("controller", {"GOGC": "250"},
-         ["-parallel=3", *flags, "./internal/controller/...", "-run", "^Test(Stage|Native)"]),
+         [timeout, "1500s", "go", "test", "-parallel=3", *flags, "./internal/controller/...",
+          "-run", "^Test(Stage|Native)"]),
     ]
     success = True
-    for name, extra, args in groups:
-        env = {"GOMAXPROCS": "4", "GOFLAGS": "-p=2", **extra}
-        command = [timeout, "1500s", "go", "test", *args]
+    for name, extra, command in groups:
+        env = {} if extra is None else {**STAGE_ENV, **extra}
         log = directory / f"{name}.jsonl"
         stderr = directory / f"{name}.stderr"
         settings = " ".join(f"{k}={v}" for k, v in env.items())
         report(f"{name}: {settings} {shlex.join(command)}")
         start = time.monotonic()
-        with log.open("w") as out, stderr.open("w") as err:
-            result = subprocess.run(command, env={**os.environ, **env}, stdout=out, stderr=err)
+        try:
+            with log.open("w") as out, stderr.open("w") as err:
+                result = subprocess.run(command, env={**os.environ, **env}, stdout=out, stderr=err)
+        finally:
+            if extra is None:
+                subprocess.run(["docker", "rm", "-f", container], capture_output=True)
         ok, details = summarize(log, stderr, result.returncode)
         report(f"{name}: {details}\n  elapsed: {time.monotonic() - start:.1f}s")
         success &= ok

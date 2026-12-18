@@ -41,7 +41,11 @@ Run `make test`, `make test-int-fast`, `make verify-test-tiers`, and `make lint`
 
 For Stage changes, `make test-stage-race` runs the Stage package and then all
 `TestStage` and `TestNative` controller tests under the race detector, once each.
-This optional check needs Python 3 and GNU `timeout` or `gtimeout`. Allow up to
+This optional check needs Python 3, Docker and GNU `timeout` or `gtimeout`. The
+Stage group runs on `linux/amd64` in the shipping Go builder image, offline and
+against a read-only checkout, because the macOS race runtime can crash forked
+`git` processes before they start. Set `STAGE_RACE_HOST=1` to run it on the host.
+The controller group always runs on the host. Allow up to
 25 minutes per group, including the 20-minute Go test deadline. Both groups run
 even if the first fails. Each invocation prints its directory under
 `.acceptance-runs/` with live JSONL logs, stderr and a `summary.txt` listing
