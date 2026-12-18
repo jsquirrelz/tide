@@ -28,11 +28,25 @@ scripts/stage-qualification-failure/failure.py execute \
   --image git-http=REF@sha256:DIGEST
 ```
 
-Add `--procedure a07-relay` (repeatable) to run a subset. The run has one 150 minute deadline. Exit 0 means every declared check of every selected procedure passed, no denial is outstanding and cleanup finished. A procedure stops at its first failed check and the driver moves on to the next one. Every check it never reached is recorded as `FAIL` with `the procedure stopped before this check`.
+Add `--procedure a07-relay` (repeatable) to run a subset. The run has one 80 minute deadline, and each wait has its own budget (see Budgets). Exit 0 means every declared check of every selected procedure passed, no denial is outstanding and cleanup finished. A procedure stops at its first failed check and the driver moves on to the next one. Every check it never reached is recorded as `FAIL` with `the procedure stopped before this check`.
 
 ## What it checks
 
-Each record in `evidence.json` `checks` carries the observed values and `PASS` or `FAIL`. A wait that times out is `FAIL` with `unobservable`.
+Each record in `evidence.json` `checks` carries the observed values and `PASS` or `FAIL`. A wait that times out or stalls is `FAIL` with `unobservable`.
+
+### Budgets
+
+Each wait's budget is about 2-3x what it took in a passing run with 45 s Stage steps, never more than the former 900 s. A wait over several Stage steps also fails as `stalled` once its own Project's Jobs, Pods, executions and conditions stop changing for 150 s, which is over three steps and one manager restart. Progress never extends a budget.
+
+| Budget | Seconds | Waits |
+|---|---|---|
+| First check | 360 | A06 fault windows, `relay` retry, `gate` check Pod (stall-checked) |
+| First acceptance | 360 | `merge` and `stale` first acceptance (stall-checked) |
+| Step | 180 | holds and releases after restore or resume, sibling exit, gate acceptance |
+| Outcome | 240 | sibling and relay acceptance, Project acceptance, integration conflict, stale base, bounded exhaustion (stall-checked) |
+| Held exit | 180 | a released check exits in seconds; a lost release ends after 4 held rounds of 45 s |
+| Settle | 240 | `exact-settlement` quiet work (stall-checked) |
+| Tournament | 900 | `repairable` and `repair-accepted`: a 7-Job round, a Task and an evaluation each (stall-checked) |
 
 ### A06 `a06-failure`: failure holds, sibling progress, exact resume
 

@@ -1,4 +1,5 @@
 """Offline checks of the A06/A07 driver. Fakes stand in for the cluster; no process is started."""
+import ast
 import contextlib
 import copy
 import hashlib
@@ -115,7 +116,7 @@ class Scripted(failure.Qualification):
         self.fixed_receipts, self.fixed_refs, self.fixed_events = list(receipts), list(refs), list(events)
         self.tide_answers = tide or {}
 
-    def snapshot(self):
+    def list_objects(self):
         self.calls += 1
         return copy.deepcopy(self.scene(self))
 
@@ -474,6 +475,86 @@ class A06Procedure(unittest.TestCase):
     def test_failed_executor_needs_the_worker_terminal_reason(self):
         q = self.run_a06(a06_scene(failed_message='Executor exec-f failed with exit 137. Review'))
         self.assertEqual(states(q)['failed-executor'], 'FAIL')
+
+
+# --------------------------------------------------------------------- budgets
+
+def frozen(name, **tasks_):
+    """A Project whose work never changes."""
+    return lambda q: snapshot([project(name)], tasks=[task(k, [], exe('e-' + k, 'j-' + k)) for k in tasks_ or ('x',)])
+
+
+def churning(name):
+    """A Project whose work keeps changing but never reaches what the procedure waits for."""
+    return lambda q: snapshot([project(name, [cond('Progress', 'True', 'Step' + str(q.calls))])])
+
+
+class Budgets(unittest.TestCase):
+    def stuck(self, procedure, scene):
+        with scripted(procedure, scene) as q:
+            with self.assertRaises(Failure):
+                getattr(q, procedure.replace('-', '_'))()
+            failed = [c for c in q.checks if c['state'] == 'FAIL']
+            return q.processes.now, failed[0]['observed'].get('unobservable', '') if failed else ''
+
+    def test_a_stalled_step_fails_within_the_stall_bound(self):
+        for procedure in ('a07-relay', 'a07-merge', 'a07-stale', 'a07-repair'):
+            with self.subTest(procedure=procedure):
+                elapsed, reason = self.stuck(procedure, frozen(failure.PROCEDURES[procedure][0]))
+                self.assertLessEqual(elapsed, failure.STALL_SECONDS + 4)
+                self.assertIn('stalled', reason)
+
+    def test_moving_work_never_extends_the_wait_budget(self):
+        for procedure, budget in (('a07-relay', failure.FIRST_CHECK_SECONDS), ('a07-merge', failure.FIRST_ACCEPTANCE_SECONDS),
+                                  ('a07-stale', failure.FIRST_ACCEPTANCE_SECONDS), ('a07-repair', failure.TOURNAMENT_SECONDS)):
+            with self.subTest(procedure=procedure):
+                elapsed, reason = self.stuck(procedure, churning(failure.PROCEDURES[procedure][0]))
+                self.assertLessEqual(elapsed, budget + 4)
+                self.assertGreaterEqual(elapsed, budget)
+                self.assertIn('timed out', reason)
+
+    def test_first_waits_fail_within_six_minutes_and_repair_within_fifteen(self):
+        self.assertLessEqual(max(failure.FIRST_CHECK_SECONDS, failure.FIRST_ACCEPTANCE_SECONDS, failure.OUTCOME_SECONDS,
+                                 failure.SETTLE_SECONDS, failure.HELD_EXIT_SECONDS, failure.STEP_SECONDS), 360)
+        self.assertLessEqual(failure.TOURNAMENT_SECONDS, 900)
+        self.assertLessEqual(failure.STALL_SECONDS, 180)
+
+    def test_every_wait_names_its_budget(self):
+        """No wait falls back to the base default, and none outlasts a named budget."""
+        allowed = {'FIRST_CHECK_SECONDS', 'FIRST_ACCEPTANCE_SECONDS', 'STEP_SECONDS', 'OUTCOME_SECONDS', 'HELD_EXIT_SECONDS',
+                   'SETTLE_SECONDS', 'TOURNAMENT_SECONDS', 'ROLLOUT_SECONDS', 'seconds'}
+        calls = [c for c in ast.walk(ast.parse((HERE / 'failure.py').read_text())) if isinstance(c, ast.Call)
+                 and isinstance(c.func, ast.Attribute) and c.func.attr in ('wait', 'observe') and isinstance(c.func.value, ast.Name)
+                 and c.func.value.id == 'self']
+        self.assertGreater(len(calls), 25)
+        for call in calls:
+            budget = call.args[2 if call.func.attr == 'wait' else 5] if len(call.args) > (2 if call.func.attr == 'wait' else 5) else None
+            with self.subTest(line=call.lineno):
+                self.assertIsNotNone(budget)
+                if isinstance(budget, ast.Constant):
+                    self.assertLessEqual(budget.value, 360)
+                else:
+                    self.assertIn(getattr(budget, 'id', None), allowed)
+
+    def test_a_held_check_that_never_exits_fails_soon_after_the_denial(self):
+        def scene(q):
+            value = accept_scene()(q)
+            value['Pod'] = [pod('jc', running=True)]
+            return value
+        with scripted('a07-accept', scene) as q:
+            with self.assertRaisesRegex(Failure, 'gate check exit'):
+                q.a07_accept()
+            self.assertLessEqual(q.processes.now, failure.HELD_EXIT_SECONDS + 4)
+
+    def test_a_repair_that_moves_but_never_ends_fails_at_its_own_budget(self):
+        def scene(q):
+            tour = stage('FAILURE_A07_TOUR', [cond('Ready', 'False', 'StageRepairPlanning'), cond('Progress', 'True', 'Step' + str(q.calls))])
+            return snapshot([project('a07-repair')], [tour])
+        with scripted('a07-repair', scene) as q:
+            with self.assertRaises(Failure):
+                q.a07_repair()
+            self.assertEqual(states(q), {'repairable': 'PASS', 'restart': 'PASS', 'repair-accepted': 'FAIL'})
+            self.assertLessEqual(q.processes.now, failure.TOURNAMENT_SECONDS + 4)
 
 
 # ------------------------------------------------------------------ functions
