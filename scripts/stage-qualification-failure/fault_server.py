@@ -77,7 +77,8 @@ GOALS = {
     'FAILURE_A07_BOUND': ('tasks', ['bounded']),
 }
 DEPENDENCIES = {'dependent': ['failed']}
-# Only the first evaluation of a plan carrying this criterion is repairable.
+# A plan carrying this criterion is repairable only at its first revision; a
+# repair keeps the criterion, as the manager requires.
 REPAIRABLE_CRITERION = 'initial'
 
 
@@ -113,8 +114,7 @@ def stage_child(key):
 def emission(goal, revision):
     """The Stage proposal for one FAILURE goal. A repair revision replaces the draft Task."""
     if goal == 'FAILURE_A07_TOUR':
-        mode, keys = 'tasks', ['draft' if revision == 1 else 'final']
-        criterion = REPAIRABLE_CRITERION if revision == 1 else 'repaired'
+        mode, keys, criterion = 'tasks', ['draft' if revision == 1 else 'final'], REPAIRABLE_CRITERION
     else:
         mode, keys = GOALS[goal]
         criterion = REPAIRABLE_CRITERION if goal == 'FAILURE_A07_BOUND' else 'failure-' + goal.lower().replace('_', '-')
@@ -237,7 +237,8 @@ class Faults:
         if not owned_goal(scope.get('goal', '')):
             return DELEGATE
         criteria = [item['id'] for item in scope['priorPlan']['acceptance']]
-        verdict = 'REPAIRABLE' if REPAIRABLE_CRITERION in criteria else 'APPROVED'
+        first = pinned['subject']['admission']['key']['revision'] == 1
+        verdict = 'REPAIRABLE' if REPAIRABLE_CRITERION in criteria and first else 'APPROVED'
         reason = ('the draft does not supply the final artifact' if verdict == 'REPAIRABLE'
                   else 'worker independently checks committed commands, artifacts and native child evidence')
         decision = {'verdict': verdict, 'summary': f'fixture outcome {verdict.lower()}', 'findings': [],
