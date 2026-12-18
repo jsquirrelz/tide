@@ -21,10 +21,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/stage"
 	"github.com/spf13/cobra"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/uuid"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -33,10 +36,15 @@ import (
 
 type stageRescopeOptions struct {
 	stageRevisionOptions
-	ToRevision                           int64
-	Mode, Reason, RequestID, Replacement string
-	Force, DryRun                        bool
+	ToRevision                                           int64
+	Mode, Reason, RequestID, Replacement, ReplacementRef string
+	Force, DryRun                                        bool
 }
+
+// stageProposalTimeout outlasts the fetch Job's own deadline.
+const stageProposalTimeout = 11 * time.Minute
+
+var stageProposalPollInterval = time.Second
 
 func (o *stageRescopeOptions) flags(c *cobra.Command) {
 	o.stageRevisionOptions.flags(c)
@@ -46,9 +54,52 @@ func (o *stageRescopeOptions) flags(c *cobra.Command) {
 	flags.StringVar(&o.Mode, "mode", "", "Wait for Jobs (drain) or cancel them (cull)")
 	flags.StringVar(&o.Reason, "reason", "", "Reason for replacing this revision")
 	flags.StringVar(&o.Replacement, "replacement", "", "JSON StageArtifactRef for the replacement Stage proposal")
+	flags.StringVar(&o.ReplacementRef, "replacement-ref", "", "refs/heads/ branch on the Project remote holding the replacement commit; "+
+		"the manager retains that commit without moving the integration branch")
 	flags.BoolVar(&o.Force, "force", false, "Confirm replacement of this branch")
 	flags.BoolVar(&o.DryRun, "dry-run", false, "Validate and preview affected scopes without writing")
 	c.MarkFlagsMutuallyExclusive("force", "dry-run")
+}
+
+// retainStageProposal asks the manager to fetch one branch and retain the
+// replacement commit, then waits for the condition naming that commit. A
+// replayed request with an identical annotation only observes the outcome.
+func retainStageProposal(ctx context.Context, c client.Client, key client.ObjectKey, projectUID string, req stage.RescopeProposalRequest) error {
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return err
+	}
+	for {
+		var project tidev1.Project
+		if err := c.Get(ctx, key, &project); err != nil {
+			return err
+		}
+		if string(project.UID) != projectUID || !project.DeletionTimestamp.IsZero() {
+			return fmt.Errorf("tide: Stage or Project identity changed")
+		}
+		if project.Annotations[tidev1.AnnotationStageRescopeProposal] != string(raw) {
+			next := project.DeepCopy()
+			if next.Annotations == nil {
+				next.Annotations = map[string]string{}
+			}
+			next.Annotations[tidev1.AnnotationStageRescopeProposal] = string(raw)
+			if err := c.Patch(ctx, next, client.MergeFromWithOptions(&project, client.MergeFromWithOptimisticLock{})); err != nil && !apierrors.IsConflict(err) {
+				return err
+			}
+		} else if cond := meta.FindStatusCondition(project.Status.Conditions, tidev1.ConditionStageProposalRetained); cond != nil && strings.Contains(cond.Message, req.Commit) {
+			switch {
+			case cond.Status == metav1.ConditionTrue:
+				return nil
+			case cond.Reason != "Fetching":
+				return fmt.Errorf("tide: replacement %s was not retained (%s): %s", req.Commit, cond.Reason, cond.Message)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("tide: waiting for replacement %s to be retained: %w", req.Commit, ctx.Err())
+		case <-time.After(stageProposalPollInterval):
+		}
+	}
 }
 
 func (o stageRescopeOptions) run(cmd *cobra.Command, target string) error {
@@ -63,6 +114,12 @@ func (o stageRescopeOptions) run(cmd *cobra.Command, target string) error {
 		ToRevision: o.ToRevision, Mode: o.Mode, Reason: o.Reason, RequestedAt: metav1.Now()}
 	if err := json.Unmarshal([]byte(o.Replacement), &req.Replacement); err != nil {
 		return fmt.Errorf("invalid --replacement: %w", err)
+	}
+	proposal := stage.RescopeProposalRequest{RemoteRef: o.ReplacementRef, Commit: req.Replacement.Commit}
+	if o.ReplacementRef != "" {
+		if err := proposal.Validate(); err != nil {
+			return fmt.Errorf("invalid --replacement-ref: %w", err)
+		}
 	}
 	ns, err := resolveNamespace()
 	if err != nil {
@@ -93,6 +150,14 @@ func (o stageRescopeOptions) run(cmd *cobra.Command, target string) error {
 	}
 	if scope.ResourceVersion != o.Version {
 		return fmt.Errorf("tide: Stage snapshot changed, inspect again")
+	}
+	if o.ReplacementRef != "" {
+		wait, cancel := context.WithTimeout(ctx, stageProposalTimeout)
+		defer cancel()
+		if err := retainStageProposal(wait, c, client.ObjectKey{Namespace: ns, Name: scope.Spec.ProjectRef.Name}, o.ProjectUID, proposal); err != nil {
+			return err
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Replacement %s retained from %s.\n", proposal.Commit, proposal.RemoteRef)
 	}
 	branch, consumers, err := stage.RescopeTargets(ctx, c, &scope, req)
 	if err != nil {
