@@ -170,6 +170,41 @@ class Decisions(unittest.TestCase):
                                  'early.executor', 'late.check', 'gate.check'})
         self.assertTrue(all(fs.HOLD_NAME.fullmatch(h) for h in holds))
 
+    def held_requests(self, name):
+        """Every held request one Task's executor or check makes before it finishes, as the worker would send them."""
+        key, role = name.split('.')
+        count, rounds = 0, 0
+        while True:
+            if role == 'executor':
+                action = self.decide([user(f'FAILURE_TASK:{key} Write')] + [tool('x')] * rounds, EXECUTOR_TOOLS)
+            else:
+                action = self.decide(check_messages(key, rounds), CHECK_TOOLS)
+            count += action.hold == name
+            if action.call is None or action.call[0] == 'GateDecision':
+                return count
+            rounds += 1
+
+    def test_concurrent_holds_outlive_their_derived_spans(self):
+        # 17 held requests of 45 s: 765 s, within the 900 s check and 1200 s executor wall clocks.
+        for name in fs.CONCURRENT_HOLDS:
+            with self.subTest(hold=name):
+                self.assertEqual(self.held_requests(name) * fs.HOLD_SECONDS, 765)
+        self.assertEqual((fs.TASKS['right'].check_rounds, fs.TASKS['late'].check_rounds), (16, 16))
+        self.assertEqual((fs.TASKS['left'].executor_reads, fs.TASKS['early'].executor_reads), (15, 15))
+        self.assertEqual(sorted(fs.CONCURRENT_HOLDS), ['early.executor', 'late.check', 'left.executor', 'right.check'])
+
+    def test_exclusive_holds_are_unchanged(self):
+        self.assertEqual({n: self.held_requests(n) for n in ('blocked.check', 'gate.check', 'sibling.executor', 'unknown.executor')},
+                         {'blocked.check': 4, 'gate.check': 4, 'sibling.executor': 10, 'unknown.executor': 10})
+
+    def test_relay_is_reset_once_and_never_held(self):
+        prompt = [user('FAILURE_TASK:relay Write')]
+        self.assertEqual({self.decide(prompt + [tool('x')] * n, EXECUTOR_TOOLS).hold for n in range(2)}, {None})
+        actions = [self.decide(check_messages('relay', n), CHECK_TOOLS) for n in (0, 1, 1)]
+        self.assertEqual([a.kind for a in actions], ['reply', 'reset', 'reply'])
+        self.assertEqual({a.hold for a in actions}, {None})
+        self.assertEqual([a.event for a in actions if a.event and a.event['kind'] == 'transport-reset'], [dict(kind='transport-reset', task='relay')])
+
     def test_reviewed_source_must_carry_one_placeholder(self):
         with self.assertRaises(ValueError):
             fs.load_reviewed(REVIEWED_SOURCE.replace(fs.TOKEN, 'x'), AUTH)
@@ -193,9 +228,18 @@ class Holds(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             clock = Clock(release_at=7, holds_dir=directory, name='gate.check')
             holds = fs.Holds(directory, clock.sleep, clock)
-            self.assertEqual(holds.wait('gate.check'), dict(hold='gate.check', released=True, seconds=7.0))
+            self.assertEqual(holds.wait('gate.check'), dict(hold='gate.check', released=True, seconds=7.0, seq=1))
             # Every later request of a released hold answers at once.
             self.assertEqual(holds.wait('gate.check')['seconds'], 0)
+
+    def test_each_hold_numbers_its_requests(self):
+        # Hold lines carry no time; the driver orders them against a release by this number alone.
+        with tempfile.TemporaryDirectory() as directory:
+            clock = Clock()
+            holds = fs.Holds(directory, clock.sleep, clock)
+            pathlib.Path(directory, 'late.check').touch()
+            seqs = [(n, holds.wait(n)['seq']) for n in ('gate.check', 'late.check', 'gate.check', 'gate.check', 'late.check')]
+            self.assertEqual(seqs, [('gate.check', 1), ('late.check', 1), ('gate.check', 2), ('gate.check', 3), ('late.check', 2)])
 
     def test_a_lost_release_ends_at_the_bound(self):
         with tempfile.TemporaryDirectory() as directory:

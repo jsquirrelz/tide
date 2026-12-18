@@ -3,6 +3,7 @@ import ast
 import contextlib
 import copy
 import hashlib
+import io
 import json
 import pathlib
 import re
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
@@ -91,6 +93,11 @@ def receipt(kind, owner, execution):
     return dict(ref=f'refs/tide/{kind}/x/{execution["id"]}', object='0' * 40, kind=kind, owner=dict(uid=owner), execution=execution)
 
 
+def lease(holder_pod, transitions, acquired='2026-12-17T10:00:00.000000Z'):
+    return dict(kind='Lease', metadata=dict(name=failure.LEASE, resourceVersion=str(transitions)),
+                spec=dict(holderIdentity=holder_pod + '_0f0e', leaseTransitions=transitions, acquireTime=acquired))
+
+
 def accepted_task(key, work, check):
     return task(key, [cond('StageReady', 'True', 'TaskAccepted')], work, check)
 
@@ -116,6 +123,8 @@ class Scripted(failure.Qualification):
         self.scene, self.phase, self.calls, self.actions = scene, set(), 0, []
         self.fixed_receipts, self.fixed_refs, self.fixed_events = list(receipts), list(refs), list(events)
         self.tide_answers = tide or {}
+        self.pod, self.transitions = 'm1', 4
+        self.release_log, self.holds_log = [], []
 
     def list_objects(self):
         self.calls += 1
@@ -129,7 +138,8 @@ class Scripted(failure.Qualification):
         self.phase.add('denied')
         self.actions.append('deny')
         self.denials.append(dict(resource=resource))
-        return dict(resource=resource, canI=dict(patch='no', update='no'), deniedAt=DENIED_AT)
+        return dict(resource=resource, canI=dict(patch='no', update='no'), deniedAt=DENIED_AT,
+                    deniedRulesSHA256=shared.sha(shared.raw(['denied'])))
 
     def restore(self):
         result = [dict(resource=d['resource'], rulesSHA256='r', originalRulesSHA256='r', canI=dict(patch='yes', update='yes'))
@@ -138,14 +148,26 @@ class Scripted(failure.Qualification):
         self.phase.add('restored')
         return result
 
-    def restart_manager(self):
+    def role(self):
+        return dict(rules=['denied' if self.denials else 'original'])
+
+    def manager(self):
+        return dict(metadata=dict(name='manager-' + self.pod, uid=self.pod), spec=dict(serviceAccountName='manager'))
+
+    def lease(self):
+        return lease('manager-' + self.pod, self.transitions)
+
+    def rotate_manager(self, previous, before, last):
         self.phase.add('restarted')
         self.actions.append('restart')
-        return dict(previousPodUID='m1', podUID='m2')
+        self.pod, self.transitions = 'm' + str(int(self.pod[1:]) + 1), self.transitions + 1
+        return self.manager(), self.lease()
 
-    def release(self, name):
+    def release(self, name, reason='driver', procedure=None):
         self.phase.add('released:' + name)
         self.actions.append('release:' + name)
+        self.released.add(name)
+        self.release_log.append((name, reason, procedure))
 
     def delete_job(self, value):
         self.phase.add('deleted:' + value['metadata']['uid'])
@@ -156,6 +178,9 @@ class Scripted(failure.Qualification):
 
     def fault_events(self):
         return self.fixed_events
+
+    def hold_lines(self):
+        return self.holds_log(self) if callable(self.holds_log) else list(self.holds_log)
 
     def tide(self, *args):
         self.phase.add('tide:' + args[-1])
@@ -231,6 +256,15 @@ class AcceptProcedure(unittest.TestCase):
             self.assertEqual(states(q)['exact-settlement'], 'FAIL')
             self.assertEqual(q.checks[-1]['observed']['errors'], ['archived 2 cents, Project 3'])
 
+    def test_a_denial_lost_before_the_turn_is_not_restarted(self):
+        with scripted('a07-accept', accept_scene(), receipts=accept_receipts(), refs=ACCEPT_REFS) as q:
+            q.role = lambda: dict(rules=['original'])
+            with self.assertRaises(Failure):
+                q.a07_accept()
+            self.assertEqual(states(q), {'status-denied': 'PASS', 'restart-while-denied': 'FAIL'})
+            self.assertEqual(q.checks[-1]['observed']['error'], 'pre-restart state lost before the restart')
+            self.assertEqual(q.actions, ['deny', 'release:gate.check'])
+
     def test_status_that_moves_during_the_denial_fails(self):
         def scene(q):
             value = accept_scene()(q)
@@ -301,9 +335,11 @@ class StaleProcedure(unittest.TestCase):
         self.assertEqual(check['state'], 'PASS')
         self.assertIs(check['observed']['consumesInfrastructureAttempt'], False)
 
-    def test_acceptance_without_a_stale_base_is_unobserved(self):
+    def test_acceptance_without_a_stale_base_is_a_contradiction(self):
+        # Acceptance on attempt 1 means the window was never exercised; the wait stops at the first such observation.
         check, _ = self.run_stale('accepted')
-        self.assertEqual((check['state'], check['observed']['consumesInfrastructureAttempt']), ('FAIL', 'unobserved'))
+        self.assertEqual(check['state'], 'FAIL')
+        self.assertEqual(check['observed']['contradiction']['reason'], 'late was accepted by check attempt 1')
 
     def test_a_check_requested_after_the_base_moved_is_not_stale(self):
         check, _ = self.run_stale('refused', late_requested='2026-12-17T09:06:00Z')
@@ -312,11 +348,28 @@ class StaleProcedure(unittest.TestCase):
 
 # ------------------------------------------------------------------- A07 relay
 
+def relay_at(point):
+    """Relay's Task at one sub-point of its prepared retry, up to the restart."""
+    def scene(q):
+        value = relay_scene(q)
+        # The third observation shows attempt 1 failed; the restart's re-read is the fourth.
+        if q.calls > 3 and 'restarted' not in q.phase and point != 'pre-bind':
+            second = check_exe('relay-2', 'j2', attempt=2, state='Running')
+            if point == 'settled':
+                second.update(state='Completed', settled=True, settledCostCents=1)
+            value['Task'][0]['status']['stageCheckExecution'] = second
+            if point in ('in-flight', 'settled'):
+                value['Pod'].append(dict(pod('j2', running=point == 'in-flight'), metadata=dict(uid='pod-j2', ownerReferences=[dict(kind='Job', uid='j2')])))
+                value['Pod'][-1]['status']['startTime'] = '2026-12-17T09:10:00Z'
+        return value
+    return scene
+
+
 def relay_scene(q):
     if q.calls <= 2:
         check, conditions = check_exe('relay-1', 'j1'), []
     elif 'restarted' not in q.phase:
-        check = check_exe('relay-1', 'j1', state='Failed', settled=True, cents=10)
+        check = check_exe('relay-1', 'j1', state='Failed', settled=True, cents=10, finishedAt='2026-12-17T09:05:00Z')
         conditions = [cond('StageCheckReady', 'False', 'TaskInfrastructureRetry')]
     else:
         check = check_exe('relay-2', 'j2', state='Completed', settled=True, cents=1, attempt=2)
@@ -337,11 +390,54 @@ class RelayProcedure(unittest.TestCase):
             q.a07_relay()
             self.assertEqual(set(states(q).values()), {'PASS'})
 
+    def test_the_project_acceptance_wait_records_its_outcome_dispatch(self):
+        def scene(q):
+            value = relay_scene(q)
+            if 'restarted' in q.phase:
+                value['Task'][0]['spec']['stageRef']['uid'] = 'uid-FAILURE_A07_RELAY'
+                value['Task'][0]['status']['conditions'] = [cond('StageReady', 'True', 'TaskAccepted', at='2026-12-17T10:00:00Z')]
+                value['Stage'] = [stage('FAILURE_A07_RELAY', [cond('Ready', 'True', 'StageAccepted')], parent='Project',
+                                        verificationExecution=exe('eval-1', 'jv1', 'Completed', True, 1))]
+                outcome = job('jv1', 'uid-FAILURE_A07_RELAY')
+                outcome['metadata']['creationTimestamp'] = '2026-12-17T10:00:40Z'
+                value['Job'] = [outcome]
+                value['Project'][0]['status']['budget'].update(costSpentCents=13, tokensSpent=130)
+            return value
+        receipts = RELAY_RECEIPTS + [receipt('stage-outcome-settlements', 'uid-FAILURE_A07_RELAY', exe('eval-1', 'jv1', 'Completed', True, 1))]
+        with scripted('a07-relay', scene, receipts=receipts, events=[RESET]) as q:
+            q.a07_relay()
+            self.assertEqual(set(states(q).values()), {'PASS'})
+            injected = next(c for c in q.checks if c['name'] == 'fault-injected')
+            self.assertEqual(injected['observed']['outcomeDispatchLatency'], 40)
+
     def test_a_second_reset_fails(self):
         with scripted('a07-relay', relay_scene, receipts=RELAY_RECEIPTS, events=[RESET, RESET]) as q:
             with self.assertRaises(Failure):
                 q.a07_relay()
             self.assertEqual(states(q)['fault-injected'], 'FAIL')
+
+    def test_the_restart_records_which_sub_point_of_the_retry_it_met(self):
+        for point in ('pre-bind', 'bound-no-pod', 'in-flight'):
+            with self.subTest(point=point), scripted('a07-relay', relay_at(point), receipts=RELAY_RECEIPTS, events=[RESET]) as q:
+                q.a07_relay()
+                self.assertEqual(set(states(q).values()), {'PASS'})
+                self.assertEqual(q.actions, ['restart'])
+                pre = next(c for c in q.checks if c['name'] == 'restart')['observed']['preRestart']
+                self.assertEqual(pre['subPoint'], point)
+                self.assertEqual(pre['attempt1'], dict(id='relay-1', jobUID='j1', finishedAt='2026-12-17T09:05:00Z', state='Failed'))
+                if point == 'pre-bind':
+                    self.assertNotIn('attempt2', pre)
+                else:
+                    self.assertEqual(pre['attempt2'], dict(id='relay-2', jobUID='j2', dispatchStartedAt='2026-12-17T09:00:01Z'))
+                self.assertEqual('pod' in pre, point == 'in-flight')
+
+    def test_a_retry_that_settled_before_the_turn_is_not_restarted(self):
+        with scripted('a07-relay', relay_at('settled'), receipts=RELAY_RECEIPTS, events=[RESET]) as q:
+            with self.assertRaises(Failure):
+                q.a07_relay()
+            restart = next(c for c in q.checks if c['name'] == 'restart')
+            self.assertEqual((restart['state'], restart['observed']['error']), ('FAIL', 'pre-restart state lost before the restart'))
+            self.assertEqual(q.actions, [])
 
     def test_a_repeated_check_identity_fails(self):
         repeated = RELAY_RECEIPTS[:2] + [receipt('task-check-settlements', 'uid-relay', check_exe('relay-1', 'j2', state='Completed', settled=True, cents=1, attempt=2))]
@@ -376,6 +472,61 @@ class MergeProcedure(unittest.TestCase):
             q.a07_merge()
             self.assertEqual(set(states(q).values()), {'PASS'})
             self.assertEqual(q.actions, ['release:left.executor', 'restart', 'release:right.check'])
+
+    def test_the_held_conflict_records_whether_it_outlived_the_restart(self):
+        def held(seq, released, hold='right.check'):
+            return dict(event='fixture-hold', hold=hold, released=released, seconds=45.0, seq=seq)
+        final = failure.HELD_REQUESTS['right.check']
+        # A round that ran out before the release is routine: the next round is held again.
+        # Only the hold's final request, its verdict, answering unreleased means the hold ran out.
+        # Rounds before the arrival, and other holds' lines, are never counted.
+        arrival = [held(1, False), held(2, False), held(final, False, 'late.check')]
+        for name, before, after, state, counts in (
+                ('answered', arrival, [held(3, True), held(4, True)], 'released', (0, 2)),
+                ('round ran out', arrival, [held(3, False), held(4, True)], 'released', (1, 1)),
+                ('verdict released', arrival, [held(n, False) for n in range(3, final)] + [held(final, True)], 'released', (final - 3, 1)),
+                ('verdict ran out', arrival, [held(n, False) for n in range(3, final + 1)], 'expired', (final - 2, 0)),
+                ('verdict ran out before the arrival', [held(n, False) for n in range(1, final + 1)], [], 'expired', (0, 0))):
+            with self.subTest(name), scripted('a07-merge', merge_scene, receipts=MERGE_RECEIPTS) as q:
+                q.holds_log = lambda q, before=before, after=after: before + (after if 'released:right.check' in q.phase else [])
+                q.a07_merge()
+                observed = next(c for c in q.checks if c['name'] == 'conflict-held')['observed']
+                watermark = max(v['seq'] for v in before if v['hold'] == 'right.check')
+                self.assertEqual(observed['holdState'], dict(hold='right.check', state=state, watermark=watermark, finalRequest=final,
+                                                             expiredCount=counts[0], releasedCount=counts[1]))
+                self.assertEqual(set(states(q).values()), {'PASS'})
+
+    def test_every_concurrent_hold_ends_on_its_seventeenth_request(self):
+        self.assertEqual({h: failure.HELD_REQUESTS[h] for h in failure.fixture.CONCURRENT_HOLDS},
+                         {h: 17 for h in failure.fixture.CONCURRENT_HOLDS})
+
+    def test_right_accepted_first_is_a_lost_hold(self):
+        # Right's check is held until after the restart, so right can only be accepted first if its hold was lost.
+        def scene(q):
+            value = merge_scene(q)
+            value['Task'][1]['status']['conditions'] = [cond('StageReady', 'True', 'TaskAccepted')]
+            return value
+        with scripted('a07-merge', scene, receipts=MERGE_RECEIPTS) as q:
+            with self.assertRaises(Failure):
+                q.a07_merge()
+            self.assertEqual(states(q), {'one-accepted': 'FAIL'})
+            self.assertEqual(q.checks[-1]['observed']['contradiction']['reason'],
+                             'right was accepted or its check settled before right.check was released')
+
+    def test_a_conflict_that_settled_before_the_turn_is_not_restarted(self):
+        def scene(q):
+            value = merge_scene(q)
+            # Left is accepted on the second observation; the restart's re-read is the third.
+            if 'released:left.executor' in q.phase and q.calls > 2:
+                value['Task'][1]['status']['stageCheckExecution'].update(state='Completed', settled=True, settledCostCents=1)
+                value['Pod'] = [pod('jcr')]
+            return value
+        with scripted('a07-merge', scene, receipts=MERGE_RECEIPTS) as q:
+            with self.assertRaises(Failure):
+                q.a07_merge()
+            self.assertEqual(states(q), {'one-accepted': 'PASS', 'restart': 'FAIL'})
+            self.assertEqual(q.checks[-1]['observed']['error'], 'pre-restart state lost before the restart')
+            self.assertEqual(q.actions, ['release:left.executor'])
 
 
 # ---------------------------------------------------------------------- A06
@@ -457,6 +608,28 @@ class A06Procedure(unittest.TestCase):
         self.assertEqual(len(q.complete()), len(failure.PROCEDURES['a06'][3]))
         self.assertEqual(q.checks[[c['name'] for c in q.checks].index('stale-resume-refused')]['observed']['exit'], 1)
 
+    def test_a_project_status_changed_before_the_turn_is_not_restarted(self):
+        scene = a06_scene()
+
+        def changed(q):
+            value = scene(q)
+            if q.calls > getattr(q, 'restart_poll', 10 ** 6):
+                value['Project'][0]['status']['budget']['costSpentCents'] += 1
+            return value
+        with scripted('a06', changed, receipts=A06_RECEIPTS, tide=A06_TIDE) as q:
+            original = q.unchanged
+
+            def unchanged(label, read, seconds=failure.QUIET_SECONDS):
+                result = original(label, read, seconds)
+                q.restart_poll = q.calls
+                return result
+            q.unchanged = unchanged
+            with self.assertRaises(Failure):
+                q.a06()
+            self.assertEqual(states(q), {'status-denied': 'PASS', 'restart-while-denied': 'FAIL'})
+            self.assertEqual(q.checks[-1]['observed']['error'], 'pre-restart state lost before the restart')
+            self.assertNotIn('restart', q.actions)
+
     def test_sibling_still_running_after_release_is_awaited(self):
         q = self.run_a06(a06_scene(late_sibling=True))
         self.assertEqual([c['name'] for c in q.checks if c['state'] != 'PASS'], [])
@@ -476,6 +649,119 @@ class A06Procedure(unittest.TestCase):
     def test_failed_executor_needs_the_worker_terminal_reason(self):
         q = self.run_a06(a06_scene(failed_message='Executor exec-f failed with exit 137. Review'))
         self.assertEqual(states(q)['failed-executor'], 'FAIL')
+
+
+
+# ------------------------------------------------------------- contradictions
+
+def universe():
+    """Every Task and Stage the fixture plans, running and unaccepted except left, under one Project."""
+    root = stage('FAILURE_ROOT', parent='Project')
+    stages = [root, stage(failure.TOUR), stage(failure.BOUND)]
+    for s_ in stages:
+        s_['metadata']['uid'] = 'uid-' + s_['spec']['goal']
+    tasks = [task(k, [cond('StageReady', 'True', 'TaskAccepted')] if k == 'left' else [], exe('exec-' + k, 'j-' + k), check_exe('check-' + k, 'jc-' + k))
+             for k in failure.fixture.TASKS]
+    return snapshot([project('p')], stages, tasks)
+
+
+def find(value, selector, key):
+    if selector in ('task', 'tasks'):
+        return next(t for t in value['Task'] if t['spec']['stageRef']['childKey'] == (key or 'relay'))
+    if selector in ('stage', 'stages'):
+        return next(v for v in value['Stage'] if v['spec']['goal'] == (key or failure.TOUR))
+    if selector == 'root':
+        return value['Stage'][0]
+    return value['Project'][0]
+
+
+def quiet_ctx():
+    """Driver records under which no state rule holds in the universe."""
+    return dict(unknown=dict(deleted=True), denial=dict(check=dict(id='check-blocked', jobUID='jc-blocked'),
+                                                        sibling=dict(id='exec-sibling', jobUID='j-sibling')),
+                before=dict(id='check-gate'))
+
+
+def settle(e, state='Completed'):
+    e.update(state=state, settled=True, settledCostCents=1)
+
+
+def accept(value, key):
+    find(value, 'task', key)['status']['conditions'].append(cond('StageReady', 'True', 'TaskAccepted'))
+
+
+def unaccept(value, key):
+    find(value, 'task', key)['status']['conditions'] = []
+
+
+def attempt(value, key, n, settled_=False):
+    e = check_exe(f'check-{key}-{n}', f'jc-{key}-{n}', attempt=n)
+    if settled_:
+        settle(e)
+    find(value, 'task', key)['status']['stageCheckExecution'] = e
+
+
+def accept_stage(value, goal, revision):
+    v = find(value, 'stage', goal)
+    v['status']['conditions'].append(cond('Ready', 'True', 'StageAccepted'))
+    v['status']['admittedRevision'] = dict(key=dict(revision=revision))
+
+
+# One scene for each state rule, by its label: (change the universe, then the driver records it reads).
+STATE_SCENES = {
+    'unknown reports TaskExecutorUnknown before its Job was deleted': (
+        lambda v: find(v, 'task', 'unknown')['status']['conditions'].append(cond('StageReady', 'False', 'TaskExecutorUnknown')), dict(unknown=None)),
+    'the unknown executor settled before the driver deleted its Job': (
+        lambda v: settle(find(v, 'task', 'unknown')['status']['stageExecution'], 'Unknown'), dict(unknown=None)),
+    'the sibling executor settled before the denial': (lambda v: settle(find(v, 'task', 'sibling')['status']['stageExecution']), dict(denial=None)),
+    'the blocked check settled before the denial': (lambda v: settle(find(v, 'task', 'blocked')['status']['stageCheckExecution']), dict(denial=None)),
+    'the blocked check Job failed without a terminated agent container': (
+        lambda v: v['Job'].append(dict(job('jc-blocked', 'uid-blocked'), status=dict(failed=1))), {}),
+    'the blocked check settled Failed or Unknown': (lambda v: settle(find(v, 'task', 'blocked')['status']['stageCheckExecution'], 'Failed'), {}),
+    'the sibling execution differs from the one running at the denial': (
+        lambda v: find(v, 'task', 'sibling')['status']['stageExecution'].update(id='exec-sibling-2'), {}),
+    'the gate check settled before the denial': (lambda v: settle(find(v, 'task', 'gate')['status']['stageCheckExecution']), {}),
+    'the gate check differs from the one denied': (lambda v: attempt(v, 'gate', 2), {}),
+    'relay was accepted by check attempt 1': (lambda v: accept(v, 'relay'), {}),
+    'a second relay check settled': (lambda v: attempt(v, 'relay', 2, settled_=True), {}),
+    'relay reached check attempt 3': (lambda v: attempt(v, 'relay', 3), {}),
+    'right was accepted or its check settled before right.check was released': (lambda v: accept(v, 'right'), {}),
+    'left is not accepted': (lambda v: unaccept(v, 'left'), {}),
+    'left is no longer accepted': (lambda v: unaccept(v, 'left'), {}),
+    "right's check settled": (lambda v: settle(find(v, 'task', 'right')['status']['stageCheckExecution']), {}),
+    "late's first check settled before early was accepted": (lambda v: settle(find(v, 'task', 'late')['status']['stageCheckExecution']), {}),
+    'late was accepted by check attempt 1': (lambda v: accept(v, 'late'), {}),
+    'the tournament Stage was accepted at revision 1': (lambda v: accept_stage(v, failure.TOUR, 1), {}),
+    'a revision 2 evaluation settled': (
+        lambda v: find(v, 'stage', failure.TOUR)['status'].update(verificationExecution=exe('eval-2', 'jv', 'Completed', True, 1, targetRevision=2)), {}),
+    'a bound repair planner targets a later revision': (
+        lambda v: find(v, 'stage', failure.BOUND)['status'].update(plannerExecution=exe('plan-2', 'jp', targetRevision=2)), {}),
+}
+
+
+def contradiction_cases():
+    """Every row of every wait's table as (procedure, wait, the row's label, a scene showing it, driver records)."""
+    for (procedure, label), rules in failure.CONTRADICTIONS.items():
+        for rule in failure.GLOBAL + rules:
+            if rule[0] == 'state':
+                change, ctx = STATE_SCENES[rule[1]]
+                value = universe()
+                change(value)
+                yield procedure, label, rule[1], value, dict(quiet_ctx(), **ctx)
+                continue
+            selector, key, types, reasons = rule
+            for kind in types:
+                for reason in reasons:
+                    value = universe()
+                    find(value, selector, key)['status']['conditions'].append(cond(kind, 'False', reason, 'shown ' + reason))
+                    yield procedure, label, (kind, reason), value, quiet_ctx()
+
+
+def wait_in(q, procedure, label, ctx):
+    q.begin(procedure)
+    q.seen.ctx.update(ctx)
+    q.project_uids[procedure] = PROJECT_UID
+    return q.wait(label, lambda: q.snapshot() and None, 600)
 
 
 # --------------------------------------------------------------------- budgets
@@ -506,24 +792,25 @@ class Budgets(unittest.TestCase):
                 self.assertIn('stalled', reason)
 
     def test_moving_work_never_extends_the_wait_budget(self):
-        for procedure, budget in (('a07-relay', failure.FIRST_CHECK_SECONDS), ('a07-merge', failure.FIRST_ACCEPTANCE_SECONDS),
-                                  ('a07-stale', failure.FIRST_ACCEPTANCE_SECONDS), ('a07-repair', failure.TOURNAMENT_SECONDS)):
+        for procedure, budget in (('a07-relay', failure.budget('a07-relay', 'relay retry')),
+                                  ('a07-merge', failure.budget('a07-merge', 'first sibling acceptance')),
+                                  ('a07-stale', failure.budget('a07-stale', 'early acceptance')),
+                                  ('a07-repair', failure.budget('a07-repair', 'tournament repair'))):
             with self.subTest(procedure=procedure):
                 elapsed, reason = self.stuck(procedure, churning(failure.PROCEDURES[procedure][0]))
                 self.assertLessEqual(elapsed, budget + 4)
                 self.assertGreaterEqual(elapsed, budget)
                 self.assertIn('timed out', reason)
 
-    def test_first_waits_fail_within_six_minutes_and_repair_within_fifteen(self):
-        self.assertLessEqual(max(failure.FIRST_CHECK_SECONDS, failure.FIRST_ACCEPTANCE_SECONDS, failure.OUTCOME_SECONDS,
+    def test_exclusive_waits_fail_within_six_minutes(self):
+        self.assertLessEqual(max(failure.FIRST_CHECK_SECONDS, failure.OUTCOME_SECONDS,
                                  failure.SETTLE_SECONDS, failure.HELD_EXIT_SECONDS, failure.STEP_SECONDS), 360)
-        self.assertLessEqual(failure.TOURNAMENT_SECONDS, 900)
         self.assertLessEqual(failure.STALL_SECONDS, 180)
 
     def test_every_wait_names_its_budget(self):
         """No wait falls back to the base default, and none outlasts a named budget."""
-        allowed = {'FIRST_CHECK_SECONDS', 'FIRST_ACCEPTANCE_SECONDS', 'STEP_SECONDS', 'OUTCOME_SECONDS', 'HELD_EXIT_SECONDS',
-                   'SETTLE_SECONDS', 'TOURNAMENT_SECONDS', 'ROLLOUT_SECONDS', 'seconds'}
+        allowed = {'FIRST_CHECK_SECONDS', 'STEP_SECONDS', 'OUTCOME_SECONDS', 'HELD_EXIT_SECONDS',
+                   'SETTLE_SECONDS', 'ROLLOUT_SECONDS', 'RESTART_SECONDS', 'RECEIPT_SECONDS', 'seconds'}
         calls = [c for c in ast.walk(ast.parse((HERE / 'failure.py').read_text())) if isinstance(c, ast.Call)
                  and isinstance(c.func, ast.Attribute) and c.func.attr in ('wait', 'observe') and isinstance(c.func.value, ast.Name)
                  and c.func.value.id == 'self']
@@ -534,8 +821,208 @@ class Budgets(unittest.TestCase):
                 self.assertIsNotNone(budget)
                 if isinstance(budget, ast.Constant):
                     self.assertLessEqual(budget.value, 360)
+                elif isinstance(budget, ast.Call):
+                    # A derived budget names its own procedure and wait, which the Budgets table checks.
+                    self.assertEqual(ast.unparse(budget.func), 'self.budget')
+                    self.assertEqual(ast.unparse(budget.args[0]), 'P')
                 else:
                     self.assertIn(getattr(budget, 'id', None), allowed)
+
+    def test_each_concurrent_wait_budget_is_its_measured_components_at_one_and_a_half(self):
+        m = failure.MEASURED
+        expected = {  # wait: (components, seconds with O alone, seconds with O contended)
+            ('a07-relay', 'relay retry'): ('B+3S+2R', 1020, 1020), ('a07-relay', 'relay acceptance'): ('S+A+3R', 810, 810),
+            ('a07-relay', 'Project acceptance'): ('O+S+A+2R', 660, 1110), ('a07-relay', 'quiet a07-relay'): ('S+2R', 540, 540),
+            ('a07-merge', 'first sibling acceptance'): ('B+4S+X+A+2R', 1350, 1350), ('a07-merge', 'integration conflict'): ('X+S+3R', 720, 720),
+            ('a07-merge', 'quiet a07-merge'): ('S+2R', 540, 540),
+            ('a07-stale', 'early acceptance'): ('B+4S+X+A+3R', 1500, 1500), ('a07-stale', 'stale base'): ('X+S+3R', 720, 720),
+            ('a07-stale', 'quiet a07-stale'): ('S+3R', 720, 720),
+            ('a07-repair', 'tournament repair'): ('B+4S+T+2A+O+S+2R', 2610, 3060), ('a07-repair', 'repair acceptance'): ('T+3S+2A+O+3R', 2310, 2760),
+            ('a07-repair', 'repair exhaustion'): ('O+S+A+2R', 660, 1110), ('a07-repair', 'quiet a07-repair'): ('S+2R', 540, 540)}
+        self.assertEqual(set(failure.COMPONENTS), set(expected))
+
+        def total(formula, o):
+            values = dict(m, O=o)
+            return sum(int(t[:-len(n)] or 1) * values[n] for t in formula.split('+') for n in [t.lstrip('0123456789')])
+        for (procedure, label), (formula, alone, contended) in expected.items():
+            with self.subTest(wait=label):
+                self.assertEqual(sum(dict(m, O=0).get(c, 0) for c in failure.COMPONENTS[procedure, label] if c != 'O')
+                                 + m['O_alone'] * failure.COMPONENTS[procedure, label].count('O'), total(formula, m['O_alone']))
+                self.assertEqual(failure.budget(procedure, label), alone)
+                self.assertEqual(failure.budget(procedure, label, 'contended-defect'), contended)
+                self.assertEqual(alone, -(-1.5 * total(formula, m['O_alone']) // 30) * 30)
+        # Each restarting procedure's waits carry the other restarters' R, and the first wait after its own restart one more.
+        self.assertEqual(failure.K, {'a07-relay': 2, 'a07-merge': 2, 'a07-stale': 3, 'a07-repair': 2})
+        after_own = {('a07-relay', 'relay acceptance'), ('a07-merge', 'integration conflict'), ('a07-repair', 'repair acceptance')}
+        for (procedure, label), components in failure.COMPONENTS.items():
+            with self.subTest(restarts=label):
+                self.assertEqual(components.count('R'), failure.K[procedure] + ((procedure, label) in after_own))
+        for (procedure, label), measured in failure.MEASURED_WAITS.items():
+            with self.subTest(measured=label):
+                self.assertGreaterEqual(failure.budget(procedure, label), 1.5 * measured)
+
+    def test_the_measured_table_holds_the_restart_bounds(self):
+        m = failure.MEASURED
+        self.assertEqual((m['RESTART_SECONDS'], m['TURN_SECONDS']), (120, 240))
+        self.assertEqual((failure.RESTART_SECONDS, failure.TURN_SECONDS), (m['RESTART_SECONDS'], m['TURN_SECONDS']))
+        # Two other procedures can restart before this one's turn.
+        self.assertEqual(m['TURN_SECONDS'], (len(failure.RESTARTING) - 1) * m['RESTART_SECONDS'])
+
+    def test_the_run_deadline_is_the_repair_critical_path(self):
+        self.assertEqual((failure.total_seconds('alone'), failure.total_seconds('contended-defect')), (6210, 7560))
+        self.assertEqual(failure.TOTAL_SECONDS, 6210)
+        for policy in failure.OUTCOME_POLICIES:
+            for procedure in ('a07-relay', 'a07-merge', 'a07-stale'):
+                with self.subTest(policy=policy, procedure=procedure):
+                    self.assertGreaterEqual(failure.total_seconds(policy), failure.MEASURED['P0'] + failure.critical_path(procedure, policy))
+
+    def test_the_stall_checked_waits_are_unchanged(self):
+        tree = ast.parse((HERE / 'failure.py').read_text())
+        stalled = sorted((c.func.attr, ast.unparse(c.args[0 if c.func.attr == 'wait' else 3]), ast.unparse(c.args[3 if c.func.attr == 'wait' else 6]))
+                         for c in ast.walk(tree) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                         and c.func.attr in ('wait', 'observe') and isinstance(c.func.value, ast.Name) and c.func.value.id == 'self'
+                         and len(c.args) > (3 if c.func.attr == 'wait' else 6))
+        # As in 87f2057a.
+        self.assertEqual(stalled, sorted([
+            ('observe', "'quiet ' + name", 'self.project_uids[procedure]'), ('wait', "'A06 fault windows'", 'uid'),
+            ('observe', "'relay retry'", 'uid'), ('observe', "'tournament repair'", 'uid'), ('observe', "'repair acceptance'", 'uid'),
+            ('observe', "'repair exhaustion'", 'uid'), ('observe', "'first sibling acceptance'", 'uid'),
+            ('observe', "'early acceptance'", 'uid'), ('wait', "'gate check'", 'uid'), ('wait', 'label', 'moving')]))
+        self.assertEqual(failure.STALL_SECONDS, 150)
+
+    def test_a_wait_cut_short_by_the_run_deadline_names_itself(self):
+        with scripted('a07-merge', churning('a07-merge')) as q:
+            with q.processes.scope(100):
+                with self.assertRaises(Failure):
+                    q.a07_merge()
+            unobservable = q.checks[-1]['observed']['unobservable']
+            self.assertEqual(unobservable, 'first sibling acceptance timed out at the run deadline (backstop 1350 s)')
+            self.assertLessEqual(q.processes.now, 100 + failure.POLL_SECONDS)
+
+    def test_measured_constants_derive_the_hold_spans(self):
+        m = failure.MEASURED
+        self.assertEqual({k: m[k] for k in ('B', 'S', 'S_median', 'A', 'G', 'C', 'X', 'R', 'T', 'O_alone', 'O_contended', 'F', 'P0')},
+                         dict(B=30, S=140, S_median=84, A=61, G=110, C=47, X=10, R=110, T=644, O_alone=13, O_contended=310, F=112, P0=580))
+        self.assertEqual(m['T'], 7 * m['S_median'] + (m['S'] - m['S_median']))
+        self.assertEqual((failure.RESTART_SECONDS, failure.TURN_SECONDS), (120, 240))
+        self.assertEqual(failure.HOLD_LIFETIME_SECONDS, 765)
+        self.assertEqual(failure.HOLD_SPANS, {'left.executor': 390, 'early.executor': 500, 'late.check': 558, 'right.check': 696})
+
+    def test_held_work_fits_the_product_bounds_read_from_source(self):
+        """Every bound a 765 s hold must fit is read from the product, so a changed bound fails here first."""
+        repo = failure.base.REPO
+
+        def const(path, pattern):
+            return int(re.search(pattern, (repo / path).read_text(), re.M).group(1))
+        check_floor = const('internal/dispatch/podjob/caps.go', r'^const verifierCapsFloorSeconds int32 = (\d+)$')
+        executor_floor = const('internal/dispatch/podjob/caps.go', r'^const executorCapsFloorSeconds int32 = (\d+)$')
+        grace = const('internal/dispatch/podjob/jobspec.go', r'^\s*DefaultWallClockGraceSeconds = (\d+)$')
+        activation = 60 * const('internal/controller/stage_job.go', r'^const stageJobActivationWindow = (\d+) \* time\.Minute$')
+        iterations = const('internal/controller/stage_task_runtime.go', r'^\s*caps\.Iterations = (\d+)$')
+        recursion = const('cmd/tide-langgraph-verifier/verifier/agent.py', r'^RECURSION_LIMIT = (\d+)$')
+        verification = failure.failure_project(target(), 'p', 'g')['spec']['stageDefaults']['verification']
+        window = 60 * int(re.fullmatch(r'(\d+)m', verification['maxDuration']).group(1))
+        lease = int(re.search(r'^  leaseDurationSeconds: (\d+)$', (repo / 'charts/tide/values.yaml').read_text(), re.M).group(1))
+        # An attempt-1 check starts at most 1.5 B after apply; its cap is the floor or what the window leaves.
+        offset = 1.5 * failure.MEASURED['B']
+        check_cap = min(check_floor, window - offset - grace - min(activation, (window - offset) / 4))
+        self.assertEqual(check_cap, check_floor)
+        lifetime = failure.HOLD_LIFETIME_SECONDS
+        self.assertLessEqual(lifetime + grace, check_cap)
+        self.assertLess(lifetime + grace, executor_floor)
+        tasks = failure.fixture.TASKS
+        turns = max(max(tasks[k].executor_reads + 2 for k in ('left', 'early')), max(tasks[k].check_rounds + 2 for k in ('right', 'late')))
+        self.assertLessEqual(turns, iterations)
+        # Each agent turn is a model step and a tool step, plus the graph's entry and exit.
+        self.assertLess(2 * turns + 2, recursion)
+        for hold, span in failure.HOLD_SPANS.items():
+            with self.subTest(hold=hold):
+                self.assertLessEqual(span, lifetime)
+        # No ReleaseOnCancel: a new Pod waits out the old lease before it leads.
+        self.assertLessEqual(lease + failure.MEASURED['restart'], failure.RESTART_SECONDS)
+
+    def test_every_contradiction_fails_its_wait_within_one_poll(self):
+        cases = 0
+        for procedure, label, row, value, ctx in contradiction_cases():
+            with self.subTest(procedure=procedure, wait=label, row=row), scripted(procedure, lambda q, v=value: v) as q:
+                cases += 1
+                if label == 'pre-restart':
+                    with self.assertRaises(Failure):
+                        q.begin(procedure)
+                        q.seen.ctx.update(ctx)
+                        q.project_uids[procedure] = PROJECT_UID
+                        check = 'restart-while-denied' if procedure in failure.EXCLUSIVE else 'restart'
+                        q.restart_manager(procedure, check, 'x', lambda s_, lease_: (True, {}))
+                    observed = q.checks[-1]['observed']
+                    self.assertEqual(observed['error'], 'pre-restart state lost before the restart')
+                    found = observed['contradiction']
+                    self.assertEqual(q.actions, [])
+                else:
+                    with self.assertRaises(failure.Contradiction) as caught:
+                        wait_in(q, procedure, label, ctx)
+                    found = caught.exception.observed
+                    self.assertLessEqual(q.processes.now, failure.POLL_SECONDS)
+                    self.assertNotIn('timed out', str(caught.exception))
+                    self.assertNotIn('stalled', str(caught.exception))
+                if isinstance(row, tuple):
+                    self.assertEqual((found['type'], found['reason'], found['message']), (row[0], row[1], 'shown ' + row[1]))
+                    self.assertRegex(found['object'], r'^(Task|Stage|Project)/')
+                else:
+                    self.assertEqual((found['type'], found['reason']), ('state', row))
+        self.assertGreater(cases, 300)
+        # The rows every wait shares: the manager's switches, a disabled runtime and disabled dispatch.
+        self.assertEqual({(r[0], t, x) for r in failure.GLOBAL for t in r[2] for x in r[3]},
+                         {('project', 'StageAdmissionEnabled', 'DisabledByManager'), ('project', 'StageDispatchEnabled', 'DisabledByManager'),
+                          ('project', 'StageReady', 'StageRuntimeUnavailable'), ('stages', 'Ready', 'StageAdmissionDisabled'),
+                          ('stages', 'Ready', 'StageDispatchDisabled'), ('tasks', 'StageReady', 'StageDispatchDisabled'),
+                          ('tasks', 'StageCheckReady', 'StageDispatchDisabled')})
+
+    def test_expected_reasons_and_transient_holds_never_fail_a_wait(self):
+        rows = [(p, l, r) for (p, l), rs in failure.EXPECTED.items() for r in rs]
+        rows += [(p, l, (sel, None, kind, reason)) for (p, l) in failure.CONTRADICTIONS if l != 'pre-restart' for reason in failure.NEVER
+                 for sel, kind in (('tasks', 'StageReady'), ('tasks', 'StageCheckReady'), ('stages', 'Ready'), ('project', 'StageReady'))]
+        for procedure, label, (selector, key, kind, reason) in rows:
+            with self.subTest(procedure=procedure, wait=label, row=(key, kind, reason)):
+                value = universe()
+                objects = value['Task'] + value['Stage'] if key is None and selector != 'project' else [find(value, selector, key)]
+                for v in objects:
+                    if (selector == 'tasks') == (v['kind'] == 'Task') or selector != 'tasks' and key is not None:
+                        v['status']['conditions'].append(cond(kind, 'False', reason))
+                        if reason == 'StageRuntimeUnavailable':
+                            v['status'].pop('stageExecution', None)
+                with scripted(procedure, lambda q, v=value: v) as q:
+                    q.begin(procedure)
+                    q.seen.ctx.update(quiet_ctx())
+                    q.project_uids[procedure] = PROJECT_UID
+                    self.assertTrue(q.wait(label, lambda: q.snapshot(), 600))
+
+    def test_every_procedure_wait_has_a_contradiction_row(self):
+        tree = ast.parse((HERE / 'failure.py').read_text())
+        methods = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+        for procedure, (name, _, _, checks) in failure.PROCEDURES.items():
+            method = methods[procedure.replace('-', '_')]
+            labels = [c.args[0 if c.func.attr == 'wait' else 3].value for c in ast.walk(method) if isinstance(c, ast.Call)
+                      and isinstance(c.func, ast.Attribute) and c.func.attr in ('wait', 'observe')]
+            with self.subTest(procedure=procedure):
+                self.assertGreater(len(labels), 1)
+                for label in labels + ['quiet ' + name]:
+                    self.assertIn((procedure, label), failure.CONTRADICTIONS)
+                restarts = any(isinstance(c, ast.Call) and getattr(c.func, 'attr', '') == 'restart_manager' for c in ast.walk(method))
+                self.assertEqual((procedure, 'pre-restart') in failure.CONTRADICTIONS, restarts)
+
+    def test_a_project_whose_dispatch_is_disabled_fails_the_first_wait_at_once(self):
+        def scene(q):
+            value = merge_scene(q)
+            value['Project'][0]['status']['conditions'].append(cond('StageDispatchEnabled', 'False', 'DisabledByManager', 'This manager blocks new Stage Job dispatch'))
+            return value
+        with scripted('a07-merge', scene) as q:
+            with self.assertRaises(Failure):
+                q.a07_merge()
+            check = q.checks[-1]
+            self.assertEqual((check['name'], check['state']), ('one-accepted', 'FAIL'))
+            self.assertEqual({k: check['observed']['contradiction'][k] for k in ('object', 'type', 'reason')},
+                             dict(object='Project/a07-merge', type='StageDispatchEnabled', reason='DisabledByManager'))
+            self.assertLessEqual(q.processes.now, failure.POLL_SECONDS)
 
     def test_a_held_check_that_never_exits_fails_soon_after_the_denial(self):
         def scene(q):
@@ -555,7 +1042,10 @@ class Budgets(unittest.TestCase):
             with self.assertRaises(Failure):
                 q.a07_repair()
             self.assertEqual(states(q), {'repairable': 'PASS', 'restart': 'PASS', 'repair-accepted': 'FAIL'})
-            self.assertLessEqual(q.processes.now, failure.TOURNAMENT_SECONDS + 4)
+            self.assertEqual(q.actions, ['restart'])
+            self.assertLessEqual(q.processes.now, failure.budget('a07-repair', 'tournament repair')
+                                 + failure.budget('a07-repair', 'repair acceptance') + 8)
+            self.assertGreaterEqual(q.processes.now, failure.budget('a07-repair', 'repair acceptance'))
 
 
 # ------------------------------------------------------------------ functions
@@ -707,10 +1197,18 @@ class Functions(unittest.TestCase):
         self.assertEqual(failure.PROCEDURES['a07-stale'][2], 1)
 
     def test_every_asserted_reason_exists_in_go_source(self):
-        source = ''.join(p.read_text() for d in ('internal/controller', 'internal/stage', 'api/v1alpha3')
-                         for p in (failure.base.REPO / d).glob('*.go') if not p.name.endswith('_test.go'))
+        source = ''.join(p.read_text() for d in ('internal', 'api') for p in (failure.base.REPO / d).rglob('*.go')
+                         if not p.name.endswith('_test.go'))
         driver = (HERE / 'failure.py').read_text()
         names = set(re.findall(r"'((?:Task|Stage)[A-Z][A-Za-z]+)'", driver)) | {'VerifyHalt', 'Ready', 'Completed', 'Failed', 'Unknown'}
+        # Every reason and condition type a contradiction, expectation or transient hold names.
+        rules = [r for rs in failure.CONTRADICTIONS.values() for r in rs if r[0] != 'state'] + list(failure.GLOBAL)
+        names |= {x for r in rules for x in r[2] + r[3]} | set(failure.U) | set(failure.NEVER)
+        names |= {x for rs in failure.EXPECTED.values() for r in rs for x in r[2:]}
+        # Every condition type the driver reads, such as an outcome's OutcomeIntentReady hold reason.
+        read = set(re.findall(r"(?:status_of|condition)\([^()]*(?:\([^()]*\))?[^()]*, '([A-Za-z]+)'\)", driver))
+        self.assertIn('OutcomeIntentReady', read)
+        names |= read
         self.assertGreater(len(names), 20)
         for name in sorted(names):
             self.assertIn('"' + name + '"', source, name)
@@ -802,6 +1300,58 @@ class Schedule(unittest.TestCase):
             self.assertEqual([e['procedure'] for e in q.events if e['step'] == 'procedure-failed'], ['a07-merge'])
             self.assertTrue((q.root / 'a07-merge-objects.json').exists())
 
+    def test_a_failed_procedure_deletes_its_own_project_then_releases_its_own_holds(self):
+        with scripted('a07-relay', lambda q: snapshot([project('a07-merge')])) as q:
+            runnable(q, ['a07-relay', 'a07-merge', 'a07-stale'])
+            order, lock = [], threading.Lock()
+            write = q.write
+
+            def recorded_write(name, data):
+                with lock:
+                    order.append('write:' + name)
+                return write(name, data)
+            q.write = recorded_write
+            q.delete = lambda path, uid: order.append(('delete', path, uid))
+            release = q.release
+            q.release = lambda name, **kw: (order.append(('release', name, kw.get('reason'), kw.get('procedure'))), release(name, **kw))
+
+            class Forbidden:
+                def acquire(self, *args, **kwargs):
+                    raise AssertionError('teardown took the manager turn')
+            q.manager_lock = Forbidden()
+
+            def merge():
+                q.project_uids['a07-merge'] = PROJECT_UID
+                q.release('left.executor')
+                raise Failure('timed out: integration conflict')
+
+            def stale():
+                q.project_uids['a07-stale'] = 'other-uid'
+            q.a07_merge, q.a07_stale, q.a07_relay = merge, stale, lambda: None
+            q.execute()
+            tail = order[order.index('write:a07-merge-objects.json'):]
+            path = f'/apis/{base.TIDE_API}/namespaces/{NS}/projects/a07-merge'
+            self.assertEqual([o for o in tail if isinstance(o, tuple)],
+                             [('delete', path, PROJECT_UID), ('release', 'right.check', 'teardown', 'a07-merge')])
+            deleted = [e for e in q.events if e['step'] == 'teardown-delete']
+            self.assertEqual([{k: e[k] for k in ('procedure', 'project', 'uid')} for e in deleted],
+                             [dict(procedure='a07-merge', project='a07-merge', uid=PROJECT_UID)])
+            # The host time is stamped by event() itself, so the record keeps it alongside apiAt.
+            self.assertTrue(all(re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', e['at']) for e in deleted))
+            self.assertEqual([{k: t[k] for k in ('procedure', 'project', 'uid')} for t in q.teardowns], [dict(procedure='a07-merge', project='a07-merge', uid=PROJECT_UID)])
+            self.assertEqual([o for o in order if isinstance(o, tuple) and o[0] == 'delete'], [('delete', path, PROJECT_UID)])
+
+    def test_a_project_never_applied_is_not_torn_down(self):
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            runnable(q, ['a07-merge'])
+            q.delete = lambda path, uid: self.fail('nothing to delete')
+
+            def merge():
+                raise Failure('timed out: first sibling acceptance')
+            q.a07_merge = merge
+            q.execute()
+            self.assertEqual(q.release_log, [])
+
     def test_an_interrupt_halts_every_procedure_before_cleanup(self):
         import _thread
         with scripted('a07-relay', lambda q: snapshot([])) as q:
@@ -811,6 +1361,7 @@ class Schedule(unittest.TestCase):
             waiting = threading.Event()
 
             def forever():
+                q.project_uids['a07-relay'] = PROJECT_UID
                 waiting.set()
                 q.wait('never', lambda: None, 3600)
 
@@ -820,9 +1371,12 @@ class Schedule(unittest.TestCase):
                 q.wait('never', lambda: None, 3600)
             q.a07_relay, q.a07_merge = forever, interrupt
             q.diagnose = lambda: {}
+            q.ledger['namespace'] = 'namespace-uid'
             # Cleanup runs its own commands, so the halt must be over by then.
-            q.cleanup = lambda: q.processes.check() or dict(state='removed')
+            q.cleanup = lambda: q.processes.check() or q.release_log.append('cleanup') or dict(state='removed')
             self.assertEqual(q.run(), 'FAIL')
+            # Every hold still closed is opened once the halt is over, before cleanup.
+            self.assertEqual(q.release_log, [('left.executor', 'run-end', 'a07-merge'), ('right.check', 'run-end', 'a07-merge'), 'cleanup'])
             for thread in [t for t in threading.enumerate() if t.name in ('a07-relay', 'a07-merge')]:
                 # Each procedure has finished; only its thread's exit may still be under way.
                 thread.join(1)
@@ -833,20 +1387,161 @@ class Schedule(unittest.TestCase):
             stopped = [e for e in q.events if e['step'] == 'procedure-failed']
             self.assertEqual(sorted(e['procedure'] for e in stopped), ['a07-merge', 'a07-relay'])
             self.assertTrue(all('stopped' in e['error'] for e in stopped))
+            # A halted run ends every Project in cleanup; a halted procedure tears nothing down itself.
+            self.assertEqual([e['step'] for e in q.events if e['step'].startswith('teardown')], [])
+
+    def test_the_run_end_release_needs_the_cluster_identity(self):
+        with scripted('a07-merge', lambda q: snapshot([])) as q:
+            runnable(q, ['a07-merge', 'a07-stale'])
+            q.ledger['namespace'] = 'namespace-uid'
+            q.execute = lambda: None
+            q.diagnose, q.cleanup = (lambda: {}), (lambda: dict(state='removed'))
+
+            def replaced():
+                raise Failure('namespace was replaced')
+            q.verify_identity = replaced
+            q.kubectl = lambda *args, **kwargs: self.fail('nothing may be exec\'d')
+            q.run()
+            self.assertEqual(q.release_log, [])
+            skipped = [e for e in q.events if e['step'] == 'run-end-release-skipped']
+            self.assertEqual([e['error'] for e in skipped], ['namespace was replaced'])
+
+    def test_every_hold_is_released_only_after_unheld_work(self):
+        held = set(failure.fixture.CONCURRENT_HOLDS)
+        self.assertEqual(set(failure.RELEASE_AFTER), held)
+        self.assertEqual(failure.RELEASE_AFTER, {
+            'left.executor': ('right.executor', 'right.check-start'), 'early.executor': ('late.executor', 'late.check-start'),
+            'late.check': ('early.check', 'early.acceptance'), 'right.check': ('left.acceptance', 'restart')})
+        for hold, after in failure.RELEASE_AFTER.items():
+            with self.subTest(hold=hold):
+                self.assertFalse(set(after) & held)
+
+        def task_of(s, key):
+            return failure.task_named(s, PROJECT_UID, key)
+
+        def fact(s, phase, name):
+            # Each dependency the table names, as the procedure's own snapshot shows it at the release.
+            key, _, part = name.partition('.')
+            if name == 'restart':
+                return 'restarted' in phase
+            if part == 'executor':
+                return (failure.execution(task_of(s, key), 'stageExecution') or {}).get('settled') is True
+            if part == 'check':
+                return (failure.execution(task_of(s, key), 'stageCheckExecution') or {}).get('settled') is True
+            if part == 'check-start':
+                return bool(failure.live_pod(s, (failure.execution(task_of(s, key), 'stageCheckExecution') or {}).get('jobUID')))
+            return failure.task_accepted(task_of(s, key))
+        def starting(scene, key):
+            # The unheld sibling's executor and check start only after a few observations.
+            def value(q):
+                found = scene(q)
+                if q.calls <= 3:
+                    t = next(t for t in found['Task'] if t['metadata']['name'] == 'task-' + key)
+                    t['status']['stageExecution'].update(state='Running', settled=False)
+                    t['status'].pop('stageCheckExecution')
+                    found['Pod'] = []
+                return found
+            return value
+        for procedure, scene, receipts, run in (('a07-merge', starting(merge_scene, 'right'), MERGE_RECEIPTS, 'a07_merge'),
+                                                ('a07-stale', starting(stale_scene('refused'), 'late'), stale_receipts('refused'), 'a07_stale')):
+            with scripted(procedure, scene, receipts=receipts) as q:
+                seen, release = [], q.release
+
+                def releasing(name, q=q, scene=scene, seen=seen, release=release, **kw):
+                    s, phase = scene(q), set(q.phase)
+                    seen.append((name, {d: fact(s, phase, d) for d in failure.RELEASE_AFTER[name]}))
+                    return release(name, **kw)
+                q.release = releasing
+                try:
+                    getattr(q, run)()
+                except Exception:
+                    # A release out of order can break the scene; what the release saw is the finding.
+                    pass
+                for name, facts in seen:
+                    with self.subTest(release=name):
+                        self.assertEqual(facts, {d: True for d in facts})
+                self.assertEqual([n for n, _ in seen], list(failure.HOLDS[procedure]))
+                self.assertEqual(set(states(q).values()), {'PASS'})
+
+    def test_the_concurrent_group_restarts_once_per_restarting_procedure_on_its_own_thread(self):
+        def repair_scene(q):
+            # The repair restarts, then its acceptance meets a contradiction and the procedure ends.
+            reason = 'StageRepairExhausted' if 'restarted' in q.phase else 'StageRepairPlanning'
+            return snapshot([project('a07-repair')], [stage('FAILURE_A07_TOUR', [cond('Ready', 'False', reason)])])
+        scenes = {'a07-relay': (relay_scene, RELAY_RECEIPTS), 'a07-merge': (merge_scene, MERGE_RECEIPTS), 'a07-repair': (repair_scene, [])}
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            runnable(q, list(scenes))
+            views = {p: type('View', (), dict(phase=set(), calls=0))() for p in scenes}
+            restarts, lock = [], threading.Lock()
+
+            def list_objects():
+                view = views[q.seen.procedure]
+                view.calls += 1
+                return copy.deepcopy(scenes[q.seen.procedure][0](view))
+            q.list_objects = list_objects
+            q.receipts = lambda uid: (scenes[q.seen.procedure][1], [])
+            q.fixed_events = [RESET]
+            rotate, release, restart = q.rotate_manager, q.release, q.restart_manager
+
+            def rotate_manager(*args):
+                views[q.seen.procedure].phase.add('restarted')
+                return rotate(*args)
+
+            def releasing(name, **kw):
+                views[q.seen.procedure].phase.add('released:' + name)
+                return release(name, **kw)
+
+            def restart_manager(procedure, *args):
+                with lock:
+                    restarts.append((procedure, threading.current_thread().name))
+                return restart(procedure, *args)
+            q.rotate_manager, q.release, q.restart_manager = rotate_manager, releasing, restart_manager
+            q.together(list(scenes))
+            self.assertEqual(sorted(restarts), [(p, p) for p in sorted(scenes)])
+            events = [e for e in q.events if e['step'] == 'manager-restart']
+            self.assertEqual(sorted(e['procedure'] for e in events), sorted(scenes))
+            # Serialized: each restart deleted the Pod the one before it started.
+            self.assertEqual(sorted((e['previousPodUID'], e['podUID']) for e in events), [('m1', 'm2'), ('m2', 'm3'), ('m3', 'm4')])
+            self.assertEqual([e['procedure'] for e in q.events if e['step'] == 'procedure-failed'], ['a07-repair'])
+            self.assertEqual({p: s for p, s in ((c['procedure'], c['state']) for c in q.checks) if p != 'a07-repair'},
+                             {'a07-relay': 'PASS', 'a07-merge': 'PASS'})
+
+    def test_every_hold_belongs_to_exactly_one_procedure(self):
+        owners = {}
+        for procedure, holds in failure.HOLDS.items():
+            for hold in holds:
+                owners.setdefault(hold, []).append(procedure)
+        self.assertEqual({h: len(p) for h, p in owners.items()}, {h: 1 for h in owners})
+        self.assertEqual(set(failure.HOLDS), set(failure.PROCEDURES))
+        held = {k + '.executor' for k, t in failure.fixture.TASKS.items() if t.executor_hold} | \
+            {k + '.check' for k, t in failure.fixture.TASKS.items() if t.check_hold}
+        self.assertEqual(set(owners), held)
+        for hold, (procedure,) in owners.items():
+            # The hold's Task is planned only under its procedure's goal.
+            self.assertIn(hold.split('.')[0], failure.fixture.GOALS[failure.PROCEDURES[procedure][1]][1], hold)
+        self.assertEqual(failure.HOLDS['a07-relay'], ())
+        self.assertEqual(set(failure.fixture.CONCURRENT_HOLDS),
+                         {h for p in failure.PROCEDURES if p not in failure.EXCLUSIVE for h in failure.HOLDS[p]})
 
     def test_the_concurrent_endpoint_has_room_for_every_held_window(self):
         value = failure.overlay(NS, 'Y2E=')
         self.assertEqual(value['maxConcurrent'], failure.ENDPOINT_SLOTS)
         # Merge and stale each hold one check while their sibling runs; relay and repair need at least one more each.
         self.assertGreaterEqual(failure.ENDPOINT_SLOTS, 2 + 2 + 1 + 1)
+        concurrent = [h for p in failure.PROCEDURES if p not in failure.EXCLUSIVE for h in failure.HOLDS[p]]
+        self.assertLessEqual(len(concurrent), failure.ENDPOINT_SLOTS - 1)
+        # Worst case: every hold and a full tournament round of seats at once fills the endpoint; the rest queues.
+        self.assertEqual(len(concurrent) + failure.TOURNAMENT['n'] * failure.TOURNAMENT['panel']['k'], failure.ENDPOINT_SLOTS)
 
 
 class Manager:
-    """One manager Deployment. A deleted Pod is replaced after a few reads."""
+    """One manager Deployment and its leader Lease. A deleted Pod is replaced after a few reads,
+    and the new Pod leads once the old lease has expired, a few Lease reads later."""
 
-    def __init__(self):
+    def __init__(self, lease='moves', acquired='2026-12-17T10:00:00.000000Z'):
         self.pod, self.count, self.deleting, self.lock = 'm1', 1, 0, threading.Lock()
         self.deleted, self.execs, self.first_read = [], [], threading.Event()
+        self.mode, self.acquired, self.leader, self.transitions, self.expiring = lease, acquired, 'm1', 1, 0
 
     def read(self):
         with self.lock:
@@ -855,9 +1550,19 @@ class Manager:
                 if not self.deleting:
                     self.count += 1
                     self.pod = 'm' + str(self.count)
+                    self.expiring = 2
                 return None
             pod = self.pod
         return dict(metadata=dict(name='manager-' + pod, uid=pod), spec=dict(serviceAccountName='manager'))
+
+    def lease(self):
+        with self.lock:
+            if self.leader != self.pod and not self.deleting and self.mode != 'stuck':
+                self.expiring -= 1
+                if self.expiring <= 0:
+                    self.leader = self.pod
+                    self.transitions += self.mode != 'no-transition'
+            return lease('manager-' + self.leader, self.transitions, self.acquired)
 
     def delete(self, path, uid):
         with self.lock:
@@ -870,8 +1575,8 @@ class Manager:
 
 
 def managed(q, cluster):
-    q.manager = cluster.read
-    q.delete = cluster.delete
+    q.manager, q.lease, q.delete = cluster.read, cluster.lease, cluster.delete
+    q.rotate_manager = lambda *args: failure.Qualification.rotate_manager(q, *args)
 
     def kubectl(*args, **kwargs):
         if args[0] == 'logs':
@@ -885,6 +1590,29 @@ def managed(q, cluster):
             return b''
         raise AssertionError(args)
     q.kubectl = kubectl
+
+
+def valid(s, lease_):
+    return True, dict(read=True)
+
+
+class FakeLock:
+    """A manager lock another procedure holds for `held` seconds of the driver's clock."""
+
+    def __init__(self, q, held):
+        self.q, self.held, self.acquired = q, held, False
+
+    def acquire(self, timeout=-1):
+        if self.held > timeout:
+            self.q.processes.now += timeout
+            self.held -= timeout
+            return False
+        self.q.processes.now += self.held
+        self.held, self.acquired = 0, True
+        return True
+
+    def release(self):
+        self.acquired = False
 
 
 class ManagerTurns(unittest.TestCase):
@@ -904,9 +1632,13 @@ class ManagerTurns(unittest.TestCase):
         if errors:
             raise errors[0]
 
+    def restart(self, q, procedure='a07-relay', still_valid=valid):
+        return q.restart_manager(procedure, 'restart', 'the manager restarts', still_valid)
+
     def test_concurrent_restarts_each_rotate_their_own_pod(self):
         cluster, results = Manager(), []
         with scripted('a07-relay', lambda q: snapshot([])) as q:
+            q.procedures = ['a07-relay', 'a07-merge']
             managed(q, cluster)
             q.sleep = lambda seconds: threading.Event().wait(.01)
             read = cluster.read
@@ -920,16 +1652,181 @@ class ManagerTurns(unittest.TestCase):
                     pass
                 return read()
             q.manager = first_read
-            restart = lambda: results.append(failure.Qualification.restart_manager(q))
-            self.concurrently(restart, restart)
+            self.concurrently(lambda: results.append(self.restart(q, 'a07-relay')), lambda: results.append(self.restart(q, 'a07-merge')))
             self.assertEqual(sorted(r['previousPodUID'] for r in results), ['m1', 'm2'])
             self.assertEqual(sorted(r['podUID'] for r in results), ['m2', 'm3'])
+            for r in results:
+                # Completion is the new Pod leading, read only from the API server.
+                self.assertTrue(r['leaseHolder'].startswith('manager-' + r['podUID'] + '_'))
+                self.assertGreater(r['leaseTransitionsAfter'], r['leaseTransitionsBefore'])
+                self.assertEqual(r['preRestart'], dict(read=True))
+                self.assertEqual(set(r) >= {'leaseAcquireTime', 'turnWaitSeconds', 'restartSeconds', 'lockHolderAtArrival'}, True)
             # Each outgoing Pod's log is kept before it is deleted.
             self.assertEqual((q.root / 'manager-m1.log').read_bytes(), b'log of manager-m1')
             self.assertEqual((q.root / 'manager-m2.log').read_bytes(), b'log of manager-m2')
-            self.assertEqual(sorted(e['podUID'] for e in q.events if e['step'] == 'manager-restart'), ['m2', 'm3'])
+            restarts = [e for e in q.events if e['step'] == 'manager-restart']
+            self.assertEqual(sorted(e['podUID'] for e in restarts), ['m2', 'm3'])
+            self.assertEqual(sorted(e['procedure'] for e in restarts), ['a07-merge', 'a07-relay'])
 
-    def test_receipts_never_read_a_pod_being_restarted(self):
+    def test_completion_never_compares_the_lease_acquire_time(self):
+        for skew in ('2026-12-17T09:50:00.000000Z', '2026-12-17T10:10:00.000000Z'):
+            with self.subTest(acquired=skew), scripted('a07-relay', lambda q: snapshot([])) as q:
+                managed(q, Manager(acquired=skew))
+                result = self.restart(q)
+                self.assertEqual((result['podUID'], result['leaseAcquireTime']), ('m2', skew))
+
+    def test_a_lease_that_does_not_move_to_the_new_pod_fails_at_the_phase_bound(self):
+        for mode in ('stuck', 'no-transition'):
+            with self.subTest(lease=mode), scripted('a07-relay', lambda q: snapshot([])) as q:
+                managed(q, Manager(lease=mode))
+                with self.assertRaises(Failure):
+                    self.restart(q)
+                check = q.checks[-1]
+                self.assertEqual((check['name'], check['state']), ('restart', 'FAIL'))
+                self.assertEqual(check['observed']['error'], 'manager restart not complete within 120 s')
+                self.assertEqual(check['observed']['last']['podUID'], 'm2')
+                self.assertGreaterEqual(q.processes.now, failure.RESTART_SECONDS)
+                self.assertLessEqual(q.processes.now, failure.RESTART_SECONDS + failure.POLL_SECONDS)
+
+    def test_a_turn_held_past_its_bound_names_the_holder(self):
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            managed(q, Manager())
+            q.manager_lock = FakeLock(q, failure.TURN_SECONDS + 1)
+            q.lock_holder = dict(procedure='a07-merge', since=-5.0)
+            with self.assertRaises(Failure):
+                self.restart(q)
+            observed = q.checks[-1]['observed']
+            self.assertEqual(observed['error'], 'restart turn not obtained within 240 s')
+            self.assertEqual(observed['lockHolder'], dict(procedure='a07-merge', since=-5.0, heldSeconds=245.0))
+            self.assertEqual(q.processes.now, failure.TURN_SECONDS)
+
+    def test_a_holder_leaving_as_the_turn_times_out_is_still_named(self):
+        holder = dict(procedure='a07-merge', since=-5.0)
+
+        class Leaving(Scripted):
+            # Another thread's turn ends between any two reads of the holder.
+            @property
+            def lock_holder(self):
+                return self.holders.pop(0) if self.holders else None
+
+            @lock_holder.setter
+            def lock_holder(self, value):
+                self.holders = [value, value, value] if value else []
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            q.__class__ = Leaving
+            q.lock_holder = holder
+            managed(q, Manager())
+            q.manager_lock = FakeLock(q, failure.TURN_SECONDS + 1)
+            with self.assertRaises(Failure):
+                self.restart(q)
+            observed = q.checks[-1]['observed']
+            self.assertEqual(observed['error'], 'restart turn not obtained within 240 s')
+            self.assertEqual(observed['lockHolder'], dict(holder, heldSeconds=245.0))
+
+    def test_the_whole_turn_is_bounded_by_the_restart_bound(self):
+        # A slow re-read leaves the phases only what remains of the one bound.
+        cluster = Manager()
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            managed(q, cluster)
+
+            def slow(s, lease_):
+                q.processes.now += failure.RESTART_SECONDS - failure.POLL_SECONDS
+                return True, {}
+            with self.assertRaises(Failure):
+                self.restart(q, still_valid=slow)
+            self.assertEqual(q.checks[-1]['observed']['error'], 'manager restart not complete within 120 s')
+            self.assertLessEqual(q.processes.now, failure.RESTART_SECONDS + failure.POLL_SECONDS)
+
+    def test_a_halt_while_waiting_for_the_turn_restarts_nothing(self):
+        # The run clears the halt before cleanup; a waiter that saw it must not restart then.
+        cluster = Manager()
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            managed(q, cluster)
+            q.sleep = lambda seconds: threading.Event().wait(.01)
+            q.manager_lock.acquire()
+
+            def cleanup():
+                q.processes.halt.clear()
+                q.manager_lock.release()
+            halt, end = threading.Timer(.2, q.processes.halt.set), threading.Timer(1.5, cleanup)
+            halt.start(), end.start()
+            try:
+                with self.assertRaises(base.Stopped):
+                    self.restart(q)
+            finally:
+                halt.join(), end.join()
+            self.assertEqual(cluster.deleted, [])
+
+    def test_a_long_turn_is_never_a_stall(self):
+        # A held Project is frozen on purpose while it waits for its turn.
+        with scripted('a07-relay', frozen('a07-relay')) as q:
+            managed(q, Manager())
+            q.manager_lock = FakeLock(q, failure.STALL_SECONDS + 60)
+            result = self.restart(q)
+            self.assertEqual((result['podUID'], result['turnWaitSeconds']), ('m2', failure.STALL_SECONDS + 60))
+
+    def test_lost_pre_restart_state_deletes_nothing_and_a_later_restart_still_runs(self):
+        cluster = Manager()
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            q.procedures = ['a07-relay', 'a07-repair']
+            managed(q, cluster)
+            seen = []
+
+            def lost(s, lease_):
+                seen.append((s, lease_['spec']['holderIdentity']))
+                return False, dict(subPoint='settled')
+            with self.assertRaises(Failure):
+                self.restart(q, still_valid=lost)
+            observed = q.checks[-1]['observed']
+            self.assertEqual((observed['error'], observed['preRestart']), ('pre-restart state lost before the restart', dict(subPoint='settled')))
+            self.assertEqual(cluster.deleted, [])
+            # The raw snapshot is the re-read; it never feeds the thread's stall tracker.
+            self.assertEqual(seen[0], (snapshot([]), 'manager-m1_0f0e'))
+            self.assertIsNone(getattr(q.seen, 'snapshot', None))
+            self.assertEqual(self.restart(q, 'a07-repair')['podUID'], 'm2')
+
+    def test_a_restart_waits_for_the_turn_of_another_in_progress(self):
+        cluster, order = Manager(), []
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            q.procedures = ['a07-merge', 'a07-relay']
+            managed(q, cluster)
+            q.sleep = lambda seconds: threading.Event().wait(.01)
+            inside, proceed = threading.Event(), threading.Event()
+            rotate = q.rotate_manager
+
+            def slow(*args):
+                order.append(('rotate', threading.current_thread().name))
+                inside.set()
+                proceed.wait(5)
+                return rotate(*args)
+            q.rotate_manager = slow
+            results = {}
+
+            def merge():
+                threading.current_thread().name = 'a07-merge'
+                results['a07-merge'] = self.restart(q, 'a07-merge')
+
+            def relay():
+                threading.current_thread().name = 'a07-relay'
+                inside.wait(5)
+                threading.Timer(.3, proceed.set).start()
+                results['a07-relay'] = self.restart(q, 'a07-relay')
+            self.concurrently(merge, relay)
+            self.assertEqual(order, [('rotate', 'a07-merge'), ('rotate', 'a07-relay')])
+            self.assertEqual(results['a07-relay']['lockHolderAtArrival']['procedure'], 'a07-merge')
+            self.assertIsNone(results['a07-merge']['lockHolderAtArrival'])
+
+    def test_receipts_take_no_manager_turn(self):
+        cluster = Manager()
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            managed(q, cluster)
+            q.receipts = lambda uid: failure.Qualification.receipts(q, uid)
+            with q.manager_lock:
+                done = []
+                self.concurrently(lambda: done.append(q.receipts(PROJECT_UID)))
+            self.assertEqual(done, [([], [])])
+
+    def test_receipts_read_again_from_a_pod_rotated_during_the_read(self):
         cluster = Manager()
         with scripted('a07-relay', lambda q: snapshot([])) as q:
             managed(q, cluster)
@@ -940,9 +1837,20 @@ class ManagerTurns(unittest.TestCase):
 
             def restart():
                 started.wait(5)
-                failure.Qualification.restart_manager(q)
+                self.restart(q)
             self.concurrently(lambda: failure.Qualification.receipts(q, PROJECT_UID), restart)
-            self.assertEqual(cluster.execs, [('m1', True)])
+            # Only a read whose Pod was current before and after it counts.
+            self.assertEqual(cluster.execs[0], ('m1', False))
+            self.assertEqual(cluster.execs[-1], ('m2', True))
+
+    def test_receipts_fail_closed_when_the_pod_never_holds_still(self):
+        with scripted('a07-relay', lambda q: snapshot([])) as q:
+            pods = iter(range(10 ** 6))
+            q.manager = lambda: (lambda n: dict(metadata=dict(name='manager-m' + str(n), uid='m' + str(n))))(next(pods))
+            q.kubectl = lambda *args, **kwargs: b''
+            with self.assertRaisesRegex(Failure, 'receipt read'):
+                failure.Qualification.receipts(q, PROJECT_UID)
+            self.assertLessEqual(q.processes.now, failure.RECEIPT_SECONDS + failure.POLL_SECONDS)
 
 
 class Protocol(unittest.TestCase):
@@ -984,6 +1892,66 @@ class Protocol(unittest.TestCase):
             q.cleanup = lambda: order.append('cleanup') or dict(state='removed')
             self.assertEqual(q.run(), 'FAIL')
             self.assertEqual(order, ['restore', 'cleanup'])
+
+    def test_the_outcome_budget_policy_is_echoed_in_the_evidence(self):
+        for policy, o in (('alone', 13), ('contended-defect', 310)):
+            with self.subTest(policy=policy), tempfile.TemporaryDirectory() as root:
+                q = failure.Qualification(target(), root, Clock(), procedures=['a07-repair'], outcome_budget=policy)
+                q.save('RUNNING')
+                evidence = json.loads((pathlib.Path(root) / 'evidence.json').read_text())
+                self.assertEqual({k: evidence['budgetPolicy'][k] for k in ('outcome', 'O')}, dict(outcome=policy, O=o))
+                self.assertEqual(q.budget('a07-repair', 'tournament repair'), failure.budget('a07-repair', 'tournament repair', policy))
+                self.assertEqual(q.total, failure.total_seconds(policy))
+        self.assertEqual(json.loads(failure.json.dumps(failure.plan()))['budgetPolicy']['outcome'], 'alone')
+
+    def test_a_live_run_requires_the_humans_relay_decision(self):
+        def argv(root, *extra):
+            images = [f'--image={role}=example.invalid/{role}@sha256:' + '0' * 64 for role in failure.ROLES]
+            return ['execute', '--kubeconfig=/fake/kubeconfig', '--context=fake', '--node-uid=' + NODE_UID,
+                    '--namespace=' + NS, '--tide=/fake/tide', '--root=' + root, *images, *extra]
+        # A test never starts a live run, whatever the gate does.
+        never = mock.patch.object(failure.Qualification, 'run', lambda q: self.fail('a live run started'))
+        with tempfile.TemporaryDirectory() as parent, never:
+            root = str(pathlib.Path(parent) / 'run')
+            with self.assertRaisesRegex(Failure, '--relay-option'):
+                failure.main(argv(root))
+            self.assertFalse(pathlib.Path(root).exists())
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                failure.main(argv(root, '--relay-option=B'))
+            self.assertFalse(pathlib.Path(root).exists())
+        with tempfile.TemporaryDirectory() as root:
+            q = failure.Qualification(target(), root, Clock(), procedures=['a07-relay'], relay_option='A')
+            q.save('RUNNING')
+            self.assertEqual(json.loads((pathlib.Path(root) / 'evidence.json').read_text())['decisions'], dict(relay='A'))
+
+    def test_a_slow_outcome_dispatch_is_reported_with_what_overlapped_it(self):
+        def scene(q):
+            tour = stage('FAILURE_A07_TOUR', [cond('Ready', 'False', 'StageRepairRequested')],
+                         verificationExecution=exe('eval-1', 'jv1', 'Completed', True, 1))
+            draft = task('draft', [cond('StageReady', 'True', 'TaskAccepted', at='2026-12-17T10:00:00Z')])
+            draft['spec']['stageRef']['uid'] = 'uid-FAILURE_A07_TOUR'
+            outcome = dict(job('jv1', 'uid-FAILURE_A07_TOUR'))
+            outcome['metadata']['creationTimestamp'] = '2026-12-17T10:05:00Z'
+            return snapshot([project('a07-repair')], [tour], [draft], [outcome])
+        with scripted('a07-repair', scene) as q:
+            # Only API server times are compared with the interval; a host-clock time alone places nothing.
+            q.events += [dict(step='teardown-delete', at='2026-12-17T10:30:00Z', apiAt='2026-12-17T10:02:00Z', procedure='a07-merge'),
+                         dict(step='manager-restart', at='2026-12-17T09:00:00Z', apiAt='2026-12-17T10:03:00Z', procedure='a07-relay'),
+                         dict(step='manager-restart', at='2026-12-17T10:04:00Z', apiAt='2026-12-17T10:09:00Z', procedure='a07-merge'),
+                         dict(step='teardown-delete', at='2026-12-17T10:04:00Z', apiAt=None, procedure='a07-stale')]
+            with self.assertRaises(Failure):
+                q.a07_repair()
+            repairable = q.checks[0]
+            self.assertEqual((repairable['name'], repairable['state']), ('repairable', 'PASS'))
+            self.assertEqual(repairable['observed']['outcomeDispatchLatency'], 300)
+            slow = [e for e in q.events if e['step'] == 'outcome-dispatch-latency']
+            self.assertEqual(len(slow), 1)
+            self.assertEqual({k: slow[0][k] for k in ('procedure', 'wait', 'seconds')}, dict(procedure='a07-repair', wait='tournament repair', seconds=300))
+            self.assertEqual([(e['step'], e['procedure']) for e in slow[0]['overlapping']], [('teardown-delete', 'a07-merge'), ('manager-restart', 'a07-relay')])
+            self.assertEqual([(e['step'], e['procedure']) for e in slow[0]['unplaced']], [('teardown-delete', 'a07-stale')])
+            q.save('PASS')
+            evidence = json.loads((q.root / 'evidence.json').read_text())
+            self.assertEqual([e['seconds'] for e in evidence['outcomeDispatchLatency']], [300])
 
     def test_records_are_declared_and_single(self):
         with scripted('a07-merge', lambda q: snapshot([project('a07-merge')])) as q:

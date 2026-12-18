@@ -9,7 +9,7 @@ The installation, ledger, deadline, evidence scrub and UID-guarded cleanup come 
 The same requirements as `../stage-rollback-qualification/README.md`, plus:
 
 - The manager image must ship `git` and `sh`. Settlement receipts are read from the native repository inside the manager Pod.
-- About 35 minutes on a 4 CPU / 6 GiB node with 45 s Stage steps. `a06` and `a07-accept` run alone, one after the other; `a07-relay`, `a07-repair`, `a07-merge` and `a07-stale` then run together (see Schedule).
+- About 60 minutes on a 4 CPU / 6 GiB node with 45 s Stage steps. `a06` and `a07-accept` run alone, one after the other; `a07-relay`, `a07-repair`, `a07-merge` and `a07-stale` then run together (see Schedule).
 
 ## Run
 
@@ -25,10 +25,10 @@ scripts/stage-qualification-failure/failure.py execute \
   --image worker=REF@sha256:DIGEST --image credproxy=REF@sha256:DIGEST \
   --image push=REF@sha256:DIGEST --image reporter=REF@sha256:DIGEST \
   --image import=REF@sha256:DIGEST --image stub=REF@sha256:DIGEST \
-  --image git-http=REF@sha256:DIGEST
+  --image git-http=REF@sha256:DIGEST --relay-option A
 ```
 
-Add `--procedure a07-relay` (repeatable) to run a subset. The run has one 80 minute deadline, and each wait has its own budget (see Budgets). Exit 0 means every declared check of every selected procedure passed, no denial is outstanding and cleanup finished. A procedure stops at its first failed check; the others go on. Every check it never reached is recorded as `FAIL` with `the procedure stopped before this check`.
+`--relay-option` is required to execute: it names the human's relay decision (see Decisions), and `evidence.json` echoes it as `decisions.relay`. Add `--procedure a07-relay` (repeatable) to run a subset. Add `--outcome-budget=contended-defect` to opt in to the contended outcome-dispatch measurement (see Budgets). The run has one derived deadline, and each wait has its own budget (see Budgets). Exit 0 means every declared check of every selected procedure passed, no denial is outstanding and cleanup finished. A procedure stops at its first failed check; the others go on. Every check it never reached is recorded as `FAIL` with `the procedure stopped before this check`.
 
 ### Schedule
 
@@ -40,11 +40,45 @@ Add `--procedure a07-relay` (repeatable) to run a subset. The run has one 80 min
 
 What keeps the concurrent procedures exact:
 
-- **Restarts take turns.** `a07-relay`, `a07-repair` and `a07-merge` each restart the shared manager. Restarts and the in-Pod receipt reads hold one lock, so each restart deletes exactly the Pod it read and no receipt read meets a Pod being deleted. Each restart records its Pod UIDs and how long it waited for its turn in a `manager-restart` event, and each check records its time, so a check can be placed against every restart. A restart by another procedure can only delay a Project, never change what its checks assert; a restart that did would be the product defect `a07-*` `restart` exists to catch.
-- **Every outgoing manager log is kept** as `manager-<podUID>.log` before the Pod is deleted, since a later failure in another procedure would otherwise find that log gone. A failed procedure still keeps `<procedure>-manager.log` and `<procedure>-objects.json`.
-- **The fixture is shared but keyed.** `fault-injected` counts only `transport-reset` events for the `relay` Task, which only `a07-relay` has. Each hold is named after one Task and released once.
-- **The fixture endpoint has 8 slots.** The reviewed fixture registers 3, which would queue concurrent Jobs behind held windows; the overlay widens it for this driver only.
+- **Restarts are independent and take turns.** `a07-relay`, `a07-merge` and `a07-repair` each restart the shared manager once, on their own thread, at their own point. `manager_lock` serializes only the restarts, so each deletes exactly the Pod it read. There is no cross-procedure barrier.
+- **The turn and the restart have separate bounds.** A restart waits at most `TURN_SECONDS` (240 s, two other restarters × 120 s) for its turn. If it times out, its own `restart` check fails with `restart turn not obtained within 240 s`, and `observed.lockHolder` names the procedure holding the lock and for how long. Everything done under the turn — the re-read, the procedure's predicate, the delete and the wait for the new leader — shares one `RESTART_SECONDS` bound from the moment the turn is taken (120 s; a restart measured 13–19 s, including up to one 15 s lease expiry because the manager does not release on cancel). So no holder keeps the lock longer than 120 s, and two holders ahead fit inside one turn wait. The turn is taken in one-second slices that each check the run's halt, so a waiter that saw a halt never restarts the manager after the run clears it for cleanup. Neither wait is stall-checked, because a held Project is frozen on purpose.
+- **The restart point is re-verified under the turn.** Under the lock, the driver reads one raw snapshot (outside the stall tracker) and the leader Lease. The procedure's own predicate, plus its `pre-restart` contradiction rows, must still hold, or the check fails with `pre-restart state lost before the restart` and nothing is deleted. `a06` requires the denial in the ledger, the denied Role hash, and the Project status read at the denial. `a07-accept` requires the denial, the frozen gate status and the same check ID. `a07-merge` requires left accepted, and right's check live, unsettled and not `TaskIntegrationIncomplete`. `a07-repair` requires repair requested or planning, no acceptance, and no settled revision-2 evaluation.
+- **Completion reads only the API server.** A restart is complete when a Pod with a new UID is Ready, the Lease `holderIdentity` starts with `<newPodName>_`, and `leaseTransitions` exceeds the value read under the lock. `acquireTime` is recorded, never compared, so no node clock meets the host clock. Each `manager-restart` event and `restart` check records both Pod UIDs, the Lease holder, the transitions before and after, `turnWaitSeconds`, `restartSeconds`, the lock holder at arrival, and the pre-restart evidence.
+- **Receipts are read off the lock.** The native repository is on the Projects volume, not in the Pod. A receipt read execs into the current Pod and counts only when the same Pod is current after the exec. Otherwise it retries for 120 s, then fails that procedure's accounting closed.
+- **Every outgoing manager log is kept** as `manager-<podUID>.log` before the Pod is deleted. A failed procedure still keeps `<procedure>-manager.log` and `<procedure>-objects.json`.
+- **The fixture is shared but keyed.** `fault-injected` counts only `transport-reset` events for the `relay` Task, which only `a07-relay` has. `HOLDS` names the one procedure that owns each hold.
+- **The fixture endpoint has 8 slots.** The concurrent group holds at most 4 at once. In the worst case, 4 holds plus a full tournament round's 4 seats need all 8, and other unheld work queues. Queueing cannot deadlock, because every release waits only on unheld work or the procedure's own restart (`RELEASE_AFTER`): `left.executor` on right's executor settled and right's check started, `early.executor` on late's executor settled and late's check started, `late.check` on early's check settled and early accepted, and `right.check` on left accepted and the restart. A test reads each fact from the procedure's own snapshot at the moment it releases, so the table cannot drift from the code. It does lengthen steps beyond failure-1's sample.
 - **Deadlines are per thread** and share the run deadline. An interrupt halts every procedure before restore and cleanup run. Checks are reported in declared order, whatever order they finished in.
+
+#### Decisions
+
+- **Relay restarts at retry-prepared (option A).** There is no `relay.check` hold. Relay restarts once the attempt-1 check failed and a retry is prepared, as on 87f2057a, so the whole base point set is kept, `pre-bind` included. The re-read accepts `pre-bind` (no attempt-2 Job), `bound-no-pod` and `in-flight`, and records the one it met with the attempt-1 and attempt-2 identities and the Pod. If relay's turn outlasts its unheld retry (46–90 s measured), the re-read sees attempt 2 settled and fails closed. The rejected option B keeps `relay.check`, which pins only `in-flight`, and adds a second, unpinnable pre-bind restart case for one more restart and one more hold. Option A is the design's recommendation and the only one implemented. **Ratified 2026-12-18:** the human chose A. Execution still requires `--relay-option A`, which `evidence.json` records as `decisions.relay`, so every run names the decision it ran under.
+- **Merge: left is the only winner.** `left.executor` is released once right's check is live, and `right.check` is released only after the restart, so `winner, loser = 'left', 'right'`. Right accepted first means its hold was lost, which is now a contradiction. This tightens the check: before, the driver accepted either order.
+
+Rejected alternatives:
+
+- **Barrier rounds** (a shared relay+merge restart): save at most one R, off the critical path, and add partial rounds, cross-procedure state loss, failure propagation and generation races.
+- **One global round**: a held check would wait about 17 minutes, past the 900 s check wall clock.
+- **Staged apply keyed on a repair milestone**: relies on a duration estimate.
+- **A reader-writer restart-sensitive section**: risks writer starvation.
+- **A FIFO or priority lock**: at most two others can be ahead, so a plain lock already bounds the turn at 2 × `RESTART_SECONDS`.
+- **Comparing `acquireTime`** with the driver's clock: mixes the node clock with the host clock.
+- **Unbounded holds**: a crashed driver would pin Jobs until the product deadline.
+- **A `final.executor` hold for repair**: repair's window (about 590 s over 7 planner steps) already exceeds the turn and restart bounds.
+
+### Contradictions
+
+Every procedure wait, and each restart's re-read, carries a row in `CONTRADICTIONS`. A row is a condition (object, condition type, reason) or a driver-state test. A wait checks its rows on every snapshot before success, and fails at once with `observed.contradiction` = `{object, childKey or goal, type, status, reason, message, lastTransitionTime}`. This failure is distinct from `timed out` and `stalled`. Rows read only the status of the wait's own Project's objects and the driver's own records, never a manager log.
+
+- **Every wait** fails on Project `StageAdmissionEnabled` or `StageDispatchEnabled` `DisabledByManager`, on Project `StageReady=StageRuntimeUnavailable`, on Stage `StageAdmissionDisabled`, and on Task or Stage `StageDispatchDisabled`.
+- **Expected reasons** (`EXPECTED`) never fail. They include `failed`'s `TaskExecutorFailed`, `unknown`'s `TaskExecutorUnknown` after its deletion, relay's `TaskInfrastructureRetry`, late's `TaskIntegrationRecheckExhausted`, and right's `StageCheckHeld`. So do the transient holds (`NEVER`: `StageCheckHeld`, `StageRepairHeld`, `OutcomeIntentHeld`, `StageDispatchHeld`, `TaskAcceptancePending`, `StagePlanPending`, `RootStagesPending`, and the two acceptance-unverified reasons until their recovery is confirmed). The stall bound still covers these.
+- `StageCheckObserved=True` is **not** a contradiction for the gate check wait. The product writes it when check dispatch is observed (`stage_task_admission.go`), so it is present on the success path.
+
+### Teardown
+
+A failed procedure records `procedure-failed`, keeps its log and objects, then deletes its own Project by UID (`teardown-delete`, also listed in `teardowns`). Only after the delete is accepted does it release its own unreleased holds (`fixture-release`, `reason=teardown`). A deleting Project creates, binds and starts no further Job, check or acceptance, so the release only lets held Pods answer while their Jobs are deleted. Release alone would leave the failed Project reconciling (failure-1's 35 stale-base reconcile errors). Teardown never takes the manager lock and touches only its own Project and holds. A procedure stopped by a run-level halt is preserved but not torn down: its delete could only fail on the halt, and cleanup removes every Project. Its Job-deletion burst can slow a survivor's outcome dispatch, and that latency event lists the teardown.
+
+At run end, after the halt clears, the driver re-checks the node and namespace UIDs. If they match, it releases every unreleased hold of every selected procedure (`reason=run-end`), interrupts included, before restore and cleanup. If they do not match, it execs nothing and records `run-end-release-skipped`.
 
 ## What it checks
 
@@ -52,17 +86,56 @@ Each record in `evidence.json` `checks` carries the observed values and `PASS` o
 
 ### Budgets
 
-Each wait's budget is about 2-3x what it took in a passing run with 45 s Stage steps, never more than the former 900 s. A wait over several Stage steps also fails as `stalled` once its own Project's Jobs, Pods, executions and conditions stop changing for 150 s, which is over three steps and one manager restart. Progress never extends a budget.
+Contradictions and the 150 s stall bound decide every wait. A wait over several Stage steps fails as `stalled` once its own Project's Jobs, Pods, executions and conditions stop changing for 150 s. Budgets are backstops only, for work that keeps moving but never finishes, and progress never extends one. The set of stall-checked waits is unchanged from 87f2057a.
 
-| Budget | Seconds | Waits |
+`a06` and `a07-accept` keep their hand-set budgets (2.5–6× their measurements): first check 360 s, step 180 s, outcome 240 s, held exit 180 s, settle 240 s.
+
+The concurrent budgets come from one `MEASURED` table, taken from failure-1's Job timestamps, condition times and events:
+
+| | Meaning | Seconds |
 |---|---|---|
-| First check | 360 | A06 fault windows, `relay` retry, `gate` check Pod (stall-checked) |
-| First acceptance | 360 | `merge` and `stale` first acceptance (stall-checked) |
-| Step | 180 | holds and releases after restore or resume, sibling exit, gate acceptance |
-| Outcome | 240 | sibling and relay acceptance, Project acceptance, integration conflict, stale base, bounded exhaustion (stall-checked) |
-| Held exit | 180 | a released check exits in seconds; a lost release ends after 4 held rounds of 45 s |
-| Settle | 240 | `exact-settlement` quiet work (stall-checked) |
-| Tournament | 900 | `repairable` and `repair-accepted`: a 7-Job round, a Task and an evaluation each (stall-checked) |
+| B | apply → first planner Job | 30 |
+| S | Job created → next dependent Job created (max of 13; median 84) | 140 |
+| A | check or outcome complete → acceptance | 61 |
+| G | executor exit → dependent check Job created, concurrent | 110 |
+| C | unheld check created → complete | 47 |
+| X | released hold → exit | 10 |
+| R | what one manager restart adds to a straddling step | 110 |
+| T | tournament round: 7 × 84 + (140 − 84) | 644 |
+| O | last child accepted → outcome Job created: 13 alone; 310 contended (**defect-derived**) | 13 / 310 |
+| F | final accounting | 112 |
+| P0 | preflight → concurrent start | 580 |
+
+Each backstop is `ceil30(1.5 × Σ components)`. A wait adds R for each other restarting procedure that can land inside it (`K`: relay 2, merge 2, stale 3, repair 2), plus one R for the first wait after the procedure's own restart. Restarts add their hard bounds unscaled (240 s turn + 120 s under the turn); both bounds live in `MEASURED` with the measurements, and `COMPONENTS` derives each wait's R terms from `K`.
+
+| Wait | Components | O = 13 | O = 310 | failure-1 |
+|---|---|---|---|---|
+| relay retry | B + 3S + 2R | 1020 | 1020 | 256 |
+| relay acceptance | S + A + 3R | 810 | 810 | 46 |
+| relay Project acceptance | O + S + A + 2R | 660 | 1110 | unfinished at 240 |
+| merge one-accepted | B + 4S + X + A + 2R | 1350 | 1350 | 456 |
+| merge integration conflict | X + S + 3R | 720 | 720 | not reached |
+| stale early acceptance | B + 4S + X + A + 3R | 1500 | 1500 | 443 |
+| stale base | X + S + 3R | 720 | 720 | 36 |
+| repairable | B + 4S + T + 2A + O + S + 2R | 2610 | 3060 | over 890 |
+| repair acceptance | T + 3S + 2A + O + 3R | 2310 | 2760 | |
+| repair exhaustion | O + S + A + 2R | 660 | 1110 | about 380 |
+| settle | S + 2R (stale S + 3R) | 540 (720) | 540 (720) | |
+
+**Run deadline.** The run deadline is `ceil30(P0 + 1.5 × repair's critical path + 240 + 120)`, where the critical path counts each restart once. That is 6210 s, or 7560 s with the contended O. It is at least P0 plus every other concurrent procedure's own path. A wait cut off by the run deadline fails as `<wait> timed out at the run deadline (backstop <n> s)`, so no timeout is ever unattributed. The expected run is about 3500 s. The ceiling matters only for a slow but still moving tail, which can hold the node for up to about 2 hours.
+
+**O policy (ratified 2026-12-18: the strict default stays, and the product's outcome-dispatch latency is fixed rather than budgeted).** By default O is the single-Project measurement, 13 s. This fails closed: until the outcome-dispatch starvation under four Projects (`endpoint preflight inventory changed during observation`) is fixed, relay Project acceptance, repairable, repair-accepted and bounded-exhaustion are expected to fail. `--outcome-budget=contended-defect` opts in to 310 s, so that the rest of the matrix can still be qualified. `evidence.json` echoes the choice as `budgetPolicy`. In both modes, each wait that includes O records `outcomeDispatchLatency`: the last child's acceptance time to the outcome Job's creation time, both API server times. Relay's Project acceptance records it on `fault-injected`, the check that follows it. Any latency over 60 s is an `outcome-dispatch-latency` event that lists every `teardown-delete` and `manager-restart` inside it. Both are placed by their API server time (the Project's `deletionTimestamp`, the new manager Pod's `creationTimestamp`), so the comparison stays on one clock; an event whose API server time could not be read is listed under `unplaced`, never placed by the driver's clock. `evidence.json` surfaces these events at top level even when every check passes.
+
+**Holds.** Each concurrent-group hold lasts 17 held requests × 45 s = 765 s. Executors make 15 reads, the write and the final reply. Checks make 16 rounds and the verdict. That is 17–18 agent turns, within the 20-iteration default and far below `RECURSION_LIMIT` 100. 765 + 60 s grace fits both the 900 s check and the 1200 s executor wall clocks, read from source by the fit test. Each hold must outlive its span to release, computed from measured maxima:
+
+| Hold | Span | Seconds | Margin |
+|---|---|---|---|
+| `left.executor` | S + 2R + 30 | 390 | 375 |
+| `early.executor` | S + 3R + 30 | 500 | 265 |
+| `late.check` | X + G + C + A + 3R | 558 | 207 |
+| `right.check`, to the restart's delete | 4 + X + G + C + A + 2R + 240 + 4 | 696 | 69 |
+
+`fixture-hold` lines carry a per-hold `seq`. When `right.check` is released after the restart, the driver reads the highest `seq` at arrival. Every held request ends by itself after 45 s and the next one is held again, so a round running out between arrival and release is routine (often one in an ordinary run) and is only counted (`expiredCount`). `holdState` is `expired` only when the hold's final request (`finalRequest`, the verdict: request 17) answered unreleased, whether before or after the arrival; that is the event that would cut the 69 s margin. Otherwise it is `released`. Either way an expiry after the delete is reported rather than failed. **This departs from the design's text; the human ratified this reading on 2026-12-18.** The design calls the hold `expired` when any unreleased line follows the watermark. Because rounds run out routinely, that reading would report `expired` in ordinary runs. The literal reading is still in the record as `expiredCount > 0`, so ratifying either reading needs no new run. G and C come from one run (6 and 7 samples); each live run should add its samples so `MEASURED` can be re-derived.
 
 ### A06 `a06-failure`: failure holds, sibling progress, exact resume
 
@@ -90,7 +163,7 @@ Five Tasks: `blocked` (its check is held, then answers BLOCKED), `failed` (its e
 | Procedure | Check | Assertion |
 |---|---|---|
 | `a07-relay` | `retry-prepared` | The fixture resets the first check's TCP connection, and the Task shows `TaskInfrastructureRetry` or a second check |
-| | `restart` | The manager Pod is replaced during the retry |
+| | `restart` | The manager Pod is replaced during the retry, which has not settled; the sub-point (`pre-bind`, `bound-no-pod`, `in-flight`) is recorded |
 | | `retry-accepted` | Check attempt 2 of the same executor accepts the Task with a new check ID and Job |
 | | `fault-injected` | The fixture log has exactly one `transport-reset`. The receipts show attempt 1 `Failed`, then attempt 2 `Completed` |
 | `a07-repair` | `repairable` | The tournament Stage (`n=2`, two seats, dominance) gets REPAIRABLE and asks for repair (`StageRepairRequested`, `StageRepairPlanning` or a planner targeting revision 2) |
@@ -98,7 +171,7 @@ Five Tasks: `blocked` (its check is held, then answers BLOCKED), `failed` (its e
 | | `repair-accepted` | The Stage is accepted at admitted revision 2 by evaluation attempt 2 |
 | | `bounded-exhaustion` | A sibling Stage with `maxRepairAttempts: 0` ends in `StageRepairExhausted` after one evaluation and no repair planner |
 | | `tournament-rounds` | Planner receipts are exactly 7 Jobs (`n(1+k)+1`) for each of revisions 1 and 2, plus two outcome receipts |
-| `a07-merge` | `one-accepted` | Of two siblings writing the same line of `shared.txt`, exactly one is accepted first |
+| `a07-merge` | `one-accepted` | Of two siblings writing the same line of `shared.txt`, exactly one, `left`, is accepted first |
 | | `restart` | The manager Pod is replaced before the second integration |
 | | `conflict-held` | The other sibling reports `TaskIntegrationIncomplete` and stays unaccepted for 40 s while the first stays accepted |
 | `a07-stale` | `early-accepted` | The fast sibling is accepted |
@@ -123,10 +196,10 @@ Every A07 procedure also ends with `no-duplicate-executions` and `exact-settleme
 | `blocked.check`, `sibling.executor` | `projects/status` is denied and `can-i` answers `no` |
 | `unknown.executor` | never: its Job is deleted while it waits |
 | `gate.check` | `tasks/status` is denied and `can-i` answers `no` |
-| `left.executor` | `right`'s check Pod runs, so that check starts on the base without `left` |
-| `right.check` | `left` is accepted and the manager has restarted |
-| `early.executor` | `late`'s first check Pod runs, so that check starts on the base without `early` |
-| `late.check` | `early` is accepted |
+| `left.executor` | `right`'s check Pod runs, so that check starts on the base without `left` (765 s) |
+| `right.check` | `left` is accepted and the manager has restarted (765 s) |
+| `early.executor` | `late`'s first check Pod runs, so that check starts on the base without `early` (765 s) |
+| `late.check` | `early` is accepted (765 s) |
 
 ## Cleanup
 

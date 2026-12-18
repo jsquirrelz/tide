@@ -8,7 +8,9 @@ the driver can prove the fault happened from the inference Pod log.
 
 A held request waits until the driver releases its hold by creating a file named
 after it in RELEASES, then answers at once. Every later request of a released hold
-answers at once too. A lost release ends each request at HOLD_SECONDS.
+answers at once too. A lost release ends each request at HOLD_SECONDS. Each
+`fixture-hold` line carries `seq`, the hold's own request count, because the
+lines carry no time and the fixture Pod's clock is the node's.
 """
 import io
 import json
@@ -64,15 +66,18 @@ TASKS = dict([
     _task('sibling', executor_hold=True, executor_reads=8),
     _task('dependent'),
     _task('relay'),
-    _task('left', written='shared.txt', executor_hold=True, executor_reads=2),
-    _task('right', written='shared.txt', check_hold=True, check_rounds=3),
-    _task('early', executor_hold=True, executor_reads=2),
-    _task('late', check_hold=True, check_rounds=3),
+    # The concurrent group's holds each last 17 held requests (765 s): an executor's
+    # 15 reads, its write and its final reply; a check's 16 rounds and its verdict.
+    _task('left', written='shared.txt', executor_hold=True, executor_reads=15),
+    _task('right', written='shared.txt', check_hold=True, check_rounds=16),
+    _task('early', executor_hold=True, executor_reads=15),
+    _task('late', check_hold=True, check_rounds=16),
     _task('gate', check_hold=True, check_rounds=3),
     _task('draft'),
     _task('final'),
     _task('bounded'),
 ])
+CONCURRENT_HOLDS = ('left.executor', 'right.check', 'early.executor', 'late.check')
 # Checks whose transport is reset once, before any verdict exists.
 DROP_ONCE = ('relay',)
 STAGE_POLICY = {'commands': ['test -f README.md'], 'requiredArtifacts': ['README.md']}
@@ -272,6 +277,7 @@ class Holds:
 
     def __init__(self, directory=RELEASES, sleep=time.sleep, clock=time.monotonic):
         self.directory, self.sleep, self.clock = directory, sleep, clock
+        self.lock, self.counts = threading.Lock(), {}
 
     def released(self, name):
         return os.path.exists(os.path.join(self.directory, name))
@@ -279,12 +285,14 @@ class Holds:
     def wait(self, name):
         if not HOLD_NAME.fullmatch(name):
             raise ValueError('malformed hold ' + name)
+        with self.lock:
+            seq = self.counts[name] = self.counts.get(name, 0) + 1
         start = self.clock()
         while not self.released(name):
             if self.clock() - start >= HOLD_SECONDS:
-                return dict(hold=name, released=False, seconds=round(self.clock() - start, 1))
+                return dict(hold=name, released=False, seconds=round(self.clock() - start, 1), seq=seq)
             self.sleep(.5)
-        return dict(hold=name, released=True, seconds=round(self.clock() - start, 1))
+        return dict(hold=name, released=True, seconds=round(self.clock() - start, 1), seq=seq)
 
 
 def release_command(name):
