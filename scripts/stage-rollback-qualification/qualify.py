@@ -18,6 +18,7 @@ import select
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -110,12 +111,16 @@ def chart_values(target, admission, dispatch):
         workspaces=dict(pvc=dict(size='1Gi', accessModes=['ReadWriteOnce'])))
 
 
-def registry(namespace):
+def registry(namespace, max_concurrent=None):
     # The manager computes the digest and rejects one supplied by an operator.
-    return json.dumps([{k: v for k, v in shared.endpoint(namespace).items() if k != 'digest'}], separators=(',', ':'))
+    endpoint = {k: v for k, v in shared.endpoint(namespace).items() if k != 'digest'}
+    if max_concurrent is not None:
+        # Replacing the value keeps the canonical field order.
+        endpoint['maxConcurrent'] = max_concurrent
+    return json.dumps([endpoint], separators=(',', ':'))
 
 
-def adapt(documents, namespace, ca):
+def adapt(documents, namespace, ca, max_concurrent=None):
     """Apply the operator overlay the chart leaves open, and nothing else."""
     result, manager, hooks = [], 0, 0
     for value in documents:
@@ -131,7 +136,7 @@ def adapt(documents, namespace, ca):
                 hooks += 1
         if value['kind'] == 'Deployment' and value['metadata']['labels'].get('control-plane') == 'controller-manager':
             container = next(c for c in value['spec']['template']['spec']['containers'] if c['name'] == 'manager')
-            container['env'].append(dict(name='TIDE_INFERENCE_ENDPOINTS', value=registry(namespace)))
+            container['env'].append(dict(name='TIDE_INFERENCE_ENDPOINTS', value=registry(namespace, max_concurrent)))
             manager += 1
         result.append(value)
     if manager != 1 or not hooks:
@@ -142,7 +147,7 @@ def adapt(documents, namespace, ca):
 def post_render(path):
     import yaml
     settings = json.loads(pathlib.Path(path).read_text())
-    documents = adapt(yaml.safe_load_all(sys.stdin), settings['namespace'], settings['caBundle'])
+    documents = adapt(yaml.safe_load_all(sys.stdin), settings['namespace'], settings['caBundle'], settings.get('maxConcurrent'))
     yaml.safe_dump_all(documents, sys.stdout, sort_keys=False)
 
 
@@ -311,6 +316,50 @@ def gates_match(project, admission, dispatch):
 # ---------------------------------------------------------------- execution
 
 class Runner(shared.Processes):
+    """Deadlines are per thread, so concurrent procedures each keep their own scopes.
+
+    A new thread starts without a deadline and must open its own scope. Setting
+    `halt` ends every bounded wait at its next check.
+    """
+
+    def __init__(self):
+        self.local, self.halt = threading.local(), threading.Event()
+        super().__init__()
+
+    @property
+    def deadline(self):
+        return getattr(self.local, 'deadline', None)
+
+    @deadline.setter
+    def deadline(self, value):
+        self.local.deadline = value
+
+    def check(self):
+        if self.halt.is_set():
+            raise Failure('stopped')
+        super().check()
+
+    def limits(self, seconds):
+        self.check()
+        return super().limits(seconds)
+
+    def stop(self, p, hard):
+        """Only the main thread may install signal handlers; other threads stop their child without them."""
+        if threading.current_thread() is threading.main_thread():
+            return super().stop(p, hard)
+        if p.poll() is not None:
+            p.wait()
+            return
+        p.terminate()
+        try:
+            p.wait(timeout=max(0, (hard - self.clock()) / 2))
+        except subprocess.TimeoutExpired:
+            p.kill()
+            try:
+                p.wait(timeout=max(0, hard - self.clock()))
+            except subprocess.TimeoutExpired:
+                raise Failure('child wait UNKNOWN at absolute closure deadline')
+
     def first_line(self, args, seconds):
         """Read one line from a command that streams until it is stopped."""
         start = self.clock()
@@ -339,6 +388,8 @@ class Qualification:
         self.target, self.root, self.processes, self.sleep = target, pathlib.Path(root), processes or Runner(), sleep
         self.secrets, self.events, self.ca = [], [], ''
         self.switches = None
+        # Evidence is written from concurrent procedures through one temporary name.
+        self.lock = threading.RLock()
         self.ledger = dict(run=None, namespace=None, expected=[], created=[])
 
     # -- commands
@@ -384,9 +435,10 @@ class Qualification:
     def write(self, name, data):
         path = self.root / name
         temporary = self.root / (name + '.tmp')
-        temporary.write_bytes(data)
-        temporary.chmod(0o600)
-        temporary.replace(path)
+        with self.lock:
+            temporary.write_bytes(data)
+            temporary.chmod(0o600)
+            temporary.replace(path)
         return path
 
     def event(self, step, **fields):
@@ -394,13 +446,15 @@ class Qualification:
         self.save('RUNNING')
 
     def save(self, state, **fields):
-        data = shared.raw(dict(state=state, target=self.target.public(), events=self.events, **fields))
-        if len(data) > EVIDENCE_LIMIT:
-            raise Failure('evidence exceeds its bound')
-        for value in self.secrets:
-            if value in data or base64.b64encode(value) in data:
-                raise Failure('evidence would retain a credential')
-        return self.write('evidence.json', data)
+        # One lock around reading and writing, so the newest state is the one written last.
+        with self.lock:
+            data = shared.raw(dict(state=state, target=self.target.public(), events=self.events, **fields))
+            if len(data) > EVIDENCE_LIMIT:
+                raise Failure('evidence exceeds its bound')
+            for value in self.secrets:
+                if value in data or base64.b64encode(value) in data:
+                    raise Failure('evidence would retain a credential')
+            return self.write('evidence.json', data)
 
     def save_ledger(self):
         self.write('created.json', shared.raw(self.ledger))

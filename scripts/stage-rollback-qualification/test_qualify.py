@@ -5,6 +5,7 @@ import io
 import json
 import pathlib
 import tempfile
+import threading
 import unittest
 
 import yaml
@@ -430,6 +431,89 @@ class ChartTests(unittest.TestCase):
         self.assertNotIn(qualify.shared.NAMESPACES[0], text)
         for pin in qualify.shared.PINS.values():
             self.assertNotIn(pin, text)
+
+
+class ConcurrencyTests(unittest.TestCase):
+    """Procedures may run in threads that share one Runner and one evidence directory."""
+
+    def in_thread(self, work):
+        result = {}
+
+        def body():
+            try:
+                result['value'] = work()
+            except BaseException as error:
+                result['error'] = error
+        thread = threading.Thread(target=body)
+        thread.start()
+        thread.join(10)
+        if 'error' in result:
+            raise result['error']
+        return result.get('value')
+
+    def test_each_thread_keeps_its_own_deadline(self):
+        runner, entered, leave, seen = qualify.Runner(), threading.Event(), threading.Event(), {}
+        outer = runner.clock() + 3600
+
+        def narrow():
+            seen['start'] = runner.deadline
+            with runner.scope(runner.clock() + 60):
+                entered.set()
+                leave.wait(10)
+        with runner.scope(outer):
+            thread = threading.Thread(target=narrow)
+            thread.start()
+            entered.wait(10)
+            # Another thread's narrower scope neither shortens nor, on exit, replaces this one.
+            self.assertEqual(runner.deadline, outer)
+            leave.set()
+            thread.join(10)
+            self.assertEqual(runner.deadline, outer)
+        self.assertIsNone(seen['start'])
+
+    def test_halt_ends_every_bounded_wait(self):
+        runner = qualify.Runner()
+        runner.halt.set()
+        with self.assertRaisesRegex(qualify.Failure, 'stopped'):
+            runner.check()
+        with self.assertRaisesRegex(qualify.Failure, 'stopped'):
+            runner.call(['true'])
+
+    def test_a_worker_thread_can_stop_an_overdue_child(self):
+        runner = qualify.Runner()
+        with runner.scope(runner.clock() + 30):
+            def overdue():
+                with self.assertRaises(qualify.Failure):
+                    runner.call(['sleep', '5'], seconds=.3)
+                return runner.receipts[-1]['actualWaitExit']
+            self.assertIsNotNone(self.in_thread(overdue))
+
+    def test_concurrent_evidence_writes_stay_whole(self):
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory, qualify.Runner(), lambda seconds: None)
+            threads = [threading.Thread(target=lambda n=n: [q.event('step', n=n, i=i) for i in range(40)]) for n in range(6)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(30)
+            evidence = json.loads((pathlib.Path(directory) / 'evidence.json').read_text())
+            self.assertEqual(len(evidence['events']), 240)
+            self.assertEqual(len(q.events), 240)
+
+    def test_endpoint_slots_follow_the_overlay(self):
+        default = json.loads(qualify.registry(NS))[0]
+        widened = json.loads(qualify.registry(NS, 8))[0]
+        self.assertEqual(widened.pop('maxConcurrent'), 8)
+        self.assertEqual(list(widened), [k for k in default if k != 'maxConcurrent'])
+        self.assertEqual(list(json.loads(qualify.registry(NS, 8))[0]), list(default))
+        manager = dict(apiVersion='apps/v1', kind='Deployment', metadata=dict(name='m', labels={'control-plane': 'controller-manager'}),
+                       spec=dict(template=dict(spec=dict(containers=[dict(name='manager', env=[])]))))
+        hook = dict(apiVersion='admissionregistration.k8s.io/v1', kind='ValidatingWebhookConfiguration', metadata=dict(name='h'),
+                    webhooks=[dict(clientConfig={})])
+        for slots, expected in ((None, default['maxConcurrent']), (8, 8)):
+            rendered = qualify.adapt([copy.deepcopy(manager), copy.deepcopy(hook)], NS, 'Y2E=', slots)
+            env = rendered[0]['spec']['template']['spec']['containers'][0]['env'][0]
+            self.assertEqual(json.loads(env['value'])[0]['maxConcurrent'], expected)
 
 
 if __name__ == '__main__':
