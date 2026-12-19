@@ -580,9 +580,20 @@ class Flow(qualify.Qualification):
         self.call('tide apply', self.tide_args('apply', '-f', str(manifest)))
         return self.project(name, self.stage_task_snapshot())['metadata']['uid']
 
+    def prepare(self):
+        super().prepare()
+        self.build_plan_digest()
+
+    def build_plan_digest(self):
+        """Compile the digest helper once per run, so each digest is one process rather than a go run."""
+        self.call('plan digest build', ['go', '-C', str(REPO), 'build', '-o', str(self.root / 'plandigest'),
+                                        './scripts/stage-qualification-flow/plandigest'], seconds=300)
+
     def plan_digest(self, request):
-        output = self.call('plan digest', ['go', '-C', str(REPO), 'run', './scripts/stage-qualification-flow/plandigest'],
-                           input_bytes=shared.raw(request), seconds=300)
+        binary = self.root / 'plandigest'
+        if not binary.is_file():
+            raise Failure('plan digest helper is not built')
+        output = self.call('plan digest', [str(binary)], input_bytes=shared.raw(request), seconds=60)
         digest = output.decode().strip()
         if len(digest) != 64:
             raise Failure('plan digest helper returned no digest')

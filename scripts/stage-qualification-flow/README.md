@@ -34,7 +34,8 @@ python3 -B scripts/stage-qualification-flow/flow.py execute \
 
 `--procedure A08` (repeatable) narrows the run. `cleanup --root <dir>` with the
 same identity flags removes a retained run by UID. Go must be on `PATH`: plan
-digests for reviewed rescope replacements come from `go run ./plandigest`,
+digests for reviewed rescope replacements come from `./plandigest`, built once
+into the run root during prepare,
 which mirrors `internal/stage/rescope.go`'s own resolution.
 
 The run takes up to three hours, one absolute deadline shared by every step.

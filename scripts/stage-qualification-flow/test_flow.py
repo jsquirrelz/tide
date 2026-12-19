@@ -501,6 +501,34 @@ class SettledTests(unittest.TestCase):
                 self.assertGreater(after, qualify.STEP_SECONDS - 200, 'an unobservable outcome waits out its step')
 
 
+class PlanDigestTests(unittest.TestCase):
+    def test_the_helper_is_built_once_into_the_run_root(self):
+        calls = []
+
+        class Go(qualify.Runner):
+            def call(self, args, seconds=30, input_bytes=None, limit=64 * 1024**2, allow_nonzero=False):
+                calls.append((args, input_bytes))
+                if args[0] != 'go':
+                    return b'a' * 64 + b'\n'
+                pathlib.Path(args[args.index('-o') + 1]).write_bytes(b'')
+                return b''
+        with tempfile.TemporaryDirectory() as directory:
+            f = flow.Flow(target(), directory, ('A08',), Go())
+            f.build_plan_digest()
+            digests = [f.plan_digest(dict(request=n)) for n in range(3)]
+            (build,), runs = [c for c, _ in calls if c[0] == 'go'], calls[1:]
+            binary = str(pathlib.Path(directory) / 'plandigest')
+            self.assertEqual(build, ['go', '-C', str(flow.REPO), 'build', '-o', binary, './scripts/stage-qualification-flow/plandigest'])
+            self.assertEqual([args for args, _ in runs], [[binary]] * 3)
+            self.assertEqual([json.loads(data) for _, data in runs], [dict(request=n) for n in range(3)])
+            self.assertEqual(digests, ['a' * 64] * 3)
+
+    def test_a_digest_needs_the_built_helper(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        with self.assertRaisesRegex(flow.Failure, 'not built'):
+            f.plan_digest({})
+
+
 class A08AcceptanceTests(unittest.TestCase):
     def test_acceptance_is_not_awaited_once_the_join_cannot_recover(self):
         f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
