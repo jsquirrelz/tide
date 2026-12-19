@@ -335,11 +335,13 @@ class A09Tests(unittest.TestCase):
 
         def delete(job_uid):
             lost.running_at_delete, lost.deleted = lost.running(), True
+        f.lose_job = delete
 
         def start(previous):
             lost.manager = True
             return dict(uid='new')
-        f.stop_manager, f.delete_job, f.start_manager = stop, delete, start
+        f.stop_manager, f.start_manager = stop, start
+        f.delete_job = lambda job_uid: self.fail('a graceful delete lets the holder finish')
         return lost, f.a09_lost_job('p', 'P')[1]
 
     def test_lost_executor_is_deleted_while_its_container_runs(self):
@@ -353,6 +355,19 @@ class A09Tests(unittest.TestCase):
                 lost, observed = self.trial(finish_after=0, always_unknown=always_unknown)
                 self.assertFalse(observed['holderRunningAtDeletion'])
                 self.assertFalse(observed['passed'])
+
+
+class LoseJobTests(unittest.TestCase):
+    def test_the_job_goes_first_then_its_pods_die_without_grace(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        pods = [dict(metadata=dict(name='j-1', uid='pod', ownerReferences=[dict(uid='J')])),
+                dict(metadata=dict(name='other', uid='o', ownerReferences=[dict(uid='K')]))]
+        f.snapshot = lambda: dict(Job=[dict(metadata=dict(name='j', uid='J'))], Pod=pods)
+        deleted = []
+        f.delete_raw = lambda path, uid, grace=None: deleted.append((path.rsplit('/', 2)[-2], uid, grace))
+        f.wait = lambda label, check, seconds=0: True
+        f.lose_job('J')
+        self.assertEqual(deleted, [('jobs', 'J', None), ('pods', 'pod', 0)])
 
 
 class A10Tests(unittest.TestCase):
@@ -511,6 +526,11 @@ class JudgmentTests(unittest.TestCase):
         unknown = dict(replaced, state='Unknown')
         passed, observed = self.exact(history=[live, unknown], **covered)
         self.assertIn('unknown classification differs', observed['problems'])
+        present = dict(replaced, archived=False)
+        passed, observed = self.exact(history=[dict(live, archived=False), present], **covered)
+        self.assertTrue(passed, 'a replaced attempt whose Job still exists is a retained receipt too')
+        passed, observed = self.exact(history=[dict(present, settledCents=None, state='Running')], **covered)
+        self.assertFalse(passed, 'an unsettled Job is not a receipt')
 
     def test_join_hold_needs_the_stale_pin_and_no_dispatch(self):
         f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
@@ -706,6 +726,8 @@ class InputTests(unittest.TestCase):
         for name, replies, live_revision, versions, exits in (
                 ('preview', [stale, (0, 'affects'), (0, 'requested')], 1, ['42', '43', '43'], (0, 0)),
                 ('force', [(0, 'affects'), stale, (0, 'affects'), (0, 'requested')], 1, ['42', '42', '43', '43'], (0, 0)),
+                ('server lock', [(0, 'affects'), (1, 'Error: stage resourceVersion changed\n'), (0, 'affects'), (0, 'requested')], 1,
+                 ['42', '42', '43', '43'], (0, 0)),
                 ('revision moved', [stale], 2, ['42'], (1, None)),
                 ('bounded', [stale] * 3, 1, ['42', '43', '43'], (1, None))):
             with self.subTest(case=name):

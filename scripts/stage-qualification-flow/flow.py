@@ -69,7 +69,8 @@ SLOTS = (('Stage', 'plannerExecution', 'planner'), ('Stage', 'verificationExecut
 # opportunity to appear before a Project that cannot be accepted counts as quiet.
 QUIET_SECONDS = 45
 RESCOPE_INSPECTIONS = 3
-STALE_SNAPSHOT = 'Stage snapshot changed, inspect again'
+# The CLI's own check, and the API server's optimistic lock on the spec patch.
+STALE_SNAPSHOT = ('Stage snapshot changed, inspect again', 'stage resourceVersion changed')
 LEADER_LEASE = 'tide-controller-leader.tideproject.k8s'
 PLANNER_FULL = 'stage planning preparation held: ancestor Stage planner concurrency is full'
 FILES = {'first': 'fixture first', 'third': 'fixture third', 'second': 'fixture second'}
@@ -231,13 +232,14 @@ def settlement(snapshot, project, budget, unknown, history):
 
     history holds the dashboard's dispatch rows, or None when retained receipts are
     unobservable. A replaced attempt's receipt leaves its live slot and stays only in
-    that archive, so each archived Job not bound to a live receipt counts once.
+    the archive; the inventory shows it as a settled row, on its Job's row while that
+    Job exists. Each settled row not bound to a live receipt counts once.
     """
     rows = receipts(snapshot, project['metadata']['uid'])
     spend = project.get('status', {}).get('budget', {})
     ids = [r['id'] for r in rows]
     bound = {r['jobUID'] for r in rows if r['jobUID']}
-    archived = [d for d in history or [] if d.get('archived') and d.get('uid') not in bound]
+    archived = [d for d in history or [] if (d.get('archived') or d.get('settledCents') is not None) and d.get('uid') not in bound]
     total = sum(r['cents'] for r in rows if type(r['cents']) is int) + sum(d['settledCents'] for d in archived if type(d.get('settledCents')) is int)
     attribution = (budget or {}).get('attribution')
     observed = dict(
@@ -453,13 +455,27 @@ class Flow(qualify.Qualification):
         self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=1')
         return self.await_manager(previous)
 
-    def delete_job(self, job_uid):
+    def lose_job(self, job_uid):
+        """Remove one Job, then kill its Pods without grace, so its work cannot finish.
+
+        The Job goes first, so its controller cannot replace a killed Pod; a zero grace
+        period shortens the deletion that garbage collection already started.
+        """
+        pods = [p for p in self.snapshot()['Pod'] if any(o['uid'] == job_uid for o in p['metadata'].get('ownerReferences', []))]
+        return self.delete_job(job_uid, kill=pods)
+
+    def delete_job(self, job_uid, kill=()):
         """Remove one Job by UID, as the TTL controller would, and wait until it and its Pods are gone."""
         snapshot = self.snapshot()
         job = next((j for j in snapshot['Job'] if j['metadata']['uid'] == job_uid), None)
         if job is None:
             raise Failure('Job to delete is absent')
         self.delete_raw(f"/apis/batch/v1/namespaces/{self.target.namespace}/jobs/{job['metadata']['name']}", job_uid)
+        for pod in kill:
+            try:
+                self.delete_raw(f"/api/v1/namespaces/{self.target.namespace}/pods/{pod['metadata']['name']}", pod['metadata']['uid'], grace=0)
+            except Failure:
+                pass
 
         def gone():
             s = self.snapshot()
@@ -655,7 +671,8 @@ class Flow(qualify.Qualification):
     def rescope(self, scope, request, mode, replacement, reason, replacement_ref=None):
         """Preview, then force. A replacement_ref asks the manager to retain the commit from that remote branch first.
 
-        The CLI refuses a Stage whose resourceVersion moved since inspection. A running
+        The CLI refuses a Stage whose resourceVersion moved since inspection, and so does the
+        API server when the spec patch races a status write. A running
         Stage's status moves on its own, so inspect again, up to RESCOPE_INSPECTIONS times,
         while the admitted revision key is still the one first inspected.
         """
@@ -670,7 +687,7 @@ class Flow(qualify.Qualification):
             preview = self.tide_output(*args, '--dry-run')
             applied = self.tide_output(*args, '--force') if preview[0] == 0 else (None, 'not attempted')
             refused = applied if preview[0] == 0 else preview
-            if refused[0] == 0 or STALE_SNAPSHOT not in refused[1] or inspection == RESCOPE_INSPECTIONS:
+            if refused[0] == 0 or not any(m in refused[1] for m in STALE_SNAPSHOT) or inspection == RESCOPE_INSPECTIONS:
                 break
             live = next((v for v in self.snapshot()['Stage'] if v['metadata']['uid'] == scope['metadata']['uid']), None)
             if live is None or live.get('status', {}).get('admittedRevision', {}).get('key') != key:
@@ -928,7 +945,7 @@ class Flow(qualify.Qualification):
                 return dict(running=True, receipt=next(r for r in receipts(s, uid) if r['id'] == holder['id']))
             return self.job_finished(s, holder['jobUID']) and dict(running=False, receipt=next(r for r in receipts(s, uid) if r['id'] == holder['id']))
         at_deletion = self.wait('holding executor container', started)
-        self.delete_job(holder['jobUID'])
+        self.lose_job(holder['jobUID'])
         outage = at_deletion['receipt']
         replacement = self.start_manager(previous)
         unknown = self.wait('lost executor settlement', lambda: (lambda r: r if r['settled'] else None)(
