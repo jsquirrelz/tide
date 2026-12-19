@@ -10,8 +10,34 @@ every dispatch uses the reviewed deterministic endpoint from
 Installation, identity checks, the post-renderer overlay (namespace-scoped
 webhooks, local certificates), the `created.json` ledger, fail-closed
 `evidence.json` and UID-exact cleanup are imported from
-`../stage-rollback-qualification/qualify.py`. Neither sibling directory is
-modified.
+`../stage-rollback-qualification/qualify.py`.
+
+## Fixture holds
+
+The inference Deployment serves `flow_server.py`, a layer over the reviewed
+endpoint (loaded unchanged) that reuses `../stage-qualification-failure/fault_server.py`
+for its holds. It changes only the reviewed pacing sleep of executor requests:
+instead of 12 s (17 s for `INSPECT_WORKTREE`), each request waits on a hold the
+driver releases with `kubectl exec`. A held request ends by itself after
+`HOLD_SECONDS` (45 s, below the worker's 60 s timeout), so an INSPECT executor
+left unreleased still ends within eight such requests. Every response is the
+reviewed endpoint's own. Planner, outcome and check requests keep the reviewed
+2 s pacing, because A09's contention and A10's planner outage read their windows
+from those Jobs.
+
+| Hold | Serves | Held until |
+|---|---|---|
+| `inspect.executor` | the reviewed `PARALLEL_DEPTH_FIRST` executor | A08: Draining is observed. A10 outage: the manager is stopped after the bind-continuity window. Open for A10's reservation Project. |
+| `culled.executor` | A08 revision 2 (`FLOW_HOLD:culled` in its reviewed prompt) | never: the cull deletes its Job |
+| `plain.executor` | every other executor | A09 execution Project: the holder's Job is deleted. Open elsewhere. |
+
+Each procedure sets the holds it depends on before its first Project, so a
+procedure run alone starts from a known state.
+
+A settlement wait whose Project stays quiet, with the same receipts, acceptance,
+conditions and accounting problems for 45 s (longer than the controllers' 30 s
+requeue) while budget and history were read on every poll, fails at once with
+that observation instead of at the 600 s step bound.
 
 ## Running
 

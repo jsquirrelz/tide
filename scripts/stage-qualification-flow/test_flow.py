@@ -13,6 +13,8 @@ import flow
 qualify = flow.qualify
 NODE = '11111111-2222-3333-4444-555555555555'
 NS = 'tide-offline'
+# A held request ends by itself after the fixture's bound; an INSPECT executor makes eight.
+HOLD_CAP = 8 * 45
 LANES = (('Stage', 'plannerExecution', 'plan', 3), ('Task', 'stageExecution', 'task', 120),
          ('Task', 'stageCheckExecution', 'check', 3), ('Stage', 'verificationExecution', 'outcome', 3))
 
@@ -36,6 +38,8 @@ class World(qualify.Runner):
         self.projects, self.stages, self.tasks, self.jobs, self.pods = {}, {}, {}, {}, {}
         self.replicas, self.manager, self.lease, self.lease_expiry = 1, None, '', 0.
         self.deleted, self.commands = [], []
+        # Fixture holds, as the flow layer serves them: every hold starts closed.
+        self.gates, self.gate_log, self.created = {}, [], []
         self.spawn()
 
     def clock(self):
@@ -81,10 +85,21 @@ class World(qualify.Runner):
 
     def advance(self):
         for job in self.jobs.values():
-            if not job['done'] and self.now >= job['start'] + job['duration']:
-                job['done'] = True
-                pod = self.pods[job['pod']]
-                pod['status'] = dict(phase='Succeeded', containerStatuses=[dict(name='subagent', state=dict(terminated=dict(exitCode=0)))])
+            if job['done']:
+                continue
+            if job['hold']:
+                opened = self.gates.get(job['hold'])
+                if opened is not None and self.now >= max(job['start'], opened) + 3:
+                    job['ended'] = 'released'
+                elif self.now >= job['start'] + HOLD_CAP:
+                    job['ended'] = 'cap'
+                else:
+                    continue
+            elif self.now < job['start'] + job['duration']:
+                continue
+            job['done'] = True
+            pod = self.pods[job['pod']]
+            pod['status'] = dict(phase='Succeeded', containerStatuses=[dict(name='subagent', state=dict(terminated=dict(exitCode=0)))])
         for project in self.projects.values():
             self.step(project)
 
@@ -100,12 +115,12 @@ class World(qualify.Runner):
                                                spec=dict(projectRef=ref('Project', project['metadata']['name'], uid),
                                                          stageRef=dict(uid=root['metadata']['uid'], revision=1)), status={})
             e = self.receipt(owner, slot, lane)
-            if e is None or not e.get('settled') and not self.dispatch(project, e, duration):
+            if e is None or not e.get('settled') and not self.dispatch(project, e, duration, 'inspect.executor' if lane == 'task' else None):
                 return
         if self.leading():
             project['status']['conditions'] = [dict(type='StageReady', status='True', reason='StageProjectAccepted')]
 
-    def dispatch(self, project, e, duration):
+    def dispatch(self, project, e, duration, hold=None):
         """One boundary per call while leading. True once the receipt is settled."""
         if not self.leading():
             return False
@@ -117,7 +132,7 @@ class World(qualify.Runner):
             e['dispatchStartedAt'] = self.stamp()
             return False
         if 'jobUID' not in e:
-            e.update(jobUID=self.create_job(e, duration), state='Running')
+            e.update(jobUID=self.create_job(e, duration, hold), state='Running')
             return False
         if e['state'] == 'Running':
             job = self.jobs.get(e['jobUID'])
@@ -137,10 +152,11 @@ class World(qualify.Runner):
     def stamp(self):
         return '2026-12-17T00:%02d:%02dZ' % divmod(int(self.now), 60)
 
-    def create_job(self, e, duration):
+    def create_job(self, e, duration, hold=None):
         uid = self.uid('job')
         pod = self.uid('pod')
-        self.jobs[uid] = dict(name=e['jobName'], uid=uid, start=self.now, duration=duration, done=False, pod=pod)
+        self.jobs[uid] = dict(name=e['jobName'], uid=uid, start=self.now, duration=duration, done=False, pod=pod, hold=hold)
+        self.created.append(self.jobs[uid])
         self.pods[pod] = dict(name=e['jobName'] + '-pod', uid=pod, job=uid, status=dict(phase='Running', containerStatuses=[
             dict(name='subagent', containerID=self.uid('container'), state=dict(running=dict(startedAt=self.stamp())))]))
         return uid
@@ -213,6 +229,17 @@ class World(qualify.Runner):
         if verb == 'logs':
             assert args[1:3] == ['-n', NS] and '--tail=-1' in args, args
             return f'log of {args[3]}\n'.encode()
+        if verb == 'exec':
+            assert args[1:5] == ['-n', NS, 'deployment/inference', '--'], args
+            command, name = args[5:], args[-1]
+            if command == flow.fixture.release_command(name):
+                self.gates.setdefault(name, self.now)
+            elif command == flow.fixture.close_command(name):
+                self.gates.pop(name, None)
+            else:
+                raise AssertionError(args)
+            self.gate_log.append((self.now, name, name in self.gates, self.manager is not None))
+            return b''
         if verb == 'scale':
             self.replicas = int(args[-1].split('=')[1])
             if self.replicas and not self.manager:
@@ -345,12 +372,28 @@ class A09Tests(unittest.TestCase):
             return dict(uid='new')
         f.stop_manager, f.start_manager = stop, start
         f.delete_job = lambda job_uid: self.fail('a graceful delete lets the holder finish')
+        self.gated = []
+        f.gates = lambda **states: self.gated.append((states, lost.deleted))
         return lost, f.a09_lost_job('p', 'P')[1]
 
     def test_lost_executor_is_deleted_while_its_container_runs(self):
         lost, observed = self.trial(finish_after=40)
         self.assertLess(lost.stopped_at, lost.started, 'the manager stops before the holder runs, so it cannot observe its end')
         self.assertTrue(observed['passed'], observed)
+        self.assertEqual(self.gated, [(dict(plain=True), True)], 'the held sibling is released only after the holder is lost')
+
+    def test_the_holder_is_held_from_before_its_project_exists(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        order = []
+        f.gates = lambda **states: order.append(states)
+
+        def project(*args):
+            order.append('project')
+            raise flow.Failure('stop')
+        f.limited_project = project
+        with self.assertRaises(flow.Failure):
+            f.a09()
+        self.assertEqual(order, [dict(plain=False), 'project'])
 
     def test_a_holder_that_finished_before_deletion_is_not_a_lost_job(self):
         for always_unknown in (False, True):
@@ -410,6 +453,13 @@ class A10Tests(unittest.TestCase):
         self.assertEqual(observed['ttl-before-observation']['final']['state'], 'Completed')
         # Each outage killed or stopped a manager without a grace period.
         self.assertTrue(all('/pods/' in p or '/jobs/' in p for p in world.deleted))
+        # Every held executor ran until the driver released it, never to the fixture's bound.
+        held = [j for j in world.created if j['hold']]
+        self.assertEqual([j['ended'] for j in held], ['released', 'released'])
+        # The outage executor is released only once no manager runs, so its end is unobserved.
+        opened = [(at, managed) for at, name, released, managed in world.gate_log if name == 'inspect.executor' and released]
+        self.assertEqual([managed for _, managed in opened], [True, False])
+        self.assertLess(held[1]['start'], opened[1][0])
 
     def test_each_defect_fails_its_own_check(self):
         for fault, failed in {
@@ -438,6 +488,7 @@ class SettledTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         f = flow.Flow(target(), directory.name, ('A10',), world, world.sleep)
         f.run_id = 'offline'
+        f.gates(inspect=True)
         f.apply_project('p', 'PARALLEL_DEPTH_FIRST', ('first',))
         patch(f)
         quiet_at = []
@@ -527,6 +578,86 @@ class PlanDigestTests(unittest.TestCase):
         f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
         with self.assertRaisesRegex(flow.Failure, 'not built'):
             f.plan_digest({})
+
+
+class Stop(Exception):
+    pass
+
+
+class A08DrainHoldTests(unittest.TestCase):
+    """The revision 1 executor is held until Draining is observed, and released however that wait ends."""
+
+    def drain(self, state):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f.run_id = 'offline'
+        pod = dict(metadata=dict(uid='pod', ownerReferences=[dict(uid='J')]),
+                   status=dict(phase='Running', containerStatuses=[dict(containerID='c', state=dict(running=dict(startedAt='t')))]))
+        live = dict(Job=[dict(metadata=dict(uid='J', name='j'))], Pod=[pod], Stage=[], Task=[])
+        scope = dict(metadata=dict(name='left', uid='L'), spec=dict(rescope=dict(requestID='a08-drain-offline', mode='drain')),
+                     status=dict(rescope=dict(state=state)))
+        work = dict(podUID='pod', containerID='c', id='e', jobUID='J')
+        order = []
+        f.running_executor = lambda name, uid, revision: (live, scope, dict(metadata=dict(uid='T')), work)
+        f.rescope = lambda *args, **kwargs: dict(preview=dict(exit=0, output='affects'), force=dict(exit=0, output=''))
+        f.left = lambda s, uid: scope
+
+        def snapshot():
+            order.append('read')
+            return live
+        f.snapshot = snapshot
+        f.wait = lambda label, check, seconds=0: check() or (_ for _ in ()).throw(flow.Failure('timed out: ' + label))
+        f.gates = lambda **states: order.append(states)
+
+        def stop(*args):
+            raise Stop()
+        f.rescope_state = stop
+        with self.assertRaises(Stop):
+            f.a08_branch('flow-a08', 'P', lambda n: {}, dict(e=dict(jobs={'J'})))
+        return order, {c['check']: c['result'] for c in f.checks}
+
+    def test_the_drained_executor_is_released_once_draining_is_seen(self):
+        order, results = self.drain('Draining')
+        self.assertEqual(results['drain-keeps-inflight'], 'PASS')
+        self.assertEqual(order[-1], dict(inspect=True))
+        self.assertEqual(order.count(dict(inspect=True)), 1)
+        self.assertGreater(order.index(dict(inspect=True)), order.index('read'))
+
+    def test_the_first_executor_is_held_from_before_its_project_exists(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        order = []
+        f.gates = lambda **states: order.append(states)
+
+        def project(*args):
+            order.append('project')
+            raise Stop()
+        f.pending_project = project
+        with self.assertRaises(Stop):
+            f.a08()
+        self.assertEqual(order, [dict(inspect=False, culled=False, plain=True), 'project'])
+
+    def test_a_drain_that_is_never_seen_still_releases_the_executor(self):
+        order, results = self.drain('Pending')
+        self.assertEqual(results['drain-keeps-inflight'], 'FAIL')
+        self.assertEqual(order[-1], dict(inspect=True))
+
+
+class FixtureLayerTests(unittest.TestCase):
+    def test_the_flow_layer_serves_inference_beside_the_reviewed_endpoint(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        config = next(v for v in f.support_resources() if v['kind'] == 'ConfigMap')
+        self.assertEqual(config['data']['flow_server.py'], (flow.HERE / 'flow_server.py').read_text())
+        self.assertEqual(config['data']['fault_server.py'], (flow.HERE.parent / 'stage-qualification-failure/fault_server.py').read_text())
+        inference = next(v for v in f.support_resources() if v['kind'] == 'Deployment' and v['metadata']['name'] == 'inference')
+        self.assertEqual(inference['spec']['template']['spec']['containers'][0]['command'], ['python', '/script/flow_server.py'])
+
+    def test_gates_release_and_close_each_named_executor_hold(self):
+        world = World()
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), world, world.sleep)
+        f.gates(inspect=True, plain=False)
+        f.gates(inspect=False, culled=False)
+        self.assertEqual([(name, released) for _, name, released, _ in world.gate_log],
+                         [('inspect.executor', True), ('plain.executor', False), ('inspect.executor', False), ('culled.executor', False)])
+        self.assertEqual([e['step'] for e in f.events if e['step'] == 'fixture-gate'], ['fixture-gate'] * 4)
 
 
 class A08AcceptanceTests(unittest.TestCase):
@@ -752,6 +883,7 @@ class BaseTests(unittest.TestCase):
                 prompt = show(parent, children['children'][0]['spec']['promptPath']).decode()
                 self.assertIn('PARALLEL_FIRST_TASK', prompt)
                 self.assertEqual('INSPECT_WORKTREE' in prompt, n == 2)
+                self.assertEqual('FLOW_HOLD:culled' in prompt, n == 2, 'the culled revision runs until its Job is deleted')
             # The digest helper saw the live Project and the replaced branch's own chain.
             self.assertEqual([r['project'] for r in requests], [pending, pending])
             self.assertEqual([len(r['ancestors']) for r in requests], [2, 2])
@@ -810,6 +942,8 @@ class InputTests(unittest.TestCase):
             self.assertEqual(flow.main([]), 0)
         value = json.loads(out.getvalue())
         self.assertEqual((value['mode'], value['liveActions']), ('INERT', 'NOT RUN'))
+        self.assertEqual(value['fixtureSHA256'], {name: flow.shared.sha(text.encode()) for name, text in flow.fixture_files().items()})
+        self.assertEqual(set(value['fixtureSHA256']), {'flow_server.py', 'fault_server.py'})
         self.assertEqual({p: len(v) for p, v in value['procedures'].items()}, {p: len(flow.CHECKS[p]) for p in flow.PROCEDURES})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

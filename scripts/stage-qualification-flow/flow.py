@@ -10,6 +10,7 @@ Installation, identity, evidence and cleanup come from
 import argparse
 import datetime
 import hashlib
+import importlib.util
 import json
 import pathlib
 import signal
@@ -20,6 +21,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parent / 'stage-rollback-qualification'))
 import qualify  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location('flow_fixture_holds', HERE.parent / 'stage-qualification-failure/fault_server.py')
+fixture = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fixture)
 
 shared = qualify.shared
 Failure, Unavailable = qualify.Failure, qualify.Unavailable
@@ -76,6 +81,11 @@ PLANNER_FULL = 'stage planning preparation held: ancestor Stage planner concurre
 FILES = {'first': 'fixture first', 'third': 'fixture third', 'second': 'fixture second'}
 
 
+def fixture_files():
+    """The files the flow layer adds beside the reviewed endpoint."""
+    return {'fault_server.py': pathlib.Path(fixture.__file__).read_text(), 'flow_server.py': (HERE / 'flow_server.py').read_text()}
+
+
 def project_spec(target, goal, files, base_ref='main'):
     """The reviewed fixture spec with one outcome and checks for exactly the files it produces."""
     spec = json.loads((HERE.parent / 'stage-cpu-comparison/testdata/current-project-spec.json').read_text())
@@ -99,10 +109,12 @@ def task_child(key, prompt_path):
         phase='Locked', version=1, gateCommand=f'test "$(cat {path})" = "{FILES[key]}"', requiredArtifacts=[path])))
 
 
-def task_prompt(key, inspect=False):
-    """The fixture recognises these markers; INSPECT keeps an executor running for about two minutes."""
+def task_prompt(key, inspect=False, hold=None):
+    """The fixture recognises these markers. INSPECT makes eight executor requests; each waits on
+    the named flow_server.py hold, or on the inspect hold, until the driver releases it."""
     text = f'PARALLEL_{key.upper()}_TASK: Write {key}.txt containing exactly {FILES[key]}, with no other file changes.'
-    return text + (' INSPECT_WORKTREE: Inspect the base and README, then verify the file and worktree status.' if inspect else '')
+    text += ' INSPECT_WORKTREE: Inspect the base and README, then verify the file and worktree status.' if inspect else ''
+    return text + (f' FLOW_HOLD:{hold}' if hold else '')
 
 
 def artifact(path, commit, data, source):
@@ -584,6 +596,28 @@ class Flow(qualify.Qualification):
         super().prepare()
         self.build_plan_digest()
 
+    def support_resources(self):
+        """The reviewed fixtures, served through flow_server.py so executors wait on driver-released holds."""
+        return qualify.fixture_layer(self.target, fixture_files(), 'flow_server.py')
+
+    def gates(self, **states):
+        """Release (True) or close (False) each named executor hold in the fixture. Every hold starts closed.
+
+        A lost exec is retried; a hold left closed still ends each request at the fixture's own bound.
+        """
+        for name, released in states.items():
+            hold = name + '.executor'
+            command = fixture.release_command(hold) if released else fixture.close_command(hold)
+
+            def attempt():
+                try:
+                    self.kubectl('exec', '-n', self.target.namespace, 'deployment/inference', '--', *command)
+                except Failure as error:
+                    raise Unavailable(str(error)) from error
+                return True
+            self.wait('fixture gate ' + hold, attempt, ROLLOUT_SECONDS)
+            self.event('fixture-gate', hold=hold, released=released)
+
     def build_plan_digest(self):
         """Compile the digest helper once per run, so each digest is one process rather than a go run."""
         self.call('plan digest build', ['go', '-C', str(REPO), 'build', '-o', str(self.root / 'plandigest'),
@@ -668,6 +702,8 @@ class Flow(qualify.Qualification):
 
     def a08(self):
         name = 'flow-a08'
+        # The revision 1 executor runs until Draining is seen; every other executor except the culled one answers at once.
+        self.gates(inspect=False, culled=False, plain=True)
         pending = self.pending_project(name, 'PARALLEL_DEPTH_ROOT', ('first', 'third', 'second'))
         uid = pending['metadata']['uid']
         base, replacement = self.a08_base(pending)
@@ -692,7 +728,8 @@ class Flow(qualify.Qualification):
         chain = [dict(metadata=dict(name='root', uid='root')), dict(metadata=dict(name='shallow', uid='shallow'))]
 
         def commits(done):
-            prompts = {f'a08/r{n}/first.md': task_prompt('first', inspect=n == 2).encode() for n in (2, 3)}
+            # Revision 2 runs until the cull deletes its Job: its hold is never released.
+            prompts = {f'a08/r{n}/first.md': task_prompt('first', inspect=n == 2, hold='culled' if n == 2 else None).encode() for n in (2, 3)}
             plans = {f'a08/r{n}/children.json': shared.raw(dict(manifestVersion=1, childMode='tasks', children=[task_child('first', f'a08/r{n}/first.md')]))
                      for n in (2, 3)}
             notes = {f'a08/r{n}/plan.json': json.dumps(f'Revision {n} of the left branch rewrites first.txt.').encode() for n in (2, 3)}
@@ -815,6 +852,8 @@ class Flow(qualify.Qualification):
                         and during['pod'] == {k: work[k] for k in ('podUID', 'containerID')}, before=work, during=during)
         except Failure as error:
             self.record('A08', 'drain-keeps-inflight', False, before=work, error=str(error))
+        finally:
+            self.gates(inspect=True)
 
         s, scope = self.rescope_state(name, uid, 'Complete', 2)
         old = next(r for r in receipts(s, uid) if r['id'] == work['id'])
@@ -962,6 +1001,8 @@ class Flow(qualify.Qualification):
         first = dict(snapshots=0, max={}, violations=[], holds={})
         second = dict(snapshots=0, max={}, violations=[], holds={})
         restarts = {}
+        # The holding executor runs until the driver deletes it, so it cannot finish first.
+        self.gates(plain=False)
         try:
             uid = self.limited_project('flow-a09-exec', 'PARALLEL_ROOT', ('first', 'third', 'second'), limits)
             self.observers.append(self.watch_limits(uid, limits, first))
@@ -1020,6 +1061,7 @@ class Flow(qualify.Qualification):
             return self.job_finished(s, holder['jobUID']) and dict(running=False, receipt=next(r for r in receipts(s, uid) if r['id'] == holder['id']))
         at_deletion = self.wait('holding executor container', started)
         self.lose_job(holder['jobUID'])
+        self.gates(plain=True)
         outage = at_deletion['receipt']
         replacement = self.start_manager(previous)
         unknown = self.wait('lost executor settlement', lambda: (lambda r: r if r['settled'] else None)(
@@ -1106,6 +1148,8 @@ class Flow(qualify.Qualification):
 
     def a10(self):
         seen = {}
+        # The reservation boundary needs no running executor.
+        self.gates(inspect=True, plain=True)
         reserve_uid = self.apply_project('flow-a10-reserve', 'PARALLEL_DEPTH_FIRST', ('first',))
         self.observers.append(self.track_dispatches(reserve_uid, seen))
         try:
@@ -1119,6 +1163,8 @@ class Flow(qualify.Qualification):
         self.record('A10', 'reservation-interrupted', bool(hit) and hit['final'] is not None and hit['final']['state'] == 'Completed'
                     and hit['final']['settled'] and len(seen.get(hit['id'], {}).get('jobs', ())) == 1, attempts=attempts, hit=hit)
 
+        # The outage executor must outlive a manager kill and a continuity window; it runs until released.
+        self.gates(inspect=False)
         uid = self.apply_project('flow-a10-outage', 'PARALLEL_DEPTH_FIRST', ('first',))
         self.observers.append(self.track_dispatches(uid, seen))
         try:
@@ -1185,10 +1231,14 @@ class Flow(qualify.Qualification):
                                              for c in continuity)
         except Failure as error:
             bound, observed, work = False, dict(error=str(error)), None
+        released = False
         try:
             if work is None:
                 raise Failure('no bound executor to observe')
             previous = self.stop_manager()
+            # Released only now, so no manager observes the executor finish.
+            self.gates(inspect=True)
+            released = True
             self.wait('executor Job completion without a manager', lambda: self.job_finished(self.snapshot(), work['jobUID']))
             removed = self.delete_job(work['jobUID'])
             outage = next(r for r in receipts(self.snapshot(), uid) if r['id'] == work['id'])
@@ -1201,6 +1251,9 @@ class Flow(qualify.Qualification):
                 and ttl['unknownCostDispatches'] == 0 and seen[work['id']]['jobs'] == {work['jobUID']}
         except Failure as error:
             expired, ttl = False, dict(error=str(error))
+        finally:
+            if not released:
+                self.gates(inspect=True)
         if work is not None and bound:
             settled = next((r for r in receipts(self.snapshot(), uid) if r['id'] == work['id']), {})
             bound = settled.get('state') == 'Completed' and settled.get('settled') is True
@@ -1215,7 +1268,8 @@ class Flow(qualify.Qualification):
             self.preflight()
             self.prepare()
             self.run_id = self.ledger['run']
-            self.event('installed', rollout=self.switch(True, True))
+            self.event('installed', rollout=self.switch(True, True),
+                       fixtureSHA256={name: shared.sha(text.encode()) for name, text in fixture_files().items()})
             for procedure in self.procedures:
                 try:
                     with self.processes.scope(self.processes.clock() + TOTAL_SECONDS // len(self.procedures)):
@@ -1233,7 +1287,8 @@ class Flow(qualify.Qualification):
 def plan(procedures=PROCEDURES):
     return dict(mode='INERT', liveActions='NOT RUN', roles=list(ROLES), totalSeconds=TOTAL_SECONDS,
                 procedures={p: [dict(check=n, asserts=d) for n, d in CHECKS[p]] for p in procedures},
-                sourceSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest())
+                sourceSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),
+                fixtureSHA256={name: shared.sha(text.encode()) for name, text in fixture_files().items()})
 
 
 def main(argv=None):
