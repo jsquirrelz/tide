@@ -104,6 +104,18 @@ func TestAdmissionSessionRenewsAndReleasesAfterWork(t *testing.T) {
 	}
 }
 
+// Work under the Lease runs in one read session.
+func TestAdmissionSessionWorkReadsThroughOneSession(t *testing.T) {
+	lease, _ := sessionFixture(t)
+	var work context.Context
+	if err := lease.Run(context.Background(), func(ctx context.Context) error { work = ctx; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if readSessionFrom(work) == nil {
+		t.Fatal("admission work has no read session")
+	}
+}
+
 func TestAdmissionSessionCancelsOnRenewalFailureAndWaitsForWork(t *testing.T) {
 	lease, writer := sessionFixture(t)
 	failed := errors.New("renewal unavailable")

@@ -28,7 +28,7 @@ import (
 var errAdmissionWorkFinished = errors.New("admission work finished")
 
 // Run refreshes this acquisition before work and renews it while work executes.
-// Work must use the supplied
+// Work runs in one read session (WithReadSession). Work must use the supplied
 // context for every guard and API request and must return when it is cancelled.
 // Any renewal failure cancels work immediately; it is not silently retried.
 // Renewal requests have a deadline of one third of the observed lease duration.
@@ -90,5 +90,5 @@ func (l *AdmissionLease) runWithRenewals(ctx context.Context, interval time.Dura
 		defer stop()
 		result = errors.Join(result, cause, MeasureAdmissionError(cleanupCtx, "lease-release", func() error { return l.Release(cleanupCtx) }))
 	}()
-	return MeasureAdmissionError(workCtx, "lease-work", func() error { return work(workCtx) })
+	return MeasureAdmissionError(workCtx, "lease-work", func() error { return work(WithReadSession(workCtx)) })
 }

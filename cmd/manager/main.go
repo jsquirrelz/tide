@@ -51,6 +51,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/controller"
 	"github.com/jsquirrelz/tide/internal/credproxy"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	"github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/internal/systemloop"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 
@@ -504,7 +505,11 @@ func main() {
 	//    Phase 3 D-D1: leader-election timings come from Helm via the env-var
 	//    helpers above (lease > renew > retry invariant enforced by
 	//    resolveLeaderElectionTiming defaults; controller-runtime validates).
-	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
+	//    Every client shares one transport so Lease work reads through one
+	//    read session and its writes, through any client, reach that session.
+	restConfig := ctrl.GetConfigOrDie()
+	restConfig.Wrap(stage.ReadSessionTransport)
+	mgr, err := ctrl.NewManager(restConfig, ctrl.Options{
 		Scheme:                 scheme,
 		LeaderElection:         leaderElect,
 		LeaderElectionID:       "tide-controller-leader.tideproject.k8s",
