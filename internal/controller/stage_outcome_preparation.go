@@ -54,6 +54,9 @@ func (r *StageReconciler) prepareStageOutcomeWithLease(ctx context.Context, repo
 	if err != nil {
 		return nil, err
 	}
+	if err := r.checkStageOutcomeEndpointCapacity(ctx, scope, input.Provider); err != nil {
+		return nil, err
+	}
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	writer := stageadmission.OutcomeIntentWriter{Reader: r.APIReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email,
 		Check: func(ctx context.Context, observed *gogit.Repository, current *tidev1.Stage, expected *stageadmission.OutcomeCheckInput) error {
@@ -139,6 +142,9 @@ func (r *StageReconciler) readPreparedStageOutcome(ctx context.Context, repo *go
 	if err := read.loop.Check(ctx, repo); err != nil {
 		return nil, err
 	}
+	if err := r.checkStageOutcomeEndpointCapacity(ctx, &current, read.input.Provider); err != nil {
+		return nil, err
+	}
 	var fresh tidev1.Stage
 	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(&current), &fresh); err != nil {
 		return nil, err
@@ -173,9 +179,6 @@ func (r *StageReconciler) stageOutcomePreparationInput(ctx context.Context, repo
 	}
 	provider, image, caps, err := r.stageOutcomePreparationRuntime(project, scope, stageadmission.ResolvePolicy(ancestry.PolicyLayers()...))
 	if err != nil {
-		return nil, nil, err
-	}
-	if err := r.checkStageOutcomeEndpointCapacity(ctx, scope, provider); err != nil {
 		return nil, nil, err
 	}
 	refs, err := r.jobAuthority().stageCredentialRefsForProvider(ctx, project, provider)
@@ -275,8 +278,9 @@ func preparingRepairOutcome(scope *tidev1.Stage) bool {
 		scope.Status.AdmittedRevision.Key.Revision == scope.Status.PlannerExecution.TargetRevision
 }
 
-// Preparation-only callers may lack worker admission configuration. Actual
-// dispatch requires it and repeats preflight before every financial/Job write.
+// Preparation-only callers may lack worker admission configuration. Dispatch
+// preparation runs this read-only preflight once; it grants nothing, and Job
+// creation repeats the binding capacity check under the admission lock.
 func (r *StageReconciler) checkStageOutcomeEndpointCapacity(ctx context.Context, scope *tidev1.Stage, provider dispatch.ProviderSpec) error {
 	if r.Deps.EndpointAdmission == nil {
 		return nil

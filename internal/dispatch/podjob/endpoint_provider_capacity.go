@@ -33,6 +33,9 @@ import (
 // Existing must be the observed incarnation of this same attempt. It grants no
 // Job, financial, credential, Lease or admission authority; Create/CheckExisting
 // still repeat their own checks. Live orphan Pods retain an endpoint slot.
+//
+// A second inventory fences the first. Status churn and deleted stopped work
+// cannot add occupancy, so only a new or replaced occupied slot invalidates it.
 func (a *EndpointAdmission) CheckProviderCapacity(ctx context.Context, namespace string, provider dispatch.ProviderSpec, existing *batchv1.Job) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -59,7 +62,7 @@ func (a *EndpointAdmission) CheckProviderCapacity(ctx context.Context, namespace
 			return err
 		}
 	}
-	slots, observed, err := a.providerOccupiedSlots(ctx, endpoint.Name)
+	slots, err := a.providerOccupiedSlots(ctx, endpoint.Name)
 	if err != nil {
 		return err
 	}
@@ -67,15 +70,12 @@ func (a *EndpointAdmission) CheckProviderCapacity(ctx context.Context, namespace
 	if len(slots) > endpoint.MaxConcurrent || len(slots) == endpoint.MaxConcurrent && !included {
 		return ErrEndpointCapacityExhausted
 	}
-	if existing != nil {
-		observed = append(observed, existing)
+	fence, err := a.providerOccupiedSlots(ctx, endpoint.Name)
+	if err != nil {
+		return err
 	}
-	for _, object := range observed {
-		fresh := object.DeepCopyObject().(client.Object)
-		if err := a.Reader.Get(ctx, client.ObjectKeyFromObject(object), fresh); err != nil {
-			return err
-		}
-		if fresh.GetUID() != object.GetUID() || fresh.GetResourceVersion() != object.GetResourceVersion() {
+	for slot := range fence {
+		if !slots[slot] {
 			return errors.New("endpoint preflight inventory changed during observation")
 		}
 	}
@@ -111,78 +111,73 @@ func providerInventoryMatches(object client.Object, name string) (bool, error) {
 	}
 	return true, nil
 }
-func (a *EndpointAdmission) providerOccupiedSlots(ctx context.Context, name string) (map[executorSlot]bool, []client.Object, error) {
+func (a *EndpointAdmission) providerOccupiedSlots(ctx context.Context, name string) (map[executorSlot]bool, error) {
 	var jobs batchv1.JobList
 	if err := a.Reader.List(ctx, &jobs, a.providerInventoryOptions()...); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if jobs.ResourceVersion == "" || jobs.Continue != "" || len(jobs.Items) > 4096 {
-		return nil, nil, errors.New("endpoint preflight Job inventory is incomplete or exceeds bound")
+		return nil, errors.New("endpoint preflight Job inventory is incomplete or exceeds bound")
 	}
 	slots := make(map[executorSlot]bool, len(jobs.Items))
-	observed := make([]client.Object, 0, len(jobs.Items))
 	var selected []batchv1.Job
 	for i := range jobs.Items {
 		j := &jobs.Items[i]
 		matches, err := providerInventoryMatches(j, name)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if !matches {
 			continue
 		}
 		if j.UID == "" || j.ResourceVersion == "" {
-			return nil, nil, errors.New("endpoint preflight Job lacks observed identity")
+			return nil, errors.New("endpoint preflight Job lacks observed identity")
 		}
 		selected = append(selected, *j)
-		observed = append(observed, j)
 		if !isJobTerminal(j) || j.Status.Active > 0 {
 			slots[executorSlot{j.Namespace, j.Name, j.UID}] = true
 		}
 	}
-	pods, err := a.providerOccupiedPodSlots(ctx, name, selected, slots)
-	if err != nil {
-		return nil, nil, err
-	}
-	return slots, append(observed, pods...), nil
-}
-func (a *EndpointAdmission) providerOccupiedPodSlots(ctx context.Context, name string, jobs []batchv1.Job, slots map[executorSlot]bool) ([]client.Object, error) {
-	var pods corev1.PodList
-	if err := a.Reader.List(ctx, &pods, a.providerInventoryOptions()...); err != nil {
+	if err := a.providerOccupiedPodSlots(ctx, name, selected, slots); err != nil {
 		return nil, err
 	}
+	return slots, nil
+}
+func (a *EndpointAdmission) providerOccupiedPodSlots(ctx context.Context, name string, jobs []batchv1.Job, slots map[executorSlot]bool) error {
+	var pods corev1.PodList
+	if err := a.Reader.List(ctx, &pods, a.providerInventoryOptions()...); err != nil {
+		return err
+	}
 	if pods.ResourceVersion == "" || pods.Continue != "" || len(pods.Items) > 4096 {
-		return nil, errors.New("endpoint preflight Pod inventory is incomplete or exceeds bound")
+		return errors.New("endpoint preflight Pod inventory is incomplete or exceeds bound")
 	}
 	byUID := make(map[types.UID]bool, len(jobs))
 	for i := range jobs {
 		byUID[jobs[i].UID] = true
 	}
-	var observed []client.Object
 	for i := range pods.Items {
 		pod := &pods.Items[i]
 		matches, err := providerInventoryMatches(pod, name)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		owner := metav1.GetControllerOf(pod)
 		if !matches && (owner == nil || !byUID[owner.UID]) {
 			continue
 		}
 		if pod.UID == "" || pod.ResourceVersion == "" {
-			return nil, errors.New("endpoint preflight Pod lacks observed identity")
+			return errors.New("endpoint preflight Pod lacks observed identity")
 		}
-		observed = append(observed, pod)
 		if pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
 			continue
 		}
 		if owner == nil || owner.APIVersion != batchv1.SchemeGroupVersion.String() || owner.Kind != executorSlotOwnerKind || owner.Name == "" || owner.UID == "" {
-			return nil, errors.New("endpoint preflight Pod lacks original Job identity")
+			return errors.New("endpoint preflight Pod lacks original Job identity")
 		}
 		if err := checkExecutorPodSlot(pod, owner, jobs); err != nil {
-			return nil, err
+			return err
 		}
 		slots[executorSlot{pod.Namespace, owner.Name, owner.UID}] = true
 	}
-	return observed, nil
+	return nil
 }

@@ -273,6 +273,56 @@ func TestStageOutcomeRepairNeedsFreshEndpointSlot(t *testing.T) {
 	}
 }
 
+type endpointInventoryCounter struct {
+	client.Reader
+	jobLists int
+}
+
+func (c *endpointInventoryCounter) List(ctx context.Context, out client.ObjectList, opts ...client.ListOption) error {
+	if _, ok := out.(*batchv1.JobList); ok {
+		c.jobLists++
+	}
+	return c.Reader.List(ctx, out, opts...)
+}
+
+// The endpoint preflight grants nothing and Job creation repeats the binding
+// check under the admission lock. Dispatch preparation consults it once; the
+// many input revalidations before financial and Job writes never repeat it.
+func TestStageOutcomeEndpointPreflightRunsOncePerPreparation(t *testing.T) {
+	t.Parallel()
+	r, repo, project, scope, _ := configuredOutcomePreparation(t)
+	ctx := context.Background()
+	counter := &endpointInventoryCounter{Reader: r.APIReader}
+	r.Deps.EndpointAdmission = &podjob.EndpointAdmission{Reader: counter, ReadyForDispatch: func() bool { return true }}
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "endpoint-preflight-once")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lease.Release(ctx) }()
+	// Each preflight lists the endpoint inventory twice: one observation and its fence.
+	prepared, err := r.prepareStageOutcomeWithLease(ctx, repo, scope, lease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counter.jobLists != 2 {
+		t.Fatalf("new intent preparation ran %d endpoint inventory lists, want one preflight", counter.jobLists)
+	}
+	counter.jobLists = 0
+	if _, err := r.verifyStageOutcomeDispatchInput(ctx, repo, prepared, project, lease, false); err != nil && counter.jobLists == 0 {
+		t.Log("verify-input stopped before endpoint observation:", err)
+	}
+	if counter.jobLists != 0 {
+		t.Fatalf("dispatch input revalidation repeated the endpoint preflight: %d inventory lists", counter.jobLists)
+	}
+	counter.jobLists = 0
+	if _, err := r.prepareStageOutcomeWithLease(ctx, repo, prepared, lease); err != nil {
+		t.Fatal(err)
+	}
+	if counter.jobLists != 2 {
+		t.Fatalf("retained intent preparation ran %d endpoint inventory lists, want one preflight", counter.jobLists)
+	}
+}
+
 func TestStageOutcomePreparationUsesOriginalLeaseAndAcceptedChildren(t *testing.T) {
 	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)

@@ -63,7 +63,7 @@ func TestEndpointProviderPreflightRetainsJobAndPodSlots(t *testing.T) {
 	if err := json.Unmarshal(raw, &provider); err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"empty", "full suspended", "deleting", "terminal active", "terminal inactive", "orphan live Pod", "terminal Job live Pod", "terminal Pod", "existing own slot", "same name different UID", "changed Job", "cancelled", "Job profile without label", "Pod profile without label"} {
+	for _, scenario := range []string{"empty", "full suspended", "deleting", "terminal active", "terminal inactive", "orphan live Pod", "terminal Job live Pod", "terminal Pod", "existing own slot", "same name different UID", "own slot changed", "own slot status churn", "slot appeared", "terminal Job deleted", "terminal Pod deleted", "cancelled", "Job profile without label", "Pod profile without label"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -75,6 +75,9 @@ func TestEndpointProviderPreflightRetainsJobAndPodSlots(t *testing.T) {
 			}
 			endpoint := *provider.Endpoint
 			endpoint.MaxConcurrent = 1
+			if scenario == "slot appeared" {
+				endpoint.MaxConcurrent = 2
+			}
 			endpoint = endpoint.WithDigest()
 			selected := provider
 			selected.Endpoint = &endpoint
@@ -123,30 +126,52 @@ func TestEndpointProviderPreflightRetainsJobAndPodSlots(t *testing.T) {
 			if scenario == "terminal Job live Pod" {
 				objects = append(objects, pod)
 			}
-			if scenario == "terminal Pod" {
+			if scenario == "terminal Pod" || scenario == "terminal Pod deleted" {
 				pod.Status.Phase = corev1.PodSucceeded
 				objects = append(objects, pod)
 			}
+			if scenario == "terminal Job deleted" || scenario == "terminal Pod deleted" {
+				job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+				wantErr = false
+			}
 			api := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
-			if scenario == "existing own slot" || scenario == "same name different UID" || scenario == "changed Job" {
+			ownSlot := map[string]bool{"existing own slot": true, "same name different UID": true, "own slot changed": true, "own slot status churn": true, "slot appeared": true}
+			if ownSlot[scenario] {
 				if err := api.Get(ctx, client.ObjectKeyFromObject(job), job); err != nil {
 					t.Fatal(err)
 				}
 				existing = job.DeepCopy()
-				wantErr = scenario != "existing own slot"
+				wantErr = scenario == "same name different UID" || scenario == "slot appeared"
 				if scenario == "same name different UID" {
 					existing.UID = "replaced"
 				}
 			}
 			reader := endpointPreflightReader{Reader: api}
-			if scenario == "changed Job" {
-				reader.afterList = func(out client.ObjectList) error {
-					if _, ok := out.(*corev1.PodList); ok {
-						job.Labels["observation"] = "changed"
-						return api.Update(ctx, job)
-					}
+			// Workers report status and TTL deletes stopped work between the two
+			// observations. Only a new or replaced occupied slot invalidates them.
+			pods := 0
+			reader.afterList = func(out client.ObjectList) error {
+				if _, ok := out.(*corev1.PodList); !ok {
 					return nil
 				}
+				if pods++; pods != 1 {
+					return nil
+				}
+				switch scenario {
+				case "own slot changed":
+					job.Labels["observation"] = "changed"
+					return api.Update(ctx, job)
+				case "own slot status churn":
+					job.Status.Ready = new(int32(1))
+					return api.Status().Update(ctx, job)
+				case "slot appeared":
+					return api.Create(ctx, &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "late-job", Namespace: "test", UID: "late-job-uid", Labels: map[string]string{EndpointLabel: endpoint.Name}}, Spec: batchv1.JobSpec{Suspend: new(true)}})
+				case "terminal Job deleted":
+					return api.Delete(ctx, job)
+				case "terminal Pod deleted":
+					return api.Delete(ctx, pod)
+				}
+				return nil
 			}
 			if scenario == "cancelled" {
 				reader.afterList = func(client.ObjectList) error { cancel(); return nil }
@@ -157,7 +182,7 @@ func TestEndpointProviderPreflightRetainsJobAndPodSlots(t *testing.T) {
 				t.Fatal("endpoint preflight occupancy differs", err)
 			}
 			// Occupancy refusals poll; identity and observation changes stay failures.
-			occupied := wantErr && scenario != "same name different UID" && scenario != "changed Job"
+			occupied := wantErr && scenario != "same name different UID" && scenario != "slot appeared"
 			if o, ok := stageadmission.OutcomeOf(err); ok != occupied || ok && o.Reason != "EndpointCapacityExhausted" {
 				t.Fatal("endpoint occupancy outcome", scenario, err)
 			}
@@ -227,9 +252,9 @@ func TestStageOutcomeEndpointBudgetHonorsOnlyConsumedOwnGrant(t *testing.T) {
 	}
 }
 
-// A Stage lane revalidates its whole dispatch input, including this preflight,
-// inside the creation-intent callback, which runs under the admission lock.
-// The preflight must still run there, under the held lock, never re-acquire it.
+// A caller may run this preflight inside the creation-intent callback, which
+// runs under the admission lock. It must run there under the held lock and
+// never re-acquire it.
 func TestEndpointProviderPreflightRunsInsideCreationIntent(t *testing.T) {
 	scheme := runtime.NewScheme()
 	for _, add := range []func(*runtime.Scheme) error{batchv1.AddToScheme, corev1.AddToScheme, tidev1.AddToScheme} {

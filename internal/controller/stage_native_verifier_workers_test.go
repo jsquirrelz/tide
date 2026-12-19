@@ -163,7 +163,7 @@ func TestNativeVerifierWorkerInventoryRechecksWorkerStatus(t *testing.T) {
 }
 
 func TestNativeVerifierWorkerInventoryFencesAndStoppedHistory(t *testing.T) {
-	for _, scenario := range []string{"current Job and Pod", "terminal inactive history", "Job changed after Pod list", "Project changed after Pod list", "cancelled after Pod list", "missing list version", "conflicting Pod UID label", "current Job disappeared"} {
+	for _, scenario := range []string{"current Job and Pod", "terminal inactive history", "Job changed after Pod list", "Project changed after Pod list", "cancelled after Pod list", "missing list version", "conflicting Pod UID label", "current Job disappeared", "terminal history deleted after Pod list", "terminal Pod deleted after Pod list"} {
 		t.Run(scenario, func(t *testing.T) {
 			api, p, bound, job := nativeVerifierWorkerInventoryFixture(t)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -176,13 +176,26 @@ func TestNativeVerifierWorkerInventoryFencesAndStoppedHistory(t *testing.T) {
 				t.Fatal(err)
 			}
 			reader := nativeVerifierRaceReader{Reader: api}
-			wantErr := scenario != "current Job and Pod" && scenario != "terminal inactive history"
+			// Stopped history cannot become live again; its TTL deletion between
+			// observation and fence leaves the capacity observation intact.
+			stopped := map[string]bool{"current Job and Pod": true, "terminal inactive history": true, "terminal history deleted after Pod list": true, "terminal Pod deleted after Pod list": true}
+			wantErr := !stopped[scenario]
+			historyLabels := map[string]string{"tideproject.k8s/project-uid": string(p.UID), "tideproject.k8s/role": "verifier"}
 			switch scenario {
-			case "terminal inactive history":
-				old := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "historical-job", Namespace: p.Namespace, UID: "historical-job-uid", Labels: map[string]string{"tideproject.k8s/project-uid": string(p.UID), "tideproject.k8s/role": "verifier"}}, Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}}}
+			case "terminal inactive history", "terminal history deleted after Pod list":
+				old := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "historical-job", Namespace: p.Namespace, UID: "historical-job-uid", Labels: historyLabels}, Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}}}
 				if err := api.Create(ctx, old); err != nil {
 					t.Fatal(err)
 				}
+				if scenario == "terminal history deleted after Pod list" {
+					reader.afterPods = func() error { return api.Delete(ctx, old) }
+				}
+			case "terminal Pod deleted after Pod list":
+				old := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "historical-pod", Namespace: p.Namespace, UID: "historical-pod-uid", Labels: historyLabels}, Status: corev1.PodStatus{Phase: corev1.PodSucceeded}}
+				if err := api.Create(ctx, old); err != nil {
+					t.Fatal(err)
+				}
+				reader.afterPods = func() error { return api.Delete(ctx, old) }
 			case "Job changed after Pod list":
 				reader.afterPods = func() error { job.Labels["fixture-observation"] = "changed"; return api.Update(ctx, job) }
 			case "Project changed after Pod list":

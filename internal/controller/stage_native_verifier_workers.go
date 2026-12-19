@@ -68,10 +68,18 @@ func observeNativeVerifierWorkers(ctx context.Context, reader client.Reader, pro
 	}
 	for _, object := range inventory.observed {
 		var fresh client.Object
-		switch object.(type) {
+		switch worker := object.(type) {
 		case *batchv1.Job:
+			// Stopped work cannot become live again: TTL deletion and late
+			// status writes on it never change this capacity observation.
+			if isJobTerminal(worker) && worker.Status.Active == 0 {
+				continue
+			}
 			fresh = &batchv1.Job{}
 		case *corev1.Pod:
+			if worker.Status.Phase == corev1.PodSucceeded || worker.Status.Phase == corev1.PodFailed {
+				continue
+			}
 			fresh = &corev1.Pod{}
 		default:
 			fresh = object.DeepCopyObject().(client.Object)
