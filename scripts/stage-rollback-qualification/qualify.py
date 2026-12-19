@@ -39,6 +39,10 @@ class Stopped(Failure):
     """The run was halted. A wait reports this, not its own timeout."""
 
 
+class CommandFailed(Failure):
+    """A command that had to succeed refused. Its exit status and output tail are recorded as evidence."""
+
+
 ROLES = ('manager', 'dashboard', 'worker', 'credproxy', 'push', 'reporter', 'import', 'stub', 'git-http')
 # The first configuration carries the import. Each one interrupts a fresh
 # executor, since a settled one proves nothing about recovery.
@@ -54,6 +58,8 @@ ROLLOUT_SECONDS = 120
 QUIET_SECONDS = 40
 CLEANUP_SECONDS = 300
 EVIDENCE_LIMIT = 512 * 1024
+# Bytes of combined output a refused command keeps in the evidence.
+COMMAND_TAIL = 2000
 CLUSTER_PATHS = {
     'ClusterRole': '/apis/rbac.authorization.k8s.io/v1/clusterroles/',
     'ClusterRoleBinding': '/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/',
@@ -424,6 +430,29 @@ class Qualification:
         except Failure as error:
             raise Failure(f'{label}: {error}') from error
 
+    def status_of(self, args, input_bytes=None):
+        """Exit status and combined output of one command that may refuse."""
+        output = self.processes.call(['sh', '-c', '"$@" 2>&1; printf "\\nEXIT=%s\\n" "$?"', 'sh', *args],
+                                     input_bytes=input_bytes, allow_nonzero=True, limit=262144).decode(errors='replace')
+        body, _, code = output.rstrip('\n').rpartition('\nEXIT=')
+        if not code.isdigit():
+            raise Failure('command status was not observed')
+        return int(code), body.strip()
+
+    def command(self, label, args, input_bytes=None):
+        """Run a command that must succeed. A refusal records its exit status and its redacted output tail."""
+        code, output = self.status_of(args, input_bytes)
+        if not code:
+            return output
+        data = output.encode()
+        # Redact before cutting, so no part of a credential survives the bound.
+        for value in self.secrets:
+            data = data.replace(value, b'[REDACTED]').replace(base64.b64encode(value), b'[REDACTED]')
+        tail = data[-COMMAND_TAIL:].decode(errors='replace')
+        self.event('command-failed', label=label, exit=code, outputTail=tail)
+        last = tail.splitlines()[-1][:300] if tail.strip() else 'no output'
+        raise CommandFailed(f'{label}: exit {code}: {last}')
+
     def kubectl_args(self, *args):
         return ['kubectl', '--kubeconfig', self.target.kubeconfig, '--context', self.target.context,
                 '--request-timeout=25s', *args]
@@ -769,7 +798,7 @@ class Qualification:
 
     def start_legacy(self):
         manifest = self.write('legacy-source.json', shared.raw(legacy_source(self.target)))
-        self.call('tide apply', self.tide_args('apply', '-f', str(manifest)))
+        self.command('tide apply', self.tide_args('apply', '-f', str(manifest)))
 
         def complete():
             view = project_view(self.project(SOURCE))
@@ -856,7 +885,7 @@ class Qualification:
         name = IMPORTED if label == CONFIGURATIONS[0][0] else 'stage-' + label
         if name != IMPORTED:
             manifest = self.write(name + '.json', shared.raw(stage_project(self.target, name)))
-            self.call('tide apply', self.tide_args('apply', '-f', str(manifest)))
+            self.command('tide apply', self.tide_args('apply', '-f', str(manifest)))
         legacy = self.hold(hold)
         snapshot, work = self.executor(name)
         both = live_pod(snapshot, legacy['jobUID'])
@@ -1001,6 +1030,7 @@ class Qualification:
             if current and current['metadata']['uid'] != self.ledger['namespace']:
                 raise Failure('namespace was replaced, nothing was removed')
             if current:
+                self.retire_owned()
                 for value in self.items('projects', '-n', ns):
                     if not value['metadata'].get('deletionTimestamp'):
                         self.delete(f"/apis/{TIDE_API}/namespaces/{ns}/projects/{value['metadata']['name']}", value['metadata']['uid'])
@@ -1020,6 +1050,9 @@ class Qualification:
             if remaining:
                 raise Failure('cluster-scoped objects remain')
         return dict(state='removed', namespaceUID=self.ledger['namespace'], clusterObjects=len(self.ledger['created']))
+
+    def retire_owned(self):
+        """Remove namespaced objects whose finalizers only this driver owns. The kit creates none."""
 
     def retire(self, value):
         current = self.get(value['kind'], value['name'])

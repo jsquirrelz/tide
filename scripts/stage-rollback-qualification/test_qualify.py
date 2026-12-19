@@ -152,6 +152,8 @@ class Cluster(qualify.Runner):
             return data
         if args[0] == 'helm':
             return self.upgrade(json.loads(pathlib.Path(args[args.index('--values') + 1]).read_text()))
+        if args[0] == 'sh' and 'EXIT=' in args[2]:
+            return self.call(args[4:], seconds, input_bytes, limit, allow_nonzero) + b'\nEXIT=0\n'
         if args[0] == 'sh':
             value = json.loads(input_bytes)
             refused = value['spec'].get('topologyMode') == 'stages' and not self.flags[0]
@@ -485,6 +487,26 @@ class WaitTests(unittest.TestCase):
             self.assertEqual(samples, [float(t) for t in range(0, 50, 5)])
             quiet = [e for e in q.events if e['step'] == 'quiet']
             self.assertEqual([(e['label'], e['seconds'], e['changed']) for e in quiet], [('three keys', 45.0, ['early', 'gone', 'late'])])
+
+
+class CommandTests(unittest.TestCase):
+    def test_a_refused_command_records_its_exit_and_a_bounded_redacted_tail(self):
+        secret = b'0123456789abcdef' * 4
+
+        class Shell(qualify.Runner):
+            def call(self, args, **kwargs):
+                assert args[:2] == ['sh', '-c'] and 'EXIT=' in args[2] and args[4:] == ['/fixture/tide', 'apply'] and kwargs['allow_nonzero']
+                return b'x' * 4000 + b'\ntoken ' + secret + b'\nError: webhook unreachable\nEXIT=3\n'
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory, Shell())
+            q.secrets.append(secret)
+            with self.assertRaisesRegex(qualify.CommandFailed, 'tide apply: exit 3: Error: webhook unreachable'):
+                q.command('tide apply', ['/fixture/tide', 'apply'])
+            refused = next(e for e in q.events if e['step'] == 'command-failed')
+            self.assertEqual((refused['label'], refused['exit']), ('tide apply', 3))
+            self.assertEqual(len(refused['outputTail'].encode()), qualify.COMMAND_TAIL)
+            self.assertTrue(refused['outputTail'].endswith('token [REDACTED]\nError: webhook unreachable'))
+            self.assertNotIn(secret.decode()[8:], json.dumps(refused))
 
 
 class ConcurrencyTests(unittest.TestCase):

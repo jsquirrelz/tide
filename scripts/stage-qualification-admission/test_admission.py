@@ -44,7 +44,7 @@ class Cluster(base.Runner):
         self.real, self.repository, self.faults = base.Runner(), repository, set(faults)
         self.now, self.count, self.commands, self.objects, self.born = 0., 0, [], {}, {}
         self.flags, self.node, self.logs, self.plans, self.deleted = None, NODE, [], {}, []
-        self.blobs = {}
+        self.blobs, self.patched = {}, []
 
     # -- clock and identity
 
@@ -406,6 +406,8 @@ class Cluster(base.Runner):
             manifest = json.loads(pathlib.Path(args[args.index('-f') + 1]).read_text())
             if manifest['spec'].get('topologyMode') == 'stages' and not self.flags[0]:
                 return 1, b'Error: stage admission is disabled'
+            if 'apply-unreachable' in self.faults and manifest['metadata']['name'] == 'a05':
+                return 1, b'W1219 retrying\n' * 300 + b'Error: Internal error occurred: failed calling webhook: connection refused\n'
             self.add(manifest)
             return 0, b''
         assert args[0] == 'approve', args
@@ -488,6 +490,8 @@ class Cluster(base.Runner):
     def patch(self, args):
         kind, name = args[1], args[2]
         body = json.loads(args[args.index('-p') + 1])
+        if kind == 'task' and '--type=json' in args:
+            return self.patch_json(self.objects.get(('Task', name)), body)
         if kind in ('stage', 'task'):
             assert '--dry-run=server' in args and '--type=merge' in args
             if kind == 'stage' and 'webhook-allows-sealed-goal' not in self.faults:
@@ -506,11 +510,49 @@ class Cluster(base.Runner):
         self.touch(value)
         return 0, b''
 
+    def patch_json(self, value, body):
+        """RFC 6902 test and remove; one failed test refuses the whole patch, as the API server does."""
+        if value is None:
+            return 1, b'Error from server (NotFound): tasks.tideproject.k8s not found'
+        for op in body:
+            *parents, last = op['path'].strip('/').split('/')
+            holder = value
+            for part in parents:
+                holder = holder[int(part)] if isinstance(holder, list) else holder.get(part, {})
+            key = int(last) if isinstance(holder, list) else last
+            if op['op'] == 'test' and (holder[key] if isinstance(holder, list) and key < len(holder) else
+                                       None if isinstance(holder, list) else holder.get(key)) != op['value']:
+                return 1, b'The request is invalid: the server rejected our request due to an error in our request'
+        for op in body:
+            if op['op'] == 'remove':
+                *parents, last = op['path'].strip('/').split('/')
+                holder = value
+                for part in parents:
+                    holder = holder[part]
+                holder.pop(int(last))
+        self.patched.append((value['kind'], value['metadata']['name'], body))
+        self.touch(value)
+        self.settle(value)
+        return 0, b''
+
+    def settle(self, value):
+        """A deleting object without finalizers goes; a terminating namespace goes once it holds nothing."""
+        meta = value['metadata']
+        if meta.get('deletionTimestamp') and not meta.get('finalizers'):
+            del self.objects[value['kind'], meta['name']]
+        namespace = self.objects.get(('Namespace', NS))
+        if namespace and namespace['metadata'].get('deletionTimestamp') and \
+                not [k for k in self.objects if k[0] not in base.CLUSTER_PATHS and k[0] != 'Namespace']:
+            del self.objects['Namespace', NS]
+
     def delete(self, args, options):
         value = self.by_uid(options['preconditions']['uid'])
         path = args[args.index('--raw') + 1]
         assert value and path.endswith('/' + value['metadata']['name']), path
         self.deleted.append((value['kind'], value['metadata']['name']))
+        if value['metadata'].get('finalizers'):
+            value['metadata'].setdefault('deletionTimestamp', str(self.now))
+            return 0, b''
         del self.objects[value['kind'], value['metadata']['name']]
         if value['kind'] == 'Pod':
             self.start_manager(restarted=True)
@@ -520,7 +562,14 @@ class Cluster(base.Runner):
                     del self.objects['Job', job['metadata']['name']]
                 del self.objects[member['kind'], member['metadata']['name']]
         if value['kind'] == 'Namespace':
-            self.objects = {k: v for k, v in self.objects.items() if k[0] in base.CLUSTER_PATHS}
+            # A finalizer nobody removes keeps its object, and the namespace Terminating.
+            held = {k: v for k, v in self.objects.items() if k[0] not in base.CLUSTER_PATHS and v['metadata'].get('finalizers')}
+            for v in held.values():
+                v['metadata'].setdefault('deletionTimestamp', str(self.now))
+            self.objects = {k: v for k, v in self.objects.items() if k[0] in base.CLUSTER_PATHS or k in held}
+            if held:
+                value['metadata']['deletionTimestamp'] = str(self.now)
+                self.objects['Namespace', NS] = value
         return 0, b''
 
     def exec(self, args, input_bytes):
@@ -699,6 +748,62 @@ class ProtocolTests(Fixture):
         q.cleanup = cleanup
         self.assertEqual(q.run(), 'FAIL')
         self.assertEqual(observed, [rules])
+
+    def foreign_task(self, cluster):
+        return next((v for v in cluster.items('Task') if admission.LEGACY_TASK_FINALIZER in v['metadata'].get('finalizers', [])), None)
+
+    def test_cleanup_retires_the_foreign_task_after_a_later_procedure_fails(self):
+        q, cluster = self.qualification('stale-approval-admits', procedures=('A04', 'A05'))
+        uids = []
+        original = q.cleanup
+
+        def cleanup():
+            uids.append(self.foreign_task(cluster)['metadata']['uid'])
+            return original()
+        q.cleanup = cleanup
+        self.assertEqual(q.run(), 'FAIL')
+        self.assertEqual(self.results(q)['A05.stale-r1'], 'FAIL')
+        self.assertEqual(self.evidence(q)['cleanup']['state'], 'removed')
+        self.assertEqual(cluster.objects, {})
+        # The only finalizer edit is the driver's own, bound to the UID it created.
+        self.assertEqual([body for _, _, body in cluster.patched][0][:2], [
+            dict(op='test', path='/metadata/uid', value=uids[0]),
+            dict(op='test', path='/metadata/finalizers/0', value=admission.LEGACY_TASK_FINALIZER)])
+        self.assertEqual(len(cluster.patched), 1)
+
+    def test_resumed_cleanup_retires_the_foreign_task_from_the_ledger(self):
+        q, cluster = self.qualification(procedures=('A04',))
+        q.cleanup = lambda: dict(state='deferred')
+        q.run()
+        self.assertIsNotNone(self.foreign_task(cluster))
+        resumed = admission.Admission(target(), q.root, cluster, cluster.sleep)
+        resumed.ledger = json.loads((q.root / 'created.json').read_text())
+        self.assertEqual(resumed.cleanup()['state'], 'removed')
+        self.assertEqual(cluster.objects, {})
+
+    def test_cleanup_never_touches_a_replaced_foreign_task(self):
+        q, cluster = self.qualification(procedures=('A04',))
+        q.cleanup = lambda: dict(state='deferred')
+        q.run()
+        foreign = self.foreign_task(cluster)
+        foreign['metadata']['uid'] = 'someone-else'
+        resumed = admission.Admission(target(), q.root, cluster, cluster.sleep)
+        resumed.ledger = json.loads((q.root / 'created.json').read_text())
+        with self.assertRaisesRegex(base.Failure, 'namespace removal'):
+            resumed.cleanup()
+        self.assertEqual(cluster.patched, [])
+        self.assertEqual(foreign['metadata']['finalizers'], [admission.LEGACY_TASK_FINALIZER])
+
+    def test_a_refused_cli_command_records_its_exit_and_output_tail(self):
+        q, cluster = self.qualification('apply-unreachable', procedures=('A05',))
+        self.assertEqual(q.run(), 'FAIL')
+        events = self.evidence(q)['events']
+        refused = next(e for e in events if e['step'] == 'command-failed')
+        self.assertEqual((refused['label'], refused['exit']), ('tide apply', 1))
+        self.assertLessEqual(len(refused['outputTail'].encode()), base.COMMAND_TAIL)
+        self.assertTrue(refused['outputTail'].endswith('failed calling webhook: connection refused'))
+        failed = next(e for e in events if e['step'] == 'procedure-failed')
+        self.assertIn('tide apply: exit 1: Error: Internal error occurred', failed['error'])
 
     def test_unobserved_steps_fail_closed(self):
         q, cluster = self.qualification()

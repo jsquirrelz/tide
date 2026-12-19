@@ -258,15 +258,6 @@ class Admission(base.Qualification):
 
     # -- commands
 
-    def status_of(self, args, input_bytes=None):
-        """Exit status and combined output of one command that may refuse."""
-        output = self.processes.call(['sh', '-c', '"$@" 2>&1; printf "\\nEXIT=%s\\n" "$?"', 'sh', *args],
-                                     input_bytes=input_bytes, allow_nonzero=True, limit=262144).decode()
-        body, _, code = output.rstrip('\n').rpartition('\nEXIT=')
-        if not code.isdigit():
-            raise Failure('command status was not observed')
-        return int(code), body.strip()
-
     def tide(self, *args):
         return self.status_of(self.tide_args(*args))
 
@@ -406,7 +397,7 @@ class Admission(base.Qualification):
     def apply_project(self, name, fixture, limits=None, approval='required', repairs=0):
         value = project_manifest(self.target, name, self.fixtures[fixture], limits, approval, repairs)
         manifest = self.write('project-' + name + '.json', shared.raw(value))
-        self.call('tide apply', self.tide_args('apply', '-f', str(manifest)))
+        self.command('tide apply', self.tide_args('apply', '-f', str(manifest)))
         return self.project(name)
 
     # -- shared waits
@@ -538,10 +529,15 @@ class Admission(base.Qualification):
         stage = stages['foreign']
         view = stage_view(s, stage)
         name = expected_task_name(puid, stage['metadata']['uid'], view['pending']['revision'], 'solo')
+        # Recorded before creation: a lost create response must not strand its finalizer.
+        self.ledger['foreign'] = dict(name=name, uid=None)
+        self.save_ledger()
         foreign = self.create(dict(apiVersion=base.TIDE_API, kind='Task', metadata=dict(
-            name=name, namespace=ns, finalizers=[LEGACY_TASK_FINALIZER]), spec=dict(
+            name=name, namespace=ns, labels={base.RUN_LABEL: self.ledger['run']}, finalizers=[LEGACY_TASK_FINALIZER]), spec=dict(
             planRef='admission-foreign-plan', promptPath='children/foreign.json',
             filesTouched=['foreign.txt'], declaredOutputPaths=['foreign.txt'])))
+        self.ledger['foreign']['uid'] = foreign['metadata']['uid']
+        self.save_ledger()
         before = material(foreign)
         code, output, _ = self.approve_current('a04', 'foreign', view['plan']['revision'], view['plan']['digest'])
         collision = self.wait('foreign collision', lambda: self.logged('pending child identity or ownership collision', stage['metadata']['name']))
@@ -557,6 +553,45 @@ class Admission(base.Qualification):
                    dict(approval=dict(code=code, output=output[:400]), collision=collision, before=before, after=after),
                    code == 0 and bool(collision) and after['foreign'] == before and not after['seal'] and not after['admitted']
                    and after['children'] == [] and after['foreignJobs'] == [])
+
+    def retire_owned(self):
+        """Delete the foreign Task and remove the finalizer this driver gave it, bound to the UID it created.
+
+        Nothing else owns that finalizer once the manager is gone, so a Task left
+        behind would hold its namespace Terminating. A same-name Task with another
+        UID is not this driver's and is never changed.
+        """
+        record = self.ledger.get('foreign')
+        if not record:
+            return
+        ns, name = self.target.namespace, record['name']
+        current = self.get('task', name, '-n', ns)
+        if current and not record['uid'] and current['metadata'].get('labels', {}).get(base.RUN_LABEL) == self.ledger['run']:
+            record['uid'] = current['metadata']['uid']
+            self.save_ledger()
+        if not current or current['metadata']['uid'] != record['uid']:
+            return
+        if not current['metadata'].get('deletionTimestamp'):
+            self.delete(f'/apis/{base.TIDE_API}/namespaces/{ns}/tasks/{name}', record['uid'])
+
+        def retired():
+            value = self.get('task', name, '-n', ns)
+            if not value or value['metadata']['uid'] != record['uid']:
+                return True
+            finalizers = value['metadata'].get('finalizers', [])
+            if LEGACY_TASK_FINALIZER in finalizers:
+                index = finalizers.index(LEGACY_TASK_FINALIZER)
+                patch = [dict(op='test', path='/metadata/uid', value=record['uid']),
+                         dict(op='test', path=f'/metadata/finalizers/{index}', value=LEGACY_TASK_FINALIZER),
+                         dict(op='remove', path=f'/metadata/finalizers/{index}')]
+                try:
+                    self.kubectl('patch', 'task', name, '-n', ns, '--type=json', '-p', json.dumps(patch))
+                except Failure as error:
+                    # A concurrent finalizer change or removal is read again.
+                    raise Unavailable(str(error)) from error
+            return None
+        self.wait('foreign Task retirement', retired, 60)
+        self.event('foreign-retired', task=name, uid=record['uid'])
 
     # ---------------------------------------------------------------- A03
 
