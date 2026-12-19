@@ -537,6 +537,15 @@ class EvidenceTests(unittest.TestCase):
             f.record('A09', 'planner-hold', 'yes')
             self.assertEqual(f.checks[-1]['result'], 'FAIL')
 
+    def test_an_observation_may_carry_its_own_verdict(self):
+        """Procedures record an observation dict that already holds its 'passed' judgment."""
+        with tempfile.TemporaryDirectory() as directory:
+            f = flow.Flow(target(), directory, ('A09',), World())
+            observed = dict(passed=True, receipt='unknown')
+            f.record('A09', 'lost-job-unknown', observed['passed'], **observed)
+            self.assertEqual(f.checks[-1]['result'], 'PASS')
+            self.assertEqual(f.checks[-1]['observed'], observed)
+
 
 class InputTests(unittest.TestCase):
     def test_default_is_inert_and_lists_every_check(self):

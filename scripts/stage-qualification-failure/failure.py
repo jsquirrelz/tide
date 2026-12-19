@@ -722,7 +722,7 @@ class Qualification(base.Qualification):
 
     # -- check records
 
-    def record(self, procedure, name, ok, assertion, **observed):
+    def record(self, procedure, name, ok, assertion, /, **observed):
         if name not in PROCEDURES[procedure][3]:
             raise Failure('undeclared check ' + procedure + '.' + name)
         if any(c['procedure'] == procedure and c['name'] == name for c in self.checks):

@@ -282,7 +282,7 @@ class Flow(qualify.Qualification):
 
     # -- evidence
 
-    def record(self, procedure, name, passed, **observed):
+    def record(self, procedure, name, passed, /, **observed):
         if name not in dict(CHECKS[procedure]):
             raise Failure('unknown check: ' + name)
         self.checks.append(dict(procedure=procedure, check=name, result='PASS' if passed is True else 'FAIL', observed=observed))
