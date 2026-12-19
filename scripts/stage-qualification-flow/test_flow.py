@@ -1047,6 +1047,21 @@ class InputTests(unittest.TestCase):
                 self.assertEqual((result['preview']['exit'], result['force']['exit']), exits)
                 self.assertEqual(result['fromRevision'], 1)
 
+    def test_a_refused_rescope_fails_its_check_at_once(self):
+        """A08 once waited ten minutes for a cull the CLI never applied, and lost the refusal."""
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        applied = dict(preview=dict(exit=0, output='affects'), force=dict(exit=0, output='requested'))
+        f.applied('cull-terminates', applied)
+        self.assertEqual(f.checks, [])
+        for force, shown in ((dict(exit=1, output='Error: stage resourceVersion changed\n'), 'stage resourceVersion changed'),
+                             (dict(exit=None, output='not attempted'), 'refused preview')):
+            with self.subTest(shown=shown):
+                f.checks = []
+                cli = dict(preview=dict(exit=0 if force['exit'] else 1, output='refused preview'), force=force)
+                with self.assertRaisesRegex(flow.Failure, 'cull-terminates: rescope was not applied: .*' + shown):
+                    f.applied('cull-terminates', cli)
+                self.assertEqual([(c['check'], c['result'], c['observed']['cli']) for c in f.checks], [('cull-terminates', 'FAIL', cli)])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -808,6 +808,12 @@ class Flow(qualify.Qualification):
         return dict(preview=dict(exit=preview[0], output=preview[1][-2000:]), force=dict(exit=applied[0], output=applied[1][-2000:]),
                     fromRevision=key['revision'], inspections=inspection)
 
+    def applied(self, check, cli):
+        """A refused rescope never reaches the state a later wait expects: fail now, keeping the CLI output."""
+        if cli['force']['exit'] != 0:
+            self.record('A08', check, False, cli=cli)
+            raise Failure(f'{check}: rescope was not applied: ' + (cli['force']['output'] if cli['force']['exit'] is not None else cli['preview']['output']))
+
     def rescope_state(self, name, uid, state, revision=None):
         def reached():
             s = self.snapshot()
@@ -842,6 +848,7 @@ class Flow(qualify.Qualification):
         snapshot, scope, task, work = self.running_executor(name, uid, 1)
         request = f'a08-drain-{self.run_id}'
         drain = self.rescope(scope, request, 'drain', replacement(2), 'Qualification drains the running left branch.')
+        self.applied('drain-requested', drain)
         recorded = self.left(self.snapshot(), uid)['spec'].get('rescope') or {}
         self.record('A08', 'drain-requested', drain['preview']['exit'] == 0 and 'affects' in drain['preview']['output']
                     and drain['force']['exit'] == 0 and recorded.get('requestID') == request and recorded.get('mode') == 'drain',
@@ -887,6 +894,7 @@ class Flow(qualify.Qualification):
 
         s, scope, task, work = self.running_executor(name, uid, 2)
         cull = self.rescope(scope, f'a08-cull-{self.run_id}', 'cull', replacement(3), 'Qualification culls the replacement in flight.')
+        self.applied('cull-terminates', cull)
         s, scope = self.rescope_state(name, uid, 'Complete', 3)
         ended = next(r for r in receipts(s, uid) if r['id'] == work['id'])
         project = self.project(name, s)
