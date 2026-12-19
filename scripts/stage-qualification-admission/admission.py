@@ -261,10 +261,11 @@ class Admission(base.Qualification):
     def tide(self, *args):
         return self.status_of(self.tide_args(*args))
 
-    def approve(self, stage, project_uid, revision, digest, version):
+    def approve(self, stage, project_uid, revision, digest, generation):
+        """Status writes move a running Stage's resourceVersion; the inspected generation fences the decision."""
         return self.tide('approve', 'stage/' + stage['metadata']['name'], '--revision', str(revision), '--digest', digest,
                          '--actor', ACTOR, '--expected-uid', stage['metadata']['uid'], '--project-uid', project_uid,
-                         '--resource-version', version)
+                         '--generation', str(generation))
 
     def approve_current(self, project_name, key, revision, digest):
         """Approve the reviewed plan on a fresh snapshot. Only a changed snapshot is inspected again."""
@@ -276,8 +277,8 @@ class Admission(base.Qualification):
             plan = stage['spec'].get('plan') or {}
             if (plan.get('revision'), plan.get('digest')) != (revision, digest):
                 raise Failure('the reviewed plan changed before approval: ' + project_name + '/' + key)
-            code, output = self.approve(stage, project['metadata']['uid'], revision, digest, stage['metadata']['resourceVersion'])
-            attempts.append(dict(exit=code, output=output[:300], resourceVersion=stage['metadata']['resourceVersion']))
+            code, output = self.approve(stage, project['metadata']['uid'], revision, digest, stage['metadata']['generation'])
+            attempts.append(dict(exit=code, output=output[:300], generation=stage['metadata']['generation']))
             if code == 0 or 'Stage snapshot or Project identity changed' not in output:
                 break
         return attempts[-1]['exit'], attempts[-1]['output'], attempts
@@ -783,7 +784,7 @@ class Admission(base.Qualification):
         gated, sibling = stages['gated'], stages['sibling']
         first = stage_view(s, gated)
         code, output, attempts = self.approve_current('a05', 'gated', first['plan']['revision'], first['plan']['digest'])
-        r1_version = attempts[-1]['resourceVersion']
+        r1_generation = attempts[-1]['generation']
         self.check('A05.approve-r1', 'the exact revision 1 approval is recorded through the CLI',
                    dict(exit=code, output=output[:400], plan=first['plan']), code == 0 and 'Recorded approval for' in output)
 
@@ -806,16 +807,18 @@ class Admission(base.Qualification):
             return {k: {f: v[f] for f in ('approval', 'admitted', 'pending', 'children', 'seal')}
                     for k, v in ((k, stage_view(s, current[k])) for k in ('gated', 'sibling'))}
         baseline = unchanged()
-        version = gated['metadata']['resourceVersion']
+        generation = gated['metadata']['generation']
+        # stale-version: the r2 key under the snapshot reviewed at r1 is a stale decision; r2's publication moved the spec.
         stale = {
-            'A05.stale-r1': ((1, first['plan']['digest'], version), 'Stage has no matching pending revision and reviewed artifact; inspect again'),
-            'A05.stale-digest': ((2, first['plan']['digest'], version), 'Stage has no matching pending revision and reviewed artifact; inspect again'),
-            'A05.stale-version': ((2, second['plan']['digest'], r1_version), 'Stage snapshot or Project identity changed; inspect again'),
+            'A05.stale-r1': ((1, first['plan']['digest'], generation), 'Stage has no matching pending revision and reviewed artifact; inspect again'),
+            'A05.stale-digest': ((2, first['plan']['digest'], generation), 'Stage has no matching pending revision and reviewed artifact; inspect again'),
+            'A05.stale-version': ((2, second['plan']['digest'], r1_generation), 'Stage snapshot or Project identity changed; inspect again'),
         }
-        for name, ((revision, digest, rv), message) in stale.items():
-            code, output = self.approve(gated, puid, revision, digest, rv)
+        for name, ((revision, digest, inspected), message) in stale.items():
+            code, output = self.approve(gated, puid, revision, digest, inspected)
             self.check(name, f'refused with "{message}" and no approval or admission changes',
-                       dict(exit=code, output=output[:400], revision=revision, digest=digest, resourceVersion=rv),
+                       dict(exit=code, output=output[:400], revision=revision, digest=digest, generation=inspected,
+                            currentGeneration=generation),
                        code != 0 and message in output and unchanged() == baseline)
         s = self.snapshot()
         sib = stage_view(s, roots_of(s, self.project('a05', s))['sibling'])

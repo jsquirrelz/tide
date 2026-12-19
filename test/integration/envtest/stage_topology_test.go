@@ -633,35 +633,42 @@ var _ = Describe("Stage approval", Label("envtest", "stage-approval"), func() {
 			Expect(string(output)).To(ContainSubstring(string(parent.UID)))
 		}
 		selected, other := &parents[0], &parents[1]
-		approve := func(uid, version, revision, digest string) ([]byte, error) {
+		approve := func(uid, generation, revision, digest string) ([]byte, error) {
 			return runStageCLI("approve", "stage/"+selected.Name, "--actor", "reviewer", "--expected-uid", uid,
-				"--project-uid", string(project.UID), "--resource-version", version, "--revision", revision, "--digest", digest)
+				"--project-uid", string(project.UID), "--generation", generation, "--revision", revision, "--digest", digest)
 		}
 		uid := string(selected.UID)
-		oldVersion := selected.ResourceVersion
+		oldGeneration := fmt.Sprint(selected.Generation)
 		selected.Spec.Title = "Updated display title"
 		Expect(k8sClient.Update(ctx, selected)).To(Succeed())
-		version := selected.ResourceVersion
-		Expect(version).NotTo(Equal(oldVersion))
-		for _, bad := range []struct{ uid, version, revision, digest, reason string }{
-			{string(other.UID), version, "1", plan.Digest, "snapshot or Project identity changed"},
-			{uid, oldVersion, "1", plan.Digest, "snapshot or Project identity changed"},
-			{uid, version, "2", plan.Digest, "no matching pending revision"},
-			{uid, version, "1", selected.Spec.ParentAdmission.PlanDigest, "no matching pending revision"},
+		version, generation := selected.ResourceVersion, fmt.Sprint(selected.Generation)
+		Expect(generation).NotTo(Equal(oldGeneration))
+		for _, bad := range []struct{ uid, generation, revision, digest, reason string }{
+			{string(other.UID), generation, "1", plan.Digest, "snapshot or Project identity changed"},
+			{uid, oldGeneration, "1", plan.Digest, "snapshot or Project identity changed"},
+			{uid, generation, "2", plan.Digest, "no matching pending revision"},
+			{uid, generation, "1", selected.Spec.ParentAdmission.PlanDigest, "no matching pending revision"},
 		} {
-			output, err = approve(bad.uid, bad.version, bad.revision, bad.digest)
+			output, err = approve(bad.uid, bad.generation, bad.revision, bad.digest)
 			Expect(err).To(HaveOccurred())
 			Expect(string(output)).To(ContainSubstring(bad.reason))
 		}
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(selected), selected)).To(Succeed())
 		Expect(selected.ResourceVersion).To(Equal(version))
 		Expect(selected.Status.Approval).To(BeNil())
+		// A status write after inspection moves the resourceVersion, not the
+		// reviewed spec or pending revision; it must not refuse the decision.
+		meta.SetStatusCondition(&selected.Status.Conditions, metav1.Condition{Type: "OperatorInspected",
+			Status: metav1.ConditionTrue, Reason: "StatusChurn", Message: "status moved after inspection"})
+		Expect(k8sClient.Status().Update(ctx, selected)).To(Succeed())
+		Expect(selected.ResourceVersion).NotTo(Equal(version))
+		Expect(fmt.Sprint(selected.Generation)).To(Equal(generation))
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
 		held, err := stage.ReadProjectInventory(ctx, k8sClient, project)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(held.Stages).To(HaveLen(2))
 		Expect(held.Tasks).To(BeEmpty())
-		output, err = approve(uid, version, "1", plan.Digest)
+		output, err = approve(uid, generation, "1", plan.Digest)
 		Expect(err).NotTo(HaveOccurred(), string(output))
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(selected), selected)).To(Succeed())
 		Expect(stage.ApprovalMatches(selected, selected.Status.PendingRevision.EffectivePolicyDigest)).To(BeTrue())
@@ -699,14 +706,14 @@ var _ = Describe("Stage approval", Label("envtest", "stage-approval"), func() {
 		Expect(selected.Status.AdmittedRevision).To(BeNil())
 		Expect(selected.Status.Approval).To(Equal(approved), "the first decision remains recorded")
 		Expect(stage.ApprovalMatches(selected, selected.Status.PendingRevision.EffectivePolicyDigest)).To(BeFalse())
-		version = selected.ResourceVersion
+		version, generation = selected.ResourceVersion, fmt.Sprint(selected.Generation)
 
 		output, err = runStageCLI("approve", project.Name)
 		Expect(err).To(HaveOccurred())
 		Expect(string(output)).To(ContainSubstring("stage/" + selected.Name + " revision 2"))
 		Expect(string(output)).To(ContainSubstring("stage/" + other.Name + " revision 1"))
 		for _, stale := range []struct{ revision, digest string }{{"1", plan.Digest}, {"2", plan.Digest}, {"1", revised.Plan.Digest}} {
-			output, err = approve(uid, version, stale.revision, stale.digest)
+			output, err = approve(uid, generation, stale.revision, stale.digest)
 			Expect(err).To(HaveOccurred())
 			Expect(string(output)).To(ContainSubstring("no matching pending revision"))
 		}
@@ -717,7 +724,7 @@ var _ = Describe("Stage approval", Label("envtest", "stage-approval"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(members.Stages).To(HaveLen(3), "held revision two created a child")
 
-		output, err = approve(uid, version, "2", revised.Plan.Digest)
+		output, err = approve(uid, generation, "2", revised.Plan.Digest)
 		Expect(err).NotTo(HaveOccurred(), string(output))
 		advance(func() bool { return selected.Status.Rescope != nil && selected.Status.Rescope.State == "Complete" })
 		Expect(selected.Status.AdmittedRevision.Key).To(Equal(tidev1.StageRevisionKey{Revision: 2, PlanDigest: revised.Plan.Digest}))

@@ -212,7 +212,7 @@ func TestStageInspectionApprovalRefusesStaleAndAdmittedBindings(t *testing.T) {
 	project := newProject("root", "ns", "Running")
 	project.UID = "project-uid"
 	digest := strings.Repeat("a", 64)
-	original := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "stage", Namespace: "ns", UID: "stage-uid", ResourceVersion: "42"}, Spec: tidev1.StageSpec{ProjectRef: tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}, Plan: &tidev1.StagePlanBinding{Revision: 1, Digest: digest, ChildMode: "tasks", Artifact: tidev1.StageArtifactRef{SHA256: digest}, ChildrenManifest: tidev1.StageArtifactRef{SHA256: digest}}}, Status: tidev1.StageStatus{PendingRevision: &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: 1, PlanDigest: digest}, Artifact: tidev1.StageArtifactRef{SHA256: digest}, Manifest: tidev1.StageArtifactRef{SHA256: digest}, ManifestDigest: digest, EffectivePolicyDigest: digest, ChildMode: "tasks"}}}
+	original := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "stage", Namespace: "ns", UID: "stage-uid", Generation: 7, ResourceVersion: "42"}, Spec: tidev1.StageSpec{ProjectRef: tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}, Plan: &tidev1.StagePlanBinding{Revision: 1, Digest: digest, ChildMode: "tasks", Artifact: tidev1.StageArtifactRef{SHA256: digest}, ChildrenManifest: tidev1.StageArtifactRef{SHA256: digest}}}, Status: tidev1.StageStatus{PendingRevision: &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: 1, PlanDigest: digest}, Artifact: tidev1.StageArtifactRef{SHA256: digest}, Manifest: tidev1.StageArtifactRef{SHA256: digest}, ManifestDigest: digest, EffectivePolicyDigest: digest, ChildMode: "tasks"}}}
 	for _, scenario := range []string{"eligible", "matching approval", "revision changed", "policy changed", "manifest changed", "admitted", "retained admitted", "invalid digest", "missing identity", "terminating"} {
 		t.Run(scenario, func(t *testing.T) {
 			scope := original.DeepCopy()
@@ -239,14 +239,17 @@ func TestStageInspectionApprovalRefusesStaleAndAdmittedBindings(t *testing.T) {
 				scope.Spec.Plan.Digest = "not-a-digest"
 				scope.Status.PendingRevision.Key.PlanDigest = "not-a-digest"
 			case "missing identity":
-				scope.ResourceVersion = ""
+				scope.Generation = 0
 			case "terminating":
 				now := metav1.Now()
 				scope.DeletionTimestamp = &now
 			}
 			result := stageApprovalHandoff(project, scope, digest, matches)
 			if scenario == "eligible" {
-				if result.Command == "" || !result.ActorRequired {
+				// Status writes move a running Stage's resourceVersion; the CLI
+				// fences the inspected generation instead.
+				if !strings.HasSuffix(result.Command, "'--generation' '7'") || strings.Contains(result.Command, "--resource-version") ||
+					!result.ActorRequired {
 					t.Fatalf("no exact supported command: %+v", result)
 				}
 			} else if result.Command != "" || result.UnavailableReason == "" {

@@ -52,8 +52,8 @@ func stageApprovalCandidates(ctx context.Context, c client.Client, project *tide
 				truncated = true
 				break
 			}
-			candidates = append(candidates, fmt.Sprintf("stage/%s revision %d digest %s UID %s resourceVersion %s",
-				stage.Name, stage.Spec.Plan.Revision, stage.Spec.Plan.Digest, stage.UID, stage.ResourceVersion))
+			candidates = append(candidates, fmt.Sprintf("stage/%s revision %d digest %s UID %s generation %d",
+				stage.Name, stage.Spec.Plan.Revision, stage.Spec.Plan.Digest, stage.UID, stage.Generation))
 		}
 		if truncated || list.Continue == "" {
 			cursor = ""
@@ -72,7 +72,9 @@ func stageApprovalCandidates(ctx context.Context, c client.Client, project *tide
 	if err := c.Get(ctx, client.ObjectKeyFromObject(project), &current); err != nil {
 		return err
 	}
-	if current.UID != project.UID || current.ResourceVersion != project.ResourceVersion ||
+	// Project status writes move its resourceVersion while it runs; the listing
+	// fences the Project incarnation and spec instead.
+	if current.UID != project.UID || current.Generation != project.Generation ||
 		!current.DeletionTimestamp.IsZero() {
 		return fmt.Errorf("tide: Project changed while listing Stage candidates; inspect again")
 	}

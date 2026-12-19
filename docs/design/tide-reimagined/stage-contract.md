@@ -86,11 +86,12 @@ native objects remain available with supersession provenance.
 
 Approval binds `(Project UID, Stage UID, revision, planDigest,
 effectivePolicyDigest)` and the exact reviewed artifact hash. The CLI fetches
-current state and performs a resource-version-checked write. Ambiguous commands
-list candidates and fail; they never approve the first match. Proposed command:
+current state and fences what was reviewed (identities, generation, pending
+revision), never the resourceVersion that controller status writes move.
+Ambiguous commands list candidates and fail; they never approve the first match. Proposed command:
 `tide approve stage/NAME --namespace NS --revision N --digest SHA256`.
 The CLI now implements this explicit Stage target with additional required
-`--expected-uid`, `--project-uid`, `--resource-version` and `--actor` flags.
+`--expected-uid`, `--project-uid`, `--generation` and `--actor` flags.
 It records review only; Stage dispatch qualification remains pending. See
 [CLI guidance](../../cli.md#37-approve--signal-approval-of-a-human-gated-checkpoint).
 Policy changes affecting behavior invalidate future dispatch approval until the

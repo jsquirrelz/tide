@@ -64,12 +64,20 @@ func (o stageRevisionOptions) fence(scope *tidev1.Stage) error {
 }
 
 // writeFencedStage runs write against a fresh read of the Stage that passes
-// the fence. When write fails and a reread shows the Stage moved while the
-// fence still holds, a status write raced this attempt, through the spec
-// patch's optimistic lock or a snapshot check inside write: read again, up to
-// stageWriteAttempts. A changed fence ends the write instead.
+// the admitted-revision fence.
 func (o stageRevisionOptions) writeFencedStage(ctx context.Context, c client.Client, key client.ObjectKey,
 	write func(*tidev1.Stage) error,
+) error {
+	return writeFenced(ctx, c, key, o.fence, write)
+}
+
+// writeFenced runs write against a fresh read of the Stage that passes fence.
+// When write fails and a reread shows the Stage moved while the fence still
+// holds, a status write raced this attempt, through the write's optimistic
+// lock or a snapshot check inside write: read again, up to stageWriteAttempts.
+// A changed fence ends the write instead.
+func writeFenced(ctx context.Context, c client.Client, key client.ObjectKey,
+	fence, write func(*tidev1.Stage) error,
 ) error {
 	var failed error
 	for attempt := range stageWriteAttempts {
@@ -84,7 +92,7 @@ func (o stageRevisionOptions) writeFencedStage(ctx context.Context, c client.Cli
 		if err := c.Get(ctx, key, &scope); err != nil {
 			return err
 		}
-		if err := o.fence(&scope); err != nil {
+		if err := fence(&scope); err != nil {
 			return err
 		}
 		if failed = write(&scope); failed == nil {
@@ -94,7 +102,7 @@ func (o stageRevisionOptions) writeFencedStage(ctx context.Context, c client.Cli
 		if err := c.Get(ctx, key, &moved); err != nil || moved.ResourceVersion == scope.ResourceVersion {
 			return failed
 		}
-		if err := o.fence(&moved); err != nil {
+		if err := fence(&moved); err != nil {
 			return err
 		}
 	}

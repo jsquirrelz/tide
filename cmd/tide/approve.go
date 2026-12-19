@@ -570,21 +570,28 @@ func newApproveCmd() *cobra.Command {
 			"With --system <experiment-name>, writes tideproject.k8s/approve-system=true " +
 			"on the named SystemExperiment instead — an explicit target, never discovered. " +
 			"For stage/name, records a revision-bound status approval with --revision, --digest, " +
-			"--actor, --expected-uid, --project-uid and --resource-version. " +
+			"--actor, --expected-uid, --project-uid and --generation. " +
 			"Approval does not establish acceptance or bypass dispatch checks.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			stageTarget := strings.HasPrefix(args[0], "stage/")
 			if stageTarget {
-				stageOptions.UID, stageOptions.ProjectUID, stageOptions.Version = expectedUID, projectUID, expectedVersion
+				stageOptions.UID, stageOptions.ProjectUID = expectedUID, projectUID
 				if target != "" || waveFlag != "" || systemFlag != "" {
 					return fmt.Errorf("tide: Stage approval cannot be combined with --target, --wave or --system")
 				}
 				if _, err := validateStageApproval(args[0], stageOptions); err != nil {
 					return err
 				}
-			} else if cmd.Flags().Changed("revision") || cmd.Flags().Changed("digest") || cmd.Flags().Changed("actor") {
-				return fmt.Errorf("tide: --revision, --digest and --actor require stage/name")
+				// Status writes move a running Stage's resourceVersion, so it never
+				// fences a Stage approval. The flag stays accepted for existing scripts.
+				if expectedVersion != "" {
+					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Flag --resource-version is ignored for stage/name: "+
+						"status writes move it; --generation fences the inspected spec")
+				}
+			} else if cmd.Flags().Changed("revision") || cmd.Flags().Changed("digest") || cmd.Flags().Changed("actor") ||
+				cmd.Flags().Changed("generation") {
+				return fmt.Errorf("tide: --revision, --digest, --actor and --generation require stage/name")
 			}
 			if !stageTarget && (target != "" || expectedUID != "" || projectUID != "" || expectedVersion != "") {
 				if target == "" || expectedUID == "" || projectUID == "" || expectedVersion == "" ||
@@ -622,9 +629,11 @@ func newApproveCmd() *cobra.Command {
 	c.Flags().StringVar(&expectedUID, "expected-uid", "", "Required immutable scope UID for --target")
 	c.Flags().StringVar(&projectUID, "project-uid", "", "Required immutable Project UID for --target")
 	c.Flags().StringVar(&expectedVersion, "resource-version", "",
-		"Required observed resourceVersion for --target; changed snapshots must be inspected again")
+		"Required observed resourceVersion for --target; changed snapshots must be inspected again. "+
+			"Ignored for stage/name; use --generation")
 	c.Flags().Int64Var(&stageOptions.Revision, "revision", 0, "Exact Stage plan revision being reviewed")
 	c.Flags().StringVar(&stageOptions.Digest, "digest", "", "Exact Stage behavioral plan digest being reviewed")
+	c.Flags().Int64Var(&stageOptions.Generation, "generation", 0, "Inspected Stage metadata.generation")
 	c.Flags().StringVar(&stageOptions.Actor, "actor", "",
 		"Operator-supplied Stage approval provenance; Kubernetes RBAC authorizes the write")
 	return c

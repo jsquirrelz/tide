@@ -268,23 +268,45 @@ For an inspected Stage revision:
 tide approve stage/my-stage --namespace my-namespace \
   --revision 2 --digest '<plan-digest>' --actor '<operator-label>' \
   --expected-uid '<stage-uid>' --project-uid '<project-uid>' \
-  --resource-version '<observed-resource-version>'
+  --generation '<observed-metadata-generation>'
 ```
 
-All six flags are required. The command verifies the Stage snapshot, immutable
-Project/ancestor references, and matching pending revision/artifact, then writes
-`status.approval` with an optimistic resource-version check. The record binds the
+All six flags are required. The command fences what was reviewed: the Stage
+and Project UIDs, the Stage's `metadata.generation`, immutable ancestor
+references and the matching pending revision and artifact. It then writes
+`status.approval` with an optimistic lock on a fresh read. The record binds the
 Stage and Project UIDs, revision, plan digest, reviewed artifact hash and pending
 effective-policy digest. `--actor` is operator-supplied provenance; Kubernetes
 RBAC authorizes the write. The caller needs read access to the ancestry and patch
-access to `stages/status`. Conflicts require inspection before a fresh command;
-the CLI does not automatically retry. Matching existing approval preserves its
-timestamp. Stage Projects require this explicit target and do not enter legacy
-approval discovery. `tide approve PROJECT` lists up to 16 matching unapproved
-Stage revision snapshots and returns an error without approving any of them.
-Listings scan at most 32 pages of 128 namespace records; larger inventories or
-pagination failures require inspecting an explicit Stage target. Truncation is
-reported, and listed snapshots may change before an approval command runs.
+access to `stages/status`.
+
+A running Stage's controller rewrites its status every few seconds, so its
+resourceVersion never fences an approval. When a status write races the
+approval, the command rereads and retries up to five times while the fence
+holds; the first fenced read also pins the pending effective-policy digest.
+A changed generation or identity refuses with `Stage snapshot or Project
+identity changed; inspect again`; a revision that is no longer pending, or
+whose plan digest or artifact changed, refuses with `Stage has no matching
+pending revision and reviewed artifact; inspect again`; a policy digest that
+changes during the command refuses too. Fencing the whole resourceVersion was
+rejected: it refused a running Stage on status churn the operator never
+reviewed, and every reviewed fact it would catch is already carried by the
+generation, the pending revision key and artifact, or the pinned policy
+digest. Retrying any conflict without rechecking the fence was rejected too:
+it could record approval of a revision that replaced the reviewed one.
+`--resource-version` stays accepted for existing scripts; with `stage/name`
+it is ignored with a warning. The workbench inspector's copyable command
+carries `--generation`.
+
+Matching existing approval preserves its timestamp, so replaying the command
+after an uncertain write is idempotent. Stage Projects require this explicit
+target and do not enter legacy approval discovery. `tide approve PROJECT` lists
+up to 16 matching unapproved Stage revision snapshots, each with its UID and
+generation, and returns an error without approving any of them. Listings scan
+at most 32 pages of 128 namespace records and fence the Project's UID and
+generation; larger inventories or pagination failures require inspecting an
+explicit Stage target. Truncation is reported, and listed snapshots may change
+before an approval command runs.
 
 This records review only. Stage runtime qualification is still pending; approval
 does not enable dispatch, prove acceptance, or bypass fresh controller validation
@@ -311,6 +333,8 @@ tide approve my-project --namespace my-namespace \
 
 `--target` supports `project`, `milestone`, `phase`, `plan` and `task`. The selected
 object must still be awaiting approval, with the same UID and resource version.
+This legacy one-shot signal keeps the resourceVersion fence: it binds no
+revision key, so the snapshot is the only record of what was inspected.
 Child targets must carry matching Project name and UID labels. Missing identity
 anchors, terminating objects, failed work and changed snapshots are refused.
 Concurrent changes cause a patch conflict; inspect again before issuing a fresh

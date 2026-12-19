@@ -415,8 +415,9 @@ class Cluster(base.Runner):
             return self.candidates(args[1])
         flags = dict(zip(args[2::2], args[3::2]))
         stage = self.objects.get(('Stage', args[1][6:]))
-        if stage['metadata']['uid'] != flags['--expected-uid'] or stage['metadata']['resourceVersion'] != flags['--resource-version'] \
-                or stage['spec']['projectRef']['uid'] != flags['--project-uid']:
+        assert '--resource-version' not in flags, 'status writes move the resourceVersion; it must not fence an approval'
+        stale_generation = str(stage['metadata']['generation']) != flags['--generation'] and 'stale-generation-admits' not in self.faults
+        if stage['metadata']['uid'] != flags['--expected-uid'] or stale_generation or stage['spec']['projectRef']['uid'] != flags['--project-uid']:
             return 1, b'Error: tide: Stage snapshot or Project identity changed; inspect again'
         key = dict(revision=int(flags['--revision']), planDigest=flags['--digest'])
         plan, pending = stage['spec'].get('plan') or {}, stage['status'].get('pendingRevision') or {}
@@ -437,7 +438,7 @@ class Cluster(base.Runner):
             if (stage['status'].get('admittedRevision') or {}).get('key') == pending['key'] or (stage['status'].get('approval') or {}).get('key') == pending['key']:
                 continue
             lines.append((stage, f"stage/{stage['metadata']['name']} revision {plan['revision']} digest {plan['digest']} "
-                                 f"UID {stage['metadata']['uid']} resourceVersion {stage['metadata']['resourceVersion']}"))
+                                 f"UID {stage['metadata']['uid']} generation {stage['metadata']['generation']}"))
         if 'ambiguous-approves' in self.faults and lines:
             stage = lines[0][0]
             stage['status']['approval'] = dict(key=stage['status']['pendingRevision']['key'], actor='ambiguous')
@@ -676,6 +677,7 @@ class ProtocolTests(Fixture):
                 'partial-over-limit': 'A03.limit.stages.over',
                 'webhook-allows-sealed-goal': 'A03.api.sealed-goal',
                 'stale-approval-admits': 'A05.stale-r1',
+                'stale-generation-admits': 'A05.stale-version',
                 'ambiguous-approves': 'A05.ambiguous'}.items():
             with self.subTest(fault=fault):
                 q, cluster = self.qualification(fault, name=fault)

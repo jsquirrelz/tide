@@ -210,8 +210,17 @@ is recoverable from its pinned manifest, not a count of observed children.
 artifactHash: SHA256, effectivePolicyDigest: SHA256, approvedAt: Time,
 actor: string[1..253]}`. The authorized CLI's actor is recorded provenance,
 not itself an authorization credential. RBAC authorizes the write. The CLI
-patches only its approval record with resourceVersion; controller owns other
-status and verifies all bindings before interpreting approval as current.
+patches only its approval record; controller owns other status and verifies
+all bindings before interpreting approval as current. The approval fences what
+the operator reviewed: Stage UID, Project UID, generation and the pending
+revision key bound to the plan artifact, never the whole resourceVersion,
+which controller status writes move every few seconds. The status patch carries
+an optimistic lock on a fresh read; a racing status write rereads and retries,
+bounded, while the fence holds. A revision no longer pending, a changed digest,
+artifact or generation, or a policy digest changing mid-command refuses.
+Fencing the whole resourceVersion was rejected: status churn the operator never
+reviewed refused a running Stage indefinitely, and every reviewed fact it caught
+is already carried by the generation, pending revision or pinned policy digest.
 A stale record remains inspectable as stale, not silently cleared or effective.
 
 The verification budget covers all executions in its verification/repair loop,

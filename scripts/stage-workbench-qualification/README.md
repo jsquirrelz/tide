@@ -118,8 +118,8 @@ Stream expectations must match what the server sends: the dispatch-log handler
 opens `pods/log` with `timestamps=true` and `tailLines=200`, so compute them from
 `kubectl logs <pod> -c <container> --timestamps --tail=200` after the Pod exits.
 The approval command is the controller's quoted
-`tide approve stage/<name> --namespace … --resource-version …` form; record it
-from the Stage at the same resource version the browser will read.
+`tide approve stage/<name> --namespace … --generation …` form; record it
+from the Stage at the same generation and pending revision the browser will read.
 
 ## Checks
 

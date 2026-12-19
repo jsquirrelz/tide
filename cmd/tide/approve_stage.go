@@ -32,8 +32,8 @@ import (
 )
 
 type stageApprovalOptions struct {
-	Revision                                int64
-	Digest, Actor, UID, ProjectUID, Version string
+	Revision, Generation           int64
+	Digest, Actor, UID, ProjectUID string
 }
 
 func validateStageApproval(target string, options stageApprovalOptions) (string, error) {
@@ -45,12 +45,12 @@ func validateStageApproval(target string, options stageApprovalOptions) (string,
 		!approvalDigest(options.Digest) ||
 		options.UID == "" ||
 		options.ProjectUID == "" ||
-		options.Version == "" ||
+		options.Generation < 1 ||
 		!utf8.ValidString(options.Actor) ||
 		strings.TrimSpace(options.Actor) == "" ||
 		utf8.RuneCountInString(options.Actor) > 253 {
 		return "", fmt.Errorf("tide: Stage approval requires --revision, --digest, --actor, " +
-			"--expected-uid, --project-uid and --resource-version")
+			"--expected-uid, --project-uid and --generation")
 	}
 	return name, nil
 }
@@ -66,6 +66,13 @@ func approvalDigest(value string) bool {
 // approveStage records review of one inspected revision. The controller must
 // independently verify content, policy, admission, holds and dispatch eligibility.
 // Actor is operator-supplied provenance; Kubernetes RBAC authorizes the status write.
+//
+// The fence is what the operator reviewed: the Stage and Project identities,
+// the Stage's spec generation and the pending revision bound to the reviewed
+// plan artifact. A running Stage's controller writes its status every few
+// seconds, so the resourceVersion is deliberately not part of it: the status
+// patch carries an optimistic lock on a fresh read, and a status write racing
+// it rereads and retries while the fence holds.
 func approveStage(
 	ctx context.Context, c client.Client, ns, target string, options stageApprovalOptions, out io.Writer,
 ) error {
@@ -76,24 +83,38 @@ func approveStage(
 	if ns == "" {
 		return fmt.Errorf("tide: Stage approval requires a namespace")
 	}
-	var stage tidev1.Stage
-	if err := c.Get(ctx, client.ObjectKey{Namespace: ns, Name: name}, &stage); err != nil {
-		return err
+	// The first fenced read pins the pending effective-policy digest the
+	// record binds; a retry never records a policy that changed under it.
+	var policy string
+	fence := func(stage *tidev1.Stage) error {
+		if string(stage.UID) != options.UID ||
+			!stage.DeletionTimestamp.IsZero() ||
+			stage.Spec.ProjectRef.UID != options.ProjectUID {
+			return fmt.Errorf("tide: Stage snapshot or Project identity changed; inspect again")
+		}
+		if stage.Generation != options.Generation {
+			return fmt.Errorf("tide: Stage snapshot or Project identity changed; inspect again "+
+				"(generation %d, inspected %d)", stage.Generation, options.Generation)
+		}
+		if err := validateStageApprovalBinding(stage, options); err != nil {
+			return err
+		}
+		if policy == "" {
+			policy = stage.Status.PendingRevision.EffectivePolicyDigest
+		} else if stage.Status.PendingRevision.EffectivePolicyDigest != policy {
+			return fmt.Errorf("tide: Stage pending effective policy changed during approval; inspect again")
+		}
+		return nil
 	}
-	if string(stage.UID) != options.UID ||
-		stage.ResourceVersion != options.Version ||
-		!stage.DeletionTimestamp.IsZero() ||
-		stage.Spec.ProjectRef.UID != options.ProjectUID {
-		return fmt.Errorf("tide: Stage snapshot or Project identity changed; inspect again")
-	}
-	if _, err := stageadmission.ReadAncestry(ctx, c, &stage); err != nil {
-		return fmt.Errorf("tide: Stage ancestry could not be verified: %w", err)
-	}
-	if err := validateStageApprovalBinding(&stage, options); err != nil {
-		return err
-	}
-	plan, pending := stage.Spec.Plan, stage.Status.PendingRevision
-	if !stageadmission.ApprovalMatches(&stage, pending.EffectivePolicyDigest) {
+	key := client.ObjectKey{Namespace: ns, Name: name}
+	err = writeFenced(ctx, c, key, fence, func(stage *tidev1.Stage) error {
+		if _, err := stageadmission.ReadAncestry(ctx, c, stage); err != nil {
+			return fmt.Errorf("tide: Stage ancestry could not be verified: %w", err)
+		}
+		plan, pending := stage.Spec.Plan, stage.Status.PendingRevision
+		if stageadmission.ApprovalMatches(stage, pending.EffectivePolicyDigest) {
+			return nil
+		}
 		original := stage.DeepCopy()
 		stage.Status.Approval = &tidev1.StageApprovalRecord{
 			ProjectUID: options.ProjectUID, StageUID: options.UID, Key: pending.Key,
@@ -101,9 +122,13 @@ func approveStage(
 			ApprovedAt: metav1.Now(), Actor: options.Actor,
 		}
 		patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
-		if err := c.Status().Patch(ctx, &stage, patch); err != nil {
+		if err := c.Status().Patch(ctx, stage, patch); err != nil {
 			return fmt.Errorf("tide: Stage approval failed; inspect again before retrying: %w", err)
 		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	if out != nil {
 		_, _ = fmt.Fprintf(out, "Recorded approval for %s/%s revision %d (%s); "+

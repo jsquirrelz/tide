@@ -80,7 +80,7 @@ Project `a05` has `gated` (approval required, one repair attempt) and a `sibling
 | `approve-r1` | The exact r1 approval records |
 | `r2-published` | r1 claims no work, the outcome verifier returns REPAIRABLE, the repair planner publishes r2 with a new digest, and r2 waits for approval |
 | `stale-r1`, `stale-digest` | Refused with `Stage has no matching pending revision and reviewed artifact`; approval and admission are unchanged |
-| `stale-version` | The r1 resourceVersion is refused with `Stage snapshot or Project identity changed` |
+| `stale-version` | The r2 key under the generation inspected at r1 is refused with `Stage snapshot or Project identity changed`; r2's publication moved the spec. The resourceVersion is not a fence: status writes move it |
 | `ambiguous` | `tide approve a05` is refused and lists both pending Stage snapshots without choosing one |
 | `held-under-stale` | r2 stays unsealed with no Tasks for the quiet window |
 | `exact-r2` | The exact r2 approval admits; r2's Task names its Stage, revision and digest |

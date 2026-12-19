@@ -156,8 +156,8 @@ func stageApprovalHandoff(project *tidev1.Project, scope *tidev1.Stage, digest s
 		reason = "This revision is already admitted; approval does not retry or accept work."
 	case matches:
 		reason = "A matching revision approval is already recorded; admission and dispatch remain independent."
-	case scope.UID == "" || scope.ResourceVersion == "":
-		reason = "The Stage snapshot lacks immutable identity or resource version."
+	case scope.UID == "" || scope.Generation < 1:
+		reason = "The Stage snapshot lacks immutable identity or generation."
 	case plan == nil || pending == nil:
 		reason = "This Stage has no pending revision to review."
 	default:
@@ -168,7 +168,7 @@ func stageApprovalHandoff(project *tidev1.Project, scope *tidev1.Stage, digest s
 	if reason != "" {
 		return approvalHandoff{UnavailableReason: reason}
 	}
-	args := []string{"tide", "approve", "stage/" + scope.Name, "--namespace", scope.Namespace, "--revision", strconv.FormatInt(plan.Revision, 10), "--digest", plan.Digest, "--expected-uid", string(scope.UID), "--project-uid", string(project.UID), "--resource-version", scope.ResourceVersion}
+	args := []string{"tide", "approve", "stage/" + scope.Name, "--namespace", scope.Namespace, "--revision", strconv.FormatInt(plan.Revision, 10), "--digest", plan.Digest, "--expected-uid", string(scope.UID), "--project-uid", string(project.UID), "--generation", strconv.FormatInt(scope.Generation, 10)}
 	for i := range args {
 		args[i] = shellQuote(args[i])
 	}
