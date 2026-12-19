@@ -290,11 +290,11 @@ class Admission(base.Qualification):
     def retire_projects(self, names):
         """Delete one procedure's Projects by UID so the next procedure starts on a quiet manager."""
         ns, removed = self.target.namespace, []
-        for value in self.get('projects', '-n', ns)['items']:
+        for value in self.items('projects', '-n', ns):
             if value['metadata']['name'] in names and not value['metadata'].get('deletionTimestamp'):
                 self.delete(f"/apis/{base.TIDE_API}/namespaces/{ns}/projects/{value['metadata']['name']}", value['metadata']['uid'])
                 removed.append(value['metadata']['name'])
-        self.wait('retired Projects', lambda: not [v for v in self.get('projects', '-n', ns)['items']
+        self.wait('retired Projects', lambda: not [v for v in self.items('projects', '-n', ns)
                                                    if v['metadata']['name'] in names], 600)
         self.event('retired', projects=sorted(removed))
 

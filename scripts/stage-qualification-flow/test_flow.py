@@ -202,7 +202,11 @@ class World(qualify.Runner):
     def kubectl(self, args, input_bytes):
         verb = args[0]
         if verb == 'get':
-            return self.read(args[1:])
+            data = self.read(args[1:])
+            # Like kubectl: --ignore-not-found prints nothing for an empty list.
+            if '--ignore-not-found' in args and json.loads(data).get('items', None) == []:
+                return b''
+            return data
         if verb == 'delete':
             return self.delete(args[args.index('--raw') + 1], json.loads(input_bytes))
         if verb == 'scale':

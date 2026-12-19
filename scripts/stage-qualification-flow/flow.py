@@ -391,13 +391,13 @@ class Flow(qualify.Qualification):
         self.kubectl('delete', '--raw', path, '-f', '-', input_bytes=shared.raw(options))
 
     def deployment(self):
-        items = self.get('deployments', '-n', self.target.namespace, '-l', 'control-plane=controller-manager')['items']
+        items = self.items('deployments', '-n', self.target.namespace, '-l', 'control-plane=controller-manager')
         if len(items) != 1:
             raise Failure('release has no single manager Deployment')
         return items[0]['metadata']['name']
 
     def manager_pods(self):
-        return self.get('pods', '-n', self.target.namespace, '-l', 'control-plane=controller-manager')['items']
+        return self.items('pods', '-n', self.target.namespace, '-l', 'control-plane=controller-manager')
 
     def kill_manager(self):
         """Delete the Ready manager Pod without a grace period. Returns its identity once it is gone."""
