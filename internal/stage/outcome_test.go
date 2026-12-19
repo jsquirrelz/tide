@@ -41,6 +41,7 @@ func TestOutcomeOfReachesOnlyLoneOutcomes(t *testing.T) {
 		{"execution hold", fmt.Errorf("%w: Project has VerifyHalt", ErrExecutionHeld), "ExecutionHeld", 30 * time.Second},
 		{"prerequisite revision", ErrPrerequisiteRevisionChanged, "PrerequisiteRevisionChanged", 30 * time.Second},
 		{"culled scope", ErrBlockedByCulledScope, "BlockedByCulledScope", 30 * time.Second},
+		{"superseded Task revision", fmt.Errorf("%w: Stage left revision 1", ErrTaskRevisionSuperseded), "TaskRevisionSuperseded", 0},
 		{"joined with a failure", errors.Join(wait, failure), "", 0},
 		{"failure", failure, "", 0},
 		{"lookalike text", errors.New(wait.Error()), "", 0},

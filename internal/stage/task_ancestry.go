@@ -28,6 +28,8 @@ import (
 // parent proposal revision using authoritative reads. Pending parent proposals
 // are allowed so a reporter can complete a batch before sealing it. Callers must
 // separately validate manifest membership, the seal, policy and dispatch holds.
+// A Task whose revision a rescope sealed and replaced parks with
+// ErrTaskRevisionSuperseded; any other moved revision fails closed.
 // This is not an atomic snapshot; admission must fence the returned versions.
 func ReadTaskAncestry(ctx context.Context, reader client.Reader, proposed *tidev1alpha3.Task) (*Ancestry, error) {
 	if reader == nil || proposed == nil || proposed.Name == "" || proposed.Namespace == "" {
@@ -54,10 +56,24 @@ func ReadTaskAncestry(ctx context.Context, reader client.Reader, proposed *tidev
 		return nil, fmt.Errorf("task parent Stage identity changed or belongs to another Project")
 	}
 	plan := parent.Spec.Plan
+	if plan != nil && plan.Revision > ref.Revision && supersededRevision(&parent, tidev1alpha3.StageRevisionKey{Revision: ref.Revision, PlanDigest: ref.PlanDigest}) {
+		return nil, fmt.Errorf("%w: Stage %s revision %d", ErrTaskRevisionSuperseded, parent.Name, ref.Revision)
+	}
 	if plan == nil || plan.ChildMode != childModeTasks || plan.Revision != ref.Revision || plan.Digest != ref.PlanDigest {
 		return nil, fmt.Errorf("task parent Stage proposal revision or child mode changed")
 	}
 	return ReadAncestry(ctx, reader, &parent)
+}
+
+// supersededRevision reports that a rescope sealed and replaced key. Settlement
+// of the outgoing attempts precedes that record, so nothing remains to run.
+func supersededRevision(scope *tidev1alpha3.Stage, key tidev1alpha3.StageRevisionKey) bool {
+	for _, prior := range scope.Status.Superseded {
+		if prior.Admission.Key == key && prior.Request.From == key && prior.Admission.Seal != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func validateCurrentTask(ctx context.Context, reader client.Reader, proposed *tidev1alpha3.Task) error {

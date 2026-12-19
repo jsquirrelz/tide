@@ -109,6 +109,10 @@ var ErrExecutionHeld = Wait("ExecutionHeld", 30*time.Second, errors.New("Executi
 
 var ErrPrerequisiteRevisionChanged = Wait("PrerequisiteRevisionChanged", 30*time.Second, errors.New("PrerequisiteRevisionChanged"))
 
+// ErrTaskRevisionSuperseded parks a Task whose parent revision a rescope
+// replaced. Its settled work is retained history that no rescope resurrects.
+var ErrTaskRevisionSuperseded = Park("TaskRevisionSuperseded", errors.New("TaskRevisionSuperseded"))
+
 // ErrBlockedByCulledScope distinguishes withdrawn work from a prerequisite
 // that can still become ready without rescoping.
 var ErrBlockedByCulledScope = Wait("BlockedByCulledScope", 30*time.Second, errors.New("BlockedByCulledScope"))

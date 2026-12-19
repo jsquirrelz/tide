@@ -36,6 +36,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/event"
@@ -456,5 +457,59 @@ func TestVerifierReleasedWatchPredicate(t *testing.T) {
 	if predicate.Update(event.UpdateEvent{ObjectOld: settled, ObjectNew: settled.DeepCopy()}) || predicate.Create(event.CreateEvent{Object: check}) ||
 		!predicate.Delete(event.DeleteEvent{Object: check}) || predicate.Delete(event.DeleteEvent{Object: settled}) {
 		t.Fatal("verifier release lifecycle semantics changed")
+	}
+}
+
+// A rescope that completed while a Task's executor drained leaves that Task
+// bound to the superseded revision. Neither its executor nor its independent
+// check may enter error backoff: both lanes park through the one exit and
+// publish why, so the Task never goes silent. The A08 drain-then-cull run
+// failed a drained Task's check dispatch 58 times with an untyped error.
+func TestSupersededNativeTaskParksWithoutBackoff(t *testing.T) {
+	for _, lane := range []string{"executor", "independent check"} {
+		t.Run(lane, func(t *testing.T) {
+			ctx := context.Background()
+			r, c, parent, task := contendedNativeTask(t)
+			for _, obj := range []client.Object{parent, task} {
+				if err := c.Get(ctx, client.ObjectKeyFromObject(obj), obj); err != nil {
+					t.Fatal(err)
+				}
+			}
+			from := tidev1.StageRevisionKey{Revision: task.Spec.StageRef.Revision, PlanDigest: task.Spec.StageRef.PlanDigest}
+			parent.Status.Superseded = []tidev1.SupersededStageRevision{{
+				Request:   tidev1.StageRescope{RequestID: "drain", From: from, ToRevision: from.Revision + 1, Mode: "drain", Reason: "replace", RequestedAt: metav1.Now()},
+				Admission: tidev1.StageAdmissionRecord{Key: from, ChildMode: "tasks", Seal: strings.Repeat("c", 64), AdmittedAt: new(metav1.Now())},
+			}}
+			parent.Spec.Plan.Revision, parent.Spec.Plan.Digest = from.Revision+1, strings.Repeat("b", 64)
+			if err := c.Update(ctx, parent); err != nil {
+				t.Fatal(err)
+			}
+			if lane != "executor" {
+				finished := metav1.Now()
+				task.Status.StageExecution = &tidev1.StageTaskExecution{ID: "drained-executor", JobName: "drained-executor", State: stageExecutionCompleted,
+					Parent: *task.Spec.StageRef, DispatchStartedAt: &finished, FinishedAt: &finished, Settled: true, SettledCostCents: new(int64(1)),
+					Output: &tidev1.StageArtifactRef{Path: "envelopes/drained-executor/out.json", Commit: strings.Repeat("e", 40), SHA256: strings.Repeat("f", 64)}}
+				if err := c.Status().Update(ctx, task); err != nil {
+					t.Fatal(err)
+				}
+			}
+			req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)}
+			for range 3 {
+				result, err := r.Reconcile(ctx, req)
+				if err != nil || result.RequeueAfter != parkedBackstop {
+					t.Fatalf("superseded Task entered error backoff: result=%+v error=%v", result, err)
+				}
+			}
+			if err := c.Get(ctx, req.NamespacedName, task); err != nil {
+				t.Fatal(err)
+			}
+			waiting := meta.FindStatusCondition(task.Status.Conditions, stageWaitingCondition)
+			if waiting == nil || waiting.Status != metav1.ConditionTrue || waiting.Reason != "TaskRevisionSuperseded" {
+				t.Fatalf("parked Task did not publish its hold: %+v", task.Status.Conditions)
+			}
+			if r.Deps.Reservations.TotalReserved() != 0 || task.Status.StageCheckExecution != nil {
+				t.Fatal("superseded Task reserved or recorded new work")
+			}
+		})
 	}
 }

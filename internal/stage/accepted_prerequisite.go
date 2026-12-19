@@ -18,6 +18,7 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -100,6 +101,10 @@ func readAcceptedPrerequisite(ctx context.Context, reader client.Reader, repo *g
 			return nil, "", err
 		}
 		ancestry, err = ReadTaskAncestry(ctx, reader, task)
+		if errors.Is(err, ErrTaskRevisionSuperseded) {
+			// The prerequisite's own retirement is a revision mismatch for this dependent.
+			return nil, "", fmt.Errorf("%w: Task %s revision %d has been superseded", ErrPrerequisiteRevisionChanged, task.Name, p.Revision)
+		}
 		if err != nil {
 			return nil, "", err
 		}

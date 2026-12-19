@@ -22,6 +22,8 @@ import (
 	"strings"
 	"testing"
 
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/storage/memory"
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -146,5 +148,82 @@ func TestReadTaskAncestryPropagatesReadFailure(t *testing.T) {
 		if got != nil || !errors.Is(err, cause) {
 			t.Fatalf("read failure lost or partial ancestry returned: %+v %v", got, err)
 		}
+	}
+}
+
+// A completed rescope moves the parent past the Task's revision and keeps the
+// sealed predecessor in history. The Task is retained history: its reads park
+// instead of failing, so error backoff never silences the reconciler. A moved
+// revision without that sealed record still fails closed.
+func TestReadTaskAncestryParksSupersededRevision(t *testing.T) {
+	for _, record := range []string{"superseded", "unsealed", "other digest", "absent"} {
+		t.Run(record, func(t *testing.T) {
+			c, task := taskAncestryFixture(t)
+			var parent tidev1alpha3.Stage
+			if err := c.Get(context.Background(), client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.StageRef.Name}, &parent); err != nil {
+				t.Fatal(err)
+			}
+			from := tidev1alpha3.StageRevisionKey{Revision: task.Spec.StageRef.Revision, PlanDigest: task.Spec.StageRef.PlanDigest}
+			prior := tidev1alpha3.SupersededStageRevision{
+				Request:   tidev1alpha3.StageRescope{RequestID: "drain", From: from, ToRevision: from.Revision + 1, Mode: "drain"},
+				Admission: tidev1alpha3.StageAdmissionRecord{Key: from, Seal: strings.Repeat("c", 64), AdmittedAt: new(metav1.Now())},
+			}
+			switch record {
+			case "unsealed":
+				prior.Admission.Seal = ""
+			case "other digest":
+				prior.Admission.Key.PlanDigest = strings.Repeat("d", 64)
+				prior.Request.From = prior.Admission.Key
+			}
+			if record != "absent" {
+				parent.Status.Superseded = []tidev1alpha3.SupersededStageRevision{prior}
+			}
+			parent.Spec.Plan.Revision, parent.Spec.Plan.Digest = from.Revision+1, strings.Repeat("b", 64)
+			if err := c.Update(context.Background(), &parent); err != nil {
+				t.Fatal(err)
+			}
+			got, err := ReadTaskAncestry(context.Background(), c, task)
+			if got != nil || err == nil {
+				t.Fatalf("superseded Task read current ancestry: %+v", got)
+			}
+			o, parked := OutcomeOf(err)
+			if record != "superseded" {
+				if parked || errors.Is(err, ErrTaskRevisionSuperseded) {
+					t.Fatalf("unproven supersession became a hold: %v", err)
+				}
+				return
+			}
+			if !parked || o.After != 0 || o.Reason != "TaskRevisionSuperseded" || !errors.Is(err, ErrTaskRevisionSuperseded) {
+				t.Fatalf("superseded Task must park, got %v (%+v)", err, o)
+			}
+		})
+	}
+}
+
+// A dependent pinned to a retired Task sees a revision mismatch, the same
+// hold as a pin to a superseded Stage, never the Task's own parked outcome.
+func TestAcceptedTaskPrerequisiteReportsSupersededRevision(t *testing.T) {
+	c, task := taskAncestryFixture(t)
+	var parent tidev1alpha3.Stage
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.StageRef.Name}, &parent); err != nil {
+		t.Fatal(err)
+	}
+	from := tidev1alpha3.StageRevisionKey{Revision: task.Spec.StageRef.Revision, PlanDigest: task.Spec.StageRef.PlanDigest}
+	parent.Status.Superseded = []tidev1alpha3.SupersededStageRevision{{
+		Request:   tidev1alpha3.StageRescope{RequestID: "cull", From: from, ToRevision: from.Revision + 1, Mode: "cull"},
+		Admission: tidev1alpha3.StageAdmissionRecord{Key: from, Seal: strings.Repeat("c", 64), AdmittedAt: new(metav1.Now())},
+	}}
+	parent.Spec.Plan.Revision, parent.Spec.Plan.Digest = from.Revision+1, strings.Repeat("b", 64)
+	if err := c.Update(context.Background(), &parent); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := gogit.Init(memory.NewStorage(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := tidev1alpha3.StagePrerequisite{Target: tidev1alpha3.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, Revision: from.Revision, Evidence: evidenceAccepted}
+	_, _, err = ReadAcceptedPrerequisite(context.Background(), c, repo, task.Namespace, *task.Spec.ProjectRef, pin)
+	if o, ok := OutcomeOf(err); !ok || o.Reason != "PrerequisiteRevisionChanged" || errors.Is(err, ErrTaskRevisionSuperseded) {
+		t.Fatalf("dependent of a superseded Task got %v", err)
 	}
 }
