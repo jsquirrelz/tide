@@ -5628,6 +5628,16 @@ func (r *TaskReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		).
 		Watches(
 			&tideprojectv1alpha3.Task{},
+			handler.EnqueueRequestsFromMapFunc(r.verifierWaitingTasks),
+			builder.WithPredicates(newVerifierReleasedPredicate()),
+		).
+		Watches(
+			&tideprojectv1alpha3.Stage{},
+			handler.EnqueueRequestsFromMapFunc(r.verifierWaitingTasks),
+			builder.WithPredicates(newVerifierReleasedPredicate()),
+		).
+		Watches(
+			&tideprojectv1alpha3.Task{},
 			handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []reconcile.Request {
 				return []reconcile.Request{{NamespacedName: client.ObjectKeyFromObject(obj)}}
 			}),

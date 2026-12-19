@@ -32,6 +32,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -260,6 +261,8 @@ func (r *StageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&tidev1.Project{}, handler.EnqueueRequestsFromMapFunc(r.relatedStages)).
 		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.relatedStages)).
 		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.taskContainingStage)).
+		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.verifierWaitingStages), builder.WithPredicates(newVerifierReleasedPredicate())).
+		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.verifierWaitingStages), builder.WithPredicates(newVerifierReleasedPredicate())).
 		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles, RateLimiter: reconcileRateLimiter()}).
 		Named("stage").Complete(r)
 }

@@ -126,6 +126,13 @@ func TestOutcomeSharedVerifierAncestorCapacity(t *testing.T) {
 			if (err != nil) != wantError {
 				t.Fatal("outcome shared capacity differs", err, wantError)
 			}
+			// A full Project or ancestor ceiling clears when a sibling settles;
+			// identity and receipt defects stay failures.
+			invalid := map[string]bool{"missing original parent": true, "parent cycle": true, "excessive depth": true, "wrong Project": true, "invalid receipt": true, "settlement cost missing": true, "duplicate UID": true, "zero Project limit": true}
+			full := wantError && !invalid[name]
+			if o, ok := OutcomeOf(err); ok != full || ok && (o.Reason != "VerifierCapacityFull" || o.After != 5*time.Second) {
+				t.Fatal("verifier capacity hold is not a typed wait", name, err)
+			}
 		})
 	}
 }

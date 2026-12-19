@@ -18,7 +18,9 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -70,6 +72,10 @@ func VerifyOutcomeCapacity(ctx context.Context, reader client.Reader, scope *tid
 	return nil
 }
 
+// ErrVerifierCapacityFull holds verifier admission until a sibling's receipt
+// settles. Settlement wakes the Project's waiting work; the delay is a backstop.
+var ErrVerifierCapacityFull = Wait("VerifierCapacityFull", 5*time.Second, errors.New("verifier concurrency is full"))
+
 func checkOutcomeVerifierCapacity(scope *tidev1.Stage, ancestry *Ancestry, inventory *ProjectInventory, projectLimit int) error {
 	if scope == nil {
 		return fmt.Errorf("outcome capacity requires Stage identity")
@@ -91,7 +97,7 @@ func checkVerifierCapacity(candidate tidev1.ScopeRef, ancestry *Ancestry, invent
 		}
 	}
 	if counts.total > projectLimit {
-		return fmt.Errorf("project verifier concurrency is full")
+		return fmt.Errorf("project %w", ErrVerifierCapacityFull)
 	}
 	for _, scope := range ancestry.Stages {
 		if scope == nil {
@@ -99,7 +105,7 @@ func checkVerifierCapacity(candidate tidev1.ScopeRef, ancestry *Ancestry, invent
 		}
 		limits := scope.Spec.Concurrency
 		if limits != nil && limits.Verifier != nil && counts.stages[string(scope.UID)] > int(*limits.Verifier) {
-			return fmt.Errorf("ancestor Stage %s verifier concurrency is full", scope.Name)
+			return fmt.Errorf("ancestor Stage %s %w", scope.Name, ErrVerifierCapacityFull)
 		}
 	}
 	return nil

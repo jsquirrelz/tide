@@ -107,6 +107,10 @@ func TestTaskCheckAncestorCapacity(t *testing.T) {
 			if (err != nil) != wantError {
 				t.Fatalf("capacity err=%v wantError=%v", err, wantError)
 			}
+			invalid := map[string]bool{"missing historical parent": true, "active settled": true, "changed executor": true, "cycle": true}
+			if o, ok := OutcomeOf(err); ok != (wantError && !invalid[scenario]) || ok && o.Reason != "VerifierCapacityFull" {
+				t.Fatalf("Task check capacity hold is not a typed wait: %v", err)
+			}
 		})
 	}
 }

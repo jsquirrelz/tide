@@ -50,6 +50,9 @@ func TestReconcileExitPollsDeclaredOutcomesWithoutError(t *testing.T) {
 		{"declared hold", ctrl.Result{RequeueAfter: time.Second}, held, ctrl.Result{RequeueAfter: 30 * time.Second}, false},
 		{"verification halt", ctrl.Result{}, errProjectVerificationHeld, ctrl.Result{RequeueAfter: 30 * time.Second}, false},
 		{"executor capacity", ctrl.Result{RequeueAfter: time.Second}, fmt.Errorf("dispatch: %w", podjob.ErrExecutorCapacityFull), ctrl.Result{RequeueAfter: 10 * time.Second}, false},
+		// The Task check path returns capacity through the Lease session and
+		// the condition-write join, each a single-cause wrap.
+		{"verifier capacity", ctrl.Result{RequeueAfter: time.Second}, errors.Join(prerequisiteOutcome(errors.Join(fmt.Errorf("project %w", stageadmission.ErrVerifierCapacityFull), nil, nil)), nil), ctrl.Result{RequeueAfter: 5 * time.Second}, false},
 		{"parked window", ctrl.Result{}, exhausted, ctrl.Result{RequeueAfter: parkedBackstop}, false},
 		{"contention joined with a failure", ctrl.Result{RequeueAfter: time.Second}, errors.Join(busy, failure), ctrl.Result{RequeueAfter: time.Second}, true},
 		{"other failure", ctrl.Result{}, failure, ctrl.Result{}, true},

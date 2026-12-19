@@ -39,6 +39,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 func TestNativeTaskAcceptanceWakesDependents(t *testing.T) {
@@ -349,4 +350,111 @@ func (r nativeDependentLeaseReadFailure) Get(ctx context.Context, key client.Obj
 		return r.cause
 	}
 	return r.Reader.Get(ctx, key, obj, options...)
+}
+
+// Settling a verifier receipt releases Project verifier capacity. It wakes
+// that Project's work held for capacity, never foreign or already-started work.
+func TestVerifierReleaseWakesWaitingProjectWork(t *testing.T) {
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
+	projectRef := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+	foreignRef := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: "foreign-project-uid"}
+	stage := func(name string, ref tidev1.ScopeRef, e *tidev1.StageOutcomeExecution) *tidev1.Stage {
+		return &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "test", UID: types.UID(name + "-uid")}, Spec: tidev1.StageSpec{ProjectRef: ref, ParentRef: ref}, Status: tidev1.StageStatus{VerificationExecution: e}}
+	}
+	started := metav1.NewTime(time.Unix(1000, 0))
+	released := stage("released", projectRef, &tidev1.StageOutcomeExecution{StagePlannerExecution: tidev1.StagePlannerExecution{ID: "outcome-1", State: stageExecutionCompleted, DispatchStartedAt: &started}})
+	stages := []*tidev1.Stage{
+		released,
+		stage("unprepared", projectRef, nil),
+		stage("requested", projectRef, &tidev1.StageOutcomeExecution{StagePlannerExecution: tidev1.StagePlannerExecution{ID: "outcome-2", State: stageExecutionRequested}}),
+		stage("running", projectRef, &tidev1.StageOutcomeExecution{StagePlannerExecution: tidev1.StagePlannerExecution{ID: "outcome-3", State: stageExecutionRunning, DispatchStartedAt: &started}}),
+		stage("settled", projectRef, &tidev1.StageOutcomeExecution{StagePlannerExecution: tidev1.StagePlannerExecution{ID: "outcome-4", State: stageExecutionCompleted, Settled: true}}),
+		stage("foreign", foreignRef, nil),
+	}
+	subject := &tidev1.StageTaskExecution{State: stageExecutionCompleted, Settled: true, Output: &tidev1.StageArtifactRef{Path: "out.json"}}
+	task := func(name string, executor *tidev1.StageTaskExecution, check *tidev1.StageTaskCheckExecution) *tidev1.Task {
+		return &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "test", UID: types.UID(name + "-uid")}, Spec: tidev1.TaskSpec{ProjectRef: &projectRef, StageRef: &tidev1.TaskStageRef{Name: released.Name, UID: string(released.UID), Revision: 1}}, Status: tidev1.TaskStatus{StageExecution: executor, StageCheckExecution: check}}
+	}
+	settledCheck := task("checked", subject, &tidev1.StageTaskCheckExecution{ID: "check-1", State: stageExecutionCompleted, DispatchStartedAt: &started})
+	tasks := []*tidev1.Task{
+		settledCheck,
+		task("awaiting", subject, nil),
+		task("requested-check", subject, &tidev1.StageTaskCheckExecution{ID: "check-2", State: stageExecutionRequested}),
+		task("running-check", subject, &tidev1.StageTaskCheckExecution{ID: "check-3", State: stageExecutionRunning, DispatchStartedAt: &started}),
+		task("executing", &tidev1.StageTaskExecution{State: stageExecutionRunning}, nil),
+		task("unsettled-executor", &tidev1.StageTaskExecution{State: stageExecutionCompleted, Output: subject.Output}, nil),
+	}
+	scheme := runtime.NewScheme()
+	if err := tidev1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	objects := make([]client.Object, 0, 1+len(stages)+len(tasks))
+	objects = append(objects, project)
+	for _, s := range stages {
+		objects = append(objects, s)
+	}
+	for _, x := range tasks {
+		objects = append(objects, x)
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).WithIndex(&tidev1.Stage{}, stageProjectUIDIndex, func(obj client.Object) []string {
+		return []string{obj.(*tidev1.Stage).Spec.ProjectRef.UID}
+	}).Build()
+	names := func(requests []reconcile.Request) map[string]bool {
+		out := map[string]bool{}
+		for _, request := range requests {
+			out[request.Name] = true
+		}
+		if len(out) != len(requests) {
+			t.Fatalf("duplicate wakeups %v", requests)
+		}
+		return out
+	}
+	taskReconciler := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{CompletionReader: nativeDependentListReader{Reader: c}}}
+	stageReconciler := &StageReconciler{Client: c}
+	wantTasks := map[string]bool{"awaiting": true, "requested-check": true}
+	wantStages := map[string]bool{"unprepared": true, "requested": true}
+	for _, releasedBy := range []client.Object{released, settledCheck} {
+		if got := names(taskReconciler.verifierWaitingTasks(context.Background(), releasedBy)); !reflect.DeepEqual(got, wantTasks) {
+			t.Fatalf("release by %s woke Tasks %v, want %v", releasedBy.GetName(), got, wantTasks)
+		}
+		if got := names(stageReconciler.verifierWaitingStages(context.Background(), releasedBy)); !reflect.DeepEqual(got, wantStages) {
+			t.Fatalf("release by %s woke Stages %v, want %v", releasedBy.GetName(), got, wantStages)
+		}
+	}
+}
+
+func TestVerifierReleasedWatchPredicate(t *testing.T) {
+	predicate := newVerifierReleasedPredicate()
+	check := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "task", UID: "task-uid"}, Status: tidev1.TaskStatus{StageCheckExecution: &tidev1.StageTaskCheckExecution{ID: "check-1", State: stageExecutionRunning}}}
+	outcome := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "stage", UID: "stage-uid"}, Status: tidev1.StageStatus{VerificationExecution: &tidev1.StageOutcomeExecution{StagePlannerExecution: tidev1.StagePlannerExecution{ID: "outcome-1", State: stageExecutionRunning}}}}
+	for _, test := range []struct {
+		name string
+		old  client.Object
+		edit func(client.Object)
+		want bool
+	}{
+		{"check settles", check, func(x client.Object) { x.(*tidev1.Task).Status.StageCheckExecution.Settled = true }, true},
+		{"check replaced", check, func(x client.Object) { x.(*tidev1.Task).Status.StageCheckExecution.ID = "check-2" }, true},
+		{"check archived", check, func(x client.Object) { x.(*tidev1.Task).Status.StageCheckExecution = nil }, true},
+		{"check progresses", check, func(x client.Object) { x.(*tidev1.Task).Status.StageCheckExecution.State = stageExecutionCompleted }, false},
+		{"outcome settles", outcome, func(x client.Object) { x.(*tidev1.Stage).Status.VerificationExecution.Settled = true }, true},
+		{"outcome progresses", outcome, func(x client.Object) { x.(*tidev1.Stage).Status.VerificationExecution.State = stageExecutionCompleted }, false},
+		{"unrelated status", outcome, func(x client.Object) {
+			x.(*tidev1.Stage).Status.Conditions = []metav1.Condition{{Type: "Ready"}}
+		}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			next := test.old.DeepCopyObject().(client.Object)
+			test.edit(next)
+			if got := predicate.Update(event.UpdateEvent{ObjectOld: test.old, ObjectNew: next}); got != test.want {
+				t.Fatalf("verifier release predicate=%v want %v", got, test.want)
+			}
+		})
+	}
+	settled := check.DeepCopy()
+	settled.Status.StageCheckExecution.Settled = true
+	if predicate.Update(event.UpdateEvent{ObjectOld: settled, ObjectNew: settled.DeepCopy()}) || predicate.Create(event.CreateEvent{Object: check}) ||
+		!predicate.Delete(event.DeleteEvent{Object: check}) || predicate.Delete(event.DeleteEvent{Object: settled}) {
+		t.Fatal("verifier release lifecycle semantics changed")
+	}
 }
