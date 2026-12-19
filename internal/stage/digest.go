@@ -129,26 +129,44 @@ func contentDigest(value any) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-// Round-trip through maps sorts keys in nested structs too. UseNumber keeps int64
-// values exact instead of converting budget/token values through float64.
+// canonicalEncodings remembers canonical encodings by the digest of the bytes
+// json.Marshal produced: canonicalization is a pure function of those bytes,
+// and every admission guard re-encodes the same immutable inputs.
+var canonicalEncodings = newCanonicalMemo(8 << 20)
+
 func canonicalJSON(value any) ([]byte, error) {
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return nil, err
 	}
-	if err = dispatch.RejectDuplicateJSONKeys(raw); err != nil {
+	key := sha256.Sum256(raw)
+	if canonical, ok := canonicalEncodings.get(key); ok {
+		return canonical, nil
+	}
+	canonical, err := canonicalizeJSON(raw)
+	if err != nil {
+		return nil, err
+	}
+	canonicalEncodings.put(key, canonical)
+	return canonical, nil
+}
+
+// Round-trip through maps sorts keys in nested structs too. UseNumber keeps int64
+// values exact instead of converting budget/token values through float64.
+func canonicalizeJSON(raw []byte) ([]byte, error) {
+	if err := dispatch.RejectDuplicateJSONKeys(raw); err != nil {
 		return nil, err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	var object any
-	if err = decoder.Decode(&object); err != nil {
+	if err := decoder.Decode(&object); err != nil {
 		return nil, err
 	}
 	var out bytes.Buffer
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(false)
-	if err = encoder.Encode(object); err != nil {
+	if err := encoder.Encode(object); err != nil {
 		return nil, err
 	}
 	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), nil

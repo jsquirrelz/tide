@@ -133,3 +133,61 @@ func TestPolicyDigestExcludesProvenanceButIncludesBehavior(t *testing.T) {
 		t.Fatal("explicit zero cap did not change uncapped policy digest")
 	}
 }
+
+// Every guard re-encodes the same inputs. A repeated canonicalization is
+// answered from memory, as a private copy, and refusals are never remembered.
+func TestCanonicalJSONRemembersEncodingsOfIdenticalInput(t *testing.T) {
+	content := digestContent()
+	first, err := canonicalJSON(content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uncached := testing.AllocsPerRun(20, func() {
+		raw, _ := json.Marshal(content)
+		if _, err := canonicalizeJSON(raw); err != nil {
+			t.Fatal(err)
+		}
+	})
+	cached := testing.AllocsPerRun(20, func() {
+		if _, err := canonicalJSON(content); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if cached*2 > uncached {
+		t.Fatalf("repeated canonicalization allocated %.0f times; canonicalizing allocates %.0f", cached, uncached)
+	}
+	remembered, err := canonicalJSON(content)
+	if err != nil || string(remembered) != string(first) {
+		t.Fatalf("remembered encoding %s differs from %s: %v", remembered, first, err)
+	}
+	first[0], remembered[0] = 'x', 'x'
+	again, err := canonicalJSON(content)
+	if err != nil || again[0] != '{' {
+		t.Fatalf("a caller's change reached the remembered encoding: %s %v", again, err)
+	}
+	for range 2 {
+		if _, err := canonicalJSON(json.RawMessage(`{"x":1,"x":2}`)); err == nil {
+			t.Fatal("duplicate keys accepted")
+		}
+	}
+}
+
+func TestCanonicalMemoStaysWithinItsBound(t *testing.T) {
+	memo := newCanonicalMemo(1000)
+	for i := range 20 {
+		memo.put([32]byte{byte(i)}, []byte(strings.Repeat("a", 100)))
+	}
+	if memo.size > 1000 {
+		t.Fatalf("memo holds %d bytes over a 1000-byte bound", memo.size)
+	}
+	if _, ok := memo.get([32]byte{19}); !ok {
+		t.Fatal("most recent encoding was evicted")
+	}
+	if _, ok := memo.get([32]byte{0}); ok {
+		t.Fatal("oldest encoding was kept past the bound")
+	}
+	memo.put([32]byte{99}, []byte(strings.Repeat("a", 200)))
+	if _, ok := memo.get([32]byte{99}); ok {
+		t.Fatal("an encoding over an eighth of the bound was remembered")
+	}
+}
