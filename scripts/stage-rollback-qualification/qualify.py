@@ -511,6 +511,32 @@ class Qualification:
         finally:
             self.event('wait', label=label, seconds=round(self.processes.clock() - started, 1), result=result)
 
+    def quiet_many(self, label, sample, observers, seconds):
+        """Observe every key through one shared quiet window, one sample per tick.
+
+        Returns each key's first observation and whether it ever differed. A
+        key whose observer fails counts as changed; the others are unaffected.
+        """
+        started, first, changed = self.processes.clock(), {}, set()
+
+        def look(key, value):
+            try:
+                return observers[key](value)
+            except Failure:
+                changed.add(key)
+        value = sample()
+        for key in observers:
+            first[key] = look(key, value)
+        while self.processes.clock() < started + seconds:
+            self.processes.check()
+            self.sleep(5)
+            value = sample()
+            for key in observers:
+                if key not in changed and look(key, value) != first[key]:
+                    changed.add(key)
+        self.event('quiet', label=label, seconds=round(self.processes.clock() - started, 1), changed=sorted(changed))
+        return {key: (first[key], key in changed) for key in observers}
+
     # -- identity
 
     def verify_identity(self):

@@ -466,6 +466,26 @@ class WaitTests(unittest.TestCase):
             waits = [(e['label'], e['seconds'], e['result']) for e in q.events if e['step'] == 'wait']
             self.assertEqual(waits, [('ready thing', 4.0, 'met'), ('never', 10.0, 'timed out')])
 
+    def test_one_quiet_window_judges_every_key_on_its_own_observations(self):
+        cluster = Cluster()
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory, cluster, cluster.sleep)
+            samples = []
+
+            def sample():
+                samples.append(cluster.now)
+                return cluster.now
+
+            def missing(_):
+                raise qualify.Failure('gone')
+            observed = q.quiet_many('three keys', sample, dict(
+                steady=lambda now: 'same', late=lambda now: 'before' if now < 30 else 'after',
+                early=lambda now: now >= 5, gone=missing), 45)
+            self.assertEqual(observed, dict(steady=('same', False), late=('before', True), early=(False, True), gone=(None, True)))
+            self.assertEqual(samples, [float(t) for t in range(0, 50, 5)])
+            quiet = [e for e in q.events if e['step'] == 'quiet']
+            self.assertEqual([(e['label'], e['seconds'], e['changed']) for e in quiet], [('three keys', 45.0, ['early', 'gone', 'late'])])
+
 
 class ConcurrencyTests(unittest.TestCase):
     """Procedures may run in threads that share one Runner and one evidence directory."""
