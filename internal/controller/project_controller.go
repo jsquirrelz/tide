@@ -3310,7 +3310,7 @@ func (r *ProjectReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&tidev1alpha3.Task{}, handler.EnqueueRequestsFromMapFunc(r.taskToProject)).
 		Watches(&tidev1alpha3.Stage{}, handler.EnqueueRequestsFromMapFunc(r.stageToProject)).
 		WithEventFilter(nsPred).
-		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles}).
+		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles, RateLimiter: reconcileRateLimiter()}).
 		Named("project").
 		Complete(r)
 }

@@ -5634,7 +5634,7 @@ func (r *TaskReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			builder.WithPredicates(annotationOnly),
 		).
 		WithEventFilter(nsPred).
-		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles}).
+		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles, RateLimiter: reconcileRateLimiter()}).
 		Named("task").
 		Complete(r)
 }

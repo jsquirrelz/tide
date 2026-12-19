@@ -260,6 +260,6 @@ func (r *StageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&tidev1.Project{}, handler.EnqueueRequestsFromMapFunc(r.relatedStages)).
 		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.relatedStages)).
 		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.taskContainingStage)).
-		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles}).
+		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles, RateLimiter: reconcileRateLimiter()}).
 		Named("stage").Complete(r)
 }
