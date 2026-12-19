@@ -180,6 +180,26 @@ def support_resources(target):
     return result
 
 
+def fixture_layer(target, files, entry):
+    """The reviewed fixtures, with files beside the reviewed endpoint and one of them serving inference.
+
+    A layer adds files and replaces the launcher; it never replaces a reviewed file.
+    """
+    if entry not in files:
+        raise Failure('fixture layer entry point is not one of its files')
+    result = support_resources(target)
+    config = next(v for v in result if v['kind'] == 'ConfigMap' and v['metadata']['name'] == 'stage-inference-fixture')
+    if set(files) & set(config['data']):
+        raise Failure('fixture layer would replace a reviewed fixture file')
+    config['data'].update(files)
+    inference = next(v for v in result if v['kind'] == 'Deployment' and v['metadata']['name'] == 'inference')
+    container = inference['spec']['template']['spec']['containers'][0]
+    if container.get('command') != ['python', '/script/launcher.py']:
+        raise Failure('shared inference launcher changed')
+    container['command'] = ['python', '/script/' + entry]
+    return result
+
+
 def repository_url(namespace):
     return f'http://repo.{namespace}.svc:8080/repo.git'
 
@@ -550,10 +570,13 @@ class Qualification:
                 'git-fixture': {'username': b'fixture', 'password': token()}}.items():
             self.create(dict(apiVersion='v1', kind='Secret', metadata=dict(name=name, namespace=ns),
                              data={k: base64.b64encode(v).decode() for k, v in data.items()}))
-        for value in support_resources(self.target):
+        for value in self.support_resources():
             self.create(value)
         self.write('values.json', shared.raw(chart_values(self.target, False, False)))
         self.expect_cluster_objects()
+
+    def support_resources(self):
+        return support_resources(self.target)
 
     def certificate(self, service):
         name = f'{service}.{self.target.namespace}.svc'

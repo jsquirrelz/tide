@@ -329,6 +329,13 @@ class ProtocolTests(unittest.TestCase):
         self.assertIn('identity differs', self.evidence(q)['error'])
         self.assertEqual([c for c in cluster.commands if 'get' not in c], [])
 
+    def test_prepare_creates_the_resources_its_hook_names(self):
+        q, cluster = self.qualification()
+        self.assertEqual(q.support_resources(), qualify.support_resources(target()))
+        q.support_resources = lambda: qualify.fixture_layer(target(), {'layer.py': 'print(1)\n'}, 'layer.py')
+        q.prepare()
+        self.assertEqual(cluster.objects['ConfigMap', 'stage-inference-fixture']['data']['layer.py'], 'print(1)\n')
+
     def test_cleanup_spares_replaced_objects_and_other_clusters(self):
         q, cluster = self.qualification()
         q.prepare()
@@ -431,6 +438,20 @@ class ChartTests(unittest.TestCase):
         self.assertNotIn(qualify.shared.NAMESPACES[0], text)
         for pin in qualify.shared.PINS.values():
             self.assertNotIn(pin, text)
+
+
+    def test_a_fixture_layer_adds_files_and_changes_only_the_entry_point(self):
+        layered, reviewed = qualify.fixture_layer(target(), {'layer.py': 'print(1)\n'}, 'layer.py'), qualify.support_resources(target())
+        changed = [(a['kind'], a['metadata']['name']) for a, b in zip(layered, reviewed) if a != b]
+        self.assertEqual(changed, [('ConfigMap', 'stage-inference-fixture'), ('Deployment', 'inference')])
+        config = next(v for v in layered if v['kind'] == 'ConfigMap')
+        original = next(v for v in reviewed if v['kind'] == 'ConfigMap')
+        self.assertEqual(config['data'], dict(original['data'], **{'layer.py': 'print(1)\n'}))
+        inference = next(v for v in layered if v['kind'] == 'Deployment' and v['metadata']['name'] == 'inference')
+        self.assertEqual(inference['spec']['template']['spec']['containers'][0]['command'], ['python', '/script/layer.py'])
+        for files, entry in (({'server.py': 'x'}, 'server.py'), ({'layer.py': 'x'}, 'other.py')):
+            with self.subTest(files=files, entry=entry), self.assertRaises(qualify.Failure):
+                qualify.fixture_layer(target(), files, entry)
 
 
 class WaitTests(unittest.TestCase):

@@ -459,15 +459,7 @@ def chart_values(target):
 
 def support_resources(target):
     """The reviewed fixtures, with the inference Deployment serving fault_server.py instead of the plain launcher."""
-    result = base.support_resources(target)
-    config = next(v for v in result if v['kind'] == 'ConfigMap' and v['metadata']['name'] == 'stage-inference-fixture')
-    config['data']['fault_server.py'] = (HERE / 'fault_server.py').read_text()
-    inference = next(v for v in result if v['kind'] == 'Deployment' and v['metadata']['name'] == 'inference')
-    container = inference['spec']['template']['spec']['containers'][0]
-    if container.get('command') != ['python', '/script/launcher.py']:
-        raise Failure('shared inference launcher changed')
-    container['command'] = ['python', '/script/fault_server.py']
-    return result
+    return base.fixture_layer(target, {'fault_server.py': (HERE / 'fault_server.py').read_text()}, 'fault_server.py')
 
 
 def failure_project(target, name, goal, infrastructure_attempts=None):
