@@ -46,7 +46,8 @@ Always confirm or refuse first:
 
 Drivers live in `scripts/stage-qualification-*` and `scripts/stage-rollback-qualification/` (stdlib Python, offline unit tests beside each). Rules learned the hard way:
 
-- Reverify cluster ownership (node container ID and node UID) before any live run; never trust a name. Keep the node otherwise idle during timed runs, and run live passes serially.
+- Reverify cluster ownership (node container ID and node UID) before any live run; never trust a name.
+- Run up to three live passes at once, each in its own namespace and Helm release. Every cluster-scoped object is named after the release, and a namespace name must contain `tide` and stay at most 40 characters. Pair a timing-sensitive procedure (A10 interruptions, A08's drain window) with a light neighbour. Watch node memory (`docker stats`), `MemoryPressure` and manager restarts. Never overlap image swaps, `make test-int-kind` or `make test-stage-race` with live passes.
 - Build shipping images from a `git archive` of the commit under test, pin them by digest, and import them onto the node. Remove superseded images with `crictl rmi <configID>`; `ctr images rm <name>` leaves the CRI's `sha256:<configID>` alias and every unpacked layer.
 - A failed procedure must keep its manager log and objects before later procedures restart the manager.
 - Every new loop-closing path gets one live billable proof within the authorized budget; evidence informs, the human decides.
