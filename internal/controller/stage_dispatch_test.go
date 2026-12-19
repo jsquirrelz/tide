@@ -35,6 +35,7 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -460,6 +461,11 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 		Expect(observed.Status.AdmittedRevision).To(BeNil())
 	}
 	if wantState == stageExecutionCompleted {
+		lease := projectLeaseVersion(ctx, GinkgoT(), k8sClient, project)
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(projectLeaseVersion(ctx, GinkgoT(), k8sClient, project)).To(Equal(lease), "settled planner observation must not contend for the Project Lease")
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
 		Expect(observed.Spec.Plan).NotTo(BeNil())
 		Expect(observed.Status.PendingRevision).NotTo(BeNil())
 		Expect(observed.Status.PendingRevision.Manifest).To(Equal(observed.Spec.Plan.ChildrenManifest))

@@ -76,6 +76,9 @@ func (r *ProjectReconciler) setStageProjectConditions(project *tidev1.Project, r
 // this path; the original Project Lease serializes publication with writers.
 func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context, project *tidev1.Project) (ctrl.Result, error) {
 	result := ctrl.Result{RequeueAfter: 30 * time.Second}
+	if r.stageProjectAcceptanceCurrent(ctx, project) {
+		return result, nil
+	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.SettlementReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
 	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
 		return ctrl.Result{RequeueAfter: time.Second}, nil
@@ -105,14 +108,8 @@ func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context,
 		if err := lease.CheckProject(ctx, &current); err != nil {
 			return err
 		}
-		condition := metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue, Reason: stageProjectAcceptedReason, Message: "Every authored root Stage has current sealed membership, accepted children, independent outcome and original archived charge", ObservedGeneration: current.Generation}
-		if errors.Is(proofErr, stageadmission.ErrProjectAcceptancePending) {
-			condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, "RootStagesPending", "Root Stage independent acceptance is pending"
-		} else if proofErr != nil {
-			condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, "StageProjectAcceptanceUnverified", "Current root membership and retained acceptance could not be verified; original work and charges remain retained"
-		}
 		before := current.DeepCopy()
-		if r.setStageProjectConditions(&current, condition) {
+		if r.setStageProjectConditions(&current, stageProjectReadiness(&current, proofErr)) {
 			if err := r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
 				return err
 			}
@@ -123,6 +120,42 @@ func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context,
 		return proofErr
 	})
 	return result, err
+}
+
+func stageProjectReadiness(project *tidev1.Project, proofErr error) metav1.Condition {
+	condition := metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue, Reason: stageProjectAcceptedReason, Message: "Every authored root Stage has current sealed membership, accepted children, independent outcome and original archived charge", ObservedGeneration: project.Generation}
+	if errors.Is(proofErr, stageadmission.ErrProjectAcceptancePending) {
+		condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, "RootStagesPending", "Root Stage independent acceptance is pending"
+	} else if proofErr != nil {
+		condition.Status, condition.Reason, condition.Message = metav1.ConditionFalse, "StageProjectAcceptanceUnverified", "Current root membership and retained acceptance could not be verified; original work and charges remain retained"
+	}
+	return condition
+}
+
+// An observation whose published conditions already match needs no
+// publication authority, so it must not contend with new work for the Project
+// Lease. Any halt, read failure, unverified proof or change takes the leased
+// path, which repeats every read before writing.
+func (r *ProjectReconciler) stageProjectAcceptanceCurrent(ctx context.Context, project *tidev1.Project) bool {
+	if held, err := stageadmission.VerificationHaltPending(ctx, r.SettlementReader, project); err != nil || held {
+		return false
+	}
+	repo, err := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
+	if err != nil {
+		return false
+	}
+	_, proofErr := stageadmission.ObserveAcceptedProject(ctx, r.SettlementReader, repo, project)
+	if proofErr != nil && !errors.Is(proofErr, stageadmission.ErrProjectAcceptancePending) {
+		return false
+	}
+	var current tidev1.Project
+	if err := r.SettlementReader.Get(ctx, client.ObjectKeyFromObject(project), &current); err != nil {
+		return false
+	}
+	if current.UID != project.UID || current.ResourceVersion != project.ResourceVersion || !current.DeletionTimestamp.IsZero() || current.Status.Budget.PendingUsage != nil {
+		return false
+	}
+	return !r.setStageProjectConditions(&current, stageProjectReadiness(&current, proofErr))
 }
 
 // A held Project still observes both runtime switches after a manager restart.

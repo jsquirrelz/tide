@@ -56,6 +56,14 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 	if err != nil {
 		return err
 	}
+	// An admitted revision is only reverified. A clean read needs no
+	// publication authority and must not contend with new work for the Project
+	// Lease; any failure repeats the verification under it.
+	if current.Status.AdmittedRevision != nil && !replacing {
+		if _, _, err := stageadmission.VerifyStageMaterialization(ctx, r.APIReader, repo, &current); err == nil {
+			return nil
+		}
+	}
 	lease, err := acquireStageWork(ctx, r.APIReader, r.Client, ancestry.Project)
 	if err != nil {
 		if current.Status.AdmittedRevision == nil && errors.Is(err, errVerificationHalt) {

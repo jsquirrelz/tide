@@ -18,6 +18,8 @@ package controller
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"reflect"
 	"strings"
@@ -29,6 +31,7 @@ import (
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -454,9 +457,13 @@ func TestStageProjectObservesAcceptedRootAfterRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	projectReconciler := &ProjectReconciler{Client: r.Client, Scheme: r.Scheme, SettlementReader: r.APIReader, StageWorkspaceRoot: r.WorkspaceRoot, Deps: r.Deps}
-	for range 2 {
+	for pass := range 2 {
+		lease := projectLeaseVersion(ctx, t, r.Client, p)
 		if _, err := projectReconciler.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(p)}); err != nil {
 			t.Fatal(err)
+		}
+		if pass == 1 && projectLeaseVersion(ctx, t, r.Client, p) != lease {
+			t.Fatal("unchanged Project acceptance observation contended for the Project Lease")
 		}
 		if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
 			t.Fatal(err)
@@ -475,6 +482,26 @@ func TestStageProjectObservesAcceptedRootAfterRollback(t *testing.T) {
 	if !reflect.DeepEqual(receipt, root.Status.VerificationExecution) {
 		t.Fatal("Project observation restarted original root attempt")
 	}
+}
+
+// projectLeaseVersion is the Project admission Lease resourceVersion, empty
+// before its first acquisition. An observation that writes nothing must not
+// acquire, renew or release it.
+func projectLeaseVersion(ctx context.Context, t interface {
+	Helper()
+	Fatal(...any)
+}, c client.Reader, project *tidev1.Project) string {
+	t.Helper()
+	digest := sha256.Sum256([]byte(project.UID))
+	var lease coordinationv1.Lease
+	err := c.Get(ctx, client.ObjectKey{Namespace: project.Namespace, Name: "stage-admission-" + hex.EncodeToString(digest[:])[:40]}, &lease)
+	if apierrors.IsNotFound(err) {
+		return ""
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lease.ResourceVersion
 }
 
 type projectAcceptancePatchFault struct {

@@ -23,6 +23,7 @@ import (
 	"reflect"
 	"slices"
 
+	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
@@ -68,6 +69,9 @@ func (r *StageReconciler) recoverStagePlannerOutput(ctx context.Context, expecte
 	}
 	if expected.Spec.ProjectRef != (tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}) || project.Spec.TopologyMode != tidev1.TopologyModeStages || !slices.Contains(project.Finalizers, budget.ProjectAccountingFinalizer) {
 		return true, fmt.Errorf("stage output Project identity or protection changed")
+	}
+	if r.stagePlannerSettlementCurrent(ctx, repo, expected, &project, out) {
+		return true, nil
 	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
 	if err != nil {
@@ -128,6 +132,29 @@ func (r *StageReconciler) settleStagePlannerOutput(ctx context.Context, expected
 	}
 	r.Deps.Reservations.Release(next.ID)
 	return nil
+}
+
+// A settled planner whose exact receipt is archived, whose Project transaction
+// and bypass claim are cleared and whose work has stopped needs no settlement
+// authority. Rediscovering that must not contend with new work for the Project
+// Lease. Anything else, including a historical producer or a failed read,
+// takes the leased path, which repeats every check before writing.
+func (r *StageReconciler) stagePlannerSettlementCurrent(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, out dispatch.EnvelopeOut) bool {
+	e := scope.Status.PlannerExecution
+	state := stageExecutionFailed
+	if out.ExitCode == 0 {
+		state = stageExecutionCompleted
+	}
+	if !e.Settled || e.State != state || e.Output == nil || e.FinishedAt == nil || historicalAdmittedStagePlanner(scope) || project.Status.Budget.PendingUsage != nil ||
+		project.Annotations[budget.StageBypassClaimAnnotation] == string(project.UID)+"/"+string(scope.UID)+"/"+e.ID {
+		return false
+	}
+	_, archive, err := stageadmission.ReadPlannerExecutionSettlement(ctx, repo, scope)
+	if err != nil || !reflect.DeepEqual(archive.Execution, *e) || r.checkStageOutputStopped(ctx, scope) != nil {
+		return false
+	}
+	r.Deps.Reservations.Release(e.ID)
+	return true
 }
 
 // Already admitted historical producers can finish recovery without inventing

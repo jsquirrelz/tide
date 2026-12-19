@@ -123,6 +123,20 @@ func (i *ProjectInventory) verificationBlocker() client.Object {
 	return selected
 }
 
+// VerificationHaltPending reports, without the Project lease, whether
+// RepairVerificationHalt would find the Project held or record a new halt.
+// Only a false answer lets an observation that writes nothing skip the lease.
+func VerificationHaltPending(ctx context.Context, reader client.Reader, project *tidev1.Project) (bool, error) {
+	expected := project.DeepCopy()
+	expected.ResourceVersion = ""
+	inv, err := ReadProjectInventory(ctx, reader, expected)
+	if err != nil {
+		return true, err
+	}
+	current := meta.FindStatusCondition(inv.Project.Status.Conditions, tidev1.ConditionVerifyHalt)
+	return current != nil && current.Status != metav1.ConditionFalse || inv.verificationBlocker() != nil, nil
+}
+
 // RepairVerificationHalt runs under the Project lease before issuing new work.
 // A missing owner never clears a Project halt. Only exact operator resume can.
 func RepairVerificationHalt(ctx context.Context, reader client.Reader, status client.SubResourceWriter, lease *AdmissionLease, project *tidev1.Project) (bool, error) {
