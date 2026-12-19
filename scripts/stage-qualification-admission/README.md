@@ -67,6 +67,8 @@ Project `a04` has two root Stages: `replay` (automatic approval, two Tasks) and 
 
 The API cases use `--dry-run=server`. Each also reads the one object it could have written before and after: a proposal stays absent and an admitted object keeps its UID and spec.
 
+The six refusals are established first, then one 45 s quiet window samples all six Projects; the six contested Projects share a second window. Each check is judged on its own Project's samples, so a change in one Project fails only its check; the group's other checks are still recorded before the procedure ends. A04's windows stay serial: each follows a manager restart it must outlast.
+
 Contested batches are approved while admission is switched off through Helm, so nothing seals early. Switching it back on starts one manager that sees both batches eligible at once. Scaling the manager to zero would also have stopped the webhook that validates the approvals.
 
 ### A05 — approvals bound to a revision

@@ -637,6 +637,43 @@ class ProtocolTests(Fixture):
                 self.assertEqual({v for k, v in results.items() if not k.startswith(procedure)}, {'PASS'})
                 self.assertEqual(cluster.objects, {})
 
+    def test_each_a03_group_shares_one_quiet_window(self):
+        q, cluster = self.qualification()
+        self.assertEqual(q.run(), 'PASS')
+        quiet = [e for e in self.evidence(q)['events'] if e['step'] == 'quiet']
+        self.assertEqual([(e['label'], e['changed']) for e in quiet], [('invalid roots', []), ('contested admissions', [])])
+        self.assertTrue(all(admission.QUIET_SECONDS <= e['seconds'] < 2 * admission.QUIET_SECONDS for e in quiet))
+
+    def test_a_change_during_the_shared_window_fails_only_its_own_check(self):
+        def seal_pending(cluster):
+            project = next(v for v in cluster.items('Project') if v['metadata']['name'] == 'neg-cycle')
+            project['status']['stageRootPending']['seal'] = 'late'
+
+        def reseal_winner(cluster):
+            stage = next(v for v in cluster.items('Stage') if v['spec']['projectRef']['name'] == 'tasks-exact'
+                         and v['spec']['parentAdmission']['childKey'] == 'x')
+            stage['status']['admittedRevision']['seal'] = 'late'
+        for waited, drift, check, group in (('refusal of neg-cycle', seal_pending, 'A03.invalid-root.cycle', 'A03.invalid-root.'),
+                                            ('contested admission of tasks-exact', reseal_winner, 'A03.limit.tasks.exact', 'A03.limit.')):
+            with self.subTest(check=check):
+                q, cluster = self.qualification(name=check)
+                sleep = q.sleep
+
+                def drifting(seconds, waited=waited, drift=drift, q=q, cluster=cluster):
+                    # Quiet windows tick every five seconds; waits every two.
+                    if seconds == 5 and not drifting.done and any(
+                            e['step'] == 'wait' and e['label'] == waited and e['result'] == 'met' for e in q.events):
+                        drift(cluster)
+                        drifting.done = True
+                    sleep(seconds)
+                drifting.done = False
+                q.sleep = drifting
+                self.assertEqual(q.run(), 'FAIL')
+                results = self.results(q)
+                self.assertEqual(results[check], 'FAIL')
+                self.assertEqual({v for k, v in results.items() if k.startswith(group) and k != check}, {'PASS'})
+                self.assertTrue(next(r for r in self.evidence(q)['checks'] if r['id'] == check)['observed']['changed'])
+
     def test_denied_rbac_is_restored_after_a_failed_procedure(self):
         q, cluster = self.qualification('duplicate-child-after-restart')
         rules = copy.deepcopy(cluster.rendered()[0]['rules'])

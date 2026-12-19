@@ -559,8 +559,10 @@ class Admission(base.Qualification):
     def a03(self):
         for name, (_, limits, _, _) in NEGATIVES.items():
             self.apply_project('neg-' + name, 'neg-' + name, limits)
-        for name, (_, _, message, pending) in NEGATIVES.items():
-            self.negative(name, message, pending)
+        # Every refusal is established first, so one window watches them all.
+        reasons = {name: self.refused(name, message) for name, (_, _, message, _) in NEGATIVES.items()}
+        quiet = self.quiet_many('invalid roots', self.snapshot, {n: self.negative_view(n) for n in NEGATIVES}, QUIET_SECONDS)
+        self.each(NEGATIVES, lambda n: self.negative(n, NEGATIVES[n][2], NEGATIVES[n][3], reasons[n], *quiet[n]))
         for name, (_, field, limit, _, _) in LIMITS.items():
             self.apply_project(f'{name}-exact', 'limit-' + name, {field: limit})
             self.apply_project(f'{name}-over', 'limit-' + name, {field: limit - 1})
@@ -584,22 +586,39 @@ class Admission(base.Qualification):
         enabled = self.switch(True, True)
         self.event('contested-admission', disabled=disabled, enabled=enabled,
                    approvals={k: v[0] for k, v in approvals.items()}, beforeEnable={k: v['admitted'] for k, v in held.items()})
-        for name, (_, _, limit, per_batch, message) in LIMITS.items():
-            for case in ('exact', 'over'):
-                self.contested(name, case, limit if case == 'exact' else limit - 1, per_batch, message,
-                               approvals, held)
+        cases = [(name, case) for name in LIMITS for case in ('exact', 'over')]
+        for name, case in cases:
+            self.admitted(name, case)
+        quiet = self.quiet_many('contested admissions', self.snapshot, {c: self.contested_view(*c) for c in cases}, QUIET_SECONDS)
+
+        def record(c):
+            _, _, limit, per_batch, message = LIMITS[c[0]]
+            self.contested(*c, limit if c[1] == 'exact' else limit - 1, per_batch, message, approvals, held, *quiet[c])
+        self.each(cases, record)
         self.a03_api(contested['tasks', 'exact'][0])
 
-    def negative(self, name, message, pending):
+    def each(self, names, record):
+        """Record the check of every name. A failure ends the procedure only after the whole group is recorded."""
+        failed = []
+        for name in names:
+            try:
+                record(name)
+            except CheckFailed as error:
+                failed.append(error)
+        if failed:
+            raise failed[0]
+
+    def refused(self, name, message):
         project_name = 'neg-' + name
 
-        def refused():
-            found = self.logged(message, project_name)
-            return found or None
-        reason = self.wait('refusal of ' + project_name, refused)
+        def logged():
+            return self.logged(message, project_name) or None
+        return self.wait('refusal of ' + project_name, logged)
 
-        def observe():
-            s = self.snapshot()
+    def negative_view(self, name):
+        project_name = 'neg-' + name
+
+        def observe(s):
             project = self.project(project_name, s)
             status = project.get('status', {})
             ready = condition(project, 'StageReady')
@@ -608,25 +627,28 @@ class Admission(base.Qualification):
                         jobs=sorted(j['metadata']['name'] for j in s['Job'] if j['metadata']['name'].startswith(STAGE_JOBS)
                                     and j['metadata'].get('labels', {}).get('tideproject.k8s/project-uid') == project['metadata']['uid']),
                         ready=dict(status=ready.get('status', ''), reason=ready.get('reason', '')))
-        observed = self.quiet(project_name, observe)
-        self.check('A03.invalid-root.' + name, f'refused with "{message}"; pending intent {"kept unsealed" if pending else "never recorded"}; no Stage or Job',
-                   dict(reason=reason, state=observed),
-                   observed['pending'] == pending and not observed['pendingSeal'] and not observed['sealed'] and observed['stages'] == []
-                   and observed['jobs'] == [] and observed['ready'] == dict(status='False', reason='RootAdmissionPending'))
+        return observe
 
-    def contested(self, name, case, limit, per_batch, message, approvals, held):
+    def negative(self, name, message, pending, reason, observed, changed):
+        self.check('A03.invalid-root.' + name, f'refused with "{message}"; pending intent {"kept unsealed" if pending else "never recorded"}; '
+                   f'no Stage or Job; unchanged for {QUIET_SECONDS}s', dict(reason=reason, state=observed, changed=changed),
+                   not changed and observed is not None and observed['pending'] == pending and not observed['pendingSeal']
+                   and not observed['sealed'] and observed['stages'] == [] and observed['jobs'] == []
+                   and observed['ready'] == dict(status='False', reason='RootAdmissionPending'))
+
+    def admitted(self, name, case):
+        project_name, wanted = f'{name}-{case}', 2 if case == 'exact' else 1
+
+        def sealed():
+            s = self.snapshot()
+            views = {k: stage_view(s, v) for k, v in roots_of(s, self.project(project_name, s)).items() if k in ('x', 'y')}
+            return sum(bool(v['seal']) for v in views.values()) >= wanted
+        self.wait('contested admission of ' + project_name, sealed)
+
+    def contested_view(self, name, case):
         project_name = f'{name}-{case}'
-        wanted = 2 if case == 'exact' else 1
 
-        def admitted():
-            s = self.snapshot()
-            project = self.project(project_name, s)
-            views = {k: stage_view(s, v) for k, v in roots_of(s, project).items() if k in ('x', 'y')}
-            return (s, project, views) if sum(bool(v['seal']) for v in views.values()) >= wanted else None
-        self.wait('contested admission of ' + project_name, admitted)
-
-        def observe():
-            s = self.snapshot()
+        def observe(s):
             project = self.project(project_name, s)
             views = {k: stage_view(s, v) for k, v in roots_of(s, project).items() if k in ('x', 'y')}
             uid = project['metadata']['uid']
@@ -637,7 +659,16 @@ class Admission(base.Qualification):
             return dict(batches={k: {f: v[f] for f in ('pending', 'admitted', 'seal', 'children')} for k, v in views.items()},
                         stages=sum(v['kind'] == 'Stage' for v in members), tasks=sum(v['kind'] == 'Task' for v in members),
                         edges=expanded_edges(s, uid))
-        observed = self.quiet(project_name, observe)
+        return observe
+
+    def contested(self, name, case, limit, per_batch, message, approvals, held, observed, changed):
+        project_name = f'{name}-{case}'
+        wanted = 2 if case == 'exact' else 1
+        asserts = f'two approved batches race at {name} limit {limit}: ' + (
+            'both admit and the count equals the limit' if case == 'exact'
+            else 'one admits completely, the other has no child, Job or seal and names the bound') + f'; unchanged for {QUIET_SECONDS}s'
+        if changed or observed is None:
+            return self.check(f'A03.limit.{name}.{case}', asserts, dict(limit=limit, observed=observed, changed=changed), False)
         batches = observed['batches']
         winners = [k for k, v in batches.items() if v['seal']]
         losers = [k for k in batches if k not in winners]
@@ -655,10 +686,8 @@ class Admission(base.Qualification):
             reasons = stage and self.logged(message, stage['metadata']['name'])
             passed = passed and loser is not None and bool(reasons) and observed[total] <= limit and batches[loser]['children'] == [] \
                 and batches[loser]['pending'] is not None and not batches[loser]['admitted'] and not batches[loser]['seal']
-        self.check(f'A03.limit.{name}.{case}', f'two approved batches race at {name} limit {limit}: '
-                   + ('both admit and the count equals the limit' if case == 'exact'
-                      else 'one admits completely, the other has no child, Job or seal and names the bound'),
-                   dict(limit=limit, observed=observed, winners=winners, refusal=reasons), passed)
+        self.check(f'A03.limit.{name}.{case}', asserts,
+                   dict(limit=limit, observed=observed, changed=changed, winners=winners, refusal=reasons), passed)
 
     def a03_api(self, project):
         """Direct API proposals the deployed webhooks must refuse; none may persist."""
