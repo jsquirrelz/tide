@@ -464,22 +464,32 @@ class Qualification:
         self.write('created.json', shared.raw(self.ledger))
 
     def wait(self, label, check, seconds=STEP_SECONDS):
-        """Poll one observation against one absolute deadline. A false result never extends it."""
-        with self.processes.scope(self.processes.clock() + seconds):
-            while True:
-                try:
-                    value = check()
-                    if value:
-                        return value
-                except Unavailable:
-                    pass
-                self.sleep(2)
-                try:
-                    self.processes.check()
-                except Stopped:
-                    raise
-                except Failure as error:
-                    raise Failure('timed out: ' + label) from error
+        """Poll one observation against one absolute deadline. A false result never extends it.
+
+        Each wait is recorded with its label, its duration and how it ended.
+        """
+        started, result = self.processes.clock(), 'error'
+        try:
+            with self.processes.scope(started + seconds):
+                while True:
+                    try:
+                        value = check()
+                        if value:
+                            result = 'met'
+                            return value
+                    except Unavailable:
+                        pass
+                    self.sleep(2)
+                    try:
+                        self.processes.check()
+                    except Stopped:
+                        result = 'stopped'
+                        raise
+                    except Failure as error:
+                        result = 'timed out'
+                        raise Failure('timed out: ' + label) from error
+        finally:
+            self.event('wait', label=label, seconds=round(self.processes.clock() - started, 1), result=result)
 
     # -- identity
 

@@ -210,6 +210,9 @@ class World(qualify.Runner):
             return data
         if verb == 'delete':
             return self.delete(args[args.index('--raw') + 1], json.loads(input_bytes))
+        if verb == 'logs':
+            assert args[1:3] == ['-n', NS] and '--tail=-1' in args, args
+            return f'log of {args[3]}\n'.encode()
         if verb == 'scale':
             self.replicas = int(args[-1].split('=')[1])
             if self.replicas and not self.manager:
@@ -355,6 +358,19 @@ class A09Tests(unittest.TestCase):
                 lost, observed = self.trial(finish_after=0, always_unknown=always_unknown)
                 self.assertFalse(observed['holderRunningAtDeletion'])
                 self.assertFalse(observed['passed'])
+
+
+class FailureRetentionTests(unittest.TestCase):
+    def test_a_failed_procedure_keeps_the_manager_log(self):
+        world = World()
+        with tempfile.TemporaryDirectory() as directory:
+            f = flow.Flow(target(), directory, ('A08',), world, world.sleep)
+            f.diagnose = lambda: dict(conditions={})
+            f.retain_failure('A08')
+            pod = world.manager_pod()['metadata']
+            kept = pathlib.Path(directory) / f"A08-manager-{pod['uid']}.log"
+            self.assertEqual(kept.read_text(), f"log of {pod['name']}\n")
+            self.assertEqual([e['step'] for e in f.events][-1], 'diagnosis')
 
 
 class LoseJobTests(unittest.TestCase):

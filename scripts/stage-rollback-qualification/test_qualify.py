@@ -433,6 +433,19 @@ class ChartTests(unittest.TestCase):
             self.assertNotIn(pin, text)
 
 
+class WaitTests(unittest.TestCase):
+    def test_every_wait_records_its_label_duration_and_result(self):
+        cluster = Cluster()
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory, cluster, cluster.sleep)
+            answers = iter([None, None, 'ready'])
+            self.assertEqual(q.wait('ready thing', lambda: next(answers), 60), 'ready')
+            with self.assertRaisesRegex(qualify.Failure, 'timed out: never'):
+                q.wait('never', lambda: None, 10)
+            waits = [(e['label'], e['seconds'], e['result']) for e in q.events if e['step'] == 'wait']
+            self.assertEqual(waits, [('ready thing', 4.0, 'met'), ('never', 10.0, 'timed out')])
+
+
 class ConcurrencyTests(unittest.TestCase):
     """Procedures may run in threads that share one Runner and one evidence directory."""
 

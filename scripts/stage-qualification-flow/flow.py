@@ -455,6 +455,19 @@ class Flow(qualify.Qualification):
         self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=1')
         return self.await_manager(previous)
 
+    def retain_failure(self, procedure):
+        """Record the failed procedure's conditions and keep every running manager's log before anything restarts it."""
+        try:
+            self.event('diagnosis', procedure=procedure, diagnosis=self.diagnose())
+        except Exception as failure:
+            self.event('diagnosis', procedure=procedure, diagnosis=type(failure).__name__)
+        for pod in self.manager_pods():
+            try:
+                self.write(f"{procedure}-manager-{pod['metadata']['uid']}.log",
+                           self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--tail=-1', limit=32 * 1024**2))
+            except Failure:
+                pass
+
     def lose_job(self, job_uid):
         """Remove one Job, then kill its Pods without grace, so its work cannot finish.
 
@@ -1149,10 +1162,7 @@ class Flow(qualify.Qualification):
                 except Failure as error:
                     self.observers.clear()
                     self.event('procedure-failed', procedure=procedure, error=str(error)[:500])
-                    try:
-                        self.event('diagnosis', procedure=procedure, diagnosis=self.diagnose())
-                    except Exception as failure:
-                        self.event('diagnosis', procedure=procedure, diagnosis=type(failure).__name__)
+                    self.retain_failure(procedure)
                     # The release may still be degraded. A stopped manager must run again before more work.
                     if not self.manager_pods():
                         self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=1')
