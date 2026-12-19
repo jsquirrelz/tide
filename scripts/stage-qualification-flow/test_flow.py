@@ -429,6 +429,96 @@ class A10Tests(unittest.TestCase):
                     self.assertTrue([c for c in f.checks if c['check'] == name], 'a failed check must still be recorded')
 
 
+class SettledTests(unittest.TestCase):
+    """A final outcome is reported once it has been quiet and unchanged past a requeue; a pass is never earlier."""
+
+    def settle(self, fault=None, accepted=True, patch=lambda f: None):
+        world = World(fault)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        f = flow.Flow(target(), directory.name, ('A10',), world, world.sleep)
+        f.run_id = 'offline'
+        f.apply_project('p', 'PARALLEL_DEPTH_FIRST', ('first',))
+        patch(f)
+        quiet_at = []
+
+        def observe(s):
+            if not quiet_at and flow.quiet(s, world.projects['p']['metadata']['uid']):
+                quiet_at.append(world.clock())
+        f.observers.append(observe)
+        with f.processes.scope(world.clock() + 7200):
+            passed, observed = f.settled('p', unknown=0, accepted=accepted)
+        return passed, observed, world.clock() - quiet_at[0]
+
+    def test_a_final_wrong_outcome_fails_after_one_quiet_window(self):
+        for accepted in (True, False):
+            with self.subTest(accepted=accepted):
+                passed, observed, after = self.settle('wrong-cost', accepted)
+                self.assertFalse(passed)
+                self.assertIn('receipts do not sum to the Project charge', observed['problems'])
+                self.assertTrue(observed['final'])
+                self.assertGreaterEqual(after, flow.QUIET_SECONDS)
+                self.assertLess(after, flow.QUIET_SECONDS + 15, 'a final outcome must not wait out the step')
+
+    def test_an_exact_outcome_passes_as_early_as_before(self):
+        passed, observed, after = self.settle()
+        self.assertTrue(passed, observed)
+        self.assertLess(after, 10)
+        passed, observed, after = self.settle(accepted=False)
+        self.assertTrue(passed, observed)
+        self.assertGreaterEqual(after, flow.QUIET_SECONDS, 'an unaccepted Project still needs its full quiet window')
+
+    def test_an_unobservable_read_never_counts_as_stable(self):
+        def missing(read):
+            return lambda f: setattr(f, read, lambda name, uid: None)
+
+        def intermittent(read):
+            def patch(f):
+                real, count = getattr(f, read), []
+
+                def flaky(name, uid):
+                    count.append(1)
+                    return None if len(count) % 5 == 0 else real(name, uid)
+                setattr(f, read, flaky)
+            return patch
+
+        def unavailable(f):
+            real, count = f.snapshot, []
+
+            def flaky():
+                count.append(1)
+                if len(count) % 5 == 0:
+                    raise flow.Unavailable('apiserver')
+                return real()
+            f.snapshot = flaky
+        for name, patch in {'budget': missing('budget'), 'history': missing('history'),
+                            'intermittent budget': intermittent('budget'), 'intermittent history': intermittent('history'),
+                            'intermittent snapshot': unavailable}.items():
+            with self.subTest(case=name):
+                passed, observed, after = self.settle('wrong-cost', patch=patch)
+                self.assertFalse(passed)
+                self.assertNotIn('final', observed)
+                self.assertGreater(after, qualify.STEP_SECONDS - 200, 'an unobservable outcome waits out its step')
+
+
+class A08AcceptanceTests(unittest.TestCase):
+    def test_acceptance_is_not_awaited_once_the_join_cannot_recover(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f.settled = lambda *args, **kwargs: self.fail('an unrecoverable join cannot be accepted, so nothing is awaited')
+        f.a08_accept('flow-a08', recovered=False)
+        (check,) = f.checks
+        self.assertEqual((check['check'], check['result']), ('accepted-exact', 'FAIL'))
+        self.assertIn('join-recovers', check['observed']['reason'])
+
+    def test_a_recovered_join_awaits_exact_acceptance(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        calls = []
+        f.settled = lambda name, unknown: calls.append((name, unknown)) or (True, dict(accepted=True))
+        f.a08_accept('flow-a08', recovered=True)
+        self.assertEqual(calls, [('flow-a08', 1)])
+        self.assertEqual(f.checks[-1]['result'], 'PASS')
+
+
 def receipt(**fields):
     value = dict(id='x', state='Running', attempt=1, jobName='x')
     value.update(fields)

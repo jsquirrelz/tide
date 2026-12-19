@@ -284,11 +284,28 @@ def settlement(snapshot, project, budget, unknown, history):
     return not problems, observed
 
 
+def conditions(snapshot, project_uid):
+    """Every condition of the Project and its Stages and Tasks, as (type, status, reason)."""
+    owners = [p for p in snapshot.get('Project', []) if p['metadata']['uid'] == project_uid]
+    owners += members(snapshot, project_uid, 'Stage') + members(snapshot, project_uid, 'Task')
+    return sorted((v.get('kind', ''), v['metadata']['uid'], tuple(sorted(
+        (c.get('type'), c.get('status'), c.get('reason')) for c in v.get('status', {}).get('conditions', []))))
+        for v in owners)
+
+
 def parse_time(value):
     return datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
 
 
 # ---------------------------------------------------------------- execution
+
+class Final(Failure):
+    """A settlement wait ended early because its outcome can no longer change."""
+
+    def __init__(self, observed):
+        super().__init__('settled without exact accounting: ' + '; '.join(observed['problems'] or ['not accepted']))
+        self.observed = observed
+
 
 class Flow(qualify.Qualification):
     def __init__(self, target, root, procedures=PROCEDURES, processes=None, sleep=time.sleep):
@@ -575,28 +592,53 @@ class Flow(qualify.Qualification):
         """Wait for quiet exact accounting and return the observation; a timeout records the last one.
 
         Without acceptance, the same receipts must stay settled for QUIET_SECONDS.
+        A quiet Project whose receipts, acceptance, conditions and problems stay the
+        same for QUIET_SECONDS, with budget and history read on every poll, cannot
+        change any more: it fails then with that observation instead of at the step
+        bound. A failed read restarts that window.
         """
-        last, stable = {}, {}
+        last, stable, final = {}, {}, {}
 
         def exact():
-            snapshot = self.snapshot()
+            try:
+                snapshot = self.snapshot()
+            except Unavailable:
+                final.clear()
+                raise
             project = self.project(name, snapshot)
             uid = project['metadata']['uid']
-            if accepted and not project_accepted(project) or not quiet(snapshot, uid):
-                last.update(accepted=project_accepted(project), quiet=quiet(snapshot, uid))
+            now, is_accepted = self.processes.clock(), project_accepted(project)
+            if not quiet(snapshot, uid):
+                last.update(accepted=is_accepted, quiet=False)
                 stable.clear()
+                final.clear()
                 return None
-            if not accepted:
-                signature = sorted((r['id'], r['state'], r['cents']) for r in receipts(snapshot, uid))
+            budget, history = self.budget(name, uid), self.history(name, uid)
+            passed, observed = settlement(snapshot, project, budget, unknown, history)
+            observed['accepted'] = is_accepted
+            last.update(observed, quiet=True)
+            signature = sorted((r['id'], r['state'], r['cents']) for r in receipts(snapshot, uid))
+            if accepted:
+                if passed and is_accepted:
+                    return observed
+            else:
                 if stable.get('signature') != signature:
-                    stable.update(signature=signature, since=self.processes.clock())
-                if self.processes.clock() - stable['since'] < QUIET_SECONDS:
-                    return None
-            passed, observed = settlement(snapshot, project, self.budget(name, uid), unknown, self.history(name, uid))
-            last.update(observed, accepted=project_accepted(project))
-            return passed and dict(observed, accepted=project_accepted(project))
+                    stable.update(signature=signature, since=now)
+                if passed and now - stable['since'] >= QUIET_SECONDS:
+                    return observed
+            if budget is None or history is None:
+                final.clear()
+                return None
+            key = (signature, is_accepted, observed['problems'], conditions(snapshot, uid))
+            if final.get('key') != key:
+                final.update(key=key, since=now)
+            elif now - final['since'] >= QUIET_SECONDS:
+                raise Final(dict(observed, final=True, quietSeconds=round(now - final['since'], 1)))
+            return None
         try:
             return True, self.wait('exact settlement ' + name, exact)
+        except Final as outcome:
+            return False, outcome.observed
         except Failure as error:
             return False, dict(last, error=str(error))
 
@@ -855,7 +897,15 @@ class Flow(qualify.Qualification):
                 result['revision'] = current['status']['admittedRevision']['key']['revision']
         except Failure as error:
             result['error'] = str(error)
-        self.record('A08', 'join-recovers', result.get('accepted') is True and result.get('revision') == join['status']['admittedRevision']['key']['revision'] + 1, **result)
+        recovered = self.record('A08', 'join-recovers', result.get('accepted') is True
+                                and result.get('revision') == join['status']['admittedRevision']['key']['revision'] + 1, **result)
+        self.a08_accept(name, recovered)
+
+    def a08_accept(self, name, recovered):
+        """Root and Project acceptance needs the re-pinned join, so without it nothing is awaited."""
+        if not recovered:
+            self.record('A08', 'accepted-exact', False, reason='join-recovers failed, so the Project cannot be accepted')
+            return
         passed, observed = self.settled(name, unknown=1)
         self.record('A08', 'accepted-exact', passed and observed.get('accepted') is True, **observed)
 
