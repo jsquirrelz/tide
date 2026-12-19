@@ -18,9 +18,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/stage"
@@ -31,8 +33,72 @@ import (
 )
 
 type stageRevisionOptions struct {
-	UID, ProjectUID, Version, Digest string
-	Revision                         int64
+	UID, ProjectUID, Digest string
+	Revision, Generation    int64
+}
+
+// stageWriteAttempts bounds the rereads one operator write makes while a
+// running Stage's controller keeps writing its status. A reconcile writes
+// status in bursts, so each reread waits a little longer.
+const stageWriteAttempts = 5
+
+var stageWriteBackoff = 200 * time.Millisecond
+
+// fence checks what an operator approved at inspection: the Stage incarnation,
+// its Project, its spec generation and its admitted revision key. Status
+// writes move a running Stage's resourceVersion every few seconds, so the
+// resourceVersion is deliberately not part of it.
+func (o stageRevisionOptions) fence(scope *tidev1.Stage) error {
+	if string(scope.UID) != o.UID || scope.Spec.ProjectRef.UID != o.ProjectUID || !scope.DeletionTimestamp.IsZero() {
+		return fmt.Errorf("tide: Stage or Project identity changed")
+	}
+	if scope.Generation != o.Generation {
+		return fmt.Errorf("tide: Stage spec changed since inspection (generation %d, inspected %d), inspect again",
+			scope.Generation, o.Generation)
+	}
+	if admitted := scope.Status.AdmittedRevision; admitted == nil ||
+		admitted.Key != (tidev1.StageRevisionKey{Revision: o.Revision, PlanDigest: o.Digest}) {
+		return fmt.Errorf("tide: Stage admitted revision changed since inspection, inspect again")
+	}
+	return nil
+}
+
+// writeFencedStage runs write against a fresh read of the Stage that passes
+// the fence. When write fails and a reread shows the Stage moved while the
+// fence still holds, a status write raced this attempt, through the spec
+// patch's optimistic lock or a snapshot check inside write: read again, up to
+// stageWriteAttempts. A changed fence ends the write instead.
+func (o stageRevisionOptions) writeFencedStage(ctx context.Context, c client.Client, key client.ObjectKey,
+	write func(*tidev1.Stage) error,
+) error {
+	var failed error
+	for attempt := range stageWriteAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return errors.Join(failed, ctx.Err())
+			case <-time.After(time.Duration(attempt) * stageWriteBackoff):
+			}
+		}
+		var scope tidev1.Stage
+		if err := c.Get(ctx, key, &scope); err != nil {
+			return err
+		}
+		if err := o.fence(&scope); err != nil {
+			return err
+		}
+		if failed = write(&scope); failed == nil {
+			return nil
+		}
+		var moved tidev1.Stage
+		if err := c.Get(ctx, key, &moved); err != nil || moved.ResourceVersion == scope.ResourceVersion {
+			return failed
+		}
+		if err := o.fence(&moved); err != nil {
+			return err
+		}
+	}
+	return failed
 }
 
 func cullStage(ctx context.Context, c client.Client, ns, target string, o stageRevisionOptions,
@@ -40,23 +106,22 @@ func cullStage(ctx context.Context, c client.Client, ns, target string, o stageR
 ) error {
 	name, ok := strings.CutPrefix(target, "stage/")
 	if !ok || len(validation.IsDNS1123Subdomain(name)) != 0 || o.UID == "" || o.ProjectUID == "" ||
-		o.Version == "" || o.Revision < 1 || !approvalDigest(o.Digest) || strings.TrimSpace(reason) == "" {
+		o.Generation < 1 || o.Revision < 1 || !approvalDigest(o.Digest) || strings.TrimSpace(reason) == "" {
 		return fmt.Errorf("tide: Stage cull requires stage/name, --reason, --revision, --digest, " +
-			"--expected-uid, --project-uid and --resource-version")
+			"--expected-uid, --project-uid and --generation")
 	}
-	var scope tidev1.Stage
-	if err := c.Get(ctx, client.ObjectKey{Namespace: ns, Name: name}, &scope); err != nil {
-		return err
-	}
-	if string(scope.UID) != o.UID || scope.Spec.ProjectRef.UID != o.ProjectUID || scope.ResourceVersion != o.Version ||
-		!scope.DeletionTimestamp.IsZero() {
-		return fmt.Errorf("tide: Stage snapshot or Project identity changed, inspect again")
-	}
+	key := client.ObjectKey{Namespace: ns, Name: name}
 	request := &tidev1.StageCull{
 		Target: tidev1.StageRevisionKey{Revision: o.Revision, PlanDigest: o.Digest},
 		Reason: reason, RequestedAt: metav1.Now(),
 	}
-	targets, err := stage.CullTargets(ctx, c, &scope, request)
+	var scope tidev1.Stage
+	var targets *stage.ProjectInventory
+	err := o.writeFencedStage(ctx, c, key, func(current *tidev1.Stage) (err error) {
+		scope = *current
+		targets, err = stage.CullTargets(ctx, c, current, request)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -82,16 +147,18 @@ func cullStage(ctx context.Context, c client.Client, ns, target string, o stageR
 		return err
 	}
 	err = lease.Run(ctx, func(work context.Context) error {
-		current, err := stage.CullTargets(work, c, &scope, request)
-		if err != nil {
-			return err
-		}
-		if err := lease.CheckProject(work, current.Project); err != nil {
-			return err
-		}
-		patch := client.MergeFromWithOptions(scope.DeepCopy(), client.MergeFromWithOptimisticLock{})
-		scope.Spec.Cull = request
-		return c.Patch(work, &scope, patch)
+		return o.writeFencedStage(work, c, key, func(current *tidev1.Stage) error {
+			latest, err := stage.CullTargets(work, c, current, request)
+			if err != nil {
+				return err
+			}
+			if err := lease.CheckProject(work, latest.Project); err != nil {
+				return err
+			}
+			patch := client.MergeFromWithOptions(current.DeepCopy(), client.MergeFromWithOptimisticLock{})
+			current.Spec.Cull = request
+			return c.Patch(work, current, patch)
+		})
 	})
 	if err != nil {
 		return err

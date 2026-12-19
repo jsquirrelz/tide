@@ -118,7 +118,7 @@ var _ = Describe("Stage rescope", Label("envtest", "stage-rescope"), func() {
 		request := func(digest string, artifact tidev1.StageArtifactRef, flag string) (string, error) {
 			raw, err := json.Marshal(artifact)
 			Expect(err).NotTo(HaveOccurred())
-			output, err := runStageCLI("rescope", "stage/"+prior.Name, "--expected-uid", string(prior.UID), "--project-uid", string(p.UID), "--resource-version", prior.ResourceVersion, "--revision", fmt.Sprint(prior.Spec.Plan.Revision), "--digest", digest, "--to-revision", "2", "--request-id", "replace-left", "--mode", mode, "--reason", "replace left only", "--replacement", string(raw), flag)
+			output, err := runStageCLI("rescope", "stage/"+prior.Name, "--expected-uid", string(prior.UID), "--project-uid", string(p.UID), "--generation", fmt.Sprint(prior.Generation), "--revision", fmt.Sprint(prior.Spec.Plan.Revision), "--digest", digest, "--to-revision", "2", "--request-id", "replace-left", "--mode", mode, "--reason", "replace left only", "--replacement", string(raw), flag)
 			return string(output), err
 		}
 		digest := prior.Spec.Plan.Digest

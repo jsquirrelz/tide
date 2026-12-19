@@ -236,7 +236,13 @@ mode: drain|cull, reason: string[1..4096], requestedAt: Time,
 replacement: ArtifactRef}`. A new request replaces a completed one with a new
 requestID and increasing toRevision; it cannot overwrite an unfinished request.
 Reject stale from/digest before changing the branch. A replay of the same
-request is idempotent. Replacement contains the complete proposed goal,
+request is idempotent. Operator rescope and cull writes fence the inspected
+Stage UID, Project UID, generation and admitted revision key, never the
+whole resourceVersion: controller status writes move it every few seconds,
+so a resourceVersion fence could refuse a running Stage indefinitely. A spec
+patch that races a status write rereads and retries, bounded; the Stage
+webhook answers a refusal reached against a replaced old object with a
+conflict, which storage would raise anyway, so the writer rereads instead. Replacement contains the complete proposed goal,
 policy, dependencies and acceptance. Validation precedes new admission.
 
 The operator supplies a Project-owned reference to a complete Stage proposal.

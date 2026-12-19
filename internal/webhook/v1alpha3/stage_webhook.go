@@ -23,6 +23,7 @@ import (
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/stage"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
@@ -117,19 +118,41 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, newObj.Namespace) {
 		return nil, fmt.Errorf("stage admission is disabled")
 	}
+	return nil, v.conflictIfMoved(ctx, oldObj, v.validateSpecUpdate(ctx, oldObj, newObj, oldSpec, newSpec))
+}
+
+// conflictIfMoved answers a refusal reached against an old object the API
+// server has since replaced as a conflict. A running Stage's controller writes
+// its status every few seconds, and the reads here fence the old object's
+// resourceVersion; storage would refuse this write on that resourceVersion
+// anyway. The conflict lets the writer reread and retry instead of seeing a
+// denial a status write caused. It never admits anything.
+func (v *StageCustomValidator) conflictIfMoved(ctx context.Context, old *tideprojectv1alpha3.Stage, refusal error) error {
+	if refusal == nil || v.Reader == nil {
+		return refusal
+	}
+	var current tideprojectv1alpha3.Stage
+	if err := v.Reader.Get(ctx, client.ObjectKeyFromObject(old), &current); err != nil ||
+		current.UID != old.UID || current.ResourceVersion == old.ResourceVersion {
+		return refusal
+	}
+	return apierrors.NewConflict(tideprojectv1alpha3.GroupVersion.WithResource("stages").GroupResource(), old.Name, refusal)
+}
+
+func (v *StageCustomValidator) validateSpecUpdate(ctx context.Context, oldObj, newObj *tideprojectv1alpha3.Stage, oldSpec, newSpec *tideprojectv1alpha3.StageSpec) error {
 	if !reflect.DeepEqual(oldSpec.Rescope, newSpec.Rescope) || stage.RescopeInProgress(oldObj) {
 		repo, err := stage.OpenStageRepository(v.WorkspaceRoot, oldObj.Spec.ProjectRef.UID)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		return nil, stage.ValidateRescopeUpdate(ctx, v.Reader, repo, oldObj, newObj)
+		return stage.ValidateRescopeUpdate(ctx, v.Reader, repo, oldObj, newObj)
 	}
 	if oldSpec.Cull != nil || newSpec.Cull != nil {
-		return nil, v.validateStageCull(ctx, oldObj, oldSpec, newSpec)
+		return v.validateStageCull(ctx, oldObj, oldSpec, newSpec)
 	}
 	ancestry, err := stage.ReadAncestry(ctx, v.Reader, newObj)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if sealedStageParent(ancestry, newObj) {
 		// A child can publish its own first plan after its parent seals.
@@ -137,29 +160,29 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 		if oldSpec.Plan == nil && newSpec.Plan != nil {
 			policy := stage.ResolvePolicy(ancestry.PolicyLayers()...)
 			if err := v.validateFirstStagePlan(ctx, oldObj, newSpec.Plan, policy); err != nil {
-				return nil, err
+				return err
 			}
 			newSpec.Plan = nil
 		} else if oldSpec.Plan != nil && newSpec.Plan != nil && !reflect.DeepEqual(oldSpec.Plan, newSpec.Plan) {
 			repo, err := stage.OpenStageRepository(v.WorkspaceRoot, oldObj.Spec.ProjectRef.UID)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			if err := stage.ValidateRepairPlanUpdate(ctx, repo, oldObj, newSpec.Plan); err != nil {
-				return nil, err
+				return err
 			}
 			newSpec.Plan = oldSpec.Plan
 		}
 		if !reflect.DeepEqual(oldSpec, newSpec) {
-			return nil, fmt.Errorf("sealed Stage proposal is immutable")
+			return fmt.Errorf("sealed Stage proposal is immutable")
 		}
-		return nil, nil
+		return nil
 	}
 	if reflect.DeepEqual(oldSpec.PlanningPrerequisites, newSpec.PlanningPrerequisites) &&
 		reflect.DeepEqual(oldSpec.ExecutionDependencies, newSpec.ExecutionDependencies) {
-		return nil, nil
+		return nil
 	}
-	return nil, validateDependencyWrite(ctx, v.Reader, ancestry.Project, newObj)
+	return validateDependencyWrite(ctx, v.Reader, ancestry.Project, newObj)
 }
 
 func sameStageMembership(before, after *tideprojectv1alpha3.Stage) bool {

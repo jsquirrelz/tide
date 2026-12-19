@@ -441,7 +441,7 @@ func newRescopeCmd() *cobra.Command {
 				}
 				return options.run(cmd, args[0])
 			}
-			if options != (stageRescopeOptions{}) {
+			if options != (stageRescopeOptions{}) || cmd.Flags().Changed("resource-version") {
 				return fmt.Errorf("tide: Stage revision options require stage/name")
 			}
 			if goalFile == "" {

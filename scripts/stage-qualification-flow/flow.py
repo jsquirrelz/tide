@@ -73,9 +73,6 @@ SLOTS = (('Stage', 'plannerExecution', 'planner'), ('Stage', 'verificationExecut
 # Longer than the controllers' 30 second requeue, so a next dispatch had a full
 # opportunity to appear before a Project that cannot be accepted counts as quiet.
 QUIET_SECONDS = 45
-RESCOPE_INSPECTIONS = 3
-# The CLI's own check, and the API server's optimistic lock on the spec patch.
-STALE_SNAPSHOT = ('Stage snapshot changed, inspect again', 'stage resourceVersion changed')
 LEADER_LEASE = 'tide-controller-leader.tideproject.k8s'
 PLANNER_FULL = 'stage planning preparation held: ancestor Stage planner concurrency is full'
 FILES = {'first': 'fixture first', 'third': 'fixture third', 'second': 'fixture second'}
@@ -783,30 +780,22 @@ class Flow(qualify.Qualification):
     def rescope(self, scope, request, mode, replacement, reason, replacement_ref=None):
         """Preview, then force. A replacement_ref asks the manager to retain the commit from that remote branch first.
 
-        The CLI refuses a Stage whose resourceVersion moved since inspection, and so does the
-        API server when the spec patch races a status write. A running
-        Stage's status moves on its own, so inspect again, up to RESCOPE_INSPECTIONS times,
-        while the admitted revision key is still the one first inspected.
+        The CLI fences the inspected generation and admitted revision key, not the
+        resourceVersion a running Stage's status moves on its own, and rereads
+        through status-only races itself. A refusal therefore means the
+        inspected spec or revision changed, and is reported, not retried.
         """
         key = scope['status']['admittedRevision']['key']
-        for inspection in range(1, RESCOPE_INSPECTIONS + 1):
-            args = ['rescope', 'stage/' + scope['metadata']['name'], '--expected-uid', scope['metadata']['uid'],
-                    '--project-uid', scope['spec']['projectRef']['uid'], '--resource-version', scope['metadata']['resourceVersion'],
-                    '--revision', str(key['revision']), '--digest', key['planDigest'], '--to-revision', str(key['revision'] + 1),
-                    '--request-id', request, '--mode', mode, '--reason', reason, '--replacement', json.dumps(replacement, separators=(',', ':'))]
-            if replacement_ref:
-                args += ['--replacement-ref', replacement_ref]
-            preview = self.tide_output(*args, '--dry-run')
-            applied = self.tide_output(*args, '--force') if preview[0] == 0 else (None, 'not attempted')
-            refused = applied if preview[0] == 0 else preview
-            if refused[0] == 0 or not any(m in refused[1] for m in STALE_SNAPSHOT) or inspection == RESCOPE_INSPECTIONS:
-                break
-            live = next((v for v in self.snapshot()['Stage'] if v['metadata']['uid'] == scope['metadata']['uid']), None)
-            if live is None or live.get('status', {}).get('admittedRevision', {}).get('key') != key:
-                break
-            scope = live
+        args = ['rescope', 'stage/' + scope['metadata']['name'], '--expected-uid', scope['metadata']['uid'],
+                '--project-uid', scope['spec']['projectRef']['uid'], '--generation', str(scope['metadata']['generation']),
+                '--revision', str(key['revision']), '--digest', key['planDigest'], '--to-revision', str(key['revision'] + 1),
+                '--request-id', request, '--mode', mode, '--reason', reason, '--replacement', json.dumps(replacement, separators=(',', ':'))]
+        if replacement_ref:
+            args += ['--replacement-ref', replacement_ref]
+        preview = self.tide_output(*args, '--dry-run')
+        applied = self.tide_output(*args, '--force') if preview[0] == 0 else (None, 'not attempted')
         return dict(preview=dict(exit=preview[0], output=preview[1][-2000:]), force=dict(exit=applied[0], output=applied[1][-2000:]),
-                    fromRevision=key['revision'], inspections=inspection)
+                    fromRevision=key['revision'])
 
     def applied(self, check, cli):
         """A refused rescope never reaches the state a later wait expects: fail now, keeping the CLI output."""

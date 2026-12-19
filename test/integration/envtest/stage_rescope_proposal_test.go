@@ -93,7 +93,7 @@ var _ = Describe("Stage rescope proposal retention", Label("envtest", "stage-res
 			refresh()
 			replacement, err := json.Marshal(ref)
 			Expect(err).NotTo(HaveOccurred())
-			out, err := runStageCLI("rescope", "stage/"+left.Name, "--expected-uid", string(left.UID), "--project-uid", string(p.UID), "--resource-version", left.ResourceVersion,
+			out, err := runStageCLI("rescope", "stage/"+left.Name, "--expected-uid", string(left.UID), "--project-uid", string(p.UID), "--generation", fmt.Sprint(left.Generation),
 				"--revision", "1", "--digest", prior.Spec.Plan.Digest, "--to-revision", "2", "--request-id", "retained-left", "--mode", "drain",
 				"--reason", "replace left from a reviewed branch", "--replacement", string(replacement), flag)
 			return string(out), err

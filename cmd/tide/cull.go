@@ -491,7 +491,7 @@ func newCullCmd() *cobra.Command {
 		Short: "End a Stage revision or legacy subtree",
 		Long: "For stage/name, end the selected revision and its descendants. " +
 			"Dependent branches retain their evidence and require rescope. " +
-			"Supply the Stage UID, Project UID, resource version, revision, digest and reason.\n\n" +
+			"Supply the Stage UID, Project UID, generation, revision, digest and reason.\n\n" +
 			"Legacy Milestone, Phase, Plan and Task targets cascade to transitive dependents. " +
 			"Use --dry-run to preview or --force to confirm irreversible termination.",
 		Args: cobra.ExactArgs(1),
@@ -500,7 +500,7 @@ func newCullCmd() *cobra.Command {
 			if native && cmd.Flags().Changed("wait") {
 				return fmt.Errorf("tide: --wait applies to legacy cull cascades")
 			}
-			if !native && selection != (stageRevisionOptions{}) {
+			if !native && (selection != (stageRevisionOptions{}) || cmd.Flags().Changed("resource-version")) {
 				return fmt.Errorf("tide: Stage revision and identity flags require stage/name")
 			}
 			c, err := K8sClient()
@@ -532,7 +532,12 @@ func newCullCmd() *cobra.Command {
 func (selection *stageRevisionOptions) flags(c *cobra.Command) {
 	c.Flags().StringVar(&selection.UID, "expected-uid", "", "Exact Stage UID")
 	c.Flags().StringVar(&selection.ProjectUID, "project-uid", "", "Owning Project UID")
-	c.Flags().StringVar(&selection.Version, "resource-version", "", "Inspected Stage resource version")
+	c.Flags().Int64Var(&selection.Generation, "generation", 0, "Inspected Stage metadata.generation")
+	// Status writes move a running Stage's resourceVersion, so it never fences
+	// an operator write. The flag stays accepted for existing scripts.
+	var resourceVersion string
+	c.Flags().StringVar(&resourceVersion, "resource-version", "", "Ignored; use --generation")
+	_ = c.Flags().MarkDeprecated("resource-version", "status writes move it; --generation fences the inspected spec")
 	c.Flags().Int64Var(&selection.Revision, "revision", 0, "Admitted Stage revision")
 	c.Flags().StringVar(&selection.Digest, "digest", "", "Admitted Stage plan digest")
 }

@@ -22,8 +22,10 @@ import (
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
@@ -87,5 +89,32 @@ var _ = Describe("Stage admission boundary", func() {
 		obj.Spec.ParentRef.UID = "replaced"
 		_, err = validator.ValidateCreate(ctx, obj)
 		Expect(err).To(MatchError("project identity changed"))
+	})
+	It("answers a stale old object with a conflict so a writer rereads instead of being denied", func() {
+		scheme := runtime.NewScheme()
+		Expect(tideprojectv1alpha3.AddToScheme(scheme)).To(Succeed())
+		project := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "default", UID: "project-uid"}, Spec: tideprojectv1alpha3.ProjectSpec{TopologyMode: tideprojectv1alpha3.TopologyModeStages}}
+		stored := fixture()
+		stored.UID = "stage-uid"
+		reader := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, stored).WithStatusSubresource(stored).Build()
+		validator := &StageCustomValidator{Reader: reader, StageAdmissionEnabled: true, StageAdmissionNamespace: "default"}
+		var old tideprojectv1alpha3.Stage
+		Expect(reader.Get(ctx, client.ObjectKeyFromObject(stored), &old)).To(Succeed())
+		cull := func(from *tideprojectv1alpha3.Stage) *tideprojectv1alpha3.Stage {
+			next := from.DeepCopy()
+			next.Spec.Cull = &tideprojectv1alpha3.StageCull{Target: tideprojectv1alpha3.StageRevisionKey{Revision: 1, PlanDigest: strings.Repeat("b", 64)}, Reason: "withdrawn", RequestedAt: metav1.Now()}
+			return next
+		}
+		// The API server's old object is current: an unadmitted Stage is denied outright.
+		_, err := validator.ValidateUpdate(ctx, &old, cull(&old))
+		Expect(err).To(HaveOccurred())
+		Expect(apierrors.IsConflict(err)).To(BeFalse(), "%v", err)
+		// A controller status write lands while this admission reads.
+		running := old.DeepCopy()
+		running.Status.ObservedGeneration = 7
+		Expect(reader.Status().Update(ctx, running)).To(Succeed())
+		_, err = validator.ValidateUpdate(ctx, &old, cull(&old))
+		Expect(apierrors.IsConflict(err)).To(BeTrue(), "%v", err)
+		Expect(err.Error()).To(ContainSubstring("stages.tideproject.k8s"))
 	})
 })

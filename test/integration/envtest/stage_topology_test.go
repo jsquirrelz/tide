@@ -680,7 +680,7 @@ var _ = Describe("Stage approval", Label("envtest", "stage-approval"), func() {
 		first := selected.Status.AdmittedRevision.DeepCopy()
 		raw, err := json.Marshal(replacement)
 		Expect(err).NotTo(HaveOccurred())
-		output, err = runStageCLI("rescope", "stage/"+selected.Name, "--expected-uid", uid, "--project-uid", string(project.UID), "--resource-version", selected.ResourceVersion,
+		output, err = runStageCLI("rescope", "stage/"+selected.Name, "--expected-uid", uid, "--project-uid", string(project.UID), "--generation", fmt.Sprint(selected.Generation),
 			"--revision", "1", "--digest", plan.Digest, "--to-revision", "2", "--request-id", "revise-first", "--mode", "drain", "--reason", "change the reviewed work", "--replacement", string(raw), "--force")
 		Expect(err).NotTo(HaveOccurred(), string(output))
 		advance := func(reached func() bool) {

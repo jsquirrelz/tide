@@ -264,3 +264,36 @@ func TestCullForceEchoesAuthoritativeCulledSetOnceConverged(t *testing.T) {
 		t.Errorf("a converged echo should not claim the cascade is still running; got:\n%s", got)
 	}
 }
+
+func TestStageCullFencesInspectionNotResourceVersion(t *testing.T) {
+	for _, c := range []struct {
+		name, during, want string
+		times              int
+		stale              func(*stageRevisionOptions)
+	}{
+		{name: "status moved after inspection and during the patch", during: "patch", times: 2},
+		{name: "status write races the target reads", during: "get", times: 2},
+		{name: "spec write races the spec patch", during: "spec", times: 2, want: "spec changed since inspection"},
+		{name: "spec generation moved", want: "spec changed since inspection", stale: func(o *stageRevisionOptions) { o.Generation-- }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			api := newAdmittedStageAPI(t, stageChurnFuncs(c.during, c.times))
+			inspected := api.inspection()
+			if c.stale != nil {
+				c.stale(&inspected)
+			}
+			if err := api.churn(t.Context(), api.Client); err != nil {
+				t.Fatal(err)
+			}
+			api.armed = true
+			err := cullStage(t.Context(), api, "fixture", "stage/left", inspected, true, false, "scope withdrawn", io.Discard)
+			cull := api.current(t).Spec.Cull
+			switch {
+			case c.want == "" && (err != nil || cull == nil || cull.Target.PlanDigest != inspected.Digest):
+				t.Fatalf("cull after status-only churn = %v, spec.cull %+v", err, cull)
+			case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want) || cull != nil):
+				t.Fatalf("cull = %v, spec.cull %+v; want refusal naming %q", err, cull, c.want)
+			}
+		})
+	}
+}

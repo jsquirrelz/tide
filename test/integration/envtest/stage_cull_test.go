@@ -37,7 +37,7 @@ import (
 )
 
 func requestStageCull(p *tidev1.Project, target *tidev1.Stage, digest string, flags ...string) (string, error) {
-	args := []string{"cull", "stage/" + target.Name, "--expected-uid", string(target.UID), "--project-uid", string(p.UID), "--resource-version", target.ResourceVersion, "--reason", "scope withdrawn", "--revision", fmt.Sprint(target.Spec.Plan.Revision), "--digest", digest}
+	args := []string{"cull", "stage/" + target.Name, "--expected-uid", string(target.UID), "--project-uid", string(p.UID), "--generation", fmt.Sprint(target.Generation), "--reason", "scope withdrawn", "--revision", fmt.Sprint(target.Spec.Plan.Revision), "--digest", digest}
 	raw, err := runStageCLI(append(args, flags...)...)
 	return string(raw), err
 }

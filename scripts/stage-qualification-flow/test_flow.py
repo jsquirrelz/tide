@@ -1003,15 +1003,16 @@ class InputTests(unittest.TestCase):
         f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
         calls = []
         f.tide_output = lambda *args: calls.append(args) or (0, 'stage/left revision 1 → 2 (drain) affects 1 Stage(s) and 1 Task(s).')
-        scope = dict(metadata=dict(name='left', uid='L', resourceVersion='42'), spec=dict(projectRef=ref('Project', 'p', 'P')),
+        scope = dict(metadata=dict(name='left', uid='L', resourceVersion='42', generation=3), spec=dict(projectRef=ref('Project', 'p', 'P')),
                      status=dict(admittedRevision=dict(key=dict(revision=1, planDigest='a' * 64))))
         result = f.rescope(scope, 'req', 'drain', dict(path='r.json'), 'why')
         preview, applied = calls
         self.assertEqual((preview[-1], applied[-1]), ('--dry-run', '--force'))
         flags = dict(zip(preview[2:-1:2], preview[3:-1:2]))
-        self.assertEqual({k: flags[k] for k in ('--expected-uid', '--project-uid', '--resource-version', '--revision', '--digest', '--to-revision', '--mode')},
-                         {'--expected-uid': 'L', '--project-uid': 'P', '--resource-version': '42', '--revision': '1',
+        self.assertEqual({k: flags[k] for k in ('--expected-uid', '--project-uid', '--generation', '--revision', '--digest', '--to-revision', '--mode')},
+                         {'--expected-uid': 'L', '--project-uid': 'P', '--generation': '3', '--revision': '1',
                           '--digest': 'a' * 64, '--to-revision': '2', '--mode': 'drain'})
+        self.assertNotIn('--resource-version', preview, 'status writes move the resourceVersion; it must not fence the rescope')
         self.assertEqual(result['fromRevision'], 1)
         calls.clear()
         f.rescope(scope, 'req', 'drain', dict(path='r.json'), 'why', replacement_ref='refs/heads/review')
@@ -1022,30 +1023,19 @@ class InputTests(unittest.TestCase):
         self.assertEqual(f.rescope(scope, 'req', 'drain', {}, 'why')['force']['exit'], None)
         self.assertEqual(len(calls), 1, 'a refused preview must not be forced')
 
-    def test_rescope_inspects_again_when_the_stage_moved(self):
-        """A running Stage's status churns; the CLI refuses a stale snapshot and the operator re-inspects."""
+    def test_rescope_reports_a_refused_force_without_inspecting_again(self):
+        """The CLI rereads through status churn itself; a refusal means the inspected spec or revision moved."""
         f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
-        scope = dict(metadata=dict(name='left', uid='L', resourceVersion='42'), spec=dict(projectRef=ref('Project', 'p', 'P')),
+        scope = dict(metadata=dict(name='left', uid='L', resourceVersion='42', generation=3), spec=dict(projectRef=ref('Project', 'p', 'P')),
                      status=dict(admittedRevision=dict(key=dict(revision=1, planDigest='a' * 64))))
-        stale = (1, 'Error: tide: Stage snapshot changed, inspect again\n')
-        for name, replies, live_revision, versions, exits in (
-                ('preview', [stale, (0, 'affects'), (0, 'requested')], 1, ['42', '43', '43'], (0, 0)),
-                ('force', [(0, 'affects'), stale, (0, 'affects'), (0, 'requested')], 1, ['42', '42', '43', '43'], (0, 0)),
-                ('server lock', [(0, 'affects'), (1, 'Error: stage resourceVersion changed\n'), (0, 'affects'), (0, 'requested')], 1,
-                 ['42', '42', '43', '43'], (0, 0)),
-                ('revision moved', [stale], 2, ['42'], (1, None)),
-                ('bounded', [stale] * 3, 1, ['42', '43', '43'], (1, None))):
-            with self.subTest(case=name):
-                calls, pending = [], list(replies)
-                f.tide_output = lambda *args: calls.append(args) or pending.pop(0)
-                live = copy.deepcopy(scope)
-                live['metadata']['resourceVersion'] = '43'
-                live['status']['admittedRevision']['key']['revision'] = live_revision
-                f.snapshot = lambda: dict(Stage=[live])
-                result = f.rescope(scope, 'req', 'drain', {}, 'why')
-                self.assertEqual([c[c.index('--resource-version') + 1] for c in calls], versions)
-                self.assertEqual((result['preview']['exit'], result['force']['exit']), exits)
-                self.assertEqual(result['fromRevision'], 1)
+        refused = (1, 'Error: tide: Stage spec changed since inspection (generation 4, inspected 3), inspect again\n')
+        calls, replies = [], [(0, 'affects'), refused]
+        f.tide_output = lambda *args: calls.append(args) or replies.pop(0)
+        f.snapshot = lambda: self.fail('a refusal must not trigger another inspection')
+        result = f.rescope(scope, 'req', 'drain', {}, 'why')
+        self.assertEqual(len(calls), 2)
+        self.assertEqual((result['preview']['exit'], result['force']['exit']), (0, 1))
+        self.assertIn('inspect again', result['force']['output'])
 
     def test_a_refused_rescope_fails_its_check_at_once(self):
         """A08 once waited ten minutes for a cull the CLI never applied, and lost the refusal."""
@@ -1061,7 +1051,6 @@ class InputTests(unittest.TestCase):
                 with self.assertRaisesRegex(flow.Failure, 'cull-terminates: rescope was not applied: .*' + shown):
                     f.applied('cull-terminates', cli)
                 self.assertEqual([(c['check'], c['result'], c['observed']['cli']) for c in f.checks], [('cull-terminates', 'FAIL', cli)])
-
 
 if __name__ == '__main__':
     unittest.main()

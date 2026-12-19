@@ -374,7 +374,7 @@ remote, then review and apply it against the inspected revision:
 
 ```bash
 tide rescope stage/"$STAGE_NAME" --namespace team --project-uid "$PROJECT_UID" \
-  --expected-uid "$STAGE_UID" --resource-version "$RV" --revision 1 \
+  --expected-uid "$STAGE_UID" --generation "$GENERATION" --revision 1 \
   --digest "$PLAN_DIGEST" --to-revision 2 --request-id replace-left \
   --mode drain --reason "replace left" \
   --replacement "$REPLACEMENT_ARTIFACT_REF_JSON" \
@@ -391,6 +391,18 @@ commits above it. A `False` condition fails the command with its reason
 Job to retry a transient fetch failure. Repeat with `--force` in place of
 `--dry-run` to record the rescope. Replaying the same command is
 idempotent. `--mode cull` cancels admitted Jobs instead of draining them.
+
+The command fences what was inspected: the Stage UID, its Project UID,
+`metadata.generation` and the admitted revision and digest
+(`status.admittedRevision.key`). A running Stage's controller rewrites its
+status every few seconds, so its resourceVersion never fences an operator
+write. The spec patch carries an optimistic lock on a fresh read; when a
+status write races it, the command rereads and retries up to five times
+while the fence still holds. A changed generation, identity or admitted
+revision refuses with `inspect again`. `tide cull stage/<name>` takes the
+same `--expected-uid`, `--project-uid`, `--generation`, `--revision` and
+`--digest` fence. Both commands still accept `--resource-version` but
+ignore it and print a deprecation warning; `--generation` is required.
 
 ### 3.12 `completion` — generate shell completion scripts
 

@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -118,26 +119,26 @@ func (o stageRescopeOptions) replacementProposal(commit string) (*stage.RescopeP
 	return proposal, nil
 }
 
-func (o stageRescopeOptions) retainReplacement(cmd *cobra.Command, c client.Client, project client.ObjectKey,
-	proposal *stage.RescopeProposalRequest) error {
+func (o stageRescopeOptions) retainReplacement(ctx context.Context, c client.Client, project client.ObjectKey,
+	proposal *stage.RescopeProposalRequest, out io.Writer) error {
 	if proposal == nil {
 		return nil
 	}
-	wait, cancel := context.WithTimeout(cmd.Context(), stageProposalTimeout)
+	wait, cancel := context.WithTimeout(ctx, stageProposalTimeout)
 	defer cancel()
 	if err := retainStageProposal(wait, c, project, o.ProjectUID, *proposal); err != nil {
 		return err
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "Replacement %s retained from %s.\n", proposal.Commit, proposal.RemoteRef)
+	fmt.Fprintf(out, "Replacement %s retained from %s.\n", proposal.Commit, proposal.RemoteRef)
 	return nil
 }
 
 func (o stageRescopeOptions) run(cmd *cobra.Command, target string) error {
 	name := strings.TrimPrefix(target, "stage/")
 	if len(validation.IsDNS1123Subdomain(name)) != 0 || o.UID == "" || o.ProjectUID == "" ||
-		o.Version == "" || o.Revision < 1 || !approvalDigest(o.Digest) || !o.Force && !o.DryRun {
+		o.Generation < 1 || o.Revision < 1 || !approvalDigest(o.Digest) || !o.Force && !o.DryRun {
 		return fmt.Errorf("tide: Stage rescope requires stage/name, --expected-uid, --project-uid, " +
-			"--resource-version, --revision, --digest and either --dry-run or --force")
+			"--generation, --revision, --digest and either --dry-run or --force")
 	}
 	req := &tidev1.StageRescope{RequestID: o.RequestID,
 		From:       tidev1.StageRevisionKey{Revision: o.Revision, PlanDigest: o.Digest},
@@ -160,9 +161,14 @@ func (o stageRescopeOptions) run(cmd *cobra.Command, target string) error {
 	if err != nil {
 		return err
 	}
-	ctx := cmd.Context()
+	return o.rescopeStage(cmd.Context(), c, ns, target, req, proposal, cmd.OutOrStdout())
+}
+
+func (o stageRescopeOptions) rescopeStage(ctx context.Context, c client.Client, ns, target string,
+	req *tidev1.StageRescope, proposal *stage.RescopeProposalRequest, out io.Writer) error {
+	key := client.ObjectKey{Namespace: ns, Name: strings.TrimPrefix(target, "stage/")}
 	var scope tidev1.Stage
-	if err := c.Get(ctx, client.ObjectKey{Namespace: ns, Name: name}, &scope); err != nil {
+	if err := c.Get(ctx, key, &scope); err != nil {
 		return err
 	}
 	if string(scope.UID) != o.UID || scope.Spec.ProjectRef.UID != o.ProjectUID || !scope.DeletionTimestamp.IsZero() {
@@ -173,46 +179,52 @@ func (o stageRescopeOptions) run(cmd *cobra.Command, target string) error {
 		if *prior != *req {
 			return fmt.Errorf("request ID already identifies a different replacement")
 		}
-		fmt.Fprintln(cmd.OutOrStdout(), "Rescope already requested.")
+		fmt.Fprintln(out, "Rescope already requested.")
 		return nil
 	}
-	if scope.ResourceVersion != o.Version {
-		return fmt.Errorf("tide: Stage snapshot changed, inspect again")
+	if err := o.fence(&scope); err != nil {
+		return err
 	}
 	projectKey := client.ObjectKey{Namespace: ns, Name: scope.Spec.ProjectRef.Name}
-	if err := o.retainReplacement(cmd, c, projectKey, proposal); err != nil {
+	if err := o.retainReplacement(ctx, c, projectKey, proposal, out); err != nil {
 		return err
 	}
-	branch, consumers, err := stage.RescopeTargets(ctx, c, &scope, req)
-	if err != nil {
+	var branch *stage.ProjectInventory
+	var consumers []string
+	if err := o.writeFencedStage(ctx, c, key, func(current *tidev1.Stage) (err error) {
+		branch, consumers, err = stage.RescopeTargets(ctx, c, current, req)
+		return err
+	}); err != nil {
 		return err
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "%s revision %d → %d (%s) affects %d Stage(s) and %d Task(s).\n",
+	fmt.Fprintf(out, "%s revision %d → %d (%s) affects %d Stage(s) and %d Task(s).\n",
 		target, o.Revision, o.ToRevision, o.Mode, len(branch.Stages), len(branch.Tasks))
 	for _, consumer := range consumers {
-		fmt.Fprintf(cmd.OutOrStdout(), "%s requires prerequisite revalidation.\n", consumer)
+		fmt.Fprintf(out, "%s requires prerequisite revalidation.\n", consumer)
 	}
-	patch := func(work context.Context, options ...client.PatchOption) error {
-		next := scope.DeepCopy()
-		next.Spec.Rescope = req
-		return c.Patch(work, next, client.MergeFromWithOptions(&scope, client.MergeFromWithOptimisticLock{}), options...)
+	patch := func(work context.Context, lease *stage.AdmissionLease, options ...client.PatchOption) error {
+		return o.writeFencedStage(work, c, key, func(current *tidev1.Stage) error {
+			targets, _, err := stage.RescopeTargets(work, c, current, req)
+			if err != nil {
+				return err
+			}
+			if lease != nil {
+				if err := lease.CheckProject(work, targets.Project); err != nil {
+					return err
+				}
+			}
+			next := current.DeepCopy()
+			next.Spec.Rescope = req
+			return c.Patch(work, next, client.MergeFromWithOptions(current, client.MergeFromWithOptimisticLock{}), options...)
+		})
 	}
 	if o.DryRun {
-		return patch(ctx, client.DryRunAll)
+		return patch(ctx, nil, client.DryRunAll)
 	}
 	store := stage.AdmissionLeaseStore{Reader: c, Writer: c}
 	lease, err := store.AcquireForOperator(ctx, branch.Project, string(uuid.NewUUID()))
 	if err != nil {
 		return err
 	}
-	return lease.Run(ctx, func(work context.Context) error {
-		current, _, err := stage.RescopeTargets(work, c, &scope, req)
-		if err != nil {
-			return err
-		}
-		if err := lease.CheckProject(work, current.Project); err != nil {
-			return err
-		}
-		return patch(work)
-	})
+	return lease.Run(ctx, func(work context.Context) error { return patch(work, lease) })
 }

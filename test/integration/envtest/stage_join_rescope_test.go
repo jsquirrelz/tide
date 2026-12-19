@@ -89,7 +89,7 @@ var _ = Describe("Stage join revalidation", Label("envtest", "stage-join-rescope
 			raw, err := json.Marshal(ref)
 			Expect(err).NotTo(HaveOccurred())
 			plan := s.Spec.Plan
-			out, err := runStageCLI("rescope", "stage/"+s.Name, "--expected-uid", string(s.UID), "--project-uid", string(p.UID), "--resource-version", s.ResourceVersion, "--revision", fmt.Sprint(plan.Revision), "--digest", plan.Digest, "--to-revision", fmt.Sprint(plan.Revision+1), "--request-id", fmt.Sprintf("review-%s-%d", s.Spec.ParentAdmission.ChildKey, plan.Revision), "--mode", "drain", "--reason", "review updated dependency pins", "--replacement", string(raw), flag)
+			out, err := runStageCLI("rescope", "stage/"+s.Name, "--expected-uid", string(s.UID), "--project-uid", string(p.UID), "--generation", fmt.Sprint(s.Generation), "--revision", fmt.Sprint(plan.Revision), "--digest", plan.Digest, "--to-revision", fmt.Sprint(plan.Revision+1), "--request-id", fmt.Sprintf("review-%s-%d", s.Spec.ParentAdmission.ChildKey, plan.Revision), "--mode", "drain", "--reason", "review updated dependency pins", "--replacement", string(raw), flag)
 			return string(out), err
 		}
 		apply := func(s *tidev1.Stage, ref tidev1.StageArtifactRef) {
