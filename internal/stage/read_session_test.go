@@ -24,6 +24,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	utilnet "k8s.io/apimachinery/pkg/util/net"
 )
 
 // readSessionAPI answers every request with a body naming its path and a
@@ -224,5 +226,18 @@ func TestReadSessionDoesNotKeepReadsOverlappingAWrite(t *testing.T) {
 	}
 	if got := sessionRequest(t, session, rt, http.MethodGet, sessionStageA); got != sessionStageA+" v1" {
 		t.Fatalf("read after the overlapping write = %q, want the written version", got)
+	}
+}
+
+// client-go cancels a request and reports transport details through the
+// transports a wrapper names; an opaque wrapper hides them.
+func TestReadSessionTransportNamesTheTransportItWraps(t *testing.T) {
+	api, transport := newReadSessionAPI()
+	wrapper, ok := transport.(utilnet.RoundTripperWrapper)
+	if !ok {
+		t.Fatal("the read session transport does not expose the transport it wraps")
+	}
+	if wrapper.WrappedRoundTripper() != http.RoundTripper(api) {
+		t.Fatal("the read session transport names another transport")
 	}
 }

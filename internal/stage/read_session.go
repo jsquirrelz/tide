@@ -75,6 +75,10 @@ func ReadSessionTransport(next http.RoundTripper) http.RoundTripper {
 
 type readSessionTransport struct{ next http.RoundTripper }
 
+// WrappedRoundTripper names the transport underneath, so client-go can cancel
+// requests and report transport details through it.
+func (t readSessionTransport) WrappedRoundTripper() http.RoundTripper { return t.next }
+
 func (t readSessionTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	session := readSessionFrom(req.Context())
 	if session == nil {
