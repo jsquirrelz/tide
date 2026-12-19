@@ -7,6 +7,7 @@ import json
 import pathlib
 import tempfile
 import unittest
+import unittest.mock
 
 import yaml
 
@@ -571,13 +572,13 @@ class Fixture(unittest.TestCase):
             real.call(git + args)
         self.seed = seed
 
-    def qualification(self, *faults, name='root'):
+    def qualification(self, *faults, name='root', procedures=admission.PROCEDURES):
         repository = self.directory / (name + '.git')
         base.Runner().call(['git', 'clone', '-q', '--bare', str(self.seed), str(repository)])
         cluster = Cluster(str(repository), *faults)
         root = self.directory / name
         root.mkdir(mode=0o700)
-        return admission.Admission(target(), root, cluster, cluster.sleep), cluster
+        return admission.Admission(target(), root, cluster, cluster.sleep, procedures=procedures), cluster
 
     def evidence(self, q):
         return json.loads((q.root / 'evidence.json').read_text())
@@ -635,6 +636,18 @@ class ProtocolTests(Fixture):
                 self.assertEqual(sorted(results), sorted(admission.CHECKS))
                 procedure = check.split('.')[0]
                 self.assertEqual({v for k, v in results.items() if not k.startswith(procedure)}, {'PASS'})
+                self.assertEqual(cluster.objects, {})
+
+    def test_a_selected_procedure_runs_and_is_judged_alone(self):
+        for procedure in admission.PROCEDURES:
+            with self.subTest(procedure=procedure):
+                q, cluster = self.qualification(name=procedure, procedures=(procedure,))
+                self.assertEqual(q.run(), 'PASS')
+                evidence = self.evidence(q)
+                self.assertEqual([r['id'] for r in evidence['checks']], [c for c in admission.CHECKS if c.startswith(procedure + '.')])
+                self.assertEqual({r['result'] for r in evidence['checks']}, {'PASS'})
+                self.assertEqual(bool([e for e in evidence['events'] if e['step'] == 'restart']), procedure == 'A04')
+                self.assertEqual([e['step'] for e in evidence['events'] if e['step'] in ('procedure-failed', 'retired')], ['retired'])
                 self.assertEqual(cluster.objects, {})
 
     def test_each_a03_group_shares_one_quiet_window(self):
@@ -800,6 +813,24 @@ class InputTests(unittest.TestCase):
         self.assertEqual((plan['mode'], plan['checks']), ('INERT', list(admission.CHECKS)))
         with self.assertRaisesRegex(base.Failure, '--kubeconfig.*--node-uid.*--tide'):
             admission.main(['execute'])
+
+    def test_procedure_selects_the_planned_checks(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(admission.main(['--procedure', 'A05', '--procedure', 'A03']), 0)
+        plan = json.loads(out.getvalue())
+        self.assertEqual(plan['procedures'], ['A03', 'A05'])
+        self.assertEqual(plan['checks'], [c for c in admission.CHECKS if not c.startswith('A04.')])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            admission.main(['--procedure', 'A06'])
+        selected = []
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()), \
+                unittest.mock.patch.object(admission.Admission, 'run', lambda q: selected.append(q.procedures) or 'PASS'):
+            images = [f'{role}={ref}' for role, ref in target().images.items()]
+            self.assertEqual(admission.main(['execute', '--procedure', 'A05', '--kubeconfig', '/fixture/kubeconfig', '--context', 'fixture',
+                                             '--node-uid', NODE, '--namespace', NS, '--tide', TIDE, '--root', directory + '/run',
+                                             *(a for i in images for a in ('--image', i))]), 0)
+        self.assertEqual(selected, [('A05',)])
 
     def test_checks_are_unique(self):
         self.assertEqual(len(set(admission.CHECKS)), len(admission.CHECKS))

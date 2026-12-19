@@ -41,6 +41,8 @@ STAGE_JOBS = (PLANNER_PREFIX, 'tide-stage-task-', 'tide-stage-check-', 'tide-sta
 # legacy controller has nothing to add and its metadata stays comparable.
 LEGACY_TASK_FINALIZER = 'tideproject.k8s/task-cleanup'
 
+# Run order. Each procedure retires its own Projects, so any subset runs alone.
+PROCEDURES = ('A04', 'A03', 'A05')
 CHECKS = (
     'A04.first-child-held', 'A04.restart-after-first-child', 'A04.before-seal', 'A04.restart-before-seal',
     'A04.sealed-after-restore', 'A04.restart-after-seal', 'A04.foreign-child-refused',
@@ -209,14 +211,16 @@ def material(value):
 # ---------------------------------------------------------------- execution
 
 class Admission(base.Qualification):
-    def __init__(self, target, root, processes=None, sleep=time.sleep):
+    def __init__(self, target, root, processes=None, sleep=time.sleep, procedures=PROCEDURES):
         super().__init__(target, root, processes or base.Runner(), sleep)
         self.results, self.fixtures, self.denied = [], {}, None
+        self.procedures = tuple(p for p in PROCEDURES if p in procedures)
+        self.checks = selected(self.procedures)
 
     # -- recorded checks
 
     def check(self, name, asserts, observed, passed):
-        if name not in CHECKS or any(r['id'] == name for r in self.results):
+        if name not in self.checks or any(r['id'] == name for r in self.results):
             raise Failure('unknown or repeated check: ' + name)
         self.results.append(dict(id=name, asserts=asserts, observed=observed, result='PASS' if passed else 'FAIL'))
         self.save('RUNNING')
@@ -247,7 +251,7 @@ class Admission(base.Qualification):
 
     def outcome(self):
         recorded = {r['id']: r['result'] for r in self.results}
-        missing = [c for c in CHECKS if c not in recorded]
+        missing = [c for c in self.checks if c not in recorded]
         for name in missing:
             self.results.append(dict(id=name, asserts='', observed='not observed', result='FAIL'))
         return 'PASS' if not missing and all(v == 'PASS' for v in recorded.values()) else 'FAIL'
@@ -813,9 +817,10 @@ class Admission(base.Qualification):
             self.prepare()
             self.event('installed', rollout=self.switch(True, True), webhook=self.probe(True))
             self.publish_fixtures()
-            self.procedure('A04', self.a04, {'a04'})
-            self.procedure('A03', self.a03, {'neg-' + k for k in NEGATIVES} | {f'{k}-{c}' for k in LIMITS for c in ('exact', 'over')})
-            self.procedure('A05', self.a05, {'a05'})
+            projects = dict(A04={'a04'}, A03={'neg-' + k for k in NEGATIVES} | {f'{k}-{c}' for k in LIMITS for c in ('exact', 'over')},
+                            A05={'a05'})
+            for label in self.procedures:
+                self.procedure(label, getattr(self, label.lower()), projects[label])
 
     def run(self):
         state, fields = 'FAIL', {}
@@ -879,8 +884,13 @@ def project_manifest(target, name, fixture, limits=None, approval='required', re
     return base.tide_object('Project', name, target.namespace, spec)
 
 
-def plan():
-    return dict(mode='INERT', liveActions='NOT RUN', roles=list(ROLES), totalSeconds=TOTAL_SECONDS, checks=list(CHECKS),
+def selected(procedures):
+    return tuple(c for c in CHECKS if c.split('.')[0] in procedures)
+
+
+def plan(procedures=PROCEDURES):
+    return dict(mode='INERT', liveActions='NOT RUN', roles=list(ROLES), totalSeconds=TOTAL_SECONDS,
+                procedures=list(procedures), checks=list(selected(procedures)),
                 negatives={k: dict(limits=v[1], refusal=v[2], pendingRecorded=v[3]) for k, v in NEGATIVES.items()},
                 limits={k: dict(field=v[1], exact=v[2], over=v[2] - 1, perBatch=v[3]) for k, v in LIMITS.items()},
                 sourceSHA256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (HERE / 'admission.py', HERE / 'fixture_server.py')})
@@ -889,6 +899,7 @@ def plan():
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('mode', nargs='?', choices=['plan', 'execute', 'cleanup'], default='plan')
+    parser.add_argument('--procedure', action='append', choices=PROCEDURES, help='repeat to select; default all three')
     parser.add_argument('--kubeconfig')
     parser.add_argument('--context')
     parser.add_argument('--node-uid')
@@ -897,8 +908,9 @@ def main(argv=None):
     parser.add_argument('--tide', help='absolute path of the tide CLI built from this checkout')
     parser.add_argument('--root', help='fresh evidence directory, or the retained one for cleanup')
     args = parser.parse_args(argv)
+    procedures = tuple(p for p in PROCEDURES if p in (args.procedure or PROCEDURES))
     if args.mode == 'plan':
-        print(json.dumps(plan(), indent=1))
+        print(json.dumps(plan(procedures), indent=1))
         return 0
     required = ('kubeconfig', 'context', 'node_uid', 'namespace', 'image', 'tide', 'root')
     if not all(getattr(args, name) for name in required):
@@ -910,7 +922,7 @@ def main(argv=None):
     root = pathlib.Path(args.root).resolve()
     if args.mode == 'execute':
         root.mkdir(mode=0o700)
-    qualification = Admission(target, root)
+    qualification = Admission(target, root, procedures=procedures)
 
     def interrupt(*_):
         raise KeyboardInterrupt()

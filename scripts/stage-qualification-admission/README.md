@@ -31,7 +31,7 @@ scripts/stage-qualification-admission/admission.py execute \
 
 The run has one 90 minute deadline. Exit 0 means every check passed and cleanup finished. `evidence.json` records each check's observed values and `PASS`/`FAIL`; a check the run never reached is `FAIL` with `not observed`.
 
-The procedures run in order A04, A03, A05. A failed check ends its own procedure, and the next one still runs. Each procedure's Projects are deleted by UID before the next starts, so one manager log covers one procedure.
+The procedures run in order A04, A03, A05. `--procedure A03` (repeatable) runs and judges only the named ones; `plan` accepts it too. A failed check ends its own procedure, and the next one still runs. Each procedure's Projects are deleted by UID before the next starts, so one manager log covers one procedure.
 
 ## What it checks
 
