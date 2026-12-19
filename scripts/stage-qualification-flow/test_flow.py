@@ -6,6 +6,7 @@ import json
 import pathlib
 import tempfile
 import unittest
+import urllib.parse
 
 import flow
 
@@ -239,8 +240,17 @@ class World(qualify.Runner):
 
     def read(self, args):
         if args[0] == '--raw':
-            name = args[1].split('/projects/')[1].split('/budget')[0]
-            return json.dumps(self.budget(name)).encode()
+            route = urllib.parse.urlsplit(args[1])
+            query = urllib.parse.parse_qs(route.query)
+            name, endpoint = route.path.split('/projects/')[1].split('/')
+            if endpoint == 'dispatches':
+                return json.dumps(dict(projectUid=self.projects[name]['metadata']['uid'], dispatches=[],
+                                       coverage='Current Jobs and Pods plus settled Jobs with retained receipts.')).encode()
+            result = self.budget(name)
+            # Like the dashboard: role attribution is built only for a named scope.
+            if query.get('scopeUid') != [self.projects[name]['metadata']['uid']]:
+                result.pop('attribution')
+            return json.dumps(result).encode()
         if args[0] in ('projects,stages,tasks,jobs,pods', 'projects,stages,tasks'):
             shown = {e.get('jobUID') for o in self.tasks.values() for e in [o['status'].get('stageExecution') or {}]}
             self.advance()
@@ -270,6 +280,79 @@ class Restarts(World):
         restarted = self.manager is not None or self.count > 1
         super().spawn()
         self.manager['restarted'] = restarted
+
+
+class LostJob:
+    """One executor holding the slot while its sibling waits, paced by snapshot reads."""
+
+    def __init__(self, finish_after, always_unknown=False):
+        self.reads, self.manager, self.deleted, self.running_at_delete, self.stopped_at = 0, True, False, None, None
+        self.started, self.finish_after, self.always_unknown = None, finish_after, always_unknown
+
+    def running(self):
+        return self.started is not None and not self.deleted and self.reads < self.started + self.finish_after
+
+    def finished(self):
+        return self.started is not None and not self.deleted and not self.running()
+
+    def snapshot(self):
+        self.reads += 1
+        if self.reads >= 3 and self.started is None:
+            self.started = self.reads
+        bound = self.reads >= 2
+        holder = receipt(id='h', jobUID='J' if bound else '', reservation=dict(cents=10), state='Requested', dispatchStartedAt='2026-01-01T00:00:00Z')
+        sibling = None
+        if not self.manager and self.running():
+            holder['state'] = 'Requested' if self.stopped_at else 'Running'
+        if self.manager and self.stopped_at is not None:
+            lost = self.running_at_delete or self.always_unknown
+            holder.update(state='Unknown' if lost else 'Completed', settled=True, settledCostCents=10 if lost else 1,
+                          finishedAt='2026-01-01T00:01:00Z')
+            sibling = receipt(id='s', jobUID='S', state='Completed', settled=True, settledCostCents=1,
+                              dispatchStartedAt='2026-01-01T00:02:00Z')
+        elif self.manager and self.running():
+            holder['state'] = 'Running'
+        pods = [dict(metadata=dict(uid='pod', ownerReferences=[dict(uid='J')]),
+                     status=dict(phase='Running', containerStatuses=[dict(containerID='c', state=dict(running=dict(startedAt='2026-01-01T00:00:10Z')))]))] if self.running() else []
+        jobs = [dict(metadata=dict(uid='J', name='j'), status=dict(conditions=[dict(type='Complete', status='True')] if self.finished() else []))] \
+            if bound and not self.deleted else []
+        project = dict(kind='Project', metadata=dict(name='p', uid='P'),
+                       status=dict(budget=dict(unknownCostDispatches=1 if (self.running_at_delete or self.always_unknown) and self.stopped_at and self.manager else 0)))
+        return snapshot([stage('root')], [task('a', dict(stageExecution=holder)), task('b', dict(stageExecution=sibling) if sibling else {})],
+                        project, jobs, pods)
+
+
+class A09Tests(unittest.TestCase):
+    def trial(self, finish_after, always_unknown=False):
+        world, lost = World(), LostJob(finish_after, always_unknown)
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), world, world.sleep)
+        f.snapshot = lost.snapshot
+        f.contention = lambda uid, role: (lost.snapshot(), dict(owner='Task/b', occupiedBy=['Task/a']))
+
+        def stop():
+            lost.manager, lost.stopped_at = False, lost.reads
+            return dict(uid='old')
+
+        def delete(job_uid):
+            lost.running_at_delete, lost.deleted = lost.running(), True
+
+        def start(previous):
+            lost.manager = True
+            return dict(uid='new')
+        f.stop_manager, f.delete_job, f.start_manager = stop, delete, start
+        return lost, f.a09_lost_job('p', 'P')[1]
+
+    def test_lost_executor_is_deleted_while_its_container_runs(self):
+        lost, observed = self.trial(finish_after=40)
+        self.assertLess(lost.stopped_at, lost.started, 'the manager stops before the holder runs, so it cannot observe its end')
+        self.assertTrue(observed['passed'], observed)
+
+    def test_a_holder_that_finished_before_deletion_is_not_a_lost_job(self):
+        for always_unknown in (False, True):
+            with self.subTest(always_unknown=always_unknown):
+                lost, observed = self.trial(finish_after=0, always_unknown=always_unknown)
+                self.assertFalse(observed['holderRunningAtDeletion'])
+                self.assertFalse(observed['passed'])
 
 
 class A10Tests(unittest.TestCase):
@@ -381,13 +464,15 @@ class JudgmentTests(unittest.TestCase):
         self.assertEqual((counts['planner'], counts['executor']), ([], ['Task/a']))
 
     def exact(self, **change):
-        rows = [stage('root', dict(plannerExecution=receipt(id='p', state='Completed', settled=True, settledCostCents=1, reservation=dict(cents=10)))),
+        rows = [stage('root', dict(plannerExecution=receipt(id='p', jobUID='p-job', state='Completed', settled=True, settledCostCents=1,
+                                                            reservation=dict(cents=10)))),
                 ]
         tasks = [task('a', dict(stageExecution=receipt(id='e', state='Unknown', settled=True, settledCostCents=10, reservation=dict(cents=10))))]
         project = dict(kind='Project', metadata=dict(name='p', uid='P'), status=dict(budget=dict(costSpentCents=11, unknownCostDispatches=1)))
         budget = dict(reservedCents=0, reservationCount=0, recordedCents=11, attribution=dict(roles=dict(planner=1, executor=10), unattributedCents=0))
         s = snapshot(rows, tasks, project)
         missing = change.pop('nobudget', False)
+        history = change.pop('history', [dict(uid='p-job', archived=True, state='Completed', settledCents=1)])
         for path, value in change.items():
             holder, key = {'spent': (project['status']['budget'], 'costSpentCents'), 'unknown': (project['status']['budget'], 'unknownCostDispatches'),
                            'pending': (project['status']['budget'], 'pendingUsage'), 'reserved': (budget, 'reservedCents'),
@@ -397,7 +482,7 @@ class JudgmentTests(unittest.TestCase):
                            'settled': (tasks[0]['status']['stageExecution'], 'settled'),
                            'id': (tasks[0]['status']['stageExecution'], 'id')}[path]
             holder[key] = value
-        return flow.settlement(s, project, None if missing else budget, 1)
+        return flow.settlement(s, project, None if missing else budget, 1, history)
 
     def test_settlement_is_exact_and_names_every_difference(self):
         passed, observed = self.exact()
@@ -409,6 +494,23 @@ class JudgmentTests(unittest.TestCase):
                 passed, observed = self.exact(**change)
                 self.assertFalse(passed)
                 self.assertTrue(observed['problems'])
+
+    def test_settlement_counts_each_archived_receipt_once(self):
+        """A replaced attempt's receipt leaves its live slot; its retained archive row still covers its charge."""
+        replaced = dict(uid='old-job', archived=True, state='Completed', settledCents=2)
+        live = dict(uid='p-job', archived=True, state='Completed', settledCents=1)
+        covered = dict(spent=13, recorded=13, roles=dict(planner=3, executor=10))
+        passed, observed = self.exact(history=[live, replaced], **covered)
+        self.assertTrue(passed, observed['problems'])
+        self.assertEqual((observed['settledCents'], observed['archivedReceipts']), (13, 1))
+        for name, history in {'not retained': [live], 'history unobservable': None}.items():
+            with self.subTest(case=name):
+                passed, observed = self.exact(history=history, **covered)
+                self.assertFalse(passed)
+                self.assertTrue(observed['problems'])
+        unknown = dict(replaced, state='Unknown')
+        passed, observed = self.exact(history=[live, unknown], **covered)
+        self.assertIn('unknown classification differs', observed['problems'])
 
     def test_join_hold_needs_the_stale_pin_and_no_dispatch(self):
         f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
@@ -594,6 +696,29 @@ class InputTests(unittest.TestCase):
         calls.clear()
         self.assertEqual(f.rescope(scope, 'req', 'drain', {}, 'why')['force']['exit'], None)
         self.assertEqual(len(calls), 1, 'a refused preview must not be forced')
+
+    def test_rescope_inspects_again_when_the_stage_moved(self):
+        """A running Stage's status churns; the CLI refuses a stale snapshot and the operator re-inspects."""
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        scope = dict(metadata=dict(name='left', uid='L', resourceVersion='42'), spec=dict(projectRef=ref('Project', 'p', 'P')),
+                     status=dict(admittedRevision=dict(key=dict(revision=1, planDigest='a' * 64))))
+        stale = (1, 'Error: tide: Stage snapshot changed, inspect again\n')
+        for name, replies, live_revision, versions, exits in (
+                ('preview', [stale, (0, 'affects'), (0, 'requested')], 1, ['42', '43', '43'], (0, 0)),
+                ('force', [(0, 'affects'), stale, (0, 'affects'), (0, 'requested')], 1, ['42', '42', '43', '43'], (0, 0)),
+                ('revision moved', [stale], 2, ['42'], (1, None)),
+                ('bounded', [stale] * 3, 1, ['42', '43', '43'], (1, None))):
+            with self.subTest(case=name):
+                calls, pending = [], list(replies)
+                f.tide_output = lambda *args: calls.append(args) or pending.pop(0)
+                live = copy.deepcopy(scope)
+                live['metadata']['resourceVersion'] = '43'
+                live['status']['admittedRevision']['key']['revision'] = live_revision
+                f.snapshot = lambda: dict(Stage=[live])
+                result = f.rescope(scope, 'req', 'drain', {}, 'why')
+                self.assertEqual([c[c.index('--resource-version') + 1] for c in calls], versions)
+                self.assertEqual((result['preview']['exit'], result['force']['exit']), exits)
+                self.assertEqual(result['fromRevision'], 1)
 
 
 if __name__ == '__main__':

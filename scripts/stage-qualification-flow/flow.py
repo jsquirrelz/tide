@@ -68,6 +68,8 @@ SLOTS = (('Stage', 'plannerExecution', 'planner'), ('Stage', 'verificationExecut
 # Longer than the controllers' 30 second requeue, so a next dispatch had a full
 # opportunity to appear before a Project that cannot be accepted counts as quiet.
 QUIET_SECONDS = 45
+RESCOPE_INSPECTIONS = 3
+STALE_SNAPSHOT = 'Stage snapshot changed, inspect again'
 LEADER_LEASE = 'tide-controller-leader.tideproject.k8s'
 PLANNER_FULL = 'stage planning preparation held: ancestor Stage planner concurrency is full'
 FILES = {'first': 'fixture first', 'third': 'fixture third', 'second': 'fixture second'}
@@ -224,17 +226,24 @@ def quiet(snapshot, project_uid):
     return bool(rows) and all(r['settled'] for r in rows) and not running
 
 
-def settlement(snapshot, project, budget, unknown):
-    """Exact accounting. Returns (passed, observation); every failed condition is named."""
+def settlement(snapshot, project, budget, unknown, history):
+    """Exact accounting. Returns (passed, observation); every failed condition is named.
+
+    history holds the dashboard's dispatch rows, or None when retained receipts are
+    unobservable. A replaced attempt's receipt leaves its live slot and stays only in
+    that archive, so each archived Job not bound to a live receipt counts once.
+    """
     rows = receipts(snapshot, project['metadata']['uid'])
     spend = project.get('status', {}).get('budget', {})
     ids = [r['id'] for r in rows]
-    total = sum(r['cents'] for r in rows if type(r['cents']) is int)
+    bound = {r['jobUID'] for r in rows if r['jobUID']}
+    archived = [d for d in history or [] if d.get('archived') and d.get('uid') not in bound]
+    total = sum(r['cents'] for r in rows if type(r['cents']) is int) + sum(d['settledCents'] for d in archived if type(d.get('settledCents')) is int)
     attribution = (budget or {}).get('attribution')
     observed = dict(
-        receipts=len(rows), settledCents=total, costSpentCents=spend.get('costSpentCents', 0),
+        receipts=len(rows), archivedReceipts=len(archived), settledCents=total, costSpentCents=spend.get('costSpentCents', 0),
         unknownCostDispatches=spend.get('unknownCostDispatches', 0), expectedUnknown=unknown,
-        unknownReceipts=sorted(r['id'] for r in rows if r['state'] == 'Unknown'),
+        unknownReceipts=sorted([r['id'] for r in rows if r['state'] == 'Unknown'] + ['archived/' + d['uid'] for d in archived if d.get('state') == 'Unknown']),
         pendingUsage=bool(spend.get('pendingUsage')), reservedCents=(budget or {}).get('reservedCents'),
         reservationCount=(budget or {}).get('reservationCount'), recordedCents=(budget or {}).get('recordedCents'),
         attribution=attribution)
@@ -248,6 +257,11 @@ def settlement(snapshot, project, budget, unknown):
             problems.append('unsettled or uncharged receipt ' + r['id'])
         elif r['state'] == 'Unknown' and (r['reservationCents'] is None or r['cents'] < r['reservationCents']):
             problems.append('unknown charge below its reservation ' + r['id'])
+    if history is None:
+        problems.append('retained dispatch history unobservable')
+    for d in archived:
+        if type(d.get('settledCents')) is not int or d.get('state') not in TERMINAL:
+            problems.append('unsettled archived receipt ' + str(d.get('uid')))
     if total != observed['costSpentCents']:
         problems.append('receipts do not sum to the Project charge')
     if observed['pendingUsage']:
@@ -338,9 +352,20 @@ class Flow(qualify.Qualification):
     def budget(self, name, uid):
         path = f'/api/v1/namespaces/{self.target.namespace}/services/{self.target.namespace}-dashboard:80/proxy/api/v1'
         try:
-            return json.loads(self.kubectl('get', '--raw', f'{path}/projects/{name}/budget?namespace={self.target.namespace}&projectUid={uid}'))
+            return json.loads(self.kubectl('get', '--raw', f'{path}/projects/{name}/budget?namespace={self.target.namespace}&projectUid={uid}&scopeUid={uid}'))
         except (Failure, ValueError):
             return None
+
+    def history(self, name, uid):
+        """Dispatch rows including retained receipts, or None when the archive is not covered."""
+        path = f'/api/v1/namespaces/{self.target.namespace}/services/{self.target.namespace}-dashboard:80/proxy/api/v1'
+        try:
+            inventory = json.loads(self.kubectl('get', '--raw', f'{path}/projects/{name}/dispatches?namespace={self.target.namespace}&projectUid={uid}'))
+        except (Failure, ValueError):
+            return None
+        if inventory.get('projectUid') != uid or inventory.get('coverage', '').startswith('Current Jobs and Pods only'):
+            return None
+        return inventory.get('dispatches')
 
     def root_stage(self, snapshot, uid):
         roots = [s for s in members(snapshot, uid, 'Stage') if s['spec']['parentRef']['kind'] == 'Project']
@@ -538,7 +563,7 @@ class Flow(qualify.Qualification):
                     stable.update(signature=signature, since=self.processes.clock())
                 if self.processes.clock() - stable['since'] < QUIET_SECONDS:
                     return None
-            passed, observed = settlement(snapshot, project, self.budget(name, uid), unknown)
+            passed, observed = settlement(snapshot, project, self.budget(name, uid), unknown, self.history(name, uid))
             last.update(observed, accepted=project_accepted(project))
             return passed and dict(observed, accepted=project_accepted(project))
         try:
@@ -628,18 +653,31 @@ class Flow(qualify.Qualification):
         return self.wait(f'left branch revision {revision} executor', running)
 
     def rescope(self, scope, request, mode, replacement, reason, replacement_ref=None):
-        """Preview, then force. A replacement_ref asks the manager to retain the commit from that remote branch first."""
+        """Preview, then force. A replacement_ref asks the manager to retain the commit from that remote branch first.
+
+        The CLI refuses a Stage whose resourceVersion moved since inspection. A running
+        Stage's status moves on its own, so inspect again, up to RESCOPE_INSPECTIONS times,
+        while the admitted revision key is still the one first inspected.
+        """
         key = scope['status']['admittedRevision']['key']
-        args = ['rescope', 'stage/' + scope['metadata']['name'], '--expected-uid', scope['metadata']['uid'],
-                '--project-uid', scope['spec']['projectRef']['uid'], '--resource-version', scope['metadata']['resourceVersion'],
-                '--revision', str(key['revision']), '--digest', key['planDigest'], '--to-revision', str(key['revision'] + 1),
-                '--request-id', request, '--mode', mode, '--reason', reason, '--replacement', json.dumps(replacement, separators=(',', ':'))]
-        if replacement_ref:
-            args += ['--replacement-ref', replacement_ref]
-        preview = self.tide_output(*args, '--dry-run')
-        applied = self.tide_output(*args, '--force') if preview[0] == 0 else (None, 'not attempted')
+        for inspection in range(1, RESCOPE_INSPECTIONS + 1):
+            args = ['rescope', 'stage/' + scope['metadata']['name'], '--expected-uid', scope['metadata']['uid'],
+                    '--project-uid', scope['spec']['projectRef']['uid'], '--resource-version', scope['metadata']['resourceVersion'],
+                    '--revision', str(key['revision']), '--digest', key['planDigest'], '--to-revision', str(key['revision'] + 1),
+                    '--request-id', request, '--mode', mode, '--reason', reason, '--replacement', json.dumps(replacement, separators=(',', ':'))]
+            if replacement_ref:
+                args += ['--replacement-ref', replacement_ref]
+            preview = self.tide_output(*args, '--dry-run')
+            applied = self.tide_output(*args, '--force') if preview[0] == 0 else (None, 'not attempted')
+            refused = applied if preview[0] == 0 else preview
+            if refused[0] == 0 or STALE_SNAPSHOT not in refused[1] or inspection == RESCOPE_INSPECTIONS:
+                break
+            live = next((v for v in self.snapshot()['Stage'] if v['metadata']['uid'] == scope['metadata']['uid']), None)
+            if live is None or live.get('status', {}).get('admittedRevision', {}).get('key') != key:
+                break
+            scope = live
         return dict(preview=dict(exit=preview[0], output=preview[1][-2000:]), force=dict(exit=applied[0], output=applied[1][-2000:]),
-                    fromRevision=key['revision'])
+                    fromRevision=key['revision'], inspections=inspection)
 
     def rescope_state(self, name, uid, state, revision=None):
         def reached():
@@ -868,18 +906,30 @@ class Flow(qualify.Qualification):
         return self.wait(role + ' contention', found)
 
     def a09_lost_job(self, name, uid):
-        """Delete the running executor that holds the slot while no manager runs, then restart the manager."""
+        """Delete the running executor that holds the slot while no manager runs, then restart the manager.
+
+        The manager stops as soon as the holder's Job is bound, usually before its container
+        starts, and the Job is deleted at the first poll that shows that container running. A
+        holder that finished first is a completed dispatch, not a lost one, and fails the check.
+        """
         snapshot, hold = self.contention(uid, 'executor')
         holder = next(r for r in receipts(snapshot, uid) if r['role'] == 'executor' and r['owner'] in hold['occupiedBy'])
 
-        def running():
+        def bound():
             s = self.snapshot()
             r = next(r for r in receipts(s, uid) if r['id'] == holder['id'])
-            return r if r['state'] == 'Running' and self.running_pod(s, r['jobUID']) else None
-        holder = self.wait('holding executor container', running)
+            return r if boundary(r) == 'bound' and not self.job_finished(s, r['jobUID']) else None
+        holder = self.wait('bound holding executor', bound)
         previous = self.stop_manager()
+
+        def started():
+            s = self.snapshot()
+            if self.running_pod(s, holder['jobUID']):
+                return dict(running=True, receipt=next(r for r in receipts(s, uid) if r['id'] == holder['id']))
+            return self.job_finished(s, holder['jobUID']) and dict(running=False, receipt=next(r for r in receipts(s, uid) if r['id'] == holder['id']))
+        at_deletion = self.wait('holding executor container', started)
         self.delete_job(holder['jobUID'])
-        outage = next(r for r in receipts(self.snapshot(), uid) if r['id'] == holder['id'])
+        outage = at_deletion['receipt']
         replacement = self.start_manager(previous)
         unknown = self.wait('lost executor settlement', lambda: (lambda r: r if r['settled'] else None)(
             next(r for r in receipts(self.snapshot(), uid) if r['id'] == holder['id'])))
@@ -893,9 +943,10 @@ class Flow(qualify.Qualification):
         except Failure as error:
             follower = dict(error=str(error))
         project = self.project(name, self.snapshot())
-        lost = dict(holder=holder['id'], outageBoundary=boundary(outage), receipt=unknown,
+        lost = dict(holder=holder['id'], outageBoundary=boundary(outage), holderRunningAtDeletion=at_deletion['running'], receipt=unknown,
                     unknownCostDispatches=project['status'].get('budget', {}).get('unknownCostDispatches'))
-        lost['passed'] = lost['outageBoundary'] == 'bound' and unknown['state'] == 'Unknown' and unknown['cents'] == unknown['reservationCents'] \
+        lost['passed'] = lost['holderRunningAtDeletion'] and lost['outageBoundary'] == 'bound' and unknown['state'] == 'Unknown' \
+            and unknown['cents'] == unknown['reservationCents'] \
             and unknown['jobUID'] == holder['jobUID'] and lost['unknownCostDispatches'] == 1
         order = dict(manager=dict(previous=previous['uid'], replacement=replacement['uid']), held=held_owner, follower=follower,
                      holderFinishedAt=unknown['finishedAt'])
