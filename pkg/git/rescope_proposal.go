@@ -25,7 +25,6 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
-	gitclient "github.com/go-git/go-git/v5/plumbing/transport/http"
 )
 
 // RescopeProposalHistoryBound caps the commits a retained proposal may add
@@ -61,9 +60,8 @@ func FetchRef(ctx context.Context, repo *gogit.Repository, pat, remoteRef, local
 	if err := spec.Validate(); err != nil || spec.IsWildcard() {
 		return plumbing.ZeroHash, fmt.Errorf("git fetch refspec %q is not one exact reference", spec)
 	}
-	opts := &gogit.FetchOptions{RemoteName: gogit.DefaultRemoteName, RefSpecs: []config.RefSpec{spec}, Tags: gogit.NoTags}
-	if pat != "" {
-		opts.Auth = &gitclient.BasicAuth{Username: "x-access-token", Password: pat}
+	opts := &gogit.FetchOptions{
+		RemoteName: gogit.DefaultRemoteName, RefSpecs: []config.RefSpec{spec}, Tags: gogit.NoTags, Auth: basicAuth(pat),
 	}
 	err := repo.FetchContext(ctx, opts)
 	if errors.Is(err, gogit.NoMatchingRefSpecError{}) {

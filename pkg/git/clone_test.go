@@ -18,12 +18,16 @@ package git
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 )
@@ -220,5 +224,96 @@ func TestCloneFailsOnUnreachableURL(t *testing.T) {
 	_, err := Clone(ctx, "http://127.0.0.1:1/repo.git", destDir, "test-pat")
 	if err == nil {
 		t.Fatal("Clone against unreachable URL returned nil error")
+	}
+}
+
+// publishBranch commits on a new branch of the seeded repository's working
+// copy and fetches that branch into its bare origin, as an operator pushing a
+// corrected base would. It returns the new commit.
+func publishBranch(t *testing.T, baseDir, branch string) plumbing.Hash {
+	t.Helper()
+	work, err := gogit.PlainOpen(filepath.Join(baseDir, "origin-work"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wt, err := work.Worktree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wt.Checkout(&gogit.CheckoutOptions{Branch: plumbing.NewBranchReferenceName(branch), Create: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(baseDir, "origin-work", "published.txt"), []byte(branch+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wt.Add("published.txt"); err != nil {
+		t.Fatal(err)
+	}
+	head, err := wt.Commit("published", &gogit.CommitOptions{Author: &object.Signature{Name: "Operator", Email: "operator@example.com", When: time.Now()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, err := gogit.PlainOpen(filepath.Join(baseDir, "origin.git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := config.RefSpec("refs/heads/" + branch + ":refs/heads/" + branch)
+	if err := origin.Fetch(&gogit.FetchOptions{RemoteURL: "file://" + filepath.Join(baseDir, "origin-work"), RefSpecs: []config.RefSpec{spec}}); err != nil {
+		t.Fatal(err)
+	}
+	return head
+}
+
+// A clone retried after its base was corrected must see commits published
+// since the first attempt, from anonymous and authenticated remotes alike:
+// the clone hold tells the operator to fix spec.git.baseRef and retry.
+func TestCloneRetryFetchesCommitsPublishedAfterTheFirstAttempt(t *testing.T) {
+	for name, pat := range map[string]string{"anonymous": "", "authenticated": "any-pat-ignored-for-file-url"} {
+		t.Run(name, func(t *testing.T) {
+			base := t.TempDir()
+			bareSrc, _ := seedBareRepo(t, base)
+			destDir := filepath.Join(t.TempDir(), "dest.git")
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if _, err := Clone(ctx, "file://"+bareSrc, destDir, pat); err != nil {
+				t.Fatalf("first clone: %v", err)
+			}
+			published := publishBranch(t, base, "qualification/pending")
+			repo, err := Clone(ctx, "file://"+bareSrc, destDir, pat)
+			if err != nil {
+				t.Fatalf("retried clone: %v", err)
+			}
+			if _, err := repo.CommitObject(published); err != nil {
+				t.Fatalf("retried clone lacks the published commit %s: %v", published, err)
+			}
+		})
+	}
+}
+
+// An anonymous remote receives no Authorization header.
+func TestCloneSendsNoCredentialsToAnonymousRemotes(t *testing.T) {
+	var mu sync.Mutex
+	var headers []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		headers = append(headers, r.Header.Get("Authorization"))
+		mu.Unlock()
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := Clone(ctx, server.URL+"/repo.git", filepath.Join(t.TempDir(), "dest.git"), ""); err == nil {
+		t.Fatal("clone of a missing repository succeeded")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(headers) == 0 {
+		t.Fatal("the remote saw no request")
+	}
+	for _, header := range headers {
+		if header != "" {
+			t.Fatalf("anonymous clone sent Authorization %q", header)
+		}
 	}
 }
