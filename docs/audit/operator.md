@@ -354,7 +354,7 @@ Example: `internal/controller/task_controller.go:117-119`.
 ```
 resources:
   limits:
-    cpu: 500m
+    cpu: "2"
     memory: 128Mi
   requests:
     cpu: 10m

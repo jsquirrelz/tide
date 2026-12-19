@@ -45,9 +45,11 @@ controllerManager:
       tag: ""
       pullPolicy: IfNotPresent
     podAnnotations: {}
+    # Admission steps are CPU-bound bursts; a 500m limit throttles them for
+    # most of each step and multiplies dispatch latency.
     resources:
       limits:
-        cpu: 500m
+        cpu: "2"
         memory: 128Mi
       requests:
         cpu: 10m
