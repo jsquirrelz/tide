@@ -55,7 +55,7 @@ func classifyStageTaskJob(ctx context.Context, reader client.Reader, job *batchv
 	}
 	lane := job.Labels["tideproject.k8s/role"]
 	e := stageTaskLaneExecution(task, lane)
-	if task.Spec.StageRef == nil || task.Spec.PlanRef != "" || e == nil || e.Parent != *task.Spec.StageRef || e.Reservation == nil || e.DispatchStartedAt == nil && !prospectiveStageTaskExecutor(job, task, project, e, proposed) || e.OwnerUID != string(task.UID) || e.ID != o.DispatchID || e.JobName != job.Name || strconv.FormatInt(int64(e.Attempt), 10) != job.Labels["tideproject.k8s/attempt"] || e.JobUID != "" && e.JobUID != string(job.UID) || !slices.Contains(task.Finalizers, StageTaskAccountingFinalizer) {
+	if task.Spec.StageRef == nil || task.Spec.PlanRef != "" || e == nil || e.Parent != *task.Spec.StageRef || e.Reservation == nil || e.DispatchStartedAt == nil && !prospectiveStageTaskJob(job, task, project, e, proposed) || e.OwnerUID != string(task.UID) || e.ID != o.DispatchID || e.JobName != job.Name || strconv.FormatInt(int64(e.Attempt), 10) != job.Labels["tideproject.k8s/attempt"] || e.JobUID != "" && e.JobUID != string(job.UID) || !slices.Contains(task.Finalizers, StageTaskAccountingFinalizer) {
 		return Obligation{}, false, fmt.Errorf("stage Task Job does not match protected dispatch receipt")
 	}
 	cents, err := strconv.ParseInt(job.Labels[reservedCostLabel], 10, 64)
@@ -81,6 +81,6 @@ func classifyStageTaskJob(ctx context.Context, reader client.Reader, job *batchv
 // Only financial projection may count a never-created executor candidate.
 // This grants no dispatch authority; retained Jobs and acknowledgements still
 // require creation intent. The protected reservation supplies the exact debit.
-func prospectiveStageTaskExecutor(job *batchv1.Job, task *tidev1.Task, project *tidev1.Project, e *tidev1.StageTaskExecution, proposed bool) bool {
-	return proposed && job.Labels["tideproject.k8s/role"] == "executor" && job.UID == "" && job.ResourceVersion == "" && job.DeletionTimestamp.IsZero() && task.DeletionTimestamp.IsZero() && project.DeletionTimestamp.IsZero() && slices.Contains(project.Finalizers, ProjectAccountingFinalizer) && project.Status.Budget.PendingUsage == nil && job.Spec.Suspend != nil && *job.Spec.Suspend && job.Annotations["tideproject.k8s/stage-activated-job"] == "" && e.State == stageRequestedState && e.JobUID == "" && !e.Settled && e.Output == nil && e.FinishedAt == nil && job.Status.StartTime == nil && job.Status.CompletionTime == nil && len(job.Status.Conditions) == 0 && job.Status.Active == 0 && job.Status.Succeeded == 0 && job.Status.Failed == 0
+func prospectiveStageTaskJob(job *batchv1.Job, task *tidev1.Task, project *tidev1.Project, e *tidev1.StageTaskExecution, proposed bool) bool {
+	return proposed && job.UID == "" && job.ResourceVersion == "" && job.DeletionTimestamp.IsZero() && task.DeletionTimestamp.IsZero() && project.DeletionTimestamp.IsZero() && slices.Contains(project.Finalizers, ProjectAccountingFinalizer) && project.Status.Budget.PendingUsage == nil && job.Spec.Suspend != nil && *job.Spec.Suspend && job.Annotations["tideproject.k8s/stage-activated-job"] == "" && e.State == stageRequestedState && e.JobUID == "" && !e.Settled && e.Output == nil && e.FinishedAt == nil && job.Status.StartTime == nil && job.Status.CompletionTime == nil && len(job.Status.Conditions) == 0 && job.Status.Active == 0 && job.Status.Succeeded == 0 && job.Status.Failed == 0
 }

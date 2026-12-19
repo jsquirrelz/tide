@@ -253,3 +253,11 @@ func (b stageTaskJobBinder) bind(ctx context.Context, scope *tidev1.Task, projec
 	}
 	return observed, job, nil
 }
+
+// createStageTaskJob is the executor and check lanes' admission boundary:
+// intent is written inside it, after recovery and capacity admit the Job.
+func (r *TaskReconciler) createStageTaskJob(ctx context.Context, job *batchv1.Job, intent func(context.Context) error) (timingErr error) {
+	defer stageadmission.BeginAdmission(ctx, "job-create")(&timingErr)
+
+	return r.Deps.EndpointAdmission.CreateWithIntent(ctx, r.Client, job, intent)
+}

@@ -196,11 +196,23 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 		}
 	}
 	if intent != nil {
-		if err := intent(ctx); err != nil {
+		if err := intent(context.WithValue(ctx, admissionHeldKey{}, a)); err != nil {
 			return err
 		}
 	}
 	return c.Create(ctx, job)
+}
+
+// admissionHeldKey marks a creation-intent context running under this
+// admission's lock, so a preflight called from it checks without relocking.
+type admissionHeldKey struct{}
+
+func (a *EndpointAdmission) lockUnlessHeld(ctx context.Context) func() {
+	if held, _ := ctx.Value(admissionHeldKey{}).(*EndpointAdmission); held == a {
+		return func() {}
+	}
+	a.mu.Lock()
+	return a.mu.Unlock
 }
 
 // CheckExisting revalidates a retained Job without allocating another endpoint

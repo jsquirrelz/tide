@@ -200,11 +200,7 @@ func (r *StageReconciler) dispatchStageOutcomeWithLease(ctx context.Context, rep
 				return nil, err
 			}
 			return r.buildStageOutcomeJobWithCredentials(ctx, s, p, input, r.SharedPVCName)
-		}, Create: func(ctx context.Context, j *batchv1.Job) (timingErr error) {
-			defer stageadmission.BeginAdmission(ctx, "job-create")(&timingErr)
-
-			return r.Deps.EndpointAdmission.Create(ctx, r.Client, j)
-		}}
+		}, CreateWithIntent: r.createStageJob}
 	bound, job, err := timedAdmissionPair(ctx, "job-bind", func() (*tidev1.Stage, *batchv1.Job, error) { return binder.Ensure(ctx, reserved) })
 	if err != nil {
 		return prepared, nil, nil, err

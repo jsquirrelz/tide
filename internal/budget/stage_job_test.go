@@ -19,6 +19,7 @@ package budget
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +164,90 @@ func TestStageJobAcknowledgementLostResponse(t *testing.T) {
 			}
 			if project.Status.Budget.PendingUsage != nil || project.Status.Budget.CostSpentCents != 250 {
 				t.Fatal("Job acknowledgement recovery duplicated charge")
+			}
+		})
+	}
+}
+
+// Every Stage lane records creation intent inside endpoint admission, after
+// capacity is granted. Admission must count the prospective Job's protected
+// reservation before that intent exists; retained Jobs still need it.
+func TestStageProspectiveJobsCountReservationBeforeCreationIntent(t *testing.T) {
+	type unstarted struct {
+		c       client.WithWatch
+		project *tidev1.Project
+		job     *batchv1.Job
+		cents   int64
+	}
+	lanes := map[string]func(*testing.T) unstarted{
+		"planner": func(t *testing.T) unstarted {
+			c, project, scope, job := newStageJobFixture(t)
+			e := scope.Status.PlannerExecution
+			e.State, e.JobUID, e.DispatchStartedAt, e.FinishedAt = stageRequestedState, "", nil, nil
+			if err := c.Status().Update(context.Background(), scope); err != nil {
+				t.Fatal(err)
+			}
+			return unstarted{c, project, job, 250}
+		},
+		"stage outcome": func(t *testing.T) unstarted {
+			c, project, scope := stageOutcomeAccountingFixture(t)
+			e := scope.Status.VerificationExecution
+			e.State, e.JobUID, e.DispatchStartedAt, e.FinishedAt, e.Output = stageRequestedState, "", nil, nil, nil
+			if err := c.Status().Update(context.Background(), scope); err != nil {
+				t.Fatal(err)
+			}
+			return unstarted{c, project, stageOutcomeAccountingJob(scope), 100}
+		},
+		"task check": func(t *testing.T) unstarted {
+			c, project, task, _ := stageTaskIndependentCheckFixture(t)
+			e := task.Status.StageCheckExecution
+			e.State, e.JobUID, e.DispatchStartedAt, e.FinishedAt, e.Output = stageRequestedState, "", nil, nil, nil
+			if err := c.Status().Update(context.Background(), task); err != nil {
+				t.Fatal(err)
+			}
+			return unstarted{c, project, stageTaskCheckJob(task), 100}
+		},
+	}
+	for name, fixture := range lanes {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			f := fixture(t)
+			if err := f.c.Get(ctx, client.ObjectKeyFromObject(f.project), f.project); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(f.project.Finalizers, ProjectAccountingFinalizer) {
+				f.project.Finalizers = append(f.project.Finalizers, ProjectAccountingFinalizer)
+				if err := f.c.Update(ctx, f.project); err != nil {
+					t.Fatal(err)
+				}
+			}
+			candidate := f.job.DeepCopy()
+			candidate.UID, candidate.ResourceVersion, candidate.Status = "", "", batchv1.JobStatus{}
+			candidate.Spec.Suspend = new(true)
+			for _, fault := range []string{"unsuspended", "activation", "completed", "estimate"} {
+				unsafe := candidate.DeepCopy()
+				switch fault {
+				case "unsuspended":
+					unsafe.Spec.Suspend = new(false)
+				case "activation":
+					unsafe.Annotations = map[string]string{"tideproject.k8s/stage-activated-job": "retained"}
+				case "completed":
+					unsafe.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: "True"}}
+				case "estimate":
+					unsafe.Labels[reservedCostLabel] = "1"
+				}
+				if _, err := ProjectedObligations(ctx, f.c, nil, unsafe); err == nil {
+					t.Fatalf("unsafe prospective Job accepted: %s", fault)
+				}
+			}
+			obligations, err := ProjectedObligations(ctx, f.c, nil, candidate)
+			if err != nil || len(obligations) != 1 || obligations[0].Cents != f.cents {
+				t.Fatalf("prospective Job lost its protected reservation: obligations=%v err=%v", obligations, err)
+			}
+			retained := candidate.DeepCopy()
+			retained.UID, retained.ResourceVersion = "forged-retained-job", "1"
+			if _, err := OutstandingObligations(ctx, f.c, []batchv1.Job{*retained}); err == nil {
+				t.Fatal("retained Job without creation intent was accepted")
 			}
 		})
 	}

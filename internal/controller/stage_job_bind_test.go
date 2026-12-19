@@ -24,6 +24,7 @@ import (
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -361,5 +362,74 @@ func TestStageJobBindMissingUnboundJobNeverRecreates(t *testing.T) {
 	}
 	if current.ResourceVersion != before.ResourceVersion {
 		t.Fatal("uncertain receipt changed")
+	}
+}
+
+// syntheticJobCreates gives created Jobs the observed identity fixtures expect.
+type syntheticJobCreates struct {
+	client.Client
+	create func(context.Context, client.Client, *batchv1.Job) error
+}
+
+func (c syntheticJobCreates) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	if job, ok := obj.(*batchv1.Job); ok {
+		return c.create(ctx, c.Client, job)
+	}
+	return c.Client.Create(ctx, obj, opts...)
+}
+
+// A refused admission (recovery pending, executor or endpoint capacity) must
+// leave the attempt unstarted. A durable dispatch receipt without a Job is a
+// lost attempt that completion settles as Unknown at the full reservation.
+func TestStageJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.T) {
+	for _, lane := range []stageNativeJobLane{stageNativePlannerJob, stageNativeOutcomeJob} {
+		t.Run(lane.role(), func(t *testing.T) {
+			ctx := context.Background()
+			ready := false
+			admission := &podjob.EndpointAdmission{ReadyForDispatch: func() bool { return ready }}
+			var b stagePlannerJobBinder
+			var scope *tidev1.Stage
+			var r *StageReconciler
+			if lane == stageNativePlannerJob {
+				fixture, c, s := stageBindFixture(t)
+				b, scope = fixture, s
+				r = &StageReconciler{Client: syntheticJobCreates{Client: c, create: func(ctx context.Context, c client.Client, j *batchv1.Job) error {
+					j.UID = "observed-job"
+					return c.Create(ctx, j)
+				}}}
+			} else {
+				outcome, s, _, input := stageOutcomeJobFixture(t)
+				b = stagePlannerJobBinder{lane: stageNativeOutcomeJob, Reader: outcome.APIReader, Client: outcome.Client,
+					Build: func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project) (*batchv1.Job, error) {
+						return outcome.buildStageOutcomeJobWithCredentials(ctx, s, p, input, outcome.SharedPVCName)
+					},
+					Check: func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project, j *batchv1.Job) error {
+						return outcome.checkStageOutcomeJobSpec(ctx, s, p, input, outcome.SharedPVCName, j)
+					}}
+				scope = s
+				r = &StageReconciler{Client: syntheticJobCreates{Client: outcome.Client, create: createSyntheticOutcomeJob}}
+			}
+			admission.Reader = b.Reader
+			r.Deps.EndpointAdmission = admission
+			b.Create, b.CreateWithIntent = nil, r.createStageJob
+			if _, _, err := b.Ensure(ctx, scope); !errors.Is(err, podjob.ErrReservationRecoveryPending) {
+				t.Fatalf("expected the refused admission, got %v", err)
+			}
+			var current tidev1.Stage
+			if err := b.Reader.Get(ctx, client.ObjectKeyFromObject(scope), &current); err != nil {
+				t.Fatal(err)
+			}
+			if e := b.lane.execution(&current); e.DispatchStartedAt != nil || e.JobUID != "" {
+				t.Fatal("refused admission recorded a dispatch receipt without a Job")
+			}
+			ready = true
+			bound, job, err := b.Ensure(ctx, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if e := b.lane.execution(bound); e.DispatchStartedAt == nil || e.JobUID != string(job.UID) {
+				t.Fatal("admitted retry did not record and bind its one Job")
+			}
+		})
 	}
 }

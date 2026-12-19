@@ -319,7 +319,7 @@ func classifyObligation(ctx context.Context, reader client.Reader, job *batchv1.
 		return classifyStageTaskJob(ctx, reader, job, task, project, o, proposed)
 	}
 	if scope, ok := source.(*tidev1.Stage); ok {
-		return classifyStageJob(job, scope, project, o)
+		return classifyStageJob(job, scope, project, o, proposed)
 	}
 	var marker, expected string
 	if root, ok := source.(*tidev1.Project); ok {

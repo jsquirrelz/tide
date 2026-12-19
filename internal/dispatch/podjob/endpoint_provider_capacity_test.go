@@ -19,6 +19,7 @@ package podjob
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -33,6 +34,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
@@ -164,7 +166,7 @@ func TestEndpointProviderPreflightRetainsJobAndPodSlots(t *testing.T) {
 }
 
 func TestStageOutcomeEndpointBudgetHonorsOnlyConsumedOwnGrant(t *testing.T) {
-	for _, scenario := range []string{"own grant", "planner grant", "unclaimed flag", "foreign Project", "foreign owner", "wrong role", "missing protection", "pending usage", "missing reservation", "settled", "wrong attempt", "changed UID"} {
+	for _, scenario := range []string{"own grant", "own proposed grant", "retained without intent", "planner grant", "unclaimed flag", "foreign Project", "foreign owner", "wrong role", "missing protection", "pending usage", "missing reservation", "settled", "wrong attempt", "changed UID"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := context.Background()
 			scheme := runtime.NewScheme()
@@ -184,6 +186,12 @@ func TestStageOutcomeEndpointBudgetHonorsOnlyConsumedOwnGrant(t *testing.T) {
 			p.Annotations = map[string]string{budget.StageBypassClaimAnnotation: fmt.Sprintf("%s/%s/%s", p.UID, s.UID, e.ID)}
 			job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: e.ID, Namespace: s.Namespace, OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(s, tidev1.GroupVersion.WithKind("Stage"))}, Labels: map[string]string{"tideproject.k8s/role": "verifier"}}}
 			switch scenario {
+			case "own proposed grant":
+				// Admission classifies the candidate before its creation intent is written.
+				e.DispatchStartedAt = nil
+			case "retained without intent":
+				e.DispatchStartedAt = nil
+				job.UID, job.ResourceVersion = "retained-job", "1"
 			case "planner grant":
 				p.Annotations[budget.StageBypassClaimAnnotation] = "project-uid/stage-uid/tide-stage-plan-" + strings.Repeat("d", 40)
 			case "unclaimed flag":
@@ -212,8 +220,67 @@ func TestStageOutcomeEndpointBudgetHonorsOnlyConsumedOwnGrant(t *testing.T) {
 			}
 			api := fake.NewClientBuilder().WithScheme(scheme).WithObjects(p, s).Build()
 			err = checkEndpointProjectBudget(ctx, api, job, string(p.UID), 10)
-			if (err == nil) != (scenario == "own grant") {
+			if (err == nil) != (scenario == "own grant" || scenario == "own proposed grant") {
 				t.Fatal("endpoint cap bypass escaped consumed own outcome", err)
+			}
+		})
+	}
+}
+
+// A Stage lane revalidates its whole dispatch input, including this preflight,
+// inside the creation-intent callback, which runs under the admission lock.
+// The preflight must still run there, under the held lock, never re-acquire it.
+func TestEndpointProviderPreflightRunsInsideCreationIntent(t *testing.T) {
+	scheme := runtime.NewScheme()
+	for _, add := range []func(*runtime.Scheme) error{batchv1.AddToScheme, corev1.AddToScheme, tidev1.AddToScheme} {
+		if err := add(scheme); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, occupied := range []bool{false, true} {
+		t.Run(fmt.Sprintf("occupied=%v", occupied), func(t *testing.T) {
+			ctx := context.Background()
+			opts := namedOptions(t, JobKindExecutor)
+			opts.Task = opts.Task.DeepCopy()
+			opts.Task.Status.Attempt = 1
+			opts.ParentObj = opts.Task
+			var in dispatch.EnvelopeIn
+			if err := json.Unmarshal(opts.EnvelopeInJSON, &in); err != nil {
+				t.Fatal(err)
+			}
+			secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "inference-key", Namespace: "test"}, Data: map[string][]byte{"api-key": []byte("fixture-key")}}
+			api := fake.NewClientBuilder().WithScheme(scheme).WithObjects(opts.Project, opts.Task, secret).Build()
+			admission := &EndpointAdmission{Reader: endpointPreflightReader{Reader: api}, ReadyForDispatch: func() bool { return true }}
+			job, err := BuildJobSpecChecked(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			job.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(opts.Task, tidev1.GroupVersion.WithKind("Task"))}
+			job.UID = "endpoint-job-uid"
+			done := make(chan error, 1)
+			go func() {
+				done <- admission.CreateWithIntent(ctx, api, job, func(ctx context.Context) error {
+					// Other Jobs take every slot between admission and the intent's own preflight.
+					for i := 0; occupied && i < in.Provider.Endpoint.MaxConcurrent; i++ {
+						other := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("other-%d", i), Namespace: "test", UID: types.UID(fmt.Sprintf("other-uid-%d", i)), Labels: map[string]string{EndpointLabel: in.Provider.Endpoint.Name}}, Spec: batchv1.JobSpec{Suspend: new(true)}}
+						if err := api.Create(ctx, other); err != nil {
+							return err
+						}
+					}
+					return admission.CheckProviderCapacity(ctx, "test", in.Provider, nil)
+				})
+			}()
+			select {
+			case err := <-done:
+				if occupied != errors.Is(err, ErrEndpointCapacityExhausted) || !occupied && err != nil {
+					t.Fatalf("preflight inside creation intent: occupied=%v err=%v", occupied, err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("preflight inside creation intent deadlocked on the admission lock")
+			}
+			// The lock is free again for the next admission.
+			if err := admission.CheckProviderCapacity(ctx, "test", in.Provider, nil); err != nil && !errors.Is(err, ErrEndpointCapacityExhausted) {
+				t.Fatal(err)
 			}
 		})
 	}

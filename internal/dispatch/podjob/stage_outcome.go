@@ -60,7 +60,7 @@ func validateStageOutcomeTransportReceipt(opts BuildOptions, scope *tidev1.Stage
 	if check.Version != 1 || !stageOutcomeTransportName.MatchString(check.ID) || !stageTaskCheckTransportDigest.MatchString(check.InputDigest) || e.ID != check.ID || e.JobName != check.ID || e.OwnerUID != string(scope.UID) || e.Input.SourceUID != string(scope.UID) || e.Input.SHA256 != check.InputDigest || !stageTaskTransportCommit.MatchString(e.Input.Commit) || e.Input.Path != "stage-outcome-input.json" || e.Input.ExecutionID != "" || e.Attempt < 1 || int(e.Attempt) != opts.Attempt || e.TargetRevision != e.Revision.Revision || e.TargetRevision < 1 || !stageTaskCheckTransportDigest.MatchString(e.Revision.PlanDigest) {
 		return fmt.Errorf("stage outcome transport retained input or revision changed")
 	}
-	if e.Reservation == nil || e.Reservation.Cents != opts.EstimatedCostCents || opts.EstimatedCostCents <= 0 || e.Settled || e.SettledCostCents != nil || e.Output != nil || e.State != "Requested" && e.State != "Running" {
+	if e.Reservation == nil || e.Reservation.Cents != opts.EstimatedCostCents || opts.EstimatedCostCents <= 0 || e.Settled || e.SettledCostCents != nil || e.Output != nil || e.State != stageAttemptRequested && e.State != "Running" {
 		return fmt.Errorf("stage outcome transport requires exact independent reserved input")
 	}
 	return nil

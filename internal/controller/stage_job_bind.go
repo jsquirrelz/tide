@@ -43,11 +43,14 @@ type stagePlannerJobBinder struct {
 	Client client.Client
 	Build  func(context.Context, *tidev1.Stage, *tidev1.Project) (*batchv1.Job, error)
 	Create func(context.Context, *batchv1.Job) error
-	Check  func(context.Context, *tidev1.Stage, *tidev1.Project, *batchv1.Job) error
+	// CreateWithIntent records creation intent only after endpoint admission
+	// grants capacity, so a refused admission leaves the attempt unstarted.
+	CreateWithIntent func(context.Context, *batchv1.Job, func(context.Context) error) error
+	Check            func(context.Context, *tidev1.Stage, *tidev1.Project, *batchv1.Job) error
 }
 
 func (b stagePlannerJobBinder) Ensure(ctx context.Context, expected *tidev1.Stage) (*tidev1.Stage, *batchv1.Job, error) {
-	if b.Reader == nil || b.Client == nil || b.Build == nil || b.Create == nil || b.Check == nil || expected == nil || expected.UID == "" || b.lane.execution(expected) == nil {
+	if b.Reader == nil || b.Client == nil || b.Build == nil || b.Create == nil && b.CreateWithIntent == nil || b.Check == nil || expected == nil || expected.UID == "" || b.lane.execution(expected) == nil {
 		return nil, nil, fmt.Errorf("stage Job binding requires observed identity and admission dependencies")
 	}
 	scope, project, err := b.readScope(ctx, expected)
@@ -75,27 +78,33 @@ func (b stagePlannerJobBinder) Ensure(ctx context.Context, expected *tidev1.Stag
 	if err := b.check(ctx, scope, project, candidate); err != nil {
 		return nil, nil, err
 	}
-	next := b.lane.execution(scope).DeepCopy()
-	if next.DispatchStartedAt == nil {
-		stamp := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
-		for _, lower := range []*metav1.Time{&next.RequestedAt, &next.Reservation.ReservedAt} {
-			if stamp.Before(lower) {
-				stamp = *lower
+	intent := func(ctx context.Context) error {
+		next := b.lane.execution(scope).DeepCopy()
+		if next.DispatchStartedAt == nil {
+			stamp := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
+			for _, lower := range []*metav1.Time{&next.RequestedAt, &next.Reservation.ReservedAt} {
+				if stamp.Before(lower) {
+					stamp = *lower
+				}
 			}
+			next.DispatchStartedAt = &stamp
 		}
-		next.DispatchStartedAt = &stamp
+		written, err := b.writeExecution(ctx, scope, project, candidate, next)
+		if err != nil {
+			return err
+		}
+		scope = written
+		if err := b.check(ctx, scope, project, candidate); err != nil {
+			return err
+		}
+		return (stagePlannerJobStarter{Reader: b.Reader}).fence(ctx, scope, project)
 	}
-	scope, err = b.writeExecution(ctx, scope, project, candidate, next)
+	if b.CreateWithIntent != nil {
+		err = b.CreateWithIntent(ctx, candidate.DeepCopy(), intent)
+	} else if err = intent(ctx); err == nil {
+		err = b.Create(ctx, candidate.DeepCopy())
+	}
 	if err != nil {
-		return nil, nil, err
-	}
-	if err := b.check(ctx, scope, project, candidate); err != nil {
-		return nil, nil, err
-	}
-	if err := (stagePlannerJobStarter{Reader: b.Reader}).fence(ctx, scope, project); err != nil {
-		return nil, nil, err
-	}
-	if err := b.Create(ctx, candidate.DeepCopy()); err != nil {
 		return nil, nil, err
 	}
 	if err := b.Reader.Get(ctx, client.ObjectKeyFromObject(candidate), &job); err != nil {
@@ -222,4 +231,12 @@ func checkStageBindingJob[T any](ctx context.Context, reader client.Reader, scop
 		return nil, err
 	}
 	return &current, nil
+}
+
+// createStageJob is the planner and outcome lanes' admission boundary: intent
+// is written inside it, after recovery and capacity admit the Job.
+func (r *StageReconciler) createStageJob(ctx context.Context, job *batchv1.Job, intent func(context.Context) error) (timingErr error) {
+	defer stageadmission.BeginAdmission(ctx, "job-create")(&timingErr)
+
+	return r.Deps.EndpointAdmission.CreateWithIntent(ctx, r.Client, job, intent)
 }

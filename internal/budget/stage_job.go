@@ -43,7 +43,7 @@ func stageJobIdentity(job *batchv1.Job, o Obligation, lane string) (Obligation, 
 	return o, lane, nil
 }
 
-func classifyStageJob(job *batchv1.Job, scope *tidev1.Stage, project *tidev1.Project, o Obligation) (Obligation, bool, error) {
+func classifyStageJob(job *batchv1.Job, scope *tidev1.Stage, project *tidev1.Project, o Obligation, proposed bool) (Obligation, bool, error) {
 	if err := validateStageSettlementProject(scope, project); err != nil {
 		return Obligation{}, false, err
 	}
@@ -55,7 +55,7 @@ func classifyStageJob(job *batchv1.Job, scope *tidev1.Stage, project *tidev1.Pro
 		return Obligation{}, false, err
 	}
 	e := stageLaneExecution(scope, lane)
-	if e == nil || e.Reservation == nil || e.DispatchStartedAt == nil || e.OwnerUID != string(scope.UID) || e.ID != o.DispatchID || e.JobName != job.Name || strconv.FormatInt(int64(e.Attempt), 10) != job.Labels["tideproject.k8s/attempt"] || e.JobUID != "" && e.JobUID != string(job.UID) || !slices.Contains(scope.Finalizers, StageAccountingFinalizer) {
+	if e == nil || e.Reservation == nil || e.DispatchStartedAt == nil && !prospectiveStageJob(job, scope, project, e, proposed) || e.OwnerUID != string(scope.UID) || e.ID != o.DispatchID || e.JobName != job.Name || strconv.FormatInt(int64(e.Attempt), 10) != job.Labels["tideproject.k8s/attempt"] || e.JobUID != "" && e.JobUID != string(job.UID) || !slices.Contains(scope.Finalizers, StageAccountingFinalizer) {
 		return Obligation{}, false, fmt.Errorf("stage Job does not match protected dispatch receipt")
 	}
 	cents, err := strconv.ParseInt(job.Labels[reservedCostLabel], 10, 64)
@@ -70,4 +70,14 @@ func classifyStageJob(job *batchv1.Job, scope *tidev1.Stage, project *tidev1.Pro
 	}
 	o.Cents = cents
 	return o, false, nil
+}
+
+// A proposed Job is classified inside endpoint admission, before its creation
+// intent is written. Only an unstarted suspended candidate of an unsettled
+// requested attempt qualifies; a retained Job still needs the original intent.
+func prospectiveStageJob(job *batchv1.Job, scope *tidev1.Stage, project *tidev1.Project, e *tidev1.StagePlannerExecution, proposed bool) bool {
+	if v := scope.Status.VerificationExecution; v != nil && e == &v.StagePlannerExecution && v.Output != nil {
+		return false
+	}
+	return proposed && job.UID == "" && job.ResourceVersion == "" && job.DeletionTimestamp.IsZero() && scope.DeletionTimestamp.IsZero() && project.DeletionTimestamp.IsZero() && slices.Contains(project.Finalizers, ProjectAccountingFinalizer) && project.Status.Budget.PendingUsage == nil && job.Spec.Suspend != nil && *job.Spec.Suspend && job.Annotations["tideproject.k8s/stage-activated-job"] == "" && e.State == stageRequestedState && e.JobUID == "" && !e.Settled && e.FinishedAt == nil && job.Status.StartTime == nil && job.Status.CompletionTime == nil && len(job.Status.Conditions) == 0 && job.Status.Active == 0 && job.Status.Succeeded == 0 && job.Status.Failed == 0
 }

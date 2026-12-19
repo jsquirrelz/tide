@@ -74,6 +74,13 @@ func stageOutcomeEndpointBypass(ctx context.Context, reader client.Reader, proje
 func stageOutcomeEndpointOwnerProtected(project *tidev1.Project, scope *tidev1.Stage, owner *metav1.OwnerReference) bool {
 	return scope.UID == owner.UID && scope.Spec.ProjectRef == (tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}) && project.Spec.TopologyMode == tidev1.TopologyModeStages && project.Status.Budget.PendingUsage == nil && scope.DeletionTimestamp.IsZero() && project.DeletionTimestamp.IsZero() && slices.Contains(scope.Finalizers, budget.StageAccountingFinalizer) && slices.Contains(project.Finalizers, budget.ProjectAccountingFinalizer)
 }
+
+// stageAttemptRequested is the native attempt state before a Job is bound.
+const stageAttemptRequested = "Requested"
+
+// Admission classifies a proposed Job before its creation intent is written:
+// only an uncreated candidate of the unstarted requested attempt may lack it.
 func stageOutcomeEndpointAttemptMatches(e *tidev1.StageOutcomeExecution, job *batchv1.Job) bool {
-	return e != nil && e.ID == job.Name && e.Reservation != nil && e.Reservation.Cents > 0 && e.DispatchStartedAt != nil && !e.Settled && (e.State == "Requested" || e.State == "Running") && (e.JobUID == "" || e.JobUID == string(job.UID))
+	proposed := e != nil && e.DispatchStartedAt == nil && e.State == stageAttemptRequested && e.JobUID == "" && job.UID == "" && job.ResourceVersion == ""
+	return e != nil && e.ID == job.Name && e.Reservation != nil && e.Reservation.Cents > 0 && (e.DispatchStartedAt != nil || proposed) && !e.Settled && (e.State == stageAttemptRequested || e.State == "Running") && (e.JobUID == "" || e.JobUID == string(job.UID))
 }

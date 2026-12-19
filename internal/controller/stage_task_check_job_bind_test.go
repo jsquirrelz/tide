@@ -24,6 +24,7 @@ import (
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -388,5 +389,36 @@ func TestStageTaskCheckJobBindRecoversActivatedJob(t *testing.T) {
 	}
 	if recovered.ResourceVersion != bound.ResourceVersion || observed.ResourceVersion != started.ResourceVersion {
 		t.Fatal("activation recovery mutated execution")
+	}
+}
+
+// A refused admission must leave the check attempt unstarted, as it does the
+// executor's: a durable receipt without a Job is settled Unknown at full cost.
+func TestStageTaskCheckJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.T) {
+	ctx := context.Background()
+	b, c, task := stageTaskCheckBindFixture(t)
+	ready := false
+	r := &TaskReconciler{Client: syntheticJobCreates{Client: c, create: func(ctx context.Context, c client.Client, j *batchv1.Job) error {
+		j.UID = "observed-job"
+		return c.Create(ctx, j)
+	}}, Deps: TaskReconcilerDeps{EndpointAdmission: &podjob.EndpointAdmission{Reader: c, ReadyForDispatch: func() bool { return ready }}}}
+	b.Create, b.CreateWithIntent = nil, r.createStageTaskJob
+	if _, _, err := b.Ensure(ctx, task); !errors.Is(err, podjob.ErrReservationRecoveryPending) {
+		t.Fatalf("expected the refused admission, got %v", err)
+	}
+	var current tidev1.Task
+	if err := c.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
+		t.Fatal(err)
+	}
+	if e := current.Status.StageCheckExecution; e.DispatchStartedAt != nil || e.JobUID != "" {
+		t.Fatal("refused admission recorded a check dispatch receipt without a Job")
+	}
+	ready = true
+	bound, job, err := b.Ensure(ctx, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := bound.Status.StageCheckExecution; e.DispatchStartedAt == nil || e.JobUID != string(job.UID) {
+		t.Fatal("admitted retry did not record and bind its one check Job")
 	}
 }

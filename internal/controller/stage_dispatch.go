@@ -117,11 +117,7 @@ func (r *StageReconciler) dispatchStagePlannerWithLease(ctx context.Context, cur
 				return nil, err
 			}
 			return r.buildStagePlannerJobWithCredentials(ctx, scope, project, input, pvc)
-		}, Create: func(ctx context.Context, job *batchv1.Job) (timingErr error) {
-			defer stageadmission.BeginAdmission(ctx, "job-create")(&timingErr)
-
-			return r.Deps.EndpointAdmission.Create(ctx, r.Client, job)
-		},
+		}, CreateWithIntent: r.createStageJob,
 	}
 	bound, job, err := timedAdmissionPair(ctx, "job-bind", func() (*tidev1.Stage, *batchv1.Job, error) { return binder.Ensure(ctx, reserved) })
 	if err != nil {

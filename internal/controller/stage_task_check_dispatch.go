@@ -134,11 +134,7 @@ func (r *TaskReconciler) dispatchStageTaskCheck(ctx context.Context, expected *t
 				}
 				return r.buildStageTaskCheckJobWithCredentials(ctx, task, p, input, r.sharedPVCName())
 			},
-			Create: func(ctx context.Context, job *batchv1.Job) (timingErr error) {
-				defer stageadmission.BeginAdmission(ctx, "job-create")(&timingErr)
-
-				return r.Deps.EndpointAdmission.Create(ctx, r.Client, job)
-			},
+			CreateWithIntent: r.createStageTaskJob,
 		}
 		scope, job, err = timedAdmissionPair(ctx, "job-bind", func() (*tidev1.Task, *batchv1.Job, error) { return binder.Ensure(ctx, reserved) })
 		if err != nil {

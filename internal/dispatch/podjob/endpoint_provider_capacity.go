@@ -50,8 +50,7 @@ func (a *EndpointAdmission) CheckProviderCapacity(ctx context.Context, namespace
 	if a.WatchNamespace != "" && namespace != a.WatchNamespace {
 		return errors.New("endpoint request is outside the installation namespace")
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	defer a.lockUnlessHeld(ctx)()
 	if existing != nil {
 		if existing.UID == "" || existing.ResourceVersion == "" || existing.Namespace != namespace || existing.Labels[EndpointLabel] != endpoint.Name {
 			return errors.New("endpoint preflight requires the exact retained Job")

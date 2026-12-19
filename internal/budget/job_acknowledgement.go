@@ -109,7 +109,7 @@ func retainJobAcknowledgements(ctx context.Context, c client.Client, reader clie
 
 func validateReceiptJobAcknowledgement(ctx context.Context, reader client.Reader, job *batchv1.Job, source client.Object, project *tidev1.Project, o Obligation) error {
 	if scope, ok := source.(*tidev1.Stage); ok {
-		if _, _, err := classifyStageJob(job, scope, project, o); err != nil {
+		if _, _, err := classifyStageJob(job, scope, project, o, false); err != nil {
 			return err
 		}
 	}
