@@ -490,12 +490,19 @@ class Flow(qualify.Qualification):
             self.event('diagnosis', procedure=procedure, diagnosis=self.diagnose())
         except Exception as failure:
             self.event('diagnosis', procedure=procedure, diagnosis=type(failure).__name__)
-        for pod in self.manager_pods():
-            try:
-                self.write(f"{procedure}-manager-{pod['metadata']['uid']}.log",
-                           self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--tail=-1', limit=32 * 1024**2))
-            except Failure:
-                pass
+        pods = self.manager_pods()
+        # A container restart, such as a lost leader election, keeps its log only as --previous.
+        self.event('manager-restarts', procedure=procedure, managers=[
+            dict(pod=pod['metadata']['uid'], restartCount=status.get('restartCount', 0), lastState=status.get('lastState', {}))
+            for pod in pods for status in pod.get('status', {}).get('containerStatuses', []) if status.get('name') == 'manager'])
+        for pod in pods:
+            for suffix, extra in (('', ()), ('-previous', ('--previous',))):
+                try:
+                    self.write(f"{procedure}-manager-{pod['metadata']['uid']}{suffix}.log",
+                               self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--tail=-1', *extra,
+                                            limit=32 * 1024**2))
+                except Failure:
+                    pass
 
     def lose_job(self, job_uid):
         """Remove one Job, then kill its Pods without grace, so its work cannot finish.
@@ -637,10 +644,10 @@ class Flow(qualify.Qualification):
         """Wait for quiet exact accounting and return the observation; a timeout records the last one.
 
         Without acceptance, the same receipts must stay settled for QUIET_SECONDS.
-        A quiet Project whose receipts, acceptance, conditions and problems stay the
-        same for QUIET_SECONDS, with budget and history read on every poll, cannot
-        change any more: it fails then with that observation instead of at the step
-        bound. A failed read restarts that window.
+        A quiet Project with an accounting problem whose receipts, acceptance,
+        conditions and problems stay the same for QUIET_SECONDS, with budget and
+        history read on every poll, cannot change any more: it fails then with that
+        observation instead of at the step bound. A failed read restarts that window.
         """
         last, stable, final = {}, {}, {}
 
@@ -671,7 +678,9 @@ class Flow(qualify.Qualification):
                     stable.update(signature=signature, since=now)
                 if passed and now - stable['since'] >= QUIET_SECONDS:
                     return observed
-            if budget is None or history is None:
+            # Exact accounting awaiting acceptance is never final: a slow
+            # outcome dispatch looks the same until its Job appears.
+            if budget is None or history is None or not observed['problems']:
                 final.clear()
                 return None
             key = (signature, is_accepted, observed['problems'], conditions(snapshot, uid))

@@ -68,7 +68,9 @@ class World(qualify.Runner):
         m = self.manager
         return dict(metadata=dict(name=m['name'], uid=m['uid'], labels={'control-plane': 'controller-manager'}),
                     spec=dict(containers=[dict(name='manager', image=target().images['manager'])]),
-                    status=dict(conditions=[dict(type='Ready', status='True')]))
+                    status=dict(conditions=[dict(type='Ready', status='True')],
+                                containerStatuses=[dict(name='manager', restartCount=1 if m.get('crashed') else 0,
+                                                        lastState=dict(terminated=dict(exitCode=1, reason='Error')) if m.get('crashed') else {})]))
 
     # -- dispatch
 
@@ -228,6 +230,10 @@ class World(qualify.Runner):
             return self.delete(args[args.index('--raw') + 1], json.loads(input_bytes))
         if verb == 'logs':
             assert args[1:3] == ['-n', NS] and '--tail=-1' in args, args
+            if '--previous' in args:
+                if not self.manager.get('crashed'):
+                    raise flow.Failure('previous terminated container not found')
+                return f'previous log of {args[3]}\n'.encode()
             return f'log of {args[3]}\n'.encode()
         if verb == 'exec':
             assert args[1:5] == ['-n', NS, 'deployment/inference', '--'], args
@@ -413,7 +419,22 @@ class FailureRetentionTests(unittest.TestCase):
             pod = world.manager_pod()['metadata']
             kept = pathlib.Path(directory) / f"A08-manager-{pod['uid']}.log"
             self.assertEqual(kept.read_text(), f"log of {pod['name']}\n")
-            self.assertEqual([e['step'] for e in f.events][-1], 'diagnosis')
+            self.assertFalse((pathlib.Path(directory) / f"A08-manager-{pod['uid']}-previous.log").exists())
+            self.assertIn('diagnosis', [e['step'] for e in f.events])
+
+    def test_a_restarted_manager_keeps_its_previous_log_and_exit(self):
+        world = World()
+        world.manager['crashed'] = True
+        with tempfile.TemporaryDirectory() as directory:
+            f = flow.Flow(target(), directory, ('A08',), world, world.sleep)
+            f.diagnose = lambda: dict(conditions={})
+            f.retain_failure('A08')
+            pod = world.manager_pod()['metadata']
+            previous = pathlib.Path(directory) / f"A08-manager-{pod['uid']}-previous.log"
+            self.assertEqual(previous.read_text(), f"previous log of {pod['name']}\n")
+            restarts = [e for e in f.events if e['step'] == 'manager-restarts']
+            self.assertEqual(restarts[-1]['managers'][0]['restartCount'], 1)
+            self.assertEqual(restarts[-1]['managers'][0]['lastState'], dict(terminated=dict(exitCode=1, reason='Error')))
 
 
 class LoseJobTests(unittest.TestCase):
@@ -518,6 +539,22 @@ class SettledTests(unittest.TestCase):
         passed, observed, after = self.settle(accepted=False)
         self.assertTrue(passed, observed)
         self.assertGreaterEqual(after, flow.QUIET_SECONDS, 'an unaccepted Project still needs its full quiet window')
+
+    def test_exact_accounting_awaiting_acceptance_is_not_final(self):
+        """A slow outcome dispatch leaves an exact Project quiet and unaccepted; acceptance can still come."""
+        def late(f):
+            real, world = f.snapshot, f.processes
+
+            def delayed():
+                value = real()
+                if world.clock() < 400:
+                    for project in value['Project']:
+                        project['status']['conditions'] = [c for c in project['status'].get('conditions', []) if c.get('type') != 'StageReady']
+                return value
+            f.snapshot = delayed
+        passed, observed, after = self.settle(patch=late)
+        self.assertTrue(passed, observed)
+        self.assertNotIn('final', observed)
 
     def test_an_unobservable_read_never_counts_as_stable(self):
         def missing(read):
