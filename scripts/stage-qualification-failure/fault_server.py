@@ -304,6 +304,15 @@ def release_command(name):
     return ['python', '-c', script, RELEASES, name]
 
 
+def close_command(name):
+    """The command the driver runs in the fixture container to hold one released hold again."""
+    if not HOLD_NAME.fullmatch(name):
+        raise ValueError('malformed hold ' + name)
+    script = ('import os, sys; p = os.path.join(sys.argv[1], sys.argv[2]); '
+              'os.path.exists(p) and os.remove(p)')
+    return ['python', '-c', script, RELEASES, name]
+
+
 def handler(reviewed, faults, authorization, holds=None, emit=print):
     base = reviewed['Handler']
     holds = holds or Holds()

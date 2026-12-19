@@ -266,6 +266,18 @@ class Holds(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fs.release_command(name)
 
+    def test_the_close_command_holds_a_released_hold_again(self):
+        with tempfile.TemporaryDirectory() as directory:
+            releases = directory + '/releases'
+            for command in (fs.release_command('inspect.executor'), fs.close_command('inspect.executor'), fs.close_command('inspect.executor')):
+                self.assertEqual(command[3], fs.RELEASES)
+                command[3] = releases
+                subprocess.run([sys.executable] + command[1:], check=True)
+            self.assertFalse(fs.Holds(releases).released('inspect.executor'))
+        for name in ('../x', 'right', 'right.check/x'):
+            with self.assertRaises(ValueError):
+                fs.close_command(name)
+
 
 class Connection:
     def __init__(self):

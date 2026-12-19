@@ -1,0 +1,112 @@
+"""Offline checks of the flow fixture layer against the unchanged reviewed endpoint. No socket is opened."""
+import io
+import json
+import pathlib
+import sys
+import types
+import unittest
+
+sys.dont_write_bytecode = True
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / 'stage-qualification-failure'))
+sys.path.insert(0, str(HERE))
+import flow_server  # noqa: E402
+
+fs = flow_server.fault_server
+AUTH = 'Bearer offline-test'
+REVIEWED_SOURCE = (HERE.parent / 'stage-cpu-comparison/testdata/parent-reviewed-server.py').read_text()
+EXECUTOR = [{'type': 'function', 'function': {'name': n}} for n in ('write_file', 'read_file', 'git_read')]
+
+
+def tools(*names):
+    return [{'type': 'function', 'function': {'name': n}} for n in names]
+
+
+def body(prompt, tool_list=EXECUTOR, rounds=0):
+    messages = [{'role': 'user', 'content': prompt}] + [{'role': 'tool', 'content': 'ok', 'tool_call_id': 'x'}] * rounds
+    return {'model': 'fixture-coder', 'messages': messages, 'tools': tool_list}
+
+
+INSPECT = 'PARALLEL_FIRST_TASK: Write first.txt. INSPECT_WORKTREE: Inspect the base and README.'
+PLAIN = 'PARALLEL_THIRD_TASK: Write third.txt containing exactly fixture third.'
+CULLED = INSPECT + ' FLOW_HOLD:culled'
+PLANNER = body('Author the Stage proposal from this immutable planning input:\n' + json.dumps({'scope': {'goal': 'PARALLEL_LEAF'}}),
+               tools('StagePlannerEmission'), rounds=1)
+CHECK = body('Verify the exact integrated Task output using every retained acceptance check', tools('git_read', 'GateDecision'), rounds=1)
+
+
+def request(cls, payload, auth=AUTH, path=fs.PATH):
+    h = cls.__new__(cls)
+    raw = json.dumps(payload).encode()
+    h.path, h.headers = path, {'Authorization': auth, 'Content-Length': str(len(raw))}
+    h.rfile, h.wfile = io.BytesIO(raw), io.BytesIO()
+    h.request_version, h.requestline, h.command, h.client_address = 'HTTP/1.1', 'POST', 'POST', ('offline', 0)
+    h.close_connection = False
+    h.do_POST()
+    head, _, data = h.wfile.getvalue().partition(b'\r\n\r\n')
+    return head.split(b'\r\n', 1)[0], data
+
+
+class Held:
+    def __init__(self):
+        self.names = []
+
+    def wait(self, name):
+        self.names.append(name)
+        return dict(hold=name, released=True, seconds=1.0, seq=len(self.names))
+
+
+class Layer(unittest.TestCase):
+    def setUp(self):
+        self.holds, self.sleeps, self.events = Held(), [], []
+        reviewed = fs.load_reviewed(REVIEWED_SOURCE, AUTH)
+        self.cls = flow_server.handler(reviewed, self.holds, emit=lambda line, flush: self.events.append(json.loads(line)),
+                                       sleep=self.sleeps.append)
+        plain = fs.load_reviewed(REVIEWED_SOURCE, AUTH)
+        plain['time'] = types.SimpleNamespace(sleep=lambda seconds: None)
+        self.reviewed = plain['Handler']
+
+    def serve(self, payload, **kwargs):
+        status, data = request(self.cls, payload, **kwargs)
+        self.assertEqual((status, data), request(self.reviewed, payload, **kwargs), 'the layer must answer exactly as the reviewed endpoint')
+        return status
+
+    def test_executors_wait_on_their_hold_instead_of_the_reviewed_pacing(self):
+        for prompt, hold in ((INSPECT, 'inspect.executor'), (PLAIN, 'plain.executor'), (CULLED, 'culled.executor')):
+            for rounds in (0, 1):
+                with self.subTest(hold=hold, rounds=rounds):
+                    self.holds.names.clear()
+                    self.sleeps.clear()
+                    self.assertTrue(self.serve(body(prompt, rounds=rounds)).endswith(b'200 OK'))
+                    self.assertEqual((self.holds.names, self.sleeps), ([hold], []))
+        self.assertEqual(self.events[-1], dict(event='fixture-hold', hold='culled.executor', released=True, seconds=1.0, seq=1))
+        self.assertEqual(len([e for e in self.events if e['event'] == 'fixture-hold']), 6)
+
+    def test_planning_and_verification_keep_the_reviewed_pacing(self):
+        for payload in (PLANNER, CHECK):
+            with self.subTest(tools=payload['tools']):
+                self.sleeps.clear()
+                self.assertTrue(self.serve(payload).endswith(b'200 OK'))
+                self.assertEqual((self.holds.names, self.sleeps), ([], [2]))
+
+    def test_a_refused_request_is_never_held(self):
+        self.assertTrue(self.serve(body(INSPECT), auth='Bearer wrong').startswith(b'HTTP/1.0 403'))
+        self.assertEqual((self.holds.names, self.sleeps), ([], []))
+
+    def test_a_hold_does_not_outlive_its_request(self):
+        self.serve(body(PLAIN))
+        self.serve(CHECK)
+        self.assertEqual((self.holds.names, self.sleeps), (['plain.executor'], [2]))
+
+    def test_other_paths_keep_the_reviewed_pacing(self):
+        self.serve(body(PLAIN), path='/api/nested/v1/chat/completions')
+        self.assertEqual((self.holds.names, self.sleeps), ([], [2]))
+
+    def test_every_hold_name_is_one_the_driver_can_release(self):
+        for prompt in (INSPECT, PLAIN, CULLED):
+            fs.release_command(flow_server.hold_name(body(prompt)))
+        self.assertIsNone(flow_server.hold_name(PLANNER))
+
+
+if __name__ == '__main__':
+    unittest.main()
