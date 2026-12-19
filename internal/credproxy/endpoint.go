@@ -66,7 +66,7 @@ func (p *Proxy) enforceEndpointRequest(w http.ResponseWriter, r *http.Request, p
 	expected := "/v1/chat/completions"
 	prefix := "/openai"
 	if e.Protocol == "anthropic" {
-		expected = "/v1/messages"
+		expected = anthropicMessagesPath
 		prefix = "/anthropic"
 	}
 	if r.Method != http.MethodPost || path != expected || r.URL.Path != prefix+expected || r.URL.RawPath != "" || r.URL.RawQuery != "" {
