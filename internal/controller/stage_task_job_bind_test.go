@@ -27,6 +27,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -442,5 +443,36 @@ func TestStageTaskJobBindFailedCheckLeavesAttemptUnstarted(t *testing.T) {
 		}
 		fault.kind = ""
 		retry(t, b, c, scope, err)
+	})
+}
+
+// The executor lane runs through production endpoint admission.
+func TestStageTaskJobBindCompletesCommittedCreateDespiteShutdown(t *testing.T) {
+	sweepStageJobBindShutdown(t, "executor", func(t *testing.T, shutdown *stageShutdown) stageShutdownLane {
+		b, c, task := stageTaskBindFixture(t)
+		b.Reader, b.Client = shutdown.reader(c), shutdown.client(c)
+		r := &TaskReconciler{Client: syntheticJobCreates{Client: shutdown.client(c), create: func(ctx context.Context, c client.Client, j *batchv1.Job) error {
+			j.UID = "observed-job"
+			return c.Create(ctx, j)
+		}}, Deps: TaskReconcilerDeps{EndpointAdmission: &podjob.EndpointAdmission{Reader: b.Reader}}}
+		b.Create, b.CreateWithIntent = nil, r.createStageTaskJob
+		return stageShutdownLane{
+			ensure: func(ctx context.Context) error { _, _, err := b.Ensure(ctx, task); return err },
+			execution: func(t *testing.T) (string, bool, string, string) {
+				var current tidev1.Task
+				if err := c.Get(context.Background(), client.ObjectKeyFromObject(task), &current); err != nil {
+					t.Fatal(err)
+				}
+				e := current.Status.StageExecution
+				return current.ResourceVersion, e.DispatchStartedAt != nil, e.State, e.JobUID
+			},
+			jobs: func(t *testing.T) []batchv1.Job {
+				var jobs batchv1.JobList
+				if err := c.List(context.Background(), &jobs, client.InNamespace(task.Namespace)); err != nil {
+					t.Fatal(err)
+				}
+				return jobs.Items
+			},
+		}
 	})
 }

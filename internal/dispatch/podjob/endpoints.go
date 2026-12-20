@@ -147,7 +147,9 @@ var (
 // CreateWithIntent checks shared capacity before persisting native creation
 // intent. The synchronous callback runs under the list/create lock, immediately
 // before the API create; it must not call admission methods or spawn work.
-// Callback/API failures remain uncertain and must retain conservative recovery.
+// Once the callback succeeds, the create ignores ctx's cancellation for a
+// bounded grace (createCommitted). Callback/API failures remain uncertain and
+// must retain conservative recovery.
 func (a *EndpointAdmission) CreateWithIntent(ctx context.Context, c client.Client, job *batchv1.Job, intent func(context.Context) error) error {
 	if a != nil && a.ReadyForDispatch != nil && !a.ReadyForDispatch() {
 		return ErrReservationRecoveryPending
@@ -173,6 +175,7 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 			if err := intent(ctx); err != nil {
 				return err
 			}
+			return createCommitted(ctx, c, job)
 		}
 		return c.Create(ctx, job)
 	}
@@ -199,8 +202,19 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 		if err := intent(context.WithValue(ctx, admissionHeldKey{}, a)); err != nil {
 			return err
 		}
+		return createCommitted(ctx, c, job)
 	}
 	return c.Create(ctx, job)
+}
+
+// createCommitted completes a recorded creation intent. The intent is the
+// dispatch commit point and recovery never recreates its Job, so a caller's
+// cancellation (a manager shutdown) must not cut off this Create; see
+// stage.DispatchCommitContext. A Create that still fails stays uncertain.
+func createCommitted(ctx context.Context, c client.Client, job *batchv1.Job) error {
+	commitCtx, cancel := stageadmission.DispatchCommitContext(ctx)
+	defer cancel()
+	return c.Create(commitCtx, job)
 }
 
 // admissionHeldKey marks a creation-intent context running under this

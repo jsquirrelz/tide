@@ -177,7 +177,7 @@ func (s TaskCheckExecutionStore) write(ctx context.Context, expected *tidev1.Tas
 			return nil, err
 		}
 	}
-	if err := s.Status.Update(ctx, fresh); err != nil {
+	if err := updateExecution(ctx, s.Status, fresh, s.Commit); err != nil {
 		return nil, err
 	}
 	if s.Commit {

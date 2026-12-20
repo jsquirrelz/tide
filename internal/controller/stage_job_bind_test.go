@@ -29,6 +29,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -380,6 +381,41 @@ func (c syntheticJobCreates) Create(ctx context.Context, obj client.Object, opts
 	return c.Client.Create(ctx, obj, opts...)
 }
 
+// stageJobAdmissionFixture binds a planner or outcome Job through the production
+// endpoint admission boundary. A non-nil shutdown routes the binder's requests
+// and the Job Create through its cancellation-honoring clients.
+func stageJobAdmissionFixture(t *testing.T, lane stageNativeJobLane, shutdown *stageShutdown) (stagePlannerJobBinder, *tidev1.Stage, *podjob.EndpointAdmission) {
+	t.Helper()
+	admission := &podjob.EndpointAdmission{}
+	var b stagePlannerJobBinder
+	var scope *tidev1.Stage
+	var r *StageReconciler
+	if lane == stageNativePlannerJob {
+		fixture, c, s := stageBindFixture(t)
+		b, scope = fixture, s
+		r = &StageReconciler{Client: syntheticJobCreates{Client: shutdown.client(c), create: func(ctx context.Context, c client.Client, j *batchv1.Job) error {
+			j.UID = "observed-job"
+			return c.Create(ctx, j)
+		}}}
+	} else {
+		outcome, s, _, input := stageOutcomeJobFixture(t)
+		b = stagePlannerJobBinder{lane: stageNativeOutcomeJob, Reader: outcome.APIReader, Client: outcome.Client,
+			Build: func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project) (*batchv1.Job, error) {
+				return outcome.buildStageOutcomeJobWithCredentials(ctx, s, p, input, outcome.SharedPVCName)
+			},
+			Check: func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project, j *batchv1.Job) error {
+				return outcome.checkStageOutcomeJobSpec(ctx, s, p, input, outcome.SharedPVCName, j)
+			}}
+		scope = s
+		r = &StageReconciler{Client: syntheticJobCreates{Client: shutdown.client(outcome.Client), create: createSyntheticOutcomeJob}}
+	}
+	b.Reader, b.Client = shutdown.reader(b.Reader), shutdown.client(b.Client)
+	admission.Reader = b.Reader
+	r.Deps.EndpointAdmission = admission
+	b.Create, b.CreateWithIntent = nil, r.createStageJob
+	return b, scope, admission
+}
+
 // A refused admission (recovery pending, executor or endpoint capacity) or a
 // failed pre-create check (a typed hold, a sibling's Project write seen by the
 // start fence) must leave the attempt unstarted. A durable dispatch receipt
@@ -388,33 +424,7 @@ func (c syntheticJobCreates) Create(ctx context.Context, obj client.Object, opts
 func TestStageJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.T) {
 	for _, lane := range []stageNativeJobLane{stageNativePlannerJob, stageNativeOutcomeJob} {
 		fixture := func(t *testing.T) (stagePlannerJobBinder, *tidev1.Stage, *podjob.EndpointAdmission) {
-			admission := &podjob.EndpointAdmission{}
-			var b stagePlannerJobBinder
-			var scope *tidev1.Stage
-			var r *StageReconciler
-			if lane == stageNativePlannerJob {
-				fixture, c, s := stageBindFixture(t)
-				b, scope = fixture, s
-				r = &StageReconciler{Client: syntheticJobCreates{Client: c, create: func(ctx context.Context, c client.Client, j *batchv1.Job) error {
-					j.UID = "observed-job"
-					return c.Create(ctx, j)
-				}}}
-			} else {
-				outcome, s, _, input := stageOutcomeJobFixture(t)
-				b = stagePlannerJobBinder{lane: stageNativeOutcomeJob, Reader: outcome.APIReader, Client: outcome.Client,
-					Build: func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project) (*batchv1.Job, error) {
-						return outcome.buildStageOutcomeJobWithCredentials(ctx, s, p, input, outcome.SharedPVCName)
-					},
-					Check: func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project, j *batchv1.Job) error {
-						return outcome.checkStageOutcomeJobSpec(ctx, s, p, input, outcome.SharedPVCName, j)
-					}}
-				scope = s
-				r = &StageReconciler{Client: syntheticJobCreates{Client: outcome.Client, create: createSyntheticOutcomeJob}}
-			}
-			admission.Reader = b.Reader
-			r.Deps.EndpointAdmission = admission
-			b.Create, b.CreateWithIntent = nil, r.createStageJob
-			return b, scope, admission
+			return stageJobAdmissionFixture(t, lane, nil)
 		}
 		retry := func(t *testing.T, b stagePlannerJobBinder, scope *tidev1.Stage, failure error) {
 			t.Helper()
@@ -516,4 +526,223 @@ func sweepStageJobBindFaults(t *testing.T, prefix string, run func(*testing.T, *
 			}
 		}
 	}
+}
+
+// stageShutdown models a manager shutdown, which cancels every reconcile
+// context. Its clients refuse a request whose context is done, as the API
+// client does, and cancel the reconcile once the first status update (the
+// dispatch start's commit point) is applied: after its response, or while it
+// is in flight so the response is lost to the cancellation. A nil cancel
+// models no shutdown; a non-nil createFailure fails every Job Create for a
+// reason other than cancellation.
+type stageShutdown struct {
+	cancel        context.CancelFunc
+	inFlight      bool
+	createFailure error
+	updates       int
+	creates       int
+}
+
+func (s *stageShutdown) client(c client.Client) client.Client {
+	if s == nil {
+		return c
+	}
+	return stageShutdownClient{Client: c, shutdown: s}
+}
+
+func (s *stageShutdown) reader(r client.Reader) client.Reader {
+	if s == nil {
+		return r
+	}
+	return stageShutdownReader{Reader: r}
+}
+
+type stageShutdownReader struct{ client.Reader }
+
+func (r stageShutdownReader) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return r.Reader.Get(ctx, key, obj, opts...)
+}
+
+func (r stageShutdownReader) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return r.Reader.List(ctx, list, opts...)
+}
+
+type stageShutdownClient struct {
+	client.Client
+	shutdown *stageShutdown
+}
+
+func (c stageShutdownClient) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	return stageShutdownReader{Reader: c.Client}.Get(ctx, key, obj, opts...)
+}
+
+func (c stageShutdownClient) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	return stageShutdownReader{Reader: c.Client}.List(ctx, list, opts...)
+}
+
+func (c stageShutdownClient) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, ok := obj.(*batchv1.Job); ok {
+		c.shutdown.creates++
+		if c.shutdown.createFailure != nil {
+			return c.shutdown.createFailure
+		}
+	}
+	return c.Client.Create(ctx, obj, opts...)
+}
+
+func (c stageShutdownClient) Update(ctx context.Context, obj client.Object, opts ...client.UpdateOption) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return c.Client.Update(ctx, obj, opts...)
+}
+
+func (c stageShutdownClient) Status() client.SubResourceWriter {
+	return stageShutdownStatus{SubResourceWriter: c.Client.Status(), shutdown: c.shutdown}
+}
+
+type stageShutdownStatus struct {
+	client.SubResourceWriter
+	shutdown *stageShutdown
+}
+
+func (w stageShutdownStatus) Update(ctx context.Context, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := w.SubResourceWriter.Update(ctx, obj, opts...); err != nil {
+		return err
+	}
+	if w.shutdown.updates++; w.shutdown.updates == 1 {
+		if w.shutdown.cancel == nil {
+			return nil
+		}
+		w.shutdown.cancel()
+		if w.shutdown.inFlight {
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
+// stageShutdownLane is one binder lane wired through stageShutdown.
+type stageShutdownLane struct {
+	ensure func(context.Context) error
+	// execution reads the lane's current record directly.
+	execution func(*testing.T) (resourceVersion string, started bool, state, jobUID string)
+	jobs      func(*testing.T) []batchv1.Job
+}
+
+// sweepStageJobBindShutdown proves the dispatch start and its Job Create are
+// one unit a manager shutdown cannot split: a reconcile cancelled during or
+// after the commit still creates the Job, which the next reconcile binds. A
+// Create failing for any other reason stays uncertain: the next reconcile
+// neither rebuilds nor recreates, and recovery settles the attempt Unknown.
+func sweepStageJobBindShutdown(t *testing.T, prefix string, setup func(*testing.T, *stageShutdown) stageShutdownLane) {
+	t.Helper()
+	for _, scenario := range []string{"cancelled after commit", "cancelled during commit", "create failure after commit"} {
+		t.Run(prefix+"/"+scenario, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			shutdown := &stageShutdown{cancel: cancel, inFlight: scenario == "cancelled during commit"}
+			if scenario == "create failure after commit" {
+				shutdown.cancel, shutdown.createFailure = nil, apierrors.NewServiceUnavailable("fixture API failure")
+			}
+			lane := setup(t, shutdown)
+			err := lane.ensure(ctx)
+			if shutdown.updates == 0 || shutdown.cancel != nil && ctx.Err() == nil {
+				t.Fatalf("fixture did not reach the commit point: %v", err)
+			}
+			committed, started, _, _ := lane.execution(t)
+			if !started {
+				t.Fatalf("commit point did not record the dispatch start: %v", err)
+			}
+			if shutdown.createFailure != nil {
+				if err == nil || len(lane.jobs(t)) != 0 {
+					t.Fatalf("failed Create was accepted: %v", err)
+				}
+				for range 2 {
+					if err := lane.ensure(context.Background()); err == nil || !strings.Contains(err.Error(), "recovery is required") {
+						t.Fatalf("uncertain Create did not await recovery: %v", err)
+					}
+				}
+				if rv, _, state, jobUID := lane.execution(t); shutdown.creates != 1 || rv != committed || state == stageExecutionRunning || jobUID != "" {
+					t.Fatalf("uncertain Create was retried or bound: creates=%d state=%s", shutdown.creates, state)
+				}
+				return
+			}
+			if jobs := lane.jobs(t); len(jobs) != 1 || shutdown.creates != 1 {
+				t.Fatalf("shutdown stranded the committed dispatch start: jobs=%d creates=%d err=%v", len(jobs), shutdown.creates, err)
+			}
+			if err := lane.ensure(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			jobs := lane.jobs(t)
+			if _, _, state, jobUID := lane.execution(t); len(jobs) != 1 || shutdown.creates != 1 || state != stageExecutionRunning || jobUID != string(jobs[0].UID) {
+				t.Fatalf("next reconcile did not bind the one committed Job: state=%s creates=%d", state, shutdown.creates)
+			}
+		})
+	}
+}
+
+// The outcome lane shares the planner binder; both run through production
+// endpoint admission, and the planner also through the binder's Create seam.
+func TestStageJobBindCompletesCommittedCreateDespiteShutdown(t *testing.T) {
+	for _, lane := range []stageNativeJobLane{stageNativePlannerJob, stageNativeOutcomeJob} {
+		sweepStageJobBindShutdown(t, lane.role(), func(t *testing.T, shutdown *stageShutdown) stageShutdownLane {
+			b, scope, admission := stageJobAdmissionFixture(t, lane, shutdown)
+			direct := admission.Reader.(stageShutdownReader).Reader
+			return stageShutdownLane{
+				ensure: func(ctx context.Context) error { _, _, err := b.Ensure(ctx, scope); return err },
+				execution: func(t *testing.T) (string, bool, string, string) {
+					var current tidev1.Stage
+					if err := direct.Get(context.Background(), client.ObjectKeyFromObject(scope), &current); err != nil {
+						t.Fatal(err)
+					}
+					e := b.lane.execution(&current)
+					return current.ResourceVersion, e.DispatchStartedAt != nil, e.State, e.JobUID
+				},
+				jobs: func(t *testing.T) []batchv1.Job {
+					var jobs batchv1.JobList
+					if err := direct.List(context.Background(), &jobs, client.InNamespace(scope.Namespace)); err != nil {
+						t.Fatal(err)
+					}
+					return jobs.Items
+				},
+			}
+		})
+	}
+	sweepStageJobBindShutdown(t, "planner seam", func(t *testing.T, shutdown *stageShutdown) stageShutdownLane {
+		b, c, scope := stageBindFixture(t)
+		wrapped := shutdown.client(c)
+		b.Reader, b.Client = shutdown.reader(c), wrapped
+		b.Create = func(ctx context.Context, j *batchv1.Job) error { j.UID = "observed-job"; return wrapped.Create(ctx, j) }
+		return stageShutdownLane{
+			ensure: func(ctx context.Context) error { _, _, err := b.Ensure(ctx, scope); return err },
+			execution: func(t *testing.T) (string, bool, string, string) {
+				var current tidev1.Stage
+				if err := c.Get(context.Background(), client.ObjectKeyFromObject(scope), &current); err != nil {
+					t.Fatal(err)
+				}
+				e := current.Status.PlannerExecution
+				return current.ResourceVersion, e.DispatchStartedAt != nil, e.State, e.JobUID
+			},
+			jobs: func(t *testing.T) []batchv1.Job {
+				var jobs batchv1.JobList
+				if err := c.List(context.Background(), &jobs, client.InNamespace(scope.Namespace)); err != nil {
+					t.Fatal(err)
+				}
+				return jobs.Items
+			},
+		}
+	})
 }

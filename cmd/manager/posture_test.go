@@ -18,7 +18,16 @@ limitations under the License.
 // binary to it at the three wiring seams where it had silently diverged.
 package main
 
-import "testing"
+import (
+	"os"
+	"regexp"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/jsquirrelz/tide/internal/stage"
+	ctrl "sigs.k8s.io/controller-runtime"
+)
 
 // charts/tide/templates/servicemonitor.yaml scrapes `scheme: https` on port
 // 8443 with insecureSkipVerify against a self-signed cert, and
@@ -51,5 +60,37 @@ func TestManagerCacheOptionsHonorWatchNamespace(t *testing.T) {
 	}
 	if _, ok := got.DefaultNamespaces["tide-prod"]; !ok {
 		t.Errorf("cache scoped to the wrong namespace: %v", got.DefaultNamespaces)
+	}
+}
+
+// A manager shutdown cancels every reconcile. A dispatch start recorded just
+// before it must still get its Job: the drain must outlast the commit unit's
+// grace and end before the kubelet kills the manager, and leadership must not
+// pass to a replacement while a timed-out drain still writes.
+func TestManagerShutdownOptionsDrainDispatchCommit(t *testing.T) {
+	opts := managerShutdownOptions(ctrl.Options{LeaderElection: true})
+	if opts.GracefulShutdownTimeout == nil || *opts.GracefulShutdownTimeout <= 2*stage.DispatchCommitGrace {
+		t.Fatalf("graceful shutdown %v does not outlast the dispatch commit unit (%s)", opts.GracefulShutdownTimeout, 2*stage.DispatchCommitGrace)
+	}
+	if opts.LeaderElectionReleaseOnCancel {
+		t.Fatal("releasing leadership on cancel hands it over while a timed-out drain still writes")
+	}
+	grace := regexp.MustCompile(`(?m)^\s*terminationGracePeriodSeconds:\s*(\d+)\s*$`)
+	for _, path := range []string{"../../charts/tide/templates/deployment.yaml", "../../config/manager/manager.yaml"} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		match := grace.FindSubmatch(raw)
+		if match == nil {
+			t.Fatalf("%s sets no terminationGracePeriodSeconds", path)
+		}
+		seconds, err := strconv.Atoi(string(match[1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if *opts.GracefulShutdownTimeout >= time.Duration(seconds)*time.Second {
+			t.Errorf("%s kills the manager after %ds, before its %s drain ends", path, seconds, *opts.GracefulShutdownTimeout)
+		}
 	}
 }

@@ -82,7 +82,11 @@ func (b stagePlannerJobBinder) Ensure(ctx context.Context, expected *tidev1.Stag
 	// runs every check and the Project fence before its update, the update's
 	// resource version fences the Stage, and nothing fallible follows it. A
 	// failed check leaves the attempt unstarted; only a lost response after the
-	// receipt is uncertain and settles without recreation.
+	// receipt is uncertain and settles without recreation. The update and Create
+	// form one commit unit that a manager shutdown cannot split: cancellation is
+	// honored up to the update and then ignored for a bounded grace
+	// (stage.DispatchCommitContext), so the Job readback alone may fail and the
+	// next reconcile binds the created Job.
 	intent := func(ctx context.Context) error {
 		next := b.lane.execution(scope).DeepCopy()
 		if next.DispatchStartedAt == nil {
@@ -104,7 +108,7 @@ func (b stagePlannerJobBinder) Ensure(ctx context.Context, expected *tidev1.Stag
 	if b.CreateWithIntent != nil {
 		err = b.CreateWithIntent(ctx, candidate.DeepCopy(), intent)
 	} else if err = intent(ctx); err == nil {
-		err = b.Create(ctx, candidate.DeepCopy())
+		err = createCommittedStageJob(ctx, b.Create, candidate.DeepCopy())
 	}
 	if err != nil {
 		return nil, nil, err
@@ -233,6 +237,15 @@ func checkStageBindingJob[T any](ctx context.Context, reader client.Reader, scop
 		return nil, err
 	}
 	return &current, nil
+}
+
+// createCommittedStageJob issues a binder's Create seam after its dispatch
+// start committed, under the same bounded detachment from cancellation as the
+// admission boundary's create; see stage.DispatchCommitContext.
+func createCommittedStageJob(ctx context.Context, create func(context.Context, *batchv1.Job) error, job *batchv1.Job) error {
+	commitCtx, cancel := stageadmission.DispatchCommitContext(ctx)
+	defer cancel()
+	return create(commitCtx, job)
 }
 
 // createStageJob is the planner and outcome lanes' admission boundary: intent

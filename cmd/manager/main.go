@@ -509,7 +509,7 @@ func main() {
 	//    read session and its writes, through any client, reach that session.
 	restConfig := ctrl.GetConfigOrDie()
 	restConfig.Wrap(stage.ReadSessionTransport)
-	mgr, err := ctrl.NewManager(restConfig, ctrl.Options{
+	mgr, err := ctrl.NewManager(restConfig, managerShutdownOptions(ctrl.Options{
 		Scheme:                 scheme,
 		LeaderElection:         leaderElect,
 		LeaderElectionID:       "tide-controller-leader.tideproject.k8s",
@@ -521,7 +521,7 @@ func main() {
 		Metrics:                managerMetricsOptions(metricsAddr),
 		PprofBindAddress:       pprofAddr,
 		WebhookServer:          webhook.NewServer(webhook.Options{Port: 9443, CertDir: webhookCertPath}),
-	})
+	}))
 	if err != nil {
 		setupLog.Error(err, "unable to start manager")
 		os.Exit(1)
@@ -1082,6 +1082,27 @@ func main() {
 		setupLog.Error(err, "problem running manager")
 		os.Exit(1)
 	}
+}
+
+// managerGracefulShutdownTimeout is how long a stopping manager waits for its
+// reconciles. It exceeds a dispatch commit unit's worst case after the
+// shutdown cancels it (two requests of stage.DispatchCommitGrace), so a
+// recorded dispatch start still gets its Job, and stays below the Deployment's
+// terminationGracePeriodSeconds (10), so the drain ends before the kubelet
+// kills the process.
+const managerGracefulShutdownTimeout = 8 * time.Second
+
+// managerShutdownOptions sets how a stopping manager hands over. It drains
+// reconciles for managerGracefulShutdownTimeout and keeps renewing leadership
+// until they stop. It never releases leadership on cancel: a drain that times
+// out would then hand leadership over while a reconcile still writes, so a
+// replacement waits for the lease to expire instead. Startup recovery cannot
+// settle an attempt the old manager is still committing either way: it needs
+// the Project admission Lease the commit holds (stage.DispatchCommitGrace).
+func managerShutdownOptions(o ctrl.Options) ctrl.Options {
+	o.GracefulShutdownTimeout = new(managerGracefulShutdownTimeout)
+	o.LeaderElectionReleaseOnCancel = false
+	return o
 }
 
 // managerCacheOptions honors --watch-namespace at the CACHE, which is what

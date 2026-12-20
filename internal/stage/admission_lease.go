@@ -36,6 +36,9 @@ import (
 var ErrAdmissionLeaseBusy = Wait("LeaseContended", time.Second, errors.New("project admission lease is held by another worker"))
 var ErrAdmissionLeaseLost = errors.New("project admission lease ownership was lost")
 
+// defaultAdmissionLeaseDuration is the duration every production participant uses.
+const defaultAdmissionLeaseDuration = 30 * time.Second
+
 // AdmissionLeaseStore coordinates cooperative admission writers per Project UID.
 // Reader must bypass caches. Duration defaults to 30 seconds and must be a whole
 // number of seconds between 5 and 300. Production participants require bounded
@@ -70,7 +73,7 @@ func (s AdmissionLeaseStore) configuration() (AdmissionLeaseStore, int32, error)
 		return s, 0, fmt.Errorf("admission lease requires direct reader and writer")
 	}
 	if s.Duration == 0 {
-		s.Duration = 30 * time.Second
+		s.Duration = defaultAdmissionLeaseDuration
 	}
 	if s.Duration < 5*time.Second || s.Duration > 300*time.Second || s.Duration%time.Second != 0 {
 		return s, 0, fmt.Errorf("admission lease duration must be 5 through 300 whole seconds")

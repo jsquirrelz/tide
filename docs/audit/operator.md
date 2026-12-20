@@ -216,6 +216,8 @@ The 5-second floor is the shortest acceptable polling interval per the checklist
 
 **Recommendation [NICE-TO-HAVE]:** Add `LeaderElectionReleaseOnCancel: true` explicitly to the manager options at `cmd/manager/main.go:~257` to document the fast-handover intent.
 
+**Superseded (2026-12-20):** the controller-runtime v0.24 default is `false`. The manager now sets `false` explicitly (`managerShutdownOptions`), so a drain that timed out cannot hand leadership over while a reconcile still writes. See "Dispatch commit unit and manager shutdown" in `docs/design/tide-reimagined/stage-schema.md`.
+
 ---
 
 ### RECON-09: Graceful shutdown

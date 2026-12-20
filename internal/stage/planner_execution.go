@@ -126,7 +126,7 @@ func (s PlannerExecutionStore) Write(ctx context.Context, expected *tidev1.Stage
 		return nil, err
 	}
 	fresh.Status.PlannerExecution = next
-	if err := s.Status.Update(ctx, fresh); err != nil {
+	if err := updateExecution(ctx, s.Status, fresh, s.Commit); err != nil {
 		return nil, err
 	}
 	if s.Commit {

@@ -458,3 +458,34 @@ func TestStageTaskCheckJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.
 		retry(t, b, c, task, err)
 	})
 }
+
+// The check lane runs through production endpoint admission.
+func TestStageTaskCheckJobBindCompletesCommittedCreateDespiteShutdown(t *testing.T) {
+	sweepStageJobBindShutdown(t, "check", func(t *testing.T, shutdown *stageShutdown) stageShutdownLane {
+		b, c, task := stageTaskCheckBindFixture(t)
+		b.Reader, b.Client = shutdown.reader(c), shutdown.client(c)
+		r := &TaskReconciler{Client: syntheticJobCreates{Client: shutdown.client(c), create: func(ctx context.Context, c client.Client, j *batchv1.Job) error {
+			j.UID = "observed-job"
+			return c.Create(ctx, j)
+		}}, Deps: TaskReconcilerDeps{EndpointAdmission: &podjob.EndpointAdmission{Reader: b.Reader}}}
+		b.Create, b.CreateWithIntent = nil, r.createStageTaskJob
+		return stageShutdownLane{
+			ensure: func(ctx context.Context) error { _, _, err := b.Ensure(ctx, task); return err },
+			execution: func(t *testing.T) (string, bool, string, string) {
+				var current tidev1.Task
+				if err := c.Get(context.Background(), client.ObjectKeyFromObject(task), &current); err != nil {
+					t.Fatal(err)
+				}
+				e := current.Status.StageCheckExecution
+				return current.ResourceVersion, e.DispatchStartedAt != nil, e.State, e.JobUID
+			},
+			jobs: func(t *testing.T) []batchv1.Job {
+				var jobs batchv1.JobList
+				if err := c.List(context.Background(), &jobs, client.InNamespace(task.Namespace)); err != nil {
+					t.Fatal(err)
+				}
+				return jobs.Items
+			},
+		}
+	})
+}

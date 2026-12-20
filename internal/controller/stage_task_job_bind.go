@@ -84,7 +84,7 @@ func (b stageTaskJobBinder) Ensure(ctx context.Context, expected *tidev1.Task) (
 	if b.CreateWithIntent != nil {
 		err = b.CreateWithIntent(ctx, candidate.DeepCopy(), intent)
 	} else if err = intent(ctx); err == nil {
-		err = b.Create(ctx, candidate.DeepCopy())
+		err = createCommittedStageJob(ctx, b.Create, candidate.DeepCopy())
 	}
 	if err != nil {
 		return nil, nil, err
