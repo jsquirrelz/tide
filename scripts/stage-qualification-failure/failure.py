@@ -323,6 +323,8 @@ CONTRADICTIONS = {
             check_of(s, uid, 'gate')))),
     ('a07-accept', 'Project acceptance'): (
         on_root('StageOutcomeFailed', 'StageOutcomeUnknown', 'StageRepairExhausted', 'StageRepairRequested'), on_task('gate', *U)),
+    ('a07-accept', 'root acceptance'): (
+        on_root('StageOutcomeFailed', 'StageOutcomeUnknown', 'StageRepairExhausted', 'StageRepairRequested'), on_task('gate', *U)),
     ('a07-accept', 'quiet a07-accept'): (),
     ('a07-relay', 'relay retry'): (
         on_task('relay', 'TaskCheckFailed', 'TaskInfrastructureExhausted', 'TaskIntegrationIncomplete', 'TaskExecutorFailed', 'TaskExecutorUnknown'),
@@ -1626,6 +1628,15 @@ class Qualification(base.Qualification):
                     before=before, after=after, checkReceipts=len(checks), acceptanceRefs=acceptances)
         s = self.observe(P, 'project-accepted', 'the Project is accepted', 'Project acceptance',
                          lambda: (lambda s: s if project_accepted(self.project(name, s)) else None)(self.snapshot()), OUTCOME_SECONDS)
+        if s is None:
+            return
+        # The Project proves its roots from retained evidence, not from their Ready conditions, so a root re-verifying
+        # after a transient StageAcceptanceUnverified may trail it; one snapshot must show both accepted.
+        s = self.observe(P, 'project-accepted', 'the root Stage and the Project are accepted', 'root acceptance',
+                         lambda: (lambda s: s if project_accepted(self.project(name, s)) and stage_accepted(root_stage(s, uid)) else None)(
+                             self.snapshot()), STEP_SECONDS)
+        if s is None:
+            return
         self.record(P, 'project-accepted', stage_accepted(root_stage(s, uid)),
                     'the root Stage and the Project are accepted after the interrupted acceptance',
                     root=status_of(root_stage(s, uid), 'Ready'), project=status_of(self.project(name, s), 'StageReady'))

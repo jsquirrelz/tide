@@ -245,6 +245,29 @@ class AcceptProcedure(unittest.TestCase):
                 q.a07_accept()
             self.assertEqual(states(q)['accepted-once'], 'FAIL')
 
+    def root_unverified_scene(self, snapshots):
+        def scene(q):
+            value = accept_scene()(q)
+            if failure.project_accepted(value['Project'][0]) and q.unverified_reads < snapshots:
+                q.unverified_reads += 1
+                value['Stage'][0]['status']['conditions'] = [cond('Ready', 'False', 'StageAcceptanceUnverified')]
+            return value
+        return scene
+
+    def test_a_root_reverifying_behind_the_project_passes_once_both_are_accepted(self):
+        with scripted('a07-accept', self.root_unverified_scene(2), receipts=accept_receipts(), refs=ACCEPT_REFS) as q:
+            q.unverified_reads = 0
+            q.a07_accept()
+            self.assertEqual(set(states(q).values()), {'PASS'})
+            self.assertEqual(q.unverified_reads, 2)
+
+    def test_a_root_that_stays_unverified_fails_project_acceptance(self):
+        with scripted('a07-accept', self.root_unverified_scene(10 ** 6), receipts=accept_receipts(), refs=ACCEPT_REFS) as q:
+            q.unverified_reads = 0
+            with self.assertRaises(Failure):
+                q.a07_accept()
+            self.assertEqual(states(q)['project-accepted'], 'FAIL')
+
     def test_one_cent_of_unarchived_spend_fails_settlement(self):
         def scene(q):
             value = accept_scene()(q)
