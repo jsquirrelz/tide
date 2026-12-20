@@ -44,7 +44,15 @@ type SettledDispatch struct {
 
 // ReadSettledDispatches reads each immutable receipt once. Never return a
 // partial history on a conflicting identity or a racing Git reference update.
+// Outcome receipts authenticate their accepted descendants, so the whole read
+// shares one bounded native observation, or the caller's active one.
 func ReadSettledDispatches(ctx context.Context, repo *gogit.Repository, namespace string, project tidev1.ScopeRef, limit int) ([]SettledDispatch, error) {
+	return observeNativeRead(ctx, repo, func(view *gogit.Repository) ([]SettledDispatch, error) {
+		return readSettledDispatches(ctx, view, namespace, project, limit)
+	})
+}
+
+func readSettledDispatches(ctx context.Context, repo *gogit.Repository, namespace string, project tidev1.ScopeRef, limit int) ([]SettledDispatch, error) {
 	if repo == nil || !validPlannerSettlementProject(project) || !boundedText(namespace, 63) || limit < 1 || limit > taskSettlementInventoryMax {
 		return nil, fmt.Errorf("invalid dispatch history scope or bound")
 	}

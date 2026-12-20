@@ -24,6 +24,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -430,6 +431,59 @@ func TestNativeObservationOutcomeReadsShareReceiptInventory(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A plain object counter outside any observation. Filesystem passes through, so
+// a bounded observation's uncached boundary proof bypasses it.
+type nativeObjectReadCounter struct {
+	storage.Storer
+	fs    billy.Filesystem
+	reads int
+}
+
+func (s *nativeObjectReadCounter) Filesystem() billy.Filesystem { return s.fs }
+func (s *nativeObjectReadCounter) EncodedObject(kind plumbing.ObjectType, hash plumbing.Hash) (plumbing.EncodedObject, error) {
+	s.reads++
+	return s.Storer.EncodedObject(kind, hash)
+}
+
+// Dispatch history authenticates every accepted descendant of each outcome
+// receipt. A caller outside an observation, such as the dashboard's budget
+// attribution, must get the same bounded reuse as one inside it: repeated
+// subtree validation exhausted the dashboard's ten-second deadline (A08).
+func TestReadSettledDispatchesSharesOneNativeObservation(t *testing.T) {
+	t.Parallel()
+	api, repo, project, scopes := nestedOutcomeFixture(t, true)
+	acceptSyntheticNestedStage(t, api, repo, scopes[0], syntheticNestedRuntime())
+	ctx := context.Background()
+	ref := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+	read := func(observe bool) ([]SettledDispatch, int) {
+		counter := &nativeObjectReadCounter{Storer: repo.Storer, fs: repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()}
+		view := *repo
+		view.Storer = counter
+		history := func(r *gogit.Repository) ([]SettledDispatch, error) {
+			return ReadSettledDispatches(ctx, r, project.Namespace, ref, taskSettlementInventoryMax)
+		}
+		var rows []SettledDispatch
+		var err error
+		if observe {
+			rows, err = ObserveNativeRead(ctx, &view, history)
+		} else {
+			rows, err = history(&view)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows, counter.reads
+	}
+	direct, directReads := read(false)
+	observed, observedReads := read(true)
+	if len(direct) == 0 || !reflect.DeepEqual(direct, observed) {
+		t.Fatalf("direct history %+v differs from observed history %+v", direct, observed)
+	}
+	if directReads > observedReads {
+		t.Fatalf("direct history read %d objects; one bounded observation reads %d", directReads, observedReads)
 	}
 }
 
