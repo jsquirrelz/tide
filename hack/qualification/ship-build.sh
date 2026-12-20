@@ -6,7 +6,7 @@
 # OUT (absolute, new or empty) receives source/ (a git archive of REV), the
 # pinned archives pins/ROLE.oci.tar with pins/ROLE.pin, ship.json (each role's
 # digest, input hash and the commit it was built from), plan.json, bake.json,
-# bake.log and timings. Every role is built from OUT/source, except a role
+# bake.N.log and timings. Every role is built from OUT/source, except a role
 # whose input hash (ship.py) matches a stored pin, which is reused unchanged.
 # The roles that build run concurrently in one bake on a persistent builder,
 # so BuildKit's layer cache and its Go, npm and pip cache mounts survive
@@ -69,8 +69,14 @@ cd "$OUT"
 python3 -B "$HERE/ship.py" bake "$OUT" > bake.json
 if python3 -c 'import json,sys; sys.exit(not json.load(open("bake.json"))["target"])'; then
   TO=$(command -v timeout || command -v gtimeout || true)
-  ${TO:+$TO 3600} docker buildx bake --builder "$B" -f bake.json --progress plain \
-    --metadata-file bake-metadata.json > bake.log 2>&1 || { echo "bake failed; see $OUT/bake.log" >&2; tail -30 bake.log >&2; exit 1; }
+  # One retry absorbs a transient registry or module-proxy failure; the layers
+  # the first attempt finished are cached, so a real failure fails again fast.
+  for attempt in 1 2; do
+    if ${TO:+$TO 3600} docker buildx bake --builder "$B" -f bake.json --progress plain \
+        --metadata-file bake-metadata.json > "bake.$attempt.log" 2>&1; then break; fi
+    echo "bake attempt $attempt failed; see $OUT/bake.$attempt.log" >&2; tail -20 "bake.$attempt.log" >&2
+    [ $attempt = 2 ] && exit 1
+  done
 fi
 step bake
 

@@ -13,7 +13,8 @@ WORKDIR /workspace
 
 # Cache the dependency layer before copying source.
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
+# One download at a time fills the shared module cache; concurrent builds wait for it.
+RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked go mod download
 
 # Copy only what the binary needs.
 # cmd/tide-reporter imports: internal/reporter, internal/owner, internal/otelinit,
