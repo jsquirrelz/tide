@@ -124,7 +124,10 @@ func (r *StageReconciler) reconcileStage(ctx context.Context, req ctrl.Request) 
 		return result, err
 	}
 	if handled, err := r.recoverMissingStageJob(ctx, &scope); handled || err != nil {
-		return ctrl.Result{}, err
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		return r.holdStoppedStagePlanner(ctx, &scope)
 	}
 	return r.reconcileStageAdmission(ctx, &scope)
 }
@@ -202,12 +205,52 @@ func (r *StageReconciler) pendingStageReadiness(scope *tidev1.Stage, containing 
 		ready.Reason, ready.Message = stageAcceptancePendingReason, "Independent Stage outcome and acceptance are pending"
 	case scope.Spec.Plan != nil:
 		ready.Reason, ready.Message = outcomeDispatchDisabledReason, "Independent Stage outcome dispatch is disabled in this manager"
+	case stagePlannerStopped(scope) != "":
+		ready.Reason, ready.Message = stagePlannerUnknownReason, stagePlannerStopped(scope)
 	case !r.PlannerDispatchEnabled:
 		ready.Reason, ready.Message = "PlannerDispatchDisabled", "Stage planner dispatch is disabled in this manager"
 	default:
 		ready.Reason, ready.Message = "StagePlanPending", "Stage planning and revision admission are pending"
 	}
 	return ready
+}
+
+const stagePlannerUnknownReason = "StagePlannerUnknown"
+
+// A planner attempt that settled Unknown has no result, and it never
+// redispatches, so the Stage can never publish a revision from it. Name the
+// attempt and the reviewed replacement instead of reporting planning as pending.
+func stagePlannerStopped(scope *tidev1.Stage) string {
+	e := scope.Status.PlannerExecution
+	if scope.Spec.Plan != nil || scope.Status.AdmittedRevision != nil || e == nil || !e.Settled || e.State != stageExecutionUnknown {
+		return ""
+	}
+	recovery := "Review the retained evidence. A root Stage has no containing Stage revision to replace"
+	if parent := scope.Spec.ParentRef; parent.Kind == stageAccountingKind {
+		recovery = stageTaskReplacement(tidev1.TaskStageRef{Name: parent.Name, UID: parent.UID, Revision: scope.Spec.ParentAdmission.Revision})
+	}
+	return fmt.Sprintf("Planner %s attempt %d stopped without a result and keeps its reserved charge. %s", e.ID, e.Attempt, recovery)
+}
+
+// holdStoppedStagePlanner parks a Stage whose settled planner stopped without
+// a result. Only a reviewed replacement or a watched change clears it.
+func (r *StageReconciler) holdStoppedStagePlanner(ctx context.Context, expected *tidev1.Stage) (ctrl.Result, error) {
+	var current tidev1.Stage
+	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
+		return ctrl.Result{}, err
+	}
+	message := stagePlannerStopped(&current)
+	if message == "" || current.UID != expected.UID || !current.DeletionTimestamp.IsZero() {
+		return ctrl.Result{}, nil
+	}
+	before := current.DeepCopy()
+	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: stagePlannerUnknownReason, Message: message, ObservedGeneration: current.Generation})
+	if !reflect.DeepEqual(before.Status, current.Status) {
+		if err := r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	return ctrl.Result{}, stageadmission.Park(stagePlannerUnknownReason, errors.New(message))
 }
 
 func (r *StageReconciler) verifyContainingAdmission(ctx context.Context, scope *tidev1.Stage) error {

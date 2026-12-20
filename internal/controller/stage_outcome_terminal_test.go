@@ -22,10 +22,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -128,8 +130,12 @@ func TestStageOutcomeSettledAttemptDoesNotReadmit(t *testing.T) {
 			admissions := 0
 			r.Deps.EndpointAdmission.ReadyForDispatch = func() bool { admissions++; return false }
 			for range 3 {
-				if _, err := r.Reconcile(ctx, request); err != nil {
+				result, err := r.Reconcile(ctx, request)
+				if err != nil {
 					t.Fatal(err)
+				}
+				if unknown && result.RequeueAfter != parkedBackstop {
+					t.Fatalf("stopped outcome was not parked: %+v", result)
 				}
 				if err := r.Get(ctx, request.NamespacedName, s); err != nil {
 					t.Fatal(err)
@@ -145,6 +151,13 @@ func TestStageOutcomeSettledAttemptDoesNotReadmit(t *testing.T) {
 			}
 			if condition == nil || condition.Reason != want || condition.ObservedGeneration != s.Generation || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") {
 				t.Fatal("settled failed or unknown attempt lacks truthful terminal observation", condition)
+			}
+			// A stopped outcome names its attempt and the reviewed replacement
+			// as a parked hold, never a pending acceptance.
+			if ready, waiting := meta.FindStatusCondition(s.Status.Conditions, "Ready"), meta.FindStatusCondition(s.Status.Conditions, stageWaitingCondition); unknown &&
+				(ready == nil || ready.Reason != "StageOutcomeUnknown" || !strings.Contains(ready.Message, receipt.ID) || !strings.Contains(ready.Message, "tide rescope stage/"+s.Name) ||
+					waiting == nil || waiting.Status != metav1.ConditionTrue || waiting.Reason != ready.Reason || waiting.Message != ready.Message) {
+				t.Fatalf("stopped outcome published no parked hold: %+v %+v", ready, waiting)
 			}
 			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
 				t.Fatal(err)

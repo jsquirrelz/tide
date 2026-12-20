@@ -18,16 +18,20 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+const stageOutcomeUnknownReason = "StageOutcomeUnknown"
 
 // Called only after exact native settlement, cleared Project accounting and
 // stopped original work are verified. Observations confer no Stage acceptance.
@@ -42,6 +46,7 @@ func (r *StageReconciler) observeSettledStageOutcome(ctx context.Context, expect
 	}
 	dispatchStatus := metav1.ConditionFalse
 	dispatchReason, readyReason := "", ""
+	readyMessage := "Terminal outcome evidence does not independently establish Stage acceptance"
 	switch e.State {
 	case stageExecutionCompleted:
 		dispatchStatus = metav1.ConditionTrue
@@ -49,7 +54,10 @@ func (r *StageReconciler) observeSettledStageOutcome(ctx context.Context, expect
 	case stageExecutionFailed:
 		dispatchReason, readyReason = "OutcomeAttemptFailed", "StageOutcomeFailed"
 	case stageExecutionUnknown:
-		dispatchReason, readyReason = "OutcomeAttemptUnknown", "StageOutcomeUnknown"
+		dispatchReason, readyReason = "OutcomeAttemptUnknown", stageOutcomeUnknownReason
+		// An Unknown outcome has no verdict and never redispatches, so this
+		// revision can never be accepted. Name the attempt and its replacement.
+		readyMessage = fmt.Sprintf("Outcome %s stopped without a result and keeps its reserved charge. %s", e.ID, stageTaskReplacement(tidev1.TaskStageRef{Name: current.Name, UID: string(current.UID), Revision: e.Revision.Revision}))
 	default:
 		return ctrl.Result{}, fmt.Errorf("settled outcome observation requires a terminal attempt")
 	}
@@ -58,12 +66,14 @@ func (r *StageReconciler) observeSettledStageOutcome(ctx context.Context, expect
 		{Type: "OutcomeIntentReady", Status: metav1.ConditionTrue, Reason: "OutcomeIntentRecorded", Message: "Original independent outcome input and attempt are retained"},
 		{Type: "OutcomeDispatchReady", Status: dispatchStatus, Reason: dispatchReason, Message: "Original outcome attempt is terminal; its exact charge is archived and its work has stopped"},
 		{Type: "OutcomeSettlementReady", Status: metav1.ConditionTrue, Reason: "OutcomeChargeArchived", Message: "Native charge matches the settled receipt and the Project has no pending usage"},
-		{Type: "Ready", Status: metav1.ConditionFalse, Reason: readyReason, Message: "Terminal outcome evidence does not independently establish Stage acceptance"},
+		{Type: "Ready", Status: metav1.ConditionFalse, Reason: readyReason, Message: readyMessage},
 	}
+	var ready metav1.Condition
 	for _, condition := range conditions {
 		condition.ObservedGeneration = current.Generation
 		if condition.Type == "Ready" {
 			condition = blockedVerificationReadiness(current.Status.Conditions, condition)
+			ready = condition
 		}
 		meta.SetStatusCondition(&current.Status.Conditions, condition)
 	}
@@ -75,6 +85,10 @@ func (r *StageReconciler) observeSettledStageOutcome(ctx context.Context, expect
 		if err := r.Status().Patch(ctx, current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
 			return ctrl.Result{}, err
 		}
+	}
+	if ready.Reason == stageOutcomeUnknownReason {
+		// A late worker is a Job event; the parked backstop still polls.
+		return ctrl.Result{}, stageadmission.Park(ready.Reason, errors.New(ready.Message))
 	}
 	// Watch notifications and polling still run settlement/late-work recovery.
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil

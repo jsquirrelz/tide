@@ -134,7 +134,7 @@ func TestStageOutcomeCompletionExpiryWriteCuts(t *testing.T) {
 			}
 			r.Client = api
 			for range 4 {
-				if _, _, err := r.reconcileStageOutcomeCompletion(ctx, scope); err != nil {
+				if _, _, err := r.reconcileStageOutcomeCompletion(ctx, scope); unparkedOutcome(err) != nil {
 					t.Fatal(err)
 				}
 				if err := api.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
@@ -275,7 +275,7 @@ func TestStageOutcomeCompletionExpiryWaitsForOriginalDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 3 {
-		if _, _, err := r.reconcileStageOutcomeCompletion(ctx, scope); err != nil {
+		if _, _, err := r.reconcileStageOutcomeCompletion(ctx, scope); unparkedOutcome(err) != nil {
 			t.Fatal(err)
 		}
 		if err := r.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
@@ -343,4 +343,13 @@ func TestStageOutcomeCompletionExpiryPreservesOriginalOutputCost(t *testing.T) {
 			}
 		})
 	}
+}
+
+// unparkedOutcome clears the parked hold a settled Unknown outcome declares;
+// every other error stays a failure.
+func unparkedOutcome(err error) error {
+	if o, ok := stageadmission.OutcomeOf(err); ok && o.Reason == stageOutcomeUnknownReason {
+		return nil
+	}
+	return err
 }

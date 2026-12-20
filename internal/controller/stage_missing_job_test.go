@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -30,6 +31,7 @@ import (
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -332,6 +334,29 @@ func TestStageMissingJobRecovery(t *testing.T) {
 			}
 			if p.Status.Budget.CostSpentCents != 250 || p.Status.Budget.PendingUsage != nil {
 				t.Fatal("recovery charged twice")
+			}
+			// A settled Unknown planner never redispatches. Live a07-repair sat at
+			// StagePlanPending with no Waiting condition; the Stage must instead
+			// park on the stopped attempt and name its reviewed replacement.
+			result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
+			if err != nil || result.RequeueAfter != parkedBackstop {
+				t.Fatalf("stopped planner was not parked: %+v %v", result, err)
+			}
+			if err := c.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
+				t.Fatal(err)
+			}
+			ready, waiting := meta.FindStatusCondition(scope.Status.Conditions, "Ready"), meta.FindStatusCondition(scope.Status.Conditions, stageWaitingCondition)
+			if ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != "StagePlannerUnknown" || !strings.Contains(ready.Message, e.ID) {
+				t.Fatalf("stopped planner looks pending: %+v", ready)
+			}
+			if waiting == nil || waiting.Status != metav1.ConditionTrue || waiting.Reason != ready.Reason || waiting.Message != ready.Message {
+				t.Fatalf("stopped planner published no parked hold: %+v", waiting)
+			}
+			child := scope.DeepCopy()
+			child.Spec.ParentRef = tidev1.ScopeRef{Kind: "Stage", Name: "parent", UID: "parent-uid"}
+			child.Spec.ParentAdmission.Revision = 3
+			if !strings.Contains(stagePlannerStopped(child), "replace revision 3 with tide rescope stage/parent") {
+				t.Fatalf("stopped child planner names no replacement: %s", stagePlannerStopped(child))
 			}
 		})
 	}
