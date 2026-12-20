@@ -42,8 +42,9 @@ func TestStagePlannerIntentResultRetriesContentionPromptly(t *testing.T) {
 		{"planning hold with a detail cause", fmt.Errorf("%w: %w", errStagePlanningHeld, failure), 30 * time.Second, nil, "PlanningHeld"},
 		{"capability", fmt.Errorf("%w: %w: missing Stage planning strategy", errStagePlanningHeld, errStageCapabilityUnavailable), 30 * time.Second, nil, "CapabilityUnavailable"},
 		{"recorded", nil, 30 * time.Second, nil, ""},
-		{"failure", failure, 30 * time.Second, failure, ""},
-		{"contention joined with a failure", errors.Join(stageadmission.ErrAdmissionLeaseBusy, failure), 30 * time.Second, failure, ""},
+		// A failure requeues through the error backoff alone; controller-runtime ignores a result beside it.
+		{"failure", failure, 0, failure, ""},
+		{"contention joined with a failure", errors.Join(stageadmission.ErrAdmissionLeaseBusy, failure), 0, failure, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result, work := stagePlannerIntentResult(tc.work)

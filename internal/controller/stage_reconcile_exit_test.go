@@ -57,8 +57,11 @@ func TestReconcileExitPollsDeclaredOutcomesWithoutError(t *testing.T) {
 		// An optimistic read race keeps its text and polls one fresh read later.
 		{"observation race", ctrl.Result{RequeueAfter: 30 * time.Second}, fmt.Errorf("observe Task acceptance: %w", stageadmission.ErrNativeReferencesChanged), ctrl.Result{RequeueAfter: time.Second}, false},
 		{"observation race joined with a failure", ctrl.Result{}, errors.Join(stageadmission.ErrInventoryVersionChanged, failure), ctrl.Result{}, true},
-		{"contention joined with a failure", ctrl.Result{RequeueAfter: time.Second}, errors.Join(busy, failure), ctrl.Result{RequeueAfter: time.Second}, true},
+		// controller-runtime ignores a result returned with an error and warns;
+		// a failure requeues only through the error backoff.
+		{"contention joined with a failure", ctrl.Result{RequeueAfter: time.Second}, errors.Join(busy, failure), ctrl.Result{}, true},
 		{"other failure", ctrl.Result{}, failure, ctrl.Result{}, true},
+		{"failure with a poll", ctrl.Result{RequeueAfter: 30 * time.Second}, failure, ctrl.Result{}, true},
 		{"success", ctrl.Result{RequeueAfter: 30 * time.Second}, nil, ctrl.Result{RequeueAfter: 30 * time.Second}, false},
 		{"lookalike text", ctrl.Result{}, errors.New(busy.Error()), ctrl.Result{}, true},
 	} {

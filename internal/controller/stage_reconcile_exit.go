@@ -29,11 +29,15 @@ const parkedBackstop = 5 * time.Minute
 
 // reconcileExit keeps a reconcile that ended in a declared outcome (a wait or
 // a parked hold, alone) out of controller-runtime's exponential error backoff.
-// An outcome joined with any other failure stays an error.
+// An outcome joined with any other failure stays an error, and an error
+// returns no result: controller-runtime would ignore it and warn.
 func reconcileExit(result ctrl.Result, err error) (ctrl.Result, error) {
 	o, ok := stageadmission.OutcomeOf(err)
 	if !ok {
-		return result, err
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		return result, nil
 	}
 	if o.After == 0 {
 		return ctrl.Result{RequeueAfter: parkedBackstop}, nil
