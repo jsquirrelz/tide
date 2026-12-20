@@ -211,6 +211,15 @@ def _stage_child_evidence(worktree, subject, child, record, job_uid, budget, pat
     return {"acceptanceRef": ref, "acceptance": record, "outcomeInput": original, **proof, "acceptedChildEvidence": descendants}
 
 
+def _replacement_anchor(worktree, project_uid, commit, base):
+    # Mirrors Go replacementAnchor: a drain rescope retains the reviewed
+    # proposal at a direct Project-scoped reference without moving the
+    # integration branch; otherwise the integrated base must contain it.
+    name = f"refs/tide/rescope-proposals/{hashlib.sha256(project_uid.encode()).hexdigest()}/{commit}"
+    if _git(worktree, "for-each-ref", "--format=%(objectname) %(symref)", name).decode() != commit + " \n":
+        _git(worktree, "merge-base", "--is-ancestor", commit, base)
+
+
 def _verify_replacement(worktree, subject):
     scope = subject["scope"]
     plan = scope["priorPlan"]
@@ -228,7 +237,7 @@ def _verify_replacement(worktree, subject):
     _references([ref], 1)
     if not supplied or ref["sourceUID"] != owner or ref.get("executionID") or type(plan["revision"]) is not int or plan["revision"] < 2:
         raise CheckError("Stage replacement must be authored by the current Project")
-    _git(worktree, "merge-base", "--is-ancestor", ref["commit"], subject["baseCommit"])
+    _replacement_anchor(worktree, owner, ref["commit"], subject["baseCommit"])
     proposal = json.loads(_committed_bytes(worktree, ref, 262144), object_pairs_hook=_unique_object)
     if not isinstance(proposal, dict) or proposal.get("plan") != plan or proposal.get("goal") != scope["goal"]:
         raise CheckError("Stage work differs from its reviewed replacement")

@@ -164,7 +164,7 @@ def add_no_work_evidence(subject, worktree):
     subject["scope"]["priorPlan"]["noWork"] = {"reason": "The complete outcome already exists", "evidenceRefs": [ref]}
 
 
-@pytest.mark.parametrize("fault", ["valid", "owner", "hash", "goal", "plan", "execution", "missing", "unreviewed", "stale children"])
+@pytest.mark.parametrize("fault", ["valid", "retained", "owner", "hash", "goal", "plan", "execution", "missing", "unreviewed", "retained elsewhere", "retained for another Project", "indirect retained", "stale children"])
 def test_outcome_worker_authenticates_replacement_before_inference(outcome_input, fault):
     from verifier import __main__ as entrypoint
     path, worktree, body = outcome_input
@@ -186,8 +186,20 @@ def test_outcome_worker_authenticates_replacement_before_inference(outcome_input
     git(worktree, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
         "-c", "commit.gpgsign=false", "commit", "-m", "Reviewed replacement")
     commit = git(worktree, "rev-parse", "HEAD")
-    if fault == "unreviewed":
+    # A drain rescope retains an operator proposal without moving the
+    # integration branch, so the integrated base need not contain it.
+    retained = f"refs/tide/rescope-proposals/{hashlib.sha256(uid.encode()).hexdigest()}/{commit}"
+    if fault in ("unreviewed", "retained", "retained elsewhere", "retained for another Project", "indirect retained"):
         git(worktree, "checkout", "--detach", subject["baseCommit"])
+        if fault == "retained":
+            git(worktree, "update-ref", retained, commit)
+        elif fault == "retained elsewhere":
+            git(worktree, "update-ref", retained, subject["baseCommit"])
+        elif fault == "retained for another Project":
+            git(worktree, "update-ref", f"refs/tide/rescope-proposals/{hashlib.sha256(b'other-project').hexdigest()}/{commit}", commit)
+        elif fault == "indirect retained":
+            git(worktree, "update-ref", "refs/heads/indirect-proposal", commit)
+            git(worktree, "symbolic-ref", retained, "refs/heads/indirect-proposal")
     else:
         subject["baseCommit"] = commit
         git(worktree, "update-ref", "refs/tide/stage-outcome-checkpoints/" + body["attemptID"], commit)
@@ -206,7 +218,7 @@ def test_outcome_worker_authenticates_replacement_before_inference(outcome_input
     elif fault == "missing":
         del subject["replacement"]
     path.write_text(json.dumps(body))
-    if fault == "valid":
+    if fault in ("valid", "retained"):
         def approve_no_work(decision):
             decision["noWork"] = {"verdict": "APPROVED", "reason": "Checked the retained README at the pinned commit"}
         assert run_outcome(path, body, mutate=approve_no_work) == 0
