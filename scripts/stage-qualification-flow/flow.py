@@ -271,7 +271,9 @@ def settlement(snapshot, project, budget, unknown, history):
     if history is None:
         problems.append('retained dispatch history unobservable')
     for d in archived:
-        if type(d.get('settledCents')) is not int or d.get('state') not in TERMINAL:
+        # A row for a Job that still exists carries that Job's state, not the receipt's.
+        terminal = TERMINAL if d.get('archived') else ('Succeeded', 'Failed')
+        if type(d.get('settledCents')) is not int or d.get('state') not in terminal:
             problems.append('unsettled archived receipt ' + str(d.get('uid')))
     if total != observed['costSpentCents']:
         problems.append('receipts do not sum to the Project charge')

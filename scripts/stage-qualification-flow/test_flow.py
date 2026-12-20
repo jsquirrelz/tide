@@ -989,9 +989,13 @@ class JudgmentTests(unittest.TestCase):
         unknown = dict(replaced, state='Unknown')
         passed, observed = self.exact(history=[live, unknown], **covered)
         self.assertIn('unknown classification differs', observed['problems'])
-        present = dict(replaced, archived=False)
-        passed, observed = self.exact(history=[dict(live, archived=False), present], **covered)
-        self.assertTrue(passed, 'a replaced attempt whose Job still exists is a retained receipt too')
+        # A row for a Job that still exists carries the Job's state, as the dashboard reports it (flow-40).
+        for state in ('Succeeded', 'Failed'):
+            present = dict(replaced, archived=False, state=state)
+            passed, observed = self.exact(history=[dict(live, archived=False, state='Succeeded'), present], **covered)
+            self.assertTrue(passed, f'a replaced attempt whose {state} Job still exists is a retained receipt too: {observed["problems"]}')
+        passed, observed = self.exact(history=[dict(live, archived=False), dict(replaced, archived=False, state='Running')], **covered)
+        self.assertFalse(passed, 'a settled receipt on a running Job has not stopped')
         passed, observed = self.exact(history=[dict(present, settledCents=None, state='Running')], **covered)
         self.assertFalse(passed, 'an unsettled Job is not a receipt')
 
