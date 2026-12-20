@@ -19,6 +19,7 @@ package stage
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -72,6 +73,12 @@ func CheckPendingStagePrerequisites(ctx context.Context, reader client.Reader, t
 		}
 		key := client.ObjectKey{Namespace: task.Namespace, Name: p.Target.Name}
 		scope, err := readPrerequisiteStage(ctx, reader, key, projectScope(ancestry.Project), p)
+		if errors.Is(err, ErrStageAcceptancePending) {
+			if pending == nil {
+				pending = prerequisiteError(p, err)
+			}
+			continue
+		}
 		if err != nil {
 			return prerequisiteError(p, err)
 		}

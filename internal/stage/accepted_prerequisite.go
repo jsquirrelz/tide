@@ -40,7 +40,7 @@ func readPrerequisiteStage(ctx context.Context, reader client.Reader, key client
 			}
 		}
 	}
-	if string(scope.UID) != p.Target.UID || scope.Spec.ProjectRef != project || scope.Spec.Plan == nil || scope.Spec.Plan.Revision != p.Revision {
+	if string(scope.UID) != p.Target.UID || scope.Spec.ProjectRef != project || scope.Spec.Plan != nil && scope.Spec.Plan.Revision != p.Revision {
 		return nil, fmt.Errorf("prerequisite identity, Project or revision changed")
 	}
 	if !scope.DeletionTimestamp.IsZero() {
@@ -48,6 +48,11 @@ func readPrerequisiteStage(ctx context.Context, reader client.Reader, key client
 	}
 	if err := checkCulledScopes([]*tidev1.Stage{&scope}); err != nil {
 		return nil, err
+	}
+	// A sibling held from planning, by an ancestor planner limit for example,
+	// has no revision yet. Its acceptance is pending, not changed.
+	if scope.Spec.Plan == nil {
+		return nil, fmt.Errorf("%w: Stage %s has not planned revision %d", ErrStageAcceptancePending, scope.Name, p.Revision)
 	}
 	return &scope, nil
 }

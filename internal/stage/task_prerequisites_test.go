@@ -46,12 +46,20 @@ func TestPendingSiblingCannotHideSupersededStage(t *testing.T) {
 	}
 	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: "ns"}}
 	chain := &Ancestry{Project: project, Stages: []*tidev1.Stage{join}}
-	for _, stale := range []string{"none", "left", "right"} {
-		t.Run(stale, func(t *testing.T) {
+	// A prerequisite that has not planned yet is pending, not changed; it
+	// cannot hide a later sibling's superseded revision either.
+	for _, tc := range []struct{ name, stale, unplanned string }{
+		{"none", "", ""}, {"left", "left", ""}, {"right", "right", ""},
+		{"unplanned left", "", "left"}, {"unplanned left hides no superseded right", "right", "left"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			a, b := left.DeepCopy(), right.DeepCopy()
 			want := ErrStageAcceptancePending
 			for _, scope := range []*tidev1.Stage{a, b} {
-				if scope.Name == stale {
+				if scope.Name == tc.unplanned {
+					scope.Spec.Plan = nil
+				}
+				if scope.Name == tc.stale {
 					scope.Spec.Plan.Revision++
 					old := tidev1.StageRevisionKey{Revision: 1}
 					scope.Status.Superseded = []tidev1.SupersededStageRevision{{
