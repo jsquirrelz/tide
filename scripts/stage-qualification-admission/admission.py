@@ -162,7 +162,20 @@ def stage_view(snapshot, stage):
         approval=key_of(status.get('approval')), ready=dict(status=ready.get('status', ''), reason=ready.get('reason', '')),
         children=sorted((c['metadata']['name'], c['metadata']['uid']) for c in children),
         plannerID=planner.get('id', ''), plannerJobs=owned_jobs(snapshot, stage['metadata']['uid'], PLANNER_PREFIX),
-        childJobs={c['metadata']['name']: owned_jobs(snapshot, c['metadata']['uid']) for c in children})
+        childJobs={c['metadata']['name']: job_roles(snapshot, c['metadata']['uid']) for c in children})
+
+
+# A Task owns one executor Job and, once its executor settles, one independent check Job. Any other Job a child owns
+# is grouped apart, so a duplicate of either role, or an unexpected Job, still counts against the child.
+CHILD_JOB_ROLES = (('executor', 'tide-stage-task-'), ('check', 'tide-stage-check-'))
+
+
+def job_roles(snapshot, uid):
+    owned = {j['metadata']['uid']: j['metadata']['name'] for j in snapshot['Job']
+             if any(o['uid'] == uid for o in j['metadata'].get('ownerReferences', []))}
+    roles = {role: sorted(k for k, name in owned.items() if name.startswith(prefix)) for role, prefix in CHILD_JOB_ROLES}
+    roles['other'] = sorted(k for k, name in owned.items() if not any(name.startswith(p) for _, p in CHILD_JOB_ROLES))
+    return roles
 
 
 def leaves(children, uid):
@@ -583,10 +596,10 @@ class Admission(base.Qualification):
             return {k: view[k] for k in ('admitted', 'seal', 'admittedAt', 'children', 'plannerID', 'plannerJobs')}
         final = self.quiet('replay after seal restart', final_view)
         jobs = replay()['childJobs']
-        self.check('A04.restart-after-seal', 'one seal, the same children, one planner Job and at most one Job per child after restart',
-                   dict(restart=restart, after=final, childJobs=jobs),
-                   final == {k: sealed_view[k] for k in final} and len(final['plannerJobs']) == 1
-                   and len(final['children']) == 2 and all(len(v) <= 1 for v in jobs.values()))
+        self.check('A04.restart-after-seal', 'one seal, the same children, one planner Job and at most one executor and one check Job '
+                   'per child after restart', dict(restart=restart, after=final, childJobs=jobs),
+                   final == {k: sealed_view[k] for k in final} and len(final['plannerJobs']) == 1 and len(final['children']) == 2
+                   and all(len(v['executor']) <= 1 and len(v['check']) <= 1 and not v['other'] for v in jobs.values()))
         return puid
 
     def rules(self, uid, rules):

@@ -302,8 +302,12 @@ class Cluster(base.Runner):
         if not admitted or not dispatch_on:
             return
         for child in self.children(stage):
-            if child['kind'] == 'Task' and not [j for j in self.items('Job') if j['metadata']['ownerReferences'][0]['uid'] == child['metadata']['uid']]:
+            owned = [j['metadata']['name'] for j in self.items('Job') if j['metadata']['ownerReferences'][0]['uid'] == child['metadata']['uid']]
+            if child['kind'] == 'Task' and not owned:
                 self.job('tide-stage-task-' + child['metadata']['uid'], child)
+            elif child['kind'] == 'Task' and not [n for n in owned if n.startswith('tide-stage-check-')]:
+                # The live executor finishes and its independent check Job follows, owned by the same Task.
+                self.job('tide-stage-check-' + child['metadata']['uid'], child)
         plan = self.plans[uid, admitted['key']['revision']]
         repairs = project['spec']['stageDefaults']['verification'].get('maxRepairAttempts', 0)
         if not plan['manifest']['children'] and admitted['key']['revision'] == 1 and repairs and not status.get('repairRevision') \
@@ -672,6 +676,15 @@ class Cluster(base.Runner):
             return json.dumps(dict(value, status=dict(availableReplicas=1))).encode() if value else b''
         value = next((v for (k, n), v in self.objects.items() if k.lower() == kind.lower() and n == name), None)
         return json.dumps(value).encode() if value else b''
+
+
+class ChildJobRoleTests(unittest.TestCase):
+    def test_a_duplicate_executor_or_unexpected_job_stays_visible(self):
+        def job(name, uid):
+            return dict(metadata=dict(name=name, uid=uid, ownerReferences=[dict(uid='child')]))
+        snapshot = dict(Job=[job('tide-stage-task-a', 'e1'), job('tide-stage-task-b', 'e2'), job('tide-stage-check-a', 'c1'),
+                             job('tide-push-a', 'p1'), dict(metadata=dict(name='tide-stage-task-x', uid='x', ownerReferences=[dict(uid='other')]))])
+        self.assertEqual(admission.job_roles(snapshot, 'child'), dict(executor=['e1', 'e2'], check=['c1'], other=['p1']))
 
 
 class Fixture(unittest.TestCase):
