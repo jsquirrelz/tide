@@ -302,6 +302,11 @@ def conditions(snapshot, project_uid):
         for v in owners)
 
 
+def restarts(pod):
+    """In-place restarts of a Pod's manager container; only `kubectl logs --previous` still holds the last one's log."""
+    return next((c.get('restartCount', 0) for c in pod.get('status', {}).get('containerStatuses', []) if c.get('name') == 'manager'), 0)
+
+
 def parse_time(value):
     return datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
 
@@ -452,10 +457,24 @@ class Flow(qualify.Qualification):
     def manager_pods(self):
         return self.items('pods', '-n', self.target.namespace, '-l', 'control-plane=controller-manager')
 
+    def manager_log(self, pod, *args):
+        return self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--tail=-1', *args,
+                            limit=32 * 1024**2)
+
+    def keep_outgoing(self, pod):
+        """Keep a manager Pod's log, and its previous container's, before the Pod is deleted."""
+        uid = pod['metadata']['uid']
+        for suffix, args in [('', ())] + ([('-previous', ('--previous',))] if restarts(pod) else []):
+            try:
+                self.write(f'manager-{uid}{suffix}.log', self.manager_log(pod, *args))
+            except Failure as error:
+                self.event('manager-log-lost', podUID=uid, previous=bool(suffix), error=str(error)[:300])
+
     def kill_manager(self):
-        """Delete the Ready manager Pod without a grace period. Returns its identity once it is gone."""
+        """Keep the Ready manager Pod's log, then delete it without a grace period. Returns its identity once it is gone."""
         pod = self.wait('ready manager', self.manager, ROLLOUT_SECONDS)
         name, uid = pod['metadata']['name'], pod['metadata']['uid']
+        self.keep_outgoing(pod)
         self.delete_raw(f'/api/v1/namespaces/{self.target.namespace}/pods/{name}', uid, grace=0)
         self.wait('manager Pod removal', lambda: not any(p['metadata']['uid'] == uid for p in self.manager_pods()), 120)
         return dict(name=name, uid=uid)
@@ -473,6 +492,7 @@ class Flow(qualify.Qualification):
         pod = self.wait('ready manager', self.manager, ROLLOUT_SECONDS)
         self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=0')
         for value in self.manager_pods():
+            self.keep_outgoing(value)
             self.delete_raw(f"/api/v1/namespaces/{self.target.namespace}/pods/{value['metadata']['name']}", value['metadata']['uid'], grace=0)
         self.wait('manager stopped', lambda: not self.manager_pods(), 120)
         return dict(name=pod['metadata']['name'], uid=pod['metadata']['uid'])
@@ -482,24 +502,40 @@ class Flow(qualify.Qualification):
         return self.await_manager(previous)
 
     def retain_failure(self, procedure):
-        """Record the failed procedure's conditions and keep every running manager's log before anything restarts it."""
+        """Record the failed procedure's conditions and keep every running manager's log and its objects before anything restarts it.
+
+        Each part is kept on its own. A part that cannot be read is recorded as
+        preserve-failed and never replaces the procedure's own failure.
+        """
         try:
             self.event('diagnosis', procedure=procedure, diagnosis=self.diagnose())
         except Exception as failure:
             self.event('diagnosis', procedure=procedure, diagnosis=type(failure).__name__)
-        pods = self.manager_pods()
+
+        def keep(name, read):
+            try:
+                self.write(name, read())
+            except Exception as error:
+                self.event('preserve-failed', procedure=procedure, file=name, error=f'{type(error).__name__}: {error}'[:300])
+        try:
+            pods = self.manager_pods()
+        except Exception as error:
+            pods = []
+            self.event('preserve-failed', procedure=procedure, file=procedure + '-manager-*.log', error=f'{type(error).__name__}: {error}'[:300])
         # A container restart, such as a lost leader election, keeps its log only as --previous.
         self.event('manager-restarts', procedure=procedure, managers=[
             dict(pod=pod['metadata']['uid'], restartCount=status.get('restartCount', 0), lastState=status.get('lastState', {}))
             for pod in pods for status in pod.get('status', {}).get('containerStatuses', []) if status.get('name') == 'manager'])
         for pod in pods:
-            for suffix, extra in (('', ()), ('-previous', ('--previous',))):
-                try:
-                    self.write(f"{procedure}-manager-{pod['metadata']['uid']}{suffix}.log",
-                               self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--tail=-1', *extra,
-                                            limit=32 * 1024**2))
-                except Failure:
-                    pass
+            name = f"{procedure}-manager-{pod['metadata']['uid']}"
+            keep(name + '.log', lambda pod=pod: self.manager_log(pod))
+            if restarts(pod):
+                keep(name + '-previous.log', lambda pod=pod: self.manager_log(pod, '--previous'))
+
+        def objects():
+            s = self.snapshot()
+            return shared.raw({k: s[k] for k in ('Project', 'Stage', 'Task', 'Job')})
+        keep(procedure + '-objects.json', objects)
 
     def lose_job(self, job_uid):
         """Remove one Job, then kill its Pods without grace, so its work cannot finish.
@@ -1288,6 +1324,12 @@ class Flow(qualify.Qualification):
                     if not self.manager_pods():
                         self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=1')
                         self.wait('manager after failure', self.manager, ROLLOUT_SECONDS)
+                except Exception as error:
+                    # A driver defect ends the run; its procedure's evidence is kept before cleanup removes the namespace.
+                    self.observers.clear()
+                    self.event('procedure-failed', procedure=procedure, error=f'{type(error).__name__}: {error}'[:500])
+                    self.retain_failure(procedure)
+                    raise
 
 
 def plan(procedures=PROCEDURES):

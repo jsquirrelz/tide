@@ -31,7 +31,22 @@ scripts/stage-qualification-admission/admission.py execute \
 
 The run has one 90 minute deadline. Exit 0 means every check passed and cleanup finished. `evidence.json` records each check's observed values and `PASS`/`FAIL`; a check the run never reached is `FAIL` with `not observed`.
 
-The procedures run in order A04, A03, A05. `--procedure A03` (repeatable) runs and judges only the named ones; `plan` accepts it too. A failed check ends its own procedure, and the next one still runs. Each procedure's Projects are deleted by UID before the next starts, so one manager log covers one procedure.
+The procedures run in order A04, A03, A05. `--procedure A03` (repeatable) runs and judges only the named ones; `plan` accepts it too. A failed check ends its own procedure, and the next one still runs. Each procedure's Projects are deleted by UID before the next starts.
+
+## Retained evidence
+
+Cleanup removes the namespace, so the driver keeps what a diagnosis needs in the evidence directory first:
+
+| File | Written | Holds |
+|---|---|---|
+| `PROCEDURE-manager.log` | when a procedure fails, before its Projects are retired and before the next procedure runs | the current manager Pod's whole log (`--tail=-1`) |
+| `PROCEDURE-manager-previous.log` | the same, when the manager container restarted in place | the previous container's log (`--previous`) |
+| `PROCEDURE-objects.json` | the same | every Project, Stage, Task and Job in the namespace, with status and conditions |
+| `manager-POD_UID.log` | before each A04 restart deletes the manager Pod, and before each Helm rollout (A03's admission switches) replaces it | the outgoing Pod's whole log; `manager-POD_UID-previous.log` too when its container had restarted |
+
+A `preserved` event lists the files kept for a failed procedure. A part that cannot be read is a `preserve-failed` event (an outgoing log a `manager-log-lost` event); neither replaces the procedure's own failure. Each read is bounded at 32 MiB: a longer log fails that read and is recorded, never kept truncated.
+
+Log checks (`first-child-held`, `foreign-child-refused`, the refusals and capacity losers) need the message and the object's name on one log line. They search the kept outgoing logs and the current manager — its previous container's log too after an in-place restart — from the creation time of the object they name, so a long log's older lines neither hide a refusal nor exceed the read bound.
 
 ## What it checks
 

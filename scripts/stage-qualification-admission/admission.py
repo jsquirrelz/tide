@@ -31,6 +31,8 @@ STEP_SECONDS = 420
 # Longer than the 30 second Project requeue and the Stage retry backoff, so a
 # refused write had complete opportunities to reappear.
 QUIET_SECONDS = 45
+# Bound of one manager log read; a longer output fails the read rather than losing its head.
+MANAGER_LOG_LIMIT = 32 * 1024**2
 ACTOR = 'admission-qualification'
 FIXTURE_SOURCE = 'admission-qualification-fixture'
 FIXTURE_README = b'# CPU fixture\n'
@@ -107,6 +109,11 @@ class CheckFailed(Failure):
 
 def condition(value, kind):
     return base.condition(value, kind)
+
+
+def restarts(pod):
+    """In-place restarts of a Pod's manager container; only `kubectl logs --previous` still holds the last one's log."""
+    return next((c.get('restartCount', 0) for c in pod.get('status', {}).get('containerStatuses', []) if c.get('name') == 'manager'), 0)
 
 
 def key_of(record):
@@ -236,6 +243,8 @@ class Admission(base.Qualification):
             work()
         except Exception as error:
             self.event('procedure-failed', procedure=label, error=f'{type(error).__name__}: {error}'[:500])
+            # Before its Projects are retired and before the next procedure restarts the manager.
+            self.preserve(label)
             if 'absolute operation deadline' in str(error):
                 raise
         finally:
@@ -294,20 +303,85 @@ class Admission(base.Qualification):
                                                    if v['metadata']['name'] in names], 600)
         self.event('retired', projects=sorted(removed))
 
-    def manager_logs(self):
-        pod = self.wait('current manager', self.manager, 120)
-        return self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager',
-                            limit=32 * 1024**2).decode(errors='replace').splitlines()
+    def preserve(self, procedure):
+        """Keep a failed procedure's manager log and its Projects, Stages, Tasks and Jobs with their status.
 
-    def logged(self, *needles):
-        """Manager log lines naming every needle. JSON log quoting is undone before matching."""
-        lines = (line.replace('\\"', '"') for line in self.manager_logs())
+        Each part is kept on its own. A part that cannot be read is recorded as
+        preserve-failed and never replaces the procedure's own failure.
+        """
+        ns, kept = self.target.namespace, []
+
+        def keep(name, read):
+            try:
+                self.write(name, read())
+                kept.append(name)
+            except Exception as error:
+                self.event('preserve-failed', procedure=procedure, file=name, error=f'{type(error).__name__}: {error}'[:300])
+        try:
+            pods = self.items('pods', '-n', ns, '-l', 'control-plane=controller-manager')
+        except Exception as error:
+            pods = []
+            self.event('preserve-failed', procedure=procedure, file=procedure + '-manager.log', error=f'{type(error).__name__}: {error}'[:300])
+        for pod in pods:
+            prefix = procedure + '-manager' + ('' if len(pods) == 1 else '-' + pod['metadata']['uid'])
+            keep(prefix + '.log', lambda pod=pod: self.manager_log(pod))
+            if restarts(pod):
+                keep(prefix + '-previous.log', lambda pod=pod: self.manager_log(pod, '--previous'))
+
+        def objects():
+            s = self.snapshot()
+            return shared.raw({k: s[k] for k in ('Project', 'Stage', 'Task', 'Job')})
+        keep(procedure + '-objects.json', objects)
+        self.event('preserved', procedure=procedure, files=kept)
+
+    def manager_log(self, pod, *args):
+        return self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--tail=-1', *args,
+                            limit=MANAGER_LOG_LIMIT)
+
+    def keep_outgoing(self, pod):
+        """Keep a manager Pod's log, and its previous container's, before the Pod is replaced."""
+        uid = pod['metadata']['uid']
+        for suffix, args in [('', ())] + ([('-previous', ('--previous',))] if restarts(pod) else []):
+            try:
+                self.write(f'manager-{uid}{suffix}.log', self.manager_log(pod, *args))
+            except Failure as error:
+                self.event('manager-log-lost', podUID=uid, previous=bool(suffix), error=str(error)[:300])
+
+    def manager_logs(self, since):
+        """The current manager's log from `since` on, its previous container's first when it restarted in place."""
+        pod = self.wait('current manager', self.manager, 120)
+        window = ('--since-time=' + since,)
+        data = self.manager_log(pod, '--previous', *window) + b'\n' if restarts(pod) else b''
+        return (data + self.manager_log(pod, *window)).decode(errors='replace').splitlines()
+
+    def logged(self, since, *needles):
+        """Manager log lines naming every needle, from the outgoing logs this run kept and the current manager.
+
+        `since` is the creation time of the object the needles name: no earlier
+        line can name it, so the live read skips a long log's older lines. On a
+        single-node cluster the API server and kubelet share one clock. JSON log
+        quoting is undone before matching.
+        """
+        kept = [line for path in sorted(self.root.glob('manager-*.log'))
+                for line in path.read_bytes().decode(errors='replace').splitlines()]
+        lines = (line.replace('\\"', '"') for line in kept + self.manager_logs(since))
         return [line[:600] for line in lines if all(n in line for n in needles)][:3]
 
+    def switch(self, admission, dispatch):
+        """A rollout replaces the manager Pod, so its log is kept first."""
+        if self.switches not in (None, (admission, dispatch)):
+            pod = self.manager()
+            if pod:
+                self.keep_outgoing(pod)
+            else:
+                self.event('manager-log-lost', podUID=None, previous=False, error='no ready manager before rollout')
+        return super().switch(admission, dispatch)
+
     def restart(self, label):
-        """Delete the manager Pod by UID and wait for its replacement to be Ready."""
+        """Keep the outgoing Pod's log, delete the Pod by UID and wait for its replacement to be Ready."""
         old = self.wait('current manager', self.manager, 120)
         ns, name, uid = self.target.namespace, old['metadata']['name'], old['metadata']['uid']
+        self.keep_outgoing(old)
         self.delete(f'/api/v1/namespaces/{ns}/pods/{name}', uid)
 
         def replaced():
@@ -448,7 +522,7 @@ class Admission(base.Qualification):
             view = replay()
             return view if view['pending'] and not view['admitted'] and len(view['children']) == 1 else None
         held = self.wait('first replay child', first_held)
-        cause = self.logged('exceeded quota', QUOTA)
+        cause = self.logged(project['metadata']['creationTimestamp'], 'exceeded quota', QUOTA)
         self.check('A04.first-child-held', 'quota admits one of two children; the revision stays pending and unsealed; the API names the quota',
                    dict(view=held, quotaRefusal=cause), bool(cause) and len(held['plannerJobs']) == 1)
 
@@ -541,7 +615,8 @@ class Admission(base.Qualification):
         self.save_ledger()
         before = material(foreign)
         code, output, _ = self.approve_current('a04', 'foreign', view['plan']['revision'], view['plan']['digest'])
-        collision = self.wait('foreign collision', lambda: self.logged('pending child identity or ownership collision', stage['metadata']['name']))
+        collision = self.wait('foreign collision', lambda: self.logged(
+            stage['metadata']['creationTimestamp'], 'pending child identity or ownership collision', stage['metadata']['name']))
 
         def observe():
             s = self.snapshot()
@@ -652,7 +727,8 @@ class Admission(base.Qualification):
         project_name = 'neg-' + name
 
         def logged():
-            return self.logged(message, project_name) or None
+            since = self.project(project_name)['metadata']['creationTimestamp']
+            return self.logged(since, message, project_name) or None
         return self.wait('refusal of ' + project_name, logged)
 
     def negative_view(self, name):
@@ -723,7 +799,7 @@ class Admission(base.Qualification):
             loser = losers[0] if len(losers) == 1 else None
             stage = loser and next(v for v in self.snapshot()['Stage'] if v['spec']['parentAdmission']['childKey'] == loser
                                    and v['spec']['projectRef']['name'] == project_name)
-            reasons = stage and self.logged(message, stage['metadata']['name'])
+            reasons = stage and self.logged(stage['metadata']['creationTimestamp'], message, stage['metadata']['name'])
             passed = passed and loser is not None and bool(reasons) and observed[total] <= limit and batches[loser]['children'] == [] \
                 and batches[loser]['pending'] is not None and not batches[loser]['admitted'] and not batches[loser]['seal']
         self.check(f'A03.limit.{name}.{case}', asserts,

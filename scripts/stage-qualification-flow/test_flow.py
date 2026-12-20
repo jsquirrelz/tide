@@ -37,7 +37,7 @@ class World(qualify.Runner):
         self.now, self.fault, self.count = 0., fault, 0
         self.projects, self.stages, self.tasks, self.jobs, self.pods = {}, {}, {}, {}, {}
         self.replicas, self.manager, self.lease, self.lease_expiry = 1, None, '', 0.
-        self.deleted, self.commands = [], []
+        self.deleted, self.commands, self.logs_refused = [], [], False
         # Fixture holds, as the flow layer serves them: every hold starts closed.
         self.gates, self.gate_log, self.created = {}, [], []
         self.spawn()
@@ -230,6 +230,8 @@ class World(qualify.Runner):
             return self.delete(args[args.index('--raw') + 1], json.loads(input_bytes))
         if verb == 'logs':
             assert args[1:3] == ['-n', NS] and '--tail=-1' in args, args
+            if self.logs_refused:
+                raise flow.Failure('kubectl logs: direct process nonzero exit')
             if '--previous' in args:
                 if not self.manager.get('crashed'):
                     raise flow.Failure('previous terminated container not found')
@@ -435,6 +437,62 @@ class FailureRetentionTests(unittest.TestCase):
             restarts = [e for e in f.events if e['step'] == 'manager-restarts']
             self.assertEqual(restarts[-1]['managers'][0]['restartCount'], 1)
             self.assertEqual(restarts[-1]['managers'][0]['lastState'], dict(terminated=dict(exitCode=1, reason='Error')))
+
+    def retained(self, world, directory, procedure='A08'):
+        f = flow.Flow(target(), directory, (procedure,), world, world.sleep)
+        f.diagnose = lambda: dict(conditions={})
+        return f
+
+    def test_a_failed_procedure_keeps_its_objects_with_status(self):
+        world = World()
+        world.create(dict(metadata=dict(name='flow-a08'), spec={}))
+        with tempfile.TemporaryDirectory() as directory:
+            self.retained(world, directory).retain_failure('A08')
+            objects = json.loads((pathlib.Path(directory) / 'A08-objects.json').read_text())
+            self.assertEqual(sorted(objects), ['Job', 'Project', 'Stage', 'Task'])
+            self.assertEqual([p['metadata']['name'] for p in objects['Project']], ['flow-a08'])
+            self.assertIn('budget', objects['Project'][0]['status'])
+
+    def test_an_unreadable_log_or_pod_list_is_recorded_and_the_rest_is_kept(self):
+        for case in ('log', 'pods'):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                world = World()
+                f = self.retained(world, directory)
+                if case == 'log':
+                    world.logs_refused = True
+                else:
+                    f.manager_pods = lambda: (_ for _ in ()).throw(flow.qualify.Unavailable('kubectl get: timeout'))
+                f.retain_failure('A08')
+                self.assertEqual([e['procedure'] for e in f.events if e['step'] == 'preserve-failed'], ['A08'])
+                self.assertFalse(list(pathlib.Path(directory).glob('A08-manager-*')))
+                self.assertTrue((pathlib.Path(directory) / 'A08-objects.json').exists())
+
+    def test_a_killed_or_stopped_manager_keeps_its_outgoing_log(self):
+        for stop, crashed in (('kill_manager', False), ('stop_manager', False), ('kill_manager', True)):
+            with self.subTest(stop=stop, crashed=crashed), tempfile.TemporaryDirectory() as directory:
+                world = World()
+                world.manager['crashed'] = crashed
+                pod = world.manager_pod()['metadata']
+                getattr(self.retained(world, directory), stop)()
+                root = pathlib.Path(directory)
+                self.assertEqual((root / f"manager-{pod['uid']}.log").read_text(), f"log of {pod['name']}\n")
+                self.assertEqual((root / f"manager-{pod['uid']}-previous.log").exists(), crashed)
+
+    def test_a_driver_defect_keeps_the_failed_procedure_evidence_and_ends_the_run(self):
+        world = World()
+        with tempfile.TemporaryDirectory() as directory:
+            f = self.retained(world, directory)
+            f.preflight = f.prepare = lambda: None
+            f.switch = lambda *args: {}
+            f.ledger['run'] = 'offline'
+
+            def defect():
+                raise KeyError('missing field')
+            f.a08 = defect
+            with self.assertRaises(KeyError):
+                f.execute()
+            self.assertEqual([e['procedure'] for e in f.events if e['step'] == 'procedure-failed'], ['A08'])
+            self.assertTrue((pathlib.Path(directory) / 'A08-objects.json').exists())
 
 
 class LoseJobTests(unittest.TestCase):

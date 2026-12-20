@@ -1,4 +1,5 @@
 """Offline controls. Git is real. kubectl, helm, openssl and the tide CLI are fakes; no cluster is contacted."""
+import calendar
 import contextlib
 import copy
 import hashlib
@@ -6,6 +7,7 @@ import io
 import json
 import pathlib
 import tempfile
+import time
 import unittest
 import unittest.mock
 
@@ -20,6 +22,8 @@ NS = 'tide-offline'
 TIDE = '/fixture/tide'
 ROLE = NS + '-manager-role'
 ACCOUNT = NS + '-controller-manager'
+EPOCH = calendar.timegm((2026, 12, 19, 0, 0, 0))
+STAMP = '%Y-%m-%dT%H:%M:%SZ'
 
 
 def target():
@@ -30,6 +34,10 @@ def target():
 def digest_name(kind, *parts):
     project_uid, parent_uid, revision, key = parts
     return admission.expected_task_name(project_uid, parent_uid, revision, key).replace('task-', kind + '-', 1)
+
+
+def stamp(seconds):
+    return time.strftime(STAMP, time.gmtime(EPOCH + int(seconds)))
 
 
 def log_line(name, error):
@@ -45,6 +53,8 @@ class Cluster(base.Runner):
         self.now, self.count, self.commands, self.objects, self.born = 0., 0, [], {}, {}
         self.flags, self.node, self.logs, self.plans, self.deleted = None, NODE, [], {}, []
         self.blobs, self.patched = {}, []
+        # Log lines are (virtual time, text); an in-place container restart keeps the old ones as --previous.
+        self.previous_logs, self.restarted_in_place = None, False
 
     # -- clock and identity
 
@@ -67,7 +77,7 @@ class Cluster(base.Runner):
         key = value['kind'], value['metadata']['name']
         if key in self.objects:
             raise base.Failure(f'{key} already exists')
-        value['metadata'].update(uid=self.uid(), generation=1)
+        value['metadata'].update(uid=self.uid(), generation=1, creationTimestamp=stamp(self.now))
         value.setdefault('status', {})
         self.touch(value)
         self.objects[key] = value
@@ -81,7 +91,17 @@ class Cluster(base.Runner):
         return next((v for v in self.objects.values() if v['metadata']['uid'] == uid), None)
 
     def log(self, name, error):
-        self.logs.append(log_line(name, error))
+        if 'refusal-without-name' in self.faults and 'cannot depend on itself' in error:
+            self.logs += [(self.now, log_line('', error)), (self.now, log_line(name, 'retrying'))]
+            return
+        if 'container-restart-after-refusal' in self.faults and 'cannot depend on itself' in error:
+            # The restarted container never repeats the refusal: only --previous holds it.
+            if not self.restarted_in_place:
+                self.logs.append((self.now, log_line(name, error)))
+                self.previous_logs, self.logs, self.restarted_in_place = self.logs, [], True
+                self.manager_pod()['status']['containerStatuses'] = [dict(name='manager', restartCount=1)]
+            return
+        self.logs.append((self.now, log_line(name, error)))
 
     # -- manager
 
@@ -92,7 +112,12 @@ class Cluster(base.Runner):
         old = self.manager_pod()
         if old:
             del self.objects['Pod', old['metadata']['name']]
-        self.logs = []
+        if 'long-log' in self.faults and old is None:
+            # Logged before any Project exists, and alone longer than the driver's read bound.
+            self.logs = [(self.now, 'x' * (admission.MANAGER_LOG_LIMIT + 1))]
+        else:
+            self.logs = []
+        self.previous_logs = None
         admission_on, dispatch_on = self.flags
         args = [f'--stage-admission-enabled={str(admission_on).lower()}', f'--stage-dispatch-enabled={str(dispatch_on).lower()}']
         self.add(dict(kind='Pod', metadata=dict(name=f'manager-{self.count}', labels={'control-plane': 'controller-manager'}),
@@ -363,6 +388,8 @@ class Cluster(base.Runner):
         code, output = self.run(args, input_bytes)
         if code and not allow_nonzero:
             raise base.Failure('direct process nonzero exit')
+        if len(output) > limit:
+            raise base.Failure('direct output bound')
         return output
 
     def run(self, args, input_bytes):
@@ -458,8 +485,17 @@ class Cluster(base.Runner):
         if verb == 'exec':
             return self.exec(args, input_bytes)
         if verb == 'logs':
-            assert args[3] == self.manager_pod()['metadata']['name']
-            return 0, '\n'.join(self.logs).encode()
+            pod = self.manager_pod()
+            if not pod or args[3] != pod['metadata']['name'] or 'logs-refused' in self.faults:
+                return 1, b'Error from server (NotFound): pods not found'
+            lines = self.logs
+            if '--previous' in args:
+                if self.previous_logs is None:
+                    return 1, b'previous terminated container "manager" not found'
+                lines = self.previous_logs
+            since = next((a.split('=', 1)[1] for a in args if a.startswith('--since-time=')), None)
+            start = calendar.timegm(time.strptime(since, STAMP)) - EPOCH if since else float('-inf')
+            return 0, '\n'.join(line for at, line in lines if at >= start).encode()
         if verb == 'auth':
             allowed = self.allowed('stages/status') or 'rbac-ignored' in self.faults
             return (0, b'yes') if allowed else (1, b'no')
@@ -816,6 +852,78 @@ class ProtocolTests(Fixture):
         self.assertEqual({r['result'] for r in evidence['checks']}, {'FAIL'})
         self.assertEqual({r['observed'] for r in evidence['checks']}, {'not observed'})
         self.assertEqual([c for c in cluster.commands if 'get' not in c], [])
+
+
+class RetentionTests(Fixture):
+    """A failed procedure keeps its evidence before cleanup or a later procedure can remove it."""
+
+    def events(self, q, *steps):
+        return [e for e in self.evidence(q)['events'] if e['step'] in steps]
+
+    def test_a_failed_procedure_keeps_its_manager_log_and_objects_before_its_projects_are_retired(self):
+        q, cluster = self.qualification('decode-records-pending')
+        self.assertEqual(q.run(), 'FAIL')
+        self.assertEqual(self.results(q)['A03.invalid-root.duplicate-key'], 'FAIL')
+        log = (q.root / 'A03-manager.log').read_text().splitlines()
+        self.assertTrue([line for line in log if 'invalid or duplicate manifest child key' in line and 'neg-duplicate-key' in line])
+        objects = json.loads((q.root / 'A03-objects.json').read_text())
+        self.assertEqual(sorted(objects), ['Job', 'Project', 'Stage', 'Task'])
+        project = next(p for p in objects['Project'] if p['metadata']['name'] == 'neg-duplicate-key')
+        self.assertEqual(admission.condition(project, 'StageReady')['reason'], 'RootAdmissionPending')
+        steps = [(e['step'], e.get('procedure')) for e in self.events(q, 'procedure-failed', 'preserved', 'retired')
+                 if e.get('procedure') == 'A03' or 'neg-duplicate-key' in e.get('projects', [])]
+        self.assertEqual(steps, [('procedure-failed', 'A03'), ('preserved', 'A03'), ('retired', None)])
+        self.assertEqual(sorted(p.name for p in q.root.glob('A0[45]-*')), [])
+
+    def test_a_preservation_failure_is_recorded_and_never_replaces_the_procedure_failure(self):
+        q, cluster = self.qualification('decode-records-pending', procedures=('A03', 'A05'))
+        event = q.event
+
+        def failing(step, **fields):
+            if step == 'procedure-failed':
+                cluster.faults.add('logs-refused')
+            return event(step, **fields)
+        q.event = failing
+        self.assertEqual(q.run(), 'FAIL')
+        failed = self.events(q, 'procedure-failed')
+        self.assertEqual([(e['procedure'], e['error']) for e in failed], [('A03', 'CheckFailed: A03.invalid-root.duplicate-key')])
+        self.assertEqual({e['procedure'] for e in self.events(q, 'preserve-failed')}, {'A03'})
+        self.assertFalse((q.root / 'A03-manager.log').exists())
+        self.assertTrue((q.root / 'A03-objects.json').exists())
+        self.assertEqual({v for k, v in self.results(q).items() if k.startswith('A05.')}, {'PASS'})
+
+    def test_each_restart_keeps_the_outgoing_manager_log(self):
+        q, cluster = self.qualification(procedures=('A04',))
+        self.assertEqual(q.run(), 'PASS')
+        restarts = self.events(q, 'restart')
+        self.assertEqual(len(restarts), 3)
+        logs = [(q.root / f"manager-{e['before']}.log").read_text() for e in restarts]
+        self.assertIn('exceeded quota: ' + admission.QUOTA, logs[0])
+        self.assertIn('cannot patch resource', logs[1])
+
+    def test_a_refusal_logged_before_an_in_place_container_restart_is_found(self):
+        q, cluster = self.qualification('container-restart-after-refusal', procedures=('A03',))
+        self.assertEqual(q.run(), 'PASS', self.events(q, 'procedure-failed'))
+        self.assertTrue(cluster.restarted_in_place)
+        reason = next(r for r in self.evidence(q)['checks'] if r['id'] == 'A03.invalid-root.self')['observed']['reason']
+        self.assertTrue(all('child cannot depend on itself' in line and 'neg-self' in line for line in reason) and reason)
+        # The rollout that switches admission off keeps the outgoing Pod's log and its previous container's.
+        contested = self.events(q, 'contested-admission')[0]
+        outgoing = contested['disabled']['previousManagerPodUID']
+        self.assertIn('child cannot depend on itself', (q.root / f'manager-{outgoing}-previous.log').read_text())
+        self.assertTrue((q.root / f"manager-{contested['enabled']['previousManagerPodUID']}.log").exists())
+
+    def test_a_refusal_is_found_when_the_whole_manager_log_exceeds_the_read_bound(self):
+        q, cluster = self.qualification('long-log', procedures=('A03',))
+        self.assertEqual(q.run(), 'PASS', self.events(q, 'procedure-failed'))
+        # A log over the bound is not kept at the rollout, and the loss is recorded.
+        self.assertTrue(self.events(q, 'manager-log-lost'))
+
+    def test_a_refusal_counts_only_with_its_project_on_the_same_line(self):
+        q, cluster = self.qualification('refusal-without-name', procedures=('A03',))
+        self.assertEqual(q.run(), 'FAIL')
+        self.assertEqual(self.results(q)['A03.invalid-root.self'], 'FAIL')
+        self.assertIn('timed out: refusal of neg-self', self.events(q, 'procedure-failed')[0]['error'])
 
 
 class ViewTests(unittest.TestCase):
