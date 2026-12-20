@@ -647,7 +647,9 @@ func TestStageOutcomeDispatchHoldsOriginalLoopDeadline(t *testing.T) {
 		if boundary != "before reservation" {
 			wantReserved = 10
 		}
-		if boundary == "after binding" {
+		// The creation receipt commits Create: a hold observed after it refuses
+		// binding and activation and leaves the suspended Job to recovery.
+		if boundary == "after creation intent" || boundary == "after binding" {
 			wantJobs = 1
 		}
 		if len(jobs.Items) != wantJobs || api.creates != wantJobs || r.Deps.Reservations.TotalReservedForProject(p) != wantReserved {
@@ -707,8 +709,15 @@ func TestStageOutcomeDispatchComposesOriginalLoopCoverage(t *testing.T) {
 			t.Fatal(err)
 		}
 		if wantError {
-			if api.creates != 0 || s.Status.VerificationExecution.Reservation == nil || s.Status.VerificationExecution.DispatchStartedAt == nil {
-				t.Fatal("held loop lost conservative creation coverage or created Job")
+			// The hold is first observed after the creation receipt, which commits
+			// Create; it refuses binding and activation of that one suspended Job.
+			var jobs batchv1.JobList
+			if err := api.List(ctx, &jobs, client.InNamespace(s.Namespace)); err != nil {
+				t.Fatal(err)
+			}
+			e := s.Status.VerificationExecution
+			if api.creates != 1 || len(jobs.Items) != 1 || jobs.Items[0].Spec.Suspend == nil || !*jobs.Items[0].Spec.Suspend || e.Reservation == nil || e.DispatchStartedAt == nil || e.JobUID != "" {
+				t.Fatal("held loop lost conservative creation coverage or bound or activated its Job")
 			}
 		} else if job == nil || api.creates != 1 || job.Spec.Suspend == nil || *job.Spec.Suspend {
 			t.Fatal("loop equality or nonmember spend held admitted Job")

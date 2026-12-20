@@ -39,7 +39,7 @@ import (
 // This qualifies API receipt and suspended Job recovery. Admission/transport
 // callbacks are fixture-only; it does not qualify a running Task executor.
 var _ = Describe("Stage Task Job binding through the API", Label("envtest", "stage-task-job-bind"), func() {
-	It("retries native reference churn only inside the original creation callback", func() {
+	It("leaves the attempt unstarted when native references churn inside the creation callback", func() {
 		ctx := context.Background()
 		for _, continuous := range []bool{false, true} {
 			ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{GenerateName: "native-retry-"}}
@@ -71,8 +71,7 @@ var _ = Describe("Stage Task Job binding through the API", Label("envtest", "sta
 			lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "native-reference-retry")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(lease.Run(ctx, func(ctx context.Context) error {
-				changes, callbacks := 0, 0
-				var firstDispatch *metav1.Time
+				changes, callbacks, inside := 0, 0, false
 				admission := &podjob.EndpointAdmission{Reader: k8sClient, ExecutorCapacity: 2, WatchNamespace: ns.Name}
 				binder := stageTaskJobBinder{Reader: k8sClient, Client: k8sClient,
 					Build: func(_ context.Context, task *tidev1.Task, _ *tidev1.Project) (*batchv1.Job, error) {
@@ -81,18 +80,17 @@ var _ = Describe("Stage Task Job binding through the API", Label("envtest", "sta
 					CreateWithIntent: func(ctx context.Context, job *batchv1.Job, intent func(context.Context) error) error {
 						return admission.CreateWithIntent(ctx, k8sClient, job, func(ctx context.Context) error {
 							callbacks++
+							inside = true
+							defer func() { inside = false }()
 							return intent(ctx)
 						})
 					},
 					Check: func(ctx context.Context, task *tidev1.Task, p *tidev1.Project, _ *batchv1.Job) error {
-						if firstDispatch == nil && task.Status.StageExecution.DispatchStartedAt != nil {
-							firstDispatch = task.Status.StageExecution.DispatchStartedAt.DeepCopy()
-						}
 						if err := lease.CheckProject(ctx, p); err != nil {
 							return err
 						}
 						_, err := stageadmission.ObserveNativeRead(ctx, repo, func(*gogit.Repository) (bool, error) {
-							if task.Status.StageExecution.DispatchStartedAt != nil && task.Status.StageExecution.JobUID == "" && (continuous || changes == 0) {
+							if inside && task.Status.StageExecution.DispatchStartedAt == nil && (continuous || changes == 0) {
 								changes++
 								name := plumbing.ReferenceName("refs/tide/fixture/" + strings.Repeat("a", changes))
 								if err := repo.Storer.SetReference(plumbing.NewHashReference(name, plumbing.NewHash(strings.Repeat("b", 40)))); err != nil {
@@ -104,25 +102,30 @@ var _ = Describe("Stage Task Job binding through the API", Label("envtest", "sta
 						return err
 					},
 				}
-				bound, job, err := binder.Ensure(ctx, task)
+				// Churn inside the creation callback holds creation before the
+				// dispatch start is recorded, so the attempt stays unstarted.
+				_, _, err := binder.Ensure(ctx, task)
+				Expect(errors.Is(err, stageadmission.ErrNativeReferencesChanged)).To(BeTrue())
+				Expect(changes).To(Equal(1))
+				Expect(callbacks).To(Equal(1))
 				Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 				Expect(task.Status.StageExecution.ID).To(Equal(original.ID))
 				Expect(task.Status.StageExecution.Attempt).To(Equal(original.Attempt))
 				Expect(task.Status.StageExecution.RequestedAt.Equal(&original.RequestedAt)).To(BeTrue())
 				Expect(task.Status.StageExecution.Reservation.Cents).To(Equal(original.Reservation.Cents))
 				Expect(task.Status.StageExecution.Reservation.ReservedAt.Equal(&original.Reservation.ReservedAt)).To(BeTrue())
-				Expect(firstDispatch).NotTo(BeNil())
-				Expect(task.Status.StageExecution.DispatchStartedAt.Equal(firstDispatch)).To(BeTrue())
-				Expect(callbacks).To(Equal(1))
+				Expect(task.Status.StageExecution.DispatchStartedAt).To(BeNil())
+				Expect(task.Status.StageExecution.JobUID).To(BeEmpty())
+				var jobs batchv1.JobList
+				Expect(k8sClient.List(ctx, &jobs, client.InNamespace(ns.Name))).To(Succeed())
+				Expect(jobs.Items).To(BeEmpty())
+				bound, job, err := binder.Ensure(ctx, task)
+				Expect(callbacks).To(Equal(2))
 				if continuous {
 					Expect(errors.Is(err, stageadmission.ErrNativeReferencesChanged)).To(BeTrue())
 					Expect(changes).To(Equal(2))
-					Expect(task.Status.StageExecution.DispatchStartedAt).NotTo(BeNil())
-					Expect(task.Status.StageExecution.JobUID).To(BeEmpty())
-					_, _, retryErr := binder.Ensure(ctx, task)
-					Expect(retryErr).To(HaveOccurred())
-					Expect(callbacks).To(Equal(1))
-					var jobs batchv1.JobList
+					Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+					Expect(task.Status.StageExecution.DispatchStartedAt).To(BeNil())
 					Expect(k8sClient.List(ctx, &jobs, client.InNamespace(ns.Name))).To(Succeed())
 					Expect(jobs.Items).To(BeEmpty())
 					return nil
@@ -131,6 +134,7 @@ var _ = Describe("Stage Task Job binding through the API", Label("envtest", "sta
 					return err
 				}
 				Expect(changes).To(Equal(1))
+				Expect(bound.Status.StageExecution.DispatchStartedAt).NotTo(BeNil())
 				Expect(bound.Status.StageExecution.JobUID).To(Equal(string(job.UID)))
 				Expect(*job.Spec.Suspend).To(BeTrue())
 				Expect(k8sClient.Delete(ctx, job)).To(Succeed())

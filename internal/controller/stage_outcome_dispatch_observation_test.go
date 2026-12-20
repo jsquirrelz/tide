@@ -147,14 +147,14 @@ func TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries(t *testing.T) {
 		if e.ID != original.ID || e.Input != original.Input || !e.RequestedAt.Equal(&original.RequestedAt) || e.Reservation == nil || e.Reservation.Cents != 10 || e.JobUID != string(job.UID) || e.DispatchStartedAt == nil || api.creates != 1 || e.Settled || job.Spec.Suspend == nil || *job.Spec.Suspend {
 			t.Fatal("complete chain lost original protected attempt or duplicated work")
 		}
-		// One retained preparation, one estimate, and fourteen independent
+		// One retained preparation, one estimate, and twelve independent
 		// dispatch checks each including two separate financial observations.
 		inputReads := counter.reads[plumbing.NewHash(original.Input.Commit)]
-		if inputReads != 44 {
+		if inputReads != 38 {
 			t.Fatalf("complete admission changed independent input obligations: %d", inputReads)
 		}
 		final.check(t, counter.reads)
-		if final.catalogs.Load() != 44 {
+		if final.catalogs.Load() != 38 {
 			t.Fatalf("complete admission omitted independent fresh catalogs: %d", final.catalogs.Load())
 		}
 		return nil
