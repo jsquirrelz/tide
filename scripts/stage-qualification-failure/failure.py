@@ -231,7 +231,7 @@ PROCEDURES = {
 
 TASK_TYPES = ('StageReady', 'StageCheckReady')
 # Each of these leaves a Task or Stage short of the success its wait expects.
-U = ('TaskExecutorFailed', 'TaskExecutorUnknown', 'TaskCheckFailed', 'TaskInfrastructureExhausted', 'TaskIntegrationIncomplete',
+U = ('TaskExecutorFailed', 'TaskExecutorUnknown', 'TaskCheckUnknown', 'TaskCheckFailed', 'TaskInfrastructureExhausted', 'TaskIntegrationIncomplete',
      'TaskIntegrationRecheckExhausted', 'TaskCheckRepairable', 'StageOutcomeFailed', 'StageOutcomeUnknown', 'StageRepairExhausted',
      'StageRepairApprovalRequired', 'StageRepairDisabled', 'StageVerificationBlocked', 'TaskFailedHalt')
 TOUR, BOUND = 'FAILURE_A07_TOUR', 'FAILURE_A07_BOUND'

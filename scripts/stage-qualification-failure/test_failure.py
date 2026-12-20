@@ -970,6 +970,12 @@ class Budgets(unittest.TestCase):
                 else:
                     self.assertEqual((found['type'], found['reason']), ('state', row))
         self.assertGreater(cases, 300)
+        # A check that settled Unknown stops its Task at that revision. Live a07-stale stalled on it for 150 s.
+        value = universe()
+        find(value, 'task', 'early')['status']['conditions'].append(cond('StageReady', 'False', 'TaskCheckUnknown', 'shown'))
+        with scripted('a07-stale', lambda q: value) as q, self.assertRaises(failure.Contradiction) as caught:
+            wait_in(q, 'a07-stale', 'early acceptance', quiet_ctx())
+        self.assertEqual((caught.exception.observed['childKey'], caught.exception.observed['reason']), ('early', 'TaskCheckUnknown'))
         # The rows every wait shares: the manager's switches, a disabled runtime and disabled dispatch.
         self.assertEqual({(r[0], t, x) for r in failure.GLOBAL for t in r[2] for x in r[3]},
                          {('project', 'StageAdmissionEnabled', 'DisabledByManager'), ('project', 'StageDispatchEnabled', 'DisabledByManager'),
