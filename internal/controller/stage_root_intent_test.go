@@ -301,7 +301,7 @@ func (w *stageIntentLostResponse) Update(ctx context.Context, obj client.Object,
 }
 
 var _ = Describe("Default root materialization and seal", Label("envtest", "stage-root-admission"), func() {
-	for _, scenario := range []string{rootLostChildResponse, rootLostSealResponse, rootUnexpectedWork, "changed child", "changed policy", "terminal missing output", "terminal invalid output", "missing Task output", "unbound Task output", "recover unbound Task Job", "recover started Task Job", "recover terminal Task Job", "recover deleting Task Job", "Task dispatch", "Task executor failed", "Task verifier blocked", "Task acceptance", "Task infrastructure recovery", "Task infrastructure exhaustion", "Task integration failure", "Task integration recheck", "Task recheck expiry", "Task suspended recheck expiry", "nested stages", "unsupported planning", "filter planning", "tournament planning", "Stage quality filter", "Stage quality tournament", "Stage quality repair", "Stage quality task", "Stage quality bounded", "Stage quality exhaustion", "Stage quality approval", "no work", "invalid no-work evidence", "missing Task acceptance contract"} {
+	for _, scenario := range []string{rootLostChildResponse, rootLostSealResponse, rootUnexpectedWork, "changed child", "changed policy", "terminal missing output", "terminal invalid output", "missing Task output", "unbound Task output", "recover unbound Task Job", "recover started Task Job", "recover terminal Task Job", "recover deleting Task Job", "Task dispatch", "Task executor failed", "Task verifier blocked", "Task acceptance", "Task infrastructure recovery", "Task infrastructure exhaustion", "Task integration failure", "Task integration recheck", "Task recheck expiry", "Task suspended recheck expiry", "nested stages", "unsupported planning", "filter planning", "tournament planning", "Stage quality filter", "Stage quality tournament", "Stage quality repair", "Stage quality late repair", "Stage quality task", "Stage quality bounded", "Stage quality exhaustion", "Stage quality approval", "no work", "invalid no-work evidence", "missing Task acceptance contract"} {
 		failure := scenario
 		round := scenario == "filter planning" || scenario == "tournament planning" || repairRoundScenario(scenario)
 		if scenario == "Task dispatch" || scenario == "Task executor failed" || scenario == "Task integration failure" || scenario == "Task verifier blocked" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) || scenario == "recover unbound Task Job" || scenario == "recover started Task Job" || scenario == "recover terminal Task Job" || scenario == "recover deleting Task Job" || scenario == "unbound Task output" || scenario == "missing Task output" || scenario == "terminal missing output" || scenario == "terminal invalid output" || scenario == "nested stages" || scenario == "unsupported planning" || round || stageRepairScenario(scenario) || scenario == "no work" || scenario == "invalid no-work evidence" || scenario == "missing Task acceptance contract" {
@@ -315,13 +315,13 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 			project.Spec.StageLimits = &tidev1.StageLimits{MaxActiveTasks: new(int32(2)), MaxActiveStages: new(int32(1))}
 			if stageRepairScenario(scenario) {
 				v := &tidev1.StageVerificationPolicy{MaxRepairAttempts: new(int32(0)), BudgetCents: new(int64(1000)), Commands: new([]string{"test -s children.json"})}
-				if scenario == "Stage quality repair" || scenario == "Stage quality task" || scenario == "Stage quality bounded" || round {
+				if lateRepairWindowScenario(scenario) || scenario == "Stage quality task" || scenario == "Stage quality bounded" || round {
 					v.MaxRepairAttempts = new(int32(1))
 				}
 				if scenario == "Stage quality approval" {
 					v.OnExhaustion = new("requireApproval")
 				}
-				if scenario == "Stage quality repair" || scenario == "Stage quality task" {
+				if lateRepairWindowScenario(scenario) || scenario == "Stage quality task" {
 					// The A05 qualification window: shorter than the default planner
 					// and executor caps.
 					v.MaxDuration = &metav1.Duration{Duration: 12 * time.Minute}

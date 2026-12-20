@@ -45,6 +45,12 @@ func repairRoundScenario(scenario string) bool {
 	return scenario == "Stage quality filter" || scenario == "Stage quality tournament"
 }
 
+// Both run in the A05 qualification window; the late one settles its
+// evaluation after the window's activation headroom has passed.
+func lateRepairWindowScenario(scenario string) bool {
+	return scenario == "Stage quality repair" || scenario == "Stage quality late repair"
+}
+
 func stageRepairScenario(scenario string) bool {
 	return strings.HasPrefix(scenario, "Stage quality ")
 }
@@ -111,6 +117,25 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	job.Status.Succeeded = 1
 	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: "True", LastTransitionTime: finished}, {Type: batchv1.JobComplete, Status: "True", LastTransitionTime: finished}}
 	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+	if scenario == "Stage quality late repair" {
+		// A05 reached the repair slot 146 s after the evaluation finished, past
+		// its 144 s activation headroom. A repair requested that late still fits
+		// the window from its own request, as a Task check does, rather than parking.
+		late := finished.Add(4 * time.Minute)
+		r.OutcomeNow = func() time.Time { return late }
+		defer func() { r.OutcomeNow = nil }()
+		for range 2 {
+			Expect(reconcile()).To(Succeed())
+		}
+		p := scope.Status.PlannerExecution
+		Expect(p.TargetRevision).To(Equal(int64(2)), "%v", scope.Status.Conditions)
+		Expect(p.RequestedAt.Time).To(BeTemporally("==", late))
+		repair, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
+		Expect(err).NotTo(HaveOccurred())
+		remaining := int(e.RequestedAt.Add(12*time.Minute).Sub(late) / time.Second)
+		Expect(repair.Caps.WallClockSeconds).To(Equal(remaining - int(podjob.DefaultWallClockGraceSeconds) - remaining/4))
+		return
+	}
 	estimate := r.Deps.ReserveEstimateCents
 	if scenario == "Stage quality repair" {
 		r.Deps.ReserveEstimateCents = 1000

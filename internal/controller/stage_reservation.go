@@ -64,8 +64,9 @@ func (r *StageReconciler) verifyStageDispatchInput(checkCtx context.Context, cur
 	if err != nil {
 		return nil, err
 	}
-	writer := r.stageIntentWriter(repo, project, lease)
-	observed, err := writer.Ensure(checkCtx, current, input, current.Status.PlannerExecution.Attempt, current.Status.PlannerExecution.RequestedAt)
+	requested := current.Status.PlannerExecution.RequestedAt
+	writer := r.stageIntentWriter(repo, project, lease, requested.Time)
+	observed, err := writer.Ensure(checkCtx, current, input, current.Status.PlannerExecution.Attempt, requested)
 	if err != nil {
 		return nil, err
 	}

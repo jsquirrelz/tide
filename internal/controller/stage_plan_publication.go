@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"time"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -290,7 +291,12 @@ func (r *StageReconciler) advanceStageRound(ctx context.Context, repo *gogit.Rep
 	}
 	e := scope.Status.PlannerExecution
 	next := &stageadmission.PlannerRoundStep{Prior: append(slices.Clone(step.Prior), e.ID)}
-	input, owner, err := r.stagePlannerInputAt(ctx, repo, scope, next)
+	clock := time.Now
+	if current.Repair != nil {
+		clock = r.stageOutcomeNow
+	}
+	requested := metav1.NewTime(clock().UTC().Truncate(time.Second))
+	input, owner, err := r.stagePlannerInputAt(ctx, repo, scope, next, requested.Time)
 	if err != nil {
 		return true, err
 	}
@@ -298,11 +304,11 @@ func (r *StageReconciler) advanceStageRound(ctx context.Context, repo *gogit.Rep
 		return true, fmt.Errorf("stage planning round changed before next slot")
 	}
 	if current.Repair != nil {
-		_, err = r.ensureStageRepairSlot(ctx, repo, scope, project, lease, input, e.Attempt+1)
+		_, err = r.ensureStageRepairSlot(ctx, repo, scope, project, lease, input, e.Attempt+1, requested)
 		return true, err
 	}
-	writer := r.stageIntentWriter(repo, project, lease)
-	_, err = writer.Ensure(ctx, scope, input, e.Attempt+1, metav1.Now())
+	writer := r.stageIntentWriter(repo, project, lease, requested.Time)
+	_, err = writer.Ensure(ctx, scope, input, e.Attempt+1, requested)
 	return true, err
 }
 

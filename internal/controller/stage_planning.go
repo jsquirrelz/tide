@@ -125,35 +125,38 @@ func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *
 		// A manager restart with dispatch disabled can observe a later
 		// requested slot. Rebuild that slot and revalidate its original inputs.
 		var position *stageadmission.PlannerRoundStep
+		requested := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
 		if scope.Status.PlannerExecution != nil {
 			retained, err := stageadmission.ReadPlannerExecutionInput(workCtx, repo, scope)
 			if err != nil {
 				return err
 			}
 			position = retained.Round
+			requested = scope.Status.PlannerExecution.RequestedAt
 		}
-		input, project, err := r.stagePlannerInputAt(workCtx, repo, scope, position)
+		input, project, err := r.stagePlannerInputAt(workCtx, repo, scope, position, requested.Time)
 		if err != nil {
 			return err
 		}
-		writer := r.stageIntentWriter(repo, project, lease)
+		writer := r.stageIntentWriter(repo, project, lease, requested.Time)
 		attempt := int32(1)
 		if scope.Status.PlannerExecution != nil {
 			attempt = scope.Status.PlannerExecution.Attempt
 		}
-		result, err = writer.Ensure(workCtx, scope, input, attempt, metav1.Now())
+		result, err = writer.Ensure(workCtx, scope, input, attempt, requested)
 		return err
 	})
 	return result, err
 }
 
-func (r *StageReconciler) stageIntentWriter(repo *gogit.Repository, project *tidev1.Project, lease *stageadmission.AdmissionLease) stageadmission.PlannerIntentWriter {
+// The requested time is the one the writer records; a repair slot pins its cap to it.
+func (r *StageReconciler) stageIntentWriter(repo *gogit.Repository, project *tidev1.Project, lease *stageadmission.AdmissionLease, requested time.Time) stageadmission.PlannerIntentWriter {
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	return stageadmission.PlannerIntentWriter{Reader: r.APIReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email, Check: func(checkCtx context.Context, current *tidev1.Stage, expected *stageadmission.PlannerInput) error {
 		if err := lease.CheckProject(checkCtx, project); err != nil {
 			return err
 		}
-		actual, owner, err := r.stagePlannerInputAt(checkCtx, repo, current, expected.Round)
+		actual, owner, err := r.stagePlannerInputAt(checkCtx, repo, current, expected.Round, requested)
 		if err != nil {
 			return err
 		}
@@ -173,10 +176,15 @@ func (r *StageReconciler) stageIntentWriter(repo *gogit.Repository, project *tid
 }
 
 func (r *StageReconciler) stagePlannerInput(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) (*stageadmission.PlannerInput, *tidev1.Project, error) {
-	return r.stagePlannerInputAt(ctx, repo, scope, nil)
+	var requested time.Time
+	if p := scope.Status.PlannerExecution; p != nil {
+		requested = p.RequestedAt.Time
+	}
+	return r.stagePlannerInputAt(ctx, repo, scope, nil, requested)
 }
 
-func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, position *stageadmission.PlannerRoundStep) (*stageadmission.PlannerInput, *tidev1.Project, error) {
+// requested is when the slot is, or was, requested; only a repair reads it.
+func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, position *stageadmission.PlannerRoundStep, requested time.Time) (*stageadmission.PlannerInput, *tidev1.Project, error) {
 	admission, err := stageadmission.ReadContainingAdmission(ctx, r.APIReader, repo, scope)
 	if err != nil {
 		return nil, nil, err
@@ -222,7 +230,7 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 			return nil, nil, err
 		}
 		revision = scope.Spec.Plan.Revision + 1
-		if caps.WallClockSeconds, err = stageRepairPlannerWorkerSeconds(ctx, repo, scope, repair.LoopID, caps.WallClockSeconds); err != nil {
+		if caps.WallClockSeconds, err = stageRepairPlannerWorkerSeconds(ctx, repo, scope, repair.LoopID, caps.WallClockSeconds, requested); err != nil {
 			return nil, nil, err
 		}
 	}

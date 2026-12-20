@@ -104,11 +104,16 @@ func (r *StageReconciler) reconcileStageRepair(ctx context.Context, repo *gogit.
 }
 
 // A repair planner joins the original verification window, so its worker cap
-// fits what the requesting evaluation left of it, with Job grace and bounded
-// activation headroom, as Task checks and outcomes do. The settled evaluation's
-// archived finish pins the cap, so every rederivation of the same repair input
-// agrees. Desired policy cannot enlarge the window; one without room parks.
-func stageRepairPlannerWorkerSeconds(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, loopID string, defaultSeconds int32) (int32, error) {
+// fits what remains of it when the repair is requested, with Job grace and
+// bounded activation headroom, as a Task check's does. The retained request
+// pins the cap, so every rederivation of the same repair input agrees. The
+// evaluation's finish is no pin: settlement trails it by an unbounded delay
+// that would consume the activation headroom and park a repair the window
+// still holds. Desired policy cannot enlarge the window; one without room parks.
+func stageRepairPlannerWorkerSeconds(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, loopID string, defaultSeconds int32, requested time.Time) (int32, error) {
+	if requested.IsZero() {
+		return 0, fmt.Errorf("repair planner requires its requested clock")
+	}
 	_, settlement, err := stageadmission.ReadOutcomeExecutionSettlement(ctx, repo, scope)
 	if err != nil {
 		return 0, err
@@ -117,11 +122,14 @@ func stageRepairPlannerWorkerSeconds(ctx context.Context, repo *gogit.Repository
 	if finished == nil {
 		return 0, fmt.Errorf("repair requires the settled evaluation's finish time")
 	}
+	if requested.Before(finished.Time) {
+		return 0, fmt.Errorf("repair requested before its evaluation finished")
+	}
 	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, scope)
 	if err != nil {
 		return 0, err
 	}
-	worker, err := stageRepairWindowWorkerSeconds(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, input.Subject.Stage, loopID, finished.Time, int64(defaultSeconds), "planner")
+	worker, err := stageRepairWindowWorkerSeconds(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, input.Subject.Stage, loopID, requested, int64(defaultSeconds), "planner")
 	return int32(worker), err
 }
 
@@ -358,14 +366,16 @@ func (r *StageReconciler) repairAccounting(repo *gogit.Repository, lease *stagea
 
 func (r *StageReconciler) prepareStageRepair(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) (*tidev1.Stage, error) {
 	var position *stageadmission.PlannerRoundStep
+	requested := metav1.NewTime(r.stageOutcomeNow().UTC().Truncate(time.Second))
 	if isStageRepairPlanner(scope) {
 		retained, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
 		if err != nil {
 			return nil, err
 		}
 		position = retained.Round
+		requested = scope.Status.PlannerExecution.RequestedAt
 	}
-	input, owner, err := r.stagePlannerInputAt(ctx, repo, scope, position)
+	input, owner, err := r.stagePlannerInputAt(ctx, repo, scope, position, requested.Time)
 	if err != nil {
 		return nil, err
 	}
@@ -379,18 +389,19 @@ func (r *StageReconciler) prepareStageRepair(ctx context.Context, repo *gogit.Re
 	if owner.ResourceVersion != project.ResourceVersion {
 		return nil, fmt.Errorf("repair authority changed")
 	}
-	return r.ensureStageRepairSlot(ctx, repo, scope, project, lease, input, attempt)
+	return r.ensureStageRepairSlot(ctx, repo, scope, project, lease, input, attempt, requested)
 }
 
 // Record every paid slot before reservation, including reviews and merges.
 // Replaying a lost write uses the same immutable position in the original loop.
-func (r *StageReconciler) ensureStageRepairSlot(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease, input *stageadmission.PlannerInput, attempt int32) (*tidev1.Stage, error) {
+// The requested time pins the slot's worker cap and becomes its receipt's.
+func (r *StageReconciler) ensureStageRepairSlot(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease, input *stageadmission.PlannerInput, attempt int32, requested metav1.Time) (*tidev1.Stage, error) {
 	if input.Repair == nil {
 		return nil, fmt.Errorf("repair authority changed")
 	}
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	check := func(ctx context.Context, current *tidev1.Stage, expected *stageadmission.PlannerInput) error {
-		actual, p, err := r.stagePlannerInputAt(ctx, repo, current, expected.Round)
+		actual, p, err := r.stagePlannerInputAt(ctx, repo, current, expected.Round, requested.Time)
 		if err != nil {
 			return err
 		}
@@ -418,7 +429,7 @@ func (r *StageReconciler) ensureStageRepairSlot(ctx context.Context, repo *gogit
 		return lease.CheckProject(ctx, p)
 	}
 	writer := stageadmission.PlannerIntentWriter{Reader: r.APIReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email, Check: check}
-	prepared, err := writer.Ensure(ctx, scope, input, attempt, metav1.NewTime(r.stageOutcomeNow()))
+	prepared, err := writer.Ensure(ctx, scope, input, attempt, requested)
 	if err != nil {
 		return nil, err
 	}
