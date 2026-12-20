@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { createRecorder, isMutatingMethod, missingObservations, parseArgs, VIEWPORTS } from "./checks.mjs";
+import { createRecorder, isMutatingMethod, missingObservations, openEventStreams, parseArgs, VIEWPORTS } from "./checks.mjs";
 import { startProxy } from "./proxy.mjs";
 
 export { delay };
@@ -20,6 +20,9 @@ async function openSession({ origin, debugPort }) {
   const listeners = new Set();
   let next = 0, sessionId;
   let phase = "setup";
+  // Cross-document navigations of the main frame; each request records the
+  // document that issued it, so streams of an unloaded page never count.
+  let doc = 0;
   const phases = new Map([["setup", { allowStatuses: [] }]]);
   const requests = new Map();
   const mutations = [], httpErrors = [], exceptions = [];
@@ -36,10 +39,11 @@ async function openSession({ origin, debugPort }) {
       return;
     }
     if (!sessionId || received !== sessionId) return;
+    if (method === "Page.frameNavigated" && !params.frame.parentId) doc += 1;
     if (method === "Runtime.exceptionThrown") exceptions.push({ phase, text: params.exceptionDetails?.exception?.className ?? params.exceptionDetails?.text ?? "exception" });
     if (method === "Network.requestWillBeSent") {
       const { requestId, request, type } = params;
-      requests.set(requestId, { requestId, method: request.method, url: request.url, type, phase, status: null, finished: false, failed: null, messages: [] });
+      requests.set(requestId, { requestId, method: request.method, url: request.url, type, phase, doc, status: null, finished: false, failed: null, messages: [] });
       if (isMutatingMethod(request.method)) mutations.push({ phase, method: request.method, url: redact(request.url) });
     }
     if (method === "Network.responseReceived") {
@@ -120,6 +124,10 @@ async function openSession({ origin, debugPort }) {
         } catch { /* evicted from the buffer; try an older one */ }
       }
       return undefined;
+    },
+    /** Paths of the event streams the current document holds open. */
+    openStreams() {
+      return openEventStreams([...requests.values()], doc);
     },
     streams(match) {
       return [...requests.values()].filter(r => r.type === "EventSource" && match(r.url));

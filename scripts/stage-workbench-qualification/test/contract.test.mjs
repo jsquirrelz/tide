@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ROLE_LABELS } from "../lib/checks.mjs";
+import { MAX_EVENT_STREAMS, ROLE_LABELS } from "../lib/checks.mjs";
 import * as probes from "../lib/probes.mjs";
 
 const repo = new URL("../../../", import.meta.url);
@@ -17,6 +17,10 @@ test("every relied-on token exists in its source file", () => {
 test("role labels mirror BudgetPane.tsx", () => {
   const pane = source("dashboard/web/src/workbench/BudgetPane.tsx");
   for (const [role, label] of Object.entries(ROLE_LABELS)) assert.ok(pane.includes(`${role}: "${label}"`), role);
+});
+
+test("the event-stream bound mirrors sse.ts", () => {
+  assert.ok(source("dashboard/web/src/lib/sse.ts").includes(`export const MAX_SSE_CONNECTIONS = ${MAX_EVENT_STREAMS};`));
 });
 
 test("probes are self-contained page functions", () => {

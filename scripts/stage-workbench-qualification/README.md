@@ -186,6 +186,7 @@ A selection has settled once the Project snapshot has rendered (`lib/checks.mjs`
 - `link:name-only:<project>`, `workbench:<project>:disclosure`, `deep-link:<project>:<Kind>/<name>:{url,status,tree}` — the name-only workbench link resolves the exact legacy UID; the explorer carries the legacy disclosure; every legacy scope opens by UID.
 - `workbench:<stage>:stages` — each Stage Project of the same release still opens as a Stage run.
 - `width:{1440,1280,390}` — a legacy Task deep link at each width without horizontal overflow, plus screenshots of the old Plan link.
+- `event-streams:{legacy-panels:<project>,legacy-link:#/plan/<plan>,workbench:<width>}` — the page holds at most `MAX_EVENT_STREAMS` (4, the SPA's `MAX_SSE_CONNECTIONS`) open event streams, never two for one URL. Counted from the DevTools network log: `EventSource` requests of the current document that neither finished nor failed.
 
 ## Observations producer
 

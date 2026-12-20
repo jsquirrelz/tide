@@ -193,6 +193,26 @@ export function streamMatches(href, project, source) {
   return Object.entries(want).every(([k, v]) => url.searchParams.getAll(k).length === 1 && url.searchParams.get(k) === v);
 }
 
+/**
+ * The SPA's bound on same-origin event streams a page holds at once
+ * (MAX_SSE_CONNECTIONS in dashboard/web/src/lib/sse.ts). Chrome allows six
+ * HTTP/1.1 connections per origin; past it, navigations and fetches stall.
+ */
+export const MAX_EVENT_STREAMS = 4;
+
+/**
+ * EventSource requests of the given document that neither finished nor
+ * failed: each holds one same-origin connection.
+ */
+export function openEventStreams(requests, doc) {
+  return requests.filter(r => r.type === "EventSource" && r.doc === doc && !r.finished && !r.failed).map(r => new URL(r.url).pathname + new URL(r.url).search);
+}
+
+/** Within the bound, and never two connections for one stream URL. */
+export function eventStreamBudget(open, max = MAX_EVENT_STREAMS) {
+  return open.length <= max && new Set(open).size === open.length;
+}
+
 export function sha256Hex(text) {
   return createHash("sha256").update(text).digest("hex");
 }

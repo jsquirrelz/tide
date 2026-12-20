@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  activityOrdered, compareLineSequence, createRecorder, createRequestGate, diffInventory, dollarsToCents, duplicateCount, expectedHandoffText, fakeUid,
+  activityOrdered, compareLineSequence, createRecorder, createRequestGate, diffInventory, dollarsToCents, duplicateCount, eventStreamBudget, expectedHandoffText, fakeUid,
+  MAX_EVENT_STREAMS, openEventStreams,
   isMutatingMethod, missingObservations, parseArgs, projectLinkURL, requestTargetsProject, roleFromLabel, sha256Hex, streamMatches,
   logSourceCandidates, selectionSettled, snapshotLoaded, sumByRole, timestampsOrdered, workbenchURL,
 } from "../lib/checks.mjs";
@@ -211,4 +212,28 @@ test("logSourceCandidates puts the live source first and names each Pod's log co
   ]);
   assert.equal(logSourceCandidates({ dispatches }, live, 2).length, 2);
   assert.deepEqual(logSourceCandidates(undefined, live), [live]);
+});
+
+test("openEventStreams counts only the current document's unfinished EventSource requests", () => {
+  const o = "http://127.0.0.1:49775";
+  const req = (url, extra = {}) => ({ type: "EventSource", url: o + url, doc: 2, finished: false, failed: null, ...extra });
+  const requests = [
+    req("/api/v1/projects/p/events"),
+    req("/api/v1/projects/p/events", { doc: 1 }),
+    req("/api/v1/tasks/t/log?namespace=ns"),
+    req("/api/v1/tasks/u/log", { finished: true }),
+    req("/api/v1/tasks/v/log", { failed: "canceled" }),
+    req("/api/v1/projects/p", { type: "Fetch" }),
+  ];
+  assert.deepEqual(openEventStreams(requests, 2), ["/api/v1/projects/p/events", "/api/v1/tasks/t/log?namespace=ns"]);
+  assert.deepEqual(openEventStreams(requests, 3), []);
+});
+
+test("eventStreamBudget allows one connection per stream URL within the bound", () => {
+  assert.equal(MAX_EVENT_STREAMS, 4);
+  assert.equal(eventStreamBudget([]), true);
+  assert.equal(eventStreamBudget(["/a", "/b", "/c", "/d"]), true);
+  assert.equal(eventStreamBudget(["/a", "/b", "/c", "/d", "/e"]), false);
+  // The A18 defect: planning graph, plan view and task detail each on /events.
+  assert.equal(eventStreamBudget(["/events", "/events", "/events"]), false);
 });

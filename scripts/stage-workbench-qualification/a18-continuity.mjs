@@ -2,7 +2,7 @@
 // #/plan/<name> links and the legacy graph open each recorded Milestone, Phase,
 // Plan and Task; workbench links resolve legacy scopes by UID; the Project list
 // keeps both topologies with their exact identities.
-import { projectLinkURL, workbenchURL } from "./lib/checks.mjs";
+import { eventStreamBudget, MAX_EVENT_STREAMS, projectLinkURL, workbenchURL } from "./lib/checks.mjs";
 import { chooseLegacyProject, clickLegacyNode, readLegacy, readSelection, showPane } from "./lib/probes.mjs";
 import { runProcedure } from "./lib/session.mjs";
 
@@ -17,6 +17,12 @@ await runProcedure("a18", async ({ session, recorder, observations: obs, shot, o
   const pick = async p => {
     const clicked = await session.run(chooseLegacyProject, `${p.namespace}/${p.name}`);
     return (await session.waitFor(async () => { const v = await legacy(); return v.picker === p.name ? v : undefined; }, 10000)) ? clicked : 0;
+  };
+  // Each legacy pane once opened its own stream to one URL; six same-origin
+  // streams stalled navigations. The page holds one per URL, within the bound.
+  const streamBudget = id => {
+    const open = session.openStreams();
+    recorder.check(`event-streams:${id}`, { observed: open, expected: `at most ${MAX_EVENT_STREAMS}, one per stream URL`, pass: eventStreamBudget(open) });
   };
 
   await session.viewport(viewports[0]);
@@ -55,6 +61,7 @@ await runProcedure("a18", async ({ session, recorder, observations: obs, shot, o
       const v = (await session.waitFor(async () => { const x = await legacy(); return x.panel?.heading === `${kind}/${s.name}` && x.panel.artifact && x.panel.artifact !== "artifact-state-loading" ? x : undefined; }, 15000)) ?? await legacy();
       recorder.check(`legacy-panel:${label(p, s)}`, { observed: { clicked, panel: v.panel }, expected: { clicked: 1, heading: `${kind}/${s.name}`, artifact: "a state other than error" }, pass: clicked === 1 && v.panel?.heading === `${kind}/${s.name}` && !!v.panel.artifact && v.panel.artifact !== "artifact-state-error" });
     }
+    streamBudget(`legacy-panels:${p.name}`);
     await shot(`legacy-graph-${p.name}`);
     for (const plan of p.plans) {
       const link = new URL(`/#/plan/${encodeURIComponent(plan.name)}`, origin).href;
@@ -65,6 +72,7 @@ await runProcedure("a18", async ({ session, recorder, observations: obs, shot, o
       await pick(p);
       const v = (await session.waitFor(async () => { const x = await legacy(); return plan.tasks.every(t => names(x, "task").includes(t)) ? x : undefined; }, 20000)) ?? await legacy();
       const reads = session.responses(`/plans/${encodeURIComponent(plan.name)}`).map(r => r.status);
+      streamBudget(`legacy-link:#/plan/${plan.name}`);
       recorder.check(`legacy-link:#/plan/${plan.name}`, { observed: { hash: v.hash, tasks: names(v, "task"), reads }, expected: { hash: `#/plan/${encodeURIComponent(plan.name)}`, tasks: plan.tasks, reads: "HTTP 200" }, pass: v.hash === `#/plan/${encodeURIComponent(plan.name)}` && plan.tasks.length > 0 && plan.tasks.every(t => names(v, "task").includes(t)) && reads.length > 0 && reads.every(x => x === 200) });
     }
   }
@@ -104,6 +112,7 @@ await runProcedure("a18", async ({ session, recorder, observations: obs, shot, o
     if (v.mobile) await session.run(showPane, "explorer");
     const s = (await session.waitFor(async () => { const x = await selection(); return x.url.uid === task.uid && x.selected.length ? x : undefined; }, 15000)) ?? await selection();
     recorder.check(`width:${v.width}`, { observed: { width: s.width, scrollWidth: s.scrollWidth, uid: s.url.uid, selected: s.selected }, expected: { width: v.width, scrollWidth: v.width, uid: task.uid }, pass: s.width === v.width && s.scrollWidth === v.width && s.url.uid === task.uid && s.selected[0] === task.name });
+    streamBudget(`workbench:${v.width}`);
     await shot(`workbench-legacy-task-${v.width}`);
     await session.navigate(new URL(`/#/plan/${encodeURIComponent(p.plans[0].name)}`, origin).href);
     await pick(p);
