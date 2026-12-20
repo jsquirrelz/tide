@@ -112,6 +112,15 @@ equal the expectation; `Unknown` charges ≥ their reservation; and the dashboar
 budget shows `reservedCents=0`, `reservationCount=0`, `recordedCents` equal to
 the Project charge, and role attribution covering it with no unattributed cents.
 
+A wait ends as soon as its result can no longer change. An acceptance wait
+fails at once on a fail-closed condition in its current subtree; a failed
+outcome (`StageOutcomeFailed`) or exhausted repair (`StageRepairExhausted`)
+counts only at the Stage's current generation, since a rescope can replace it.
+A quiet Project with an accounting problem fails once it stays unchanged for
+`QUIET_SECONDS` (45 s). A dashboard read that keeps failing with the same
+cause on an accepted, quiet Project fails after `UNOBSERVABLE_SECONDS` (120 s),
+not at the step bound; an intermittent or changing cause still waits it out.
+
 ## Known gaps — these checks are expected to FAIL or are not covered
 
 - **A08 join-recovers needs the proposal fetch.** The join replacement names

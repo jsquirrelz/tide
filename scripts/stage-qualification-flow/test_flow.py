@@ -722,9 +722,6 @@ class SettledTests(unittest.TestCase):
         self.assertNotIn('final', observed)
 
     def test_an_unobservable_read_never_counts_as_stable(self):
-        def missing(read):
-            return lambda f: setattr(f, read, lambda name, uid: (None, 'refused'))
-
         def intermittent(read):
             def patch(f):
                 real, count = getattr(f, read), []
@@ -733,6 +730,16 @@ class SettledTests(unittest.TestCase):
                     count.append(1)
                     return (None, 'refused') if len(count) % 5 == 0 else real(name, uid)
                 setattr(f, read, flaky)
+            return patch
+
+        def changing(read):
+            def patch(f):
+                count = []
+
+                def refused(name, uid):
+                    count.append(1)
+                    return None, 'refused ' + str(len(count) % 2)
+                setattr(f, read, refused)
             return patch
 
         def unavailable(f):
@@ -744,8 +751,8 @@ class SettledTests(unittest.TestCase):
                     raise flow.Unavailable('apiserver')
                 return real()
             f.snapshot = flaky
-        for name, patch in {'budget': missing('budget'), 'history': missing('history'),
-                            'intermittent budget': intermittent('budget'), 'intermittent history': intermittent('history'),
+        for name, patch in {'intermittent budget': intermittent('budget'), 'intermittent history': intermittent('history'),
+                            'changing budget cause': changing('budget'), 'changing history cause': changing('history'),
                             'intermittent snapshot': unavailable}.items():
             with self.subTest(case=name):
                 passed, observed, after = self.settle('wrong-cost', patch=patch)
@@ -753,6 +760,48 @@ class SettledTests(unittest.TestCase):
                 self.assertNotIn('final', observed)
                 self.assertGreater(after, qualify.STEP_SECONDS - 200, 'an unobservable outcome waits out its step')
 
+    def test_a_persistently_unobservable_read_fails_after_its_own_window(self):
+        """Live flow-5714a11b: both dashboard reads failed alike from the first quiet poll of an accepted Project and the wait ran 600 s."""
+        for fault in (None, 'wrong-cost'):
+            for read in ('budget', 'history'):
+                with self.subTest(fault=fault, read=read):
+                    passed, observed, after = self.settle(fault, patch=lambda f, read=read: setattr(f, read, lambda name, uid: (None, 'refused')))
+                    self.assertFalse(passed)
+                    self.assertTrue(observed['final'])
+                    self.assertEqual(observed[read + 'Error'], 'refused')
+                    self.assertGreaterEqual(after, flow.UNOBSERVABLE_SECONDS)
+                    self.assertLess(after, flow.UNOBSERVABLE_SECONDS + 15, 'a persistent cause must not wait out the step')
+        self.assertGreater(flow.UNOBSERVABLE_SECONDS, 2 * flow.QUIET_SECONDS, 'a transient dashboard outage must have room to recover')
+
+    def test_an_unobservable_read_that_recovers_inside_its_window_still_passes(self):
+        def recovering(f):
+            real, world, first = f.budget, f.processes, []
+
+            def budget(name, uid):
+                first.append(first[0] if first else world.clock())
+                return (None, 'refused') if world.clock() - first[0] < flow.UNOBSERVABLE_SECONDS - 20 else real(name, uid)
+            f.budget = budget
+        passed, observed, after = self.settle(patch=recovering)
+        self.assertTrue(passed, observed)
+        self.assertNotIn('final', observed)
+        self.assertGreaterEqual(after, flow.UNOBSERVABLE_SECONDS - 20)
+
+    def test_an_unaccepted_project_with_an_unobservable_read_is_never_final(self):
+        """Acceptance can still come, and with it a different accounting tree for the dashboard to read."""
+        def unaccepted(f):
+            real = f.snapshot
+
+            def snapshot():
+                value = real()
+                for project in value['Project']:
+                    project['status']['conditions'] = [c for c in project['status'].get('conditions', []) if c.get('type') != 'StageReady']
+                return value
+            f.snapshot = snapshot
+            f.budget = lambda name, uid: (None, 'refused')
+        passed, observed, after = self.settle(patch=unaccepted)
+        self.assertFalse(passed)
+        self.assertNotIn('final', observed)
+        self.assertGreater(after, qualify.STEP_SECONDS - 200)
 
     def test_an_unobservable_dashboard_read_names_its_cause(self):
         refusal = 'Error from server (ServiceUnavailable): project accounting recheck failed'
@@ -949,6 +998,25 @@ class A08JoinTests(unittest.TestCase):
         # A member of a superseded revision keeps its last condition and never stops the wait.
         f, authored, check = self.join(False, below=[('Stage', 'left', 2, held('Ready', 'StageOutcomeUnknown', 'old'))])
         self.assertEqual(check['observed']['error'], 'timed out: left branch acceptance')
+
+
+    def test_a_failed_or_exhausted_outcome_at_the_current_generation_is_terminal(self):
+        """Live flow-17aeee1b: the join's outcome Job failed, its Stage showed StageOutcomeFailed, and the wait ran its 600 s.
+
+        A failed outcome never redispatches and an exhausted repair loop never repairs again,
+        so either decides the wait once observed at the Stage's current generation.
+        """
+        for reason in ('StageOutcomeFailed', 'StageRepairExhausted'):
+            current = dict(held('Ready', reason, 'shown ' + reason), observedGeneration=1)
+            with self.subTest(reason=reason):
+                f, authored, check = self.join(False, below=[('Stage', 'left', 3, current)])
+                self.assertEqual(f.processes.now, 0)
+                self.assertEqual(authored, [])
+                self.assertEqual((check['result'], check['observed']['terminal']['reason']), ('FAIL', reason))
+            with self.subTest(reason=reason, generation='earlier'):
+                # A rescope moves the generation; an earlier generation's result no longer decides the wait.
+                f, authored, check = self.join(False, below=[('Stage', 'left', 3, dict(current, observedGeneration=0))])
+                self.assertEqual(check['observed']['error'], 'timed out: left branch acceptance')
 
 
 class FixtureLayerTests(unittest.TestCase):

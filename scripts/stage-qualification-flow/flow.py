@@ -73,9 +73,15 @@ SLOTS = (('Stage', 'plannerExecution', 'planner'), ('Stage', 'verificationExecut
 # Longer than the controllers' 30 second requeue, so a next dispatch had a full
 # opportunity to appear before a Project that cannot be accepted counts as quiet.
 QUIET_SECONDS = 45
+# A dashboard read that fails with the same cause while nothing else changes, for longer than
+# several of its ten-second request deadlines, is not transient: the step bound only repeats it.
+UNOBSERVABLE_SECONDS = 120
 # Fail-closed results: a Task or Stage showing one can never be accepted at its current revision.
 TERMINAL_REASONS = ('TaskIntegrationRecheckExhausted', 'VerificationLoopExhausted', 'TaskExecutorUnknown', 'TaskCheckUnknown',
                     'StagePlannerUnknown', 'StageOutcomeUnknown')
+# Fail-closed results a rescope can replace: each counts only as observed at its object's current generation.
+# A failed outcome never redispatches, and an exhausted repair loop never repairs again.
+GENERATION_TERMINAL_REASONS = ('StageOutcomeFailed', 'StageRepairExhausted')
 TERMINAL_TYPES = ('Ready', 'StageReady', 'StageCheckReady', 'Waiting')
 LEADER_LEASE = 'tide-controller-leader.tideproject.k8s'
 PLANNER_FULL = 'stage planning preparation held: ancestor Stage planner concurrency is full'
@@ -250,7 +256,9 @@ def terminal(snapshot, project_uid, top):
               and t['spec']['stageRef'].get('revision') == revision(t['spec']['stageRef']['uid'])]
     for value in scope:
         for c in value.get('status', {}).get('conditions', []):
-            if c.get('type') in TERMINAL_TYPES and c.get('reason') in TERMINAL_REASONS:
+            current = c.get('observedGeneration') == value['metadata'].get('generation')
+            if c.get('type') in TERMINAL_TYPES and (c.get('reason') in TERMINAL_REASONS
+                                                     or c.get('reason') in GENERATION_TERMINAL_REASONS and current):
                 return dict(object=value['kind'] + '/' + value['metadata']['name'],
                             **{k: c.get(k, '') for k in ('type', 'status', 'reason', 'message', 'lastTransitionTime')})
     return None
@@ -804,7 +812,10 @@ class Flow(qualify.Qualification):
         A quiet Project with an accounting problem whose receipts, acceptance,
         conditions and problems stay the same for QUIET_SECONDS, with budget and
         history read on every poll, cannot change any more: it fails then with that
-        observation instead of at the step bound. A failed read restarts that window.
+        observation instead of at the step bound. A failed snapshot restarts that
+        window. A dashboard read that keeps failing with the same cause, with
+        everything else unchanged, fails the same way after UNOBSERVABLE_SECONDS,
+        unless acceptance is awaited and has not come.
         """
         last, stable, final = {}, {}, {}
 
@@ -837,14 +848,17 @@ class Flow(qualify.Qualification):
                 if passed and now - stable['since'] >= QUIET_SECONDS:
                     return observed
             # Exact accounting awaiting acceptance is never final: a slow
-            # outcome dispatch looks the same until its Job appears.
-            if budget is None or history is None or not observed['problems']:
+            # outcome dispatch looks the same until its Job appears. An
+            # unobservable read is final only once it keeps its cause past
+            # UNOBSERVABLE_SECONDS, and only when acceptance cannot still come.
+            unobservable = budget is None or history is None
+            if not observed['problems'] or unobservable and accepted and not is_accepted:
                 final.clear()
                 return None
-            key = (signature, is_accepted, observed['problems'], conditions(snapshot, uid))
+            key = (signature, is_accepted, observed['problems'], conditions(snapshot, uid), budget_error, history_error)
             if final.get('key') != key:
                 final.update(key=key, since=now)
-            elif now - final['since'] >= QUIET_SECONDS:
+            elif now - final['since'] >= (UNOBSERVABLE_SECONDS if unobservable else QUIET_SECONDS):
                 raise Final(dict(observed, final=True, quietSeconds=round(now - final['since'], 1)))
             return None
         try:
