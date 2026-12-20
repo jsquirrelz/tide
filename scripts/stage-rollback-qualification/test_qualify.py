@@ -303,9 +303,47 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual((imported['target']['costSpentCents'], imported['target']['tokensSpent']), (0, 0))
         self.assertNotEqual(imported['target']['uid'], imported['source'])
         self.assertEqual(evidence['cleanup']['state'], 'removed')
+        self.assertNotIn('workbench-hold', [e['step'] for e in evidence['events']])
         self.assertEqual(cluster.objects, {})
         retained = b''.join(p.read_bytes() for p in q.root.rglob('*') if p.is_file())
         self.assertFalse([s for s in q.secrets if s in retained])
+
+    def held(self, resume_after):
+        """A run with the workbench hold; the operator resumes `resume_after` seconds into it, or never."""
+        q, cluster = self.qualification(name='held')
+        hold = self.directory / 'hold'
+        hold.mkdir()
+        q.pause, seen = hold, {}
+
+        def sleep(seconds):
+            cluster.sleep(seconds)
+            if (hold / 'holding.json').exists() and not seen:
+                seen.update(at=cluster.now, released=set(cluster.released), holding=json.loads((hold / 'holding.json').read_text()))
+            if seen and resume_after is not None and cluster.now >= seen['at'] + resume_after:
+                (hold / 'resume').touch()
+        q.sleep = sleep
+        state = q.run()
+        evidence = self.evidence(q)
+        self.assertEqual(state, 'PASS', evidence.get('error'))
+        return evidence, seen
+
+    def test_workbench_hold_keeps_the_last_executor_until_resumed(self):
+        evidence, seen = self.held(60)
+        self.assertNotIn(qualify.HOLDS[-1], seen['released'])
+        self.assertEqual(seen['holding']['heldExecutor']['task'], qualify.HOLDS[-1])
+        self.assertLessEqual({qualify.SOURCE, qualify.RUNNING, qualify.IMPORTED}, set(seen['holding']['projects']))
+        steps = [e['step'] for e in evidence['events']]
+        self.assertLess(steps.index('workbench-hold'), steps.index('finished'))
+        hold = next(e for e in evidence['events'] if e['step'] == 'workbench-hold')
+        self.assertEqual(hold['result'], 'resumed')
+        self.assertGreaterEqual(hold['seconds'], 60)
+
+    def test_an_unanswered_workbench_hold_expires_without_deciding_the_verdict(self):
+        evidence, seen = self.held(None)
+        hold = next(e for e in evidence['events'] if e['step'] == 'workbench-hold')
+        self.assertEqual(hold['result'], 'expired')
+        self.assertGreaterEqual(hold['seconds'], seen['holding']['seconds'])
+        self.assertLessEqual(seen['holding']['seconds'], qualify.HOLD_SECONDS)
 
     def test_each_defect_fails_and_still_cleans_up(self):
         for fault, message in {
@@ -379,6 +417,15 @@ class InputTests(unittest.TestCase):
         self.assertEqual(json.loads(out.getvalue())['mode'], 'INERT')
         with self.assertRaisesRegex(qualify.Failure, '--kubeconfig.*--node-uid.*--tide'):
             qualify.main(['execute'])
+
+    def test_workbench_hold_needs_execute_and_an_existing_absolute_directory(self):
+        images = [a for role, ref in target().images.items() for a in ('--image', f'{role}={ref}')]
+        base = ['--kubeconfig', '/fixture/kubeconfig', '--context', 'fixture', '--node-uid', NODE, '--namespace', NS,
+                '--tide', '/fixture/tide', '--root', '/fixture/absent-root', *images]
+        with tempfile.TemporaryDirectory() as directory:
+            for mode, hold in (('execute', 'relative'), ('execute', directory + '/absent'), ('cleanup', directory)):
+                with self.subTest(mode=mode, hold=hold), self.assertRaisesRegex(qualify.Failure, 'workbench-hold'):
+                    qualify.main([mode, *base, '--workbench-hold', hold])
 
     def test_target_rejects_ambient_or_mutable_identity(self):
         unpinned = dict(target().images, manager='docker.io/library/tide:latest')

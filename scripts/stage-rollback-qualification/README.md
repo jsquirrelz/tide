@@ -31,6 +31,8 @@ scripts/stage-rollback-qualification/qualify.py execute \
 
 The run has one 90 minute deadline. Exit 0 means every step below passed and cleanup finished.
 
+`--workbench-hold DIR` (an existing absolute directory, `execute` only) pauses the run for the workbench browser procedures, between the last configuration and `finished`. The last legacy executor is held, every Stage Project has settled and both switches are on. The script writes `DIR/holding.json` (namespace, Project UIDs, the held executor) and waits until `DIR/resume` exists, at most 40 minutes and never past 10 minutes before the held executor's one-hour cap (`seconds` in `holding.json`); the deadline grows by 40 minutes. The `workbench-hold` event records how it ended; an expired hold does not fail the run, but the held executor must be the same container afterwards. The workbench README describes the sequence.
+
 ## What it checks
 
 | Event in `evidence.json` | Observation |
@@ -41,6 +43,7 @@ The run has one 90 minute deadline. Exit 0 means every step below passed and cle
 | `configuration` (three) | `admission-off`, `dispatch-off`, `both-off`. Legacy and Stage executors run in the same snapshot, the manager Pod rotates, and the same Stage container continues and settles once at its exact cost. Conditions, webhook and `tide watch` agree. One legacy executor settles and the next one starts |
 | `configuration.taskHold` | With dispatch off, the Task reports `StageDispatchDisabled` and no Stage Job starts for 40 seconds |
 | `restored` (three) | Both switches return, the Project is accepted, and all receipts sum to its spend |
+| `workbench-hold` | Only with `--workbench-hold`: `resumed` or `expired`, its length, and the held legacy executor that spans it |
 | `finished` | The legacy source is unchanged, the imported root keeps its provenance, no execution ID repeats, and the dashboard lists both topologies |
 
 ## Overlay
@@ -57,4 +60,4 @@ scripts/stage-rollback-qualification/qualify.py cleanup ...same arguments...
 
 ## Not covered
 
-Opening old browser links, policies, checks and artifact paths in the dashboard (A18) needs a browser against the same release. Independent verification here comes from the deterministic fixture, so it does not assess a model.
+Opening old browser links and legacy panels (A18) needs a browser against the same release: `../stage-workbench-qualification/a18-continuity.mjs` does it during `--workbench-hold`. Legacy policy and check figures are not compared with controller state. Independent verification here comes from the deterministic fixture, so it does not assess a model.

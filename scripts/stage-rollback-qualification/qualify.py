@@ -57,6 +57,12 @@ ROLLOUT_SECONDS = 120
 # at least one complete opportunity to appear.
 QUIET_SECONDS = 40
 CLEANUP_SECONDS = 300
+# A held legacy executor's wall-clock cap.
+HOLD_WALL_SECONDS = 3600
+# The opt-in workbench hold, and the part of the held executor's cap it leaves
+# for the rest of the run: it ends early rather than outlive that executor.
+HOLD_SECONDS = 2400
+HOLD_MARGIN_SECONDS = 600
 EVIDENCE_LIMIT = 512 * 1024
 # Bytes of combined output a refused command keeps in the evidence.
 COMMAND_TAIL = 2000
@@ -255,7 +261,7 @@ def legacy_running(target):
         result.append(tide_object('Task', name, ns, dict(
             planRef=RUNNING, promptPath=f'children/{name}.json', dependsOn=list(HOLDS[index - 1:index]) if index else [],
             filesTouched=[name + '.txt'], declaredOutputPaths=[name + '.txt'],
-            dev=dict(testMode='wait-for-signal'), caps=dict(wallClockSeconds=3600)),
+            dev=dict(testMode='wait-for-signal'), caps=dict(wallClockSeconds=HOLD_WALL_SECONDS)),
             project=RUNNING, wave_index=str(index)))
     return result
 
@@ -414,9 +420,11 @@ class Runner(shared.Processes):
 
 
 class Qualification:
-    def __init__(self, target, root, processes=None, sleep=time.sleep):
+    def __init__(self, target, root, processes=None, sleep=time.sleep, pause=None):
         self.target, self.root, self.processes, self.sleep = target, pathlib.Path(root), processes or Runner(), sleep
+        self.pause = pause and pathlib.Path(pause)
         self.secrets, self.events, self.ca = [], [], ''
+        self.held_since = None
         self.switches = None
         # Evidence is written from concurrent procedures through one temporary name.
         self.lock = threading.RLock()
@@ -907,6 +915,7 @@ class Qualification:
         self.release(hold)
         legacy_after = self.legacy_settled(hold, before)
         next_hold = self.hold(following)
+        self.held_since = self.processes.clock()
 
         def settled():
             s = self.snapshot()
@@ -968,7 +977,7 @@ class Qualification:
     # -- protocol
 
     def execute(self):
-        with self.processes.scope(self.processes.clock() + TOTAL_SECONDS):
+        with self.processes.scope(self.processes.clock() + TOTAL_SECONDS + (HOLD_SECONDS if self.pause else 0)):
             self.preflight()
             self.prepare()
             self.event('installed', rollout=self.switch(False, False), webhook=self.probe(False))
@@ -979,7 +988,36 @@ class Qualification:
                 self.configuration(label, admission, dispatch, HOLDS[index], HOLDS[index + 1])
             self.finish(source, retained)
 
+    def workbench_hold(self):
+        """Opt-in pause for the workbench browser procedures, before the last legacy release.
+
+        The last legacy executor is held and every Stage Project has settled. The
+        hold ends when the operator creates `resume` in the hold directory, after
+        HOLD_SECONDS, or HOLD_MARGIN_SECONDS before the held executor's cap. It
+        never decides the verdict, but the held executor must outlive it.
+        """
+        if self.pause is None:
+            return
+        held = self.hold(HOLDS[-1])
+        projects = {p['metadata']['name']: p['metadata']['uid'] for p in self.snapshot()['Project']}
+        started, result = self.processes.clock(), 'expired'
+        until = min(started + HOLD_SECONDS, self.held_since + HOLD_WALL_SECONDS - HOLD_MARGIN_SECONDS)
+        temporary = self.pause / 'holding.json.tmp'
+        temporary.write_bytes(shared.raw(dict(namespace=self.target.namespace, projects=projects, seconds=round(until - started),
+                                              heldExecutor=dict(held, task=HOLDS[-1]), resume=str(self.pause / 'resume'))))
+        temporary.replace(self.pause / 'holding.json')
+        while self.processes.clock() < until:
+            self.processes.check()
+            if (self.pause / 'resume').exists():
+                result = 'resumed'
+                break
+            self.sleep(5)
+        self.event('workbench-hold', seconds=round(self.processes.clock() - started, 1), result=result, projects=projects, heldExecutor=held)
+        if live_pod(self.snapshot(), held['jobUID']) != {k: held[k] for k in ('podUID', 'containerID', 'startedAt')}:
+            raise Failure('held legacy executor did not span the workbench hold')
+
     def finish(self, source, retained):
+        self.workbench_hold()
         before = project_view(self.project(RUNNING))
         self.release(HOLDS[-1])
         running = self.legacy_settled(HOLDS[-1], before)
@@ -1083,7 +1121,7 @@ class Qualification:
 
 
 def plan():
-    return dict(mode='INERT', liveActions='NOT RUN', roles=list(ROLES), totalSeconds=TOTAL_SECONDS,
+    return dict(mode='INERT', liveActions='NOT RUN', roles=list(ROLES), totalSeconds=TOTAL_SECONDS, workbenchHoldSeconds=HOLD_SECONDS,
                 configurations=[dict(name=n, admission=a, dispatch=d) for n, a, d in CONFIGURATIONS],
                 legacyHolds=list(HOLDS), sourceSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest())
 
@@ -1099,6 +1137,7 @@ def main(argv=None):
     parser.add_argument('--image', action='append', default=[], metavar='ROLE=REF@sha256:DIGEST')
     parser.add_argument('--tide', help='absolute path of the tide CLI built from this checkout')
     parser.add_argument('--root', help='fresh evidence directory, or the retained one for cleanup')
+    parser.add_argument('--workbench-hold', metavar='DIR', help='existing absolute directory: pause before the last legacy release until DIR/resume exists')
     args = parser.parse_args(argv)
     if args.mode == 'post-render':
         post_render(args.settings)
@@ -1114,9 +1153,12 @@ def main(argv=None):
     target = Target(args.kubeconfig, args.context, args.node_uid, args.namespace,
                     dict(value.split('=', 1) for value in args.image), args.tide)
     root = pathlib.Path(args.root).resolve()
+    pause = args.workbench_hold and pathlib.Path(args.workbench_hold)
+    if pause and (args.mode != 'execute' or not pause.is_absolute() or not pause.is_dir()):
+        raise Failure('--workbench-hold needs execute and an existing absolute directory')
     if args.mode == 'execute':
         root.mkdir(mode=0o700)
-    qualification = Qualification(target, root)
+    qualification = Qualification(target, root, pause=pause)
 
     def interrupt(*_):
         raise KeyboardInterrupt()
