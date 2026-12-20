@@ -33,7 +33,26 @@ type AdmissionTiming struct {
 type admissionTimingKey struct{}
 type admissionTimingObserver func(AdmissionTiming)
 
-const admissionPanic = "panic"
+const (
+	admissionPanic     = "panic"
+	admissionBusy      = "busy"
+	admissionCancelled = "cancelled"
+	admissionError     = "error"
+	admissionSuccess   = "success"
+)
+
+// admissionStatus classifies how an admission scope returned.
+func admissionStatus(err error) string {
+	switch {
+	case errors.Is(err, ErrAdmissionLeaseBusy):
+		return admissionBusy
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return admissionCancelled
+	case err != nil:
+		return admissionError
+	}
+	return admissionSuccess
+}
 
 // WithAdmissionTiming opts this context into synchronous completion observations.
 // The observer must be concurrency-safe and must not panic. No global sink exists.
@@ -62,16 +81,7 @@ func MeasureAdmission[T any](ctx context.Context, operation string, work func() 
 	defer func() {
 		status := admissionPanic
 		if completed {
-			switch {
-			case errors.Is(err, ErrAdmissionLeaseBusy):
-				status = "busy"
-			case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-				status = "cancelled"
-			case err != nil:
-				status = "error"
-			default:
-				status = "success"
-			}
+			status = admissionStatus(err)
 		}
 		observe(AdmissionTiming{Operation: operation, Status: status, Seconds: time.Since(start).Seconds()})
 	}()
@@ -96,18 +106,11 @@ func BeginAdmission(ctx context.Context, operation string) func(*error) {
 	start := time.Now()
 	return func(err *error) {
 		failure := recover()
-		status := "success"
+		status := admissionSuccess
 		if failure != nil {
 			status = admissionPanic
 		} else if err != nil {
-			switch {
-			case errors.Is(*err, ErrAdmissionLeaseBusy):
-				status = "busy"
-			case errors.Is(*err, context.Canceled), errors.Is(*err, context.DeadlineExceeded):
-				status = "cancelled"
-			case *err != nil:
-				status = "error"
-			}
+			status = admissionStatus(*err)
 		}
 		observe(AdmissionTiming{Operation: operation, Status: status, Seconds: time.Since(start).Seconds()})
 		if failure != nil {
