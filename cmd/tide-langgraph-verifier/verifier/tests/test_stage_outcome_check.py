@@ -455,3 +455,32 @@ def test_tidepool_reads_native_go_receipts(tmp_path):
     loser = next(v for v in decision["votes"] if v["task"] != decision["winner"])
     with pytest.raises(worker.CheckError, match="distinct independent Jobs"):
         worker._child_evidence(worktree, subject, loser["checkJobUID"])
+
+
+REPLACEMENT_ANCHOR_CASES = json.loads((_repo_root() / "pkg/dispatch/testdata/stage_replacement_anchor_cases.json").read_text())
+
+
+@pytest.mark.parametrize("case", REPLACEMENT_ANCHOR_CASES, ids=[c["case"] for c in REPLACEMENT_ANCHOR_CASES])
+def test_replacement_anchor_decides_each_go_emitted_case_alike(outcome_input, case):
+    from verifier.stage_outcome_check import CheckError, _replacement_anchor
+    _, worktree, body = outcome_input
+    base = body["stageOutcomeCheck"]["subject"]["baseCommit"]
+    uid = body["stageOutcomeCheck"]["subject"]["scope"]["projectRef"]["uid"]
+    tree = git(worktree, "rev-parse", base + "^{tree}")
+    replacement = git(worktree, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                      "commit-tree", tree, "-p", base, "-m", "Reviewed replacement")
+    commit = {"base": base, "replacement": replacement}
+    for ref in case["refs"]:
+        project = uid if ref["project"] == "current" else "other-project"
+        name = f"refs/tide/rescope-proposals/{hashlib.sha256(project.encode()).hexdigest()}/{replacement}"
+        if ref.get("symbolic"):
+            git(worktree, "update-ref", "refs/heads/indirect-proposal", commit[ref["target"]])
+            git(worktree, "symbolic-ref", name, "refs/heads/indirect-proposal")
+        else:
+            git(worktree, "update-ref", name, commit[ref["target"]])
+    try:
+        _replacement_anchor(str(worktree), uid, replacement, commit[case["tip"]])
+        accepted = True
+    except CheckError:
+        accepted = False
+    assert accepted == case["accepted"]
