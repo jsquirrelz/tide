@@ -54,6 +54,10 @@ type TaskExecutionStore struct {
 	Reader     client.Reader
 	Status     client.SubResourceWriter
 	Check      func(context.Context, *tidev1.Task, *tidev1.StageTaskExecution) error
+	// Commit makes the status update the caller's commit point: Write returns
+	// the update response with no readback or Check after it, so a caller that
+	// creates a Job next has nothing fallible between its receipt and Create.
+	Commit bool
 }
 
 func (s TaskExecutionStore) Write(ctx context.Context, expected *tidev1.Task, next *tidev1.StageTaskExecution) (*tidev1.Task, error) {
@@ -103,6 +107,9 @@ func (s TaskExecutionStore) Write(ctx context.Context, expected *tidev1.Task, ne
 	fresh.Status.StageExecution = next
 	if err := s.Status.Update(ctx, fresh); err != nil {
 		return nil, err
+	}
+	if s.Commit {
+		return committedExecution(fresh, fresh.Status.StageExecution, next)
 	}
 	observed, err := s.read(ctx, fresh)
 	if err != nil {

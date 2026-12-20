@@ -78,6 +78,8 @@ func (b stageTaskCheckJobBinder) Ensure(ctx context.Context, expected *tidev1.Ta
 	if err := b.check(ctx, scope, project, candidate); err != nil {
 		return nil, nil, err
 	}
+	// The dispatch start is the commit point immediately before Create; see
+	// stagePlannerJobBinder.Ensure.
 	intent := func(ctx context.Context) error {
 		next := scope.Status.StageCheckExecution.DeepCopy()
 		if next.DispatchStartedAt == nil {
@@ -89,15 +91,14 @@ func (b stageTaskCheckJobBinder) Ensure(ctx context.Context, expected *tidev1.Ta
 			}
 			next.DispatchStartedAt = &stamp
 		}
-		written, err := b.executionStore(project, candidate).Write(ctx, scope, next)
+		store := b.executionStore(project, candidate)
+		store.Commit = true
+		written, err := store.Write(ctx, scope, next)
 		if err != nil {
 			return err
 		}
 		scope = written
-		if err := b.check(ctx, scope, project, candidate); err != nil {
-			return err
-		}
-		return (stagePlannerJobStarter{Reader: b.Reader}).fence(ctx, scope, project)
+		return nil
 	}
 	if b.CreateWithIntent != nil {
 		err = b.CreateWithIntent(ctx, candidate.DeepCopy(), intent)

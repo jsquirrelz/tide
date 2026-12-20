@@ -98,6 +98,10 @@ type OutcomeExecutionStore struct {
 	Status               client.SubResourceWriter
 	Check                func(context.Context, *tidev1.Stage, *tidev1.StageOutcomeExecution) error
 	CheckReplacement     func(context.Context, *tidev1.Stage, *tidev1.StageOutcomeExecution) error
+	// Commit makes the status update the caller's commit point: Write returns
+	// the update response with no readback or Check after it, so a caller that
+	// creates a Job next has nothing fallible between its receipt and Create.
+	Commit bool
 }
 
 func (s OutcomeExecutionStore) Write(ctx context.Context, expected *tidev1.Stage, next *tidev1.StageOutcomeExecution) (*tidev1.Stage, error) {
@@ -148,6 +152,9 @@ func (s OutcomeExecutionStore) write(ctx context.Context, expected *tidev1.Stage
 	}
 	if err := s.Status.Update(ctx, fresh); err != nil {
 		return nil, err
+	}
+	if s.Commit {
+		return committedExecution(fresh, fresh.Status.VerificationExecution, next)
 	}
 	observed, err := s.read(ctx, fresh)
 	if err != nil {

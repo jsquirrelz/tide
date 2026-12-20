@@ -70,6 +70,10 @@ type PlannerExecutionStore struct {
 	Reader client.Reader
 	Status client.SubResourceWriter
 	Check  func(context.Context, *tidev1.Stage, *tidev1.StagePlannerExecution) error
+	// Commit makes the status update the caller's commit point: Write returns
+	// the update response with no readback or Check after it, so a caller that
+	// creates a Job next has nothing fallible between its receipt and Create.
+	Commit bool
 }
 
 // Write returns lost-response errors to the caller. An explicit retry recognizes
@@ -125,6 +129,9 @@ func (s PlannerExecutionStore) Write(ctx context.Context, expected *tidev1.Stage
 	if err := s.Status.Update(ctx, fresh); err != nil {
 		return nil, err
 	}
+	if s.Commit {
+		return committedExecution(fresh, fresh.Status.PlannerExecution, next)
+	}
 	observed, err := s.read(ctx, fresh)
 	if err != nil {
 		return nil, err
@@ -136,6 +143,17 @@ func (s PlannerExecutionStore) Write(ctx context.Context, expected *tidev1.Stage
 		return nil, err
 	}
 	return observed, nil
+}
+
+// committedExecution returns a commit-point update response. The response is
+// the server's record of the write itself, not a later observation; a mismatch
+// fails closed as an uncertain receipt.
+func committedExecution[O, E any](scope O, written, next E) (O, error) {
+	if !apiequality.Semantic.DeepEqual(written, next) {
+		var zero O
+		return zero, fmt.Errorf("execution commit response mismatch")
+	}
+	return scope, nil
 }
 
 func (s PlannerExecutionStore) read(ctx context.Context, expected *tidev1.Stage) (*tidev1.Stage, error) {

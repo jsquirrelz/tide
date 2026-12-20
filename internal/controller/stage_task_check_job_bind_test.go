@@ -395,30 +395,66 @@ func TestStageTaskCheckJobBindRecoversActivatedJob(t *testing.T) {
 // A refused admission must leave the check attempt unstarted, as it does the
 // executor's: a durable receipt without a Job is settled Unknown at full cost.
 func TestStageTaskCheckJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.T) {
-	ctx := context.Background()
-	b, c, task := stageTaskCheckBindFixture(t)
-	ready := false
-	r := &TaskReconciler{Client: syntheticJobCreates{Client: c, create: func(ctx context.Context, c client.Client, j *batchv1.Job) error {
-		j.UID = "observed-job"
-		return c.Create(ctx, j)
-	}}, Deps: TaskReconcilerDeps{EndpointAdmission: &podjob.EndpointAdmission{Reader: c, ReadyForDispatch: func() bool { return ready }}}}
-	b.Create, b.CreateWithIntent = nil, r.createStageTaskJob
-	if _, _, err := b.Ensure(ctx, task); !errors.Is(err, podjob.ErrReservationRecoveryPending) {
-		t.Fatalf("expected the refused admission, got %v", err)
+	fixture := func(t *testing.T) (stageTaskCheckJobBinder, client.WithWatch, *tidev1.Task, *podjob.EndpointAdmission) {
+		b, c, task := stageTaskCheckBindFixture(t)
+		admission := &podjob.EndpointAdmission{Reader: c}
+		r := &TaskReconciler{Client: syntheticJobCreates{Client: c, create: func(ctx context.Context, c client.Client, j *batchv1.Job) error {
+			j.UID = "observed-job"
+			return c.Create(ctx, j)
+		}}, Deps: TaskReconcilerDeps{EndpointAdmission: admission}}
+		b.Create, b.CreateWithIntent = nil, r.createStageTaskJob
+		return b, c, task, admission
 	}
-	var current tidev1.Task
-	if err := c.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
-		t.Fatal(err)
+	retry := func(t *testing.T, b stageTaskCheckJobBinder, c client.Client, task *tidev1.Task, failure error) {
+		t.Helper()
+		ctx := context.Background()
+		var current tidev1.Task
+		if err := c.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
+			t.Fatal(err)
+		}
+		if e := current.Status.StageCheckExecution; e.DispatchStartedAt != nil || e.JobUID != "" {
+			t.Fatalf("refused admission recorded a check dispatch receipt without a Job: %v", failure)
+		}
+		bound, job, err := b.Ensure(ctx, task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e := bound.Status.StageCheckExecution; e.DispatchStartedAt == nil || e.JobUID != string(job.UID) {
+			t.Fatal("admitted retry did not record and bind its one check Job")
+		}
 	}
-	if e := current.Status.StageCheckExecution; e.DispatchStartedAt != nil || e.JobUID != "" {
-		t.Fatal("refused admission recorded a check dispatch receipt without a Job")
-	}
-	ready = true
-	bound, job, err := b.Ensure(ctx, task)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e := bound.Status.StageCheckExecution; e.DispatchStartedAt == nil || e.JobUID != string(job.UID) {
-		t.Fatal("admitted retry did not record and bind its one check Job")
-	}
+	t.Run("recovery pending", func(t *testing.T) {
+		b, c, task, admission := fixture(t)
+		ready := false
+		admission.ReadyForDispatch = func() bool { return ready }
+		_, _, err := b.Ensure(context.Background(), task)
+		if !errors.Is(err, podjob.ErrReservationRecoveryPending) {
+			t.Fatalf("expected the refused admission, got %v", err)
+		}
+		ready = true
+		retry(t, b, c, task, err)
+	})
+	sweepStageJobBindFaults(t, "check", func(t *testing.T, fault *stageJobBindFault) {
+		b, c, task, _ := fixture(t)
+		fault.client = c
+		check := b.Check
+		b.Check = func(ctx context.Context, s *tidev1.Task, p *tidev1.Project, j *batchv1.Job) error {
+			if err := check(ctx, s, p, j); err != nil {
+				return err
+			}
+			return fault.inject(ctx, p, j)
+		}
+		_, _, err := b.Ensure(context.Background(), task)
+		if !fault.fired {
+			if err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		if err == nil {
+			t.Fatal("pre-create fault did not refuse admission")
+		}
+		fault.kind = ""
+		retry(t, b, c, task, err)
+	})
 }

@@ -78,6 +78,11 @@ func (b stagePlannerJobBinder) Ensure(ctx context.Context, expected *tidev1.Stag
 	if err := b.check(ctx, scope, project, candidate); err != nil {
 		return nil, nil, err
 	}
+	// The dispatch start is the commit point immediately before Create: the store
+	// runs every check and the Project fence before its update, the update's
+	// resource version fences the Stage, and nothing fallible follows it. A
+	// failed check leaves the attempt unstarted; only a lost response after the
+	// receipt is uncertain and settles without recreation.
 	intent := func(ctx context.Context) error {
 		next := b.lane.execution(scope).DeepCopy()
 		if next.DispatchStartedAt == nil {
@@ -89,15 +94,12 @@ func (b stagePlannerJobBinder) Ensure(ctx context.Context, expected *tidev1.Stag
 			}
 			next.DispatchStartedAt = &stamp
 		}
-		written, err := b.writeExecution(ctx, scope, project, candidate, next)
+		written, err := b.writeExecution(ctx, scope, project, candidate, next, true)
 		if err != nil {
 			return err
 		}
 		scope = written
-		if err := b.check(ctx, scope, project, candidate); err != nil {
-			return err
-		}
-		return (stagePlannerJobStarter{Reader: b.Reader}).fence(ctx, scope, project)
+		return nil
 	}
 	if b.CreateWithIntent != nil {
 		err = b.CreateWithIntent(ctx, candidate.DeepCopy(), intent)
@@ -146,7 +148,7 @@ func (b stagePlannerJobBinder) check(ctx context.Context, scope *tidev1.Stage, p
 	return b.Check(ctx, scope.DeepCopy(), project.DeepCopy(), job.DeepCopy())
 }
 
-func (b stagePlannerJobBinder) writeExecution(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job, next *tidev1.StagePlannerExecution) (*tidev1.Stage, error) {
+func (b stagePlannerJobBinder) writeExecution(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job, next *tidev1.StagePlannerExecution, commit bool) (*tidev1.Stage, error) {
 	check := func(ctx context.Context, scope *tidev1.Stage) error {
 		if err := b.check(ctx, scope, project, job); err != nil {
 			return err
@@ -160,11 +162,11 @@ func (b stagePlannerJobBinder) writeExecution(ctx context.Context, scope *tidev1
 	if b.lane == stageNativeOutcomeJob {
 		own := scope.Status.VerificationExecution.DeepCopy()
 		own.StagePlannerExecution = *next.DeepCopy()
-		return (stageadmission.OutcomeExecutionStore{Reader: b.Reader, Status: b.Client.Status(), Check: func(ctx context.Context, s *tidev1.Stage, _ *tidev1.StageOutcomeExecution) error {
+		return (stageadmission.OutcomeExecutionStore{Reader: b.Reader, Status: b.Client.Status(), Commit: commit, Check: func(ctx context.Context, s *tidev1.Stage, _ *tidev1.StageOutcomeExecution) error {
 			return check(ctx, s)
 		}}).Write(ctx, scope, own)
 	}
-	return (stageadmission.PlannerExecutionStore{Reader: b.Reader, Status: b.Client.Status(), Check: func(ctx context.Context, s *tidev1.Stage, _ *tidev1.StagePlannerExecution) error {
+	return (stageadmission.PlannerExecutionStore{Reader: b.Reader, Status: b.Client.Status(), Commit: commit, Check: func(ctx context.Context, s *tidev1.Stage, _ *tidev1.StagePlannerExecution) error {
 		return check(ctx, s)
 	}}).Write(ctx, scope, next)
 }
@@ -195,7 +197,7 @@ func (b stagePlannerJobBinder) bind(ctx context.Context, scope *tidev1.Stage, pr
 	next := e.DeepCopy()
 	next.JobUID = string(job.UID)
 	next.State = stageExecutionRunning
-	observed, err := b.writeExecution(ctx, scope, project, job, next)
+	observed, err := b.writeExecution(ctx, scope, project, job, next, false)
 	if err != nil {
 		return nil, nil, err
 	}

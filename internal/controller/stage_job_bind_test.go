@@ -19,6 +19,8 @@ package controller
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -378,15 +380,15 @@ func (c syntheticJobCreates) Create(ctx context.Context, obj client.Object, opts
 	return c.Client.Create(ctx, obj, opts...)
 }
 
-// A refused admission (recovery pending, executor or endpoint capacity) must
-// leave the attempt unstarted. A durable dispatch receipt without a Job is a
-// lost attempt that completion settles as Unknown at the full reservation.
+// A refused admission (recovery pending, executor or endpoint capacity) or a
+// failed pre-create check (a typed hold, a sibling's Project write seen by the
+// start fence) must leave the attempt unstarted. A durable dispatch receipt
+// without a Job is a lost attempt that completion settles as Unknown at the
+// full reservation, so the receipt is the commit point immediately before Create.
 func TestStageJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.T) {
 	for _, lane := range []stageNativeJobLane{stageNativePlannerJob, stageNativeOutcomeJob} {
-		t.Run(lane.role(), func(t *testing.T) {
-			ctx := context.Background()
-			ready := false
-			admission := &podjob.EndpointAdmission{ReadyForDispatch: func() bool { return ready }}
+		fixture := func(t *testing.T) (stagePlannerJobBinder, *tidev1.Stage, *podjob.EndpointAdmission) {
+			admission := &podjob.EndpointAdmission{}
 			var b stagePlannerJobBinder
 			var scope *tidev1.Stage
 			var r *StageReconciler
@@ -412,17 +414,18 @@ func TestStageJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.T) {
 			admission.Reader = b.Reader
 			r.Deps.EndpointAdmission = admission
 			b.Create, b.CreateWithIntent = nil, r.createStageJob
-			if _, _, err := b.Ensure(ctx, scope); !errors.Is(err, podjob.ErrReservationRecoveryPending) {
-				t.Fatalf("expected the refused admission, got %v", err)
-			}
+			return b, scope, admission
+		}
+		retry := func(t *testing.T, b stagePlannerJobBinder, scope *tidev1.Stage, failure error) {
+			t.Helper()
+			ctx := context.Background()
 			var current tidev1.Stage
 			if err := b.Reader.Get(ctx, client.ObjectKeyFromObject(scope), &current); err != nil {
 				t.Fatal(err)
 			}
 			if e := b.lane.execution(&current); e.DispatchStartedAt != nil || e.JobUID != "" {
-				t.Fatal("refused admission recorded a dispatch receipt without a Job")
+				t.Fatalf("refused admission recorded a dispatch receipt without a Job: %v", failure)
 			}
-			ready = true
 			bound, job, err := b.Ensure(ctx, scope)
 			if err != nil {
 				t.Fatal(err)
@@ -430,6 +433,87 @@ func TestStageJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.T) {
 			if e := b.lane.execution(bound); e.DispatchStartedAt == nil || e.JobUID != string(job.UID) {
 				t.Fatal("admitted retry did not record and bind its one Job")
 			}
+		}
+		t.Run(lane.role()+"/recovery pending", func(t *testing.T) {
+			b, scope, admission := fixture(t)
+			ready := false
+			admission.ReadyForDispatch = func() bool { return ready }
+			_, _, err := b.Ensure(context.Background(), scope)
+			if !errors.Is(err, podjob.ErrReservationRecoveryPending) {
+				t.Fatalf("expected the refused admission, got %v", err)
+			}
+			ready = true
+			retry(t, b, scope, err)
 		})
+		sweepStageJobBindFaults(t, lane.role(), func(t *testing.T, fault *stageJobBindFault) {
+			b, scope, _ := fixture(t)
+			fault.client = b.Client
+			check := b.Check
+			b.Check = func(ctx context.Context, s *tidev1.Stage, p *tidev1.Project, j *batchv1.Job) error {
+				if err := check(ctx, s, p, j); err != nil {
+					return err
+				}
+				return fault.inject(ctx, p, j)
+			}
+			_, _, err := b.Ensure(context.Background(), scope)
+			if !fault.fired {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("pre-create fault did not refuse admission")
+			}
+			fault.kind = ""
+			retry(t, b, scope, err)
+		})
+	}
+}
+
+// stageJobBindFault fails the at-th check of an uncreated candidate Job, once:
+// "hold" returns a typed observation hold, "Project change" models a sibling
+// reservation writing the Project the start fence compares.
+type stageJobBindFault struct {
+	kind      string
+	at, calls int
+	fired     bool
+	client    client.Client
+}
+
+func (f *stageJobBindFault) inject(ctx context.Context, project *tidev1.Project, job *batchv1.Job) error {
+	if job.UID != "" || f.kind == "" {
+		return nil
+	}
+	if f.calls++; f.calls != f.at {
+		return nil
+	}
+	f.fired = true
+	if f.kind == "hold" {
+		return stageadmission.ObservationChanged("fixture observation changed")
+	}
+	var current tidev1.Project
+	if err := f.client.Get(ctx, client.ObjectKeyFromObject(project), &current); err != nil {
+		return err
+	}
+	current.Annotations = map[string]string{"tideproject.k8s/fixture-sibling": strconv.Itoa(f.at)}
+	return f.client.Update(ctx, &current)
+}
+
+// sweepStageJobBindFaults places each fault at every pre-create check in turn,
+// so a check or fence left between the start record and Create is exercised.
+func sweepStageJobBindFaults(t *testing.T, prefix string, run func(*testing.T, *stageJobBindFault)) {
+	t.Helper()
+	for _, kind := range []string{"hold", "Project change"} {
+		for at := 1; ; at++ {
+			fault := &stageJobBindFault{kind: kind, at: at}
+			t.Run(fmt.Sprintf("%s/%s at check %d", prefix, kind, at), func(t *testing.T) { run(t, fault) })
+			if !fault.fired {
+				break
+			}
+			if at == 16 {
+				t.Fatal("pre-create checks did not terminate")
+			}
+		}
 	}
 }

@@ -28,7 +28,6 @@ import (
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
-	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -96,11 +95,10 @@ func (b stageTaskJobBinder) Ensure(ctx context.Context, expected *tidev1.Task) (
 	return b.bind(ctx, scope, project, &job)
 }
 
-// Retry one transient native observation inside the original callback, before
-// Create can be invoked. Read back the same receipt and rerun all authority;
-// never clear intent, renew clocks or retry a create response.
+// publishCreationIntent records the dispatch start as the commit point
+// immediately before Create; see stagePlannerJobBinder.Ensure. A failed check
+// leaves the attempt unstarted for the next reconciliation to retry whole.
 func (b stageTaskJobBinder) publishCreationIntent(ctx context.Context, scope *tidev1.Task, project *tidev1.Project, candidate *batchv1.Job) (*tidev1.Task, error) {
-	original := scope.Status.StageExecution.DeepCopy()
 	next := scope.Status.StageExecution.DeepCopy()
 	if next.DispatchStartedAt == nil {
 		stamp := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
@@ -111,28 +109,9 @@ func (b stageTaskJobBinder) publishCreationIntent(ctx context.Context, scope *ti
 		}
 		next.DispatchStartedAt = &stamp
 	}
-	for attempt := 0; ; attempt++ {
-		observed, checkErr := b.executionStore(project, candidate).Write(ctx, scope, next)
-		if checkErr == nil {
-			scope = observed
-			checkErr = b.check(ctx, scope, project, candidate)
-			if checkErr == nil {
-				return scope, (stagePlannerJobStarter{Reader: b.Reader}).fence(ctx, scope, project)
-			}
-		}
-		if attempt != 0 || ctx.Err() != nil || !onlyNativeReferencesChanged(checkErr) {
-			return nil, checkErr
-		}
-		fresh, owner, readErr := b.readScope(ctx, scope)
-		if readErr != nil {
-			return nil, errors.Join(checkErr, readErr)
-		}
-		if owner.ResourceVersion != project.ResourceVersion || !apiequality.Semantic.DeepEqual(fresh.Spec, scope.Spec) ||
-			!apiequality.Semantic.DeepEqual(fresh.Status.StageExecution, original) && !apiequality.Semantic.DeepEqual(fresh.Status.StageExecution, next) {
-			return nil, errors.Join(checkErr, fmt.Errorf("task creation authority changed before native read retry"))
-		}
-		scope = fresh
-	}
+	store := b.executionStore(project, candidate)
+	store.Commit = true
+	return store.Write(ctx, scope, next)
 }
 
 // A combined failure must retain every cause; a transient reference change
