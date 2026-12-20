@@ -19,11 +19,13 @@ deterministic failure always dominates a probabilistic judge's approval.
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import posixpath
 import re
 import sys
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -698,6 +700,31 @@ def _build_default_model(env: EnvelopeIn) -> Any:
     )
 
 
+# init_chat_model's provider packages. Importing one costs seconds of CPU (the
+# OpenAI SDK alone defines thousands of pydantic types).
+_PROVIDER_MODULES = {"anthropic": "langchain_anthropic", "openai": "langchain_openai"}
+
+
+def _prewarm_provider(vendor: str) -> threading.Thread | None:
+    """Import the vendor's provider package on a daemon thread, overlapping it
+    with the pre-model steps that wait on git, Bubblewrap, gate-command
+    subprocesses and the credential sidecar. Errors are discarded here:
+    model construction imports the package again and fails closed."""
+    module = _PROVIDER_MODULES.get(vendor)
+    if module is None:
+        return None
+
+    def load() -> None:
+        try:
+            importlib.import_module(module)
+        except Exception:  # noqa: BLE001 — surfaced by model construction
+            pass
+
+    thread = threading.Thread(target=load, name="provider-prewarm", daemon=True)
+    thread.start()
+    return thread
+
+
 def _run_commands_out_of_band(commands: list[str], worktree_dir: str) -> list[tuple[str, int, str]]:
     """Run EACH resolved pass-criterion command deterministically, capturing
     its exit code independently of the LLM's own tool narration (T-51-02 —
@@ -961,6 +988,8 @@ def main(
     role = env.role
     if role not in agent.ROLE_REGISTRY:
         return _fail(resolved_in_path, stub_path, f"unknown-role: {role!r}", stage_env=env)
+    if build_model is None:
+        _prewarm_provider(env.provider_vendor)
 
     # T-57-14 (plan 57-14 Task 2 live-lap defect): a write-capable planner
     # dispatch (agent.ROLE_REGISTRY grants write_file/edit_file to
@@ -1081,6 +1110,13 @@ def main(
             os.environ[tools.GATE_COMMAND_ENV] = gate_command
         commands = env.verify.get("commands") or []
         command_results = _run_commands_out_of_band(commands, tools._worktree_dir())
+
+    # The sidecar starts ungated beside the init containers in Stage pods; by
+    # now imports and the pre-model steps have usually outlasted its bind.
+    try:
+        inference.await_credproxy(os.environ.get(inference.CREDPROXY_ADDR_ENV, ""))
+    except OSError as exc:
+        return _fail(resolved_in_path, stub_path, f"credproxy-unavailable: {exc}", stage_env=env)
 
     try:
         model = (build_model or _build_default_model)(env)

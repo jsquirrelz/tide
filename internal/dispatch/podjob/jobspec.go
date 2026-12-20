@@ -50,6 +50,11 @@ const (
 	// is Always — this is the marker that makes it a native sidecar.
 	ContainerNameCredproxy = "tide-credproxy"
 
+	// credproxyReadyAddrEnv names the loopback listener a Stage worker waits
+	// for before model construction; its presence replaces the sidecar's
+	// kubelet startup gate (see stageTransport).
+	credproxyReadyAddrEnv = "TIDE_CREDPROXY_ADDR"
+
 	// ContainerNameSubagent is the name of the main subagent container.
 	ContainerNameSubagent = "subagent"
 
@@ -581,7 +586,8 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 				},
 			},
 		},
-		// StartupProbe is the ACTUAL ordering gate: per K8s >=1.28 native-sidecar
+		// StartupProbe is the ACTUAL ordering gate for legacy pods (Stage pods
+		// move the gate into the worker; see withCredproxy): per K8s >=1.28 native-sidecar
 		// semantics (RestartPolicy: Always above), kubelet waits for THIS probe
 		// to succeed before starting subsequent app containers (the subagent).
 		// Without it, the subagent's first HTTPS call to the credproxy listener
@@ -765,6 +771,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 			corev1.EnvVar{Name: "SSL_CERT_FILE", Value: "/etc/tide/proxy/ca.crt"},
 			corev1.EnvVar{Name: "NODE_EXTRA_CA_CERTS", Value: "/etc/tide/proxy/ca.crt"},
 		)
+		subagentEnv = append(subagentEnv, buildCredproxyReadyEnv(opts, kind)...)
 		subagentMounts = append(subagentMounts, corev1.VolumeMount{
 			Name:      VolumeCertShared,
 			MountPath: "/etc/tide/proxy",
@@ -824,7 +831,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		},
 	}
 	if credproxyEnabled {
-		initContainers = append(initContainers, credproxy)
+		initContainers = withCredproxy(initContainers, credproxy, stageTransport(opts, kind))
 		volumes = append(volumes, corev1.Volume{
 			Name: VolumeCertShared,
 			VolumeSource: corev1.VolumeSource{
@@ -1081,7 +1088,7 @@ func buildEgressProxyEnv(opts BuildOptions) []corev1.EnvVar {
 // already-cloned LOCAL bare repo already staged on the shared PVC by an
 // earlier clone-mode Job (T-52-12).
 func buildWorktreeCheckoutContainer(opts BuildOptions, kind JobKind, parentUID, subPath string) (corev1.Container, bool) {
-	stagePlanner := kind == JobKindPlanner && opts.Level == stageTransportLevel && opts.ReadOnly && opts.EnvelopeSeatSuffix != ""
+	stagePlanner := stagePlannerSeat(opts, kind)
 	taskID := stageTaskTransportID(opts)
 	if (kind != JobKindVerifier && !stagePlanner && taskID == "") || opts.WorktreeCheckoutImage == "" || opts.WorktreeBranch == "" {
 		return corev1.Container{}, false
@@ -1253,4 +1260,40 @@ func buildStageWorktreeEnv(opts BuildOptions, kind JobKind, envelopePathUID stri
 		return nil
 	}
 	return []corev1.EnvVar{{Name: "TIDE_WORKTREE_DIR", Value: "/workspace/worktrees/" + envelopePathUID}}
+}
+
+func stagePlannerSeat(opts BuildOptions, kind JobKind) bool {
+	return kind == JobKindPlanner && opts.Level == stageTransportLevel && opts.ReadOnly && opts.EnvelopeSeatSuffix != ""
+}
+
+// stageTransport reports whether opts build a Stage worker pod: a Stage
+// planning seat or a Stage Task executor, check or outcome attempt. Stage
+// pods always run the unified worker, which honors credproxyReadyAddrEnv.
+func stageTransport(opts BuildOptions, kind JobKind) bool {
+	return stagePlannerSeat(opts, kind) || stageTaskTransportID(opts) != ""
+}
+
+// withCredproxy places the credential sidecar. Legacy pods append it last and
+// keep its kubelet startup gate, so their subagent starts only after the
+// listener is bound. Stage pods start it first and ungated: its start and
+// listener bind overlap the envelope and checkout init containers instead of
+// adding a serial probe step (about three seconds per Job on the qualification
+// node), and the worker blocks on the same loopback listener before it
+// constructs a model, failing closed when the listener never binds. Kubelet
+// still restarts a crashed sidecar and terminates it after the subagent exits.
+func withCredproxy(initContainers []corev1.Container, credproxy corev1.Container, stage bool) []corev1.Container {
+	if !stage {
+		return append(initContainers, credproxy)
+	}
+	credproxy.StartupProbe = nil
+	return append([]corev1.Container{credproxy}, initContainers...)
+}
+
+// buildCredproxyReadyEnv names the loopback listener (credproxy's
+// --listen-addr default) a Stage worker must reach before model construction.
+func buildCredproxyReadyEnv(opts BuildOptions, kind JobKind) []corev1.EnvVar {
+	if !stageTransport(opts, kind) {
+		return nil
+	}
+	return []corev1.EnvVar{{Name: credproxyReadyAddrEnv, Value: "127.0.0.1:8443"}}
 }

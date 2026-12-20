@@ -137,3 +137,59 @@ def test_sdk_errors_no_retry_and_no_fallback(tmp_path, envelope_in_dict, monkeyp
         with pytest.raises(Exception):
             model.invoke("fixture")
     assert calls == ["https://127.0.0.1:8443/openai/v1/chat/completions"]
+
+
+def _free_port():
+    import socket
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    return port
+
+
+def test_credproxy_wait_tolerates_late_listener_bind():
+    """Stage pods start the sidecar ungated; the worker owns the startup race."""
+    import socket
+    import threading
+    import time
+    port = _free_port()
+    listener = socket.socket()
+    def bind_late():
+        time.sleep(0.3)
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", port))
+        listener.listen()
+    thread = threading.Thread(target=bind_late)
+    thread.start()
+    try:
+        inference.await_credproxy(f"127.0.0.1:{port}", timeout=5)
+    finally:
+        thread.join()
+        listener.close()
+    inference.await_credproxy("")  # legacy pods: kubelet already gated start
+
+
+def test_credproxy_unavailable_fails_closed_before_model(tmp_path, envelope_in_dict, monkeypatch):
+    source = tmp_path / "in.json"
+    source.write_text(json.dumps(envelope_in_dict(provider=provider_fixture())))
+    monkeypatch.setenv(inference.CREDPROXY_ADDR_ENV, f"127.0.0.1:{_free_port()}")
+    monkeypatch.setattr(inference, "CREDPROXY_READY_TIMEOUT_SECONDS", 0.3)
+    def forbidden(_):
+        pytest.fail("model constructed before the credential sidecar was reachable")
+    stub = tmp_path / "stub"
+    assert entrypoint.main(in_path=str(source), termination_message_path=str(stub), build_model=forbidden) == 1
+    assert "credproxy-unavailable" in stub.read_text()
+    with pytest.raises(OSError):
+        inference.await_credproxy("127.0.0.1:notaport", timeout=0.1)
+
+
+def test_provider_prewarm_imports_vendor_package_and_isolates_failures(monkeypatch):
+    imported = []
+    def record(name):
+        imported.append(name)
+        raise ImportError("surfaced later by model construction")
+    monkeypatch.setattr(entrypoint.importlib, "import_module", record)
+    entrypoint._prewarm_provider("openai").join(timeout=5)
+    assert imported == ["langchain_openai"]
+    assert entrypoint._prewarm_provider("unsupported") is None

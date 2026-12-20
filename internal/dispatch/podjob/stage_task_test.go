@@ -21,6 +21,9 @@ import (
 	"strings"
 	"testing"
 
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
@@ -120,4 +123,64 @@ func TestStageTaskAttemptTransportRejectsMismatch(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Stage worker pods start the credential sidecar before the init chain and
+// without a kubelet startup gate: the worker waits for the bound listener
+// itself (TIDE_CREDPROXY_ADDR), so sidecar start overlaps envelope and
+// checkout instead of adding a serial probe step. Legacy pods keep the gate.
+func TestStageTransportStartsCredproxyFirstWithoutStartupGate(t *testing.T) {
+	planner := buildPlannerTestOptions()
+	planner.Level, planner.ReadOnly, planner.EnvelopeSeatSuffix = "stage", true, "-attempt-one"
+	planner.WorktreeCheckoutImage, planner.WorktreeBranch = "checkout:test", strings.Repeat("a", 40)
+	for name, build := range map[string]func() (*batchv1.Job, error){
+		"executor": func() (*batchv1.Job, error) { return BuildJobSpecChecked(stageTaskTransportFixture()) },
+		"check":    func() (*batchv1.Job, error) { return BuildJobSpecChecked(stageTaskCheckTransportFixture()) },
+		"outcome":  func() (*batchv1.Job, error) { return BuildJobSpecChecked(stageOutcomeTransportFixture(t)) },
+		"planner":  func() (*batchv1.Job, error) { return BuildJobSpec(planner), nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			job, err := build()
+			if err != nil {
+				t.Fatal(err)
+			}
+			spec := job.Spec.Template.Spec
+			if len(spec.InitContainers) != 3 || spec.InitContainers[0].Name != ContainerNameCredproxy {
+				t.Fatalf("credproxy is not the first of three init containers: %v", initContainerNames(spec.InitContainers))
+			}
+			credproxy := spec.InitContainers[0]
+			if credproxy.StartupProbe != nil || credproxy.RestartPolicy == nil || *credproxy.RestartPolicy != corev1.ContainerRestartPolicyAlways || credproxy.ReadinessProbe == nil {
+				t.Fatal("credproxy must be a native sidecar with readiness but no startup gate")
+			}
+			if addr := subagentEnvValue(spec, credproxyReadyAddrEnv); addr != "127.0.0.1:8443" {
+				t.Fatalf("worker readiness address = %q", addr)
+			}
+		})
+	}
+	legacy := BuildJobSpec(buildTestOptions()).Spec.Template.Spec
+	if legacy.InitContainers[len(legacy.InitContainers)-1].Name != ContainerNameCredproxy || legacy.InitContainers[len(legacy.InitContainers)-1].StartupProbe == nil || subagentEnvValue(legacy, credproxyReadyAddrEnv) != "" {
+		t.Fatal("legacy pods must keep the kubelet startup gate")
+	}
+}
+
+func initContainerNames(containers []corev1.Container) []string {
+	names := make([]string, 0, len(containers))
+	for _, c := range containers {
+		names = append(names, c.Name)
+	}
+	return names
+}
+
+func subagentEnvValue(spec corev1.PodSpec, name string) string {
+	for _, c := range spec.Containers {
+		if c.Name != ContainerNameSubagent {
+			continue
+		}
+		for _, e := range c.Env {
+			if e.Name == name {
+				return e.Value
+			}
+		}
+	}
+	return ""
 }

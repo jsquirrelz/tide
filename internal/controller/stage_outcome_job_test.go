@@ -123,7 +123,11 @@ func TestStageOutcomeJobRejectsChangedTransport(t *testing.T) {
 					}
 				}
 			case "checkout commit":
-				bad.Spec.Template.Spec.InitContainers[0].Args = append(bad.Spec.Template.Spec.InitContainers[0].Args, "--branch="+strings.Repeat("f", 40))
+				for i := range bad.Spec.Template.Spec.InitContainers {
+					if bad.Spec.Template.Spec.InitContainers[i].Name == "worktree-checkout" {
+						bad.Spec.Template.Spec.InitContainers[i].Args = append(bad.Spec.Template.Spec.InitContainers[i].Args, "--branch="+strings.Repeat("f", 40))
+					}
+				}
 			case "worker image":
 				bad.Spec.Template.Spec.Containers[0].Image = "foreign:latest"
 			case "role":

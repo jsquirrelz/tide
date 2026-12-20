@@ -136,6 +136,11 @@ COPY cmd/tide-langgraph-verifier/verifier/models/ /app/verifier/models/
 # location so the entrypoint resolves from any CWD.
 ENV PYTHONPATH=/app
 
+# Bytecode for the runtime package. pip compiled site-packages at install, but
+# uid 1000 cannot write /app, so without this every pod recompiles the package
+# from source before it can read its envelope.
+RUN python -m compileall -q /app/verifier
+
 USER 1000
 
 # Build-time entrypoint guard: pytest imports the package off the source tree
