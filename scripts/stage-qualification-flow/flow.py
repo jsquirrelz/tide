@@ -14,6 +14,7 @@ import json
 import pathlib
 import signal
 import sys
+import threading
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -386,7 +387,7 @@ class Flow(qualify.Qualification):
     def __init__(self, target, root, procedures=PROCEDURES, processes=None, sleep=time.sleep):
         super().__init__(target, root, processes or qualify.Runner(), sleep)
         self.procedures, self.checks, self.observers = tuple(procedures), [], []
-        self.run_id, self.retained = None, set()
+        self.run_id, self.retained, self.digest_build = None, set(), None
 
     # -- evidence
 
@@ -761,18 +762,36 @@ class Flow(qualify.Qualification):
 
     def prepare(self):
         super().prepare()
-        self.build_plan_digest()
-
-    def support_resources(self):
-        """The reviewed fixtures, served through flow_server.py so executors wait on driver-released holds."""
-        return qualify.fixture_layer(self.target, fixture_files(), 'flow_server.py')
+        self.start_plan_digest_build()
 
     def build_plan_digest(self):
         """Compile the digest helper once per run, so each digest is one process rather than a go run."""
         self.call('plan digest build', ['go', '-C', str(REPO), 'build', '-o', str(self.root / 'plandigest'),
                                         './scripts/stage-qualification-flow/plandigest'], seconds=300)
 
+    def start_plan_digest_build(self):
+        """Build the digest helper on the host while the release installs. The first digest waits for it."""
+        outcome, deadline = {}, self.processes.clock() + 300
+
+        def build():
+            try:
+                with self.processes.scope(deadline):
+                    self.build_plan_digest()
+            except BaseException as error:
+                outcome['error'] = error
+        thread = threading.Thread(target=build, name='plan digest build', daemon=True)
+        thread.start()
+        self.digest_build = thread, outcome
+
     def plan_digest(self, request):
+        if self.digest_build:
+            thread, outcome = self.digest_build
+            while thread.is_alive():
+                self.processes.check()
+                thread.join(.2)
+            self.digest_build = None
+            if 'error' in outcome:
+                raise Failure(f'plan digest helper build failed: {outcome["error"]}')
         binary = self.root / 'plandigest'
         if not binary.is_file():
             raise Failure('plan digest helper is not built')
