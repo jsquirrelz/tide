@@ -85,7 +85,7 @@ WORKDIR /app
 # silently accept a substituted wheel — a distinct failure class from the
 # grep gate, closed at build time regardless of what edited requirements.in.
 COPY cmd/tide-langgraph-verifier/requirements.txt .
-RUN pip install --no-cache-dir --require-hashes -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r requirements.txt
 
 # Runtime source only — never requirements-dev.txt/requirements-dev.in/
 # pyproject.toml/verifier/tests/. The .dockerignore re-include

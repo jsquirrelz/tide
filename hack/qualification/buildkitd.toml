@@ -1,0 +1,11 @@
+# BuildKit configuration of the persistent qualification builder (ship-build.sh).
+# One policy bounds everything the builder keeps (layers, base images and the
+# Go, npm and pip cache mounts) to 15 GB, least recently used first. The
+# default policy would also drop cache mounts above 512 MB after two idle days,
+# which turns the next build cold.
+[worker.oci]
+  max-parallelism = 4
+  gc = true
+  [[worker.oci.gcpolicy]]
+    all = true
+    maxUsedSpace = "15GB"
