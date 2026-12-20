@@ -21,6 +21,12 @@ NODE = '11111111-2222-3333-4444-555555555555'
 NS = 'tide-offline'
 TIDE = '/fixture/tide'
 ROLE = NS + '-manager-role'
+# The reviewed fixture endpoint's slots, unless the overlay widens them.
+REVIEWED_ENDPOINT_SLOTS = 3
+# adm-4 (fba98141): planner Jobs ran 100-240 s, and the fourteen limit roots
+# appeared within 13 s, all requesting planners before the first slot was granted.
+LIVE_PLANNER_SECONDS = 150
+LIVE_REQUEST_SECONDS = 30
 ACCOUNT = NS + '-controller-manager'
 EPOCH = calendar.timegm((2026, 12, 19, 0, 0, 0))
 STAMP = '%Y-%m-%dT%H:%M:%SZ'
@@ -53,6 +59,7 @@ class Cluster(base.Runner):
         self.now, self.count, self.commands, self.objects, self.born = 0., 0, [], {}, {}
         self.flags, self.node, self.logs, self.plans, self.deleted = None, NODE, [], {}, []
         self.blobs, self.patched = {}, []
+        self.slots = REVIEWED_ENDPOINT_SLOTS
         # Log lines are (virtual time, text); an in-place container restart keeps the old ones as --previous.
         self.previous_logs, self.restarted_in_place = None, False
 
@@ -153,9 +160,25 @@ class Cluster(base.Runner):
         for project in self.items('Project'):
             if project['spec'].get('topologyMode') == 'stages':
                 self.project_step(project)
+        self.waiting = []
         for stage in list(self.items('Stage')):
             if ('Stage', stage['metadata']['name']) in self.objects:
                 self.stage_step(stage)
+        # The live endpoint grants a freed slot to whichever waiter polls first,
+        # in no order. Newest first is the order that starves the oldest waiter.
+        for stage in sorted(reversed(self.waiting), key=lambda s: self.born[s['metadata']['uid']], reverse=True):
+            if self.planning() < self.slots:
+                self.start_planner(stage)
+
+    def planning(self):
+        return sum(1 for s in self.items('Stage') if (s['status'].get('plannerExecution') or {}).get('settled') is False)
+
+    def start_planner(self, stage):
+        status, uid = stage['status'], stage['metadata']['uid']
+        revision = status.get('repairRevision', 1)
+        job = self.job(f'{admission.PLANNER_PREFIX}{revision}-{uid}', stage)
+        status['plannerExecution'] = dict(id=job['metadata']['name'], jobUID=job['metadata']['uid'], revision=revision, at=self.now, settled=False)
+        self.touch(stage)
 
     def project_step(self, project):
         status, name = project['status'], project['metadata']['name']
@@ -251,14 +274,14 @@ class Cluster(base.Runner):
         project, status, uid = self.project_of(stage), stage['status'], stage['metadata']['uid']
         planner = status.get('plannerExecution')
         if not planner or planner['revision'] < status.get('repairRevision', 0):
-            if dispatch_on:
-                revision = status.get('repairRevision', 1)
-                job = self.job(f'{admission.PLANNER_PREFIX}{revision}-{uid}', stage)
-                status['plannerExecution'] = dict(id=job['metadata']['name'], jobUID=job['metadata']['uid'], revision=revision, at=self.now)
-                self.touch(stage)
+            if dispatch_on and 'live-planner-pace' in self.faults:
+                if self.now - self.born[uid] >= LIVE_REQUEST_SECONDS:
+                    self.waiting.append(stage)
+            elif dispatch_on and self.planning() < self.slots:
+                self.start_planner(stage)
             return
         if not planner.get('settled'):
-            if self.now - planner['at'] >= 3:
+            if self.now - planner['at'] >= (LIVE_PLANNER_SECONDS if 'live-planner-pace' in self.faults else 3):
                 self.publish(stage, project, planner['revision'])
             return
         pending, admitted = status.get('pendingRevision'), status.get('admittedRevision')
@@ -418,6 +441,8 @@ class Cluster(base.Runner):
             return 0, yaml.safe_dump_all(self.rendered()).encode()
         values = json.loads(pathlib.Path(args[args.index('--values') + 1]).read_text())
         self.flags = values['stageAdmissionEnabled'], values['stageDispatchEnabled']
+        overlay = json.loads(pathlib.Path(args[len(args) - 1 - args[::-1].index('--post-renderer-args') + 1]).read_text())
+        self.slots = overlay.get('maxConcurrent', REVIEWED_ENDPOINT_SLOTS)
         for value in self.rendered():
             if (value['kind'], value['metadata']['name']) not in self.objects:
                 value['metadata']['annotations'] = {'meta.helm.sh/release-name': NS, 'meta.helm.sh/release-namespace': NS}
@@ -693,6 +718,17 @@ class ProtocolTests(Fixture):
         self.assertTrue(all(e['before'] != e['after'] for e in restarts))
         retained = b''.join(p.read_bytes() for p in q.root.rglob('*') if p.is_file())
         self.assertFalse([s for s in q.secrets if s in retained])
+
+    def test_every_contested_root_plans_within_its_wait_at_live_planner_pace(self):
+        # adm-4: fourteen root planners shared three slots granted in no order;
+        # stages-exact/x waited eight minutes behind later Projects' roots.
+        q, cluster = self.qualification('live-planner-pace', procedures=('A03',))
+        q.run()
+        failed = [e for e in self.evidence(q)['events'] if e['step'] == 'procedure-failed']
+        self.assertEqual(failed, [])
+        self.assertEqual({r for c, r in self.results(q).items() if c.startswith('A03.limit.')}, {'PASS'})
+        roots = sum(len(v[0]['children']) for v in admission.LIMITS.values()) * 2
+        self.assertGreaterEqual(cluster.slots, roots)
 
     def test_contested_batches_are_both_eligible_before_admission_returns(self):
         q, cluster = self.qualification()

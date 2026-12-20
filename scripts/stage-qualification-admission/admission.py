@@ -98,6 +98,11 @@ LIMITS = {
     'edges': (roots(child('x', 'A03_PAIR:x'), child('y', 'A03_PAIR:y'), child('z', 'A03_HOLD', 'x', 'y')),
               'maxExpandedEdges', 4, 2, 'expanded Project dependency graph exceeds configured edge limit'),
 }
+# Every limit Project's roots plan together, through the one fixture endpoint.
+# It grants a freed slot to whichever waiter polls first, in no order, so with
+# the reviewed 3 slots adm-4's stages-exact/x waited eight minutes behind later
+# Projects' roots. A slot for each root keeps every wait independent of order.
+ENDPOINT_SLOTS = 2 * sum(len(v[0]['children']) for v in LIMITS.values())
 A04_ROOTS = roots(child('replay', 'A04_PAIR'), child('foreign', 'A04_SINGLE', approval='required'))
 A05_ROOTS = roots(child('gated', 'A05_GATED'), child('sibling', 'A05_SIBLING'))
 
@@ -413,7 +418,7 @@ class Admission(base.Qualification):
         self.save_ledger()
         inference, webhook = self.certificate('inference'), self.certificate(ns + '-webhook-service')
         self.ca = base64.b64encode(webhook[0]).decode()
-        self.write('overlay.json', shared.raw(dict(namespace=ns, caBundle=self.ca)))
+        self.write('overlay.json', shared.raw(dict(namespace=ns, caBundle=self.ca, maxConcurrent=ENDPOINT_SLOTS)))
 
         def token():
             value = secrets.token_hex(32).encode()

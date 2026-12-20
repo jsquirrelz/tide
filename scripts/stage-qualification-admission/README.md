@@ -102,7 +102,7 @@ Project `a05` has `gated` (approval required, one repair attempt) and a `sibling
 
 ## Overlay
 
-The same Helm post-renderer as `../stage-rollback-qualification`: webhooks select only this namespace and trust a local certificate, cert-manager objects are omitted, and the manager receives `TIDE_INFERENCE_ENDPOINTS`. The fixture ConfigMap carries `fixture_server.py` in place of the reviewed planner server.
+The same Helm post-renderer as `../stage-rollback-qualification`: webhooks select only this namespace and trust a local certificate, cert-manager objects are omitted, and the manager receives `TIDE_INFERENCE_ENDPOINTS`. The endpoint gets `ENDPOINT_SLOTS` (14) in place of the reviewed 3: A03's six limit Projects plan their fourteen roots at once, and the endpoint grants a freed slot in no order, so with 3 slots one Project's root can wait behind every later Project's (adm-4: eight minutes, past the 600 s wait). With a slot per root no wait depends on grant order. Fourteen concurrent planner Pods are the peak; watch node memory when a neighbour pass runs. The fixture ConfigMap carries `fixture_server.py` in place of the reviewed planner server.
 
 ## Cleanup
 
