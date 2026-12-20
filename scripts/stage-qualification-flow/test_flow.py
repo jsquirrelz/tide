@@ -326,6 +326,9 @@ class LostJob:
     def __init__(self, finish_after, always_unknown=False):
         self.reads, self.manager, self.deleted, self.running_at_delete, self.stopped_at = 0, True, False, None, None
         self.started, self.finish_after, self.always_unknown = None, finish_after, always_unknown
+        # A force-deleted Pod's container outlives its API object on the node, so
+        # a hold released before the holder settles lets it finish (flow-40).
+        self.released, self.outcome = False, None
 
     def running(self):
         return self.started is not None and not self.deleted and self.reads < self.started + self.finish_after
@@ -343,11 +346,14 @@ class LostJob:
         if not self.manager and self.running():
             holder['state'] = 'Requested' if self.stopped_at else 'Running'
         if self.manager and self.stopped_at is not None:
-            lost = self.running_at_delete or self.always_unknown
-            holder.update(state='Unknown' if lost else 'Completed', settled=True, settledCostCents=10 if lost else 1,
+            if self.outcome is None:
+                self.outcome = 'Unknown' if self.always_unknown or self.running_at_delete and not self.released else 'Completed'
+            lost = self.outcome == 'Unknown'
+            holder.update(state=self.outcome, settled=True, settledCostCents=10 if lost else 1,
                           finishedAt='2026-01-01T00:01:00Z')
-            sibling = receipt(id='s', jobUID='S', state='Completed', settled=True, settledCostCents=1,
-                              dispatchStartedAt='2026-01-01T00:02:00Z')
+            if self.released:
+                sibling = receipt(id='s', jobUID='S', state='Completed', settled=True, settledCostCents=1,
+                                  dispatchStartedAt='2026-01-01T00:02:00Z')
         elif self.manager and self.running():
             holder['state'] = 'Running'
         pods = [dict(metadata=dict(uid='pod', ownerReferences=[dict(uid='J')]),
@@ -355,7 +361,7 @@ class LostJob:
         jobs = [dict(metadata=dict(uid='J', name='j'), status=dict(conditions=[dict(type='Complete', status='True')] if self.finished() else []))] \
             if bound and not self.deleted else []
         project = dict(kind='Project', metadata=dict(name='p', uid='P'),
-                       status=dict(budget=dict(unknownCostDispatches=1 if (self.running_at_delete or self.always_unknown) and self.stopped_at and self.manager else 0)))
+                       status=dict(budget=dict(unknownCostDispatches=1 if self.outcome == 'Unknown' else 0)))
         return snapshot([stage('root')], [task('a', dict(stageExecution=holder)), task('b', dict(stageExecution=sibling) if sibling else {})],
                         project, jobs, pods)
 
@@ -381,14 +387,18 @@ class A09Tests(unittest.TestCase):
         f.stop_manager, f.start_manager = stop, start
         f.delete_job = lambda job_uid: self.fail('a graceful delete lets the holder finish')
         self.gated = []
-        f.gates = lambda **states: self.gated.append((states, lost.deleted))
+
+        def gates(**states):
+            lost.released = lost.released or states.get('plain') is True
+            self.gated.append((states, lost.deleted, lost.outcome))
+        f.gates = gates
         return lost, f.a09_lost_job('p', 'P')[1]
 
     def test_lost_executor_is_deleted_while_its_container_runs(self):
         lost, observed = self.trial(finish_after=40)
         self.assertLess(lost.stopped_at, lost.started, 'the manager stops before the holder runs, so it cannot observe its end')
         self.assertTrue(observed['passed'], observed)
-        self.assertEqual(self.gated, [(dict(plain=True), True)], 'the held sibling is released only after the holder is lost')
+        self.assertEqual(self.gated, [(dict(plain=True), True, 'Unknown')], 'the held sibling is released only after the holder settles lost')
 
     def test_the_holder_is_held_from_before_its_project_exists(self):
         f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())

@@ -1098,6 +1098,7 @@ class Flow(qualify.Qualification):
         The manager stops as soon as the holder's Job is bound, usually before its container
         starts, and the Job is deleted at the first poll that shows that container running. A
         holder that finished first is a completed dispatch, not a lost one, and fails the check.
+        Its hold stays closed until the holder settles.
         """
         snapshot, hold = self.contention(uid, 'executor')
         holder = next(r for r in receipts(snapshot, uid) if r['role'] == 'executor' and r['owner'] in hold['occupiedBy'])
@@ -1116,11 +1117,14 @@ class Flow(qualify.Qualification):
             return self.job_finished(s, holder['jobUID']) and dict(running=False, receipt=next(r for r in receipts(s, uid) if r['id'] == holder['id']))
         at_deletion = self.wait('holding executor container', started)
         self.lose_job(holder['jobUID'])
-        self.gates(plain=True)
         outage = at_deletion['receipt']
         replacement = self.start_manager(previous)
         unknown = self.wait('lost executor settlement', lambda: (lambda r: r if r['settled'] else None)(
             next(r for r in receipts(self.snapshot(), uid) if r['id'] == holder['id'])))
+        # A force-deleted Pod leaves the API before the kubelet stops its container,
+        # which can still finish through a released hold. The hold opens only after
+        # the holder settles, for the sibling that waited on its slot.
+        self.gates(plain=True)
         held_owner = hold['owner']
 
         def sibling():

@@ -29,7 +29,7 @@ from those Jobs.
 |---|---|---|
 | `inspect.executor` | the reviewed `PARALLEL_DEPTH_FIRST` executor | A08: Draining is observed. A10 outage: the manager is stopped after the bind-continuity window. Open for A10's reservation Project. |
 | `culled.executor` | A08 revision 2 (`FLOW_HOLD:culled` in its reviewed prompt) | never: the cull deletes its Job |
-| `plain.executor` | every other executor | A09 execution Project: the holder's Job is deleted. Open elsewhere. |
+| `plain.executor` | every other executor | A09 execution Project: the deleted holder settles, since its container can outlive its deleted Pod. Open elsewhere. |
 
 Each procedure sets the holds it depends on before its first Project, so a
 procedure run alone starts from a known state.
