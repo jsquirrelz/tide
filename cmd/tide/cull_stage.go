@@ -75,7 +75,9 @@ func (o stageRevisionOptions) writeFencedStage(ctx context.Context, c client.Cli
 // When write fails and a reread shows the Stage moved while the fence still
 // holds, a status write raced this attempt, through the write's optimistic
 // lock or a snapshot check inside write: read again, up to stageWriteAttempts.
-// A changed fence ends the write instead.
+// An observation race inside write (stage.ErrObservationChanged), such as a
+// Project inventory read that saw the Project's status move, is the same race
+// on another object, and also reads again. A changed fence ends the write instead.
 func writeFenced(ctx context.Context, c client.Client, key client.ObjectKey,
 	fence, write func(*tidev1.Stage) error,
 ) error {
@@ -97,6 +99,9 @@ func writeFenced(ctx context.Context, c client.Client, key client.ObjectKey,
 		}
 		if failed = write(&scope); failed == nil {
 			return nil
+		}
+		if errors.Is(failed, stage.ErrObservationChanged) {
+			continue
 		}
 		var moved tidev1.Stage
 		if err := c.Get(ctx, key, &moved); err != nil || moved.ResourceVersion == scope.ResourceVersion {

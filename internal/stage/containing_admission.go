@@ -75,6 +75,9 @@ func ReadContainingAdmission(ctx context.Context, reader client.Reader, repo *go
 		if err := FenceVersion("stage changed during containing admission verification", observed, &fresh, fresh.DeletionTimestamp.IsZero()); err != nil {
 			return nil, err
 		}
+		if fresh.ResourceVersion != observed.ResourceVersion {
+			return nil, fmt.Errorf("%w: Stage %s moved during containing admission verification", ErrInventoryVersionChanged, observed.Name)
+		}
 	}
 	project := ancestry.Project
 	var fresh tidev1.Project
@@ -83,6 +86,9 @@ func ReadContainingAdmission(ctx context.Context, reader client.Reader, repo *go
 	}
 	if err := FenceVersion("project changed during containing admission verification", project, &fresh, fresh.DeletionTimestamp.IsZero()); err != nil {
 		return nil, err
+	}
+	if fresh.ResourceVersion != project.ResourceVersion {
+		return nil, fmt.Errorf("%w: Project moved during containing admission verification", ErrInventoryVersionChanged)
 	}
 	return &ContainingAdmission{Ancestry: ancestry, Inventory: inventory, Graph: graph}, nil
 }

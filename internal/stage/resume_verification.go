@@ -18,10 +18,12 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -61,9 +63,10 @@ func ResumeVerification(ctx context.Context, c client.Client, owner client.Objec
 		return err
 	}
 	// The manager writes owner and Project status outside the Lease. A lost
-	// optimistic-lock race rereads and revalidates; the fence keeps it single.
+	// optimistic-lock race, or an inventory read that saw only the Project's
+	// resourceVersion move, rereads and revalidates; the fence keeps it single.
 	return lease.Run(ctx, func(ctx context.Context) error {
-		return retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+		return retry.OnError(retry.DefaultBackoff, resumeRaced, func() error {
 			inv, err := ReadProjectInventory(ctx, c, p)
 			if err != nil {
 				return err
@@ -77,6 +80,10 @@ func ResumeVerification(ctx context.Context, c client.Client, owner client.Objec
 			return resolveVerification(ctx, c, lease, inv.Project, owner, target)
 		})
 	})
+}
+
+func resumeRaced(err error) bool {
+	return apierrors.IsConflict(err) || errors.Is(err, ErrObservationChanged)
 }
 
 func (i *ProjectInventory) checkVerificationResume(owner client.Object, t VerificationTarget) error {

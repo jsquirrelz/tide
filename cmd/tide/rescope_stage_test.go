@@ -93,6 +93,8 @@ type admittedStageAPI struct {
 	churns  int
 	// armed starts interception after the operator's inspection.
 	armed bool
+	// afterList runs after each list the fixture serves.
+	afterList func(context.Context, client.Client, client.ObjectList) error
 }
 
 func fenceDigest(c byte) string { return strings.Repeat(string(c), 64) }
@@ -143,6 +145,9 @@ func newAdmittedStageAPI(t *testing.T, funcs func(api *admittedStageAPI) interce
 		if list.GetResourceVersion() == "" {
 			list.SetResourceVersion("1")
 		}
+		if api.afterList != nil {
+			return api.afterList(ctx, c, list)
+		}
 		return nil
 	}
 	builder = builder.WithInterceptorFuncs(intercept)
@@ -178,6 +183,34 @@ func (a *admittedStageAPI) churn(ctx context.Context, c client.Client) error {
 	return c.Status().Update(ctx, &current)
 }
 
+// projectChurn is the Project controller's status-only write. It moves the
+// Project's resourceVersion and nothing an operator approved.
+func (a *admittedStageAPI) projectChurn(ctx context.Context, c client.Client) error {
+	var current tidev1.Project
+	if err := c.Get(ctx, client.ObjectKeyFromObject(a.project), &current); err != nil {
+		return err
+	}
+	a.churns++
+	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "Progress", Status: metav1.ConditionTrue,
+		Reason: "Running", Message: fmt.Sprintf("observation %d", a.churns)})
+	return c.Status().Update(ctx, &current)
+}
+
+// replaceProject deletes the Project and creates a new incarnation under its name.
+func (a *admittedStageAPI) replaceProject(ctx context.Context, c client.Client) error {
+	var current tidev1.Project
+	if err := c.Get(ctx, client.ObjectKeyFromObject(a.project), &current); err != nil {
+		return err
+	}
+	a.churns++
+	if err := c.Delete(ctx, &current); err != nil {
+		return err
+	}
+	replacement := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: current.Name, Namespace: current.Namespace,
+		UID: "replacement-project-uid"}, Spec: current.Spec, Status: current.Status}
+	return c.Create(ctx, replacement)
+}
+
 // inspection is what an operator copies from the Stage before writing.
 func (a *admittedStageAPI) inspection() stageRevisionOptions {
 	return stageRevisionOptions{UID: string(a.scope.UID), ProjectUID: string(a.project.UID),
@@ -203,8 +236,19 @@ func (a *admittedStageAPI) current(t *testing.T) *tidev1.Stage {
 
 // stageChurnFuncs rewrites the Stage's status during the named call, the way a
 // running controller does between an operator's reads and its spec patch.
+// "project" rewrites the Project's status, and "project-replaced" replaces the
+// Project, after each Stage list, inside the Project inventory read.
 func stageChurnFuncs(during string, times int) func(api *admittedStageAPI) interceptor.Funcs {
 	return func(api *admittedStageAPI) interceptor.Funcs {
+		if write := map[string]func(context.Context, client.Client) error{"project": api.projectChurn,
+			"project-replaced": api.replaceProject}[during]; write != nil {
+			api.afterList = func(ctx context.Context, c client.Client, list client.ObjectList) error {
+				if _, ok := list.(*tidev1.StageList); ok && api.armed && api.churns < times {
+					return write(ctx, c)
+				}
+				return nil
+			}
+		}
 		gets := 0
 		return interceptor.Funcs{
 			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
@@ -243,6 +287,8 @@ func TestStageOperatorWritesSurviveStatusOnlyChurn(t *testing.T) {
 		{name: "status moved after inspection, preview", dryRun: true},
 		{name: "status write races the spec patch", during: "patch", times: 2},
 		{name: "status write races the target reads", during: "get", times: 2},
+		{name: "Project status write races the inventory read", during: "project", times: 3},
+		{name: "Project status write races the inventory read, preview", during: "project", times: 3, dryRun: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			api := newAdmittedStageAPI(t, stageChurnFuncs(c.during, c.times))
@@ -282,6 +328,13 @@ func TestStageOperatorWritesRefuseApprovedFactChanges(t *testing.T) {
 		}},
 		{name: "spec write races the spec patch", want: "spec changed since inspection", during: "spec", times: 1, change: keep},
 		{name: "status never settles", want: "modified", during: "patch", times: 2 * stageWriteAttempts, change: keep},
+		{name: "spec generation moved while Project status churns", want: "spec changed since inspection", during: "project", times: 3,
+			change: func(a *admittedStageAPI, o *stageRevisionOptions) error {
+				o.Generation--
+				return nil
+			}},
+		{name: "Project replaced during the inventory read", want: "project changed during inventory read", during: "project-replaced", times: 1, change: keep},
+		{name: "Project status never settles", want: stage.ErrInventoryVersionChanged.Error(), during: "project", times: 100, change: keep},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			during, times := c.during, c.times

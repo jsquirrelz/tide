@@ -35,7 +35,9 @@ import (
 type containingFixtureReader struct {
 	client.Client
 	changeAfterList bool
-	lists           int
+	// changeProjectWhileFencing moves the Project once the Stage fences begin.
+	changeProjectWhileFencing bool
+	lists, fences             int
 }
 
 func (r *containingFixtureReader) List(ctx context.Context, out client.ObjectList, opts ...client.ListOption) error {
@@ -53,6 +55,16 @@ func (r *containingFixtureReader) Get(ctx context.Context, key client.ObjectKey,
 	if r.changeAfterList && r.lists > 0 {
 		if _, ok := out.(*tidev1.Stage); ok {
 			out.SetResourceVersion("changed")
+		}
+	}
+	if r.lists > 0 {
+		switch out.(type) {
+		case *tidev1.Stage:
+			r.fences++
+		case *tidev1.Project:
+			if r.changeProjectWhileFencing && r.fences > 0 {
+				out.SetResourceVersion("changed")
+			}
 		}
 	}
 	return nil
@@ -142,7 +154,7 @@ func containingAdmissionFixture(t *testing.T, defaults ...*tidev1.StagePolicy) (
 }
 
 func TestContainingAdmissionChecksCompleteSeals(t *testing.T) {
-	for _, mutation := range []string{"valid", "missing sibling", "replaced sibling", "root seal", "nested seal", "root policy", "parent plan", "stale read", "unsealed parent", "owner"} {
+	for _, mutation := range []string{"valid", "missing sibling", "replaced sibling", "root seal", "nested seal", "root policy", "parent plan", "stale read", "moved Project", "unsealed parent", "owner"} {
 		t.Run(mutation, func(t *testing.T) {
 			repo, project, stages := containingAdmissionFixture(t)
 			switch mutation {
@@ -172,13 +184,14 @@ func TestContainingAdmissionChecksCompleteSeals(t *testing.T) {
 			for _, scope := range stages {
 				objects = append(objects, scope)
 			}
-			reader := &containingFixtureReader{Client: fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build(), changeAfterList: mutation == "stale read"}
+			reader := &containingFixtureReader{Client: fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build(), changeAfterList: mutation == "stale read",
+				changeProjectWhileFencing: mutation == "moved Project"}
 			view, err := ReadContainingAdmission(context.Background(), reader, repo, stages[1])
 			if mutation != "valid" {
 				if err == nil || view != nil {
 					t.Fatal("invalid containing admission returned a usable view")
 				}
-				requireObservationRace(t, err, mutation == "stale read")
+				requireObservationRace(t, err, mutation == "stale read" || mutation == "moved Project")
 				return
 			}
 			if err != nil {

@@ -25,8 +25,8 @@ import (
 )
 
 // ErrInventoryVersionChanged indicates a concurrent write to the same live
-// Project, a race a fresh read resolves. Identity changes, deletion and failed
-// reads are separate errors.
+// Project, or to a live member a Project-wide read fences: a race a fresh read
+// resolves. Identity changes, deletion and failed reads are separate errors.
 var ErrInventoryVersionChanged = ObservationChanged("project version changed during inventory read")
 
 const inventoryReadLimit = 4096

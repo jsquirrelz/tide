@@ -18,8 +18,10 @@ package v1alpha3
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
+	"time"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/stage"
@@ -84,17 +86,19 @@ func (v *StageCustomValidator) ValidateCreate(ctx context.Context, obj *tideproj
 	// existing-child incarnation checks remain on the update/runtime paths.
 	proposed := obj.DeepCopy()
 	proposed.UID = ""
-	ancestry, err := stage.ReadAncestry(ctx, v.Reader, proposed)
-	if err != nil {
-		return nil, err
-	}
-	if sealedStageParent(ancestry, obj) {
-		return nil, fmt.Errorf("cannot add a child to a sealed Stage batch")
-	}
-	if len(obj.Spec.PlanningPrerequisites)+len(obj.Spec.ExecutionDependencies) == 0 {
-		return nil, nil
-	}
-	return nil, validateDependencyWrite(ctx, v.Reader, ancestry.Project, obj)
+	return nil, rereadRacedInventory(ctx, func() error {
+		ancestry, err := stage.ReadAncestry(ctx, v.Reader, proposed)
+		if err != nil {
+			return err
+		}
+		if sealedStageParent(ancestry, obj) {
+			return fmt.Errorf("cannot add a child to a sealed Stage batch")
+		}
+		if len(obj.Spec.PlanningPrerequisites)+len(obj.Spec.ExecutionDependencies) == 0 {
+			return nil
+		}
+		return validateDependencyWrite(ctx, v.Reader, ancestry.Project, obj)
+	})
 }
 
 func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newObj *tideprojectv1alpha3.Stage) (admission.Warnings, error) {
@@ -118,7 +122,40 @@ func (v *StageCustomValidator) ValidateUpdate(ctx context.Context, oldObj, newOb
 	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, newObj.Namespace) {
 		return nil, fmt.Errorf("stage admission is disabled")
 	}
-	return nil, v.conflictIfMoved(ctx, oldObj, v.validateSpecUpdate(ctx, oldObj, newObj, oldSpec, newSpec))
+	// validateSpecUpdate consumes the specs it compares; each read gets copies.
+	return nil, v.conflictIfMoved(ctx, oldObj, rereadRacedInventory(ctx, func() error {
+		return v.validateSpecUpdate(ctx, oldObj, newObj, oldSpec.DeepCopy(), newSpec.DeepCopy())
+	}))
+}
+
+// inventoryReadAttempts bounds the fresh reads one admission review makes
+// while a running Project's controller keeps writing its status.
+const inventoryReadAttempts = 4
+
+var inventoryReadBackoff = 50 * time.Millisecond
+
+// rereadRacedInventory runs check again, within the request's context, while
+// it fails only on an observation race (stage.ErrObservationChanged): a
+// Project inventory or ancestry read saw an object move to a new version. A
+// running Project's controller writes status continuously, so that refusal
+// says nothing about the write under review;
+// check rereads the Project and ancestry from scratch. Every other refusal,
+// including a changed identity, UID, generation or admitted revision, stands.
+func rereadRacedInventory(ctx context.Context, check func() error) error {
+	var err error
+	for attempt := range inventoryReadAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return errors.Join(err, ctx.Err())
+			case <-time.After(time.Duration(attempt) * inventoryReadBackoff):
+			}
+		}
+		if err = check(); !errors.Is(err, stage.ErrObservationChanged) {
+			return err
+		}
+	}
+	return err
 }
 
 // conflictIfMoved answers a refusal reached against an old object the API
