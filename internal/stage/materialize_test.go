@@ -19,6 +19,7 @@ package stage
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -91,7 +92,8 @@ func TestMaterializeRecoversInterruptedDependencyBatch(t *testing.T) {
 }
 
 func TestMaterializeRejectsBeforeCreates(t *testing.T) {
-	for _, failure := range []string{"missing validator", "proposal rejected", "unresolved key", "cycle", "duplicate key"} {
+	// A manifest names its refusal, as the API does for the same graph.
+	for failure, want := range map[string]string{"missing validator": "", "proposal rejected": "Project limit exceeded", "unresolved key": "unresolved manifest child key", "cycle": "project dependency barrier cycle", "self edge": "child cannot depend on itself", "duplicate key": ""} {
 		t.Run(failure, func(t *testing.T) {
 			m, writer, proposals := materializerFixture(t)
 			switch failure {
@@ -103,11 +105,17 @@ func TestMaterializeRejectsBeforeCreates(t *testing.T) {
 				proposals[1].Execution[0].ChildKey = "missing"
 			case "cycle":
 				proposals[0].Execution = []ProposalPrerequisite{{ChildKey: "after", Evidence: "accepted"}}
+			case "self edge":
+				proposals[1].Execution[0].ChildKey = "after"
 			case "duplicate key":
 				proposals[1].Pending.(*tidev1alpha3.Task).Spec.StageRef.ChildKey = "work"
 			}
-			if got, err := m.Materialize(context.Background(), proposals); got != nil || err == nil || writer.creates != 0 {
+			got, err := m.Materialize(context.Background(), proposals)
+			if got != nil || err == nil || writer.creates != 0 {
 				t.Fatalf("invalid proposal wrote children: %+v %v creates=%d", got, err, writer.creates)
+			}
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("refusal %q does not name %q", err, want)
 			}
 		})
 	}

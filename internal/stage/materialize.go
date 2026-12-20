@@ -136,11 +136,16 @@ func preflightPendingProposals(proposals []PendingChildProposal) error {
 				if !seenKeys[ref.ChildKey] {
 					return fmt.Errorf("unresolved manifest child key %q", ref.ChildKey)
 				}
+				// Name the refusals the resolved graph names, before a self
+				// edge collapses into a generic cycle.
+				if ref.ChildKey == keys[i] {
+					return fmt.Errorf("child cannot depend on itself")
+				}
 				edges = append(edges, dag.Edge{From: ref.ChildKey, To: keys[i]})
 			}
 		}
 		if _, err := dag.ComputeWaves(keys, edges); err != nil {
-			return err
+			return fmt.Errorf("project dependency barrier cycle: %w", err)
 		}
 	}
 	return nil
