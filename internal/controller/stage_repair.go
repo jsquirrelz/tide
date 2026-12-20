@@ -103,6 +103,49 @@ func (r *StageReconciler) reconcileStageRepair(ctx context.Context, repo *gogit.
 	return ctrl.Result{RequeueAfter: time.Second}, nil
 }
 
+// A repair planner joins the original verification window, so its worker cap
+// fits what the requesting evaluation left of it, with Job grace and bounded
+// activation headroom, as Task checks and outcomes do. The settled evaluation's
+// archived finish pins the cap, so every rederivation of the same repair input
+// agrees. Desired policy cannot enlarge the window; one without room parks.
+func stageRepairPlannerWorkerSeconds(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, loopID string, defaultSeconds int32) (int32, error) {
+	_, settlement, err := stageadmission.ReadOutcomeExecutionSettlement(ctx, repo, scope)
+	if err != nil {
+		return 0, err
+	}
+	finished := settlement.Execution.FinishedAt
+	if finished == nil {
+		return 0, fmt.Errorf("repair requires the settled evaluation's finish time")
+	}
+	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, scope)
+	if err != nil {
+		return 0, err
+	}
+	loop, err := stageadmission.ReadVerificationLoop(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, input.Subject.Stage, loopID)
+	if err != nil {
+		return 0, err
+	}
+	first := loop.Members()[0]
+	initial, err := stageadmission.ReadOutcomeCheckInputArtifact(ctx, repo, input.Subject.Stage, first.Input)
+	if err != nil {
+		return 0, err
+	}
+	verification := initial.Subject.Policy.Policy.Verification
+	if verification == nil || verification.MaxDuration == nil || verification.MaxDuration.Duration <= 0 {
+		return 0, fmt.Errorf("repair window lacks its original finite duration")
+	}
+	if finished.Before(&first.RequestedAt) {
+		return 0, fmt.Errorf("repair evaluation finished before its original window")
+	}
+	seconds := int64(first.RequestedAt.Add(verification.MaxDuration.Duration).Sub(finished.Time) / time.Second)
+	activation := min(int64(stageJobActivationWindow/time.Second), max(int64(0), seconds/4))
+	worker := seconds - podjob.DefaultWallClockGraceSeconds - activation
+	if worker < 1 {
+		return 0, stageadmission.Park("VerificationLoopExhausted", errors.New("repair planner cannot fit the remaining original verification window"))
+	}
+	return int32(min(int64(defaultSeconds), worker)), nil
+}
+
 func isStageRepairPlanner(scope *tidev1.Stage) bool {
 	p, e := scope.Status.PlannerExecution, scope.Status.VerificationExecution
 	return p != nil && e != nil && p.TargetRevision-1 == e.TargetRevision
@@ -287,8 +330,13 @@ func (r *StageReconciler) ensureStageRepairSlot(ctx context.Context, repo *gogit
 			if endpoint := expected.Provider.Endpoint; endpoint != nil {
 				estimate = max(estimate, endpoint.ReserveCents)
 			}
-			if view.ReservedCents != 0 || view.BudgetCents != nil && *view.BudgetCents-view.SettledCents < estimate || view.Remaining < time.Duration(expected.Caps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second {
-				return fmt.Errorf("repair exceeds remaining original budget or duration")
+			// Live reservations can still be released; settled charges and
+			// elapsed time only grow, so a repair they exclude is parked.
+			if view.ReservedCents != 0 {
+				return stageadmission.Wait("VerificationLoopReserved", 30*time.Second, errors.New("repair awaits release of original loop reservations"))
+			}
+			if view.BudgetCents != nil && *view.BudgetCents-view.SettledCents < estimate || view.Remaining < time.Duration(expected.Caps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second {
+				return stageadmission.Park("VerificationLoopExhausted", errors.New("repair exceeds remaining original budget or duration"))
 			}
 		}
 		return lease.CheckProject(ctx, p)

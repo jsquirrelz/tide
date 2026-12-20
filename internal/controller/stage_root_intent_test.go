@@ -321,6 +321,10 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 				if scenario == "Stage quality approval" {
 					v.OnExhaustion = new("requireApproval")
 				}
+				if scenario == "Stage quality repair" {
+					// The A05 qualification window: shorter than the default planner cap.
+					v.MaxDuration = &metav1.Duration{Duration: 12 * time.Minute}
+				}
 				project.Spec.StageDefaults = &tidev1.StagePolicy{Verification: v}
 			}
 			if scenario == "Task verifier blocked" {

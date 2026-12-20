@@ -222,6 +222,9 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 			return nil, nil, err
 		}
 		revision = scope.Spec.Plan.Revision + 1
+		if caps.WallClockSeconds, err = stageRepairPlannerWorkerSeconds(ctx, repo, scope, repair.LoopID, caps.WallClockSeconds); err != nil {
+			return nil, nil, err
+		}
 	}
 	input, err := stageadmission.NewPlannerInput(scope, ancestry.Project, policy, provider, resolveImage(ancestry.Project, stagePlannerLevel, r.Deps.HelmProviderDefaults), base, revision, pkgdispatch.Caps{WallClockSeconds: int(caps.WallClockSeconds), Iterations: defaultPlannerIterations, InputTokens: 1000000, OutputTokens: 131072}, stagePlannerInputAncestry(ancestry)...)
 	if err != nil {

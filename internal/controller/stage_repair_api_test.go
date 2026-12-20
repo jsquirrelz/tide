@@ -111,7 +111,18 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	job.Status.Succeeded = 1
 	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: "True", LastTransitionTime: finished}, {Type: batchv1.JobComplete, Status: "True", LastTransitionTime: finished}}
 	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+	estimate := r.Deps.ReserveEstimateCents
+	if scenario == "Stage quality repair" {
+		r.Deps.ReserveEstimateCents = 1000
+	}
 	for range 2 {
+		Expect(reconcile()).To(Succeed())
+	}
+	if scenario == "Stage quality repair" {
+		// A repair slot beyond the settled loop remainder parks, named, rather than failing.
+		Expect(scope.Status.PlannerExecution).To(Equal(original))
+		Expect(meta.FindStatusCondition(scope.Status.Conditions, stageWaitingCondition).Reason).To(Equal("VerificationLoopExhausted"))
+		r.Deps.ReserveEstimateCents = estimate
 		Expect(reconcile()).To(Succeed())
 	}
 	Expect(scope.Status.VerificationExecution.Settled).To(BeTrue())
@@ -151,6 +162,11 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	Expect(repair.Repair).NotTo(BeNil())
 	Expect(repair.Repair.Outcome).To(Equal(*scope.Status.VerificationExecution.Output))
 	Expect(repair.Repair.LoopID).To(Equal(e.ID))
+	if scenario == "Stage quality repair" {
+		// The planner fits what the evaluation left of the 12-minute window,
+		// keeping Job grace and a quarter of the window for activation.
+		Expect(repair.Caps.WallClockSeconds).To(BeNumerically("<=", 12*60-int(podjob.DefaultWallClockGraceSeconds)-12*60/4))
+	}
 	Expect(repair.Repair.Findings[0].Summary).To(ContainSubstring("No work rejected"))
 	Expect(repair.Repair.Findings[1].Summary).To(ContainSubstring(result.Criteria[0].ID))
 	intent := scope.Status.PlannerExecution.DeepCopy()
