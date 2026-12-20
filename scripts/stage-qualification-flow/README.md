@@ -39,6 +39,13 @@ conditions and accounting problems for 45 s (longer than the controllers' 30 s
 requeue) while budget and history were read on every poll, fails at once with
 that observation instead of at the 600 s step bound.
 
+An A08 branch or join acceptance wait fails at once, recording the condition,
+when its Stage or a member at its current revision shows a fail-closed result:
+`TaskIntegrationRecheckExhausted`, `VerificationLoopExhausted`,
+`TaskExecutorUnknown`, `TaskCheckUnknown`, `StagePlannerUnknown` or
+`StageOutcomeUnknown`. Members of a superseded revision keep their last
+conditions and never stop a wait.
+
 ## Running
 
 The default command is inert — it prints the check catalog and the driver's

@@ -796,7 +796,7 @@ class A08DrainHoldTests(unittest.TestCase):
 class A08JoinTests(unittest.TestCase):
     """The join re-pins both branches as accepted, so the driver observes both acceptances before authoring it."""
 
-    def snapshot(self, left_accepted):
+    def snapshot(self, left_accepted, right_accepted=True, below=()):
         project = ref('Project', 'flow-a08', 'p')
 
         def stage(key, uid, parent, revision, accepted=False):
@@ -805,17 +805,28 @@ class A08JoinTests(unittest.TestCase):
                         spec=dict(projectRef=project, parentRef=parent, parentAdmission=dict(childKey=key), plan=dict(revision=revision)),
                         status=dict(admittedRevision=dict(key=dict(revision=revision, planDigest='d' * 64)), conditions=[ready]))
         root = ref('Stage', 'stage-root', 'root')
-        stages = [stage('root', 'root', project, 1), stage('shallow', 'left', root, 3, left_accepted), stage('deep', 'right', root, 1, True),
+        stages = [stage('root', 'root', project, 1), stage('shallow', 'left', root, 3, left_accepted), stage('deep', 'right', root, 1, right_accepted),
                   stage('join', 'join', root, 1)]
+        # Each (kind, parent UID, revision, condition) adds one member: a Task, or a nested Stage at that parent revision.
+        tasks = []
+        for n, (kind, parent, revision, condition) in enumerate(below):
+            if kind == 'Stage':
+                child = stage('nested-' + str(n), 'nested-' + str(n), ref('Stage', 'stage-' + parent, parent), 1)
+                child['spec']['parentAdmission']['revision'] = revision
+                child['status']['conditions'].append(condition)
+                stages.append(child)
+            else:
+                tasks.append(dict(kind='Task', metadata=dict(name='task-' + str(n), uid='task-' + str(n)),
+                                  spec=dict(projectRef=project, stageRef=dict(uid=parent, revision=revision)), status=dict(conditions=[condition])))
         return dict(Project=[dict(kind='Project', metadata=dict(name='flow-a08', uid='p'), spec={}, status=dict(budget={}))],
-                    Stage=stages, Task=[], Job=[], Pod=[])
+                    Stage=stages, Task=tasks, Job=[], Pod=[])
 
-    def join(self, left_accepted):
+    def join(self, left_accepted, right_accepted=True, below=()):
         world = World()
         f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), world, world.sleep)
         f.diagnose = lambda: dict(conditions={})
         f.retain_failure = lambda procedure: None
-        snapshot = self.snapshot(left_accepted)
+        snapshot = self.snapshot(left_accepted, right_accepted, below)
         f.snapshot = lambda: snapshot
         authored = []
 
@@ -833,10 +844,38 @@ class A08JoinTests(unittest.TestCase):
         self.assertEqual(check['observed']['error'], 'timed out: left branch acceptance')
 
     def test_an_accepted_left_branch_is_pinned_at_its_accepted_revision(self):
-        f, authored, check = self.join(True)
+        # The culled revision 2 executor stays TaskExecutorUnknown; a superseded revision never stops a wait.
+        f, authored, check = self.join(True, below=[('Task', 'left', 2, held('StageReady', 'TaskExecutorUnknown', 'culled'))])
         self.assertEqual(len(authored), 1)
         self.assertEqual(check['observed']['error'], 'stopped at authoring')
         self.assertEqual([(p['target']['uid'], p['revision']) for p in check['observed']['pins']], [('right', 1), ('left', 3)])
+
+
+    def test_a_terminal_result_fails_each_acceptance_wait_at_once(self):
+        """Live flow-41: the right branch Task showed TaskIntegrationRecheckExhausted at 05:40:49 and the wait ran its 600 s."""
+        for kind, condition, reason in (('Task', 'StageCheckReady', 'TaskIntegrationRecheckExhausted'), ('Task', 'Waiting', 'VerificationLoopExhausted'),
+                                        ('Task', 'StageReady', 'TaskExecutorUnknown'), ('Task', 'StageReady', 'TaskCheckUnknown'),
+                                        ('Stage', 'Ready', 'StagePlannerUnknown'), ('Stage', 'Ready', 'StageOutcomeUnknown')):
+            shown = held(condition, reason, 'shown ' + reason)
+            with self.subTest(branch='right', reason=reason):
+                f, authored, check = self.join(True, False, [(kind, 'right', 1, shown)])
+                results = {c['check']: c for c in f.checks}
+                self.assertEqual(f.processes.now, 0)
+                self.assertEqual(authored, [])
+                self.assertEqual(results['sibling-unaffected']['result'], 'FAIL')
+                self.assertEqual(results['sibling-unaffected']['observed']['terminal'],
+                                 dict(object=kind + '/' + ('task-0' if kind == 'Task' else 'stage-nested-0'), type=condition, status='False',
+                                      reason=reason, message='shown ' + reason, lastTransitionTime=''))
+                self.assertEqual((check['result'], results['accepted-exact']['result']), ('FAIL', 'FAIL'))
+            with self.subTest(branch='left', reason=reason):
+                f, authored, check = self.join(False, below=[(kind, 'left', 3, shown)])
+                self.assertEqual(f.processes.now, 0)
+                self.assertEqual(authored, [])
+                self.assertEqual((check['result'], check['observed']['terminal']['reason']), ('FAIL', reason))
+                self.assertNotIn('timed out', check['observed']['error'])
+        # A member of a superseded revision keeps its last condition and never stops the wait.
+        f, authored, check = self.join(False, below=[('Stage', 'left', 2, held('Ready', 'StageOutcomeUnknown', 'old'))])
+        self.assertEqual(check['observed']['error'], 'timed out: left branch acceptance')
 
 
 class FixtureLayerTests(unittest.TestCase):

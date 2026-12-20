@@ -73,6 +73,10 @@ SLOTS = (('Stage', 'plannerExecution', 'planner'), ('Stage', 'verificationExecut
 # Longer than the controllers' 30 second requeue, so a next dispatch had a full
 # opportunity to appear before a Project that cannot be accepted counts as quiet.
 QUIET_SECONDS = 45
+# Fail-closed results: a Task or Stage showing one can never be accepted at its current revision.
+TERMINAL_REASONS = ('TaskIntegrationRecheckExhausted', 'VerificationLoopExhausted', 'TaskExecutorUnknown', 'TaskCheckUnknown',
+                    'StagePlannerUnknown', 'StageOutcomeUnknown')
+TERMINAL_TYPES = ('Ready', 'StageReady', 'StageCheckReady', 'Waiting')
 LEADER_LEASE = 'tide-controller-leader.tideproject.k8s'
 PLANNER_FULL = 'stage planning preparation held: ancestor Stage planner concurrency is full'
 FILES = {'first': 'fixture first', 'third': 'fixture third', 'second': 'fixture second'}
@@ -225,6 +229,33 @@ def task_accepted(value):
     return (c.get('status'), c.get('reason')) == ('True', 'TaskAccepted')
 
 
+def terminal(snapshot, project_uid, top):
+    """The first terminal condition one Stage or a current member below it shows, with its owner.
+
+    Members of a superseded revision keep their last conditions, so only those admitted at
+    their parent's current revision count.
+    """
+    stages = {s['metadata']['uid']: s for s in members(snapshot, project_uid, 'Stage')}
+
+    def revision(uid):
+        return ((stages[uid].get('status', {}).get('admittedRevision') or {}).get('key') or {}).get('revision')
+    scope, frontier = [], [top] if top in stages else []
+    while frontier:
+        uid = frontier.pop()
+        scope.append(stages[uid])
+        frontier += [k for k, s in stages.items() if s['spec']['parentRef'].get('uid') == uid
+                     and s['spec'].get('parentAdmission', {}).get('revision') == revision(uid)]
+    owners = {s['metadata']['uid'] for s in scope}
+    scope += [t for t in members(snapshot, project_uid, 'Task') if (t['spec'].get('stageRef') or {}).get('uid') in owners
+              and t['spec']['stageRef'].get('revision') == revision(t['spec']['stageRef']['uid'])]
+    for value in scope:
+        for c in value.get('status', {}).get('conditions', []):
+            if c.get('type') in TERMINAL_TYPES and c.get('reason') in TERMINAL_REASONS:
+                return dict(object=value['kind'] + '/' + value['metadata']['name'],
+                            **{k: c.get(k, '') for k in ('type', 'status', 'reason', 'message', 'lastTransitionTime')})
+    return None
+
+
 def quiet(snapshot, project_uid):
     """No receipt can still change its charge and no Pod of the Project still runs."""
     rows = receipts(snapshot, project_uid)
@@ -323,6 +354,14 @@ class Final(Failure):
         self.observed = observed
 
 
+class Terminal(Failure):
+    """An acceptance wait met a fail-closed result that no later step can turn into acceptance."""
+
+    def __init__(self, label, observed):
+        super().__init__(f'{label}: {observed["object"]} {observed["type"]} {observed["reason"]} is terminal')
+        self.observed = observed
+
+
 class Flow(qualify.Qualification):
     def __init__(self, target, root, procedures=PROCEDURES, processes=None, sleep=time.sleep):
         super().__init__(target, root, processes or qualify.Runner(), sleep)
@@ -414,6 +453,19 @@ class Flow(qualify.Qualification):
         found = [s for s in members(snapshot, uid, 'Stage') if s['spec'].get('parentAdmission', {}).get('childKey') == key
                  and (parent is None or s['spec']['parentRef'].get('uid') == parent)]
         return found[0] if len(found) == 1 else None
+
+    def acceptance(self, label, uid, find, accepted=stage_accepted):
+        """Wait until find(snapshot) is accepted. A terminal result in its current subtree fails at once with its condition."""
+        def check():
+            s = self.snapshot()
+            value = find(s)
+            if value and accepted(value):
+                return value
+            found = value and terminal(s, uid, value['metadata']['uid'])
+            if found:
+                raise Terminal(label, found)
+            return None
+        return self.wait(label, check)
 
     def tasks_of(self, snapshot, stage_uid):
         return [t for t in snapshot['Task'] if (t['spec'].get('stageRef') or {}).get('uid') == stage_uid]
@@ -954,8 +1006,13 @@ class Flow(qualify.Qualification):
         """
         s = self.snapshot()
         root = self.root_stage(s, uid)
-        right = self.child(s, uid, 'deep', root['metadata']['uid'])
-        self.wait('right branch acceptance', lambda: stage_accepted(self.child(self.snapshot(), uid, 'deep', root['metadata']['uid'])))
+        try:
+            self.acceptance('right branch acceptance', uid, lambda s: self.child(s, uid, 'deep', root['metadata']['uid']))
+        except Terminal as error:
+            self.record('A08', 'sibling-unaffected', False, terminal=error.observed)
+            self.record('A08', 'join-recovers', False, reason='the right branch cannot be accepted, so neither can the join')
+            self.a08_accept(name, False)
+            return
         s = self.snapshot()
         right = self.child(s, uid, 'deep', root['metadata']['uid'])
         right_rows = [r for r in receipts(s, uid) if r['id'] in seen and r['ownerUID'] in self.subtree(s, uid, right['metadata']['uid'])]
@@ -968,8 +1025,8 @@ class Flow(qualify.Qualification):
         try:
             # The replacement pins the left branch as accepted at its culled-to revision, so that acceptance is observed first.
             culled_to = left['status']['admittedRevision']['key']['revision']
-            left = self.wait('left branch acceptance', lambda: (lambda v: v if stage_accepted(v)
-                             and v['status']['admittedRevision']['key']['revision'] == culled_to else None)(self.left(self.snapshot(), uid)))
+            left = self.acceptance('left branch acceptance', uid, lambda s: self.left(s, uid),
+                                   lambda v: stage_accepted(v) and v['status']['admittedRevision']['key']['revision'] == culled_to)
             result['pins'] = pins = [dict(target=dict(kind='Stage', name=v['metadata']['name'], uid=v['metadata']['uid']),
                                           revision=v['status']['admittedRevision']['key']['revision'], evidence='accepted') for v in (right, left)]
             key = join['status']['admittedRevision']['key']
@@ -999,9 +1056,10 @@ class Flow(qualify.Qualification):
                 return current if ((current or {}).get('status', {}).get('rescope') or {}).get('state') == 'Complete' else None
             if result['cli']['force']['exit'] == 0:
                 current = self.wait('join rescope Complete', recovered)
-                result['accepted'] = self.wait('join acceptance', lambda: stage_accepted(
-                    self.child(self.snapshot(), uid, 'join', root['metadata']['uid'])))
+                result['accepted'] = stage_accepted(self.acceptance('join acceptance', uid, lambda s: self.child(s, uid, 'join', root['metadata']['uid'])))
                 result['revision'] = current['status']['admittedRevision']['key']['revision']
+        except Terminal as error:
+            result.update(error=str(error), terminal=error.observed)
         except Failure as error:
             result['error'] = str(error)
         recovered = self.record('A08', 'join-recovers', result.get('accepted') is True
