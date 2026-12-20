@@ -31,15 +31,14 @@ CACHE_MAX=${TIDE_SHIP_CACHE_MAX:-15GB}
 MIN_FREE_GB=${TIDE_SHIP_MIN_FREE_GB:-30}
 case $OUT in /*) ;; *) echo "OUT must be absolute" >&2; exit 2 ;; esac
 mkdir -p "$OUT"; [ -z "$(ls -A "$OUT")" ] || { echo "OUT is not empty: $OUT" >&2; exit 2; }
-T0=$(date +%s); LAST=$T0
-step() { local now; now=$(date +%s); echo "$1 $((now - LAST))s" | tee -a "$OUT/timings"; LAST=$now; }
-
 if [ -n "${TIDE_SHIP_WAIT_LOCK:-}" ]; then
   while [ -e "$TIDE_SHIP_WAIT_LOCK" ]; do echo "waiting: $TIDE_SHIP_WAIT_LOCK exists"; sleep 60; done
 fi
 DISK=/System/Volumes/Data; [ -d "$DISK" ] || DISK=/
 FREE_GB=$(( $(df -Pk "$DISK" | awk 'NR==2 {print $4}') / 1048576 ))
 [ "$FREE_GB" -ge "$MIN_FREE_GB" ] || { echo "only ${FREE_GB}GB free on $DISK (need $MIN_FREE_GB)" >&2; exit 1; }
+T0=$(date +%s); LAST=$T0
+step() { local now; now=$(date +%s); echo "$1 $((now - LAST))s" | tee -a "$OUT/timings"; LAST=$now; }
 
 echo "$REV" > "$OUT/REV"
 mkdir "$OUT/source" "$OUT/build"
