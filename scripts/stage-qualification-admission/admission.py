@@ -71,6 +71,7 @@ def roots(*children):
     return dict(manifestVersion=1, childMode='stages', children=list(children))
 
 
+ROOT_REFUSED = 'RootManifestRefused'
 # Each invalid root batch: manifest, Project limits, the controller error that
 # names it, and whether the pending intent is recorded before the refusal.
 # Decoding precedes the pending record; graph validation follows it.
@@ -742,15 +743,19 @@ class Admission(base.Qualification):
                         sealed=bool(status.get('stageRootAdmission')), stages=sorted(identity(v)['name'] for v in roots_of(s, project).values()),
                         jobs=sorted(j['metadata']['name'] for j in s['Job'] if j['metadata']['name'].startswith(STAGE_JOBS)
                                     and j['metadata'].get('labels', {}).get('tideproject.k8s/project-uid') == project['metadata']['uid']),
-                        ready=dict(status=ready.get('status', ''), reason=ready.get('reason', '')))
+                        ready=dict(status=ready.get('status', ''), reason=ready.get('reason', ''), message=ready.get('message', '')))
         return observe
 
     def negative(self, name, message, pending, reason, observed, changed):
-        self.check('A03.invalid-root.' + name, f'refused with "{message}"; pending intent {"kept unsealed" if pending else "never recorded"}; '
-                   f'no Stage or Job; unchanged for {QUIET_SECONDS}s', dict(reason=reason, state=observed, changed=changed),
+        # A refused root is a settled terminal state: StageReady names the
+        # refusal, and the manager logs it once rather than retrying it.
+        self.check('A03.invalid-root.' + name, f'refused with "{message}" and published as StageReady {ROOT_REFUSED}; '
+                   f'pending intent {"kept unsealed" if pending else "never recorded"}; no Stage or Job; unchanged for {QUIET_SECONDS}s',
+                   dict(reason=reason, state=observed, changed=changed),
                    not changed and observed is not None and observed['pending'] == pending and not observed['pendingSeal']
                    and not observed['sealed'] and observed['stages'] == [] and observed['jobs'] == []
-                   and observed['ready'] == dict(status='False', reason='RootAdmissionPending'))
+                   and observed['ready']['status'] == 'False' and observed['ready']['reason'] == ROOT_REFUSED
+                   and message in observed['ready']['message'])
 
     def admitted(self, name, case):
         project_name, wanted = f'{name}-{case}', 2 if case == 'exact' else 1

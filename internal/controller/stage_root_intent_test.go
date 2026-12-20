@@ -142,6 +142,80 @@ var _ = Describe("Stage root intent through Project reconciliation", Label("envt
 	}
 })
 
+var _ = Describe("Invalid explicit root through Project reconciliation", Label("envtest", "stage-root-refusal"), func() {
+	children := map[string]string{
+		"self dependency": `[{"childKey":"a","spec":{"title":"a","goal":"Produce a","executionDependencies":[{"childKey":"a","evidence":"accepted"}]}}]`,
+		"duplicate key":   `[{"childKey":"a","spec":{"title":"a","goal":"Produce a"}},{"childKey":"a","spec":{"title":"b","goal":"Produce b"}}]`,
+	}
+	for scenario, want := range map[string]string{"self dependency": "child cannot depend on itself", "duplicate key": "invalid or duplicate manifest child key"} {
+		It("settles a "+scenario+" as a published refusal, not an error loop", func() {
+			ctx := context.Background()
+			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{GenerateName: "root-refusal-", Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}},
+				Spec: tidev1.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tidev1.TopologyModeStages, TargetRepo: "https://example.invalid/repo.git", OutcomePrompt: "Deliver the requested outcome", Git: &tidev1.GitConfig{RepoURL: "https://example.invalid/repo.git"}}}
+			Expect(k8sClient.Create(ctx, project)).To(Succeed())
+			DeferCleanup(func() {
+				var leases coordinationv1.LeaseList
+				Expect(k8sClient.List(ctx, &leases, client.InNamespace(project.Namespace))).To(Succeed())
+				for n := range leases.Items {
+					if metav1.IsControlledBy(&leases.Items[n], project) {
+						Expect(k8sClient.Delete(ctx, &leases.Items[n])).To(Succeed())
+					}
+				}
+				Expect(k8sClient.Delete(ctx, project)).To(Succeed())
+			})
+			root := GinkgoT().TempDir()
+			repoPath := filepath.Join(root, string(project.UID), "workspace", "repo.git")
+			Expect(os.MkdirAll(filepath.Dir(repoPath), 0750)).To(Succeed())
+			repo, err := gogit.PlainInit(repoPath, true)
+			Expect(err).NotTo(HaveOccurred())
+			source, ref := admissionManifestRepository(project, []byte(`{"manifestVersion":1,"childMode":"stages","children":`+children[scenario]+`}`))
+			objects, err := source.Storer.IterEncodedObjects(plumbing.AnyObject)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(objects.ForEach(func(obj plumbing.EncodedObject) error { _, err := repo.Storer.SetEncodedObject(obj); return err })).To(Succeed())
+			project.Spec.StageRootManifest = &ref
+			Expect(k8sClient.Update(ctx, project)).To(Succeed())
+			project.Status.Git.CloneComplete = true
+			project.Status.Git.BranchName = "tide/run-existing"
+			project.Status.Git.BaseSHA = ref.Commit
+			Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
+			pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: project.Name, Namespace: project.Namespace}, Spec: corev1.PersistentVolumeClaimSpec{AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}, Resources: corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: resource.MustParse("1Gi")}}}}
+			Expect(k8sClient.Create(ctx, pvc)).To(Succeed())
+			DeferCleanup(func() { Expect(k8sClient.Delete(ctx, pvc)).To(Succeed()) })
+			pvc.Status.Phase = corev1.ClaimBound
+			Expect(k8sClient.Status().Update(ctx, pvc)).To(Succeed())
+			reconciler := &ProjectReconciler{Client: k8sClient, SettlementReader: k8sClient, Scheme: k8sClient.Scheme(), SharedPVCName: pvc.Name, StageWorkspaceRoot: root, StageAdmissionEnabled: true, Deps: PlannerReconcilerDeps{Dispatcher: &stubDispatcher{}}}
+			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(project)}
+			var current tidev1.Project
+			version := ""
+			for range 2 {
+				result, err := reconciler.Reconcile(ctx, request)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(result.RequeueAfter).To(Equal(parkedBackstop))
+				Expect(k8sClient.Get(ctx, request.NamespacedName, &current)).To(Succeed())
+				ready := meta.FindStatusCondition(current.Status.Conditions, "StageReady")
+				Expect(ready).NotTo(BeNil())
+				Expect(ready.Status).To(Equal(metav1.ConditionFalse))
+				Expect(ready.Reason).To(Equal(stageRootRefusedReason))
+				Expect(ready.Message).To(ContainSubstring(want))
+				waiting := meta.FindStatusCondition(current.Status.Conditions, stageWaitingCondition)
+				Expect(waiting).NotTo(BeNil())
+				Expect(waiting.Reason).To(Equal(stageRootRefusedReason))
+				Expect(current.Status.StageRootAdmission).To(BeNil())
+				Expect(current.Status.StageRootPending != nil).To(Equal(scenario == "self dependency"))
+				if version != "" {
+					Expect(current.ResourceVersion).To(Equal(version), "a settled refusal rewrites nothing")
+				}
+				version = current.ResourceVersion
+			}
+			var stages tidev1.StageList
+			Expect(k8sClient.List(ctx, &stages, client.InNamespace(project.Namespace))).To(Succeed())
+			for n := range stages.Items {
+				Expect(stages.Items[n].Spec.ProjectRef.UID).NotTo(Equal(string(project.UID)))
+			}
+		})
+	}
+})
+
 const (
 	rootLostChildResponse = "lost child response"
 	rootLostSealResponse  = "lost seal response"

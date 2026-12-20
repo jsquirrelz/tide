@@ -28,11 +28,19 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/uuid"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 )
 
 var errStageRootHeld = stageadmission.Wait("RootAdmissionHeld", 30*time.Second, errors.New("project root admission is held"))
+
+// stageRootRefusedReason names a root whose pinned manifest content can never
+// admit. Only a new Project generation re-opens it.
+const stageRootRefusedReason = "RootManifestRefused"
 
 // reconcileStageRootIntent persists the generated default proposal only. Child
 // materialization/sealing and Stage execution remain separate admission steps.
@@ -71,7 +79,39 @@ func (r *ProjectReconciler) reconcileStageRootIntent(ctx context.Context, projec
 	if errors.Is(err, errStageRootHeld) {
 		return result, nil
 	}
+	err = stageadmission.RefuseManifest(stageRootRefusedReason, err)
+	if o, ok := stageadmission.OutcomeOf(err); ok && o.Reason == stageRootRefusedReason {
+		return result, errors.Join(err, r.publishStageRootRefusal(ctx, project, err))
+	}
 	return result, err
+}
+
+// A refused root is settled and fails closed: its pending intent stays
+// unsealed and no child or Job exists. The refusal is published, and logged,
+// once per generation instead of retrying the same pinned content as a failure.
+func (r *ProjectReconciler) publishStageRootRefusal(ctx context.Context, project *tidev1.Project, refusal error) error {
+	var current tidev1.Project
+	if err := r.SettlementReader.Get(ctx, client.ObjectKeyFromObject(project), &current); err != nil {
+		return err
+	}
+	if current.UID != project.UID || !current.DeletionTimestamp.IsZero() || current.Status.StageRootAdmission != nil {
+		return nil
+	}
+	before := current.DeepCopy()
+	if !r.setStageProjectConditions(&current, metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: stageRootRefusedReason,
+		Message: "Root manifest refused: " + refusal.Error(), ObservedGeneration: current.Generation}) {
+		return nil
+	}
+	if err := r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
+		return err
+	}
+	logf.FromContext(ctx).Info("Stage root manifest refused", "reason", refusal.Error())
+	return nil
+}
+
+func stageRootRefused(project *tidev1.Project) bool {
+	ready := meta.FindStatusCondition(project.Status.Conditions, "StageReady")
+	return ready != nil && ready.Reason == stageRootRefusedReason && ready.ObservedGeneration == project.Generation
 }
 
 func (r *ProjectReconciler) stageRootPolicy(ctx context.Context, project *tidev1.Project) (stageadmission.ResolvedPolicy, error) {

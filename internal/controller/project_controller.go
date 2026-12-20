@@ -239,11 +239,19 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
+	// Stage Projects end through the Stage and Task reconcilers' exit: a
+	// declared hold requeues without error backoff, a failure carries no
+	// requeue, and a lasting hold is published as the Waiting condition.
+	if project.Spec.TopologyMode == tidev1alpha3.TopologyModeStages {
+		ctx, seen := observeWaiting(ctx)
+		noteWaiting(ctx, project.Status.Conditions)
+		result, err := r.reconcileStageProject(ctx, &project)
+		publishProjectWaiting(ctx, r.Client, req.NamespacedName, err, seen)
+		return reconcileExit(result, err)
+	}
+
 	// 2. Handle deletion with a bounded-deadline cleanup (CTRL-05, Pitfall 21).
 	if !project.DeletionTimestamp.IsZero() {
-		if project.Spec.TopologyMode == tidev1alpha3.TopologyModeStages {
-			return r.reconcileStageProjectDeletion(ctx, &project)
-		}
 		return finalizer.HandleDeletion(ctx, r.Client, &project, projectFinalizer,
 			func(_ context.Context) error {
 				logger.Info("project cleanup", "name", project.Name)
@@ -255,44 +263,6 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		if err := budget.FinishPendingUsage(ctx, r.Client, r.SettlementReader, &project); err != nil {
 			return ctrl.Result{}, err
 		}
-	}
-
-	// Stage Projects use isolated workspace bootstrap and never enter legacy
-	// planner/completion logic. Retained root acceptance survives dispatch rollback.
-	// Deletion and pending usage recovery above continue to work independently.
-	if project.Spec.TopologyMode == tidev1alpha3.TopologyModeStages {
-		if !controllerutil.ContainsFinalizer(&project, projectFinalizer) {
-			patch := client.MergeFromWithOptions(project.DeepCopy(), client.MergeFromWithOptimisticLock{})
-			controllerutil.AddFinalizer(&project, projectFinalizer)
-			if err := r.Patch(ctx, &project, patch); err != nil {
-				return ctrl.Result{}, err
-			}
-		}
-		// Proposal retention only adds a Git reference. It neither gates nor
-		// replaces workspace bootstrap or acceptance below.
-		if err := r.reconcileStageRescopeProposal(ctx, &project); err != nil {
-			return ctrl.Result{}, err
-		}
-		if project.Status.StageRootAdmission != nil {
-			return r.reconcileStageProjectAcceptance(ctx, &project)
-		}
-		base := project.DeepCopy()
-		reason, message := stageRuntimeUnavailableReason, "Stage root admission is disabled in this manager pending runtime qualification"
-		if r.StageAdmissionEnabled {
-			reason, message = "RootAdmissionPending", "Stage workspace and root admission are pending"
-		}
-		if r.setStageProjectConditions(&project, metav1.Condition{
-			Type: "StageReady", Status: metav1.ConditionFalse, Reason: reason,
-			Message: message, ObservedGeneration: project.Generation,
-		}) {
-			if err := r.Status().Patch(ctx, &project, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
-				return ctrl.Result{}, err
-			}
-		}
-		if r.Deps.Dispatcher != nil {
-			return r.reconcileStageWorkspace(ctx, &project)
-		}
-		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 	}
 
 	// Repair the Project's own halted verdict before graph, budget or PVC
@@ -385,6 +355,55 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 
 	return ctrl.Result{}, nil
+}
+
+// Stage Projects use isolated workspace bootstrap and never enter legacy
+// planner/completion logic. Retained root acceptance survives dispatch rollback.
+// Deletion and pending usage recovery continue to work independently.
+func (r *ProjectReconciler) reconcileStageProject(ctx context.Context, project *tidev1alpha3.Project) (ctrl.Result, error) {
+	if !project.DeletionTimestamp.IsZero() {
+		return r.reconcileStageProjectDeletion(ctx, project)
+	}
+	if project.Status.Budget.PendingUsage != nil {
+		if err := budget.FinishPendingUsage(ctx, r.Client, r.SettlementReader, project); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	if !controllerutil.ContainsFinalizer(project, projectFinalizer) {
+		patch := client.MergeFromWithOptions(project.DeepCopy(), client.MergeFromWithOptimisticLock{})
+		controllerutil.AddFinalizer(project, projectFinalizer)
+		if err := r.Patch(ctx, project, patch); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	// Proposal retention only adds a Git reference. It neither gates nor
+	// replaces workspace bootstrap or acceptance below.
+	if err := r.reconcileStageRescopeProposal(ctx, project); err != nil {
+		return ctrl.Result{}, err
+	}
+	if project.Status.StageRootAdmission != nil {
+		return r.reconcileStageProjectAcceptance(ctx, project)
+	}
+	base := project.DeepCopy()
+	reason, message := stageRuntimeUnavailableReason, "Stage root admission is disabled in this manager pending runtime qualification"
+	if r.StageAdmissionEnabled {
+		reason, message = "RootAdmissionPending", "Stage workspace and root admission are pending"
+	}
+	// A refused root keeps its published reason until a new generation.
+	if !r.StageAdmissionEnabled || !stageRootRefused(project) {
+		if r.setStageProjectConditions(project, metav1.Condition{
+			Type: "StageReady", Status: metav1.ConditionFalse, Reason: reason,
+			Message: message, ObservedGeneration: project.Generation,
+		}) {
+			if err := r.Status().Patch(ctx, project, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
+	}
+	if r.Deps.Dispatcher != nil {
+		return r.reconcileStageWorkspace(ctx, project)
+	}
+	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 }
 
 // reconcileProjectPhase2 implements the Phase 2 body inside the dispatcher seam:

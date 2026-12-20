@@ -163,11 +163,16 @@ class Cluster(base.Runner):
             status['git'] = dict(cloneComplete=True, baseSHA=project['spec']['git']['baseRef'], branchName='tide/run')
         if status.get('stageRootAdmission'):
             return
-        reason = 'RootAdmissionPending' if self.flags[0] else 'StageRuntimeUnavailable'
-        status['conditions'] = [dict(type='StageReady', status='False', reason=reason, message='')]
+        ready = (status.get('conditions') or [{}])[0]
+        if not (self.flags[0] and ready.get('reason') == admission.ROOT_REFUSED):
+            reason = 'RootAdmissionPending' if self.flags[0] else 'StageRuntimeUnavailable'
+            status['conditions'] = [dict(type='StageReady', status='False', reason=reason, message='')]
         if self.flags[0] and status.get('git'):
             error = self.admit_root(project)
-            if error:
+            # The manager publishes and logs a refusal once, then holds it.
+            if error and status['conditions'][0]['reason'] != admission.ROOT_REFUSED:
+                status['conditions'] = [dict(type='StageReady', status='False', reason=admission.ROOT_REFUSED, message='Root manifest refused: ' + error)]
+                self.touch(project)
                 self.log(name, error)
 
     def admit_root(self, project):
@@ -869,7 +874,7 @@ class RetentionTests(Fixture):
         objects = json.loads((q.root / 'A03-objects.json').read_text())
         self.assertEqual(sorted(objects), ['Job', 'Project', 'Stage', 'Task'])
         project = next(p for p in objects['Project'] if p['metadata']['name'] == 'neg-duplicate-key')
-        self.assertEqual(admission.condition(project, 'StageReady')['reason'], 'RootAdmissionPending')
+        self.assertEqual(admission.condition(project, 'StageReady')['reason'], admission.ROOT_REFUSED)
         steps = [(e['step'], e.get('procedure')) for e in self.events(q, 'procedure-failed', 'preserved', 'retired')
                  if e.get('procedure') == 'A03' or 'neg-duplicate-key' in e.get('projects', [])]
         self.assertEqual(steps, [('procedure-failed', 'A03'), ('preserved', 'A03'), ('retired', None)])

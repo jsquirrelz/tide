@@ -165,7 +165,11 @@ func TestExplicitRootAdmission(t *testing.T) {
 		{"childKey":"left","spec":{"title":"Left","goal":"Produce left"}},
 		{"childKey":"right","spec":{"title":"Right","goal":"Produce right","executionDependencies":[{"childKey":"left","evidence":"accepted"}]}}
 	]}`
-	for _, scenario := range []string{"retry", "wrong digest", "wrong base", "missing dependency", "empty"} {
+	// A fault in the pinned content refuses the root for good. Provenance that
+	// does not match the initialized workspace is not a content refusal.
+	refused := map[string]string{"wrong digest": "does not match pinned SHA-256", "missing dependency": "unresolved manifest child key", "empty": "nonempty Stage manifest",
+		"self dependency": "child cannot depend on itself", "cycle": "project dependency barrier cycle", "duplicate key": "invalid or duplicate manifest child key", "oversized": "exceeds configured byte limit"}
+	for _, scenario := range []string{"retry", "wrong digest", "wrong base", "missing dependency", "empty", "self dependency", "cycle", "duplicate key", "oversized"} {
 		t.Run(scenario, func(t *testing.T) {
 			intent, writer, project := rootIntentFixture(t)
 			ctx := context.Background()
@@ -179,6 +183,12 @@ func TestExplicitRootAdmission(t *testing.T) {
 				raw = strings.Replace(raw, `"left","evidence"`, `"absent","evidence"`, 1)
 			case "empty":
 				raw = `{"manifestVersion":1,"childMode":"stages","children":[]}`
+			case "self dependency":
+				raw = strings.Replace(raw, `"left","evidence"`, `"right","evidence"`, 1)
+			case "cycle":
+				raw = strings.Replace(raw, `"goal":"Produce left"}`, `"goal":"Produce left","executionDependencies":[{"childKey":"right","evidence":"accepted"}]}`, 1)
+			case "duplicate key":
+				raw = strings.Replace(raw, `"childKey":"right"`, `"childKey":"left"`, 1)
 			}
 			ref := commitManifestFixture(t, intent.Repository, tree.Filesystem.Root(), []byte(raw))
 			if scenario == "wrong digest" {
@@ -191,6 +201,9 @@ func TestExplicitRootAdmission(t *testing.T) {
 				}
 			}
 			project.Spec.StageRootManifest = &ref
+			if scenario == "oversized" {
+				project.Spec.StageLimits = &tidev1.StageLimits{MaxManifestBytes: new(int32(64))}
+			}
 			if err := writer.client.Update(ctx, project); err != nil {
 				t.Fatal(err)
 			}
@@ -198,8 +211,13 @@ func TestExplicitRootAdmission(t *testing.T) {
 			children := &pendingTestWriter{Client: writer.client}
 			admission := DefaultRootAdmission{Intent: intent, Children: children}
 			if scenario != "retry" {
-				if _, err := admission.Admit(ctx, project); err == nil || children.creates != 0 {
+				_, err := admission.Admit(ctx, project)
+				if err == nil || children.creates != 0 {
 					t.Fatalf("invalid root batch reached materialization, creates=%d err=%v", children.creates, err)
+				}
+				want, ok := refused[scenario]
+				if errors.Is(err, ErrManifestInvalid) != ok || !strings.Contains(err.Error(), want) {
+					t.Fatalf("refusal %v: marked %t, want marked %t naming %q", err, errors.Is(err, ErrManifestInvalid), ok, want)
 				}
 				return
 			}

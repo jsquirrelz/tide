@@ -64,7 +64,7 @@ func noteWaiting(ctx context.Context, conditions []metav1.Condition) {
 	}
 }
 
-// publishWaiting records the declared outcome a Stage or Task is waiting on as
+// publishWaiting records the declared outcome a Stage, Task or Stage Project is waiting on as
 // its Waiting condition, and clears it once a reconcile proceeds. Failures and
 // transient waits leave the last published outcome in place. It writes only on
 // change; a lost write is retried by the next reconcile, never failed.
@@ -76,6 +76,11 @@ func publishStageWaiting(ctx context.Context, c client.Client, key types.Namespa
 func publishTaskWaiting(ctx context.Context, c client.Client, key types.NamespacedName, err error, seen *waitingObservation) {
 	var task tidev1.Task
 	publishWaiting(ctx, c, key, err, seen, &task, &task.Status.Conditions)
+}
+
+func publishProjectWaiting(ctx context.Context, c client.Client, key types.NamespacedName, err error, seen *waitingObservation) {
+	var project tidev1.Project
+	publishWaiting(ctx, c, key, err, seen, &project, &project.Status.Conditions)
 }
 
 func publishWaiting(ctx context.Context, c client.Client, key types.NamespacedName, err error, seen *waitingObservation, obj client.Object, conditions *[]metav1.Condition) {

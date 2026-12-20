@@ -60,8 +60,10 @@ func TestProjectAcceptanceRequiresIndependentRootEvidence(t *testing.T) {
 	if err := repo.Storer.RemoveReference(name); err != nil {
 		t.Fatal(err)
 	}
-	if accepted, err := ObserveAcceptedProject(ctx, api, repo, project); accepted != nil || err == nil {
-		t.Fatal("previous observation concealed missing native root acceptance")
+	// A settled outcome without its receipt has not accepted: the Project
+	// awaits that root rather than failing its observation.
+	if accepted, err := ObserveAcceptedProject(ctx, api, repo, project); accepted != nil || !errors.Is(err, ErrProjectAcceptancePending) {
+		t.Fatal("previous observation concealed missing native root acceptance", err)
 	}
 	if err := repo.Storer.SetReference(ref); err != nil {
 		t.Fatal(err)

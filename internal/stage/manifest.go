@@ -18,6 +18,7 @@ package stage
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +30,48 @@ import (
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
+
+// ErrManifestInvalid marks a fault in pinned manifest content: its size, file
+// type, digest, structure or symbolic child graph. Rereading the same pinned
+// bytes cannot clear it, so a root that carries one is refused, not retried.
+// Cancellation, I/O and declared outcomes are never marked.
+var ErrManifestInvalid = errors.New("manifest content is invalid")
+
+type invalidManifest struct{ err error }
+
+func (e invalidManifest) Error() string      { return e.err.Error() }
+func (e invalidManifest) Unwrap() error      { return e.err }
+func (invalidManifest) Is(target error) bool { return target == ErrManifestInvalid }
+
+func manifestInvalid(err error) error {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrManifestInvalid) {
+		return err
+	}
+	if _, ok := OutcomeOf(err); ok {
+		return err
+	}
+	return invalidManifest{err}
+}
+
+// RefuseManifest parks err under reason when its sole cause is a manifest
+// content fault. A fault joined with any other failure stays that failure.
+func RefuseManifest(reason string, err error) error {
+	for cause := err; cause != nil; {
+		if _, ok := cause.(invalidManifest); ok { //nolint:errorlint // the walk below enforces single-cause chains
+			return Park(reason, err)
+		}
+		if joined, ok := cause.(interface{ Unwrap() []error }); ok {
+			causes := joined.Unwrap()
+			if len(causes) != 1 {
+				return err
+			}
+			cause = causes[0]
+			continue
+		}
+		cause = errors.Unwrap(cause)
+	}
+	return err
+}
 
 // ChildManifest is a typed transport batch, not an admitted revision. Empty
 // children still require a separately validated, evidence-backed no-work plan.

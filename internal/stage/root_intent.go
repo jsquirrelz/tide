@@ -203,13 +203,13 @@ func readRootManifest(ctx context.Context, repo *gogit.Repository, project *tide
 		APIVersion string `json:"apiVersion"`
 	}
 	if err := json.Unmarshal(raw, &header); err != nil {
-		return nil, err
+		return nil, manifestInvalid(err)
 	}
 	if header.APIVersion == importVersion {
 		_, roots, err := decodeImportReview(ctx, repo, project, raw)
 		return roots, err
 	}
-	return DecodeStageProposalsWithLimits(raw, project.Spec.StageLimits, func(p *StageProposal) error {
+	manifest, err := DecodeStageProposalsWithLimits(raw, project.Spec.StageLimits, func(p *StageProposal) error {
 		for _, contextRef := range p.ContextRefs {
 			if _, err := ReadRetainedArtifact(ctx, repo, contextRef); err != nil {
 				return fmt.Errorf("root context reference: %w", err)
@@ -217,4 +217,5 @@ func readRootManifest(ctx context.Context, repo *gogit.Repository, project *tide
 		}
 		return nil
 	})
+	return manifest, manifestInvalid(err)
 }

@@ -63,19 +63,19 @@ func RootManifestDigest(project *tidev1.Project, manifest *ChildManifest[StagePr
 		return "", err
 	}
 	if manifest == nil || manifest.ManifestVersion != 1 || manifest.ChildMode != childModeStages || len(manifest.Children) == 0 {
-		return "", fmt.Errorf("root admission requires a nonempty Stage manifest")
+		return "", manifestInvalid(fmt.Errorf("root admission requires a nonempty Stage manifest"))
 	}
 	limits, err := ResolveLimits(project.Spec.StageLimits)
 	if err != nil {
 		return "", err
 	}
 	if len(manifest.Children) > limits.MaxChildren {
-		return "", fmt.Errorf("root manifest exceeds Project child limit")
+		return "", manifestInvalid(fmt.Errorf("root manifest exceeds Project child limit"))
 	}
 	content := PlanContent{Goal: project.Spec.OutcomePrompt, ChildMode: childModeStages, Policy: resolved.Policy}
 	for _, child := range manifest.Children {
 		if child.Spec == nil {
-			return "", fmt.Errorf("root child spec is required")
+			return "", manifestInvalid(fmt.Errorf("root child spec is required"))
 		}
 		normalized, err := normalizedChildContent(child.Spec)
 		if err != nil {

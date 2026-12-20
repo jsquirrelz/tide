@@ -20,12 +20,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
 
@@ -74,14 +76,17 @@ func readGitArtifact(ctx context.Context, repo *gogit.Repository, ref tidev1alph
 		return nil, fmt.Errorf("read pinned manifest commit: %w", err)
 	}
 	file, err := commit.File(ref.Path)
+	if errors.Is(err, object.ErrFileNotFound) {
+		return nil, manifestInvalid(fmt.Errorf("read pinned manifest file: %w", err))
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read pinned manifest file: %w", err)
 	}
 	if !file.Mode.IsRegular() && file.Mode != filemode.Executable {
-		return nil, fmt.Errorf("manifest must be a committed regular file")
+		return nil, manifestInvalid(fmt.Errorf("manifest must be a committed regular file"))
 	}
 	if file.Size < 0 || file.Size > int64(maxBytes) {
-		return nil, fmt.Errorf("manifest blob exceeds configured byte limit")
+		return nil, manifestInvalid(fmt.Errorf("manifest blob exceeds configured byte limit"))
 	}
 	reader, err := file.Reader()
 	if err != nil {
@@ -103,7 +108,7 @@ func readGitArtifact(ctx context.Context, repo *gogit.Repository, ref tidev1alph
 	}
 	digest := sha256.Sum256(raw)
 	if hex.EncodeToString(digest[:]) != ref.SHA256 {
-		return nil, fmt.Errorf("manifest content does not match pinned SHA-256")
+		return nil, manifestInvalid(fmt.Errorf("manifest content does not match pinned SHA-256"))
 	}
 	return raw, nil
 }

@@ -82,6 +82,11 @@ func ObserveAcceptedProject(ctx context.Context, reader client.Reader, repo *gog
 				return nil, ErrProjectAcceptancePending
 			}
 			ref, _, err := VerifyAcceptedStage(ctx, reader, observed, root)
+			// A settled outcome that did not accept (a repairable or blocked
+			// verdict) retains no receipt; the root has not been accepted yet.
+			if errors.Is(err, ErrStageAcceptanceMissing) {
+				return nil, ErrProjectAcceptancePending
+			}
 			if err != nil {
 				return nil, err
 			}

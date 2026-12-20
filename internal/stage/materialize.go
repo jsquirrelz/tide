@@ -92,7 +92,12 @@ func (m PendingBatchMaterializer) Materialize(ctx context.Context, proposals []P
 	return m.Store.VerifyPendingBatch(ctx, intents)
 }
 
+// Every preflight fault lies in the authored batch itself.
 func preflightPendingProposals(proposals []PendingChildProposal) error {
+	return manifestInvalid(preflightProposalBatch(proposals))
+}
+
+func preflightProposalBatch(proposals []PendingChildProposal) error {
 	if len(proposals) == 0 || len(proposals) > 16 {
 		return fmt.Errorf("materialization requires 1 through 16 children; empty outcomes require no-work admission")
 	}
