@@ -1,7 +1,7 @@
 // A13: selection, identity and history navigation. Deep links to Project,
 // Stage and Task by UID; every roster role and activity event; Back/Forward;
 // selection and pins across reload; same-name replacement never shown as old.
-import { fakeUid, projectLinkURL, workbenchURL } from "./lib/checks.mjs";
+import { fakeUid, projectLinkURL, selectionSettled, snapshotLoaded, workbenchURL } from "./lib/checks.mjs";
 import { clickActivity, clickButton, clickRosterRow, clickTreeItem, readActivity, readSelection, showPane } from "./lib/probes.mjs";
 import { delay, runProcedure } from "./lib/session.mjs";
 
@@ -12,8 +12,8 @@ await runProcedure("a13", async ({ session, recorder, observations: obs, shot, o
   const label = t => `${t.kind}/${t.name}`;
   const titleOf = t => t.title ?? t.name;
   const selection = () => session.run(readSelection);
-  const loaded = async () => { const s = await selection(); return s.titles.length > 0 && s.status && !/Scope inventory unavailable|Resolving Project link/.test(s.status) ? s : undefined; };
-  const selectedAs = async t => { const s = await selection(); return s.url.uid === t.uid && s.status?.includes(label(t)) && s.selected.length <= 1 ? s : undefined; };
+  const loaded = async () => { const s = await selection(); return snapshotLoaded(s) ? s : undefined; };
+  const selectedAs = async t => { const s = await selection(); return selectionSettled(s, t) ? s : undefined; };
   const settle = async t => (await session.waitFor(() => selectedAs(t), 15000)) ?? await selection();
 
   await session.viewport(viewports[0]);
@@ -122,12 +122,12 @@ await runProcedure("a13", async ({ session, recorder, observations: obs, shot, o
   await session.navigate(workbenchURL(origin, project, first));
   await settle(first);
   const pinned = await session.run(clickButton, "Pin budget scope");
-  await session.run(clickTreeItem, titleOf(last));
+  const clicked = await session.run(clickTreeItem, titleOf(last));
   await settle(last);
   await session.reload();
   const r = await settle(last);
   const pin = await session.run(() => [...document.querySelectorAll(".tide-panel__scope")].map(b => b.textContent).find(t => t.startsWith("Pinned · ")) ?? null);
-  recorder.check("refresh:selection", { observed: { uid: r.url.uid, selected: r.selected, status: r.status }, expected: { uid: last.uid, selected: [titleOf(last)] }, pass: r.url.uid === last.uid && r.selected[0] === titleOf(last) && !!r.status?.includes(label(last)) });
+  recorder.check("refresh:selection", { observed: { clicked, uid: r.url.uid, selected: r.selected, status: r.status }, expected: { clicked: 1, uid: last.uid, selected: [titleOf(last)] }, pass: clicked === 1 && r.url.uid === last.uid && r.selected[0] === titleOf(last) && !!r.status?.includes(label(last)) });
   recorder.check("refresh:pin", { observed: { pinned, label: pin }, expected: `Pinned · ${project.namespace}/${project.name} · ${first.name}`, pass: pinned && pin === `Pinned · ${project.namespace}/${project.name} · ${first.name}` });
   await shot("refresh-1440");
 

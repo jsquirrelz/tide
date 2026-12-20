@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createRecorder, isMutatingMethod, missingObservations, parseArgs, VIEWPORTS } from "./checks.mjs";
+import { startProxy } from "./proxy.mjs";
 
 export { delay };
 
@@ -105,9 +106,6 @@ async function openSession({ origin, debugPort }) {
       await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
       await delay(700);
     },
-    async offline(value) {
-      await call("Network.emulateNetworkConditions", { offline: value, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-    },
     /** Same-origin API responses matching a path suffix, oldest first. */
     responses(suffix) {
       return [...requests.values()].filter(r => r.url.startsWith(origin + "/api/") && new URL(r.url).pathname.endsWith(suffix) && r.type !== "EventSource");
@@ -141,8 +139,10 @@ function redact(href) {
 /**
  * Shared lifecycle for every procedure: validate inputs, open a fresh browser
  * context, run the body, then record the read-only and error checks per page.
+ * With `proxy`, the browser reaches the dashboard through a loopback relay the
+ * body can sever (`network.disconnect()`), and `origin` is the relay's.
  */
-export async function runProcedure(procedure, body) {
+export async function runProcedure(procedure, body, { proxy = false } = {}) {
   let args, observations;
   try {
     args = parseArgs(process.argv.slice(2));
@@ -156,17 +156,18 @@ export async function runProcedure(procedure, body) {
   const recorder = createRecorder();
   const screenshots = [];
   const missing = missingObservations(observations, procedure);
-  let session;
+  let session, network;
   try {
     for (const field of missing) recorder.unobservable(`inputs:${field}`, "the run did not record this observation");
-    if (!missing.length) session = await openSession(args);
+    if (!missing.length && proxy) network = await startProxy(args.origin);
+    if (!missing.length) session = await openSession({ ...args, origin: network?.origin ?? args.origin });
     const shot = async name => {
       const { data } = await session.call("Page.captureScreenshot", { format: "png" });
       const file = path.join(dir, name + ".png");
       await fs.writeFile(file, Buffer.from(data, "base64"));
       screenshots.push(file);
     };
-    if (session) await body({ session, recorder, observations, shot, origin: args.origin, viewports: VIEWPORTS });
+    if (session) await body({ session, recorder, observations, shot, origin: session.origin, network, viewports: VIEWPORTS });
   } catch (error) {
     recorder.fail("driver", `${error.name}: ${error.message}`);
     try { const { data } = await session?.call("Page.captureScreenshot", { format: "png" }); if (data) await fs.writeFile(path.join(dir, "failed.png"), Buffer.from(data, "base64")); } catch { /* best effort */ }
@@ -181,11 +182,12 @@ export async function runProcedure(procedure, body) {
     recorder.check("exceptions", { observed: session.exceptions, expected: [], pass: session.exceptions.length === 0 });
     await session.close().catch(() => {});
   }
+  await network?.close();
   const report = {
     procedure: procedure.toUpperCase(),
     verdict: recorder.verdict(),
     ...recorder.counts(),
-    startedFrom: { origin: args.origin, project: observations.project ?? null },
+    startedFrom: { origin: args.origin, ...(network ? { relay: network.origin } : {}), project: observations.project ?? null },
     checks: recorder.results,
     screenshots,
     mutations: session?.mutations ?? [],

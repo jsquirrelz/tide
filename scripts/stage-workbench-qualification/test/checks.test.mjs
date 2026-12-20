@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  activityOrdered, compareLineSequence, createRecorder, diffInventory, dollarsToCents, duplicateCount, expectedHandoffText, fakeUid,
+  activityOrdered, compareLineSequence, createRecorder, createRequestGate, diffInventory, dollarsToCents, duplicateCount, expectedHandoffText, fakeUid,
   isMutatingMethod, missingObservations, parseArgs, projectLinkURL, requestTargetsProject, roleFromLabel, sha256Hex, streamMatches,
-  sumByRole, timestampsOrdered, workbenchURL,
+  logSourceCandidates, selectionSettled, snapshotLoaded, sumByRole, timestampsOrdered, workbenchURL,
 } from "../lib/checks.mjs";
 
 const example = JSON.parse(readFileSync(new URL("../observations.example.json", import.meta.url), "utf8"));
@@ -157,4 +157,58 @@ test("a replaced Project must be the observed run under its current UID", () => 
   const replaced = uid => ({ ...example, a13: { ...example.a13, replaced: { kind: "Project", name: project.name, oldUid: fakeUid(project.uid), newUid: uid } } });
   assert.deepEqual(missingObservations(replaced(project.uid), "a13"), []);
   assert.deepEqual(missingObservations(replaced(fakeUid(project.uid)), "a13"), ["a13.replaced[kind=Project]=project"]);
+});
+
+test("selectionSettled waits for a loaded snapshot, not just the URL and announcement", () => {
+  const task = { kind: "Task", name: "task-5d81", uid: "971d786c" };
+  const stage = { kind: "Stage", name: "stage-8bbf", uid: "e5e9d4c8" };
+  const view = (uid, status, selected, titles = ["wb-replaced", "Project outcome", "task-5d81"]) => ({ url: { uid }, status, selected, titles });
+  // Observed live at width:1440 right after navigation: URL and announcement match, snapshot still loading.
+  const loading = view(task.uid, "tide-rb-17aeee1b/wb-replaced · Task/task-5d81 · Scope inventory unavailable · Resource UID 971d786c", [], []);
+  assert.equal(snapshotLoaded(loading), false);
+  assert.equal(selectionSettled(loading, task), false);
+  assert.equal(selectionSettled(view(task.uid, "ns/p · Task/task-5d81 · Resolving Project link", [], ["x"]), task), false);
+  const loaded = view(task.uid, "tide-rb-17aeee1b/wb-replaced · Task/task-5d81 · Accepted · Resource UID 971d786c", ["task-5d81"]);
+  assert.equal(snapshotLoaded(loaded), true);
+  assert.equal(selectionSettled(loaded, task), true);
+  assert.equal(selectionSettled(loaded, stage), false);
+  assert.equal(selectionSettled(view(task.uid, loaded.status, ["a", "b"]), task), false);
+  assert.equal(selectionSettled(undefined, task), false);
+});
+
+test("createRequestGate scopes every hold and failure to the step that set it", () => {
+  const gate = createRequestGate();
+  const a = "http://127.0.0.1:1/api/v1/projects/a?namespace=n";
+  const b = "http://127.0.0.1:1/api/v1/projects/b?namespace=n";
+  assert.equal(gate.decide(a), "continue");
+  gate.hold(url => url === a);
+  assert.equal(gate.decide(a), "hold");
+  assert.equal(gate.decide(b), "continue");
+  gate.held.push({ requestId: "1" });
+  // Releasing continues what was held and reopens the gate: Back to A must load.
+  assert.deepEqual(gate.release(), [{ requestId: "1" }]);
+  assert.deepEqual(gate.held, []);
+  assert.equal(gate.decide(a), "continue");
+  gate.failOnce(url => url === a);
+  assert.equal(gate.decide(b), "continue");
+  assert.equal(gate.decide(a), "fail");
+  assert.equal(gate.decide(a), "continue");
+  assert.equal(gate.failures, 1);
+});
+
+test("logSourceCandidates puts the live source first and names each Pod's log container once", () => {
+  const live = { owner: { kind: "Task", name: "t4", uid: "u4" }, job: "j4", jobUid: "ju4", pod: "p4", podUid: "pu4", container: "subagent" };
+  const dispatches = [
+    { name: "j1", uid: "ju1", owner: { kind: "Plan", name: "pl", uid: "u1" }, pods: [{ name: "p1", uid: "pu1", containers: ["tide-credproxy", "subagent"] }] },
+    { name: "j4", uid: "ju4", owner: live.owner, pods: [{ name: "p4", uid: "pu4", containers: ["subagent"] }] },
+    { name: "j2", uid: "ju2", owner: { kind: "Task", name: "t2", uid: "u2" }, archived: true, pods: [] },
+    { name: "j3", uid: "ju3", owner: { kind: "Task", name: "t3", uid: "u3" }, pods: [{ name: "p3", uid: "pu3", containers: ["reporter", "sidecar"] }, { name: "p5", uid: "pu5", containers: ["a", "b"] }] },
+  ];
+  assert.deepEqual(logSourceCandidates({ dispatches }, live), [
+    live,
+    { owner: { kind: "Plan", name: "pl", uid: "u1" }, job: "j1", jobUid: "ju1", pod: "p1", podUid: "pu1", container: "subagent" },
+    { owner: { kind: "Task", name: "t3", uid: "u3" }, job: "j3", jobUid: "ju3", pod: "p3", podUid: "pu3", container: "reporter" },
+  ]);
+  assert.equal(logSourceCandidates({ dispatches }, live, 2).length, 2);
+  assert.deepEqual(logSourceCandidates(undefined, live), [live]);
 });

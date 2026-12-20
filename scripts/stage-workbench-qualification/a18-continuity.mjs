@@ -58,6 +58,9 @@ await runProcedure("a18", async ({ session, recorder, observations: obs, shot, o
     await shot(`legacy-graph-${p.name}`);
     for (const plan of p.plans) {
       const link = new URL(`/#/plan/${encodeURIComponent(plan.name)}`, origin).href;
+      // From "/" or an open #/plan/ hash, navigating to the link is a same-document
+      // hash change; about:blank first makes it the fresh load the check names.
+      await session.navigate("about:blank");
       await session.navigate(link);
       await pick(p);
       const v = (await session.waitFor(async () => { const x = await legacy(); return plan.tasks.every(t => names(x, "task").includes(t)) ? x : undefined; }, 20000)) ?? await legacy();

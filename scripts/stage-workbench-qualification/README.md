@@ -148,14 +148,16 @@ from the Stage at the same generation and pending revision the browser will read
 - `collision:project-link-stale-uid`, `collision:project-exact-stale-uid` — stale Project UIDs are refused with the identity.ts and useProjectSnapshot errors.
 - `width:{1440,1280,390}` — the Task deep link at each width without horizontal overflow.
 
+A selection has settled once the Project snapshot has rendered (`lib/checks.mjs` `selectionSettled`): the URL and the announced `kind/name` appear before it does, while the status still reads "Scope inventory unavailable".
+
 ### A14 — `a14-resilience.mjs`
 
 - `late:held-project-a`, `late:switched-to-b`, `late:held-reads-resolved`, `late:run-summary`, `late:selection-identity`, `late:activity-identity`, `late:roster-no-project-a-sources`, `late:no-cross-run-error`, `late:back-to-a` — Project A reads are held by Fetch interception while the selector switches to B; after release, nothing from A reaches B's summary, selection, activity, roster or budget; Back restores A.
-- `abort:{roster,activity}:{surfaced,recovered}` — an aborted read shows an unavailable state, then the next poll recovers.
+- `abort:{roster,activity}:{surfaced,recovered}` — an aborted read shows an unavailable state, then the next poll recovers. Every hold or abort lasts one step: releasing the held reads reopens the gate, and `late:back-to-a` requires Project A's roster to render again.
 - `delay:budget-retained` — a held budget read keeps the last accounting rendered without an error.
-- `sse:live-before-disconnect`, `sse:disconnect-surfaced`, `sse:auto-reconnected`, `sse:no-duplicate-lines-after-reconnect`, `sse:manual-reconnect-retails` — offline emulation drops the live stream; the state shows reconnecting; a new exact stream opens; the buffer holds no duplicated lines; Reconnect re-tails with retained lines equal to new frames.
+- `sse:live-before-disconnect`, `sse:disconnect-surfaced`, `sse:auto-reconnected`, `sse:no-duplicate-lines-after-reconnect`, `sse:manual-reconnect-retails` — the driver reaches the dashboard through a loopback TCP relay (`lib/proxy.mjs`) and resets every connection on it, the live stream included, refusing new ones for two seconds; the state shows reconnecting; a new exact stream opens; the buffer holds no duplicated lines; Reconnect re-tails with retained lines equal to new frames. Chrome's offline emulation cannot drop the stream: it fails new requests but leaves an established EventSource connected.
 - `missing-pod:{source-error,no-retry-loop,workbench-usable,replaced-uid-refused}` — a deleted Pod and a live Pod name with a fabricated UID each end in Source error, with one request and no retry loop.
-- `scroll:<width>:<pane>`, `scroll:log-viewport` — pane scroll offsets survive Refresh and a 5-second poll at each width; an unfollowed log viewport stays put.
+- `scroll:<width>:<pane>`, `scroll:log-viewport` — pane scroll offsets survive Refresh and a 5-second poll at each width; an unfollowed log viewport stays put. The log check uses the first exact Project A source whose log overflows its viewport (the live dispatch, then each Pod in `/dispatches`), and is unobservable when none does.
 
 ### A15 — `a15-inventory-streams.mjs`
 
@@ -180,7 +182,7 @@ from the Stage at the same generation and pending revision the browser will read
 - `coexistence:{legacy,stages}:<project>` — `/api/v1/projects` lists every recorded Project with its exact UID and topology.
 - `legacy:<project>:picker-selected-one`, `legacy:<project>:graph:{Milestone,Phase,Plan}` — the legacy dashboard selects the Project and its planning graph shows each recorded node.
 - `legacy-panel:<project>:<Kind>/<name>` — each Milestone, Phase and Plan node opens its own panel with an artifact state that is not an error.
-- `legacy-link:#/plan/<plan>` — an old `#/plan/<name>` link, opened fresh, keeps its hash, reads the Plan with HTTP 200 and shows every recorded Task.
+- `legacy-link:#/plan/<plan>` — an old `#/plan/<name>` link, opened fresh (from `about:blank`, so it is a document load rather than a hash change), keeps its hash, reads the Plan with HTTP 200 and shows every recorded Task.
 - `link:name-only:<project>`, `workbench:<project>:disclosure`, `deep-link:<project>:<Kind>/<name>:{url,status,tree}` — the name-only workbench link resolves the exact legacy UID; the explorer carries the legacy disclosure; every legacy scope opens by UID.
 - `workbench:<stage>:stages` — each Stage Project of the same release still opens as a Stage run.
 - `width:{1440,1280,390}` — a legacy Task deep link at each width without horizontal overflow, plus screenshots of the old Plan link.

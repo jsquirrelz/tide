@@ -115,6 +115,66 @@ export function fakeUid(uid) {
   return candidate === uid ? fakeUid(candidate) : candidate;
 }
 
+const LOADING_SELECTION = /Scope inventory unavailable|Resolving Project link/;
+
+/** A readSelection() result whose Project snapshot has rendered: tree items exist and the status is not a loading state. */
+export function snapshotLoaded(s) {
+  return !!s && s.titles.length > 0 && !!s.status && !LOADING_SELECTION.test(s.status);
+}
+
+/**
+ * The workbench has settled on a target: its snapshot rendered, the URL names
+ * the target's UID, the status announces kind/name and at most one tree item
+ * is selected. The URL and announcement alone appear before the snapshot loads.
+ */
+export function selectionSettled(s, target) {
+  return snapshotLoaded(s) && s.url.uid === target.uid && s.status.includes(`${target.kind}/${target.name}`) && s.selected.length <= 1;
+}
+
+/**
+ * Decides each request Fetch interception pauses. A hold or a failure is set
+ * for one step; release() hands back every held request and reopens the gate,
+ * so no rule outlives the step that set it.
+ */
+export function createRequestGate() {
+  let rule = () => "continue";
+  const gate = {
+    held: [],
+    failures: 0,
+    decide: url => rule(url),
+    hold(match) { rule = url => match(url) ? "hold" : "continue"; },
+    failOnce(match) {
+      let used = false;
+      rule = url => {
+        if (used || !match(url)) return "continue";
+        used = true;
+        gate.failures++;
+        return "fail";
+      };
+    },
+    release() { rule = () => "continue"; return gate.held.splice(0); },
+  };
+  return gate;
+}
+
+/**
+ * Exact log sources to try, the given one first, then each Pod of the
+ * /dispatches response with the container AgentRoster.tsx binds by default.
+ */
+export function logSourceCandidates(inventory, first, limit = 8) {
+  const out = [first];
+  for (const d of inventory?.dispatches ?? []) {
+    if (d.archived) continue;
+    for (const pod of d.pods ?? []) {
+      const c = pod.containers ?? [];
+      const container = c.includes("subagent") ? "subagent" : c.includes("reporter") ? "reporter" : c.length === 1 ? c[0] : undefined;
+      if (!container || out.some(x => x.podUid === pod.uid)) continue;
+      out.push({ owner: { kind: d.owner.kind, name: d.owner.name, uid: d.owner.uid }, job: d.name, jobUid: d.uid, pod: pod.name, podUid: pod.uid, container });
+    }
+  }
+  return out.slice(0, limit);
+}
+
 /** True when an API request reads this exact Project run (name + namespace). */
 export function requestTargetsProject(href, project) {
   const url = new URL(href);

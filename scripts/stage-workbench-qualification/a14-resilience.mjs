@@ -1,11 +1,11 @@
 // A14: late responses, disconnects, missing Pods and scroll retention in one
 // live procedure. Responses are delayed or aborted with Fetch interception;
-// the browser never sends a write.
-import { fakeUid, requestTargetsProject, streamMatches, workbenchURL } from "./lib/checks.mjs";
+// live streams are dropped at the loopback relay. The browser never sends a write.
+import { createRequestGate, fakeUid, logSourceCandidates, requestTargetsProject, streamMatches, workbenchURL } from "./lib/checks.mjs";
 import { clickButton, paneScroll, readActivity, readBudget, readLog, readRoster, readSelection, scrollFirstPane, scrollLogTo, setControl, showPane } from "./lib/probes.mjs";
 import { delay, runProcedure } from "./lib/session.mjs";
 
-await runProcedure("a14", async ({ session, recorder, observations: obs, shot, origin, viewports }) => {
+await runProcedure("a14", async ({ session, recorder, observations: obs, shot, origin, network, viewports }) => {
   const A = obs.project, B = obs.a14.otherProject;
   const rootOf = p => ({ kind: "Project", name: p.name, uid: p.uid });
   const selection = () => session.run(readSelection);
@@ -13,17 +13,17 @@ await runProcedure("a14", async ({ session, recorder, observations: obs, shot, o
   const sourceOf = d => ({ job: d.job, jobUid: d.jobUid, pod: d.pod, podUid: d.podUid, container: d.container });
   const logURL = (d, override = {}) => workbenchURL(origin, A, d.owner, { ...sourceOf(d), ...override });
 
-  // Fetch interception: the handler decides per paused request.
-  let decide = () => "continue";
-  const held = [];
+  // Fetch interception: the gate decides per paused request. Releasing reopens it.
+  const gate = createRequestGate();
+  const held = gate.held;
   session.on((method, params) => {
     if (method !== "Fetch.requestPaused") return;
-    const action = decide(params.request.url, params);
+    const action = gate.decide(params.request.url);
     if (action === "hold") held.push(params);
     else if (action === "fail") session.call("Fetch.failRequest", { requestId: params.requestId, errorReason: "ConnectionReset" }).catch(() => {});
     else session.call("Fetch.continueRequest", { requestId: params.requestId }).catch(() => {});
   });
-  const release = async () => { for (const p of held.splice(0)) await session.call("Fetch.continueRequest", { requestId: p.requestId }).catch(() => {}); };
+  const release = async () => { for (const p of gate.release()) await session.call("Fetch.continueRequest", { requestId: p.requestId }).catch(() => {}); };
 
   await session.viewport(viewports[0]);
 
@@ -32,7 +32,7 @@ await runProcedure("a14", async ({ session, recorder, observations: obs, shot, o
   await session.waitFor(rosterLoaded);
   const podsA = new Set(((await session.latestJSON("/dispatches", r => requestTargetsProject(r.url, A)))?.dispatches ?? []).flatMap(d => d.pods.map(p => p.uid)));
   await session.call("Fetch.enable", { patterns: [{ urlPattern: "*/api/v1/*", requestStage: "Request" }] });
-  decide = url => requestTargetsProject(url, A) ? "hold" : "continue";
+  gate.hold(url => requestTargetsProject(url, A));
   await session.waitFor(() => held.length >= 2, 15000);
   const heldIds = held.map(p => p.networkId).filter(Boolean);
   recorder.check("late:held-project-a", { observed: held.map(p => new URL(p.request.url).pathname), expected: ">= 2 delayed Project A reads", pass: held.length >= 2 });
@@ -59,26 +59,27 @@ await runProcedure("a14", async ({ session, recorder, observations: obs, shot, o
   await shot("late-cross-project");
   await session.run(() => history.back());
   const backA = (await session.waitFor(async () => { const v = await selection(); return v.url.projectUid === A.uid && v.run === `${A.namespace}/${A.name}` ? v : undefined; }, 15000)) ?? await selection();
-  recorder.check("late:back-to-a", { observed: { projectUid: backA.url.projectUid, run: backA.run }, expected: { projectUid: A.uid, run: `${A.namespace}/${A.name}` }, pass: backA.url.projectUid === A.uid && backA.run === `${A.namespace}/${A.name}` });
+  // The roster remounts per Project run, so rows mean A's reads were answered rather than still held.
+  const rosterA = await session.waitFor(rosterLoaded, 15000);
+  recorder.check("late:back-to-a", { observed: { projectUid: backA.url.projectUid, run: backA.run, rosterRows: rosterA?.rows.length ?? 0 }, expected: { projectUid: A.uid, run: `${A.namespace}/${A.name}`, rosterRows: ">= 1" }, pass: backA.url.projectUid === A.uid && backA.run === `${A.namespace}/${A.name}` && !!rosterA });
 
   session.phase("abort-and-delay");
   await session.waitFor(rosterLoaded);
   for (const [suffix, surfaced, label] of [["/dispatches", async () => { const x = await session.run(readRoster); return x.status && /Failed to fetch|unavailable/i.test(x.status) ? x.status : undefined; }, "roster"],
     ["/activity", async () => { const x = await session.run(readActivity); return x.state?.startsWith("Unavailable") ? x.state : undefined; }, "activity"]]) {
-    let aborted = 0;
-    decide = url => requestTargetsProject(url, A) && new URL(url).pathname.endsWith(suffix) && aborted++ === 0 ? "fail" : "continue";
+    const before = gate.failures;
+    gate.failOnce(url => requestTargetsProject(url, A) && new URL(url).pathname.endsWith(suffix));
     const shown = await session.waitFor(surfaced, 15000);
-    recorder.check(`abort:${label}:surfaced`, { observed: shown ?? (aborted ? "abort not surfaced" : undefined), expected: "an unavailable state, not stale success", pass: !!shown });
+    recorder.check(`abort:${label}:surfaced`, { observed: shown ?? (gate.failures > before ? "abort not surfaced" : undefined), expected: "an unavailable state, not stale success", pass: !!shown });
     const recovered = label === "roster" ? await session.waitFor(rosterLoaded, 15000) : await session.waitFor(async () => { const x = await session.run(readActivity); return x.state?.startsWith("Following") ? x : undefined; }, 15000);
     recorder.check(`abort:${label}:recovered`, { observed: !!recovered, expected: true, pass: !!recovered });
   }
   const before = await session.waitFor(async () => { const x = await session.run(readBudget); return x.accounting ? x : undefined; }, 15000);
-  decide = url => requestTargetsProject(url, A) && new URL(url).pathname.endsWith("/budget") ? "hold" : "continue";
+  gate.hold(url => requestTargetsProject(url, A) && new URL(url).pathname.endsWith("/budget"));
   await session.waitFor(() => held.length >= 1, 12000);
   await delay(6000);
   const during = await session.run(readBudget);
   recorder.check("delay:budget-retained", { observed: { held: held.length, before: before?.accounting, during: during.accounting, status: during.status }, expected: "last accounting stays rendered while the next read is delayed", pass: held.length >= 1 && !!before && !!during.accounting && during.status.length === 0 });
-  decide = () => "continue";
   await release();
   await session.call("Fetch.disable");
 
@@ -90,11 +91,12 @@ await runProcedure("a14", async ({ session, recorder, observations: obs, shot, o
   const initial = await session.run(readLog);
   recorder.check("sse:live-before-disconnect", { observed: initial.state, expected: "connected (the Pod must be running)", pass: !!connected });
   const firstStream = session.streams(matchLive).at(-1)?.requestId;
-  await session.offline(true);
+  // Offline emulation leaves an established EventSource connected; the relay resets the socket itself.
+  const severed = network.disconnect();
   const dropped = await session.waitFor(async () => { const l = await session.run(readLog); return /reconnecting|offline/.test(l.state ?? "") ? l.state : undefined; }, 10000);
-  recorder.check("sse:disconnect-surfaced", { observed: dropped ?? (await session.run(readLog)).state, expected: "reconnecting or offline", pass: !!dropped });
+  recorder.check("sse:disconnect-surfaced", { observed: dropped ?? (await session.run(readLog)).state, expected: "reconnecting or offline", pass: !!dropped, note: `${severed} connections reset at the loopback relay` });
   await delay(2000);
-  await session.offline(false);
+  network.reconnect();
   const reopened = await session.waitFor(() => session.streams(matchLive).find(x => x.requestId !== firstStream && x.status === 200), 45000);
   recorder.check("sse:auto-reconnected", { observed: reopened ? { status: reopened.status } : "no new exact stream", expected: { status: 200 }, pass: !!reopened });
   await delay(3000);
@@ -151,13 +153,21 @@ await runProcedure("a14", async ({ session, recorder, observations: obs, shot, o
     await shot(`scroll-${v.width}`);
   }
   await session.viewport(viewports[0]);
-  await session.navigate(logURL(live));
-  await session.waitFor(async () => (await session.run(readLog)).scrollable > 40, 20000);
-  const top = await session.run(scrollLogTo, 0);
-  await delay(300);
-  const unfollowed = await session.run(readLog);
-  await session.run(clickButton, "Refresh");
-  await delay(6500);
-  const logAfter = await session.run(readLog);
-  recorder.check("scroll:log-viewport", { observed: { scrollable: unfollowed.scrollable, set: top, after: logAfter.scrollTop, follow: logAfter.follow }, expected: { after: 0, follow: false }, pass: unfollowed.scrollable > 40 && top === 0 && logAfter.scrollTop === 0 && logAfter.follow === false });
-});
+  // The held executor may write too little to overflow; any exact Project A source whose log overflows will do.
+  const candidates = logSourceCandidates(await session.latestJSON("/dispatches", r => requestTargetsProject(r.url, A)), live);
+  let overflowing;
+  for (const source of candidates) {
+    await session.navigate(logURL(source));
+    if (await session.waitFor(async () => (await session.run(readLog)).scrollable > 40, 10000)) { overflowing = source; break; }
+  }
+  if (!overflowing) recorder.unobservable("scroll:log-viewport", `none of ${candidates.length} Project A log sources overflowed its viewport`);
+  else {
+    const top = await session.run(scrollLogTo, 0);
+    await delay(300);
+    const unfollowed = await session.run(readLog);
+    await session.run(clickButton, "Refresh");
+    await delay(6500);
+    const logAfter = await session.run(readLog);
+    recorder.check("scroll:log-viewport", { observed: { pod: overflowing.pod, scrollable: unfollowed.scrollable, set: top, after: logAfter.scrollTop, follow: logAfter.follow }, expected: { after: 0, follow: false }, pass: unfollowed.scrollable > 40 && top === 0 && logAfter.scrollTop === 0 && logAfter.follow === false });
+  }
+}, { proxy: true });
