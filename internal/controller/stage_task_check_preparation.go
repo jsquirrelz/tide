@@ -82,7 +82,7 @@ func (r *TaskReconciler) stageTaskCheckPreparationInputForBase(ctx context.Conte
 	if !slices.Contains(task.Finalizers, budget.StageTaskAccountingFinalizer) || !slices.Contains(project.Finalizers, budget.ProjectAccountingFinalizer) || project.Status.Budget.PendingUsage != nil || !r.Deps.Reservations.RecoveryReady() {
 		return nil, nil, fmt.Errorf("task check preparation requires recovered Project and Task accounting protection")
 	}
-	executorProvider, executorImage, executorCaps, err := resolveStageTaskRuntime(project, task, r.Deps.HelmProviderDefaults)
+	executorProvider, executorImage, executorCaps, err := r.resolveStageTaskExecutorRuntime(ctx, repo, project, task, time.Time{})
 	if err != nil {
 		return nil, nil, err
 	}

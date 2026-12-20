@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"time"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -44,7 +45,7 @@ func (r *TaskReconciler) verifyStageTaskDispatchInput(ctx context.Context, repo 
 	if err := stageadmission.FenceVersion("project changed during Task runtime resolution", project, ancestry.Project, true); err != nil {
 		return nil, err
 	}
-	provider, image, caps, err := resolveStageTaskRuntime(ancestry.Project, task, r.Deps.HelmProviderDefaults)
+	provider, image, caps, err := r.resolveStageTaskExecutorRuntime(ctx, repo, ancestry.Project, task, time.Time{})
 	if err != nil {
 		return nil, err
 	}

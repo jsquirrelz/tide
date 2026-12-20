@@ -121,12 +121,21 @@ func stageRepairPlannerWorkerSeconds(ctx context.Context, repo *gogit.Repository
 	if err != nil {
 		return 0, err
 	}
-	loop, err := stageadmission.ReadVerificationLoop(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, input.Subject.Stage, loopID)
+	worker, err := stageRepairWindowWorkerSeconds(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, input.Subject.Stage, loopID, finished.Time, int64(defaultSeconds), "planner")
+	return int32(worker), err
+}
+
+// stageRepairWindowWorkerSeconds is the lesser of a repair member's default
+// worker cap and what the retained original verification window leaves at the
+// pinned instant, less Job grace and activation headroom of at most the
+// activation window and a quarter of the remainder.
+func stageRepairWindowWorkerSeconds(ctx context.Context, repo *gogit.Repository, namespace string, project, owner tidev1.ScopeRef, loopID string, at time.Time, defaultSeconds int64, role string) (int64, error) {
+	loop, err := stageadmission.ReadVerificationLoop(ctx, repo, namespace, project, owner, loopID)
 	if err != nil {
 		return 0, err
 	}
 	first := loop.Members()[0]
-	initial, err := stageadmission.ReadOutcomeCheckInputArtifact(ctx, repo, input.Subject.Stage, first.Input)
+	initial, err := stageadmission.ReadOutcomeCheckInputArtifact(ctx, repo, owner, first.Input)
 	if err != nil {
 		return 0, err
 	}
@@ -134,16 +143,83 @@ func stageRepairPlannerWorkerSeconds(ctx context.Context, repo *gogit.Repository
 	if verification == nil || verification.MaxDuration == nil || verification.MaxDuration.Duration <= 0 {
 		return 0, fmt.Errorf("repair window lacks its original finite duration")
 	}
-	if finished.Before(&first.RequestedAt) {
-		return 0, fmt.Errorf("repair evaluation finished before its original window")
+	if at.Before(first.RequestedAt.Time) {
+		return 0, fmt.Errorf("repair %s precedes its original window", role)
 	}
-	seconds := int64(first.RequestedAt.Add(verification.MaxDuration.Duration).Sub(finished.Time) / time.Second)
+	return stageRepairWindowWorker(first.RequestedAt.Add(verification.MaxDuration.Duration), at, defaultSeconds, role)
+}
+
+func stageRepairWindowWorker(deadline, at time.Time, defaultSeconds int64, role string) (int64, error) {
+	seconds := int64(deadline.Sub(at) / time.Second)
 	activation := min(int64(stageJobActivationWindow/time.Second), max(int64(0), seconds/4))
 	worker := seconds - podjob.DefaultWallClockGraceSeconds - activation
 	if worker < 1 {
-		return 0, stageadmission.Park("VerificationLoopExhausted", errors.New("repair planner cannot fit the remaining original verification window"))
+		return 0, stageadmission.Park("VerificationLoopExhausted", fmt.Errorf("repair %s cannot fit the remaining original verification window", role))
 	}
-	return int32(min(int64(defaultSeconds), worker)), nil
+	return min(defaultSeconds, worker), nil
+}
+
+// A repair Task executor joins the original verification window as its planner
+// does. The intent's requested time pins the cap once, so every rederivation of
+// the same input agrees; loop admission still parks an executor that no longer
+// fits at dispatch. A retained input carrying the uncapped default, written
+// before this rule, stays verifiable and remains subject to that admission.
+func (r *TaskReconciler) stageRepairTaskExecutorCaps(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, caps dispatch.Caps, requested time.Time) (dispatch.Caps, error) {
+	ref := task.Spec.StageRef
+	if ref == nil || ref.Revision < 2 {
+		return caps, nil
+	}
+	if e := task.Status.StageExecution; e != nil {
+		stored, err := stageadmission.ReadTaskExecutionInput(ctx, repo, task)
+		if err != nil {
+			return dispatch.Caps{}, err
+		}
+		if reflect.DeepEqual(stored.Caps, caps) {
+			return caps, nil
+		}
+		requested = e.RequestedAt.Time
+	}
+	if requested.IsZero() {
+		return dispatch.Caps{}, fmt.Errorf("repair Task executor cap requires its requested clock")
+	}
+	var parent tidev1.Stage
+	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: ref.Name}, &parent); err != nil {
+		return dispatch.Caps{}, err
+	}
+	plan := parent.Spec.Plan
+	if string(parent.UID) != ref.UID || plan == nil || plan.Revision != ref.Revision || plan.Artifact.SourceUID != ref.UID {
+		return dispatch.Caps{}, fmt.Errorf("repair Task has no matching parent")
+	}
+	if plan.Artifact.ExecutionID == "" {
+		return caps, nil
+	}
+	if parent.Status.PlannerExecution == nil || parent.Status.PlannerExecution.ID != plan.Artifact.ExecutionID {
+		return dispatch.Caps{}, fmt.Errorf("repair Task parent changed")
+	}
+	planner, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, &parent)
+	if err != nil {
+		return dispatch.Caps{}, err
+	}
+	if planner.Repair == nil {
+		return caps, nil
+	}
+	worker, err := stageRepairWindowWorkerSeconds(ctx, repo, parent.Namespace, parent.Spec.ProjectRef, planner.Stage, planner.Repair.LoopID, requested, int64(caps.WallClockSeconds), "Task executor")
+	if err != nil {
+		return dispatch.Caps{}, err
+	}
+	caps.WallClockSeconds = int(worker)
+	return caps, nil
+}
+
+// resolveStageTaskExecutorRuntime is resolveStageTaskRuntime with a repair
+// Task's executor cap fitted to the original verification window.
+func (r *TaskReconciler) resolveStageTaskExecutorRuntime(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, task *tidev1.Task, requested time.Time) (dispatch.ProviderSpec, string, dispatch.Caps, error) {
+	provider, image, caps, err := resolveStageTaskRuntime(project, task, r.Deps.HelmProviderDefaults)
+	if err != nil {
+		return provider, image, caps, err
+	}
+	caps, err = r.stageRepairTaskExecutorCaps(ctx, repo, task, caps, requested)
+	return provider, image, caps, err
 }
 
 func isStageRepairPlanner(scope *tidev1.Stage) bool {

@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"time"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -159,7 +160,7 @@ func (r *TaskReconciler) checkStageTaskAcceptanceAuthority(ctx context.Context, 
 	if err := stageadmission.VerifyTaskExecutionHolds(ctx, r.Deps.CompletionReader, task); err != nil {
 		return err
 	}
-	provider, image, caps, err := resolveStageTaskRuntime(project, task, r.Deps.HelmProviderDefaults)
+	provider, image, caps, err := r.resolveStageTaskExecutorRuntime(ctx, repo, project, task, time.Time{})
 	if err != nil {
 		return err
 	}

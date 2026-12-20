@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"time"
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -37,7 +38,8 @@ func (r *TaskReconciler) prepareStageTaskWithLease(ctx context.Context, repo *go
 	if task.Status.StageExecution != nil {
 		return task, nil
 	}
-	input, project, err := r.stageTaskPreparationInput(ctx, repo, task, lease)
+	requested := metav1.NewTime(time.Now().Truncate(time.Second))
+	input, project, err := r.stageTaskPreparationInput(ctx, repo, task, lease, requested.Time)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +63,7 @@ func (r *TaskReconciler) prepareStageTaskWithLease(ctx context.Context, repo *go
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	writer := stageadmission.TaskIntentWriter{Reader: r.Deps.CompletionReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email,
 		Check: func(ctx context.Context, current *tidev1.Task, expected *stageadmission.TaskInput) error {
-			actual, _, err := r.stageTaskPreparationInput(ctx, repo, current, lease)
+			actual, _, err := r.stageTaskPreparationInput(ctx, repo, current, lease, requested.Time)
 			if err != nil {
 				return err
 			}
@@ -71,10 +73,10 @@ func (r *TaskReconciler) prepareStageTaskWithLease(ctx context.Context, repo *go
 			return lease.Check(ctx)
 		},
 	}
-	return writer.Ensure(ctx, task, input, 1, metav1.Now())
+	return writer.Ensure(ctx, task, input, 1, requested)
 }
 
-func (r *TaskReconciler) stageTaskPreparationInput(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, lease *stageadmission.AdmissionLease) (*stageadmission.TaskInput, *tidev1.Project, error) {
+func (r *TaskReconciler) stageTaskPreparationInput(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, lease *stageadmission.AdmissionLease, requested time.Time) (*stageadmission.TaskInput, *tidev1.Project, error) {
 	ancestry, err := stageadmission.ReadTaskAncestry(ctx, r.Deps.CompletionReader, task)
 	if err != nil {
 		return nil, nil, err
@@ -86,7 +88,7 @@ func (r *TaskReconciler) stageTaskPreparationInput(ctx context.Context, repo *go
 	if !slices.Contains(project.Finalizers, budget.ProjectAccountingFinalizer) || project.Status.Budget.PendingUsage != nil || !r.Deps.Reservations.RecoveryReady() {
 		return nil, nil, fmt.Errorf("task preparation requires recovered Project accounting protection")
 	}
-	provider, image, caps, err := resolveStageTaskRuntime(project, task, r.Deps.HelmProviderDefaults)
+	provider, image, caps, err := r.resolveStageTaskExecutorRuntime(ctx, repo, project, task, requested)
 	if err != nil {
 		return nil, nil, err
 	}

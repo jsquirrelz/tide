@@ -390,7 +390,7 @@ func exerciseStageRepairTask(ctx context.Context, r *StageReconciler, scope *tid
 	e := task.Status.StageExecution
 	Expect(e).NotTo(BeNil(), "%v", task.Status.Conditions)
 	var job batchv1.Job
-	Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: e.JobName}, &job)).To(Succeed())
+	Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: e.JobName}, &job)).To(Succeed(), "%v", task.Status.Conditions)
 	defer remove(&job)
 	repo, err := r.stageRepository(scope)
 	Expect(err).NotTo(HaveOccurred())
@@ -400,6 +400,11 @@ func exerciseStageRepairTask(ctx context.Context, r *StageReconciler, scope *tid
 	Expect(err).NotTo(HaveOccurred())
 	Expect(loop.Members()).To(HaveLen(3))
 	Expect(loop.Members()[2].ID).To(Equal(e.ID))
+	// The repair executor fits what its intent left of the 12-minute window,
+	// keeping Job grace and a quarter of the window for activation.
+	executor, err := stageadmission.ReadTaskExecutionInput(ctx, repo, task)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(executor.Caps.WallClockSeconds).To(BeNumerically("<=", 12*60-int(podjob.DefaultWallClockGraceSeconds)-12*60/4))
 	finishStageExecutorFixture(ctx, r, project, task, &job)
 	_, err = reconcile()
 	Expect(err).NotTo(HaveOccurred())

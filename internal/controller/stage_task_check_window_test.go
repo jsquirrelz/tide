@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
@@ -94,5 +95,40 @@ func TestStageTaskCheckTwelveMinuteCaps(t *testing.T) {
 		if err != nil || again != caps {
 			t.Fatal("original requested-time cap changed", err)
 		}
+	}
+}
+
+// Repair planners and Task executors fit the same retained loop window: the
+// lesser of the role default and the remainder at the pinned instant, less Job
+// grace and activation headroom. A window without room parks; it never renews.
+func TestStageRepairWindowWorkerCaps(t *testing.T) {
+	start := time.Unix(1000, 0).UTC()
+	deadline := start.Add(12 * time.Minute)
+	for _, tc := range []struct {
+		name     string
+		elapsed  time.Duration
+		def      int64
+		want     int64
+		wantPark bool
+	}{
+		{name: "executor default exceeds twelve-minute window", def: 1200, want: 480},
+		{name: "slow planning round leaves less", elapsed: 6 * time.Minute, def: 1200, want: 210},
+		{name: "authored cap below remainder is kept", def: 300, want: 300},
+		{name: "remainder holds only grace and activation", elapsed: 12*time.Minute - 80*time.Second, def: 1200, wantPark: true},
+		{name: "expired window", elapsed: 13 * time.Minute, def: 1200, wantPark: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := stageRepairWindowWorker(deadline, start.Add(tc.elapsed), tc.def, "Task executor")
+			outcome, parked := stageadmission.OutcomeOf(err)
+			if tc.wantPark {
+				if !parked || outcome.Reason != "VerificationLoopExhausted" {
+					t.Fatalf("worker=%d error=%v, want VerificationLoopExhausted park", got, err)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Fatalf("worker=%d error=%v, want %d", got, err, tc.want)
+			}
+		})
 	}
 }
