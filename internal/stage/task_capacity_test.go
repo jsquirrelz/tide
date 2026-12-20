@@ -18,6 +18,7 @@ package stage
 
 import (
 	"testing"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -33,9 +34,14 @@ func TestTaskExecutorAncestorCapacity(t *testing.T) {
 			task := tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "candidate", UID: "candidate"}, Spec: tidev1.TaskSpec{StageRef: &tidev1.TaskStageRef{UID: "local"}}}
 			sibling := tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "sibling", UID: "sibling"}, Spec: tidev1.TaskSpec{StageRef: &tidev1.TaskStageRef{UID: "old", Revision: 1}}}
 			sibling.Status.StageExecution = &tidev1.StageTaskExecution{OwnerUID: "sibling", Parent: *sibling.Spec.StageRef, State: plannerRequested}
-			wantError := true
+			// A full ceiling is a hold that a settlement clears; invalid
+			// occupancy or ancestry stays a failure.
+			wantError, wantHold := true, false
 			switch scenario {
+			case "outer full":
+				wantHold = true
 			case "local full":
+				wantHold = true
 				outer.Spec.Concurrency.Executor = new(int32(5))
 				local.Spec.Concurrency.Executor = new(int32(1))
 				historical.Spec.ParentRef.UID = "local"
@@ -48,6 +54,7 @@ func TestTaskExecutorAncestorCapacity(t *testing.T) {
 				wantError = false
 			case "unknown sibling":
 				sibling.Status.StageExecution.State = plannerUnknown
+				wantHold = true
 			case "settled sibling":
 				sibling.Status.StageExecution.State = plannerUnknown
 				sibling.Status.StageExecution.Settled = true
@@ -67,6 +74,9 @@ func TestTaskExecutorAncestorCapacity(t *testing.T) {
 			err := checkTaskExecutorCapacity(&task, ancestry, inventory)
 			if (err != nil) != wantError {
 				t.Fatalf("capacity err=%v wantError=%v", err, wantError)
+			}
+			if o, held := OutcomeOf(err); held != wantHold || held && (o.Reason != "StageExecutorCapacityFull" || o.After != 5*time.Second) {
+				t.Fatalf("capacity err=%v held=%v wantHold=%v", err, held, wantHold)
 			}
 		})
 	}

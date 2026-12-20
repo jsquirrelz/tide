@@ -18,7 +18,9 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -91,11 +93,16 @@ func checkTaskExecutorCapacity(task *tidev1.Task, ancestry *Ancestry, inventory 
 	for _, ancestor := range ancestry.Stages {
 		limits := ancestor.Spec.Concurrency
 		if limits != nil && limits.Executor != nil && counts[string(ancestor.UID)] > int(*limits.Executor) {
-			return fmt.Errorf("ancestor Stage %s executor concurrency is full", ancestor.Name)
+			return fmt.Errorf("ancestor Stage %s %w", ancestor.Name, ErrStageExecutorCapacityFull)
 		}
 	}
 	return nil
 }
+
+// ErrStageExecutorCapacityFull holds executor admission until an occupant's
+// receipt settles under an ancestor Stage's executor limit. Settlement wakes the
+// Project's waiting work; the delay is a backstop.
+var ErrStageExecutorCapacityFull = Wait("StageExecutorCapacityFull", 5*time.Second, errors.New("executor concurrency is full"))
 
 // Terminal status alone does not prove that work stopped. Settlement is the
 // receipt that releases occupancy, including for superseded/deleting Tasks.
