@@ -10,7 +10,6 @@ Installation, identity, evidence and cleanup come from
 import argparse
 import datetime
 import hashlib
-import importlib.util
 import json
 import pathlib
 import signal
@@ -22,11 +21,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parent / 'stage-rollback-qualification'))
 import qualify  # noqa: E402
 
-_spec = importlib.util.spec_from_file_location('flow_fixture_holds', HERE.parent / 'stage-qualification-failure/fault_server.py')
-fixture = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(fixture)
-
-shared = qualify.shared
+fixture, shared = qualify.fixture, qualify.shared
 Failure, Unavailable = qualify.Failure, qualify.Unavailable
 REPO, TIDE_API, ROLES = qualify.REPO, qualify.TIDE_API, qualify.ROLES
 
@@ -90,7 +85,7 @@ FILES = {'first': 'fixture first', 'third': 'fixture third', 'second': 'fixture 
 
 def fixture_files():
     """The files the flow layer adds beside the reviewed endpoint."""
-    return {'fault_server.py': pathlib.Path(fixture.__file__).read_text(), 'flow_server.py': (HERE / 'flow_server.py').read_text()}
+    return qualify.hold_fixture_files()
 
 
 def project_spec(target, goal, files, base_ref='main'):
@@ -771,24 +766,6 @@ class Flow(qualify.Qualification):
     def support_resources(self):
         """The reviewed fixtures, served through flow_server.py so executors wait on driver-released holds."""
         return qualify.fixture_layer(self.target, fixture_files(), 'flow_server.py')
-
-    def gates(self, **states):
-        """Release (True) or close (False) each named executor hold in the fixture. Every hold starts closed.
-
-        A lost exec is retried; a hold left closed still ends each request at the fixture's own bound.
-        """
-        for name, released in states.items():
-            hold = name + '.executor'
-            command = fixture.release_command(hold) if released else fixture.close_command(hold)
-
-            def attempt():
-                try:
-                    self.kubectl('exec', '-n', self.target.namespace, 'deployment/inference', '--', *command)
-                except Failure as error:
-                    raise Unavailable(str(error)) from error
-                return True
-            self.wait('fixture gate ' + hold, attempt, ROLLOUT_SECONDS)
-            self.event('fixture-gate', hold=hold, released=released)
 
     def build_plan_digest(self):
         """Compile the digest helper once per run, so each digest is one process rather than a go run."""

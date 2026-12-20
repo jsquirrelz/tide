@@ -3,12 +3,14 @@
 
 Import and the default command are inert. `execute` needs an explicit cluster
 identity and refuses to run when it does not match. No model is called: Stage
-work uses the reviewed deterministic endpoint from ../stage-cpu-comparison and
-legacy work uses the shipping stub-subagent image. See README.md.
+work uses the reviewed deterministic endpoint from ../stage-cpu-comparison,
+served through the flow hold layer, and legacy work uses the shipping
+stub-subagent image. See README.md.
 """
 import argparse
 import base64
 import hashlib
+import importlib.util
 import json
 import os
 import pathlib
@@ -27,6 +29,10 @@ REPO = HERE.parent.parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parent / 'stage-cpu-comparison'))
 import run as shared  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location('qualification_fixture_holds', HERE.parent / 'stage-qualification-failure/fault_server.py')
+fixture = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fixture)
 
 Failure = shared.Failure
 
@@ -253,6 +259,13 @@ def fixture_layer(target, files, entry):
     return result
 
 
+def hold_fixture_files():
+    """The hold layer beside the reviewed endpoint. Its flow_server.py makes each executor request wait on a
+    driver-released hold where the reviewed endpoint sleeps a fixed 12 or 17 seconds."""
+    return {'fault_server.py': pathlib.Path(fixture.__file__).read_text(),
+            'flow_server.py': (HERE.parent / 'stage-qualification-flow/flow_server.py').read_text()}
+
+
 def repository_url(namespace):
     return f'http://repo.{namespace}.svc:8080/repo.git'
 
@@ -265,7 +278,7 @@ def tide_object(kind, name, namespace, spec, **labels):
 
 
 def stage_project(target, name, review=None):
-    """One Stage with one Task. Its executor inspects for over two minutes, longer than a rollout."""
+    """One Stage with one Task. Its executor inspects through the inspect.executor hold, so it outlasts a rollout."""
     spec = json.loads((HERE.parent / 'stage-cpu-comparison/testdata/current-project-spec.json').read_text())
     url = repository_url(target.namespace)
     spec.update(outcomePrompt='PARALLEL_DEPTH_FIRST', targetRepo=url)
@@ -680,7 +693,25 @@ class Qualification:
         self.expect_cluster_objects()
 
     def support_resources(self):
-        return support_resources(self.target)
+        return fixture_layer(self.target, hold_fixture_files(), 'flow_server.py')
+
+    def gates(self, **states):
+        """Release (True) or close (False) each named executor hold in the fixture. Every hold starts closed.
+
+        A lost exec is retried; a hold left closed still ends each request at the fixture's own bound.
+        """
+        for name, released in states.items():
+            hold = name + '.executor'
+            command = fixture.release_command(hold) if released else fixture.close_command(hold)
+
+            def attempt():
+                try:
+                    self.kubectl('exec', '-n', self.target.namespace, 'deployment/inference', '--', *command)
+                except Failure as error:
+                    raise Unavailable(str(error)) from error
+                return True
+            self.wait('fixture gate ' + hold, attempt, ROLLOUT_SECONDS)
+            self.event('fixture-gate', hold=hold, released=released)
 
     def certificate(self, service):
         name = f'{service}.{self.target.namespace}.svc'
@@ -933,6 +964,8 @@ class Qualification:
 
     def configuration(self, label, admission, dispatch, hold, following):
         name = IMPORTED if label == CONFIGURATIONS[0][0] else 'stage-' + label
+        # The inspecting executor waits on the driver from before its Project exists until this configuration is observed.
+        self.gates(inspect=False)
         if name != IMPORTED:
             manifest = self.write(name + '.json', shared.raw(stage_project(self.target, name)))
             self.command('tide apply', self.tide_args('apply', '-f', str(manifest)))
@@ -958,6 +991,7 @@ class Qualification:
         legacy_after = self.legacy_settled(hold, before)
         next_hold = self.hold(following)
         self.held_since = self.processes.clock()
+        self.gates(inspect=True)
 
         def settled():
             s = self.snapshot()
@@ -1019,7 +1053,10 @@ class Qualification:
         with self.processes.scope(self.processes.clock() + TOTAL_SECONDS + (HOLD_SECONDS if self.pause else 0)):
             self.preflight()
             self.prepare()
-            self.event('installed', rollout=self.switch(False, False), webhook=self.probe(False))
+            self.event('installed', rollout=self.switch(False, False), webhook=self.probe(False),
+                       fixtureSHA256={name: shared.sha(text.encode()) for name, text in hold_fixture_files().items()})
+            # Only the inspecting executor waits on the driver; any other executor answers at once.
+            self.gates(plain=True)
             source = self.start_legacy()
             self.event('enabled', rollout=self.switch(True, True), webhook=self.probe(True))
             retained = self.import_project(source)

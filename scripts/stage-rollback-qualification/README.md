@@ -1,6 +1,6 @@
 # Stage import, coexistence and rollback qualification
 
-`qualify.py` runs acceptance procedures A18 and A19 against the shipping Helm chart and the `tide` CLI. The default command is inert. It calls no model: Stage work uses the reviewed deterministic endpoint in `../stage-cpu-comparison`, legacy work uses the stub executor.
+`qualify.py` runs acceptance procedures A18 and A19 against the shipping Helm chart and the `tide` CLI. The default command is inert. It calls no model: Stage work uses the reviewed deterministic endpoint in `../stage-cpu-comparison`, served through the flow hold layer (`../stage-qualification-flow/flow_server.py`), legacy work uses the stub executor. Each Stage executor inspects through the `inspect.executor` hold: the driver closes it before the configuration's Project is applied and opens it only once the new manager, the capability conditions, both surfaces and the legacy hand-over are observed, so the executor spans the rollout by construction and settles at once instead of pacing itself for over two minutes. A hold the driver never opens still ends each request at the fixture's 45 second bound.
 
 It is a separate directory because the CPU comparison authorizes itself by hashing every file in its own.
 

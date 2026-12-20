@@ -33,6 +33,8 @@ class Cluster(qualify.Runner):
         self.count, self.objects, self.born, self.flags = 0, {}, {}, None
         self.node, self.released, self.repository = NODE, set(), None
         self.docs, self.deleted = [], []
+        # Inference fixture holds: hold name -> the time it was released; absent while closed.
+        self.opened, self.gate_log = {}, []
 
     def clock(self):
         return self.now
@@ -69,11 +71,11 @@ class Cluster(qualify.Runner):
         return self.objects[key]['metadata']['uid']
 
     def execution(self, owner, slot, name, start, finish, cents):
-        """One paid attempt that starts once and settles at its own exact cost."""
+        """One paid attempt that starts once and settles at its own exact cost. finish is seconds, or a test of the attempt."""
         current = owner['status'].get(slot)
         if not current:
             current = owner['status'][slot] = dict(id=name, state='Running', dispatchStartedAt='t', born=start)
-        done = self.now >= current['born'] + finish
+        done = finish(current) if callable(finish) else self.now >= current['born'] + finish
         current['jobUID'] = self.job(name, owner, 'stage', not done)
         if done and not current.get('settled'):
             current.update(state='Completed', settled=True, settledCostCents=cents)
@@ -127,7 +129,7 @@ class Cluster(qualify.Runner):
         if ('Task', name) not in self.objects:
             self.add(dict(kind='Task', metadata=dict(name=name), spec=dict(projectRef=ref)))
         task = self.objects['Task', name]
-        if not self.execution(task, 'stageExecution', 'tide-stage-task-' + name, self.now, 140, 9):
+        if not self.execution(task, 'stageExecution', 'tide-stage-task-' + name, self.now, self.inspected, 9):
             return
         reason = 'TaskAcceptancePending' if self.flags[1] else 'StageDispatchDisabled'
         task['status']['conditions'] = [dict(type='StageReady', status='False', reason=reason, message='held')]
@@ -137,6 +139,12 @@ class Cluster(qualify.Runner):
             return
         if self.execution(stage, 'verificationExecution', 'tide-stage-outcome-' + name, self.now, 20, 3):
             status['conditions'].append(dict(type='StageReady', status='True', reason='StageProjectAccepted', message=''))
+
+    def inspected(self, execution):
+        """The inspecting executor's eight requests each wait on inspect.executor, at most the fixture's hold bound."""
+        opened = self.opened.get('inspect.executor')
+        released = opened is not None and self.now >= max(opened, execution['born']) + 5
+        return released or self.now >= execution['born'] + 8 * qualify.fixture.HOLD_SECONDS
 
     # -- command surface
 
@@ -230,6 +238,15 @@ class Cluster(qualify.Runner):
 
     def exec(self, args, input_bytes):
         command = args[args.index('--') + 1:]
+        if args[3] == 'deployment/inference':
+            released, hold = command == qualify.fixture.release_command(command[-1]), command[-1]
+            assert released or command == qualify.fixture.close_command(hold)
+            self.gate_log.append((self.now, hold, released, self.flags))
+            if released:
+                self.opened.setdefault(hold, self.now)
+            else:
+                self.opened.pop(hold, None)
+            return b''
         if 'bundle' in command:
             return self.real.call(['git', '-C', self.repository, 'bundle', 'create', '-', 'main'])
         if command[0] == 'sh' and 'review.bundle' in command[2]:
@@ -313,6 +330,33 @@ class ProtocolTests(unittest.TestCase):
         retained = b''.join(p.read_bytes() for p in q.root.rglob('*') if p.is_file())
         self.assertFalse([s for s in q.secrets if s in retained])
 
+    def test_each_stage_executor_is_held_through_its_switch_and_released_after_it(self):
+        """The inspecting executor once paced itself for 136 s so it would outlast a rollout; a driver-released hold
+        keeps it running exactly until its configuration has been observed, so settlement follows at once."""
+        q, cluster = self.qualification()
+        state = q.run()
+        evidence = self.evidence(q)
+        self.assertEqual(state, 'PASS', evidence.get('error'))
+        self.assertEqual(cluster.gate_log[0][1:3], ('plain.executor', True), 'only inspecting executors wait on the driver')
+        inspect = [(at, released, flags) for at, hold, released, flags in cluster.gate_log if hold == 'inspect.executor']
+        self.assertEqual([released for _, released, _ in inspect], [False, True] * len(qualify.CONFIGURATIONS))
+        for (label, admission, dispatch), (_, _, closed_flags), (_, _, released_flags) in zip(qualify.CONFIGURATIONS, inspect[::2], inspect[1::2]):
+            with self.subTest(configuration=label):
+                self.assertEqual(closed_flags, (True, True), 'the hold closes before the configuration is applied')
+                self.assertEqual(released_flags, (admission, dispatch), 'the hold opens only once the configuration holds')
+        waits = [e for e in evidence['events'] if e['step'] in ('wait', 'fixture-gate', 'configuration')]
+        order = [e.get('label') or e.get('hold') or e['step'] for e in waits]
+        for index, (label, _, _) in enumerate(qualify.CONFIGURATIONS):
+            with self.subTest(configuration=label):
+                start = [i for i, name in enumerate(order) if name.startswith('Stage executor ')][index]
+                settle = [i for i, name in enumerate(order) if name == 'exact Stage settlement'][index]
+                gates = [i for i, name in enumerate(order) if name == 'inspect.executor']
+                self.assertLess(gates[2 * index], start)
+                self.assertTrue(start < gates[2 * index + 1] < settle)
+                self.assertIn('manager rollout', order[start:gates[2 * index + 1]])
+        settlements = [e['seconds'] for e in evidence['events'] if e.get('label') == 'exact Stage settlement']
+        self.assertTrue(settlements and max(settlements) < 30, settlements)
+
     def held(self, resume_after):
         """A run with the workbench hold; the operator resumes `resume_after` seconds into it, or never."""
         q, cluster = self.qualification(name='held')
@@ -383,7 +427,10 @@ class ProtocolTests(unittest.TestCase):
 
     def test_prepare_creates_the_resources_its_hook_names(self):
         q, cluster = self.qualification()
-        self.assertEqual(q.support_resources(), qualify.support_resources(target()))
+        self.assertEqual(q.support_resources(), qualify.fixture_layer(target(), qualify.hold_fixture_files(), 'flow_server.py'))
+        config = next(v for v in q.support_resources() if v['kind'] == 'ConfigMap')
+        self.assertEqual(config['data']['flow_server.py'], (qualify.HERE.parent / 'stage-qualification-flow/flow_server.py').read_text())
+        self.assertEqual(config['data']['fault_server.py'], (qualify.HERE.parent / 'stage-qualification-failure/fault_server.py').read_text())
         q.support_resources = lambda: qualify.fixture_layer(target(), {'layer.py': 'print(1)\n'}, 'layer.py')
         q.prepare()
         self.assertEqual(cluster.objects['ConfigMap', 'stage-inference-fixture']['data']['layer.py'], 'print(1)\n')
