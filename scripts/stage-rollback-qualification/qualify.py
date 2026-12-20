@@ -43,6 +43,44 @@ class CommandFailed(Failure):
     """A command that had to succeed refused. Its exit status and output tail are recorded as evidence."""
 
 
+class Mismatch(Failure):
+    """An observation differs from its record. The evidence keeps both sides and each changed field."""
+
+    def __init__(self, message, before, after):
+        super().__init__(message)
+        changed = differences(before, after)
+        self.record = dict(before=bounded(before), after=bounded(after), differenceCount=len(changed),
+                           differences=[{**d, 'before': bounded(d['before']), 'after': bounded(d['after'])}
+                                        for d in changed[:DIFFERENCE_LIMIT]])
+
+
+ABSENT = '<absent>'
+
+
+def differences(before, after, path=''):
+    """Each changed leaf by its dotted path. Lists of one length compare by index; a missing key is ABSENT."""
+    if isinstance(before, dict) and isinstance(after, dict):
+        result = []
+        for key in sorted(set(before) | set(after), key=str):
+            result += differences(before.get(key, ABSENT), after.get(key, ABSENT), f'{path}.{key}' if path else str(key))
+        return result
+    if isinstance(before, list) and isinstance(after, list) and len(before) == len(after):
+        return [d for i, (b, a) in enumerate(zip(before, after)) for d in differences(b, a, f'{path}[{i}]')]
+    return [] if before == after else [dict(path=path, before=before, after=after)]
+
+
+def bounded(value):
+    """A value small enough to keep, or else its digest and size."""
+    data = shared.raw(value)
+    return value if len(data) < VALUE_LIMIT else dict(sha256=shared.sha(data), bytes=len(data))
+
+
+def same(message, before, after):
+    """Fail with both sides and their differences when an observation no longer matches its record."""
+    if before != after:
+        raise Mismatch(message, before, after)
+
+
 ROLES = ('manager', 'dashboard', 'worker', 'credproxy', 'push', 'reporter', 'import', 'stub', 'git-http')
 # The first configuration carries the import. Each one interrupts a fresh
 # executor, since a settled one proves nothing about recovery.
@@ -66,6 +104,9 @@ HOLD_MARGIN_SECONDS = 600
 EVIDENCE_LIMIT = 512 * 1024
 # Bytes of combined output a refused command keeps in the evidence.
 COMMAND_TAIL = 2000
+# What a mismatch keeps: serialized bytes per value, and changed fields.
+VALUE_LIMIT = 4096
+DIFFERENCE_LIMIT = 50
 CLUSTER_PATHS = {
     'ClusterRole': '/apis/rbac.authorization.k8s.io/v1/clusterroles/',
     'ClusterRoleBinding': '/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/',
@@ -295,7 +336,7 @@ def executions(snapshot, project_uid):
 def project_view(value):
     status = value.get('status', {})
     spend, git = status.get('budget', {}), status.get('git', {})
-    names = ('StageReady', 'StageAdmissionEnabled', 'StageDispatchEnabled')
+    names = ('StageReady', 'StageAdmissionEnabled', 'StageDispatchEnabled', 'BoundaryPushed')
     return dict(
         uid=value['metadata']['uid'], topologyMode=value['spec'].get('topologyMode', ''), phase=status.get('phase', ''),
         specSHA256=shared.sha(shared.raw(value['spec'])), costSpentCents=spend.get('costSpentCents', 0),
@@ -594,8 +635,8 @@ class Qualification:
             self.call('helm template', ['helm', 'template', 'tide-crds', str(REPO / 'charts/tide-crds')])) if c}
         for name, wanted in crds.items():
             current = self.get('customresourcedefinition', name)
-            if not current or current['spec']['versions'][0]['schema'] != wanted['spec']['versions'][0]['schema']:
-                raise Failure('installed CRD differs from this checkout: ' + name)
+            same('installed CRD differs from this checkout: ' + name, wanted['spec']['versions'][0]['schema'],
+                 current and current['spec']['versions'][0]['schema'])
         labels = {'kubernetes.io/metadata.name': self.target.namespace}
         for kind in ('mutatingwebhookconfigurations', 'validatingwebhookconfigurations'):
             for configuration in self.items(kind):
@@ -739,8 +780,8 @@ class Qualification:
         for topology, value in (('stages', stage_project(self.target, 'probe')), ('legacy', legacy)):
             value['metadata']['name'] = 'probe-' + topology
             result[topology] = self.wait('admission webhook', lambda value=value: self.answer(value), 60)
-        if result['legacy'] != 'allowed' or (result['stages'] == 'allowed') != admission:
-            raise Failure('webhook differs from the admission switch')
+        same('webhook differs from the admission switch',
+             dict(legacy='allowed', stages='allowed' if admission else 'stage admission is disabled'), result)
         return result
 
     def answer(self, value):
@@ -767,9 +808,8 @@ class Qualification:
         path = f'/api/v1/namespaces/{self.target.namespace}/services/{self.target.namespace}-dashboard:80/proxy/api/v1'
         listed = {p['name']: p for p in json.loads(
             self.kubectl('get', '--raw', f'{path}/projects?namespace={self.target.namespace}'))}
-        for name, topology in names.items():
-            if listed.get(name, {}).get('topologyMode') != topology:
-                raise Failure('dashboard lost a Project or its topology: ' + name)
+        same('dashboard lost a Project or its topology', names,
+             {name: listed.get(name, {}).get('topologyMode') for name in names})
         return {name: dict(uid=listed[name]['uid'], topologyMode=topology) for name, topology in names.items()}
 
     # -- legacy work
@@ -808,9 +848,12 @@ class Qualification:
         manifest = self.write('legacy-source.json', shared.raw(legacy_source(self.target)))
         self.command('tide apply', self.tide_args('apply', '-f', str(manifest)))
 
+        # Complete is the legacy succession roll-up. The boundary push starts after it and
+        # records lastPushedSHA, so the source is final only once that push has landed.
         def complete():
             view = project_view(self.project(SOURCE))
-            return view if view['phase'] == 'Complete' and view['baseSHA'] and view['costSpentCents'] else None
+            pushed = view['conditions']['BoundaryPushed']['status'] == 'True' and view['lastPushedSHA']
+            return view if view['phase'] == 'Complete' and view['baseSHA'] and view['costSpentCents'] and pushed else None
         source = self.wait('legacy source completion', complete)
         for value in legacy_running(self.target):
             self.create(value)
@@ -832,8 +875,7 @@ class Qualification:
                               '-', 'main', limit=1024**2)
         self.write('seed.bundle', bundle)
         self.call('git clone', ['git', 'clone', '-q', '-b', 'main', str(self.root / 'seed.bundle'), str(repository)])
-        if git('rev-parse', 'HEAD') != source['baseSHA']:
-            raise Failure('legacy source does not name the fixture commit')
+        same('legacy source does not name the fixture commit', source['baseSHA'], git('rev-parse', 'HEAD'))
 
         def artifact(path, commit):
             content = self.call('git', ['git', '-C', str(repository), 'show', commit + ':' + path])
@@ -861,9 +903,9 @@ class Qualification:
         proposal = json.loads(self.call('tide stage-import review', command))
         if self.get('project', IMPORTED, '-n', ns):
             raise Failure('review created the destination')
-        if proposal['provenance']['sourceProject']['uid'] != source['uid'] or \
-                proposal['roots']['children'][0]['spec']['contextRefs'] != [retained]:
-            raise Failure('review lost its provenance')
+        same('review lost its provenance', dict(sourceUID=source['uid'], contextRefs=[retained]),
+             dict(sourceUID=proposal['provenance']['sourceProject']['uid'],
+                  contextRefs=proposal['roots']['children'][0]['spec']['contextRefs']))
         digest = proposal['reviewSHA256']
         wrong = self.processes.call(command + ['--create', '0' * 64], allow_nonzero=True)
         if wrong or self.get('project', IMPORTED, '-n', ns):
@@ -904,8 +946,8 @@ class Qualification:
         stage_before = project_view(self.project(name, snapshot))
         rollout = self.switch(admission, dispatch)
         after = self.snapshot()
-        if live_pod(after, work['jobUID']) != {k: work[k] for k in ('podUID', 'containerID', 'startedAt')}:
-            raise Failure('Stage executor did not span the manager restart')
+        same('Stage executor did not span the manager restart', {k: work[k] for k in ('podUID', 'containerID', 'startedAt')},
+             live_pod(after, work['jobUID']))
         held = self.wait('capability conditions', lambda: (lambda s: s if gates_match(
             self.project(name, s), admission, dispatch) else None)(self.snapshot()), 120)
         capability = project_view(self.project(name, held))['conditions']
@@ -920,8 +962,7 @@ class Qualification:
         def settled():
             s = self.snapshot()
             e = executions(s, self.project(name, s)['metadata']['uid']).get(work['id'])
-            if not e or e['jobUID'] != work['jobUID']:
-                raise Failure('Stage execution identity changed after restart')
+            same('Stage execution identity changed after restart', work['jobUID'], (e or {}).get('jobUID'))
             return (s, settlement(s, self.project(name, s))) if e['settled'] else None
         def exact():
             found = settled()
@@ -944,8 +985,7 @@ class Qualification:
             final = settlement(s, value)
             return final and all(e['settled'] for e in final['executions'].values()) and (value, final)
         value, final = self.wait('Stage acceptance ' + name, accepted)
-        if final['executions'][work['id']] != charge['executions'][work['id']]:
-            raise Failure('restored dispatch changed the settled execution')
+        same('restored dispatch changed the settled execution', charge['executions'][work['id']], final['executions'][work['id']])
         self.event('restored', name=label, rollout=restored, project=project_view(value), settlement=final)
 
     def hold_dispatch(self, name):
@@ -970,8 +1010,7 @@ class Qualification:
         while self.processes.clock() < end:
             self.processes.check()
             self.sleep(5)
-            if jobs(self.snapshot()) != first:
-                raise Failure('a Stage Job started while dispatch was disabled')
+            same('a Stage Job started while dispatch was disabled', first, jobs(self.snapshot()))
         return dict(condition=reason, jobUIDs=first, quietSeconds=QUIET_SECONDS)
 
     # -- protocol
@@ -1013,8 +1052,8 @@ class Qualification:
                 break
             self.sleep(5)
         self.event('workbench-hold', seconds=round(self.processes.clock() - started, 1), result=result, projects=projects, heldExecutor=held)
-        if live_pod(self.snapshot(), held['jobUID']) != {k: held[k] for k in ('podUID', 'containerID', 'startedAt')}:
-            raise Failure('held legacy executor did not span the workbench hold')
+        same('held legacy executor did not span the workbench hold', {k: held[k] for k in ('podUID', 'containerID', 'startedAt')},
+             live_pod(self.snapshot(), held['jobUID']))
 
     def finish(self, source, retained):
         self.workbench_hold()
@@ -1022,12 +1061,10 @@ class Qualification:
         self.release(HOLDS[-1])
         running = self.legacy_settled(HOLDS[-1], before)
         snapshot = self.snapshot()
-        if project_view(self.project(SOURCE, snapshot)) != source:
-            raise Failure('qualification changed the legacy source Project')
+        same('qualification changed the legacy source Project', source, project_view(self.project(SOURCE, snapshot)))
         uid = self.project(IMPORTED, snapshot)['metadata']['uid']
         root = next(s for s in snapshot['Stage'] if s['spec']['projectRef']['uid'] == uid and s['spec']['parentRef']['kind'] == 'Project')
-        if root['spec'].get('contextRefs') != [retained]:
-            raise Failure('imported root lost its retained provenance')
+        same('imported root lost its retained provenance', [retained], root['spec'].get('contextRefs'))
         identities = [i for p in snapshot['Project'] for i in executions(snapshot, p['metadata']['uid'])]
         if len(identities) != len(set(identities)):
             raise Failure('Projects share an execution identity')
@@ -1104,6 +1141,11 @@ class Qualification:
             state = 'PASS'
         except BaseException as error:
             fields['error'] = f'{type(error).__name__}: {error}'[:500]
+            cause = error
+            while cause is not None and not isinstance(cause, Mismatch):
+                cause = cause.__cause__
+            if cause is not None:
+                fields['mismatch'] = cause.record
             if self.ledger['namespace']:
                 try:
                     with self.processes.scope(self.processes.clock() + 30):

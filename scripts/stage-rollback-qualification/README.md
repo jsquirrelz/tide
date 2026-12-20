@@ -38,13 +38,15 @@ The run has one 90 minute deadline. Exit 0 means every step below passed and cle
 | Event in `evidence.json` | Observation |
 |---|---|
 | `installed` | Both switches off, the chart default. The webhook refuses a new Stage Project and accepts a legacy one |
-| `legacy` | An existing manifest without `topologyMode` completes. A second legacy Project has an executor running |
+| `legacy` | An existing manifest without `topologyMode` completes and its boundary push lands (`BoundaryPushed`, `lastPushedSHA`): the push starts only after `Complete`, so the source view is recorded once both are final. A second legacy Project has an executor running |
 | `import` | Review creates nothing, a wrong digest creates nothing, the reviewed digest creates a new UID with zero spend |
 | `configuration` (three) | `admission-off`, `dispatch-off`, `both-off`. Legacy and Stage executors run in the same snapshot, the manager Pod rotates, and the same Stage container continues and settles once at its exact cost. Conditions, webhook and `tide watch` agree. One legacy executor settles and the next one starts |
 | `configuration.taskHold` | With dispatch off, the Task reports `StageDispatchDisabled` and no Stage Job starts for 40 seconds |
 | `restored` (three) | Both switches return, the Project is accepted, and all receipts sum to its spend |
 | `workbench-hold` | Only with `--workbench-hold`: `resumed` or `expired`, its length, and the held legacy executor that spans it |
 | `finished` | The legacy source is unchanged, the imported root keeps its provenance, no execution ID repeats, and the dashboard lists both topologies |
+
+A failed comparison between an observation and its record (the legacy source view, an execution, a held Pod, a provenance reference, a CRD schema, the webhook answers) also writes `mismatch` beside `error`: both sides, each changed field by its dotted path, and the count. A value over 4 KiB is kept as its digest and size.
 
 ## Overlay
 
