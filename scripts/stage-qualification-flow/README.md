@@ -81,7 +81,7 @@ as `PASS` and cleanup removed everything. A check that was never observed is
 | A08 | cull-terminates | `--mode cull` to revision 3 deletes the running Job; receipt `Unknown` charged its reservation; unknown = 1 |
 | A08 | cull-complete | `Complete` at revision 3; `superseded[]` = drain, cull; one revision 3 Task |
 | A08 | sibling-unaffected | right branch accepted; every receipt in its subtree `Completed` on one Job UID |
-| A08 | join-recovers | a CLI rescope re-pins the join to both accepted branches; join accepted at the next revision |
+| A08 | join-recovers | the left branch is observed accepted at its culled-to revision; a CLI rescope then re-pins the join to both accepted branches; join accepted at the next revision |
 | A08 | accepted-exact | Project `StageProjectAccepted`; exact settlement with unknown = 1 |
 | A09 | planner-hold | `PlannerIntentReady=False/PlannerIntentHeld`, exact planner-limit message, another planner occupying |
 | A09 | executor-hold | `StageDispatchReady=False/StageDispatchHeld`, `ancestor Stage <root> executor concurrency is full`, another occupant |

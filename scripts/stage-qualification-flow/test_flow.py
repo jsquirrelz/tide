@@ -783,6 +783,52 @@ class A08DrainHoldTests(unittest.TestCase):
         self.assertEqual(order[-1], dict(inspect=True))
 
 
+class A08JoinTests(unittest.TestCase):
+    """The join re-pins both branches as accepted, so the driver observes both acceptances before authoring it."""
+
+    def snapshot(self, left_accepted):
+        project = ref('Project', 'flow-a08', 'p')
+
+        def stage(key, uid, parent, revision, accepted=False):
+            ready = dict(type='Ready', status='True', reason='StageAccepted') if accepted else dict(type='Ready', status='False', reason='StageAcceptancePending')
+            return dict(kind='Stage', metadata=dict(name='stage-' + key, uid=uid, generation=1),
+                        spec=dict(projectRef=project, parentRef=parent, parentAdmission=dict(childKey=key), plan=dict(revision=revision)),
+                        status=dict(admittedRevision=dict(key=dict(revision=revision, planDigest='d' * 64)), conditions=[ready]))
+        root = ref('Stage', 'stage-root', 'root')
+        stages = [stage('root', 'root', project, 1), stage('shallow', 'left', root, 3, left_accepted), stage('deep', 'right', root, 1, True),
+                  stage('join', 'join', root, 1)]
+        return dict(Project=[dict(kind='Project', metadata=dict(name='flow-a08', uid='p'), spec={}, status=dict(budget={}))],
+                    Stage=stages, Task=[], Job=[], Pod=[])
+
+    def join(self, left_accepted):
+        world = World()
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), world, world.sleep)
+        f.diagnose = lambda: dict(conditions={})
+        f.retain_failure = lambda procedure: None
+        snapshot = self.snapshot(left_accepted)
+        f.snapshot = lambda: snapshot
+        authored = []
+
+        def publish(*args, **kwargs):
+            authored.append(args)
+            raise flow.Failure('stopped at authoring')
+        f.publish = publish
+        f.a08_join('flow-a08', 'p', next(s for s in snapshot['Stage'] if s['metadata']['uid'] == 'left'), {})
+        return f, authored, next(c for c in f.checks if c['check'] == 'join-recovers')
+
+    def test_an_unaccepted_left_branch_fails_the_join_before_its_replacement_is_authored(self):
+        f, authored, check = self.join(False)
+        self.assertEqual(authored, [])
+        self.assertEqual(check['result'], 'FAIL')
+        self.assertEqual(check['observed']['error'], 'timed out: left branch acceptance')
+
+    def test_an_accepted_left_branch_is_pinned_at_its_accepted_revision(self):
+        f, authored, check = self.join(True)
+        self.assertEqual(len(authored), 1)
+        self.assertEqual(check['observed']['error'], 'stopped at authoring')
+        self.assertEqual([(p['target']['uid'], p['revision']) for p in check['observed']['pins']], [('right', 1), ('left', 3)])
+
+
 class FixtureLayerTests(unittest.TestCase):
     def test_the_flow_layer_serves_inference_beside_the_reviewed_endpoint(self):
         f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())

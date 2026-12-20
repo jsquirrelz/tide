@@ -962,10 +962,14 @@ class Flow(qualify.Qualification):
                     receipts=[dict(id=r['id'], state=r['state'], cents=r['cents']) for r in right_rows])
         join = self.child(s, uid, 'join', root['metadata']['uid'])
         project = self.project(name, s)
-        pins = [dict(target=dict(kind='Stage', name=v['metadata']['name'], uid=v['metadata']['uid']),
-                     revision=v['status']['admittedRevision']['key']['revision'], evidence='accepted') for v in (right, left)]
-        result = dict(pins=pins)
+        result = {}
         try:
+            # The replacement pins the left branch as accepted at its culled-to revision, so that acceptance is observed first.
+            culled_to = left['status']['admittedRevision']['key']['revision']
+            left = self.wait('left branch acceptance', lambda: (lambda v: v if stage_accepted(v)
+                             and v['status']['admittedRevision']['key']['revision'] == culled_to else None)(self.left(self.snapshot(), uid)))
+            result['pins'] = pins = [dict(target=dict(kind='Stage', name=v['metadata']['name'], uid=v['metadata']['uid']),
+                                          revision=v['status']['admittedRevision']['key']['revision'], evidence='accepted') for v in (right, left)]
             key = join['status']['admittedRevision']['key']
             revision = key['revision'] + 1
             plan_path, children_path = f'a08/join-r{revision}/plan.json', f'a08/join-r{revision}/children.json'
