@@ -267,14 +267,21 @@ function PlanningDAGViewInner({
     onPlanningRefresh,
   );
   onPlanningRefreshRef.current = onPlanningRefresh;
+  const currentProjectRef = useRef(projectName);
+  currentProjectRef.current = projectName;
   const ready = useNodesInitialized();
   const { fitView } = useReactFlow();
 
   // Fetch + build graph for the current project. Wrapped so both the
   // projectName-change effect and the SSE onMessage callback can invoke it.
   // Tests can short-circuit by passing `initialData` directly.
+  // An empty name means no Project is selected yet: there is nothing to read.
+  // A read for an earlier Project that resolves late must not replace the
+  // graph of the Project now selected.
   const runFetch = useCallback(async () => {
+    if (!initialData && !projectName) return;
     const data = initialData ?? (await fetchProject(projectName));
+    if (currentProjectRef.current !== projectName) return;
     const { nodes: ns, edges: es } = buildPlanningGraph(data);
     // Pitfall 26 mitigation: insert with opacity 0; flips to 1 after layout.
     setNodes(ns.map((n) => ({ ...n, style: { ...n.style, opacity: 0 } })));

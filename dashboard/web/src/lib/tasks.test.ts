@@ -270,6 +270,26 @@ describe("useTasks (plan 04-17)", () => {
     const lastCallUrl = fn.mock.calls[fn.mock.calls.length - 1][0];
     expect(String(lastCallUrl)).toContain("/api/v1/plans/plan-b");
   });
+
+  it("a deep-linked plan waits for its Project and namespace before reading", async () => {
+    const fn = stubFetch(samplePlanDetail);
+    const { rerender } = renderHook(
+      ({ p, ns }: { p: string | null; ns: string | null }) => useTasks(p, ns, "auth-plan"),
+      { initialProps: { p: null as string | null, ns: null as string | null } },
+    );
+    await act(async () => {
+      await flushPromises();
+    });
+    // Without a namespace the backend reads "default" and 404s a real plan.
+    expect(fn).not.toHaveBeenCalled();
+
+    rerender({ p: "prj-1", ns: "tide-sample-medium" });
+    await act(async () => {
+      await flushPromises();
+    });
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(String(fn.mock.calls[0][0])).toBe("/api/v1/plans/auth-plan?namespace=tide-sample-medium");
+  });
 });
 
 describe("useTaskDetail (plan 04-17)", () => {
@@ -285,6 +305,15 @@ describe("useTaskDetail (plan 04-17)", () => {
     });
 
     expect(result.current).toBeNull();
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("a selected task waits for its Project and namespace before reading", async () => {
+    const fn = stubFetch(sampleTaskDetail);
+    renderHook(() => useTaskDetail(null, null, "t-007"));
+    await act(async () => {
+      await flushPromises();
+    });
     expect(fn).not.toHaveBeenCalled();
   });
 

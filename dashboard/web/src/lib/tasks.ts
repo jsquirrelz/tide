@@ -179,7 +179,9 @@ export function useTasks(
       clearTimeout(debounceRef.current);
       debounceRef.current = null;
     }
-    if (!planName) {
+    // A #/plan/<name> deep link sets planName before any Project is chosen;
+    // reading it without a namespace would resolve against "default".
+    if (!planName || !projectName || !namespace) {
       setPlan(null);
       return;
     }
@@ -253,7 +255,7 @@ export function useTaskDetail(
       clearTimeout(debounceRef.current);
       debounceRef.current = null;
     }
-    if (!taskName) {
+    if (!taskName || !projectName || !namespace) {
       setTask(null);
       return;
     }

@@ -370,6 +370,44 @@ const EXECUTION_PAYLOAD: ExecutionPlanData = {
   activeDispatchWave: 1,
 };
 
+describe("PlanningDAGView — Project identity", () => {
+  const projectNodeLabel = () =>
+    document.querySelector('[data-testid="tide-node-project"]')?.getAttribute("aria-label") ?? "";
+  const reply = (name: string) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ ...PROJECT_PAYLOAD, name, milestones: [], phases: [], plans: [] }),
+  });
+
+  it("issues no Project read before a Project is selected", async () => {
+    const fetcher = vi.fn().mockResolvedValue(reply("unused"));
+    vi.stubGlobal("fetch", fetcher);
+    render(<PlanningDAGView projectName="" onPlanClick={() => undefined} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("keeps the selected Project's graph when an earlier Project's read resolves last", async () => {
+    let finishFirst!: (value: unknown) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn()
+        .mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }))
+        .mockResolvedValueOnce(reply("picked")),
+    );
+    const view = render(<PlanningDAGView projectName="listed-first" onPlanClick={() => undefined} />);
+    view.rerender(<PlanningDAGView projectName="picked" onPlanClick={() => undefined} />);
+    await waitFor(() => expect(projectNodeLabel()).toMatch(/^project picked,/));
+    await act(async () => {
+      finishFirst(reply("listed-first"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(projectNodeLabel()).toMatch(/^project picked,/);
+  });
+});
+
 describe("ExecutionDAGView — Test 2: 6 tasks across 3 waves + LR direction", () => {
   it("renders 6 TaskNode elements + 3 WaveBackground bands with LR direction", async () => {
     render(

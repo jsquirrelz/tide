@@ -586,9 +586,9 @@ export default function App() {
       <div className="grid h-full grid-cols-2 gap-2 p-4">
         <div className="flex flex-col overflow-hidden rounded border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)]">
           <PaneHeader label="PLANNING" />
-          {/* selectedProject is guaranteed non-null in this branch: the
-              auto-default useEffect picks projects[0].name once
-              projects.length > 0, which is the same gate as this branch. */}
+          {/* The first render after the list lands precedes the auto-default
+              useEffect that picks projects[0].name, so selectedProject can
+              still be null here; PlanningDAGView reads nothing for "". */}
           <div className="min-h-0 flex-1">
             <PlanningDAGView
               projectName={selectedProject ?? ""}
