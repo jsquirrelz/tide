@@ -434,12 +434,22 @@ func exerciseStageRepairTask(ctx context.Context, r *StageReconciler, scope *tid
 	_, err = reconcile()
 	Expect(err).NotTo(HaveOccurred())
 	Expect(task.Status.StageExecution.Settled).To(BeTrue())
+	// A check requested after a slow executor, with six minutes of the loop
+	// window left, starts its own infrastructure window afresh. Its cap must
+	// still fit what remains of the original loop window, or loop admission
+	// parks it as VerificationLoopExhausted.
+	late := loop.Members()[0].RequestedAt.Add(6 * time.Minute)
+	lateCaps, err := tr.stageTaskCheckRuntimeCaps(ctx, repo, task, &stageTaskCheckWindow{started: late, deadline: late.Add(12 * time.Minute)}, dispatch.Caps{WallClockSeconds: 900}, late)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(lateCaps.WallClockSeconds).To(Equal(360 - int(podjob.DefaultWallClockGraceSeconds) - 360/4))
 	check, err := reconcile()
 	Expect(err).NotTo(HaveOccurred())
 	Expect(check).NotTo(BeNil(), "%v", task.Status.Conditions)
 	defer remove(check)
 	checkInput, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)
 	Expect(err).NotTo(HaveOccurred())
+	remaining := int(loop.Members()[0].RequestedAt.Add(12*time.Minute).Sub(task.Status.StageCheckExecution.RequestedAt.Time) / time.Second)
+	Expect(checkInput.Caps.WallClockSeconds).To(BeNumerically("<=", remaining-int(podjob.DefaultWallClockGraceSeconds)-remaining/4))
 	envelope, err := checkInput.Envelope(task.Status.StageCheckExecution)
 	Expect(err).NotTo(HaveOccurred())
 	fixtureStageTaskCheckTerminalOutput(r.WorkspaceRoot, task, check, *envelope.StageTaskCheck, checkInput.CandidateCommit, dispatch.VerdictApproved)

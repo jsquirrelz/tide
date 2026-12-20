@@ -187,8 +187,19 @@ func (r *TaskReconciler) stageRepairTaskExecutorCaps(ctx context.Context, repo *
 		}
 		requested = e.RequestedAt.Time
 	}
+	return r.stageRepairTaskWindowCaps(ctx, repo, task, caps, requested, "Task executor")
+}
+
+// stageRepairTaskWindowCaps fits a repair Task member's worker cap to what the
+// original verification window leaves at the member's pinned requested time.
+// A Task outside a repair plan keeps its caps.
+func (r *TaskReconciler) stageRepairTaskWindowCaps(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, caps dispatch.Caps, requested time.Time, role string) (dispatch.Caps, error) {
+	ref := task.Spec.StageRef
+	if ref == nil || ref.Revision < 2 {
+		return caps, nil
+	}
 	if requested.IsZero() {
-		return dispatch.Caps{}, fmt.Errorf("repair Task executor cap requires its requested clock")
+		return dispatch.Caps{}, fmt.Errorf("repair %s cap requires its requested clock", role)
 	}
 	var parent tidev1.Stage
 	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: ref.Name}, &parent); err != nil {
@@ -211,7 +222,7 @@ func (r *TaskReconciler) stageRepairTaskExecutorCaps(ctx context.Context, repo *
 	if planner.Repair == nil {
 		return caps, nil
 	}
-	worker, err := stageRepairWindowWorkerSeconds(ctx, repo, parent.Namespace, parent.Spec.ProjectRef, planner.Stage, planner.Repair.LoopID, requested, int64(caps.WallClockSeconds), "Task executor")
+	worker, err := stageRepairWindowWorkerSeconds(ctx, repo, parent.Namespace, parent.Spec.ProjectRef, planner.Stage, planner.Repair.LoopID, requested, int64(caps.WallClockSeconds), role)
 	if err != nil {
 		return dispatch.Caps{}, err
 	}

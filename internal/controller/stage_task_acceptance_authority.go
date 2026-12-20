@@ -180,7 +180,7 @@ func (r *TaskReconciler) checkStageTaskAcceptanceAuthority(ctx context.Context, 
 		if err != nil {
 			return err
 		}
-		caps, err = window.retainedCaps(caps, stored, task.Status.StageCheckExecution)
+		caps, err = r.stageTaskCheckRetainedCaps(ctx, repo, task, window, caps, stored)
 		if err != nil {
 			return err
 		}

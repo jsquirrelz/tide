@@ -171,6 +171,28 @@ func (w *stageTaskCheckWindow) runtimeCaps(caps dispatch.Caps, requested time.Ti
 	return caps, nil
 }
 
+// A repair Task's check fits both its own infrastructure window and what the
+// original verification loop window leaves at the check's requested time.
+func (r *TaskReconciler) stageTaskCheckRuntimeCaps(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, w *stageTaskCheckWindow, caps dispatch.Caps, requested time.Time) (dispatch.Caps, error) {
+	caps, err := w.runtimeCaps(caps, requested)
+	if err != nil {
+		return dispatch.Caps{}, err
+	}
+	return r.stageRepairTaskWindowCaps(ctx, repo, task, caps, requested, "Task check")
+}
+
+// A retained repair check input written before checks joined the loop window
+// carries only its infrastructure-window cap. It stays verifiable and remains
+// subject to loop admission at dispatch.
+func (r *TaskReconciler) stageTaskCheckRetainedCaps(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, w *stageTaskCheckWindow, defaults dispatch.Caps, stored *stageadmission.TaskCheckInput) (dispatch.Caps, error) {
+	e := task.Status.StageCheckExecution
+	caps, err := w.retainedCaps(defaults, stored, e)
+	if err != nil || reflect.DeepEqual(caps, stored.Caps) {
+		return caps, err
+	}
+	return r.stageRepairTaskWindowCaps(ctx, repo, task, caps, e.RequestedAt.Time, "Task check")
+}
+
 func (w *stageTaskCheckWindow) checkAdmission(now time.Time, caps dispatch.Caps, cents int64, replacement bool) error {
 	attempts := w.attempts
 	if replacement {

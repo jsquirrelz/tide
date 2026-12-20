@@ -112,7 +112,7 @@ func (r *TaskReconciler) stageTaskCheckPreparationInputForBase(ctx context.Conte
 		if err := window.applyPolicy(input); err != nil {
 			return nil, nil, err
 		}
-		input.Caps, err = window.runtimeCaps(caps, requested)
+		input.Caps, err = r.stageTaskCheckRuntimeCaps(ctx, repo, task, window, caps, requested)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -159,10 +159,10 @@ func (r *TaskReconciler) stageTaskCheckBaseAndCaps(ctx context.Context, repo *go
 		return "", caps, err
 	}
 	if replacement {
-		caps, err = window.runtimeCaps(caps, requested)
+		caps, err = r.stageTaskCheckRuntimeCaps(ctx, repo, task, window, caps, requested)
 	} else {
 		checkBase = stored.BaseCommit
-		caps, err = window.retainedCaps(caps, stored, task.Status.StageCheckExecution)
+		caps, err = r.stageTaskCheckRetainedCaps(ctx, repo, task, window, caps, stored)
 	}
 	return checkBase, caps, err
 }

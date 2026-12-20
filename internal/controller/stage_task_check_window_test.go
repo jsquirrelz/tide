@@ -114,6 +114,8 @@ func TestStageRepairWindowWorkerCaps(t *testing.T) {
 		{name: "executor default exceeds twelve-minute window", def: 1200, want: 480},
 		{name: "slow planning round leaves less", elapsed: 6 * time.Minute, def: 1200, want: 210},
 		{name: "authored cap below remainder is kept", def: 300, want: 300},
+		{name: "check default exceeds twelve-minute window", def: 900, want: 480},
+		{name: "check after slow executor fits loop remainder", elapsed: 6 * time.Minute, def: 900, want: 210},
 		{name: "remainder holds only grace and activation", elapsed: 12*time.Minute - 80*time.Second, def: 1200, wantPark: true},
 		{name: "expired window", elapsed: 13 * time.Minute, def: 1200, wantPark: true},
 	} {
