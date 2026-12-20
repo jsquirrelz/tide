@@ -325,7 +325,7 @@ class Flow(qualify.Qualification):
     def __init__(self, target, root, procedures=PROCEDURES, processes=None, sleep=time.sleep):
         super().__init__(target, root, processes or qualify.Runner(), sleep)
         self.procedures, self.checks, self.observers = tuple(procedures), [], []
-        self.run_id = None
+        self.run_id, self.retained = None, set()
 
     # -- evidence
 
@@ -334,6 +334,9 @@ class Flow(qualify.Qualification):
             raise Failure('unknown check: ' + name)
         self.checks.append(dict(procedure=procedure, check=name, result='PASS' if passed is True else 'FAIL', observed=observed))
         self.event('check', procedure=procedure, check=name, result=self.checks[-1]['result'])
+        if passed is not True:
+            # A recorded failure is not raised: the procedure goes on and may retire its Project or restart the manager.
+            self.retain_once(procedure)
         return passed is True
 
     def verdict(self):
@@ -500,6 +503,12 @@ class Flow(qualify.Qualification):
     def start_manager(self, previous):
         self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=1')
         return self.await_manager(previous)
+
+    def retain_once(self, procedure):
+        """Keep a procedure's evidence at its first failure, recorded or raised: the earliest state is nearest its cause."""
+        if procedure not in self.retained:
+            self.retained.add(procedure)
+            self.retain_failure(procedure)
 
     def retain_failure(self, procedure):
         """Record the failed procedure's conditions and keep every running manager's log and its objects before anything restarts it.
@@ -1319,7 +1328,7 @@ class Flow(qualify.Qualification):
                 except Failure as error:
                     self.observers.clear()
                     self.event('procedure-failed', procedure=procedure, error=str(error)[:500])
-                    self.retain_failure(procedure)
+                    self.retain_once(procedure)
                     # The release may still be degraded. A stopped manager must run again before more work.
                     if not self.manager_pods():
                         self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=1')
@@ -1328,7 +1337,7 @@ class Flow(qualify.Qualification):
                     # A driver defect ends the run; its procedure's evidence is kept before cleanup removes the namespace.
                     self.observers.clear()
                     self.event('procedure-failed', procedure=procedure, error=f'{type(error).__name__}: {error}'[:500])
-                    self.retain_failure(procedure)
+                    self.retain_once(procedure)
                     raise
 
 

@@ -494,6 +494,53 @@ class FailureRetentionTests(unittest.TestCase):
             self.assertEqual([e['procedure'] for e in f.events if e['step'] == 'procedure-failed'], ['A08'])
             self.assertTrue((pathlib.Path(directory) / 'A08-objects.json').exists())
 
+    def executed(self, world, directory, procedure):
+        f = self.retained(world, directory)
+        f.preflight = f.prepare = lambda: None
+        f.switch = lambda *args: {}
+        f.ledger['run'] = 'offline'
+        f.a08 = lambda: procedure(f)
+        f.execute()
+        return f
+
+    def test_a_recorded_failed_check_keeps_the_evidence_before_the_procedure_moves_on(self):
+        """A failed check that is recorded, not raised, keeps the log and objects as they stood at that failure."""
+        world = World()
+        world.create(dict(metadata=dict(name='flow-a08'), spec={}))
+        pod = world.manager_pod()['metadata']
+
+        def procedure(f):
+            f.record('A08', 'join-recovers', False, error='timed out: join acceptance')
+            f.record('A08', 'accepted-exact', False, reason='join-recovers failed')
+            # Later steps retire the Project and replace the manager.
+            world.projects.clear()
+            f.kill_manager()
+        with tempfile.TemporaryDirectory() as directory:
+            f = self.executed(world, directory, procedure)
+            root = pathlib.Path(directory)
+            objects = json.loads((root / 'A08-objects.json').read_text())
+            self.assertEqual([p['metadata']['name'] for p in objects['Project']], ['flow-a08'])
+            self.assertEqual((root / f"A08-manager-{pod['uid']}.log").read_text(), f"log of {pod['name']}\n")
+            self.assertEqual([e['procedure'] for e in f.events if e['step'] == 'diagnosis'], ['A08'], 'kept once, at the first failure')
+            self.assertEqual([c['result'] for c in f.checks], ['FAIL', 'FAIL'])
+            self.assertNotIn('procedure-failed', [e['step'] for e in f.events])
+
+    def test_unkept_evidence_never_masks_a_recorded_failure(self):
+        world = World()
+        with tempfile.TemporaryDirectory() as directory:
+            f = self.retained(world, directory)
+            f.manager_pods = f.snapshot = lambda: (_ for _ in ()).throw(flow.qualify.Unavailable('kubectl get: timeout'))
+            self.assertFalse(f.record('A08', 'join-recovers', False))
+            self.assertEqual(f.checks[-1]['result'], 'FAIL')
+            self.assertEqual(sorted(e['file'] for e in f.events if e['step'] == 'preserve-failed'),
+                             ['A08-manager-*.log', 'A08-objects.json'])
+
+    def test_a_passing_check_keeps_nothing(self):
+        world = World()
+        with tempfile.TemporaryDirectory() as directory:
+            f = self.executed(world, directory, lambda f: f.record('A08', 'drain-requested', True))
+            self.assertFalse(list(pathlib.Path(directory).glob('A08-*')))
+
 
 class LoseJobTests(unittest.TestCase):
     def test_the_job_goes_first_then_its_pods_die_without_grace(self):

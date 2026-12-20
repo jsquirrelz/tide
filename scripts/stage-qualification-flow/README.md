@@ -135,7 +135,7 @@ Cleanup removes the namespace, so the driver keeps what a diagnosis needs in the
 
 | File | Written | Holds |
 |---|---|---|
-| `PROCEDURE-manager-POD_UID.log` | when a procedure fails (a check failure, or a driver defect that then ends the run), before the next procedure runs | each manager Pod's whole log (`--tail=-1`) |
+| `PROCEDURE-manager-POD_UID.log` | at a procedure's first failure, once: a recorded failed check (kept as it is recorded, before the procedure retires a Project or restarts a manager), a raised failure, or a driver defect that then ends the run | each manager Pod's whole log (`--tail=-1`) |
 | `PROCEDURE-manager-POD_UID-previous.log` | the same, when that Pod's manager container restarted in place | the previous container's log (`--previous`) |
 | `PROCEDURE-objects.json` | the same | every Project, Stage, Task and Job in the namespace, with status and conditions |
 | `manager-POD_UID.log` | before A09 and A10 kill or stop a manager Pod | the outgoing Pod's whole log; `manager-POD_UID-previous.log` too when its container had restarted |

@@ -1306,6 +1306,23 @@ class Schedule(unittest.TestCase):
             self.assertEqual([e['procedure'] for e in q.events if e['step'] == 'procedure-failed'], ['a07-merge'])
             self.assertTrue((q.root / 'a07-merge-objects.json').exists())
 
+    def test_a_recorded_failed_check_is_preserved_before_its_project_is_deleted(self):
+        with scripted('a07-relay', lambda q: snapshot([project('a07-merge')])) as q:
+            runnable(q, ['a07-relay', 'a07-merge'])
+            order, write = [], q.write
+            q.write = lambda name, data: (order.append('write:' + name), write(name, data))
+            q.delete = lambda path, uid: order.append('delete')
+
+            def merge():
+                q.project_uids['a07-merge'] = PROJECT_UID
+                q.record('a07-merge', failure.PROCEDURES['a07-merge'][3][0], False, 'a recorded check failed')
+                order.append('went on')
+            q.a07_merge, q.a07_relay = merge, lambda: None
+            q.execute()
+            self.assertNotIn('went on', order)
+            self.assertLess(order.index('write:a07-merge-objects.json'), order.index('delete'))
+            self.assertEqual([c['state'] for c in q.checks if c['procedure'] == 'a07-merge'], ['FAIL'])
+
     def test_a_failed_procedure_deletes_its_own_project_then_releases_its_own_holds(self):
         with scripted('a07-relay', lambda q: snapshot([project('a07-merge')])) as q:
             runnable(q, ['a07-relay', 'a07-merge', 'a07-stale'])
