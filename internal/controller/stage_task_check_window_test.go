@@ -17,11 +17,17 @@ limitations under the License.
 package controller
 
 import (
+	"context"
 	"errors"
 	"math"
 	"testing"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
@@ -132,5 +138,27 @@ func TestStageRepairWindowWorkerCaps(t *testing.T) {
 				t.Fatalf("worker=%d error=%v, want %d", got, err, tc.want)
 			}
 		})
+	}
+}
+
+// A revision an operator supplied through rescope carries the operator's source
+// and no planner execution: it is not a repair, so its Task members keep their
+// caps. Only a plan a repair planner authored joins the original window.
+func TestStageRepairTaskWindowCapsKeepSuppliedRevisionCaps(t *testing.T) {
+	parent := &tidev1.Stage{
+		ObjectMeta: metav1.ObjectMeta{Name: "left", Namespace: "tide", UID: types.UID("left-uid")},
+		Spec:       tidev1.StageSpec{Plan: &tidev1.StagePlanBinding{Revision: 2, Artifact: tidev1.StageArtifactRef{SourceUID: "operator-source"}}},
+	}
+	task := &tidev1.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "first", Namespace: "tide"},
+		Spec:       tidev1.TaskSpec{StageRef: &tidev1.TaskStageRef{Name: "left", UID: "left-uid", Revision: 2}},
+	}
+	r := &TaskReconciler{Deps: TaskReconcilerDeps{CompletionReader: fake.NewClientBuilder().WithScheme(ancestryScheme(t)).WithObjects(parent).Build()}}
+	caps := dispatch.Caps{WallClockSeconds: 1200}
+	for _, role := range []string{"Task executor", "Task check"} {
+		got, err := r.stageRepairTaskWindowCaps(context.Background(), nil, task, caps, time.Unix(1000, 0), role)
+		if err != nil || got != caps {
+			t.Fatalf("%s caps=%+v error=%v, want unchanged %+v", role, got, err, caps)
+		}
 	}
 }

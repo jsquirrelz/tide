@@ -206,11 +206,14 @@ func (r *TaskReconciler) stageRepairTaskWindowCaps(ctx context.Context, repo *go
 		return dispatch.Caps{}, err
 	}
 	plan := parent.Spec.Plan
-	if string(parent.UID) != ref.UID || plan == nil || plan.Revision != ref.Revision || plan.Artifact.SourceUID != ref.UID {
+	if string(parent.UID) != ref.UID || plan == nil || plan.Revision != ref.Revision {
 		return dispatch.Caps{}, fmt.Errorf("repair Task has no matching parent")
 	}
 	if plan.Artifact.ExecutionID == "" {
 		return caps, nil
+	}
+	if plan.Artifact.SourceUID != ref.UID {
+		return dispatch.Caps{}, fmt.Errorf("repair Task has no matching parent")
 	}
 	if parent.Status.PlannerExecution == nil || parent.Status.PlannerExecution.ID != plan.Artifact.ExecutionID {
 		return dispatch.Caps{}, fmt.Errorf("repair Task parent changed")
