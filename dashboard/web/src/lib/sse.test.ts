@@ -21,8 +21,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 
 import {
+  MAX_SSE_CONNECTIONS,
   MAX_SSE_EVENTS,
   SSE_PROJECT_EVENT_TYPES,
+  openSSEConnectionCount,
   useSSEStream,
   useTaskLog,
 } from "./sse";
@@ -404,5 +406,129 @@ describe("Last-Event-ID reconnect (Test 3)", () => {
     ).toBe("/api/v1/projects/p2/events");
 
     unmount();
+  });
+});
+
+// One EventSource per distinct stream URL for the whole SPA: Chrome's HTTP/1.1
+// per-origin limit of six connections stalled same-origin navigations once the
+// legacy page held a stream per pane (A18). Subscribers share, attach and
+// detach without reopening, and a late subscriber still receives what its own
+// connection would have delivered first.
+describe("shared streams", () => {
+  const live = () => FakeEventSource.instances.filter((e) => !e.closed);
+
+  it("subscribers of one URL share one EventSource until the last detaches", () => {
+    const a = vi.fn();
+    const b = vi.fn();
+    const first = renderHook(() => useSSEStream("/api/v1/projects/p/events", { onMessage: a }));
+    const second = renderHook(() => useSSEStream("/api/v1/projects/p/events", { onMessage: b }));
+    expect(FakeEventSource.constructorCalls).toHaveLength(1);
+    const es = FakeEventSource.instances[0];
+    act(() => es._emitOpen());
+    expect(second.result.current.state).toBe("connected");
+    act(() => es._emitNamed("task.update", { data: "{}", lastEventId: "4" }));
+    expect(a).toHaveBeenCalledOnce();
+    expect(b).toHaveBeenCalledOnce();
+
+    first.unmount();
+    expect(es.closeCalls).toBe(0);
+    act(() => es._emitNamed("task.update", { data: "{}" }));
+    expect(a).toHaveBeenCalledOnce();
+    expect(b).toHaveBeenCalledTimes(2);
+    second.unmount();
+    expect(es.closeCalls).toBe(1);
+    expect(openSSEConnectionCount()).toBe(0);
+  });
+
+  it("a late subscriber gets the latest snapshot frame, not the earlier events", () => {
+    renderHook(() => useSSEStream("/api/v1/projects/late/events"));
+    const es = FakeEventSource.instances[0];
+    act(() => {
+      es._emitOpen();
+      es._emitNamed("waves.snapshot", { data: '{"waves":[1]}' });
+      es._emitNamed("task.update", { data: '{"kind":"Task"}' });
+      es._emitNamed("waves.snapshot", { data: '{"waves":[2]}' });
+    });
+    const late = vi.fn();
+    const { result } = renderHook(() => useSSEStream("/api/v1/projects/late/events", { onMessage: late }));
+    expect(FakeEventSource.constructorCalls).toHaveLength(1);
+    expect(result.current.state).toBe("connected");
+    expect(late.mock.calls.map(([e]) => [e.type, e.data])).toEqual([["waves.snapshot", '{"waves":[2]}']]);
+  });
+
+  it("a late log subscriber gets the opened signal and the connection's lines so far", () => {
+    const first = renderHook(() => useTaskLog("t-shared"));
+    const es = FakeEventSource.instances[0];
+    act(() => {
+      es._emitOpen();
+      es._emitMessage({ data: "tail 1" });
+      es._emitMessage({ data: "tail 2" });
+    });
+    const second = renderHook(() => useTaskLog("t-shared"));
+    expect(FakeEventSource.constructorCalls).toHaveLength(1);
+    expect(second.result.current.lines).toEqual(["tail 1", "tail 2"]);
+    expect(second.result.current.state).toBe("connected");
+    act(() => es._emitMessage({ data: "live 3" }));
+    expect(first.result.current.lines).toEqual(["tail 1", "tail 2", "live 3"]);
+    expect(second.result.current.lines).toEqual(["tail 1", "tail 2", "live 3"]);
+  });
+
+  it("restarts every subscriber's log buffer with the tail a reconnected stream re-sends", () => {
+    const first = renderHook(() => useTaskLog("t-reconnect"));
+    const second = renderHook(() => useTaskLog("t-reconnect"));
+    const es = FakeEventSource.instances[0];
+    act(() => {
+      es._emitOpen();
+      es._emitMessage({ data: "line 1" });
+      es._emitError();
+    });
+    expect(second.result.current.state).toBe("reconnecting");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(FakeEventSource.constructorCalls).toHaveLength(2);
+    const next = FakeEventSource.instances[1];
+    act(() => {
+      next._emitOpen();
+      next._emitMessage({ data: "line 1" });
+      next._emitMessage({ data: "line 2" });
+    });
+    expect(first.result.current.lines).toEqual(["line 1", "line 2"]);
+    expect(second.result.current.lines).toEqual(["line 1", "line 2"]);
+    expect(live()).toHaveLength(1);
+  });
+
+  it("a terminal frame ends the stream for every subscriber; any one reconnect reopens it for all", () => {
+    const first = renderHook(() => useTaskLog("t-gone"));
+    const es = FakeEventSource.instances[0];
+    act(() => {
+      es._emitOpen();
+      es._emitMessage({ data: "last words" });
+      es._emitNamed("pod-gone", { data: "{}" });
+    });
+    const late = renderHook(() => useTaskLog("t-gone"));
+    expect(late.result.current.state).toBe("pod-gone");
+    expect(late.result.current.lines).toEqual(["last words"]);
+    expect(FakeEventSource.constructorCalls).toHaveLength(1);
+
+    act(() => late.result.current.reconnect());
+    expect(FakeEventSource.constructorCalls).toHaveLength(2);
+    expect(first.result.current.state).toBe("connecting");
+    expect(late.result.current.state).toBe("connecting");
+  });
+
+  it(`holds at most MAX_SSE_CONNECTIONS (${MAX_SSE_CONNECTIONS}) distinct streams open; the next waits for a free one`, () => {
+    const hooks = Array.from({ length: MAX_SSE_CONNECTIONS + 1 }, (_, i) =>
+      renderHook(() => useSSEStream(`/stream/${i}`)),
+    );
+    expect(FakeEventSource.constructorCalls.map((c) => c.url)).toEqual(
+      Array.from({ length: MAX_SSE_CONNECTIONS }, (_, i) => `/stream/${i}`),
+    );
+    expect(openSSEConnectionCount()).toBe(MAX_SSE_CONNECTIONS);
+    expect(hooks[MAX_SSE_CONNECTIONS].result.current.state).toBe("connecting");
+
+    hooks[0].unmount();
+    expect(FakeEventSource.constructorCalls.at(-1)!.url).toBe(`/stream/${MAX_SSE_CONNECTIONS}`);
+    expect(live()).toHaveLength(MAX_SSE_CONNECTIONS);
+    for (const hook of hooks.slice(1)) hook.unmount();
+    expect(live()).toHaveLength(0);
   });
 });

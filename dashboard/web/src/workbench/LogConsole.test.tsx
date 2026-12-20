@@ -129,3 +129,14 @@ it.each(["not json",JSON.stringify({error:{unexpected:"shape"}})])("keeps malfor
  expect(screen.getByRole("status",{name:"Log stream state"})).toHaveTextContent("Source error · Source unavailable");
  expect(screen.getAllByRole("status")).toHaveLength(1);
 });
+it("log panes bound to the same exact source share one stream, and a later pane gets its tail", () => {
+ render(<LogConsole selection={selection} onSelect={vi.fn()} />);
+ const source=Source.instances[0];
+ act(()=>{source.onopen?.();for(const data of ["tail 1","tail 2"])source.onmessage?.(new MessageEvent("message",{data}));});
+ render(<LogConsole selection={selection} onSelect={vi.fn()} />);
+ expect(Source.instances).toHaveLength(1);
+ const viewports=screen.getAllByLabelText("Logs from pod/subagent");
+ expect(viewports.map(v=>v.textContent)).toEqual(["tail 1\ntail 2","tail 1\ntail 2"]);
+ act(()=>source.onmessage?.(new MessageEvent("message",{data:"live 3"})));
+ expect(screen.getAllByLabelText("Logs from pod/subagent").map(v=>v.textContent)).toEqual(["tail 1\ntail 2\nlive 3","tail 1\ntail 2\nlive 3"]);
+});

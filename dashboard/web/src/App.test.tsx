@@ -219,10 +219,9 @@ describe("App — Test 1: right pane default (UI-SPEC C4, D-13)", () => {
 // ── Helper: emit a waves.snapshot to all project-events SSE instances ─────────
 //
 // Multiple components subscribe to the same project-events URL (PlanningDAGView,
-// RunningWavesView, useTasks, useTaskDetail each hold their own subscription per
-// the established multi-subscriber pattern). emitToAll broadcasts to every
-// FakeEventSource instance that matches the project URL so RunningWavesView
-// receives the event regardless of which instance was created first.
+// RunningWavesView, useTasks, useTaskDetail) through one shared EventSource.
+// emitToAll broadcasts to every FakeEventSource instance that matches the
+// project URL, so it holds however many instances a test leaves behind.
 function emitToAll(type: string, data: string) {
   FakeEventSource.instances
     .filter((e) => e.url.includes("test-project"))
