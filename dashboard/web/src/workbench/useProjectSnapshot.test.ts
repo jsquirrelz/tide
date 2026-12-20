@@ -31,6 +31,31 @@ it("refuses a replacement run with the same name and never exposes its costs", a
   expect(hook.result.current?.data).toBeUndefined();
 });
 
+it("keeps the run's last snapshot through a failed poll, but never across a replacement", async () => {
+  vi.useFakeTimers();
+  const inventory = { ok: true, json: async () => ({ projectUid: a.uid, namespace: a.namespace, scopes: [{ ...a, kind: "Project", state: "Running", conditions: [], dependsOn: [] }] }) };
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(reply(a)).mockResolvedValueOnce(inventory)
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockResolvedValueOnce(reply(a)).mockResolvedValueOnce(inventory)
+    .mockResolvedValueOnce(reply({ ...a, uid: "replacement" })));
+  const hook = renderHook(() => useProjectSnapshot(a, 0));
+  await act(async () => {});
+  expect(hook.result.current?.state).toBe("current");
+  const fetchedAt = hook.result.current?.fetchedAt;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(hook.result.current?.state).toBe("error");
+  expect(hook.result.current?.error).toBe("Failed to fetch");
+  expect(hook.result.current?.data?.root.key.uid).toBe(a.uid);
+  expect(hook.result.current?.fetchedAt).toBe(fetchedAt);
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(hook.result.current?.state).toBe("current");
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(hook.result.current?.error).toMatch(/identity changed/);
+  expect(hook.result.current?.data).toBeUndefined();
+  hook.unmount();
+});
+
 it("uses native Stage topology and current inventory state for Stage Projects", async () => {
   const stage = { kind: "Stage", name: "stage-name", title: "Ship the feature", uid: "stage-uid", parentUid: a.uid, state: "PlanningCompleted", conditions: [], dependsOn: [] };
   vi.stubGlobal("fetch", vi.fn()

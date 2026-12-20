@@ -12,7 +12,14 @@ export type ProjectSnapshot = {
   error?: string;
 };
 
-/** One snapshot owner for every following pane; late replies cannot cross scopes. */
+class ProjectIdentityChanged extends Error {}
+
+/**
+ * One snapshot owner for every following pane; late replies cannot cross scopes.
+ * A failed poll keeps the run's last snapshot beside the error, so panes stay
+ * mounted (log buffers, follow and scroll state survive a transient outage). A
+ * replaced run never keeps the previous run's data.
+ */
 export function useProjectSnapshot(scope: ProjectScope | null, refresh: number): ProjectSnapshot | null {
   const identity = scope ? JSON.stringify([scope.namespace, scope.name, scope.uid]) : "";
   const [result, setResult] = useState<{ identity: string; snapshot: ProjectSnapshot } | null>(null);
@@ -31,7 +38,7 @@ export function useProjectSnapshot(scope: ProjectScope | null, refresh: number):
         if (!response.ok) throw new Error(`Project snapshot failed (HTTP ${response.status})`);
         const detail = await response.json() as ProjectDetail;
         if (detail.uid !== requested.uid || detail.namespace !== requested.namespace || detail.name !== requested.name) {
-          throw new Error("Project identity changed; select the current run from the Project browser");
+          throw new ProjectIdentityChanged("Project identity changed; select the current run from the Project browser");
         }
         if (!active) return;
         const inventoryResponse = await fetch(`/api/v1/projects/${encodeURIComponent(requested.name)}/scopes?${new URLSearchParams({ namespace: requested.namespace, projectUid: requested.uid })}`, { signal: controller.signal });
@@ -39,7 +46,13 @@ export function useProjectSnapshot(scope: ProjectScope | null, refresh: number):
         const inventory = await inventoryResponse.json() as ScopeInventory;
         publish({ scope: requested, source, state: "current", fetchedAt: Date.now(), data: mergeScopeInventory(adaptProject(detail), inventory) });
       } catch (error) {
-        if (!controller.signal.aborted) publish({ scope: requested, source, state: "error", error: error instanceof Error ? error.message : String(error) });
+        if (controller.signal.aborted || !active) return;
+        const message = error instanceof Error ? error.message : String(error);
+        const keep = !(error instanceof ProjectIdentityChanged);
+        setResult(previous => {
+          const last = keep && previous?.identity === identity ? previous.snapshot : undefined;
+          return { identity, snapshot: { scope: requested, source, state: "error", error: message, ...(last?.data ? { data: last.data, fetchedAt: last.fetchedAt } : {}) } };
+        });
       } finally {
         if (active) timer = setTimeout(read, 5000);
       }
