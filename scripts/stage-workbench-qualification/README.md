@@ -1,4 +1,4 @@
-# Stage workbench qualification — A13–A16
+# Stage workbench qualification — A13–A16 and A18
 
 Browser drivers for the read-only workbench procedures in
 `docs/design/tide-reimagined/current-acceptance.md`:
@@ -9,6 +9,8 @@ Browser drivers for the read-only workbench procedures in
 | `a14-resilience.mjs` | A14 — late responses, disconnects, missing Pods and scroll retention together |
 | `a15-inventory-streams.mjs` | A15 — live dispatch inventory (2d8d0440 handler) and complete streams |
 | `a16-accounting-handoff.mjs` | A16 — accounting, attribution, artifacts and approval handoffs |
+| `a18-continuity.mjs` | A18 browser continuity — legacy links, graph, panels and workbench scopes beside Stage Projects |
+| `observations.py` | Writes each driver's observations from controller state through `kubectl` |
 
 Each driver opens one disposable Chrome browser context over the DevTools
 protocol, drives `/workbench` through a dashboard port-forward, and checks the
@@ -23,7 +25,7 @@ state. The browser stays read-only. Every request whose method is not `GET` or
 | `--dashboard-url` | Dashboard port-forward, e.g. `http://127.0.0.1:49775`. Loopback only. |
 | `--debug-port` | Chrome's `--remote-debugging-port` on `127.0.0.1`. |
 | `--observations` | Expected-state JSON written by the run (schema below). |
-| `--out` | Output directory. Each driver writes `<out>/<a13|a14|a15|a16>/`. |
+| `--out` | Output directory. Each driver writes `<out>/<a13|a14|a15|a16|a18>/`. |
 
 Start Chrome yourself, bound to loopback, with a throwaway profile:
 
@@ -47,7 +49,11 @@ node $D/a13-selection.mjs $ARGS
 node $D/a14-resilience.mjs $ARGS          # while liveDispatch's Pod is Running
 node $D/a15-inventory-streams.mjs $ARGS   # after every logged Pod has exited
 node $D/a16-accounting-handoff.mjs $ARGS
+node $D/a18-continuity.mjs $ARGS
 ```
+
+`observations.py` writes one file per procedure, so each driver gets its own
+`--observations`. The live sequence below names them.
 
 Each prints one JSON line:
 `{"procedure","verdict","passed","failed","errors":[first failing check ids],"httpErrors","exceptions","mutations"}`.
@@ -79,7 +85,8 @@ the browser: stream checks report counts, SHA-256 digests and indices only.
   "a13": {
     "targets": [{ "kind": "Stage"|"Task", "name", "uid", "title"? }], // ≥1 Stage and ≥1 Task; title = spec title if set
     "titleChanges": [{ "uid", "title" }]?,               // scopes whose title changed during the run
-    "replaced": { "kind", "name", "oldUid", "newUid" },  // a scope deleted and recreated with the same name
+    "replaced": { "kind", "name", "oldUid", "newUid" },  // a scope deleted and recreated with the same name;
+                                                         // kind "Project" means obs.project itself, newUid = project.uid
     "maxEvents": 40?                                     // cap on activity events clicked
   },
   "a14": {
@@ -110,6 +117,12 @@ the browser: stream checks report counts, SHA-256 digests and indices only.
       "handoff"?: { "command", "actorRequired" } | { "unavailableReason" },
       "revisionApproval"?: "matching" | "stale or mismatched" | "not recorded"
     }]
+  },
+  "a18": {
+    "legacyProjects": [{ "name", "namespace", "uid",
+      "scopes": [{ "kind": "Milestone"|"Phase"|"Plan"|"Task", "name", "uid" }],   // dashboard membership, legacy branch
+      "plans": [{ "name", "uid", "tasks": ["<Task name>"] }] }],                  // ≥1 Plan with ≥1 Task
+    "stageProjects": [{ "name", "namespace", "uid" }]                              // same namespace, topologyMode stages
   }
 }
 ```
@@ -131,7 +144,7 @@ from the Stage at the same generation and pending revision the browser will read
 - `roles:rows`, `roles:<role>:<job>`, `roles:<job>:back`, `roles:covered` — every inventory row (every role) selects its exact Job and owner, and Back returns to the Project.
 - `events:snapshot`, `events:<i>:<reason>:{scope,source}` — with activity paused, every event selects its exact scope and, where complete, its exact Job/Pod/container.
 - `refresh:selection`, `refresh:pin` — selection and a pinned pane survive reload.
-- `collision:synthetic:*`, `collision:replaced-old:*`, `collision:replaced-new:*` — a same-name link with a fabricated or replaced UID shows "Resource absent from this snapshot" and selects nothing; the new UID selects the replacement.
+- `collision:synthetic:*`, `collision:replaced-old:*`, `collision:replaced-new:*` — a same-name link with a fabricated or replaced UID shows "Resource absent from this snapshot" and selects nothing; the new UID selects the replacement. A replaced Project (`replaced.kind` `Project`) is checked as a run identity instead: its old UID ends in "Project identity changed" (`replaced-old`) and "Project UID does not match the run in inventory" (`replaced-old-link`), and the current UID selects the root.
 - `collision:project-link-stale-uid`, `collision:project-exact-stale-uid` — stale Project UIDs are refused with the identity.ts and useProjectSnapshot errors.
 - `width:{1440,1280,390}` — the Task deep link at each width without horizontal overflow.
 
@@ -162,12 +175,146 @@ from the Stage at the same generation and pending revision the browser will read
 - `handoff:<scope>:{command,unavailable,revision-approval}` — the exact approval command after typing the actor, or the controller's unavailable reason, and the revision-approval state.
 - `width:{1440,1280,390}` — recorded charges at each width without horizontal overflow.
 
+### A18 — `a18-continuity.mjs`
+
+- `coexistence:{legacy,stages}:<project>` — `/api/v1/projects` lists every recorded Project with its exact UID and topology.
+- `legacy:<project>:picker-selected-one`, `legacy:<project>:graph:{Milestone,Phase,Plan}` — the legacy dashboard selects the Project and its planning graph shows each recorded node.
+- `legacy-panel:<project>:<Kind>/<name>` — each Milestone, Phase and Plan node opens its own panel with an artifact state that is not an error.
+- `legacy-link:#/plan/<plan>` — an old `#/plan/<name>` link, opened fresh, keeps its hash, reads the Plan with HTTP 200 and shows every recorded Task.
+- `link:name-only:<project>`, `workbench:<project>:disclosure`, `deep-link:<project>:<Kind>/<name>:{url,status,tree}` — the name-only workbench link resolves the exact legacy UID; the explorer carries the legacy disclosure; every legacy scope opens by UID.
+- `workbench:<stage>:stages` — each Stage Project of the same release still opens as a Stage run.
+- `width:{1440,1280,390}` — a legacy Task deep link at each width without horizontal overflow, plus screenshots of the old Plan link.
+
+## Observations producer
+
+`observations.py` (stdlib Python) reads one namespace through
+`kubectl --kubeconfig --context` and writes the file a driver takes. Every
+capture is a GET. It reproduces the dashboard's own membership rules
+(`cmd/dashboard/api/dispatches.go`, `stage_scopes.go`) from the objects, never
+from the dashboard's answers, so a dashboard defect cannot confirm itself.
+
+| Subcommand | Writes | Reads |
+| --- | --- | --- |
+| `track --state DIR` | `DIR/track.json` | Samples Projects, Stages, Tasks, legacy kinds, Jobs and Pods every 5 s until `DIR/stop` exists. Waits for the namespace to appear; stops if its UID changes |
+| `replace --state DIR --name N --manifest F [--collect]` | `DIR/created.json` | Creates Project `N` from `F`'s spec with label `tide-qualification-observer=<token>`, deletes it with a UID precondition, waits until it is gone and creates it again. `--collect` deletes only after the first instance runs a `subagent` Pod, records that Pod and waits until the garbage collector removes it |
+| `retire --state DIR` | — | Deletes the recreated Project, only if its UID and label are the recorded ones |
+| `a13 --state DIR --out F` | A13 | The recreated Project, its Stages and Tasks (Stage titles from `spec.title`) and `replaced` as `kind: Project` |
+| `a14 --state DIR --out F --project A --other-project B [--job J] [--missing-replaced]` | A14 | The one running `subagent` container of A's dispatch Jobs, and the most recent dispatch Pod of A the tracker saw that is now gone, or with `--missing-replaced` the Pod `replace --collect` recorded |
+| `a15 --state DIR --out F --project P` | A15 | Every listed Job with owner, role, attempt and Pods; archived rows from tracked settled receipts whose Job is gone; per-line SHA-256 of `kubectl logs --timestamps --tail=200` for each exited `subagent` container; activity Event UIDs |
+| `a16 --state DIR --out F --project P` | A16 | Project budget, receipts by role, Stage envelopes, CR-pinned artifacts, approval handoff and revision approval per Stage and Task |
+| `a18 --out F --legacy L --stage S` | A18 | Legacy hierarchies by UID, each Plan's Tasks, and the Stage Projects |
+
+Exit status `0` wrote the file, `1` refused (one JSON line names the missing
+fact; nothing is written), `2` bad arguments.
+
+It refuses, rather than guesses, when:
+
+- The tracker's first sample is later than the Project's creation, any two samples are more than 300 s apart, or its namespace UID differs. A finished dispatch Job lives at least its 600 s TTL, so 300 s samples see every Job.
+- An execution slot skipped an attempt, was replaced before its settlement was seen, or changed a settled charge.
+- Receipts of the current scopes do not sum to `status.budget.costSpentCents`, an unknown-cost dispatch exists or usage is pending.
+- A planning strategy other than `single` is in effect: planner slot roles then live only in retained Git input.
+- A logged Pod has not exited (A15), the next Job TTL expiry falls inside `--min-window` (A15, default 240 s), a Task's `loopStatus.costCents` differs from its receipts (A16), or a paid Job's reservation is not settled (A16).
+- Zero or several running `subagent` containers match (A14), or no collected Pod was observed.
+- `replace` finds the name taken, or any object at the recorded name whose UID or label differs. It never deletes anything else.
+
+Two expectations rest on recorded rather than recomputed facts. The approval
+handoff and revision approval use the Stage's sealed `effectivePolicyDigest`
+where the dashboard recomputes it from ancestry policy; they differ only if a
+policy changed after admission, and then the check fails rather than passes.
+Artifacts are the references the CR pins; Git-only acceptance rows are not
+reproduced, and a path pinned twice with different references is left out.
+
+Rejected alternatives:
+
+- **Reading receipts from the retained Git repository.** It lives on the
+  workspace PVC; the dashboard image is distroless and reading it would need a
+  new Pod, a write. The tracker sees the same receipts as settled status slots.
+- **Reading the dashboard's own `/dispatches` or `/budget`.** The checks would
+  compare the dashboard with itself.
+- **Replacing a Stage or Task.** Their names are digests of the Project UID and
+  revision (`internal/stage/objects.go` `pendingChildName`), so no run ever
+  reuses one, and a hand-made Stage would be reconciled. Only a Project name is
+  reused, so A13 replaces the Project and checks it as a run identity.
+
+## Live sequence on the rollback host
+
+Host: the A18/A19 rollback run (`../stage-rollback-qualification/qualify.py`).
+Its one namespace holds legacy and Stage Projects under the namespace-scoped
+dashboard, and `--workbench-hold DIR` pauses it before the last legacy release:
+the last legacy executor is held, every Stage Project has settled, and both
+switches are on. The hold ends when `DIR/resume` exists, or after `seconds` from
+`holding.json` (at most 40 minutes);
+it never decides the rollback verdict. The A02 kit has one Project per
+namespace, so it cannot host A14.
+
+```sh
+D=$DRV/stage-workbench-qualification; NS=tide-rb-$R8; WB=$SP/wb-$R8
+K=(--kubeconfig $KC --context $CTX --namespace $NS)
+mkdir -p $WB/hold $WB/out
+# 1. Before qualify starts: the tracker must see every Project from its creation.
+python3 $D/observations.py track "${K[@]}" --state $WB/state &
+python3 $DRV/stage-rollback-qualification/qualify.py execute "${TARGET[@]}" --namespace $NS \
+  "${IMAGES[@]}" --tide $S/tide --root $SP/rb-$R8 --workbench-hold $WB/hold &
+# 2. When $WB/hold/holding.json appears (about 45-60 min in): browser and port-forward.
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --remote-debugging-address=127.0.0.1 \
+  --remote-debugging-port=$DBG --user-data-dir="$(mktemp -d)" --lang=en-US about:blank &
+kubectl --kubeconfig $KC --context $CTX -n $NS port-forward --address=127.0.0.1 service/$NS-dashboard $DP:80 &
+ARGS="--dashboard-url http://127.0.0.1:$DP --debug-port $DBG --out $WB/out"
+# 3. A13's Project starts first; it runs while the settled procedures below read.
+python3 $D/observations.py replace "${K[@]}" --state $WB/state --name wb-replaced --manifest $SP/rb-$R8/stage-both-off.json --collect
+python3 $D/observations.py a18 "${K[@]}" --out $WB/a18.json --legacy legacy-source --legacy legacy-running \
+  --stage stage-imported --stage stage-dispatch-off --stage stage-both-off
+node $D/a18-continuity.mjs $ARGS --observations $WB/a18.json
+python3 $D/observations.py a16 "${K[@]}" --state $WB/state --out $WB/a16.json --project stage-imported
+node $D/a16-accounting-handoff.mjs $ARGS --observations $WB/a16.json
+python3 $D/observations.py a15 "${K[@]}" --state $WB/state --out $WB/a15.json --project stage-imported
+node $D/a15-inventory-streams.mjs $ARGS --observations $WB/a15.json
+# 4. A13 once wb-replaced is accepted (StageReady reason StageProjectAccepted).
+python3 $D/observations.py a13 "${K[@]}" --state $WB/state --out $WB/a13.json
+node $D/a13-selection.mjs $ARGS --observations $WB/a13.json
+# 5. A14 while legacy-running's last executor is held.
+python3 $D/observations.py a14 "${K[@]}" --state $WB/state --out $WB/a14.json \
+  --project legacy-running --other-project stage-imported --missing-replaced
+node $D/a14-resilience.mjs $ARGS --observations $WB/a14.json
+# 6. Hand the namespace back, then let qualify finish and clean up.
+python3 $D/observations.py retire "${K[@]}" --state $WB/state
+touch $WB/hold/resume $WB/state/stop
+```
+
+Why this order:
+
+- A16 and A15 read `stage-imported`, which settled before the hold. Dispatch
+  Jobs keep their receipts, and so their Pods, for their source's lifetime
+  (`internal/dispatch/podjob/jobspec.go`), and every manager start strips the
+  TTL a legacy Job still carries (`internal/budget/receipt_retention.go`), so
+  its inventory does not move under the driver.
+- A13 needs `wb-replaced` admitted; it starts at the beginning of the hold so its
+  run overlaps A18, A16 and A15.
+- A14 needs a running Pod for the whole driver: `legacy-running`'s held executor
+  runs until qualify releases it after the hold. For the same retention reason
+  no live Project loses a dispatch Pod, so the collected Pod is the one the
+  first `wb-replaced` instance took with it. `--collect` costs that instance's
+  first dispatch, usually its planner. Its owner is not in A's snapshot, so the
+  roster says the resource is absent, while the log pane still binds the URL's
+  exact Pod (`LogConsole.tsx`), the scope status still names it, and the API
+  refuses at the missing Job before ownership (`dispatch_logs.go`). A Pod that
+  vanishes while its owner stays cannot arise in this build without deleting a
+  controller-made Pod, which the producer never does.
+- `retire` before `resume`: qualify's cleanup would delete `wb-replaced` too, but
+  the producer removes what it created.
+
+A refused capture prints the fact it lacks; fix the cause or wait, then repeat
+the same command. Keep each `$WB/out/<procedure>/report.json`, the observations
+files and `$WB/state/track.json` with the rollback evidence.
+
 ## Not covered
 
 - **Rescope handoff text.** `/workbench` renders no rescope command; the only rescope commands live in `components/OversightSection.tsx`, which nothing mounts.
 - **Late responses applied after a Project switch.** Every workbench read uses an `AbortController`, so switching Projects cancels held reads before they can deliver. A14 records each held read as canceled or delivered and asserts that nothing from Project A appears.
 - **Scroll offsets across a full page reload.** The workbench persists layout and pins, not scroll offsets. A14 checks retention across Refresh and polling.
 - **Artifact link targets.** A16 checks provenance (commit, path, digest, source UID). It does not follow external links in rendered Markdown.
+- **Legacy approval and policy text.** A18 opens legacy panels and artifacts; it does not compare the legacy approval handoff or policy figures with controller state.
+- **Git-only artifact rows.** Accepted-artifact and acceptance-record rows exist only in the retained repository; `observations.py` records the CR-pinned references.
 
 ## Offline checks
 
@@ -175,6 +322,7 @@ from the Stage at the same generation and pending revision the browser will read
 D=scripts/stage-workbench-qualification
 for f in $D/*.mjs $D/lib/*.mjs $D/test/*.mjs; do node --check "$f"; done
 node --test $D/test/*.test.mjs
+(cd $D && python3 -B -m unittest -q test_observations)
 ```
 
 `test/contract.test.mjs` confirms that every selector, aria label, text and API

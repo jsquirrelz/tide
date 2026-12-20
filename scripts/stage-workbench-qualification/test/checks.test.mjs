@@ -139,7 +139,7 @@ test("sumByRole and expectedHandoffText", () => {
 });
 
 test("the example observations satisfy every procedure; gaps are named", () => {
-  for (const p of ["a13", "a14", "a15", "a16"]) assert.deepEqual(missingObservations(example, p), [], p);
+  for (const p of ["a13", "a14", "a15", "a16", "a18"]) assert.deepEqual(missingObservations(example, p), [], p);
   const partial = structuredClone(example);
   delete partial.a13.replaced;
   partial.a13.targets = partial.a13.targets.filter(t => t.kind !== "Task");
@@ -147,4 +147,14 @@ test("the example observations satisfy every procedure; gaps are named", () => {
   assert.deepEqual(missingObservations(partial, "a13"), ["a13.replaced.kind", "a13.replaced.name", "a13.replaced.oldUid", "a13.replaced.newUid", "a13.targets[kind=Task]"]);
   assert.deepEqual(missingObservations(partial, "a14"), ["a14.missingPod.podUid"]);
   assert.deepEqual(missingObservations({}, "a16").slice(0, 3), ["project.name", "project.namespace", "project.uid"]);
+  const legacyless = structuredClone(example);
+  legacyless.a18.legacyProjects[0].plans = [];
+  legacyless.a18.stageProjects = [];
+  assert.deepEqual(missingObservations(legacyless, "a18"), ["a18.legacyProjects[plans,Task]", "a18.stageProjects[0]"]);
+});
+
+test("a replaced Project must be the observed run under its current UID", () => {
+  const replaced = uid => ({ ...example, a13: { ...example.a13, replaced: { kind: "Project", name: project.name, oldUid: fakeUid(project.uid), newUid: uid } } });
+  assert.deepEqual(missingObservations(replaced(project.uid), "a13"), []);
+  assert.deepEqual(missingObservations(replaced(fakeUid(project.uid)), "a13"), ["a13.replaced[kind=Project]=project"]);
 });

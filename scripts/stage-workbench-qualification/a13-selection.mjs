@@ -141,9 +141,22 @@ await runProcedure("a13", async ({ session, recorder, observations: obs, shot, o
   await absent(task, fakeUid(task.uid), `collision:synthetic:${label(task)}`);
   await shot("collision-synthetic");
   const { replaced } = obs.a13;
-  await absent(replaced, replaced.oldUid, `collision:replaced-old:${replaced.kind}/${replaced.name}`);
-  await shot("collision-replaced-old");
-  const current = { kind: replaced.kind, name: replaced.name, uid: replaced.newUid };
+  const alerted = async () => (await session.waitFor(async () => { const v = await selection(); return v.alert ? v : undefined; }, 15000)) ?? await selection();
+  if (replaced.kind === "Project") {
+    // Stage and Task names are digests of their Project UID, so a Project name is
+    // the only scope name a run reuses. Its old UID must never reach the new run.
+    await session.navigate(workbenchURL(origin, { ...project, uid: replaced.oldUid }));
+    const o = await alerted();
+    recorder.check(`collision:replaced-old:Project/${replaced.name}`, { observed: { alert: o.alert, selected: o.selected }, expected: "Project identity changed", pass: !!o.alert?.includes("Project identity changed") && o.selected.length === 0 });
+    await shot("collision-replaced-old");
+    await session.navigate(projectLinkURL(origin, project, replaced.oldUid));
+    const l = await alerted();
+    recorder.check(`collision:replaced-old-link:Project/${replaced.name}`, { observed: { alert: l.alert, url: l.url }, expected: "Project UID does not match the run in inventory", pass: !!l.alert?.includes("Project UID does not match the run in inventory") && l.url.projectUid === replaced.oldUid });
+  } else {
+    await absent(replaced, replaced.oldUid, `collision:replaced-old:${replaced.kind}/${replaced.name}`);
+    await shot("collision-replaced-old");
+  }
+  const current = replaced.kind === "Project" ? root : { kind: replaced.kind, name: replaced.name, uid: replaced.newUid };
   await session.navigate(workbenchURL(origin, project, current));
   const n = await settle(current);
   recorder.check(`collision:replaced-new:${replaced.kind}/${replaced.name}`, { observed: { uid: n.url.uid, status: n.status, selected: n.selected }, expected: { uid: replaced.newUid, selected: 1 }, pass: n.url.uid === replaced.newUid && n.selected.length === 1 && !n.status?.includes("absent") && n.status?.includes(`Resource UID ${replaced.newUid}`) });

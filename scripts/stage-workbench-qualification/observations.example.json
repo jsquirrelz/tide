@@ -66,5 +66,20 @@
         "handoff": { "unavailableReason": "Stage revision approval applies to a Stage, not a Project or Task." }
       }
     ]
+  },
+  "a18": {
+    "legacyProjects": [
+      {
+        "name": "legacy-running", "namespace": "stage-a02-r", "uid": "6f1c2a10-3333-4aaa-8aaa-000000000001",
+        "scopes": [
+          { "kind": "Milestone", "name": "legacy-running", "uid": "6f1c2a10-3333-4aaa-8aaa-000000000002" },
+          { "kind": "Phase", "name": "legacy-running", "uid": "6f1c2a10-3333-4aaa-8aaa-000000000003" },
+          { "kind": "Plan", "name": "legacy-running", "uid": "6f1c2a10-3333-4aaa-8aaa-000000000004" },
+          { "kind": "Task", "name": "legacy-hold-1", "uid": "6f1c2a10-3333-4aaa-8aaa-000000000005" }
+        ],
+        "plans": [{ "name": "legacy-running", "uid": "6f1c2a10-3333-4aaa-8aaa-000000000004", "tasks": ["legacy-hold-1"] }]
+      }
+    ],
+    "stageProjects": [{ "name": "repository-a02", "namespace": "stage-a02-r", "uid": "6f1c2a10-1111-4aaa-8aaa-000000000001" }]
   }
 }
