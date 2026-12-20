@@ -891,12 +891,15 @@ class Admission(base.Qualification):
             s = self.snapshot()
             stage = roots_of(s, self.project('a05', s))['gated']
             view = stage_view(s, stage)
-            return (stage, view) if view['admitted'] == dict(revision=1, planDigest=first['plan']['digest']) and view['pending'] \
+            # A repair revision replaces the admission: revision 1's seal stays in the retained evaluator input, so the
+            # repaired Stage holds no admitted revision while revision 2 waits (stage-schema.md, repairable verdicts).
+            return (stage, view) if view['admitted'] is None and view['pending'] \
                 and view['pending']['revision'] == 2 and view['ready']['reason'] == 'ApprovalRequired' else None
         gated, second = self.wait('material revision 2', republished, 900)
-        self.check('A05.r2-published', 'revision 1 sealed, then a material revision 2 is pending and held; the stored approval is still revision 1',
-                   dict(first=first, second=second),
-                   second['plan'] == dict(revision=2, digest=second['pending']['planDigest'])
+        evaluated = (gated['status'].get('verificationExecution') or {}).get('targetRevision')
+        self.check('A05.r2-published', 'revision 1 sealed and evaluated, then a material repair revision 2 is pending and held with no '
+                   'admitted revision; the stored approval is still revision 1', dict(first=first, second=second, evaluatedRevision=evaluated),
+                   evaluated == 1 and second['plan'] == dict(revision=2, digest=second['pending']['planDigest'])
                    and second['pending']['planDigest'] != first['plan']['digest'] and second['children'] == []
                    and second['approval'] == dict(revision=1, planDigest=first['plan']['digest']))
 
@@ -931,7 +934,7 @@ class Admission(base.Qualification):
         held = self.quiet('stale binding', unchanged)
         self.check('A05.held-under-stale', 'revision 2 creates no child and no Job while only the stale approval exists',
                    dict(state=held), held == baseline and held['gated']['children'] == []
-                   and held['gated']['admitted'] == dict(revision=1, planDigest=first['plan']['digest']))
+                   and held['gated']['admitted'] is None)
         code, output, _ = self.approve_current('a05', 'gated', 2, second['plan']['digest'])
 
         def admitted():

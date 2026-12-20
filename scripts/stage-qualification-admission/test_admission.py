@@ -313,6 +313,7 @@ class Cluster(base.Runner):
         if not plan['manifest']['children'] and admitted['key']['revision'] == 1 and repairs and not status.get('repairRevision') \
                 and fixture_server.outcome(self.subject(plan))['verdict'] == 'REPAIRABLE':
             status['repairRevision'] = 2
+            status['verificationExecution'] = dict(targetRevision=1, settled=True)
             status['conditions'] = [dict(type='Ready', status='False', reason='StageRepairRequested', message='')]
             self.touch(stage)
 
@@ -328,6 +329,9 @@ class Cluster(base.Runner):
         self.plans[stage['metadata']['uid'], revision] = plan
         stage['spec']['plan'] = dict(revision=revision, digest=digest, childMode=plan['manifest']['childMode'])
         stage['status']['pendingRevision'] = dict(key=dict(revision=revision, planDigest=digest), childMode=plan['manifest']['childMode'])
+        if revision == stage['status'].get('repairRevision'):
+            # A repair revision replaces the admission; the evaluated seal stays in the retained evaluator input.
+            stage['status']['admittedRevision'] = None
         stage['status']['plannerExecution']['settled'] = True
         stage['metadata']['generation'] += 1
         self.touch(stage)
