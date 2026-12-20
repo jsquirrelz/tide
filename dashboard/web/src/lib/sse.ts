@@ -149,6 +149,12 @@ export type SSEStreamOptions = {
    * onMessage ref idiom so callback-identity changes never reopen the stream.
    */
   onTerminal?: (type: string, e: MessageEvent) => void;
+  /**
+   * Ref-held callback fired synchronously when a connection opens, before any
+   * of its messages. A server that re-sends its tail on every new stream lets
+   * the consumer restart its buffer here.
+   */
+  onOpen?: () => void;
 };
 
 /**
@@ -183,6 +189,8 @@ export function useSSEStream(
   // onMessageRef).
   const onTerminalRef = useRef<SSEStreamOptions["onTerminal"]>(options?.onTerminal);
   onTerminalRef.current = options?.onTerminal;
+  const onOpenRef = useRef<SSEStreamOptions["onOpen"]>(options?.onOpen);
+  onOpenRef.current = options?.onOpen;
   const retainEventsRef = useRef(options?.retainEvents !== false);
   retainEventsRef.current = options?.retainEvents !== false;
   const terminalTypesRef = useRef<readonly string[] | undefined>(
@@ -220,6 +228,11 @@ export function useSSEStream(
         if (!current()) return;
         attemptRef.current = 0;
         resultRef.current = { ...resultRef.current, state: "connected" };
+        try {
+          onOpenRef.current?.();
+        } catch {
+          /* consumer-thrown errors must not poison the stream */
+        }
         forceRender();
       };
 

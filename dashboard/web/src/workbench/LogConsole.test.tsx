@@ -39,6 +39,24 @@ it("ignores late log, terminal and transport callbacks from the previous connect
   expect(Source.instances).toHaveLength(2);
 });
 
+it("replaces the buffer with the tail the server re-sends after an automatic reconnect", () => {
+  render(<LogConsole selection={selection} onSelect={vi.fn()} />);
+  const first = Source.instances[0];
+  act(() => {
+    first.onopen?.();
+    for (const data of ["line 1", "line 2"]) first.onmessage?.(new MessageEvent("message", { data }));
+    first.onerror?.();
+    vi.advanceTimersByTime(1000);
+  });
+  const second = Source.instances[1];
+  act(() => {
+    second.onopen?.();
+    for (const data of ["line 1", "line 2", "line 3"]) second.onmessage?.(new MessageEvent("message", { data }));
+  });
+  expect(screen.getByLabelText("Logs from pod/subagent").textContent).toBe("line 1\nline 2\nline 3");
+  expect(screen.getByText("3 retained lines")).toBeInTheDocument();
+});
+
 it("bounds long lines and aggregate retention while keeping the newest output", () => {
   let lines: string[] = [];
   for (let i = 0; i < 1100; i++) lines = appendLog(lines, `${i}`);

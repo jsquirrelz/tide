@@ -22,6 +22,8 @@ function BoundLog({ dispatch, announce }: { dispatch: DispatchKey; announce: boo
   const stream = useSSEStream(`/api/v1/projects/${encodeURIComponent(project.name)}/dispatch-log?${params}`, {
     terminalEventTypes: ["ended", "source-error", "idle-timeout"],
     retainEvents: false,
+    // dispatch-log re-sends its tail on every new stream, so each connection restarts the buffer.
+    onOpen: () => setLines([]),
     onMessage: event => setLines(current => appendLog(current, String(event.data))),
     onTerminal: (type, event) => { if (type === "source-error") { try { const detail: unknown = JSON.parse(String(event.data)).error; setError(typeof detail === "string" ? detail : "Source unavailable"); } catch { setError("Source unavailable"); } } },
   });
