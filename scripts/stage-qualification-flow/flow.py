@@ -443,23 +443,43 @@ class Flow(qualify.Qualification):
         items = json.loads(self.kubectl('get', 'projects,stages,tasks', '-n', self.target.namespace, '-o', 'json'))['items']
         return {kind: [v for v in items if v['kind'] == kind] for kind in ('Project', 'Stage', 'Task')}
 
-    def budget(self, name, uid):
-        path = f'/api/v1/namespaces/{self.target.namespace}/services/{self.target.namespace}-dashboard:80/proxy/api/v1'
+    def dashboard(self, route):
+        """One dashboard API read through the API server's Service proxy: (value, None) or (None, reason).
+
+        The reason keeps kubectl's own message, which carries the dashboard's HTTP
+        status and body, so an unobservable read names its cause in the evidence.
+        """
+        ns = self.target.namespace
+        path = f'/api/v1/namespaces/{ns}/services/{ns}-dashboard:80/proxy/api/v1/{route}'
+        # stdout stays the bare response; stderr follows the exit marker.
+        script = 'exec 3>&1; err=$("$@" 2>&1 1>&3); status=$?; printf "\\n%s%s\\n%s" "dashboard-exit=" "$status" "$err"'
         try:
-            return json.loads(self.kubectl('get', '--raw', f'{path}/projects/{name}/budget?namespace={self.target.namespace}&projectUid={uid}&scopeUid={uid}'))
-        except (Failure, ValueError):
-            return None
+            output = self.call('kubectl get', ['sh', '-c', script, 'sh', *self.kubectl_args('get', '--raw', path)], allow_nonzero=True).decode()
+        except Failure as error:
+            return None, str(error)[:300]
+        body, _, rest = output.rpartition('dashboard-exit=')
+        status, _, message = rest.partition('\n')
+        if status.strip() != '0':
+            return None, ' '.join(message.split())[:300] or 'kubectl exit ' + status.strip()
+        try:
+            return json.loads(body), None
+        except ValueError:
+            return None, 'unparseable dashboard response'
+
+    def budget(self, name, uid):
+        ns = self.target.namespace
+        return self.dashboard(f'projects/{name}/budget?namespace={ns}&projectUid={uid}&scopeUid={uid}')
 
     def history(self, name, uid):
-        """Dispatch rows including retained receipts, or None when the archive is not covered."""
-        path = f'/api/v1/namespaces/{self.target.namespace}/services/{self.target.namespace}-dashboard:80/proxy/api/v1'
-        try:
-            inventory = json.loads(self.kubectl('get', '--raw', f'{path}/projects/{name}/dispatches?namespace={self.target.namespace}&projectUid={uid}'))
-        except (Failure, ValueError):
-            return None
-        if inventory.get('projectUid') != uid or inventory.get('coverage', '').startswith('Current Jobs and Pods only'):
-            return None
-        return inventory.get('dispatches')
+        """Dispatch rows including retained receipts, or None and why the archive is not covered."""
+        inventory, reason = self.dashboard(f'projects/{name}/dispatches?namespace={self.target.namespace}&projectUid={uid}')
+        if inventory is None:
+            return None, reason
+        if inventory.get('projectUid') != uid:
+            return None, 'dispatch inventory names another Project'
+        if inventory.get('coverage', '').startswith('Current Jobs and Pods only'):
+            return None, inventory['coverage']
+        return inventory.get('dispatches'), None
 
     def root_stage(self, snapshot, uid):
         roots = [s for s in members(snapshot, uid, 'Stage') if s['spec']['parentRef']['kind'] == 'Project']
@@ -615,6 +635,17 @@ class Flow(qualify.Qualification):
             keep(name + '.log', lambda pod=pod: self.manager_log(pod))
             if restarts(pod):
                 keep(name + '-previous.log', lambda pod=pod: self.manager_log(pod, '--previous'))
+        # The dashboard's request log holds the status and duration of every accounting read.
+        try:
+            dashboards = self.items('pods', '-n', self.target.namespace, '-l', 'app.kubernetes.io/name=tide-dashboard')
+        except Exception as error:
+            dashboards = []
+            self.event('preserve-failed', procedure=procedure, file=procedure + '-dashboard-*.log', error=f'{type(error).__name__}: {error}'[:300])
+        for pod in dashboards:
+            name = f"{procedure}-dashboard-{pod['metadata']['uid']}"
+            keep(name + '.log', lambda pod=pod: self.pod_log(pod))
+            if any(status.get('restartCount') for status in container_statuses(pod)):
+                keep(name + '-previous.log', lambda pod=pod: self.pod_log(pod, '--previous'))
 
         snapshot = {}
 
@@ -791,8 +822,9 @@ class Flow(qualify.Qualification):
                 stable.clear()
                 final.clear()
                 return None
-            budget, history = self.budget(name, uid), self.history(name, uid)
+            (budget, budget_error), (history, history_error) = self.budget(name, uid), self.history(name, uid)
             passed, observed = settlement(snapshot, project, budget, unknown, history)
+            observed.update({k: v for k, v in (('budgetError', budget_error), ('historyError', history_error)) if v})
             observed['accepted'] = is_accepted
             last.update(observed, quiet=True)
             signature = sorted((r['id'], r['state'], r['cents']) for r in receipts(snapshot, uid))

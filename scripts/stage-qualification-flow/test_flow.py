@@ -38,6 +38,7 @@ class World(qualify.Runner):
         self.projects, self.stages, self.tasks, self.jobs, self.pods = {}, {}, {}, {}, {}
         self.replicas, self.manager, self.lease, self.lease_expiry = 1, None, '', 0.
         self.deleted, self.commands, self.logs_refused = [], [], False
+        self.dashboard_refusal, self.dashboard_pod = '', None
         # Fixture holds, as the flow layer serves them: every hold starts closed.
         self.gates, self.gate_log, self.created = {}, [], []
         self.spawn()
@@ -208,6 +209,12 @@ class World(qualify.Runner):
             assert command[:2] == ['apply', '-f'], command
             self.create(json.loads(pathlib.Path(command[2]).read_text()))
             return b''
+        if args[:2] == ['sh', '-c'] and 'dashboard-exit=' in args[2]:
+            # Flow.dashboard: the response, then the exit marker and kubectl's own message.
+            assert allow_nonzero and args[4:7] == ['kubectl', '--kubeconfig', '/fixture/kubeconfig'], args
+            if self.dashboard_refusal:
+                return b'\ndashboard-exit=1\n' + self.dashboard_refusal.encode()
+            return self.call(args[4:]) + b'\ndashboard-exit=0\n'
         assert args[:5] == ['kubectl', '--kubeconfig', '/fixture/kubeconfig', '--context', 'fixture'], args
         return self.kubectl(args[6:], input_bytes)
 
@@ -236,6 +243,8 @@ class World(qualify.Runner):
                 raise flow.Failure('kubectl logs: direct process nonzero exit')
             if '--previous' in args:
                 restarted = any(s.get('restartCount') for p in self.pods.values() if p['name'] == args[3] for s in flow.container_statuses(p))
+                if self.dashboard_pod and self.dashboard_pod['metadata']['name'] == args[3]:
+                    restarted = any(s.get('restartCount') for s in flow.container_statuses(self.dashboard_pod))
                 if not restarted and not self.manager.get('crashed'):
                     raise flow.Failure('previous terminated container not found')
                 return f'previous log of {args[3]}\n'.encode()
@@ -306,6 +315,8 @@ class World(qualify.Runner):
                     if e and e.get('state') == 'Running' and e['jobUID'] in shown and not e.get('swapped'):
                         e['swapped'], e['jobUID'] = True, self.create_job(e, 5)
             return json.dumps(dict(items=self.objects(args[0]))).encode()
+        if args[0] == 'pods' and 'app.kubernetes.io/name=tide-dashboard' in args:
+            return json.dumps(dict(items=[self.dashboard_pod] if self.dashboard_pod else [])).encode()
         if args[0] == 'pods':
             return json.dumps(dict(items=[self.manager_pod()] if self.manager else [])).encode()
         if args[0] == 'deployments':
@@ -450,6 +461,18 @@ class FailureRetentionTests(unittest.TestCase):
             restarts = [e for e in f.events if e['step'] == 'manager-restarts']
             self.assertEqual(restarts[-1]['managers'][0]['restartCount'], 1)
             self.assertEqual(restarts[-1]['managers'][0]['lastState'], dict(terminated=dict(exitCode=1, reason='Error')))
+
+    def test_a_failed_procedure_keeps_the_dashboard_log(self):
+        for restarted in (False, True):
+            with self.subTest(restarted=restarted), tempfile.TemporaryDirectory() as directory:
+                world = World()
+                world.dashboard_pod = dict(metadata=dict(name='tide-dashboard-x', uid='d-uid'),
+                                           status=dict(containerStatuses=[dict(name='dashboard', restartCount=int(restarted))]))
+                self.retained(world, directory).retain_failure('A08')
+                root = pathlib.Path(directory)
+                self.assertEqual((root / 'A08-dashboard-d-uid.log').read_text(), 'log of tide-dashboard-x\n')
+                previous = root / 'A08-dashboard-d-uid-previous.log'
+                self.assertEqual(previous.read_text() if previous.exists() else None, 'previous log of tide-dashboard-x\n' if restarted else None)
 
     def retained(self, world, directory, procedure='A08'):
         f = flow.Flow(target(), directory, (procedure,), world, world.sleep)
@@ -700,7 +723,7 @@ class SettledTests(unittest.TestCase):
 
     def test_an_unobservable_read_never_counts_as_stable(self):
         def missing(read):
-            return lambda f: setattr(f, read, lambda name, uid: None)
+            return lambda f: setattr(f, read, lambda name, uid: (None, 'refused'))
 
         def intermittent(read):
             def patch(f):
@@ -708,7 +731,7 @@ class SettledTests(unittest.TestCase):
 
                 def flaky(name, uid):
                     count.append(1)
-                    return None if len(count) % 5 == 0 else real(name, uid)
+                    return (None, 'refused') if len(count) % 5 == 0 else real(name, uid)
                 setattr(f, read, flaky)
             return patch
 
@@ -729,6 +752,29 @@ class SettledTests(unittest.TestCase):
                 self.assertFalse(passed)
                 self.assertNotIn('final', observed)
                 self.assertGreater(after, qualify.STEP_SECONDS - 200, 'an unobservable outcome waits out its step')
+
+
+    def test_an_unobservable_dashboard_read_names_its_cause(self):
+        refusal = 'Error from server (ServiceUnavailable): project accounting recheck failed'
+        passed, observed, _ = self.settle(patch=lambda f: setattr(f.processes, 'dashboard_refusal', refusal))
+        self.assertFalse(passed)
+        self.assertEqual((observed['budgetError'], observed['historyError']), (refusal, refusal))
+        self.assertIn('dashboard budget unobservable', observed['problems'])
+        self.assertIn('retained dispatch history unobservable', observed['problems'])
+        passed, observed, _ = self.settle()
+        self.assertTrue(passed)
+        self.assertNotIn('budgetError', observed)
+        self.assertNotIn('historyError', observed)
+
+    def test_history_without_the_archive_names_the_coverage(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        coverage = 'Current Jobs and Pods only. Retained settlement history is unavailable.'
+        for inventory, expected in ((dict(projectUid='P', coverage=coverage, dispatches=[]), (None, coverage)),
+                                    (dict(projectUid='other', coverage='', dispatches=[]), (None, 'dispatch inventory names another Project')),
+                                    (dict(projectUid='P', coverage='Current Jobs and Pods plus settled Jobs', dispatches=[1]), ([1], None))):
+            with self.subTest(expected=expected):
+                f.dashboard = lambda route, inventory=inventory: (inventory, None)
+                self.assertEqual(f.history('p', 'P'), expected)
 
 
 class PlanDigestTests(unittest.TestCase):
