@@ -54,6 +54,9 @@ func TestReconcileExitPollsDeclaredOutcomesWithoutError(t *testing.T) {
 		// the condition-write join, each a single-cause wrap.
 		{"verifier capacity", ctrl.Result{RequeueAfter: time.Second}, errors.Join(prerequisiteOutcome(errors.Join(fmt.Errorf("project %w", stageadmission.ErrVerifierCapacityFull), nil, nil)), nil), ctrl.Result{RequeueAfter: 5 * time.Second}, false},
 		{"parked window", ctrl.Result{}, exhausted, ctrl.Result{RequeueAfter: parkedBackstop}, false},
+		// An optimistic read race keeps its text and polls one fresh read later.
+		{"observation race", ctrl.Result{RequeueAfter: 30 * time.Second}, fmt.Errorf("observe Task acceptance: %w", stageadmission.ErrNativeReferencesChanged), ctrl.Result{RequeueAfter: time.Second}, false},
+		{"observation race joined with a failure", ctrl.Result{}, errors.Join(stageadmission.ErrInventoryVersionChanged, failure), ctrl.Result{}, true},
 		{"contention joined with a failure", ctrl.Result{RequeueAfter: time.Second}, errors.Join(busy, failure), ctrl.Result{RequeueAfter: time.Second}, true},
 		{"other failure", ctrl.Result{}, failure, ctrl.Result{}, true},
 		{"success", ctrl.Result{RequeueAfter: 30 * time.Second}, nil, ctrl.Result{RequeueAfter: 30 * time.Second}, false},
@@ -69,20 +72,23 @@ func TestReconcileExitPollsDeclaredOutcomesWithoutError(t *testing.T) {
 }
 
 func TestReconcilersRetryLeaseContentionWithoutErrorBackoff(t *testing.T) {
-	base := newFakeClientForController(t)
-	scheme := base.Scheme()
-	busy := interceptor.NewClient(base.(client.WithWatch), interceptor.Funcs{
-		Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
-			return fmt.Errorf("read: %w", stageadmission.ErrAdmissionLeaseBusy)
-		},
-	})
-	req := ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "ns", Name: "contended"}}
-	stage := &StageReconciler{Client: busy, APIReader: busy, Scheme: scheme}
-	task := &TaskReconciler{Client: busy, Scheme: scheme, Deps: TaskReconcilerDeps{Reservations: budget.NewReservationStore()}}
-	for name, reconcile := range map[string]func(context.Context, ctrl.Request) (ctrl.Result, error){"stage": stage.Reconcile, "task": task.Reconcile} {
-		result, err := reconcile(context.Background(), req)
-		if err != nil || result.RequeueAfter != time.Second {
-			t.Fatalf("%s reconciler returned %+v, %v", name, result, err)
+	// Contention and an optimistic read race both reach the exit as one cause.
+	for hold, cause := range map[string]error{"contention": stageadmission.ErrAdmissionLeaseBusy, "observation race": stageadmission.ErrInventoryVersionChanged} {
+		base := newFakeClientForController(t)
+		scheme := base.Scheme()
+		held := interceptor.NewClient(base.(client.WithWatch), interceptor.Funcs{
+			Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+				return fmt.Errorf("read: %w", cause)
+			},
+		})
+		req := ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "ns", Name: "contended"}}
+		stage := &StageReconciler{Client: held, APIReader: held, Scheme: scheme}
+		task := &TaskReconciler{Client: held, Scheme: scheme, Deps: TaskReconcilerDeps{Reservations: budget.NewReservationStore()}}
+		for name, reconcile := range map[string]func(context.Context, ctrl.Request) (ctrl.Result, error){"stage": stage.Reconcile, "task": task.Reconcile} {
+			result, err := reconcile(context.Background(), req)
+			if err != nil || result.RequeueAfter != time.Second {
+				t.Fatalf("%s reconciler returned %+v, %v for %s", name, result, err, hold)
+			}
 		}
 	}
 }

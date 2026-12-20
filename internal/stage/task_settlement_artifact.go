@@ -92,8 +92,8 @@ func (w TaskSettlementWriter) Persist(ctx context.Context, expected *tidev1.Task
 		if err := w.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 			return err
 		}
-		if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || !reflect.DeepEqual(current.Spec.ProjectRef, expected.Spec.ProjectRef) || !reflect.DeepEqual(current.Spec.StageRef, expected.Spec.StageRef) || !reflect.DeepEqual(current.Status.StageExecution, expected.Status.StageExecution) {
-			return fmt.Errorf("task changed during settlement retention")
+		if err := FenceVersion("task changed during settlement retention", expected, &current, reflect.DeepEqual(current.Spec.ProjectRef, expected.Spec.ProjectRef) && reflect.DeepEqual(current.Spec.StageRef, expected.Spec.StageRef) && reflect.DeepEqual(current.Status.StageExecution, expected.Status.StageExecution)); err != nil {
+			return err
 		}
 		return w.Check(ctx, current.DeepCopy())
 	}

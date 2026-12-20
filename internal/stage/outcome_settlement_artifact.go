@@ -378,8 +378,8 @@ func (w OutcomeSettlementWriter) checkCurrent(ctx context.Context, expected *tid
 	if err := w.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 		return err
 	}
-	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || !reflect.DeepEqual(current.Spec.ProjectRef, expected.Spec.ProjectRef) || !reflect.DeepEqual(current.Spec.ParentRef, expected.Spec.ParentRef) || !reflect.DeepEqual(current.Spec.ParentAdmission, expected.Spec.ParentAdmission) || !reflect.DeepEqual(current.Status.VerificationExecution, expected.Status.VerificationExecution) || !reflect.DeepEqual(current.Status.PlannerExecution, expected.Status.PlannerExecution) || !slices.Contains(current.Finalizers, "tideproject.k8s/stage-accounting") {
-		return fmt.Errorf("stage changed during settlement retention")
+	if err := FenceVersion("stage changed during settlement retention", expected, &current, reflect.DeepEqual(current.Spec.ProjectRef, expected.Spec.ProjectRef) && reflect.DeepEqual(current.Spec.ParentRef, expected.Spec.ParentRef) && reflect.DeepEqual(current.Spec.ParentAdmission, expected.Spec.ParentAdmission) && reflect.DeepEqual(current.Status.VerificationExecution, expected.Status.VerificationExecution) && reflect.DeepEqual(current.Status.PlannerExecution, expected.Status.PlannerExecution) && slices.Contains(current.Finalizers, "tideproject.k8s/stage-accounting")); err != nil {
+		return err
 	}
 	return w.Check(ctx, current.DeepCopy())
 }

@@ -41,8 +41,8 @@ func (r *TaskReconciler) verifyStageTaskDispatchInput(ctx context.Context, repo 
 	if err != nil {
 		return nil, err
 	}
-	if ancestry.Project.UID != project.UID || ancestry.Project.ResourceVersion != project.ResourceVersion {
-		return nil, fmt.Errorf("project changed during Task runtime resolution")
+	if err := stageadmission.FenceVersion("project changed during Task runtime resolution", project, ancestry.Project, true); err != nil {
+		return nil, err
 	}
 	provider, image, caps, err := resolveStageTaskRuntime(ancestry.Project, task, r.Deps.HelmProviderDefaults)
 	if err != nil {

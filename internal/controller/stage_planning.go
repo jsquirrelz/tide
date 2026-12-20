@@ -73,8 +73,11 @@ func (r *StageReconciler) reconcileStagePlannerIntent(ctx context.Context, scope
 	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(scope), &fresh); err != nil {
 		return ctrl.Result{}, err
 	}
-	if fresh.UID != scope.UID || !fresh.DeletionTimestamp.IsZero() || workErr == nil && fresh.Generation != scope.Generation {
+	if fresh.UID != scope.UID || !fresh.DeletionTimestamp.IsZero() {
 		return ctrl.Result{}, fmt.Errorf("stage changed during planning preparation")
+	}
+	if workErr == nil && fresh.Generation != scope.Generation {
+		return ctrl.Result{}, stageadmission.ObservationChanged("stage changed during planning preparation")
 	}
 	before := fresh.DeepCopy()
 	condition.ObservedGeneration = fresh.Generation
@@ -162,8 +165,8 @@ func (r *StageReconciler) stageIntentWriter(repo *gogit.Repository, project *tid
 		if err != nil {
 			return err
 		}
-		if owner.UID != project.UID || owner.ResourceVersion != project.ResourceVersion || string(a) != string(b) {
-			return fmt.Errorf("stage planning inputs changed during preparation")
+		if err := stageadmission.FenceVersion("stage planning inputs changed during preparation", project, owner, string(a) == string(b)); err != nil {
+			return err
 		}
 		return lease.CheckProject(checkCtx, project)
 	}}
@@ -369,8 +372,8 @@ func fenceStagePlannerAncestry(ctx context.Context, reader client.Reader, ancest
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), actual); err != nil {
 			return err
 		}
-		if actual.GetUID() != expected.GetUID() || actual.GetResourceVersion() != expected.GetResourceVersion() || !actual.GetDeletionTimestamp().IsZero() {
-			return fmt.Errorf("planning ancestry changed during verification")
+		if err := stageadmission.FenceVersion("planning ancestry changed during verification", expected, actual, actual.GetDeletionTimestamp().IsZero()); err != nil {
+			return err
 		}
 	}
 	return nil

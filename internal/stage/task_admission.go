@@ -95,7 +95,7 @@ func verifyTaskAdmissionWithAncestry(ctx context.Context, reader client.Reader, 
 	}
 	for _, scope := range ancestry.Stages {
 		if graph.ResourceVersions[string(scope.UID)] != scope.ResourceVersion {
-			return fmt.Errorf("task ancestor changed during verification")
+			return ObservationChanged("task ancestor changed during verification")
 		}
 	}
 	if graph.ResourceVersions[string(expected.UID)] != expected.ResourceVersion {
@@ -191,8 +191,8 @@ func fenceTaskAdmission(ctx context.Context, reader client.Reader, inventory *Pr
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(observed), fresh); err != nil {
 			return err
 		}
-		if fresh.GetUID() != observed.GetUID() || fresh.GetResourceVersion() != observed.GetResourceVersion() || !fresh.GetDeletionTimestamp().IsZero() {
-			return fmt.Errorf("task containing admission changed during verification")
+		if err := FenceVersion("task containing admission changed during verification", observed, fresh, fresh.GetDeletionTimestamp().IsZero()); err != nil {
+			return err
 		}
 	}
 	return nil

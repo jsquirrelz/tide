@@ -23,6 +23,7 @@ import (
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/stage"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -109,8 +110,8 @@ func (a StageTaskReservationAdmission) admit(ctx context.Context, expected, curr
 	if err := a.Reader.Get(ctx, client.ObjectKeyFromObject(project), &freshProject); err != nil {
 		return nil, err
 	}
-	if freshProject.UID != project.UID || freshProject.ResourceVersion != project.ResourceVersion {
-		return nil, fmt.Errorf("project changed during reservation admission")
+	if err := stage.FenceVersion("project changed during reservation admission", project, &freshProject, true); err != nil {
+		return nil, err
 	}
 	if err := a.Check(ctx, freshProject.DeepCopy(), current.DeepCopy()); err != nil {
 		return nil, err

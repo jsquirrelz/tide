@@ -19,7 +19,6 @@ package controller
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"time"
 
@@ -102,8 +101,8 @@ func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context,
 		if err := r.SettlementReader.Get(ctx, client.ObjectKeyFromObject(project), &current); err != nil {
 			return err
 		}
-		if current.UID != project.UID || current.ResourceVersion != project.ResourceVersion || !current.DeletionTimestamp.IsZero() || current.Status.Budget.PendingUsage != nil {
-			return fmt.Errorf("project changed during acceptance observation")
+		if err := stageadmission.FenceVersion("project changed during acceptance observation", project, &current, current.DeletionTimestamp.IsZero() && current.Status.Budget.PendingUsage == nil); err != nil {
+			return err
 		}
 		if err := lease.CheckProject(ctx, &current); err != nil {
 			return err

@@ -103,8 +103,11 @@ func (r *StageReconciler) reconcileStageOutcomeIntent(ctx context.Context, scope
 	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(scope), &fresh); err != nil {
 		return ctrl.Result{}, err
 	}
-	if fresh.UID != scope.UID || fresh.Generation != scope.Generation || !fresh.DeletionTimestamp.IsZero() {
+	if fresh.UID != scope.UID || !fresh.DeletionTimestamp.IsZero() {
 		return ctrl.Result{}, fmt.Errorf("stage changed during outcome preparation")
+	}
+	if fresh.Generation != scope.Generation {
+		return ctrl.Result{}, stageadmission.ObservationChanged("stage changed during outcome preparation")
 	}
 	if condition.Status == metav1.ConditionTrue && (fresh.Status.VerificationExecution == nil || fresh.Status.VerificationExecution.ID != observed.Status.VerificationExecution.ID || strictFence && fresh.ResourceVersion != observed.ResourceVersion) {
 		return ctrl.Result{}, fmt.Errorf("stage changed after outcome preparation")

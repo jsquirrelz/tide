@@ -567,7 +567,13 @@ func TestStageTaskCheckArchivedCleanupFences(t *testing.T) {
 				}
 			}
 			result, err := f.r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(f.task)})
-			if wantError != (err != nil) {
+			rejected := err != nil
+			if mode == "owner changed before delete" {
+				// A new owner version is an observation race: it polls one
+				// fresh read later and never deletes on the stale observation.
+				rejected = err == nil && result.RequeueAfter == time.Second
+			}
+			if wantError != rejected {
 				t.Fatal("cleanup fence or authorized recovery differed", result, err)
 			}
 			var remaining batchv1.Job

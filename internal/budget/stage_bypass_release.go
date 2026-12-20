@@ -22,6 +22,7 @@ import (
 	"slices"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/stage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -67,8 +68,8 @@ func releaseStageLaneBypassClaim(ctx context.Context, reader client.Reader, writ
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(&scope), &fresh); err != nil {
 		return err
 	}
-	if fresh.UID != scope.UID || fresh.ResourceVersion != scope.ResourceVersion {
-		return fmt.Errorf("stage changed during bypass release")
+	if err := stage.FenceVersion("stage changed during bypass release", &scope, &fresh, true); err != nil {
+		return err
 	}
 	before := project.DeepCopy()
 	delete(project.Annotations, StageBypassClaimAnnotation)

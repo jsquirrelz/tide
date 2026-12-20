@@ -144,8 +144,8 @@ func (o *currentObservation) fence(ctx context.Context) error {
 		if err := o.Reader.Get(ctx, id.name, fresh); err != nil {
 			return err
 		}
-		if fresh.GetUID() != observed.GetUID() || fresh.GetResourceVersion() != observed.GetResourceVersion() || !reflect.DeepEqual(fresh.GetDeletionTimestamp(), observed.GetDeletionTimestamp()) {
-			return fmt.Errorf("current API evidence changed during observation")
+		if err := FenceVersion("current API evidence changed during observation", observed, fresh, reflect.DeepEqual(fresh.GetDeletionTimestamp(), observed.GetDeletionTimestamp())); err != nil {
+			return err
 		}
 	}
 	return ctx.Err()
@@ -175,7 +175,7 @@ func (o *currentObservation) fenceInventory(ctx context.Context) error {
 	}
 	for _, scope := range before.Scopes {
 		if scope.Scope.Kind == kindStage && before.ResourceVersions[scope.Scope.UID] != after.ResourceVersions[scope.Scope.UID] {
-			return fmt.Errorf("current Stage changed during observation")
+			return ObservationChanged("current Stage changed during observation")
 		}
 	}
 	return nil

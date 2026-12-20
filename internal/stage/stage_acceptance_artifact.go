@@ -119,8 +119,8 @@ func (w StageAcceptanceWriter) check(ctx context.Context, expected *tidev1.Stage
 	if err := w.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 		return err
 	}
-	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion {
-		return fmt.Errorf("stage changed during acceptance publication")
+	if err := FenceVersion("stage changed during acceptance publication", expected, &current, true); err != nil {
+		return err
 	}
 	if err := verifyCurrentStageAcceptance(ctx, w.Reader, w.Repository, &current, record); err != nil {
 		return err
@@ -145,8 +145,8 @@ func (w StageAcceptanceWriter) check(ctx context.Context, expected *tidev1.Stage
 		if err := w.Reader.Get(ctx, client.ObjectKeyFromObject(observed), fresh); err != nil {
 			return err
 		}
-		if fresh.GetUID() != observed.GetUID() || fresh.GetResourceVersion() != observed.GetResourceVersion() {
-			return fmt.Errorf("stage acceptance ancestry changed during authority check")
+		if err := FenceVersion("stage acceptance ancestry changed during authority check", observed, fresh, true); err != nil {
+			return err
 		}
 	}
 	return verifyCurrentStageAcceptance(ctx, w.Reader, w.Repository, &current, record)

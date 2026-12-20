@@ -85,8 +85,8 @@ func (r *TaskReconciler) expireStageTaskCheckActivation(ctx context.Context, rep
 		if err := checkStageTaskCheckAccountingJobIdentity(current, &fresh); err != nil {
 			return err
 		}
-		if fresh.UID != job.UID || fresh.ResourceVersion != job.ResourceVersion || !stageTaskCheckNeverActivated(&fresh) {
-			return fmt.Errorf("task check Job changed during activation expiry recovery")
+		if err := stageadmission.FenceVersion("task check Job changed during activation expiry recovery", &job, &fresh, stageTaskCheckNeverActivated(&fresh)); err != nil {
+			return err
 		}
 		return r.fenceStageTaskRecoveryJob(ctx, &fresh)
 	}

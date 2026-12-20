@@ -147,9 +147,11 @@ func TestReadProjectInventoryRejectsInconsistentReads(t *testing.T) {
 			case "record limit":
 				reader.stages[0].Items = make([]tidev1alpha3.Stage, 4097)
 			}
-			if got, err := ReadProjectInventory(context.Background(), reader, project); got != nil || err == nil {
+			got, err := ReadProjectInventory(context.Background(), reader, project)
+			if got != nil || err == nil {
 				t.Fatalf("inconsistent read returned partial inventory: %+v %v", got, err)
 			}
+			requireObservationRace(t, err, failure == "Project changed" || failure == "stale Project")
 		})
 	}
 }

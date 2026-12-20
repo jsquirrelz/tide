@@ -102,7 +102,10 @@ func (p PlannerPlanPublication) Publish(ctx context.Context, expected *tidev1.St
 		return nil, err
 	}
 	store.Validate = func(ctx context.Context, observed *tidev1.Stage, proposed *tidev1.StagePlanBinding) error {
-		if observed.ResourceVersion != current.ResourceVersion || !reflect.DeepEqual(proposed, binding) {
+		if observed.ResourceVersion != current.ResourceVersion {
+			return ObservationChanged("planner publication changed during validation")
+		}
+		if !reflect.DeepEqual(proposed, binding) {
 			return fmt.Errorf("planner publication changed during validation")
 		}
 		return check(ctx)
@@ -203,15 +206,15 @@ func (p PlannerPlanPublication) check(ctx context.Context, scope *tidev1.Stage, 
 	if err := p.Reader.Get(ctx, client.ObjectKeyFromObject(scope), &fresh); err != nil {
 		return err
 	}
-	if fresh.UID != scope.UID || fresh.ResourceVersion != scope.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
-		return fmt.Errorf("stage changed during planner publication")
+	if err := FenceVersion("stage changed during planner publication", scope, &fresh, fresh.DeletionTimestamp.IsZero()); err != nil {
+		return err
 	}
 	var owner tidev1.Project
 	if err := p.Reader.Get(ctx, client.ObjectKeyFromObject(project), &owner); err != nil {
 		return err
 	}
-	if owner.UID != project.UID || owner.ResourceVersion != project.ResourceVersion || !owner.DeletionTimestamp.IsZero() || !reflect.DeepEqual(owner.Spec.StageLimits, input.Limits) {
-		return fmt.Errorf("project changed during planner publication")
+	if err := FenceVersion("project changed during planner publication", project, &owner, owner.DeletionTimestamp.IsZero() && reflect.DeepEqual(owner.Spec.StageLimits, input.Limits)); err != nil {
+		return err
 	}
 	return p.Check(ctx, fresh.DeepCopy(), owner.DeepCopy(), input)
 }

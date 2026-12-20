@@ -176,8 +176,8 @@ func (r *TaskReconciler) fenceStageTaskCheckHistoryOwner(ctx context.Context, ex
 	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 		return err
 	}
-	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || !reflect.DeepEqual(current.Spec.ProjectRef, expected.Spec.ProjectRef) || !reflect.DeepEqual(current.Spec.StageRef, expected.Spec.StageRef) || !slices.Contains(current.Finalizers, budget.StageTaskAccountingFinalizer) {
-		return fmt.Errorf("task changed during historical check cleanup")
+	if err := stageadmission.FenceVersion("task changed during historical check cleanup", expected, &current, reflect.DeepEqual(current.Spec.ProjectRef, expected.Spec.ProjectRef) && reflect.DeepEqual(current.Spec.StageRef, expected.Spec.StageRef) && slices.Contains(current.Finalizers, budget.StageTaskAccountingFinalizer)); err != nil {
+		return err
 	}
 	return nil
 }

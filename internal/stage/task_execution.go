@@ -92,7 +92,7 @@ func (s TaskExecutionStore) Write(ctx context.Context, expected *tidev1.Task, ne
 		return nil, err
 	}
 	if fresh.ResourceVersion != current.ResourceVersion {
-		return nil, fmt.Errorf("task changed during execution validation")
+		return nil, ObservationChanged("task changed during execution validation")
 	}
 	if err := s.Check(ctx, fresh.DeepCopy(), next.DeepCopy()); err != nil {
 		return nil, err

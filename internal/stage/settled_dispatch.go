@@ -84,7 +84,7 @@ func ReadSettledDispatches(ctx context.Context, repo *gogit.Repository, namespac
 			return nil, err
 		}
 		if !maps.Equal(before, after) {
-			return nil, fmt.Errorf("dispatch history changed during read")
+			return nil, ObservationChanged("dispatch history changed during read")
 		}
 	}
 	slices.SortFunc(history, func(a, b SettledDispatch) int { return strings.Compare(a.ID, b.ID) })

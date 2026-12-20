@@ -115,8 +115,8 @@ func (r *TaskReconciler) checkStageTaskActivationExpiry(ctx context.Context, rep
 	if len(obligations) != 1 || obligations[0].DispatchID != current.Status.StageExecution.ID || obligations[0].ProjectUID != current.Spec.ProjectRef.UID {
 		return fmt.Errorf("task activation expiry lost original financial obligation")
 	}
-	if fresh.UID != job.UID || fresh.ResourceVersion != job.ResourceVersion || !stageTaskExecutorNeverActivated(&fresh) {
-		return fmt.Errorf("task Job changed during activation expiry recovery")
+	if err := stageadmission.FenceVersion("task Job changed during activation expiry recovery", job, &fresh, stageTaskExecutorNeverActivated(&fresh)); err != nil {
+		return err
 	}
 	if err := r.checkStageTaskActivationPodsAbsent(ctx, current); err != nil {
 		return err

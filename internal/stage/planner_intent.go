@@ -153,7 +153,7 @@ func (w PlannerIntentWriter) recover(ctx context.Context, current *tidev1.Stage,
 		return nil, err
 	}
 	if fresh.ResourceVersion != current.ResourceVersion {
-		return nil, fmt.Errorf("stage changed during planner intent recovery")
+		return nil, ObservationChanged("stage changed during planner intent recovery")
 	}
 	return fresh, nil
 }

@@ -19,6 +19,8 @@ package stage
 import (
 	"errors"
 	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // An Outcome is an expected end of reconcile work that is not a failure. A
@@ -42,6 +44,39 @@ func Wait(reason string, after time.Duration, err error) error {
 // bound or budget. It never retries as a failure.
 func Park(reason string, err error) error {
 	return &Outcome{Reason: reason, err: err}
+}
+
+// ErrObservationChanged identifies an optimistic read race: an object an
+// observation depends on moved to a new version between its reads. A fresh read
+// resolves it, so it polls one second later instead of entering error backoff.
+// A replaced or newly deleting object and unverifiable evidence are never races.
+var ErrObservationChanged = errors.New("observation changed")
+
+// ObservationChanged declares an optimistic read race under its own text.
+func ObservationChanged(text string) error {
+	return Wait("ObservationChanged", time.Second, observationChange(text))
+}
+
+type observationChange string
+
+func (c observationChange) Error() string { return string(c) }
+
+func (observationChange) Is(target error) bool { return target == ErrObservationChanged }
+
+// FenceVersion compares a fresh read with an earlier read of the same object.
+// A different UID or a deletion that began between the reads fails under text;
+// a new resourceVersion of the same object is a race; otherwise consistent,
+// the caller's remaining conditions, decides.
+func FenceVersion(text string, observed, fresh metav1.Object, consistent bool) error {
+	switch {
+	case fresh.GetUID() != observed.GetUID() || fresh.GetDeletionTimestamp() != nil && observed.GetDeletionTimestamp() == nil:
+		return errors.New(text)
+	case fresh.GetResourceVersion() != observed.GetResourceVersion():
+		return ObservationChanged(text)
+	case !consistent:
+		return errors.New(text)
+	}
+	return nil
 }
 
 // OutcomeOf returns the outcome an error consists of, through single-cause

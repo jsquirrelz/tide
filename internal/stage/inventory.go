@@ -18,7 +18,6 @@ package stage
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -26,8 +25,9 @@ import (
 )
 
 // ErrInventoryVersionChanged indicates a concurrent write to the same live
-// Project. Identity changes, deletion and failed reads are separate errors.
-var ErrInventoryVersionChanged = errors.New("project version changed during inventory read")
+// Project, a race a fresh read resolves. Identity changes, deletion and failed
+// reads are separate errors.
+var ErrInventoryVersionChanged = ObservationChanged("project version changed during inventory read")
 
 const inventoryReadLimit = 4096
 const inventoryPageSize = 128

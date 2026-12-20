@@ -104,7 +104,10 @@ func (a DefaultRootAdmission) validate(ctx context.Context, expected *tidev1.Pro
 	if err != nil {
 		return err
 	}
-	if current.ResourceVersion != expected.ResourceVersion || current.Status.StageRootAdmission != nil {
+	if current.ResourceVersion != expected.ResourceVersion {
+		return ObservationChanged("root intent changed during materialization")
+	}
+	if current.Status.StageRootAdmission != nil {
 		return fmt.Errorf("root intent changed during materialization")
 	}
 	inventory, err := ReadProjectInventory(ctx, a.Intent.Reader, current)

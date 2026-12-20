@@ -134,7 +134,7 @@ func ReadTidepoolQuorum(ctx context.Context, reader client.Reader, repo *gogit.R
 				return nil, err
 			}
 			if current.ResourceVersion != version {
-				return nil, fmt.Errorf("stage quorum changed during verification")
+				return nil, ObservationChanged("stage quorum changed during verification")
 			}
 		}
 		return decision, nil

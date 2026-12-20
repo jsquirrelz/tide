@@ -79,8 +79,11 @@ func (w TaskInputWriter) check(ctx context.Context, expected *tidev1.Task, input
 	if err := w.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 		return err
 	}
-	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || !current.DeletionTimestamp.IsZero() || current.Namespace != input.Namespace || current.Name != input.Task.Name || string(current.UID) != input.Task.UID {
+	if current.Namespace != input.Namespace || current.Name != input.Task.Name || string(current.UID) != input.Task.UID {
 		return fmt.Errorf("task changed during input publication")
+	}
+	if err := FenceVersion("task changed during input publication", expected, &current, current.DeletionTimestamp.IsZero()); err != nil {
+		return err
 	}
 	actual, err := canonicalJSON(current.Spec)
 	if err != nil {

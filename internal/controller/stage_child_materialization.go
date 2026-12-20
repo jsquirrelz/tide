@@ -69,8 +69,8 @@ func (r *StageReconciler) materializeStageChildren(ctx context.Context, repo *go
 		if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(parent), &fresh); err != nil {
 			return err
 		}
-		if fresh.UID != parent.UID || fresh.ResourceVersion != parent.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
-			return fmt.Errorf("parent changed during child materialization")
+		if err := stageadmission.FenceVersion("parent changed during child materialization", parent, &fresh, fresh.DeletionTimestamp.IsZero()); err != nil {
+			return err
 		}
 		if err := check(ctx, &fresh); err != nil {
 			return err

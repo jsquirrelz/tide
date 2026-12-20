@@ -149,8 +149,8 @@ func (r *StageReconciler) readPreparedStageOutcome(ctx context.Context, repo *go
 	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(&current), &fresh); err != nil {
 		return nil, err
 	}
-	if !reflect.DeepEqual(&current, &fresh) {
-		return nil, fmt.Errorf("stage outcome current owner changed during preparation")
+	if err := stageadmission.FenceVersion("stage outcome current owner changed during preparation", &current, &fresh, reflect.DeepEqual(&current, &fresh)); err != nil {
+		return nil, err
 	}
 	return &fresh, lease.CheckProject(ctx, ancestry.Project)
 }
@@ -204,8 +204,8 @@ func (r *StageReconciler) stageOutcomePreparationInput(ctx context.Context, repo
 	if err != nil {
 		return nil, nil, err
 	}
-	if freshPVC.UID != pvc.UID || freshPVC.ResourceVersion != pvc.ResourceVersion {
-		return nil, nil, fmt.Errorf("stage outcome workspace changed during preparation")
+	if err := stageadmission.FenceVersion("stage outcome workspace changed during preparation", pvc, freshPVC, true); err != nil {
+		return nil, nil, err
 	}
 	if err := fenceStagePlannerAncestry(ctx, r.APIReader, ancestry); err != nil {
 		return nil, nil, err

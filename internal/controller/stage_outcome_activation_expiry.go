@@ -82,8 +82,8 @@ func (r *StageReconciler) expireStageOutcomeActivation(ctx context.Context, repo
 		if err := r.checkStageOutcomeJobIdentity(ctx, current, &fresh); err != nil {
 			return err
 		}
-		if fresh.UID != job.UID || fresh.ResourceVersion != job.ResourceVersion || !stageOutcomeNeverActivated(&fresh) {
-			return fmt.Errorf("outcome Job changed during activation expiry recovery")
+		if err := stageadmission.FenceVersion("outcome Job changed during activation expiry recovery", &job, &fresh, stageOutcomeNeverActivated(&fresh)); err != nil {
+			return err
 		}
 		if err := r.checkStageOutcomePodsStopped(ctx, current); err != nil {
 			return err

@@ -129,8 +129,8 @@ func ObserveAcceptedTask(ctx context.Context, reader client.Reader, repo *gogit.
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 			return err
 		}
-		if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion {
-			return fmt.Errorf("task changed during acceptance observation")
+		if err := FenceVersion("task changed during acceptance observation", expected, &current, true); err != nil {
+			return err
 		}
 		return nil
 	}

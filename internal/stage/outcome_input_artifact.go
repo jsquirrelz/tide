@@ -105,8 +105,11 @@ func (w OutcomeCheckInputWriter) check(ctx context.Context, expected *tidev1.Sta
 	if err := w.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 		return err
 	}
-	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || current.Namespace != input.Subject.Namespace || current.Name != input.Subject.Stage.Name || string(current.UID) != input.Subject.Stage.UID {
+	if current.Namespace != input.Subject.Namespace || current.Name != input.Subject.Stage.Name || string(current.UID) != input.Subject.Stage.UID {
 		return fmt.Errorf("stage changed during outcome input publication")
+	}
+	if err := FenceVersion("stage changed during outcome input publication", expected, &current, true); err != nil {
+		return err
 	}
 	raw, err := encodeOutcomeCheckInput(input)
 	if err != nil {

@@ -37,8 +37,8 @@ func fenceAcceptedObjects(ctx context.Context, reader client.Reader) error {
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(observed), fresh); err != nil {
 			return err
 		}
-		if fresh.GetUID() != observed.GetUID() || fresh.GetResourceVersion() != observed.GetResourceVersion() || !fresh.GetDeletionTimestamp().IsZero() {
-			return fmt.Errorf("accepted evidence changed during observation")
+		if err := FenceVersion("accepted evidence changed during observation", observed, fresh, fresh.GetDeletionTimestamp().IsZero()); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -73,8 +73,11 @@ func acceptanceReadPath(ctx context.Context, key any, uid string) (context.Conte
 func (r *acceptanceReads) observeCurrent(object client.Object) error {
 	uid := string(object.GetUID())
 	if previous, ok := r.objects[uid]; ok {
-		if reflect.TypeOf(previous) != reflect.TypeOf(object) || previous.GetNamespace() != object.GetNamespace() || previous.GetName() != object.GetName() || previous.GetResourceVersion() != object.GetResourceVersion() {
+		if reflect.TypeOf(previous) != reflect.TypeOf(object) || previous.GetNamespace() != object.GetNamespace() || previous.GetName() != object.GetName() {
 			return fmt.Errorf("stage acceptance current descendant changed during observation")
+		}
+		if previous.GetResourceVersion() != object.GetResourceVersion() {
+			return ObservationChanged("stage acceptance current descendant changed during observation")
 		}
 		return nil
 	}

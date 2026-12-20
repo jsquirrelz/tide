@@ -22,6 +22,7 @@ import (
 	"strconv"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -175,8 +176,8 @@ func (r *TaskReconciler) stageTaskUnknownPods(ctx context.Context, task *tidev1.
 		if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(pod), &fresh); err != nil {
 			return nil, err
 		}
-		if fresh.UID != pod.UID || fresh.ResourceVersion != pod.ResourceVersion {
-			return nil, fmt.Errorf("late Task Pod changed during observation")
+		if err := stageadmission.FenceVersion("late Task Pod changed during observation", pod, &fresh, true); err != nil {
+			return nil, err
 		}
 	}
 	return work, nil

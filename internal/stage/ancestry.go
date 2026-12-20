@@ -95,7 +95,7 @@ func validateCurrentStage(ctx context.Context, reader client.Reader, proposed *t
 		return fmt.Errorf("current Stage is deleting")
 	}
 	if proposed.ResourceVersion != "" && current.ResourceVersion != proposed.ResourceVersion {
-		return fmt.Errorf("stage resourceVersion changed")
+		return ObservationChanged("stage resourceVersion changed")
 	}
 	if current.Spec.ProjectRef != proposed.Spec.ProjectRef || current.Spec.ParentRef != proposed.Spec.ParentRef || current.Spec.ParentAdmission != proposed.Spec.ParentAdmission {
 		return fmt.Errorf("stage immutable membership changed")

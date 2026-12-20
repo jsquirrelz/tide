@@ -203,8 +203,8 @@ func (a StageVerificationLoopAccounting) checkSources(ctx context.Context, inven
 		if err := a.Reader.Get(ctx, client.ObjectKeyFromObject(expected), current); err != nil {
 			return err
 		}
-		if current.GetUID() != expected.GetUID() || current.GetResourceVersion() != expected.GetResourceVersion() {
-			return fmt.Errorf("verification loop financial API source changed during projection")
+		if err := stage.FenceVersion("verification loop financial API source changed during projection", expected, current, true); err != nil {
+			return err
 		}
 		return nil
 	}

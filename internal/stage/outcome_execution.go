@@ -134,7 +134,7 @@ func (s OutcomeExecutionStore) write(ctx context.Context, expected *tidev1.Stage
 		return nil, err
 	}
 	if fresh.ResourceVersion != current.ResourceVersion {
-		return nil, fmt.Errorf("stage changed during outcome execution validation")
+		return nil, ObservationChanged("stage changed during outcome execution validation")
 	}
 	if err := s.check(ctx, fresh, next); err != nil {
 		return nil, err

@@ -55,8 +55,8 @@ func verifyCurrentTaskInput(ctx context.Context, reader client.Reader, repo *gog
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 		return nil, err
 	}
-	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || !current.DeletionTimestamp.IsZero() || !apiequality.Semantic.DeepEqual(current.Status.StageExecution, expected.Status.StageExecution) {
-		return nil, fmt.Errorf("task execution changed during current input verification")
+	if err := FenceVersion("task execution changed during current input verification", expected, &current, current.DeletionTimestamp.IsZero() && apiequality.Semantic.DeepEqual(current.Status.StageExecution, expected.Status.StageExecution)); err != nil {
+		return nil, err
 	}
 	if err := validateTaskExecution(&current, current.Status.StageExecution); err != nil {
 		return nil, err

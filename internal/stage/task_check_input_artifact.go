@@ -83,8 +83,11 @@ func (w TaskCheckInputWriter) check(ctx context.Context, expected *tidev1.Task, 
 	if err := w.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 		return err
 	}
-	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || !current.DeletionTimestamp.IsZero() || current.Namespace != input.Subject.Namespace || current.Name != input.Subject.Task.Name || string(current.UID) != input.Subject.Task.UID || !reflect.DeepEqual(current.Spec, input.Subject.Spec) || !reflect.DeepEqual(current.Status.StageExecution, &input.Executor) {
+	if current.Namespace != input.Subject.Namespace || current.Name != input.Subject.Task.Name || string(current.UID) != input.Subject.Task.UID {
 		return fmt.Errorf("task changed during independent input publication")
+	}
+	if err := FenceVersion("task changed during independent input publication", expected, &current, current.DeletionTimestamp.IsZero() && reflect.DeepEqual(current.Spec, input.Subject.Spec) && reflect.DeepEqual(current.Status.StageExecution, &input.Executor)); err != nil {
+		return err
 	}
 	if err := validateRetainedTaskCheckSubject(ctx, w.Repository, input); err != nil {
 		return err

@@ -71,8 +71,11 @@ func (r *StageReconciler) fenceStageOutcomeObject(ctx context.Context, expected 
 	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(expected), fresh); err != nil {
 		return err
 	}
-	if expected.GetUID() == "" || expected.GetResourceVersion() == "" || fresh.GetUID() != expected.GetUID() || fresh.GetResourceVersion() != expected.GetResourceVersion() {
+	if expected.GetUID() == "" || expected.GetResourceVersion() == "" {
 		return fmt.Errorf("outcome accounting object changed during observation")
+	}
+	if err := stageadmission.FenceVersion("outcome accounting object changed during observation", expected, fresh, true); err != nil {
+		return err
 	}
 	return ctx.Err()
 }

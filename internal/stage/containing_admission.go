@@ -72,8 +72,8 @@ func ReadContainingAdmission(ctx context.Context, reader client.Reader, repo *go
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(observed), &fresh); err != nil {
 			return nil, err
 		}
-		if fresh.UID != observed.UID || fresh.ResourceVersion != observed.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
-			return nil, fmt.Errorf("stage changed during containing admission verification")
+		if err := FenceVersion("stage changed during containing admission verification", observed, &fresh, fresh.DeletionTimestamp.IsZero()); err != nil {
+			return nil, err
 		}
 	}
 	project := ancestry.Project
@@ -81,8 +81,8 @@ func ReadContainingAdmission(ctx context.Context, reader client.Reader, repo *go
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(project), &fresh); err != nil {
 		return nil, err
 	}
-	if fresh.UID != project.UID || fresh.ResourceVersion != project.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
-		return nil, fmt.Errorf("project changed during containing admission verification")
+	if err := FenceVersion("project changed during containing admission verification", project, &fresh, fresh.DeletionTimestamp.IsZero()); err != nil {
+		return nil, err
 	}
 	return &ContainingAdmission{Ancestry: ancestry, Inventory: inventory, Graph: graph}, nil
 }
@@ -108,7 +108,7 @@ func verifyContainingAdmissionSnapshot(ctx context.Context, repo *gogit.Reposito
 	}
 	for n, parent := range ancestry.Stages[:len(ancestry.Stages)-1] {
 		if graph.ResourceVersions[string(parent.UID)] != parent.ResourceVersion {
-			return fmt.Errorf("ancestor changed during containing admission read")
+			return ObservationChanged("ancestor changed during containing admission read")
 		}
 		resolved := ResolvePolicy(layers[:n+2]...)
 		policyDigest, err := PolicyDigest(resolved)

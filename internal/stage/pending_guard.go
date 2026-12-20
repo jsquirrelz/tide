@@ -90,8 +90,8 @@ func (g PendingAdmissionGuard) Read(ctx context.Context) (*tidev1alpha3.Project,
 		if err != nil {
 			return nil, nil, err
 		}
-		if ancestry.Project.UID != project.UID || ancestry.Project.ResourceVersion != project.ResourceVersion {
-			return nil, nil, fmt.Errorf("project changed while reading pending ancestry")
+		if err := FenceVersion("project changed while reading pending ancestry", &project, ancestry.Project, true); err != nil {
+			return nil, nil, err
 		}
 		parent = &stage
 	}

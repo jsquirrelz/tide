@@ -21,6 +21,9 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestOutcomeOfReachesOnlyLoneOutcomes(t *testing.T) {
@@ -42,6 +45,9 @@ func TestOutcomeOfReachesOnlyLoneOutcomes(t *testing.T) {
 		{"prerequisite revision", ErrPrerequisiteRevisionChanged, "PrerequisiteRevisionChanged", 30 * time.Second},
 		{"culled scope", ErrBlockedByCulledScope, "BlockedByCulledScope", 30 * time.Second},
 		{"superseded Task revision", fmt.Errorf("%w: Stage left revision 1", ErrTaskRevisionSuperseded), "TaskRevisionSuperseded", 0},
+		{"native reference race", fmt.Errorf("observe: %w", ErrNativeReferencesChanged), "ObservationChanged", time.Second},
+		{"inventory version race", errors.Join(ErrInventoryVersionChanged, nil), "ObservationChanged", time.Second},
+		{"race joined with a failure", errors.Join(ErrNativeReferencesChanged, failure), "", 0},
 		{"joined with a failure", errors.Join(wait, failure), "", 0},
 		{"failure", failure, "", 0},
 		{"lookalike text", errors.New(wait.Error()), "", 0},
@@ -67,7 +73,51 @@ func TestOutcomeKeepsItsCauseAndText(t *testing.T) {
 	if err.Error() != cause.Error() || !errors.Is(err, cause) {
 		t.Fatalf("outcome changed its cause: %v", err)
 	}
-	if ErrAdmissionLeaseBusy.Error() != "project admission lease is held by another worker" || ErrExecutionHeld.Error() != "ExecutionHeld" {
+	if ErrAdmissionLeaseBusy.Error() != "project admission lease is held by another worker" || ErrExecutionHeld.Error() != "ExecutionHeld" || ErrNativeReferencesChanged.Error() != "native retained references changed during observation" || ErrInventoryVersionChanged.Error() != "project version changed during inventory read" {
 		t.Fatal("sentinel text changed")
+	}
+}
+
+// requireObservationRace fails unless err is a lone optimistic read race
+// exactly when race is set. A failure that only resembles one stays a failure.
+func requireObservationRace(t *testing.T, err error, race bool) {
+	t.Helper()
+	o, ok := OutcomeOf(err)
+	if ok != race || ok && (o.Reason != "ObservationChanged" || o.After != time.Second) {
+		t.Fatalf("observation race %t for %v, want %t", ok, err, race)
+	}
+}
+
+func TestFenceVersionSeparatesRacesFromFailures(t *testing.T) {
+	observed := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{UID: "stage-uid", ResourceVersion: "1"}}
+	deleting := metav1.Now()
+	for _, tc := range []struct {
+		name       string
+		change     func(*tidev1.Stage)
+		consistent bool
+		fails      bool
+		race       bool
+	}{
+		{"unchanged", func(*tidev1.Stage) {}, true, false, false},
+		{"new version", func(s *tidev1.Stage) { s.ResourceVersion = "2" }, true, true, true},
+		{"new version with changed status", func(s *tidev1.Stage) { s.ResourceVersion = "2" }, false, true, true},
+		{"replaced", func(s *tidev1.Stage) { s.UID, s.ResourceVersion = "replacement", "2" }, true, true, false},
+		{"deletion began", func(s *tidev1.Stage) { s.ResourceVersion, s.DeletionTimestamp = "2", &deleting }, true, true, false},
+		{"inconsistent at the same version", func(*tidev1.Stage) {}, false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fresh := observed.DeepCopy()
+			tc.change(fresh)
+			err := FenceVersion("stage changed during fixture", observed, fresh, tc.consistent)
+			if (err != nil) != tc.fails || tc.fails && err.Error() != "stage changed during fixture" {
+				t.Fatalf("got %v", err)
+			}
+			if tc.fails {
+				requireObservationRace(t, err, tc.race)
+				if errors.Is(err, ErrObservationChanged) != tc.race {
+					t.Fatalf("sentinel match %t for %v", !tc.race, err)
+				}
+			}
+		})
 	}
 }

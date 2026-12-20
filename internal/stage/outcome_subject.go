@@ -181,8 +181,11 @@ func fenceOutcomeSubject(ctx context.Context, reader client.Reader, repo *gogit.
 		return err
 	}
 	currentBranch, err := repo.Reference(branch.Name(), false)
-	if err != nil || currentBranch.Type() != plumbing.HashReference || currentBranch.Hash() != branch.Hash() {
+	if err != nil || currentBranch.Type() != plumbing.HashReference {
 		return fmt.Errorf("stage outcome integration branch changed during observation")
+	}
+	if currentBranch.Hash() != branch.Hash() {
+		return ObservationChanged("stage outcome integration branch changed during observation")
 	}
 	return nil
 }

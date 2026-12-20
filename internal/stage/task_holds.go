@@ -41,8 +41,11 @@ func VerifyTaskExecutionHolds(ctx context.Context, reader client.Reader, task *t
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
 		return err
 	}
-	if current.UID != task.UID || task.ResourceVersion == "" || current.ResourceVersion != task.ResourceVersion {
+	if task.ResourceVersion == "" {
 		return fmt.Errorf("task changed during execution hold observation")
+	}
+	if err := FenceVersion("task changed during execution hold observation", task, &current, true); err != nil {
+		return err
 	}
 	if err := checkTaskExecutionHolds(&current, ancestry); err != nil {
 		return err

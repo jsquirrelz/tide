@@ -24,6 +24,7 @@ import (
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/stage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -81,8 +82,8 @@ func (a StageTaskReservationAdmission) checkProjectHeadroomSources(ctx context.C
 		if err := a.Reader.Get(ctx, client.ObjectKeyFromObject(observed), fresh); err != nil {
 			return err
 		}
-		if fresh.GetUID() != observed.GetUID() || fresh.GetResourceVersion() != observed.GetResourceVersion() || !fresh.GetDeletionTimestamp().IsZero() {
-			return fmt.Errorf("task dispatch accounting changed during validation")
+		if err := stage.FenceVersion("task dispatch accounting changed during validation", observed, fresh, fresh.GetDeletionTimestamp().IsZero()); err != nil {
+			return err
 		}
 	}
 	return nil

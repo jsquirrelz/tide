@@ -79,7 +79,7 @@ func (s RevisionIntentStore) Record(ctx context.Context, expected *tidev1.Stage,
 		return nil, err
 	}
 	if fresh.ResourceVersion != current.ResourceVersion {
-		return nil, fmt.Errorf("stage changed during revision validation")
+		return nil, ObservationChanged("stage changed during revision validation")
 	}
 	if err := s.Validate(ctx, fresh.DeepCopy(), next.DeepCopy()); err != nil {
 		return nil, err

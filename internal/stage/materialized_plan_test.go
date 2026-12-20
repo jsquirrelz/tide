@@ -20,8 +20,10 @@ import (
 	"context"
 	"reflect"
 	"testing"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -67,11 +69,55 @@ func TestMaterializedStagePlan(t *testing.T) {
 			if valid != (err == nil) {
 				t.Fatalf("materialization %s: %v", scenario, err)
 			}
+			if !valid {
+				requireObservationRace(t, err, scenario == "race")
+			}
 			if valid && (actual != seal || len(children) != 2) {
 				t.Fatal("incomplete materialization seal or read set")
 			}
 			if !reflect.DeepEqual(before, parent) {
 				t.Fatal("observation mutated parent")
+			}
+		})
+	}
+}
+
+// A child whose rescope is still progressing holds materialization until the
+// replacement owns admission. A culled child or a completed rescope that cannot
+// be verified is a failure, never a hold.
+func TestReplacementMemberHoldsOnlyAProgressingRescope(t *testing.T) {
+	req := tidev1.StageRescope{RequestID: "drain", From: tidev1.StageRevisionKey{Revision: 1}, ToRevision: 2, Mode: "drain"}
+	progress := func(state string) *tidev1.StageRescopeStatus {
+		return &tidev1.StageRescopeStatus{RequestID: req.RequestID, From: req.From, ToRevision: req.ToRevision, State: state}
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*tidev1.Stage)
+		hold   bool
+	}{
+		{"unobserved request", func(*tidev1.Stage) {}, true},
+		{"draining", func(s *tidev1.Stage) { s.Status.Rescope = progress("Draining") }, true},
+		{"planning replacement", func(s *tidev1.Stage) { s.Status.Rescope = progress("Planning") }, true},
+		{"earlier request complete", func(s *tidev1.Stage) {
+			s.Status.Rescope = progress("Complete")
+			s.Status.Rescope.RequestID = "earlier"
+		}, true},
+		{"complete without retained history", func(s *tidev1.Stage) {
+			s.Status.Rescope = progress("Complete")
+			s.Status.Rescope.CompletedAt = new(metav1.Now())
+		}, false},
+		{"culled", func(s *tidev1.Stage) {
+			s.Status.Rescope = progress("Draining")
+			s.Spec.Cull = &tidev1.StageCull{}
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			child := &tidev1.Stage{Spec: tidev1.StageSpec{Rescope: req.DeepCopy()}}
+			tc.change(child)
+			got, err := verifiedReplacementMember(context.Background(), nil, nil, &tidev1.Stage{}, child)
+			o, held := OutcomeOf(err)
+			if got != nil || err == nil || held != tc.hold || held && (o.Reason != "ChildRescopeInProgress" || o.After != 10*time.Second) {
+				t.Fatalf("got %v, %v (hold %t), want hold %t", got, err, held, tc.hold)
 			}
 		})
 	}

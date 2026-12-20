@@ -231,8 +231,8 @@ func (r *StageReconciler) verifyStageOutcomeDispatchInput(ctx context.Context, r
 		Check: func(ctx context.Context, original *tidev1.Project, _ *tidev1.Stage) (timingErr error) {
 			defer stageadmission.BeginAdmission(ctx, "reservation-check")(&timingErr)
 
-			if original.UID != project.UID || original.ResourceVersion != project.ResourceVersion {
-				return fmt.Errorf("stage outcome loop Project changed during financial admission")
+			if err := stageadmission.FenceVersion("stage outcome loop Project changed during financial admission", project, original, true); err != nil {
+				return err
 			}
 			return lease.CheckProject(ctx, original)
 		}}

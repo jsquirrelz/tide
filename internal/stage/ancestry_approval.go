@@ -51,8 +51,8 @@ func fenceTaskApprovalAncestry(ctx context.Context, reader client.Reader, task *
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), current); err != nil {
 			return err
 		}
-		if current.GetUID() != expected.GetUID() || current.GetResourceVersion() != expected.GetResourceVersion() || !current.GetDeletionTimestamp().IsZero() {
-			return fmt.Errorf("task approval ancestry changed during verification")
+		if err := FenceVersion("task approval ancestry changed during verification", expected, current, current.GetDeletionTimestamp().IsZero()); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -542,3 +542,43 @@ func TestVerificationLoopAccountingDoesNotInheritNativeObservation(t *testing.T)
 		t.Fatal("outer observation accepted changed native inventory", outerValue, outerErr)
 	}
 }
+
+// A source that moved to a new version after projection is a race a fresh
+// projection resolves; a replaced source is a different object and a failure.
+func TestVerificationLoopSourceFenceSeparatesRaceFromReplacement(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := tidev1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "ns", UID: "project-uid"}}
+	scope := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "s", Namespace: "ns", UID: "stage-uid"}}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, scope).Build()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name   string
+		change func(*tidev1.Stage)
+		fails  bool
+		race   bool
+	}{
+		{"unchanged", func(*tidev1.Stage) {}, false, false},
+		{"new version", func(s *tidev1.Stage) { s.ResourceVersion = "0" }, true, true},
+		{"replaced", func(s *tidev1.Stage) { s.UID = "replacement" }, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var currentProject tidev1.Project
+			var currentStage tidev1.Stage
+			if err := c.Get(ctx, client.ObjectKeyFromObject(project), &currentProject); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Get(ctx, client.ObjectKeyFromObject(scope), &currentStage); err != nil {
+				t.Fatal(err)
+			}
+			tc.change(&currentStage)
+			err := StageVerificationLoopAccounting{Reader: c}.checkSources(ctx, &stage.ProjectInventory{Project: &currentProject, Stages: []tidev1.Stage{currentStage}})
+			o, held := stage.OutcomeOf(err)
+			if (err != nil) != tc.fails || held != tc.race || held && o.Reason != "ObservationChanged" {
+				t.Fatalf("got %v (race %t)", err, held)
+			}
+		})
+	}
+}

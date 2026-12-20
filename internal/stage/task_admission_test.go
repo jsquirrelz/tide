@@ -172,6 +172,9 @@ func TestTaskContainingAdmission(t *testing.T) {
 			if (scenario == "valid" || scenario == "pool valid" || scenario == "missing acceptance contract") != (err == nil) {
 				t.Fatalf("task admission %s: %v", scenario, err)
 			}
+			if err != nil {
+				requireObservationRace(t, err, scenario == "ancestor race" || scenario == "stale Task")
+			}
 			reader.lists = 0
 			provider := dispatch.ProviderSpec{Vendor: "openai", Model: "fixture", Params: map[string]string{"temperature": "0"}}
 			input, inputErr := NewTaskInput(ctx, reader, repo, expected, provider, "example.invalid/executor@sha256:"+strings.Repeat("a", 64), dispatch.Caps{WallClockSeconds: 300, Iterations: 10, InputTokens: 1000, OutputTokens: 1000})

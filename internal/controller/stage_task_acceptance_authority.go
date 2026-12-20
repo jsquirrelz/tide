@@ -61,8 +61,8 @@ func (r *TaskReconciler) readStageTaskAcceptedCondition(ctx context.Context, rep
 	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
 		return err
 	}
-	if current.UID != task.UID || current.ResourceVersion != task.ResourceVersion {
-		return fmt.Errorf("task changed during accepted condition observation")
+	if err := stageadmission.FenceVersion("task changed during accepted condition observation", task, &current, true); err != nil {
+		return err
 	}
 	return nil
 }

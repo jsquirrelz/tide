@@ -21,7 +21,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"reflect"
@@ -44,7 +43,7 @@ const nativeObservationObjectByteLimit = 16 << 20
 // ErrNativeReferencesChanged means the reference catalog changed during an
 // otherwise valid read. A caller may start a new, bounded full observation
 // before attempting a write; this error never authorizes stale evidence.
-var ErrNativeReferencesChanged = errors.New("native retained references changed during observation")
+var ErrNativeReferencesChanged = ObservationChanged("native retained references changed during observation")
 
 type nativeInputObservationKey struct {
 	owner          tidev1.ScopeRef

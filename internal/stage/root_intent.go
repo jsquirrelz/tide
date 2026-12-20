@@ -131,7 +131,7 @@ func (w RootIntentWriter) unchanged(ctx context.Context, expected *tidev1.Projec
 		return nil, err
 	}
 	if current.ResourceVersion != expected.ResourceVersion {
-		return nil, fmt.Errorf("project changed during root intent validation")
+		return nil, ObservationChanged("project changed during root intent validation")
 	}
 	policy, err := w.Policy(ctx, current)
 	if err != nil {

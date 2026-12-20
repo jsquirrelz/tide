@@ -127,8 +127,11 @@ func (w VerificationLoopWriter) check(ctx context.Context, expected *tidev1.Stag
 	if err := w.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 		return err
 	}
-	if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || current.Namespace != event.Namespace || current.Spec.ProjectRef != event.Project || event.Stage != (tidev1.ScopeRef{Kind: kindStage, Name: current.Name, UID: string(current.UID)}) {
+	if current.Namespace != event.Namespace || current.Spec.ProjectRef != event.Project || event.Stage != (tidev1.ScopeRef{Kind: kindStage, Name: current.Name, UID: string(current.UID)}) {
 		return fmt.Errorf("stage changed during verification loop retention")
+	}
+	if err := FenceVersion("stage changed during verification loop retention", expected, &current, true); err != nil {
+		return err
 	}
 	source, err := verifyVerificationLoopSource(ctx, w.Reader, event, newMember)
 	if err != nil {
@@ -155,8 +158,8 @@ func (w VerificationLoopWriter) check(ctx context.Context, expected *tidev1.Stag
 	if err := w.Reader.Get(ctx, client.ObjectKeyFromObject(source), fresh); err != nil {
 		return err
 	}
-	if fresh.GetUID() != source.GetUID() || fresh.GetResourceVersion() != source.GetResourceVersion() {
-		return fmt.Errorf("verification loop source changed during authority check")
+	if err := FenceVersion("verification loop source changed during authority check", source, fresh, true); err != nil {
+		return err
 	}
 	if newMember {
 		if err := verifyVerificationLoopNewMemberAbsence(ctx, w.Repository, event); err != nil {

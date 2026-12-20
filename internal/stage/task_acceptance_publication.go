@@ -63,8 +63,8 @@ func (p TaskAcceptancePublisher) Ensure(ctx context.Context, expected *tidev1.Ta
 		if err := w.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 			return nil, err
 		}
-		if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion {
-			return nil, fmt.Errorf("task changed during integration publication")
+		if err := FenceVersion("task changed during integration publication", expected, &current, true); err != nil {
+			return nil, err
 		}
 		input, ancestry, err := verifyTaskAcceptanceMembership(ctx, w.Reader, w.Repository, &current, record)
 		if err != nil {

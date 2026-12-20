@@ -90,8 +90,8 @@ func (w TaskAcceptanceWriter) persist(ctx context.Context, expected *tidev1.Task
 		if err := w.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 			return err
 		}
-		if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || !reflect.DeepEqual(current.Status.StageExecution, &record.Execution) {
-			return fmt.Errorf("task changed during acceptance retention")
+		if err := FenceVersion("task changed during acceptance retention", expected, &current, reflect.DeepEqual(current.Status.StageExecution, &record.Execution)); err != nil {
+			return err
 		}
 		input, ancestry, err := verifyTaskAcceptanceMembership(ctx, w.Reader, w.Repository, &current, record)
 		if err != nil {

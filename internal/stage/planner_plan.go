@@ -75,7 +75,7 @@ func (s PlannerPlanStore) Publish(ctx context.Context, expected *tidev1.Stage, b
 		return nil, err
 	}
 	if fresh.ResourceVersion != current.ResourceVersion {
-		return nil, fmt.Errorf("stage changed during plan validation")
+		return nil, ObservationChanged("stage changed during plan validation")
 	}
 	if err := s.Validate(ctx, fresh.DeepCopy(), binding.DeepCopy()); err != nil {
 		return nil, err

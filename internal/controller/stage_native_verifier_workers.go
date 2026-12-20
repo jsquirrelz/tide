@@ -94,7 +94,10 @@ func observeNativeVerifierWorkers(ctx context.Context, reader client.Reader, pro
 			if allowRefresh && workerStatusOnlyChanged(object, fresh) {
 				return observeNativeVerifierWorkers(ctx, reader, project, false)
 			}
-			return fmt.Errorf("native verifier inventory changed during observation: %T", object)
+			if fresh.GetUID() != object.GetUID() {
+				return fmt.Errorf("native verifier inventory changed during observation: %T", object)
+			}
+			return stageadmission.ObservationChanged(fmt.Sprintf("native verifier inventory changed during observation: %T", object))
 		}
 	}
 	return ctx.Err()

@@ -141,6 +141,8 @@ func TestReadAncestryRejectsInvalidMembership(t *testing.T) {
 			if got != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %+v, %v; want %s", got, err, tc.want)
 			}
+			// Only a stale version of the same Stage is a race a fresh read resolves.
+			requireObservationRace(t, err, tc.name == "stale version")
 		})
 	}
 }

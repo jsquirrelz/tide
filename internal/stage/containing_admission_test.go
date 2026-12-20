@@ -178,6 +178,7 @@ func TestContainingAdmissionChecksCompleteSeals(t *testing.T) {
 				if err == nil || view != nil {
 					t.Fatal("invalid containing admission returned a usable view")
 				}
+				requireObservationRace(t, err, mutation == "stale read")
 				return
 			}
 			if err != nil {

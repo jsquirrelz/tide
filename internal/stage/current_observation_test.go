@@ -19,6 +19,7 @@ package stage
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -220,6 +221,9 @@ func TestCurrentObservationFencesEverySharedRead(t *testing.T) {
 			if (err == nil) != tc.accept || value != tc.accept {
 				t.Fatalf("accepted=%t err=%v, want accepted=%t", value, err, tc.accept)
 			}
+			// A new version of the same object is a race a fresh read resolves;
+			// removal, replacement and changed membership stay failures.
+			requireObservationRace(t, err, strings.HasSuffix(tc.name, "updated"))
 		})
 	}
 }

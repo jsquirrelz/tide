@@ -172,8 +172,8 @@ func VerifyAcceptedStage(ctx context.Context, reader client.Reader, repo *gogit.
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
 			return err
 		}
-		if current.UID != expected.UID || current.ResourceVersion != expected.ResourceVersion || !current.DeletionTimestamp.IsZero() {
-			return fmt.Errorf("stage changed during acceptance observation")
+		if err := FenceVersion("stage changed during acceptance observation", expected, &current, current.DeletionTimestamp.IsZero()); err != nil {
+			return err
 		}
 		return nil
 	}

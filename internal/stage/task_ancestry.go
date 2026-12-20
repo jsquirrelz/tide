@@ -91,7 +91,7 @@ func validateCurrentTask(ctx context.Context, reader client.Reader, proposed *ti
 		return fmt.Errorf("current Task is deleting")
 	}
 	if proposed.ResourceVersion != "" && proposed.ResourceVersion != current.ResourceVersion {
-		return fmt.Errorf("task resourceVersion changed")
+		return ObservationChanged("task resourceVersion changed")
 	}
 	if current.Spec.PlanRef != "" || current.Spec.StageRef == nil || current.Spec.ProjectRef == nil || *current.Spec.StageRef != *proposed.Spec.StageRef || *current.Spec.ProjectRef != *proposed.Spec.ProjectRef {
 		return fmt.Errorf("task immutable membership changed")

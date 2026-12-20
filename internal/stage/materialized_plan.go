@@ -19,8 +19,10 @@ package stage
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -168,6 +170,10 @@ func verifyMaterializedMembers(ctx context.Context, repo *gogit.Repository, ance
 // the manifest's owner references, membership and name for matchPendingChild.
 func verifiedReplacementMember(ctx context.Context, repo *gogit.Repository, parent *Ancestry, desired, child *tidev1.Stage) (*tidev1.Stage, error) {
 	req := child.Spec.Rescope
+	if child.Spec.Cull == nil && (!RescopeMatches(child.Status.Rescope, req) || child.Status.Rescope.State != rescopeComplete) {
+		// The child's own reconcile is still applying it; its status change wakes the parent.
+		return nil, Wait("ChildRescopeInProgress", 10*time.Second, errors.New("materialized child lacks a completed rescope"))
+	}
 	if !completedRescope(child) || child.Spec.Cull != nil {
 		return nil, fmt.Errorf("materialized child lacks a completed rescope")
 	}

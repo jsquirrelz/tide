@@ -18,7 +18,6 @@ package controller
 
 import (
 	"context"
-	"fmt"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
@@ -71,7 +70,7 @@ func (r *StageReconciler) verifyStageDispatchInput(checkCtx context.Context, cur
 		return nil, err
 	}
 	if observed.ResourceVersion != current.ResourceVersion {
-		return nil, fmt.Errorf("stage changed during reservation checks")
+		return nil, stageadmission.ObservationChanged("stage changed during reservation checks")
 	}
 	if input.Repair != nil {
 		if err := r.checkStageRepairAdmission(checkCtx, repo, current, project, input, lease); err != nil {
