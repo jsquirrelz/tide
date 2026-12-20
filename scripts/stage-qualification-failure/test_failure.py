@@ -736,6 +736,8 @@ STATE_SCENES = {
         lambda v: find(v, 'stage', failure.TOUR)['status'].update(verificationExecution=exe('eval-2', 'jv', 'Completed', True, 1, targetRevision=2)), {}),
     'a bound repair planner targets a later revision': (
         lambda v: find(v, 'stage', failure.BOUND)['status'].update(plannerExecution=exe('plan-2', 'jp', targetRevision=2)), {}),
+    'a Stage planner settled Unknown': (
+        lambda v: find(v, 'stage', failure.TOUR)['status'].update(plannerExecution=exe('plan-tour', None, 'Unknown', True, 10)), {}),
 }
 
 
@@ -976,6 +978,26 @@ class Budgets(unittest.TestCase):
         with scripted('a07-stale', lambda q: value) as q, self.assertRaises(failure.Contradiction) as caught:
             wait_in(q, 'a07-stale', 'early acceptance', quiet_ctx())
         self.assertEqual((caught.exception.observed['childKey'], caught.exception.observed['reason']), ('early', 'TaskCheckUnknown'))
+        # A planner that settled Unknown never redispatches. Live a07-repair: the tour planner stopped at 05:47:01 and its
+        # Stage showed only StagePlanPending until the step budget ran out. The manager now names it StagePlannerUnknown.
+        for shown in (False, True):
+            value = universe()
+            tour = find(value, 'stage', failure.TOUR)
+            tour['status']['plannerExecution'] = exe('plan-tour', None, 'Unknown', True, 10)
+            tour['status']['conditions'].append(cond('Ready', 'False', 'StagePlannerUnknown', 'shown') if shown else cond('Ready', 'False', 'StagePlanPending'))
+            with self.subTest(shown=shown), scripted('a07-repair', lambda q, v=value: v) as q, self.assertRaises(failure.Contradiction) as caught:
+                wait_in(q, 'a07-repair', 'tournament repair', quiet_ctx())
+            found = caught.exception.observed
+            self.assertLessEqual(q.processes.now, failure.POLL_SECONDS)
+            if shown:
+                self.assertEqual((found['goal'], found['reason']), (failure.TOUR, 'StagePlannerUnknown'))
+            else:
+                self.assertEqual((found['type'], found['reason']), ('state', 'a Stage planner settled Unknown'))
+                self.assertIn('plan-tour', found['message'])
+        # The settlement waits still read the stopped planner's charge instead of failing on it.
+        with scripted('a07-repair', lambda q: value) as q, self.assertRaises(Failure) as caught:
+            wait_in(q, 'a07-repair', 'quiet a07-repair', quiet_ctx())
+        self.assertNotIsInstance(caught.exception, failure.Contradiction)
         # The rows every wait shares: the manager's switches, a disabled runtime and disabled dispatch.
         self.assertEqual({(r[0], t, x) for r in failure.GLOBAL for t in r[2] for x in r[3]},
                          {('project', 'StageAdmissionEnabled', 'DisabledByManager'), ('project', 'StageDispatchEnabled', 'DisabledByManager'),

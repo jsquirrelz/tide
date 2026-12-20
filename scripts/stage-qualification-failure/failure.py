@@ -385,6 +385,13 @@ CONTRADICTIONS = {
                  execution(stage_goal(s, uid, BOUND), 'plannerExecution')))),
     ('a07-repair', 'quiet a07-repair'): (),
 }
+# A planner that settled Unknown never redispatches, so its Stage can never publish a revision. Every wait but the
+# settlement waits fails on it; those still read its charge.
+STOPPED = (('stages', None, ('Ready',), ('StagePlannerUnknown',)),
+           when('a Stage planner settled Unknown', lambda s, uid, c: next(
+               (dict(stage=v['metadata']['name'], goal=v['spec'].get('goal'), **identity(e)) for v in s['Stage'] if belongs(v, uid)
+                for e in [settled(execution(v, 'plannerExecution'))] if e and e['state'] == 'Unknown'), None)))
+CONTRADICTIONS = {k: rules if k[1].startswith('quiet ') else rules + STOPPED for k, rules in CONTRADICTIONS.items()}
 # Reasons a wait meets on its way to success; none of them fails it. Recorded, not asserted.
 EXPECTED = {
     ('a06', 'A06 fault windows'): (('task', 'failed', 'StageReady', 'TaskExecutorFailed'), ('task', 'unknown', 'StageReady', 'TaskExecutorUnknown'),
