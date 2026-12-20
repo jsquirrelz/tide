@@ -14,6 +14,8 @@ import qualify
 
 NODE = '11111111-2222-3333-4444-555555555555'
 NS = 'tide-offline'
+# Seconds between a legacy Project reaching Complete and its boundary push landing.
+PUSH_SECONDS = 60
 
 
 def target(**changes):
@@ -88,7 +90,10 @@ class Cluster(qualify.Runner):
         status = project['status']
         status.setdefault('budget', dict(costSpentCents=0))
         if name == qualify.SOURCE and self.now > self.born[project['metadata']['uid']] + 30:
-            status.update(phase='Complete', git=dict(baseSHA=self.base, cloneComplete=True))
+            # The boundary push starts only once the Project is Complete, and lands later.
+            pushed = self.now > self.born[project['metadata']['uid']] + 30 + PUSH_SECONDS
+            status.update(phase='Complete', git=dict(baseSHA=self.base, cloneComplete=True, lastPushedSHA='run-head' if pushed else ''))
+            status['conditions'] = [dict(type='BoundaryPushed', status='True', reason='Pushed')] if pushed else []
             status['budget']['costSpentCents'] = 5 if self.fault == 'source-changed' and self.flags == (True, True) and len(self.released) > 2 else 4
         if name != qualify.RUNNING:
             return
@@ -355,6 +360,13 @@ class ProtocolTests(unittest.TestCase):
                 self.assertIn(message, self.evidence(q)['error'])
                 self.assertEqual(cluster.objects, {})
 
+    def test_a_changed_source_records_both_views_and_each_changed_field(self):
+        q, _ = self.qualification('source-changed')
+        self.assertEqual(q.run(), 'FAIL')
+        mismatch = self.evidence(q)['mismatch']
+        self.assertEqual((mismatch['before']['costSpentCents'], mismatch['after']['costSpentCents']), (4, 5))
+        self.assertEqual(mismatch['differences'], [dict(path='costSpentCents', before=4, after=5)])
+
     def test_overdue_accounting_keeps_every_resource(self):
         q, cluster = self.qualification('stuck-finalizer')
         self.assertEqual(q.run(), 'FAIL')
@@ -398,6 +410,26 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(q.run(), 'FAIL')
         self.assertIn('already exists', self.evidence(q)['error'])
         self.assertEqual(list(cluster.objects), [('ClusterRole', NS + '-manager-role')])
+
+
+class MismatchTests(unittest.TestCase):
+    def test_differences_name_each_changed_leaf(self):
+        before = dict(a=1, b=dict(c='x', d=[1, 2]), e=[1], gone=True)
+        after = dict(a=1, b=dict(c='y', d=[1, 3]), e=[1, 2], new=None)
+        self.assertEqual(qualify.differences(before, after), [
+            dict(path='b.c', before='x', after='y'), dict(path='b.d[1]', before=2, after=3),
+            dict(path='e', before=[1], after=[1, 2]), dict(path='gone', before=True, after='<absent>'),
+            dict(path='new', before='<absent>', after=None)])
+
+    def test_a_mismatch_keeps_bounded_values(self):
+        big = 'x' * qualify.VALUE_LIMIT
+        with self.assertRaisesRegex(qualify.Mismatch, 'changed') as raised:
+            qualify.same('changed', dict(v=big), dict(v=big + 'y'))
+        record = raised.exception.record
+        self.assertEqual(set(record['before']), {'sha256', 'bytes'})
+        self.assertEqual(record['differenceCount'], 1)
+        self.assertEqual(set(record['differences'][0]['after']), {'sha256', 'bytes'})
+        self.assertIsNone(qualify.same('equal', [1], [1]))
 
 
 class ConditionTests(unittest.TestCase):
