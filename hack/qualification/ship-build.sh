@@ -19,8 +19,11 @@
 #   TIDE_SHIP_CACHE_MAX     builder cache bound (default 15GB)
 #   TIDE_SHIP_MIN_FREE_GB   refuse to build below this much free host disk (default 30)
 #   TIDE_SHIP_WAIT_LOCK     wait while this file exists (a timing-sensitive live pass)
+#   TIDE_SHIP_DRIVER_OPTS   builder container options (default cpu-shares=256, a
+#                           quarter of a kind node's weight, so a live pass that
+#                           starts mid-build keeps the CPU it contends for)
 set -euo pipefail
-[ $# = 2 ] || { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# = 2 ] || { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(git -C "$HERE" rev-parse --show-toplevel)
 REV=$(git -C "$REPO" rev-parse --verify "$1^{commit}")
@@ -29,6 +32,7 @@ B=${TIDE_SHIP_BUILDER:-tide-speed-ship}
 STATE=${TIDE_SHIP_STATE:-$HOME/.cache/tide-ship}
 CACHE_MAX=${TIDE_SHIP_CACHE_MAX:-15GB}
 MIN_FREE_GB=${TIDE_SHIP_MIN_FREE_GB:-30}
+DRIVER_OPTS=${TIDE_SHIP_DRIVER_OPTS-cpu-shares=256}
 case $OUT in /*) ;; *) echo "OUT must be absolute" >&2; exit 2 ;; esac
 mkdir -p "$OUT"; [ -z "$(ls -A "$OUT")" ] || { echo "OUT is not empty: $OUT" >&2; exit 2; }
 if [ -n "${TIDE_SHIP_WAIT_LOCK:-}" ]; then
@@ -48,14 +52,15 @@ step archive
 TIDE_SHIP_STATE=$STATE python3 -B "$HERE/ship.py" plan "$OUT"
 step plan
 
-CONFIG_SHA=$(shasum -a 256 "$HERE/buildkitd.toml" | cut -c1-12)
+CONFIG_SHA=$( { cat "$HERE/buildkitd.toml"; echo "$DRIVER_OPTS"; } | shasum -a 256 | cut -c1-12)
 STAMP=$STATE/builder-$B.config
 if docker buildx inspect "$B" >/dev/null 2>&1 && [ "$(cat "$STAMP" 2>/dev/null)" != "$CONFIG_SHA" ]; then
   echo "builder $B config changed; recreating it with its cache kept"
   docker buildx rm --keep-state "$B"
 fi
 if ! docker buildx inspect "$B" >/dev/null 2>&1; then
-  docker buildx create --name "$B" --driver docker-container --buildkitd-config "$HERE/buildkitd.toml" --bootstrap >/dev/null
+  docker buildx create --name "$B" --driver docker-container ${DRIVER_OPTS:+--driver-opt "$DRIVER_OPTS"} \
+    --buildkitd-config "$HERE/buildkitd.toml" --bootstrap >/dev/null
   mkdir -p "$STATE"; echo "$CONFIG_SHA" > "$STAMP"
 fi
 step builder
