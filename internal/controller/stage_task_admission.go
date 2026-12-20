@@ -109,6 +109,8 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 		ready.Reason, ready.Message = "TaskAcceptancePending", "Executor dispatch and exit status do not establish accepted Task work"
 		if reason, message := r.stageTaskExecutorStopped(ctx, current); reason != "" {
 			ready.Reason, ready.Message = reason, message
+		} else if reason, message := stageTaskCheckStopped(current); reason != "" {
+			ready.Reason, ready.Message = reason, message
 		} else if !r.StageTaskDispatchEnabled && stageTaskAwaitsDispatch(current) {
 			ready.Reason, ready.Message = "StageDispatchDisabled", "Retained Task work is waiting. New Stage Job dispatch is disabled in this manager"
 		}
@@ -158,6 +160,17 @@ func (r *TaskReconciler) stageTaskExecutorStopped(ctx context.Context, task *tid
 		return "TaskExecutorUnknown", fmt.Sprintf("Executor %s stopped without a result and keeps its reserved charge. %s", e.ID, recovery)
 	}
 	return "", ""
+}
+
+// An Unknown check has no result, and its attempt never redispatches, so the
+// Task can never be accepted at this revision. Name the attempt and the
+// reviewed replacement instead of reporting acceptance as pending.
+func stageTaskCheckStopped(task *tidev1.Task) (reason, message string) {
+	e := task.Status.StageCheckExecution
+	if e == nil || !e.Settled || e.State != stageExecutionUnknown {
+		return "", ""
+	}
+	return "TaskCheckUnknown", fmt.Sprintf("Check %s stopped without a result and keeps its reserved charge. %s", e.ID, stageTaskReplacement(e.Parent))
 }
 
 // stageTaskAwaitsDispatch reports that the latest execution is either settled

@@ -1568,7 +1568,7 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 		return &tideprojectv1alpha3.StageTaskExecution{State: state, Settled: settled, DispatchStartedAt: &started}
 	}
 	check := func(state string, settled bool) *tideprojectv1alpha3.StageTaskCheckExecution {
-		return &tideprojectv1alpha3.StageTaskCheckExecution{State: state, Settled: settled, DispatchStartedAt: &started}
+		return &tideprojectv1alpha3.StageTaskCheckExecution{State: state, Settled: settled, DispatchStartedAt: &started, Parent: tideprojectv1alpha3.TaskStageRef{Name: "stage", UID: "stage-uid", Revision: 1}}
 	}
 	prepared := execution("Requested", false)
 	prepared.DispatchStartedAt = nil
@@ -1584,6 +1584,9 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 		"running executor":           {work: execution("Running", false), reason: "TaskAcceptancePending"},
 		"running check":              {work: execution("Completed", true), check: check("Running", false), reason: "TaskAcceptancePending"},
 		"failed executor":            {work: execution("Failed", true), reason: "TaskExecutorFailed"},
+		"unknown check":              {work: execution("Completed", true), check: check("Unknown", true), reason: "TaskCheckUnknown"},
+		"unknown check, enabled":     {enabled: true, work: execution("Completed", true), check: check("Unknown", true), reason: "TaskCheckUnknown"},
+		"unsettled unknown check":    {enabled: true, work: execution("Completed", true), check: check("Unknown", false), reason: "TaskAcceptancePending"},
 		"settled executor, enabled":  {enabled: true, work: execution("Completed", true), reason: "TaskAcceptancePending"},
 		"no execution before launch": {reason: "StageRuntimeUnavailable"},
 	} {
@@ -1601,6 +1604,10 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 			ready := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
 			if ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != tc.reason {
 				t.Fatalf("want %s: %+v", tc.reason, ready)
+			}
+			// Stopped work names its reviewed replacement, never a pending wait.
+			if tc.reason == "TaskCheckUnknown" && !strings.Contains(ready.Message, "tide rescope stage/stage") {
+				t.Fatalf("stopped check names no replacement: %s", ready.Message)
 			}
 		})
 	}
