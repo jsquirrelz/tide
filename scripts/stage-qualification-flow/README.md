@@ -145,9 +145,10 @@ Cleanup removes the namespace, so the driver keeps what a diagnosis needs in the
 | `PROCEDURE-manager-POD_UID.log` | at a procedure's first failure, once: a recorded failed check (kept as it is recorded, before the procedure retires a Project or restarts a manager), a raised failure, or a driver defect that then ends the run | each manager Pod's whole log (`--tail=-1`) |
 | `PROCEDURE-manager-POD_UID-previous.log` | the same, when that Pod's manager container restarted in place | the previous container's log (`--previous`) |
 | `PROCEDURE-objects.json` | the same | every Project, Stage, Task and Job in the namespace, with status and conditions |
+| `PROCEDURE-pod-POD_UID.log` | the same, for each Pod of a `Failed` outcome, check or executor Job in that snapshot | every container's log, init containers included (`--all-containers --prefix --tail=-1`); `-previous.log` too when a container had restarted |
 | `manager-POD_UID.log` | before A09 and A10 kill or stop a manager Pod | the outgoing Pod's whole log; `manager-POD_UID-previous.log` too when its container had restarted |
 
-A failed procedure also records `diagnosis` and `manager-restarts` events. A part that cannot be read is a `preserve-failed` event (an outgoing log a `manager-log-lost` event); neither replaces the procedure's own failure. Each log read is bounded at 32 MiB.
+A failed procedure also records `diagnosis`, `manager-restarts` and one `worker-log` event per kept worker Pod. A part that cannot be read is a `preserve-failed` event (an outgoing log a `manager-log-lost` event); neither replaces the procedure's own failure. Each log read is bounded at 32 MiB.
 
 ## Tests
 

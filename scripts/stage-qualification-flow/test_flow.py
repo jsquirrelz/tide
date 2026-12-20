@@ -176,6 +176,8 @@ class World(qualify.Runner):
         if 'jobs' in kinds:
             for job in self.jobs.values():
                 conditions = [dict(type='Complete', status='True')] if job['done'] else []
+                if job.get('failed'):
+                    conditions = [dict(type='Failed', status='True', reason='BackoffLimitExceeded')]
                 result.append(dict(kind='Job', metadata=dict(name=job['name'], uid=job['uid'], ownerReferences=[]), status=dict(conditions=conditions)))
         if 'pods' in kinds:
             for pod in self.pods.values():
@@ -233,7 +235,8 @@ class World(qualify.Runner):
             if self.logs_refused:
                 raise flow.Failure('kubectl logs: direct process nonzero exit')
             if '--previous' in args:
-                if not self.manager.get('crashed'):
+                restarted = any(s.get('restartCount') for p in self.pods.values() if p['name'] == args[3] for s in flow.container_statuses(p))
+                if not restarted and not self.manager.get('crashed'):
                     raise flow.Failure('previous terminated container not found')
                 return f'previous log of {args[3]}\n'.encode()
             return f'log of {args[3]}\n'.encode()
@@ -462,6 +465,30 @@ class FailureRetentionTests(unittest.TestCase):
             self.assertEqual(sorted(objects), ['Job', 'Project', 'Stage', 'Task'])
             self.assertEqual([p['metadata']['name'] for p in objects['Project']], ['flow-a08'])
             self.assertIn('budget', objects['Project'][0]['status'])
+
+    def test_a_failed_worker_job_keeps_every_container_log_of_its_pods(self):
+        world = World()
+        world.create(dict(metadata=dict(name='flow-a08'), spec={}))
+        kept = {}
+        for name, failed, restarted in (('tide-stage-outcome-' + 'a' * 40, True, True), ('tide-stage-check-' + 'b' * 40, True, False),
+                                        ('tide-stage-task-' + 'c' * 40, False, False), ('tide-clone-other', True, False)):
+            uid = world.create_job(dict(jobName=name), 1)
+            job = world.jobs[uid]
+            job['done'], job['failed'] = not failed, failed
+            world.pods[job['pod']]['status']['initContainerStatuses'] = [dict(name='worktree-checkout', restartCount=int(restarted))]
+            kept[name] = world.pods[job['pod']]
+        with tempfile.TemporaryDirectory() as directory:
+            f = self.retained(world, directory)
+            f.retain_failure('A08')
+            root = pathlib.Path(directory)
+            logs = sorted(p.name for p in root.glob('A08-pod-*'))
+            outcome, check = kept['tide-stage-outcome-' + 'a' * 40], kept['tide-stage-check-' + 'b' * 40]
+            self.assertEqual(logs, sorted([f"A08-pod-{outcome['uid']}.log", f"A08-pod-{outcome['uid']}-previous.log", f"A08-pod-{check['uid']}.log"]))
+            self.assertEqual((root / f"A08-pod-{outcome['uid']}.log").read_text(), f"log of {outcome['name']}\n")
+            self.assertEqual((root / f"A08-pod-{outcome['uid']}-previous.log").read_text(), f"previous log of {outcome['name']}\n")
+            self.assertTrue(all('--all-containers' in c for c in world.commands if 'logs' in c and c[c.index('logs') + 3].endswith('-pod')))
+            self.assertEqual(sorted(e['job'] for e in f.events if e['step'] == 'worker-log'),
+                             ['tide-stage-check-' + 'b' * 40, 'tide-stage-outcome-' + 'a' * 40])
 
     def test_an_unreadable_log_or_pod_list_is_recorded_and_the_rest_is_kept(self):
         for case in ('log', 'pods'):

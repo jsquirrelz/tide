@@ -340,6 +340,23 @@ def restarts(pod):
     return next((c.get('restartCount', 0) for c in pod.get('status', {}).get('containerStatuses', []) if c.get('name') == 'manager'), 0)
 
 
+WORKER_JOBS = ('tide-stage-outcome-', 'tide-stage-check-', 'tide-stage-task-')
+
+
+def container_statuses(pod):
+    status = pod.get('status', {})
+    return status.get('initContainerStatuses', []) + status.get('containerStatuses', [])
+
+
+def failed_worker_pods(snapshot):
+    """Each Pod of a failed outcome, check or executor Job, as (Job, Pod)."""
+    failed = {job['metadata']['uid']: job for job in snapshot.get('Job', [])
+              if job['metadata']['name'].startswith(WORKER_JOBS)
+              and any(c.get('type') == 'Failed' and c.get('status') == 'True' for c in job.get('status', {}).get('conditions', []))}
+    return [(failed[owner['uid']], pod) for pod in snapshot.get('Pod', [])
+            for owner in pod['metadata'].get('ownerReferences', []) if owner.get('uid') in failed]
+
+
 def parse_time(value):
     return datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
 
@@ -518,6 +535,10 @@ class Flow(qualify.Qualification):
         return self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--tail=-1', *args,
                             limit=32 * 1024**2)
 
+    def pod_log(self, pod, *args):
+        return self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '--all-containers', '--prefix', '--tail=-1', *args,
+                            limit=32 * 1024**2)
+
     def keep_outgoing(self, pod):
         """Keep a manager Pod's log, and its previous container's, before the Pod is deleted."""
         uid = pod['metadata']['uid']
@@ -595,10 +616,19 @@ class Flow(qualify.Qualification):
             if restarts(pod):
                 keep(name + '-previous.log', lambda pod=pod: self.manager_log(pod, '--previous'))
 
+        snapshot = {}
+
         def objects():
-            s = self.snapshot()
-            return shared.raw({k: s[k] for k in ('Project', 'Stage', 'Task', 'Job')})
+            snapshot.update(self.snapshot())
+            return shared.raw({k: snapshot[k] for k in ('Project', 'Stage', 'Task', 'Job')})
         keep(procedure + '-objects.json', objects)
+        # A failed worker Job's own output is only in its Pod's log until the Job is collected.
+        for job, pod in failed_worker_pods(snapshot):
+            name = f"{procedure}-pod-{pod['metadata']['uid']}"
+            self.event('worker-log', procedure=procedure, job=job['metadata']['name'], pod=pod['metadata']['name'], podUID=pod['metadata']['uid'])
+            keep(name + '.log', lambda pod=pod: self.pod_log(pod))
+            if any(status.get('restartCount', 0) for status in container_statuses(pod)):
+                keep(name + '-previous.log', lambda pod=pod: self.pod_log(pod, '--previous'))
 
     def lose_job(self, job_uid):
         """Remove one Job, then kill its Pods without grace, so its work cannot finish.
