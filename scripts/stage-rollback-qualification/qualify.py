@@ -586,10 +586,17 @@ class Qualification:
     # -- commands
 
     def call(self, label, args, **kwargs):
+        """Run a command that must succeed. A refusal names its label and its redacted stderr tail."""
         try:
             return self.processes.call(args, **kwargs)
         except Failure as error:
-            raise Failure(f'{label}: {error}') from error
+            raise Failure(f'{label}: ' + self.redacted(str(error).encode()).decode(errors='replace')) from error
+
+    def redacted(self, data):
+        """Every credential this run holds, raw or base64, replaced. Redact before cutting, so no part survives a bound."""
+        for value in self.secrets:
+            data = data.replace(value, b'[REDACTED]').replace(base64.b64encode(value), b'[REDACTED]')
+        return data
 
     def status_of(self, args, input_bytes=None):
         """Exit status and combined output of one command that may refuse."""
@@ -605,11 +612,7 @@ class Qualification:
         code, output = self.status_of(args, input_bytes)
         if not code:
             return output
-        data = output.encode()
-        # Redact before cutting, so no part of a credential survives the bound.
-        for value in self.secrets:
-            data = data.replace(value, b'[REDACTED]').replace(base64.b64encode(value), b'[REDACTED]')
-        tail = data[-COMMAND_TAIL:].decode(errors='replace')
+        tail = self.redacted(output.encode())[-COMMAND_TAIL:].decode(errors='replace')
         self.event('command-failed', label=label, exit=code, outputTail=tail)
         last = tail.splitlines()[-1][:300] if tail.strip() else 'no output'
         raise CommandFailed(f'{label}: exit {code}: {last}')

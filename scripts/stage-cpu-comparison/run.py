@@ -52,6 +52,9 @@ PINS = {
 def image(role):return 'docker.io/library/tide-candidate-'+role+'@sha256:'+PINS[role]
 def raw(value):return json.dumps(value,separators=(',',':'),sort_keys=True,allow_nan=False).encode()
 def sha(value):return hashlib.sha256(value).hexdigest()
+# What a failed call keeps of its command's stderr, and how much of that its message names.
+STDERR_TAIL=4096
+STDERR_MESSAGE=300
 class Failure(Exception):pass
 class PendingEvidence(Failure):pass
 class TransientCapture(PendingEvidence):pass
@@ -214,12 +217,17 @@ class Processes:
   try:self.stop(p,hard)
   finally:
    if p.stdout:p.stdout.close()
+   if p.stderr:p.stderr.close()
    if p.stdin is not None and not p.stdin.closed:p.stdin.close()
    self.receipts.append(dict(pid=p.pid,actualWaitExit=p.returncode,seconds=self.clock()-start,state=state,waitState='observed' if p.returncode is not None else 'UNKNOWN',absoluteDeadline=hard,descendantExits='UNKNOWN'))
  def call(self,args,seconds=30,input_bytes=None,limit=64*1024**2,allow_nonzero=False):
-  start=self.clock();hard,work=self.limits(seconds);p=None;result=bytearray();state='FAIL'
+  # A refusal names the last STDERR_MESSAGE characters of the STDERR_TAIL bytes kept of the command's stderr.
+  start=self.clock();hard,work=self.limits(seconds);p=None;result=bytearray();errors=bytearray();state='FAIL'
+  def said(text):
+   tail=' '.join(bytes(errors).decode(errors='replace').split())[-STDERR_MESSAGE:]
+   return text+': '+tail if tail else text
   try:
-   p=subprocess.Popen(args,stdin=subprocess.PIPE if input_bytes is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+   p=subprocess.Popen(args,stdin=subprocess.PIPE if input_bytes is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
    if input_bytes is not None:
     if len(input_bytes)>1024**2:raise Failure('bounded command input exceeds1MiB')
     os.set_blocking(p.stdin.fileno(),False);view=memoryview(input_bytes)
@@ -231,16 +239,25 @@ class Processes:
       try:n=os.write(p.stdin.fileno(),view[:65536]);view=view[n:]
       except BlockingIOError:continue
     p.stdin.close()
-   while True:
-    left=work-self.clock()
-    if left<=0:raise Failure('direct process work deadline')
-    if select.select([p.stdout],[],[],min(.05,left))[0]:
-     data=os.read(p.stdout.fileno(),min(65536,limit+1-len(result)))
-     if not data:break
+   # stderr is read beside stdout, so a chatty child never blocks on a full pipe. Only stdout's end ends the read;
+   # what stderr holds once the child has exited is drained without waiting on a descendant that keeps it open.
+   def read(f):
+    data=os.read(f.fileno(),65536 if f is p.stderr else min(65536,limit+1-len(result)))
+    if f is p.stderr:errors.extend(data);del errors[:-STDERR_TAIL]
+    else:
      result.extend(data)
      if len(result)>limit:raise Failure('direct output bound')
-   status=p.wait(timeout=max(0,work-self.clock()))
-   if status and not allow_nonzero:raise Failure('direct process nonzero exit')
+    return bool(data)
+   streams=[p.stdout,p.stderr]
+   while p.stdout in streams:
+    left=work-self.clock()
+    if left<=0:raise Failure(said('direct process work deadline'))
+    for f in select.select(streams,[],[],min(.05,left))[0]:
+     if not read(f):streams.remove(f)
+   try:status=p.wait(timeout=max(0,work-self.clock()))
+   except subprocess.TimeoutExpired:raise Failure(said('direct process work deadline'))
+   while p.stderr in streams and self.clock()<work and select.select([p.stderr],[],[],0)[0] and read(p.stderr):pass
+   if status and not allow_nonzero:raise Failure(said('direct process nonzero exit'))
    state='PASS' if status==0 else 'FAIL';return bytes(result)
   finally:
    if p is not None:self.finish(p,hard,start,state)

@@ -487,6 +487,16 @@ class ProtocolTests(unittest.TestCase):
         manifest = q.write('probe.json', qualify.shared.raw(qualify.stage_project(target(), 'after-rollout')))
         q.command('tide apply', q.tide_args('apply', '-f', str(manifest)))
 
+    def test_a_failed_command_names_its_redacted_stderr(self):
+        q, _ = self.qualification()
+        q.processes, secret = qualify.Runner(), b'0123456789abcdef'
+        q.secrets.append(secret)
+        script = 'echo "token $1 failed calling webhook: connect: connection refused" >&2; exit 1'
+        with self.assertRaises(qualify.Failure) as caught:
+            q.call('tide apply', ['sh', '-c', script, 'sh', secret.decode()])
+        self.assertEqual(str(caught.exception),
+                         'tide apply: direct process nonzero exit: token [REDACTED] failed calling webhook: connect: connection refused')
+
     def test_existing_cluster_object_is_never_adopted(self):
         q, cluster = self.qualification()
         cluster.add(dict(kind='ClusterRole', metadata=dict(name=NS + '-manager-role')))

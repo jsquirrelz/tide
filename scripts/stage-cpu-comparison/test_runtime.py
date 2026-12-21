@@ -156,6 +156,13 @@ class ProducerOwnershipRegressions(unittest.TestCase):
    p.call([sys.executable,'-c','import time;time.sleep(.08)'],seconds=30)
    with self.assertRaises(run.Failure):p.call([sys.executable,'-c','import time;time.sleep(10)'],seconds=30)
   self.assertLess(time.monotonic()-start,.8);self.assertTrue(all(x['actualWaitExit'] is not None for x in p.receipts))
+ def test_a_failure_names_the_bounded_tail_of_its_stderr(self):
+  # sweep-4fb644c0 a07-merge kept only 'tide apply: direct process nonzero exit'; the cause was on stderr.
+  p=run.Processes();noise='import sys;sys.stderr.write("w"*200000+"\\nError: failing closed: connect: connection refused\\n");sys.stderr.flush();'
+  for args,seconds,expected in [([sys.executable,'-c',noise+'raise SystemExit(1)'],5,'nonzero exit'),([sys.executable,'-c',noise+'import time;time.sleep(10)'],1,'work deadline')]:
+   with self.subTest(expected=expected),self.assertRaises(run.Failure) as caught:p.call(args,seconds=seconds)
+   self.assertRegex(str(caught.exception),expected+': w* ?Error: failing closed: connect: connection refused$');self.assertLessEqual(len(str(caught.exception)),run.STDERR_MESSAGE+40)
+  self.assertEqual(p.call([sys.executable,'-c','import sys;sys.stderr.write("e"*200000);print("out")']),b'out\n')
 
 class ConcreteBackendIntegration(unittest.TestCase):
  """Real collector/parser/receiver/native CLI; transport alone is synthetic."""
