@@ -238,6 +238,9 @@ def material(value):
 # ---------------------------------------------------------------- execution
 
 class Admission(base.Qualification):
+    # No procedure reads the dashboard.
+    runs_dashboard = False
+
     def __init__(self, target, root, processes=None, sleep=time.sleep, procedures=PROCEDURES):
         super().__init__(target, root, processes or base.Runner(), sleep)
         self.quiet_seconds = QUIET_SECONDS
@@ -450,7 +453,7 @@ class Admission(base.Qualification):
                              data={k: base64.b64encode(v).decode() for k, v in data.items()}))
         for value in fixture_resources(self.target):
             self.create(value)
-        self.write('values.json', shared.raw(base.chart_values(self.target, True, True)))
+        self.write('values.json', shared.raw(base.chart_values(self.target, True, True, self.runs_dashboard)))
         self.expect_cluster_objects()
 
     def available(self):

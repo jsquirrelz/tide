@@ -666,6 +666,8 @@ class Cluster(base.Runner):
             return json.dumps(dict(items=[dict(metadata=dict(uid=self.node))])).encode()
         if kind == 'customresourcedefinition':
             return json.dumps(yaml.safe_load(self.helm(['helm', 'template', 'tide-crds'])[1])).encode()
+        if kind == base.CLUSTER_LIST:
+            return json.dumps(dict(items=[v for (k, _), v in self.objects.items() if k in base.CLUSTER_PATHS])).encode()
         if kind.endswith('webhookconfigurations'):
             return json.dumps(dict(items=[])).encode()
         if kind == 'projects,stages,tasks,jobs,pods':

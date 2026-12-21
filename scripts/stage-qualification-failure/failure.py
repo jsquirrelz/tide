@@ -462,7 +462,7 @@ def overlay(namespace, ca):
 
 
 def chart_values(target):
-    values = base.chart_values(target, True, True)
+    values = base.chart_values(target, True, True, dashboard=False)
     values['subagent']['tournament'] = dict(levels=dict(stage=TOURNAMENT))
     return values
 
@@ -714,6 +714,9 @@ def timestamp(text):
 # ---------------------------------------------------------------- execution
 
 class Qualification(base.Qualification):
+    # No procedure reads the dashboard; chart_values leaves it out.
+    runs_dashboard = False
+
     def __init__(self, target, root, processes=None, sleep=time.sleep, procedures=None, outcome_budget='alone',
                  relay_option=None):
         super().__init__(target, root, processes or base.Runner(), sleep)

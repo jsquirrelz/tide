@@ -124,6 +124,15 @@ CLUSTER_PATHS = {
     'MutatingWebhookConfiguration': '/apis/admissionregistration.k8s.io/v1/mutatingwebhookconfigurations/',
     'ValidatingWebhookConfiguration': '/apis/admissionregistration.k8s.io/v1/validatingwebhookconfigurations/',
 }
+# One list read of every kind in CLUSTER_PATHS. A release renders 30-odd cluster-scoped
+# objects; reading each by name cost one kubectl process per object at install,
+# adoption and cleanup (about 1.5 s each on a loaded host).
+CLUSTER_LIST = 'clusterroles,clusterrolebindings,mutatingwebhookconfigurations,validatingwebhookconfigurations'
+# A fixture Pod has nothing to drain: its namespace goes without the default 30 s grace.
+FIXTURE_GRACE_SECONDS = 1
+# The overlay's readiness probe: the chart's 30 s unready tolerance (3 x 10 s), read every second,
+# so a rollout is observed Ready within a second of it being ready rather than on a 10 s tick.
+READINESS = dict(initialDelaySeconds=0, periodSeconds=1, failureThreshold=30)
 TIDE_API = 'tideproject.k8s/v1alpha3'
 RUN_LABEL = 'tide-qualification-run'
 
@@ -162,12 +171,13 @@ def chart_image(ref):
     return dict(repository=repository, tag=digest)
 
 
-def chart_values(target, admission, dispatch):
+def chart_values(target, admission, dispatch, dashboard=True):
+    """dashboard=False leaves out the dashboard Deployment, Service and RBAC: only a driver that reads it pays for its Pod."""
     image = {role: chart_image(ref) for role, ref in target.images.items()}
     return dict(
         stageAdmissionEnabled=admission, stageDispatchEnabled=dispatch,
         controllerManager=dict(manager=dict(image=image['manager'], env=dict(watchNamespace=target.namespace))),
-        dashboard=dict(enabled=True, image=image['dashboard']),
+        dashboard=dict(enabled=dashboard, image=image['dashboard']),
         images=dict(credProxy=image['credproxy'], tidePush=image['push'], tideReporter=image['reporter'],
                     tideImport=image['import'], stubSubagent=image['stub'],
                     tideLanggraph=image['worker'], tideLanggraphVerifier=image['worker']),
@@ -189,7 +199,7 @@ def registry(namespace, max_concurrent=None):
 
 
 def adapt(documents, namespace, ca, max_concurrent=None):
-    """Apply the operator overlay the chart leaves open, and nothing else."""
+    """Apply the operator overlay the chart leaves open, and nothing else but READINESS on each probed container."""
     result, manager, hooks = [], 0, 0
     for value in documents:
         if not value:
@@ -202,6 +212,10 @@ def adapt(documents, namespace, ca, max_concurrent=None):
                 hook['namespaceSelector'] = dict(matchLabels={'kubernetes.io/metadata.name': namespace})
                 hook['clientConfig']['caBundle'] = ca
                 hooks += 1
+        if value['kind'] == 'Deployment':
+            for c in value['spec']['template']['spec']['containers']:
+                if 'readinessProbe' in c:
+                    c['readinessProbe'].update(READINESS)
         if value['kind'] == 'Deployment' and value['metadata']['labels'].get('control-plane') == 'controller-manager':
             container = next(c for c in value['spec']['template']['spec']['containers'] if c['name'] == 'manager')
             container['env'].append(dict(name='TIDE_INFERENCE_ENDPOINTS', value=registry(namespace, max_concurrent)))
@@ -238,6 +252,7 @@ def support_resources(target):
         spec = value['spec']['template']['spec']
         spec['serviceAccountName'] = 'default'
         spec['automountServiceAccountToken'] = False
+        spec['terminationGracePeriodSeconds'] = FIXTURE_GRACE_SECONDS
         role = 'git-http' if value['metadata']['name'] == 'repo' else 'worker'
         for container in spec['containers'] + spec.get('initContainers', []):
             container.update(image=target.images[role], imagePullPolicy='IfNotPresent')
@@ -552,6 +567,9 @@ class Runner(shared.Processes):
 
 
 class Qualification:
+    # Whether the release runs the dashboard. A driver that never reads it sets False.
+    runs_dashboard = True
+
     def __init__(self, target, root, processes=None, sleep=time.sleep, pause=None):
         self.target, self.root, self.processes, self.sleep = target, pathlib.Path(root), processes or Runner(), sleep
         self.pause = pause and pathlib.Path(pause)
@@ -804,7 +822,7 @@ class Qualification:
                              data={k: base64.b64encode(v).decode() for k, v in data.items()}))
         for value in self.support_resources():
             self.create(value)
-        self.write('values.json', shared.raw(chart_values(self.target, False, False)))
+        self.write('values.json', shared.raw(chart_values(self.target, False, False, self.runs_dashboard)))
         self.expect_cluster_objects()
 
     def support_resources(self):
@@ -851,6 +869,11 @@ class Qualification:
         finally:
             key.unlink(missing_ok=True)
 
+    def cluster_objects(self):
+        """Every object of a kind in CLUSTER_PATHS, by (kind, name), from one list read."""
+        value = self.get(CLUSTER_LIST)
+        return {} if value is None else {(v['kind'], v['metadata']['name']): v for v in value['items']}
+
     def expect_cluster_objects(self):
         """Name every cluster-scoped object before Helm runs, and prove that none exists yet."""
         import yaml
@@ -858,8 +881,9 @@ class Qualification:
         expected = [(v['kind'], v['metadata']['name']) for v in rendered if v['kind'] in CLUSTER_PATHS]
         if not expected or any(v['kind'].startswith('Cluster') and v['kind'] not in CLUSTER_PATHS for v in rendered):
             raise Failure('chart renders an unknown cluster-scoped kind')
+        present = self.cluster_objects()
         for kind, name in expected:
-            if self.get(kind, name):
+            if (kind, name) in present:
                 raise Failure(f'cluster-scoped object already exists: {kind}/{name}')
         self.ledger['expected'] = expected
         self.save_ledger()
@@ -867,10 +891,13 @@ class Qualification:
     def adopt(self):
         """Record the UID of each expected object that this exact release owns."""
         known = {(v['kind'], v['name']) for v in self.ledger['created']}
+        if all(tuple(e) in known for e in self.ledger['expected']):
+            return
+        present = self.cluster_objects()
         for kind, name in self.ledger['expected']:
             if (kind, name) in known:
                 continue
-            value = self.get(kind, name)
+            value = present.get((kind, name))
             if value is None:
                 continue
             notes = value['metadata'].get('annotations', {})
@@ -895,7 +922,7 @@ class Qualification:
             if self.switches == (admission, dispatch):
                 return None
             previous = self.wait('current manager', self.manager, ROLLOUT_SECONDS)
-        self.write('values.json', shared.raw(chart_values(self.target, admission, dispatch)))
+        self.write('values.json', shared.raw(chart_values(self.target, admission, dispatch, self.runs_dashboard)))
         self.helm('upgrade', '--install', seconds=ROLLOUT_SECONDS)
         self.switches = (admission, dispatch)
         self.adopt()
@@ -1276,15 +1303,14 @@ class Qualification:
                 # discard that accounting, so an overdue Project keeps everything.
                 self.wait('Project accounting cleanup', lambda: not self.items('projects', '-n', ns), 180)
             webhooks = [v for v in self.ledger['created'] if v['kind'].endswith('WebhookConfiguration')]
-            for value in webhooks:
-                self.retire(value)
+            self.retire_all(webhooks)
             if current:
                 self.delete('/api/v1/namespaces/' + ns, self.ledger['namespace'])
                 self.wait('namespace removal', lambda: not self.get('namespace', ns), 180)
-            for value in self.ledger['created']:
-                if value not in webhooks:
-                    self.retire(value)
-            remaining = [v for v in self.ledger['created'] if (self.get(v['kind'], v['name']) or {}).get('metadata', {}).get('uid') == v['uid']]
+            self.retire_all([v for v in self.ledger['created'] if v not in webhooks])
+            present = self.cluster_objects()
+            remaining = [v for v in self.ledger['created']
+                         if present.get((v['kind'], v['name']), {}).get('metadata', {}).get('uid') == v['uid']]
             if remaining:
                 raise Failure('cluster-scoped objects remain')
         return dict(state='removed', namespaceUID=self.ledger['namespace'], clusterObjects=len(self.ledger['created']))
@@ -1292,10 +1318,15 @@ class Qualification:
     def retire_owned(self):
         """Remove namespaced objects whose finalizers only this driver owns. The kit creates none."""
 
-    def retire(self, value):
-        current = self.get(value['kind'], value['name'])
-        if current and current['metadata']['uid'] == value['uid']:
-            self.delete(CLUSTER_PATHS[value['kind']] + value['name'], value['uid'])
+    def retire_all(self, values):
+        """Delete each recorded object that still has its recorded UID: one list read, then one delete per object."""
+        if not values:
+            return
+        present = self.cluster_objects()
+        for value in values:
+            current = present.get((value['kind'], value['name']))
+            if current and current['metadata']['uid'] == value['uid']:
+                self.delete(CLUSTER_PATHS[value['kind']] + value['name'], value['uid'])
 
     def run(self):
         state, fields = 'FAIL', {}

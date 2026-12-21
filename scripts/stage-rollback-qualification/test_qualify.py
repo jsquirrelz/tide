@@ -267,6 +267,8 @@ class Cluster(qualify.Runner):
         if kind == 'customresourcedefinition':
             crds = yaml.safe_load_all(self.real.call(['helm', 'template', 'tide-crds', str(qualify.REPO / 'charts/tide-crds')]))
             return json.dumps(next(c for c in crds if c and c['metadata']['name'] == name)).encode()
+        if kind == qualify.CLUSTER_LIST:
+            return json.dumps(dict(items=[v for (k, _), v in self.objects.items() if k in qualify.CLUSTER_PATHS])).encode()
         if kind.endswith('webhookconfigurations'):
             return json.dumps(dict(items=[])).encode()
         if kind == 'projects,stages,tasks,jobs,pods':
@@ -451,6 +453,19 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(resumed.cleanup()['state'], 'removed')
         self.assertEqual(list(cluster.objects), [key])
 
+    def test_cluster_objects_are_read_by_one_list_never_one_get_each(self):
+        """sweep-4fb644c0 spent 150 s from preflight to rollout, mostly one kubectl get per cluster-scoped object."""
+        q, cluster = self.qualification()
+        self.assertEqual(q.run(), 'PASS', self.evidence(q).get('error'))
+        kinds = {k.lower() for k in qualify.CLUSTER_PATHS} | {k.lower() + 's' for k in qualify.CLUSTER_PATHS}
+        # Each rollout still reads its manager role by name for the rules digest it records.
+        reads = [c for c in cluster.commands if c[0] == 'kubectl' and c[6] == 'get' and c[7].lower() in kinds
+                 and not c[8].startswith('-') and c[8] != NS + '-manager-role']
+        self.assertEqual(reads, [])
+        lists = [c for c in cluster.commands if c[0] == 'kubectl' and c[6:8] == ['get', qualify.CLUSTER_LIST]]
+        self.assertLessEqual(len(lists), 5, 'install, adoption, two retirements and the final check')
+        self.assertEqual(self.evidence(q)['cleanup']['clusterObjects'], len(q.ledger['created']))
+
     def test_existing_cluster_object_is_never_adopted(self):
         q, cluster = self.qualification()
         cluster.add(dict(kind='ClusterRole', metadata=dict(name=NS + '-manager-role')))
@@ -546,10 +561,18 @@ class ChartTests(unittest.TestCase):
         self.assertEqual({k[0] for k in set(before) - set(after)}, {'Certificate', 'Issuer'})
         changed = {k for k in after if after[k] != before[k]}
         self.assertEqual({k[0] for k in changed}, {'Deployment', 'MutatingWebhookConfiguration', 'ValidatingWebhookConfiguration'})
-        (deployment,) = [after[k] for k in changed if k[0] == 'Deployment']
+        deployments = [after[k] for k in changed if k[0] == 'Deployment']
+        for value in deployments:
+            for probed, plain_container in zip(value['spec']['template']['spec']['containers'],
+                                               before['Deployment', value['metadata']['name']]['spec']['template']['spec']['containers']):
+                if 'readinessProbe' in plain_container:
+                    self.assertEqual(probed['readinessProbe'], dict(plain_container['readinessProbe'], **qualify.READINESS))
+                    probed['readinessProbe'] = plain_container['readinessProbe']
+        (deployment,) = [d for d in deployments if d['metadata']['labels'].get('control-plane') == 'controller-manager']
         container = deployment['spec']['template']['spec']['containers'][0]
         registry = container['env'].pop()
-        self.assertEqual(deployment, before['Deployment', deployment['metadata']['name']])
+        for value in deployments:
+            self.assertEqual(value, before['Deployment', value['metadata']['name']])
         self.assertEqual(registry['name'], 'TIDE_INFERENCE_ENDPOINTS')
         self.assertEqual(container['image'], target().images['manager'])
         self.assertIn(f'--stage-admission-enabled={str(admission).lower()}', container['args'])
@@ -559,6 +582,23 @@ class ChartTests(unittest.TestCase):
         self.assertTrue(all(h['namespaceSelector']['matchLabels'] == {'kubernetes.io/metadata.name': NS} for h in hooks))
         images = {c['image'] for d in after.values() if d['kind'] == 'Deployment' for c in d['spec']['template']['spec']['containers']}
         self.assertTrue(all('@sha256:' in i for i in images), images)
+
+    def test_a_release_without_the_dashboard_renders_no_dashboard_and_names_fewer_cluster_objects(self):
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory)
+            q.write('overlay.json', json.dumps(dict(namespace=NS, caBundle='Y2E=')).encode())
+            rendered = {}
+            for dashboard in (True, False):
+                q.write('values.json', json.dumps(qualify.chart_values(q.target, True, True, dashboard)).encode())
+                rendered[dashboard] = {(d['kind'], d['metadata']['name']) for d in yaml.safe_load_all(q.helm('template')) if d}
+            self.assertTrue(any('dashboard' in name for _, name in rendered[True] - rendered[False]))
+            self.assertFalse([k for k in rendered[False] if 'dashboard' in k[1]])
+            self.assertLessEqual(rendered[False], rendered[True])
+
+    def test_fixture_pods_leave_without_a_grace_period(self):
+        for value in qualify.support_resources(target()):
+            if value['kind'] == 'Deployment':
+                self.assertEqual(value['spec']['template']['spec']['terminationGracePeriodSeconds'], qualify.FIXTURE_GRACE_SECONDS)
 
     def test_support_fixtures_use_only_requested_images(self):
         values = qualify.support_resources(target())
