@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"time"
@@ -274,6 +275,8 @@ func assertStageTaskAcceptedConditionsAPI(ctx context.Context, r *TaskReconciler
 	version := task.ResourceVersion
 	restoreAccepted()
 	Expect(task.ResourceVersion).To(Equal(version), "unchanged verified check must not be rewritten")
+	assertStageTaskAcceptedObservationRaceAPI(ctx, r, task)
+	restoreAccepted()
 	// A second authoritative Task read fails at the native observation fence,
 	// after the initial condition writer read. Blindly retaining True misses it.
 	reads := 0
@@ -308,6 +311,69 @@ func assertStageTaskAcceptedConditionsAPI(ctx context.Context, r *TaskReconciler
 	meta.RemoveStatusCondition(&task.Status.Conditions, tidev1.ConditionVerifyHalt)
 	Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
 	restoreAccepted()
+}
+
+// A07-merge at 66da4702: every Task status write woke the parent Stage, whose
+// own status write raced the Task's containing-admission fence. A race is an
+// inconclusive observation, not evidence against retained acceptance: StageReady
+// and the operation condition keep their last conclusive value and the race
+// returns as its own outcome, so the reconcile polls the observation again.
+func assertStageTaskAcceptedObservationRaceAPI(ctx context.Context, r *TaskReconciler, task *tidev1.Task) {
+	accepted := *meta.FindStatusCondition(task.Status.Conditions, "StageReady")
+	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageCheckReady")).To(BeTrue())
+	parent := client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.StageRef.Name}
+	writes := 0
+	reader := r.Deps.CompletionReader
+	defer func() { r.Deps.CompletionReader = reader }()
+	r.Deps.CompletionReader = &stageTaskAcceptanceReadFault{Reader: reader, get: func(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+		if _, ok := obj.(*tidev1.Stage); ok && key == parent {
+			var stage tidev1.Stage
+			if err := k8sClient.Get(ctx, key, &stage); err != nil {
+				return err
+			}
+			writes++
+			meta.SetStatusCondition(&stage.Status.Conditions, metav1.Condition{Type: "FixtureObservationRace", Status: metav1.ConditionTrue, Reason: "Fixture", Message: fmt.Sprintf("parent status write %d", writes)})
+			if err := k8sClient.Status().Update(ctx, &stage); err != nil {
+				return err
+			}
+		}
+		return reader.Get(ctx, key, obj, opts...)
+	}}
+	repo, err := openStageRepository(r.StageWorkspaceRoot, task.Spec.ProjectRef.UID)
+	Expect(err).NotTo(HaveOccurred())
+	_, _, err = stageadmission.ObserveAcceptedTask(ctx, r.Deps.CompletionReader, repo, task)
+	Expect(errors.Is(err, stageadmission.ErrObservationChanged)).To(BeTrue(), "the fixture must reproduce the containing-admission race: %v", err)
+	race := stageadmission.ObservationChanged("task containing admission changed during verification")
+	for _, record := range []struct {
+		name    string
+		observe func(context.Context, *tidev1.Task, error) error
+	}{{"dispatch", r.recordStageTaskDispatchCondition}, {"check", r.recordStageTaskCheckCondition}} {
+		name := record.name
+		for _, workErr := range []error{nil, race} {
+			observed := *meta.FindStatusCondition(task.Status.Conditions, "StageCheckReady")
+			err := record.observe(ctx, task, workErr)
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+			Expect(meta.FindStatusCondition(task.Status.Conditions, "StageReady")).To(Equal(&accepted), "%s observation race must not revoke retained acceptance", name)
+			if workErr == nil {
+				Expect(errors.Is(err, stageadmission.ErrObservationChanged)).To(BeTrue(), "%s observation must return the race for polling: %v", name, err)
+				_, outcome := stageadmission.OutcomeOf(err)
+				Expect(outcome).To(BeTrue(), "%s observation race must stay a typed outcome: %v", name, err)
+			} else {
+				// The caller joins its own work outcome, which polls; a second race would make the join an error.
+				Expect(err).NotTo(HaveOccurred(), name)
+			}
+			if workErr != nil {
+				Expect(meta.FindStatusCondition(task.Status.Conditions, "StageCheckReady")).To(Equal(&observed), "%s observation race must not publish a held operation", name)
+			}
+			Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "StageCheckReady")).To(BeTrue(), name)
+		}
+	}
+	Expect(writes).To(BeNumerically(">", 0))
+	r.Deps.CompletionReader = reader
+	var stage tidev1.Stage
+	Expect(k8sClient.Get(ctx, parent, &stage)).To(Succeed())
+	meta.RemoveStatusCondition(&stage.Status.Conditions, "FixtureObservationRace")
+	Expect(k8sClient.Status().Update(ctx, &stage)).To(Succeed())
 }
 
 // Only the observed read boundary is interrupted; all writes remain real API writes.

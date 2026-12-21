@@ -107,7 +107,9 @@ func (r *StageReconciler) reconcileStage(ctx context.Context, req ctrl.Request) 
 		return r.reconcileStageCull(ctx, &scope)
 	}
 	if handled, result, err := r.reconcileStageOutcomeCompletion(ctx, &scope); handled || err != nil {
-		if err != nil {
+		// A read race alone neither confirms nor contradicts retained
+		// acceptance; it polls the observation again.
+		if err != nil && !onlyObservationRace(err) {
 			err = errors.Join(err, r.invalidateUnverifiedStageAcceptance(ctx, &scope))
 		}
 		return result, err

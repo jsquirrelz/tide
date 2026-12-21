@@ -52,14 +52,18 @@ func (r *TaskReconciler) recordStageTaskCheckCondition(ctx context.Context, expe
 		condition.Message = "Independent check dispatch or completion was observed; Task acceptance requires its own retained evidence"
 	}
 	condition, preserved := preserveHeldConditionOnContention(current.Status.Conditions, condition, "StageReady", "TaskAcceptancePending", workErr)
-	meta.SetStatusCondition(&current.Status.Conditions, condition)
+	meta.SetStatusCondition(&current.Status.Conditions, retainOnObservationRace(current.Status.Conditions, condition, workErr))
 	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", Message: "Independent check output and verdict do not establish accepted Task work", ObservedGeneration: current.Generation}
 	if preserved {
 		ready = *meta.FindStatusCondition(before.Status.Conditions, "StageReady")
 	}
-	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskReadyObservation(ctx, &current, ready))
-	if reflect.DeepEqual(before.Status, current.Status) {
-		return nil
+	ready, race := r.stageTaskReadyObservation(ctx, &current, ready)
+	meta.SetStatusCondition(&current.Status.Conditions, ready)
+	if workErr != nil {
+		race = nil // The caller returns workErr, which already reconciles again.
 	}
-	return r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+	if reflect.DeepEqual(before.Status, current.Status) {
+		return race
+	}
+	return errors.Join(r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})), race)
 }

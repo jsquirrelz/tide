@@ -123,11 +123,12 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 			ready.Reason, ready.Message = halt.Reason, halt.Message
 		}
 	}
-	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskReadyObservation(ctx, current, ready))
+	ready, race := r.stageTaskReadyObservation(ctx, current, ready)
+	meta.SetStatusCondition(&current.Status.Conditions, ready)
 	if reflect.DeepEqual(before.Status, current.Status) {
-		return nil
+		return race
 	}
-	return r.Status().Patch(ctx, current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+	return errors.Join(r.Status().Patch(ctx, current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})), race)
 }
 
 // Task work never repeats within its admitted revision. Only a reviewed
@@ -263,16 +264,20 @@ func (r *TaskReconciler) recordStageTaskDispatchCondition(ctx context.Context, e
 		condition.Message = "Executor dispatch or completion was observed; integration and acceptance remain independent"
 	}
 	condition, preserved := preserveHeldConditionOnContention(current.Status.Conditions, condition, "StageReady", "TaskAcceptancePending", workErr)
-	meta.SetStatusCondition(&current.Status.Conditions, condition)
+	meta.SetStatusCondition(&current.Status.Conditions, retainOnObservationRace(current.Status.Conditions, condition, workErr))
 	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", Message: "Executor dispatch and exit status do not establish accepted Task work", ObservedGeneration: current.Generation}
 	if preserved {
 		ready = *meta.FindStatusCondition(before.Status.Conditions, "StageReady")
 	}
-	meta.SetStatusCondition(&current.Status.Conditions, r.stageTaskReadyObservation(ctx, &current, ready))
-	if reflect.DeepEqual(before.Status, current.Status) {
-		return nil
+	ready, race := r.stageTaskReadyObservation(ctx, &current, ready)
+	meta.SetStatusCondition(&current.Status.Conditions, ready)
+	if workErr != nil {
+		race = nil // The caller returns workErr, which already reconciles again.
 	}
-	return r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+	if reflect.DeepEqual(before.Status, current.Status) {
+		return race
+	}
+	return errors.Join(r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})), race)
 }
 
 // Contention is not a new work observation. Keep a meaningful held operation

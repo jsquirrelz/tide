@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -98,23 +99,51 @@ func currentTaskAcceptedCondition(task *tidev1.Task) *metav1.Condition {
 // must still validate membership, approvals, holds and integration. This read
 // grants no admission or acceptance-publication authority; the caller's status
 // patch fences the original Task version with an optimistic lock.
-func (r *TaskReconciler) stageTaskReadyObservation(ctx context.Context, current *tidev1.Task, pending metav1.Condition) metav1.Condition {
+//
+// A read race alone is inconclusive: another writer moved an object the proof
+// reads, which neither confirms nor contradicts the retained acceptance. The
+// accepted condition stands and the race returns, so the caller's reconcile
+// polls the observation again instead of publishing a revocation.
+func (r *TaskReconciler) stageTaskReadyObservation(ctx context.Context, current *tidev1.Task, pending metav1.Condition) (metav1.Condition, error) {
 	if ready := blockedVerificationReadiness(current.Status.Conditions, pending); ready.Reason == stageadmission.VerificationBlocked {
-		return ready
+		return ready, nil
 	}
 	accepted := currentTaskAcceptedCondition(current)
 	if accepted == nil || r.Deps.CompletionReader == nil || current.Spec.ProjectRef == nil {
-		return pending
+		return pending, nil
 	}
 	repo, err := openStageRepository(r.StageWorkspaceRoot, current.Spec.ProjectRef.UID)
 	if err != nil {
-		return pending
+		return pending, nil
 	}
-	if err := retryNativeObservation(ctx, func() error {
+	err = retryNativeObservation(ctx, func() error {
 		_, _, err := stageadmission.ObserveAcceptedTask(ctx, r.Deps.CompletionReader, repo, current)
 		return err
-	}); err != nil {
-		return pending
+	})
+	if onlyObservationRace(err) {
+		return *accepted, err
 	}
-	return *accepted
+	if err != nil {
+		return pending, nil
+	}
+	return *accepted, nil
+}
+
+// An optimistic read race, through single-cause wraps and joins, is the whole
+// failure. Joined with any other cause it is a failure like any other.
+func onlyObservationRace(err error) bool {
+	o, ok := stageadmission.OutcomeOf(err)
+	return ok && o.Reason == "ObservationChanged" && errors.Is(err, stageadmission.ErrObservationChanged)
+}
+
+// An operation observation that ended only in a read race says nothing new
+// about the operation: its last conclusive condition stands.
+func retainOnObservationRace(conditions []metav1.Condition, observed metav1.Condition, workErr error) metav1.Condition {
+	if !onlyObservationRace(workErr) {
+		return observed
+	}
+	if previous := meta.FindStatusCondition(conditions, observed.Type); previous != nil && previous.ObservedGeneration == observed.ObservedGeneration {
+		return *previous
+	}
+	return observed
 }

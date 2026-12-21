@@ -172,6 +172,65 @@ func (r *stageAcceptanceLeaseReadCounter) Get(ctx context.Context, key client.Ob
 	return r.Reader.Get(ctx, key, obj, opts...)
 }
 
+// A07-merge at 66da4702: a sibling's write between the reads of an accepted
+// observation is a read race, not evidence against the retained acceptance.
+// Ready stands and the reconcile polls the observation again.
+func TestStageAcceptanceControllerRetainsAcceptanceOnObservationRace(t *testing.T) {
+	t.Parallel()
+	r, _, s, _ := approvedSyntheticStageOutcome(t)
+	ctx := context.Background()
+	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+	for range 2 {
+		if _, err := r.Reconcile(ctx, request); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	accepted := meta.FindStatusCondition(s.Status.Conditions, "Ready")
+	if accepted == nil || accepted.Status != metav1.ConditionTrue || accepted.Reason != stageAcceptedReason {
+		t.Fatal("fixture did not reach native acceptance", accepted)
+	}
+	writes := 0
+	reader := &stageAcceptanceLeaseReadCounter{Reader: r.APIReader}
+	reader.onTask = func() error {
+		var tasks tidev1.TaskList
+		if err := r.List(ctx, &tasks, client.InNamespace(s.Namespace)); err != nil {
+			return err
+		}
+		for i := range tasks.Items {
+			writes++
+			metav1.SetMetaDataAnnotation(&tasks.Items[i].ObjectMeta, "test.tideproject.k8s/observation-race", strings.Repeat("x", writes))
+			if err := r.Update(ctx, &tasks.Items[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	r.APIReader = reader
+	repo, err := r.stageRepository(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.observeStageAcceptedCondition(ctx, repo, s); !errors.Is(err, stageadmission.ErrObservationChanged) {
+		t.Fatal("fixture must reproduce the accepted observation race", err)
+	}
+	result, err := r.Reconcile(ctx, request)
+	if err != nil || result.RequeueAfter != time.Second {
+		t.Fatalf("observation race must poll as an outcome: result=%+v error=%v", result, err)
+	}
+	if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+		t.Fatal(err)
+	}
+	if ready := meta.FindStatusCondition(s.Status.Conditions, "Ready"); !reflect.DeepEqual(ready, accepted) {
+		t.Fatal("observation race revoked retained Stage acceptance", ready)
+	}
+	if writes == 0 {
+		t.Fatal("fixture never raced the observation")
+	}
+}
+
 func TestStageAcceptanceControllerPublishesAfterOriginalLoopExpiry(t *testing.T) {
 	t.Parallel()
 	r, p, s, job := approvedSyntheticStageOutcome(t)
