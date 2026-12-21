@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"os"
 	"reflect"
-	"time"
 
 	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -203,7 +202,7 @@ func assertStageTaskAcceptedObservationWithoutLeaseAPI(ctx context.Context, r *T
 	defer func() { r.Deps.CompletionReader = reader }()
 	result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
 	Expect(err).NotTo(HaveOccurred())
-	Expect(result.RequeueAfter).To(Equal(30*time.Second), "verified accepted observation must retain ordinary polling while another writer owns the Project Lease")
+	Expect(result.RequeueAfter).To(Equal(acceptedRevalidationBackstop), "verified accepted observation must keep its revalidation backstop while another writer owns the Project Lease")
 	Expect(leaseReads).To(BeZero(), "observation must not acquire or renew the Project Lease")
 	Expect(lease.Check(ctx)).To(Succeed())
 	var after coordinationv1.LeaseList

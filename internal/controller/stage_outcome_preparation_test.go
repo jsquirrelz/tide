@@ -174,7 +174,7 @@ func stageOutcomePreparationFixtureFrom(t testing.TB, fixture string) (client.Cl
 	if err := tidev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	api := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&tidev1.Project{}, &tidev1.Stage{}, &tidev1.Task{}).WithObjects(objects...).Build()
+	api := withTaskIndexes(withStageIndexes(fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&tidev1.Project{}, &tidev1.Stage{}, &tidev1.Task{}).WithObjects(objects...))).Build()
 	// Compare authoritative typed observations, after fake-client normalization.
 	for _, object := range objects {
 		if err := api.Get(context.Background(), client.ObjectKeyFromObject(object), object); err != nil {

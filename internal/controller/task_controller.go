@@ -5602,47 +5602,18 @@ func (r *TaskReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		}
 		return obj.GetNamespace() == r.WatchNamespace
 	})
-	// Plan 04-05: AnnotationChangedPredicate is wired via a self-Watches with
-	// a permissive mapper instead of as a For()-level predicate. This is
-	// deliberate: a For()-level GenerationChangedPredicate Or
-	// AnnotationChangedPredicate filters out the post-finalizer Update event
-	// (finalizer is metadata; Generation does not bump; annotations are
-	// unchanged), stalling dispatch in integration tests where the manager's
-	// auto-reconcile is the only driver. The self-Watches re-enqueues the
-	// Task on annotation changes without filtering Spec/finalizer/owner-ref
-	// updates from the default For() event stream.
-	annotationOnly := predicate.AnnotationChangedPredicate{}
-	statusPhaseOrDepsChanged := newStatusPhaseOrDepsChangedPredicate() // WR-02
-	return ctrl.NewControllerManagedBy(mgr).
+	for index, extract := range taskIndexes {
+		if err := mgr.GetFieldIndexer().IndexField(context.Background(), &tideprojectv1alpha3.Task{}, index, extract); err != nil {
+			return err
+		}
+	}
+	b := ctrl.NewControllerManagedBy(mgr).
 		For(&tideprojectv1alpha3.Task{}).
-		Owns(&batchv1.Job{}).
-		Watches(
-			&tideprojectv1alpha3.Stage{},
-			handler.EnqueueRequestsFromMapFunc(r.globalDependentsMapper),
-			builder.WithPredicates(newNativeStageEvidenceChangedPredicate()),
-		).
-		Watches(
-			&tideprojectv1alpha3.Task{},
-			handler.EnqueueRequestsFromMapFunc(r.globalDependentsMapper),
-			builder.WithPredicates(statusPhaseOrDepsChanged), // WR-02
-		).
-		Watches(
-			&tideprojectv1alpha3.Task{},
-			handler.EnqueueRequestsFromMapFunc(r.verifierWaitingTasks),
-			builder.WithPredicates(newVerifierReleasedPredicate()),
-		).
-		Watches(
-			&tideprojectv1alpha3.Stage{},
-			handler.EnqueueRequestsFromMapFunc(r.verifierWaitingTasks),
-			builder.WithPredicates(newVerifierReleasedPredicate()),
-		).
-		Watches(
-			&tideprojectv1alpha3.Task{},
-			handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []reconcile.Request {
-				return []reconcile.Request{{NamespacedName: client.ObjectKeyFromObject(obj)}}
-			}),
-			builder.WithPredicates(annotationOnly),
-		).
+		Owns(&batchv1.Job{})
+	for _, watch := range r.taskWatches() {
+		b = b.Watches(watch.object, handler.EnqueueRequestsFromMapFunc(watch.mapper), builder.WithPredicates(watch.predicate))
+	}
+	return b.
 		WithEventFilter(nsPred).
 		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles, RateLimiter: reconcileRateLimiter()}).
 		Named("task").

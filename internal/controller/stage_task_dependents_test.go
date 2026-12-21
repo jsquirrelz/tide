@@ -69,7 +69,7 @@ func TestNativeTaskAcceptanceWakesDependents(t *testing.T) {
 	if err := tidev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, inner, first, second, unrelated, inherited, foreign, wrongUID, wrongNamespace).Build()
+	c := withTaskIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, inner, first, second, unrelated, inherited, foreign, wrongUID, wrongNamespace)).Build()
 	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{CompletionReader: nativeDependentListReader{Reader: c}}}
 	got := r.globalDependentsMapper(context.Background(), first)
 	want := map[client.ObjectKey]bool{{Namespace: "test", Name: second.Name}: true, {Namespace: "test", Name: inherited.Name}: true}
@@ -105,7 +105,7 @@ func TestNativeStageAcceptanceWakesTaskDependents(t *testing.T) {
 	if err := tidev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, first, inner, direct, inherited, contained, unrelated, wrongUID, foreign).Build()
+	c := withTaskIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, first, inner, direct, inherited, contained, unrelated, wrongUID, foreign)).Build()
 	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{CompletionReader: nativeDependentListReader{Reader: c}}}
 	got := r.globalDependentsMapper(context.Background(), first)
 	want := map[client.ObjectKey]bool{{Namespace: "test", Name: direct.Name}: true, {Namespace: "test", Name: inherited.Name}: true, {Namespace: "test", Name: contained.Name}: true}
@@ -466,9 +466,7 @@ func TestVerifierReleaseWakesWaitingProjectWork(t *testing.T) {
 	for _, x := range tasks {
 		objects = append(objects, x)
 	}
-	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).WithIndex(&tidev1.Stage{}, stageProjectUIDIndex, func(obj client.Object) []string {
-		return []string{obj.(*tidev1.Stage).Spec.ProjectRef.UID}
-	}).Build()
+	c := withTaskIndexes(withStageIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...))).Build()
 	names := func(requests []reconcile.Request) map[string]bool {
 		out := map[string]bool{}
 		for _, request := range requests {

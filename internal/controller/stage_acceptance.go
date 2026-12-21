@@ -51,7 +51,7 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 			_, err := r.observeStageAcceptedCondition(ctx, repo, scope, stageStoppedProven(ctx, scope))
 			return err
 		})
-		return true, result, err
+		return true, ctrl.Result{RequeueAfter: acceptedRevalidationBackstop}, err
 	}
 	out, err := stageadmission.ReadOutcomeOutput(ctx, repo, scope, *e.Output)
 	if err != nil {

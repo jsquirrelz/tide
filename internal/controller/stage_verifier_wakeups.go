@@ -20,7 +20,6 @@ import (
 	"context"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
-	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -65,41 +64,22 @@ func occupiedVerifierReceipt(object client.Object) (string, bool) {
 	return "", false
 }
 
-func verifierReleaseProject(object client.Object) (tidev1.ScopeRef, bool) {
-	switch scope := object.(type) {
-	case *tidev1.Task:
-		if scope.Spec.ProjectRef != nil && scope.Spec.StageRef != nil {
-			return *scope.Spec.ProjectRef, true
-		}
-	case *tidev1.Stage:
-		return scope.Spec.ProjectRef, true
-	}
-	return tidev1.ScopeRef{}, false
-}
-
-// Tasks whose settled executor output awaits an unstarted independent check.
+// Tasks whose settled executor output awaits an unstarted independent check,
+// matched in the informer cache.
 func (r *TaskReconciler) verifierWaitingTasks(ctx context.Context, released client.Object) []reconcile.Request {
-	ref, ok := verifierReleaseProject(released)
-	reader := r.Deps.CompletionReader
-	if !ok || reader == nil {
+	ref, ok := nativeProjectRef(released)
+	if !ok {
 		return nil
 	}
-	var project tidev1.Project
-	if err := reader.Get(ctx, client.ObjectKey{Namespace: released.GetNamespace(), Name: ref.Name}, &project); err != nil {
-		return nil
-	}
-	if ref != (tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}) {
-		return nil
-	}
-	inventory, err := stageadmission.ReadProjectInventory(ctx, reader, &project)
+	tasks, err := r.projectTasks(ctx, released.GetNamespace(), ref)
 	if err != nil {
-		log.FromContext(ctx).V(1).Info("could not read Tasks awaiting verifier capacity", "released", released.GetName(), "error", err)
+		log.FromContext(ctx).V(1).Info("could not list Tasks awaiting verifier capacity", "released", released.GetName(), "error", err)
 		return nil
 	}
 	var requests []reconcile.Request
-	for i := range inventory.Tasks {
-		task := &inventory.Tasks[i]
-		if task.UID != released.GetUID() && task.DeletionTimestamp.IsZero() && stageTaskAwaitsCheck(task) {
+	for i := range tasks {
+		task := &tasks[i]
+		if task.UID != released.GetUID() && stageTaskAwaitsCheck(task) {
 			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(task)})
 		}
 	}
@@ -117,8 +97,8 @@ func stageTaskAwaitsCheck(task *tidev1.Task) bool {
 
 // Stages of the same Project whose independent outcome has not started.
 func (r *StageReconciler) verifierWaitingStages(ctx context.Context, released client.Object) []reconcile.Request {
-	ref, ok := verifierReleaseProject(released)
-	if !ok || ref.UID == "" {
+	ref, ok := nativeProjectRef(released)
+	if !ok {
 		return nil
 	}
 	var stages tidev1.StageList

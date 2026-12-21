@@ -30,9 +30,11 @@ import (
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 	batchv1 "k8s.io/api/batch/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -41,6 +43,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 // apiBudget counts the API requests one reconciler makes: reads by verb and
@@ -198,6 +202,9 @@ func TestStageWaitingReconcileRequestBudget(t *testing.T) {
 		prepare func(t *testing.T) (*StageReconciler, *tidev1.Stage)
 		// tolerated names a Lease site this state still takes on every wake.
 		tolerated string
+		// poll is the revalidation interval this state must return; zero
+		// leaves it unchecked.
+		poll time.Duration
 		// budget bounds the API requests of any one wake; a kind it omits is
 		// zero. Cache reads are free.
 		budget map[string]int
@@ -236,7 +243,7 @@ func TestStageWaitingReconcileRequestBudget(t *testing.T) {
 			}
 			return r, s
 		}},
-		{name: "accepted", budget: map[string]int{
+		{name: "accepted", poll: acceptedRevalidationBackstop, budget: map[string]int{
 			"GET Project": 8, "GET Stage": 8, "GET Task": 4, "GET Job": 2, "LIST Pod": 2, "LIST Project": 1, "LIST Stage": 2, "LIST Task": 2,
 		}, prepare: func(t *testing.T) (*StageReconciler, *tidev1.Stage) {
 			r, _, s, _ := syntheticStageVerdict(t, dispatch.VerdictApproved)
@@ -261,12 +268,41 @@ func TestStageWaitingReconcileRequestBudget(t *testing.T) {
 					t.Errorf("a waiting reconcile wrote the Project Lease: %s (result=%+v err=%v)", formatBudget(counts, 1), result, err)
 				}
 				checkRequestBudget(t, counts, state.budget)
+				if state.poll != 0 && (err != nil || result.RequeueAfter != state.poll) {
+					t.Fatalf("revalidation left its %s poll: result=%+v err=%v", state.poll, result, err)
+				}
 				for key, n := range counts {
 					total[key] += n
 				}
 			}
 			t.Logf("per reconcile: %s", formatBudget(total, wakes))
+			if state.poll != 0 {
+				checkAcceptedPollBudget(t, total, wakes, state.poll)
+			}
 		})
+	}
+}
+
+// acceptedReadsPerHour bounds the uncached reads one accepted Stage or Task
+// makes per hour from its poll alone. Watches carry its invalidating inputs,
+// so the poll is only a backstop; at 30 s it cost 2,280 (Task) and 3,480
+// (Stage) reads an hour for each accepted object.
+const acceptedReadsPerHour = 400
+
+// checkAcceptedPollBudget fails a poll whose uncached reads per hour exceed
+// acceptedReadsPerHour.
+func checkAcceptedPollBudget(t *testing.T, total map[string]int, reconciles int, poll time.Duration) {
+	t.Helper()
+	reads := 0
+	for key, n := range total {
+		if strings.HasPrefix(key, "GET ") || strings.HasPrefix(key, "LIST ") {
+			reads += n
+		}
+	}
+	perHour := float64(reads) / float64(reconciles) * float64(time.Hour/poll)
+	t.Logf("accepted poll every %s: %.0f uncached reads per hour", poll, perHour)
+	if perHour > acceptedReadsPerHour {
+		t.Errorf("accepted revalidation polls make %.0f uncached reads per hour, budget %d", perHour, acceptedReadsPerHour)
 	}
 }
 
@@ -308,6 +344,14 @@ func (a *apiReads) List(ctx context.Context, list client.ObjectList, opts ...cli
 	return a.Reader.List(ctx, list, opts...)
 }
 
+// withTaskIndexes registers the Task controller's cached field indexes.
+func withTaskIndexes(b *fake.ClientBuilder) *fake.ClientBuilder {
+	for index, extract := range taskIndexes {
+		b = b.WithIndex(&tidev1.Task{}, index, extract)
+	}
+	return b
+}
+
 // withStageIndexes registers the Stage controller's cached field indexes.
 func withStageIndexes(b *fake.ClientBuilder) *fake.ClientBuilder {
 	for index, extract := range stageIndexes {
@@ -316,19 +360,40 @@ func withStageIndexes(b *fake.ClientBuilder) *fake.ClientBuilder {
 	return b
 }
 
-// stageWakes returns the Stages one update notification enqueues through the
-// production watch table. An update maps both of its objects.
+// stageWakes returns the Stages one notification enqueues through the
+// production watch table: an update of old to next, or a creation when old is
+// nil.
 func (r *StageReconciler) stageWakes(ctx context.Context, old, next client.Object) map[string]bool {
-	update := event.UpdateEvent{ObjectOld: old, ObjectNew: next}
+	self := stageWatch{object: &tidev1.Stage{}, mapper: selfRequest, predicate: stageSelfWakePredicate()}
+	return watchWakes(ctx, append([]stageWatch{self}, r.stageWatches()...), old, next)
+}
+
+// taskWakes is stageWakes for the Task controller, whose own objects wake it
+// on every change.
+func (r *TaskReconciler) taskWakes(ctx context.Context, old, next client.Object) map[string]bool {
+	self := stageWatch{object: &tidev1.Task{}, mapper: selfRequest, predicate: predicate.Funcs{}}
+	return watchWakes(ctx, append([]stageWatch{self}, r.taskWatches()...), old, next)
+}
+
+func selfRequest(_ context.Context, object client.Object) []reconcile.Request {
+	return []reconcile.Request{{NamespacedName: client.ObjectKeyFromObject(object)}}
+}
+
+// watchWakes maps one notification through a watch table. An update maps both
+// of its objects.
+func watchWakes(ctx context.Context, watches []stageWatch, old, next client.Object) map[string]bool {
 	wakes := map[string]bool{}
-	if _, ok := next.(*tidev1.Stage); ok && stageSelfWakePredicate().Update(update) {
-		wakes[next.GetName()] = true
-	}
-	for _, watch := range r.stageWatches() {
-		if reflect.TypeOf(watch.object) != reflect.TypeOf(next) || !watch.predicate.Update(update) {
+	for _, watch := range watches {
+		if reflect.TypeOf(watch.object) != reflect.TypeOf(next) {
+			continue
+		}
+		if old == nil && !watch.predicate.Create(event.CreateEvent{Object: next}) || old != nil && !watch.predicate.Update(event.UpdateEvent{ObjectOld: old, ObjectNew: next}) {
 			continue
 		}
 		for _, object := range []client.Object{old, next} {
+			if object == nil {
+				continue
+			}
 			for _, request := range watch.mapper(ctx, object) {
 				wakes[request.Name] = true
 			}
@@ -341,9 +406,12 @@ func (r *StageReconciler) stageWakes(ctx context.Context, old, next client.Objec
 // pass publishes holds, moves Project accounting and advances children; only
 // changes that can alter a woken Stage's decision may wake it, and mapping a
 // notification must not read past the informer cache. Each dropped wake is
-// still covered by the woken Stage's poll or declared hold.
+// still covered by the woken Stage's poll or declared hold. An accepted Stage
+// polls only as a backstop, so every input its retained proof reads must wake
+// it: its ancestors' policy, approval, admission and holds, and the Project's
+// membership anywhere, which every containing seal and the current graph read.
 func TestStageWakeBudget(t *testing.T) {
-	const wakeBudget = 17
+	const wakeBudget = 30
 	scheme := runtime.NewScheme()
 	if err := tidev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
@@ -360,11 +428,14 @@ func TestStageWakeBudget(t *testing.T) {
 	root := stage("root", projectRef)
 	done, running, dependent := stage("done", ref(root)), stage("running", ref(root)), stage("dependent", ref(root))
 	done.Status.Conditions = []metav1.Condition{accepted}
+	nested := stage("nested", ref(running))
+	nested.Status.Conditions = []metav1.Condition{accepted}
 	dependent.Spec.PlanningPrerequisites = []tidev1.StagePrerequisite{{Target: ref(done), Revision: 1, Evidence: "accepted"}}
 	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "work", Namespace: "test", UID: "work-uid"}, Spec: tidev1.TaskSpec{ProjectRef: &projectRef, StageRef: &tidev1.TaskStageRef{Name: running.Name, UID: string(running.UID), Revision: 1}}}
-	c := withStageIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, done, running, dependent, task)).Build()
+	c := withStageIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, done, running, dependent, nested, task)).Build()
 	reads := &apiReads{Reader: nativeDependentListReader{Reader: c}, scheme: scheme, counts: map[string]int{}}
 	r := &StageReconciler{Client: c, APIReader: reads}
+	held := metav1.Condition{Type: tidev1.ConditionFailureHalt, Status: metav1.ConditionTrue, Reason: "Halted"}
 
 	waiting := metav1.Condition{Type: stageWaitingCondition, Status: metav1.ConditionTrue, Reason: "LeaseContended", Message: "Project admission Lease is held"}
 	onProject := func(edit func(*tidev1.Project)) (client.Object, client.Object) {
@@ -398,15 +469,15 @@ func TestStageWakeBudget(t *testing.T) {
 			_, next := onProject(func(p *tidev1.Project) { p.Status.Conditions = []metav1.Condition{waiting} })
 			return next
 		}()},
-		// Accepted Stages revalidate on their poll; accounting progress cannot
-		// change their decision, while unaccepted work may be waiting on it.
+		// Accounting progress cannot withdraw an accepted Stage's retained proof,
+		// while unaccepted work may be waiting on it.
 		{name: "Project charge pending", old: project, next: charged, want: []string{root.Name, running.Name, dependent.Name}},
 		{name: "Project charge settled", old: charged, next: settled, want: []string{root.Name, running.Name, dependent.Name}},
 		{name: "Project trace recorded", want: nil, old: project, next: func() client.Object {
 			_, next := onProject(func(p *tidev1.Project) { p.Status.ProjectTraceSpanID = "span" })
 			return next
 		}()},
-		{name: "Project spec changes", want: []string{root.Name, done.Name, running.Name, dependent.Name}, old: project, next: func() client.Object {
+		{name: "Project spec changes", want: []string{root.Name, done.Name, running.Name, dependent.Name, nested.Name}, old: project, next: func() client.Object {
 			_, next := onProject(func(p *tidev1.Project) { p.Generation, p.Spec.OutcomePrompt = 2, "changed" })
 			return next
 		}()},
@@ -426,7 +497,7 @@ func TestStageWakeBudget(t *testing.T) {
 			_, next := onStage(running, func(s *tidev1.Stage) { s.Status.Conditions = []metav1.Condition{waiting} })
 			return next
 		}()},
-		{name: "child planner advances", want: []string{running.Name, root.Name}, old: running, next: func() client.Object {
+		{name: "child planner advances", want: []string{running.Name, root.Name, nested.Name}, old: running, next: func() client.Object {
 			_, next := onStage(running, func(s *tidev1.Stage) {
 				s.Status.PlannerExecution = &tidev1.StagePlannerExecution{ID: "planner-1", State: "Running"}
 			})
@@ -436,6 +507,17 @@ func TestStageWakeBudget(t *testing.T) {
 			_, next := onStage(done, func(s *tidev1.Stage) {
 				s.Status.Conditions = []metav1.Condition{{Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageAcceptanceUnverified", ObservedGeneration: 1}}
 			})
+			return next
+		}()},
+		// An ancestor's hold withdraws every accepted descendant.
+		{name: "root execution hold published", want: []string{root.Name, done.Name, running.Name, dependent.Name, nested.Name}, old: root, next: func() client.Object {
+			_, next := onStage(root, func(s *tidev1.Stage) { s.Status.Conditions = []metav1.Condition{held} })
+			return next
+		}()},
+		// The root seal and the current graph read every member of the Project.
+		{name: "Stage created in the root revision", want: []string{"foreign", done.Name, nested.Name}, next: stage("foreign", projectRef)},
+		{name: "Task culled", want: []string{running.Name, done.Name, nested.Name}, old: task, next: func() client.Object {
+			_, next := onTask(func(x *tidev1.Task) { x.Spec.Culled = &tidev1.CullMarker{} })
 			return next
 		}()},
 		{name: "Task hold published", want: nil, old: task, next: func() client.Object {
@@ -472,6 +554,108 @@ func TestStageWakeBudget(t *testing.T) {
 	}
 }
 
+// Every wake costs a full Task reconcile. Mapping a notification must not read
+// past the informer cache, and an accepted Task, which polls only as a
+// backstop, must wake on every input its retained proof reads: the Project's
+// structure and holds, each ancestor, the Project's membership anywhere and
+// its Tidepool siblings.
+func TestStageTaskWakeBudget(t *testing.T) {
+	const wakeBudget = 22
+	scheme := runtime.NewScheme()
+	if err := tidev1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid", Generation: 1}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
+	projectRef := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+	root := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "root", Namespace: "test", UID: "root-uid", Generation: 1}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: projectRef}}
+	inner := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "inner", Namespace: "test", UID: "inner-uid", Generation: 1}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: tidev1.ScopeRef{Kind: stageAccountingKind, Name: root.Name, UID: string(root.UID)}}}
+	accepted := metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue, Reason: stageTaskAcceptedReason, ObservedGeneration: 1}
+	task := func(name string) *tidev1.Task {
+		return &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "test", UID: types.UID(name + "-uid"), Generation: 1}, Spec: tidev1.TaskSpec{ProjectRef: &projectRef, StageRef: &tidev1.TaskStageRef{Name: inner.Name, UID: string(inner.UID), Revision: 1}}}
+	}
+	settled := &tidev1.StageTaskExecution{State: stageExecutionCompleted, Settled: true, Output: &tidev1.StageArtifactRef{Path: "out.json"}}
+	done, running, dependent, awaiting := task("done"), task("running"), task("dependent"), task("awaiting")
+	done.Status.Conditions = []metav1.Condition{accepted}
+	dependent.Spec.ExecutionDependencies = []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: "Task", Name: done.Name, UID: string(done.UID)}, Revision: 1, Evidence: "accepted"}}
+	awaiting.Status.StageExecution = settled
+	poolA, poolB := task("pool-a"), task("pool-b")
+	for _, sibling := range []*tidev1.Task{poolA, poolB} {
+		sibling.Labels = map[string]string{owner.LabelTidepoolGroup: "pool", owner.LabelTidepoolRole: "sibling"}
+	}
+	poolA.Status.Conditions = []metav1.Condition{accepted}
+	poolB.Status.StageExecution = settled
+	poolB.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{ID: "check-b", State: stageExecutionRunning}
+	c := withTaskIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, inner, done, running, dependent, awaiting, poolA, poolB)).Build()
+	reads := &apiReads{Reader: nativeDependentListReader{Reader: c}, scheme: scheme, counts: map[string]int{}}
+	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{CompletionReader: reads}}
+
+	waiting := metav1.Condition{Type: stageWaitingCondition, Status: metav1.ConditionTrue, Reason: "LeaseContended", Message: "Project admission Lease is held"}
+	onProject := func(edit func(*tidev1.Project)) client.Object {
+		next := project.DeepCopy()
+		edit(next)
+		return next
+	}
+	onStage := func(scope *tidev1.Stage, edit func(*tidev1.Stage)) client.Object {
+		next := scope.DeepCopy()
+		edit(next)
+		return next
+	}
+	onTask := func(x *tidev1.Task, edit func(*tidev1.Task)) client.Object {
+		next := x.DeepCopy()
+		edit(next)
+		return next
+	}
+	all := []string{done.Name, running.Name, dependent.Name, awaiting.Name, poolA.Name, poolB.Name}
+	total := 0
+	for _, step := range []struct {
+		name      string
+		old, next client.Object
+		want      []string
+	}{
+		{name: "Project hold published", old: project, next: onProject(func(p *tidev1.Project) { p.Status.Conditions = []metav1.Condition{waiting} })},
+		// A billing hold leaves acceptance observable but refreshes its holds.
+		{name: "Project billing hold", want: []string{done.Name, poolA.Name}, old: project, next: onProject(func(p *tidev1.Project) {
+			p.Status.Conditions = []metav1.Condition{{Type: tidev1.ConditionBillingHalt, Status: metav1.ConditionTrue, Reason: "Halted"}}
+		})},
+		{name: "Project charge pending", old: project, next: onProject(func(p *tidev1.Project) { p.Status.Budget.PendingUsage = &tidev1.PendingUsageSettlement{} })},
+		{name: "Project trace recorded", old: project, next: onProject(func(p *tidev1.Project) { p.Status.ProjectTraceSpanID = "span" })},
+		{name: "root hold published", old: root, next: onStage(root, func(s *tidev1.Stage) { s.Status.Conditions = []metav1.Condition{waiting} })},
+		{name: "root execution hold", want: all, old: root, next: onStage(root, func(s *tidev1.Stage) {
+			s.Status.Conditions = []metav1.Condition{{Type: tidev1.ConditionFailureHalt, Status: metav1.ConditionTrue, Reason: "Halted"}}
+		})},
+		{name: "Task executor settles", want: []string{running.Name}, old: running, next: onTask(running, func(x *tidev1.Task) { x.Status.StageExecution = settled })},
+		{name: "accepted Task withdrawn", want: []string{done.Name, dependent.Name}, old: done, next: onTask(done, func(x *tidev1.Task) {
+			x.Status.Conditions = []metav1.Condition{{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", ObservedGeneration: 1}}
+		})},
+		// Sealed membership and the current graph read every member.
+		{name: "Task culled", want: []string{running.Name, done.Name, poolA.Name}, old: running, next: onTask(running, func(x *tidev1.Task) { x.Spec.Culled = &tidev1.CullMarker{} })},
+		{name: "Task created in the revision", want: []string{"foreign", done.Name, poolA.Name}, next: task("foreign")},
+		// The accepted winner's quorum reads every sibling's settled check.
+		{name: "Tidepool sibling check settles", want: []string{poolB.Name, awaiting.Name, poolA.Name}, old: poolB, next: onTask(poolB, func(x *tidev1.Task) {
+			x.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{ID: "check-b", State: stageExecutionCompleted, Settled: true}
+		})},
+		{name: "Task trace recorded", want: []string{running.Name}, old: running, next: onTask(running, func(x *tidev1.Task) { x.Status.TaskTraceSpanID = "span" })},
+		{name: "Task hold published", want: []string{running.Name}, old: running, next: onTask(running, func(x *tidev1.Task) { x.Status.Conditions = []metav1.Condition{waiting} })},
+	} {
+		got := r.taskWakes(context.Background(), step.old, step.next)
+		want := map[string]bool{}
+		for _, name := range step.want {
+			want[name] = true
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s woke %v, want %v", step.name, got, want)
+		}
+		total += len(got)
+	}
+	t.Logf("wakes=%d mapper API reads: %s", total, formatBudget(reads.counts, 1))
+	if total > wakeBudget {
+		t.Errorf("representative flow woke %d Task reconciles, budget %d", total, wakeBudget)
+	}
+	if len(reads.counts) != 0 {
+		t.Errorf("wake mapping read past the informer cache: %s", formatBudget(reads.counts, 1))
+	}
+}
+
 // An accepted Stage Task revalidates its retained acceptance on every poll and
 // wake, so its reads multiply by the Tasks of the Project. Membership,
 // admission, approval and hold checks share one fenced observation of the
@@ -492,7 +676,7 @@ func TestStageTaskWaitingReconcileRequestBudget(t *testing.T) {
 	for range wakes {
 		result, err := tr.Reconcile(context.Background(), request)
 		counts := budget.take()
-		if err != nil || result.RequeueAfter != 30*time.Second {
+		if err != nil || result.RequeueAfter != acceptedRevalidationBackstop {
 			t.Fatalf("accepted Task left its poll: result=%+v err=%v", result, err)
 		}
 		checkRequestBudget(t, counts, budgetPerWake)
@@ -501,4 +685,151 @@ func TestStageTaskWaitingReconcileRequestBudget(t *testing.T) {
 		}
 	}
 	t.Logf("per reconcile: %s", formatBudget(total, wakes))
+	checkAcceptedPollBudget(t, total, wakes, acceptedRevalidationBackstop)
+}
+
+// Each input an accepted Stage's retained proof reads reaches it through a
+// watch, and the woken reconcile withdraws the acceptance at once instead of
+// at its backstop poll.
+func TestAcceptedStageRevalidatesThroughWake(t *testing.T) {
+	ctx := context.Background()
+	for _, input := range []struct {
+		name   string
+		change func(t *testing.T, c client.Client, scope *tidev1.Stage) (old, next client.Object)
+	}{
+		{name: "Project execution hold", change: func(t *testing.T, c client.Client, scope *tidev1.Stage) (client.Object, client.Object) {
+			return holdProject(t, c, scope.Namespace, scope.Spec.ProjectRef.Name, tidev1.ConditionFailureHalt)
+		}},
+		{name: "Stage created in its containing revision", change: func(t *testing.T, c client.Client, scope *tidev1.Stage) (client.Object, client.Object) {
+			return nil, createForeignSibling(t, c, scope)
+		}},
+	} {
+		t.Run(input.name, func(t *testing.T) {
+			r, _, scope, _ := syntheticStageVerdict(t, dispatch.VerdictApproved)
+			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)}
+			var result ctrl.Result
+			var err error
+			for range 3 {
+				if result, err = r.Reconcile(ctx, request); err != nil {
+					t.Fatal(err)
+				}
+			}
+			current := &tidev1.Stage{}
+			if err := r.APIReader.Get(ctx, request.NamespacedName, current); err != nil || !stageAcceptedCurrent(current) || result.RequeueAfter != acceptedRevalidationBackstop {
+				t.Fatalf("fixture Stage is not accepted on its backstop: result=%+v err=%v", result, err)
+			}
+			old, next := input.change(t, r.Client, current)
+			if !r.stageWakes(ctx, old, next)[scope.Name] {
+				t.Fatalf("%s does not wake the accepted Stage", input.name)
+			}
+			_, _ = r.Reconcile(ctx, request)
+			if err := r.APIReader.Get(ctx, request.NamespacedName, current); err != nil {
+				t.Fatal(err)
+			}
+			if stageAcceptedCurrent(current) {
+				t.Fatalf("%s left the woken Stage accepted", input.name)
+			}
+		})
+	}
+}
+
+// Each input an accepted Task's retained proof or published holds read
+// reaches it through a watch, and the woken reconcile acts on it at once
+// instead of at its backstop poll.
+func TestAcceptedStageTaskRevalidatesThroughWake(t *testing.T) {
+	ctx := context.Background()
+	for _, input := range []struct {
+		name   string
+		change func(t *testing.T, c client.Client, task *tidev1.Task) (old, next client.Object)
+		// accepted is whether acceptance remains observable after the change.
+		accepted bool
+		check    func(*tidev1.Task) bool
+	}{
+		// Acceptance stays observable under a later billing hold; the hold
+		// observation must still refresh.
+		{name: "Project billing hold", accepted: true, change: func(t *testing.T, c client.Client, task *tidev1.Task) (client.Object, client.Object) {
+			return holdProject(t, c, task.Namespace, task.Spec.ProjectRef.Name, tidev1.ConditionBillingHalt)
+		}, check: func(task *tidev1.Task) bool {
+			holds := meta.FindStatusCondition(task.Status.Conditions, "ExecutionHoldsClear")
+			return holds != nil && holds.Status == metav1.ConditionFalse
+		}},
+		{name: "containing Stage execution hold", change: func(t *testing.T, c client.Client, task *tidev1.Task) (client.Object, client.Object) {
+			var parent tidev1.Stage
+			if err := c.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.StageRef.Name}, &parent); err != nil {
+				t.Fatal(err)
+			}
+			next := parent.DeepCopy()
+			meta.SetStatusCondition(&next.Status.Conditions, metav1.Condition{Type: tidev1.ConditionFailureHalt, Status: metav1.ConditionTrue, Reason: "Halted"})
+			if err := c.Status().Update(ctx, next); err != nil {
+				t.Fatal(err)
+			}
+			return &parent, next
+		}},
+		{name: "Stage created in the containing revision", change: func(t *testing.T, c client.Client, task *tidev1.Task) (client.Object, client.Object) {
+			var parent tidev1.Stage
+			if err := c.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.StageRef.Name}, &parent); err != nil {
+				t.Fatal(err)
+			}
+			return nil, createForeignSibling(t, c, &parent)
+		}},
+	} {
+		t.Run(input.name, func(t *testing.T) {
+			r, _, parent, api := configuredSyntheticOutcomeDispatch(t)
+			var tasks tidev1.TaskList
+			if err := api.List(ctx, &tasks, client.InNamespace(parent.Namespace)); err != nil || len(tasks.Items) == 0 {
+				t.Fatal("missing fixture Tasks", err)
+			}
+			tr := &TaskReconciler{Client: api, Scheme: r.Scheme, StageWorkspaceRoot: r.WorkspaceRoot, SharedPVCName: r.SharedPVCName, StageTaskDispatchEnabled: true,
+				Deps: TaskReconcilerDeps{CompletionReader: api, Reservations: r.Deps.Reservations, ReserveEstimateCents: r.Deps.ReserveEstimateCents, EndpointAdmission: r.Deps.EndpointAdmission}}
+			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(&tasks.Items[0])}
+			if result, err := tr.Reconcile(ctx, request); err != nil || result.RequeueAfter != acceptedRevalidationBackstop {
+				t.Fatalf("fixture Task is not accepted on its backstop: result=%+v err=%v", result, err)
+			}
+			current := &tidev1.Task{}
+			if err := api.Get(ctx, request.NamespacedName, current); err != nil || currentTaskAcceptedCondition(current) == nil {
+				t.Fatal("fixture Task is not accepted", err)
+			}
+			old, next := input.change(t, api, current)
+			if !tr.taskWakes(ctx, old, next)[current.Name] {
+				t.Fatalf("%s does not wake the accepted Task", input.name)
+			}
+			_, _ = tr.Reconcile(ctx, request)
+			if err := api.Get(ctx, request.NamespacedName, current); err != nil {
+				t.Fatal(err)
+			}
+			if (currentTaskAcceptedCondition(current) != nil) != input.accepted {
+				t.Fatalf("%s left acceptance %v, want %v: %+v", input.name, currentTaskAcceptedCondition(current) != nil, input.accepted, current.Status.Conditions)
+			}
+			if input.check != nil && !input.check(current) {
+				t.Fatalf("%s was not observed by the woken reconcile: %+v", input.name, current.Status.Conditions)
+			}
+		})
+	}
+}
+
+// holdProject publishes an execution hold condition on the Project.
+func holdProject(t *testing.T, c client.Client, namespace, name, hold string) (client.Object, client.Object) {
+	t.Helper()
+	var project tidev1.Project
+	if err := c.Get(context.Background(), client.ObjectKey{Namespace: namespace, Name: name}, &project); err != nil {
+		t.Fatal(err)
+	}
+	next := project.DeepCopy()
+	meta.SetStatusCondition(&next.Status.Conditions, metav1.Condition{Type: hold, Status: metav1.ConditionTrue, Reason: "Halted"})
+	if err := c.Status().Update(context.Background(), next); err != nil {
+		t.Fatal(err)
+	}
+	return &project, next
+}
+
+// createForeignSibling creates a Stage bound to scope's containing revision
+// under a key its sealed manifest does not name.
+func createForeignSibling(t *testing.T, c client.Client, scope *tidev1.Stage) client.Object {
+	t.Helper()
+	foreign := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "foreign", Namespace: scope.Namespace, UID: "foreign-uid"}, Spec: tidev1.StageSpec{ProjectRef: scope.Spec.ProjectRef, ParentRef: scope.Spec.ParentRef, ParentAdmission: scope.Spec.ParentAdmission}}
+	foreign.Spec.ParentAdmission.ChildKey = "foreign"
+	if err := c.Create(context.Background(), foreign); err != nil {
+		t.Fatal(err)
+	}
+	return foreign
 }

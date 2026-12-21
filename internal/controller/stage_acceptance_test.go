@@ -136,7 +136,7 @@ func TestStageAcceptanceObservationDoesNotAcquireWriterLease(t *testing.T) {
 	if reader.onTask != nil {
 		t.Fatal("accepted child was never checked")
 	}
-	if err != nil || result.RequeueAfter != 30*time.Second || reader.leaseReads != 0 {
+	if err != nil || result.RequeueAfter != acceptedRevalidationBackstop || reader.leaseReads != 0 {
 		t.Fatalf("accepted observation contends with writer: result=%+v leaseReads=%d error=%v", result, reader.leaseReads, err)
 	}
 	var afterLease coordinationv1.Lease

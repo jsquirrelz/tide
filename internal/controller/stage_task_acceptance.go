@@ -54,7 +54,7 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 	// contending with new work for its Project Lease. Missing/stale conditions
 	// still require the leased publication path below.
 	if currentTaskAcceptedCondition(task) != nil {
-		return true, result, r.refreshAcceptedTaskCheck(ctx, repo, task)
+		return true, ctrl.Result{RequeueAfter: acceptedRevalidationBackstop}, r.refreshAcceptedTaskCheck(ctx, repo, task)
 	}
 	out, err := stageadmission.ReadTaskCheckOutput(ctx, repo, task, *e.Output)
 	if err != nil {

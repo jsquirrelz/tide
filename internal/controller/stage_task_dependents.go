@@ -21,7 +21,6 @@ import (
 	"reflect"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
-	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
@@ -39,42 +38,47 @@ func (r *TaskReconciler) nativeTaskDependents(ctx context.Context, changed *tide
 	return r.nativeScopeTaskDependents(ctx, changed.Namespace, *changed.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Task", Name: changed.Name, UID: string(changed.UID)})
 }
 
+// Dependents are matched in the informer cache: each status write in the
+// Project notifies this mapper, so an API read here multiplies with the write
+// rate.
 func (r *TaskReconciler) nativeScopeTaskDependents(ctx context.Context, namespace string, projectRef tidev1.ScopeRef, changed tidev1.ScopeRef) []reconcile.Request {
-	reader := r.Deps.CompletionReader
-	if reader == nil || changed.UID == "" {
+	if changed.UID == "" || projectRef.Kind != "Project" || projectRef.UID == "" {
 		return nil
 	}
-	var project tidev1.Project
-	if err := reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: projectRef.Name}, &project); err != nil {
-		return nil
-	}
-	if projectRef != (tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}) {
-		return nil
-	}
-	inventory, err := stageadmission.ReadProjectInventory(ctx, reader, &project)
+	tasks, err := r.projectTasks(ctx, namespace, projectRef)
 	if err != nil {
-		log.FromContext(ctx).V(1).Info("could not read Stage Task dependents", "scope", changed.Name, "kind", changed.Kind, "error", err)
+		log.FromContext(ctx).V(1).Info("could not list Stage Task dependents", "scope", changed.Name, "kind", changed.Kind, "error", err)
 		return nil
 	}
-	stages := make(map[string]*tidev1.Stage, len(inventory.Stages))
-	for i := range inventory.Stages {
-		scope := &inventory.Stages[i]
-		stages[string(scope.UID)] = scope
+	stages := map[string]*tidev1.Stage{}
+	stage := func(ref tidev1.ScopeRef) *tidev1.Stage {
+		scope, seen := stages[ref.UID]
+		if !seen {
+			var current tidev1.Stage
+			if r.Get(ctx, client.ObjectKey{Namespace: namespace, Name: ref.Name}, &current) == nil && string(current.UID) == ref.UID && current.Spec.ProjectRef == projectRef {
+				scope = &current
+			}
+			stages[ref.UID] = scope
+		}
+		return scope
 	}
 	var requests []reconcile.Request
-	for i := range inventory.Tasks {
-		task := &inventory.Tasks[i]
-		if string(task.UID) == changed.UID || !task.DeletionTimestamp.IsZero() {
+	for i := range tasks {
+		task := &tasks[i]
+		if string(task.UID) == changed.UID {
 			continue
 		}
-		if nativeTaskDependsOn(task, changed, stages) {
+		if nativeTaskDependsOn(task, changed, stage) {
 			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(task)})
 		}
 	}
 	return requests
 }
 
-func nativeTaskDependsOn(task *tidev1.Task, changed tidev1.ScopeRef, stages map[string]*tidev1.Stage) bool {
+// nativeTaskDependsOn reports whether task, or a Stage containing it, waits on
+// changed, or changed contains it. stage resolves a containing Stage
+// reference, or nil when none matches it.
+func nativeTaskDependsOn(task *tidev1.Task, changed tidev1.ScopeRef, stage func(tidev1.ScopeRef) *tidev1.Stage) bool {
 	if nativeTaskDependencyMatches(task.Spec.ExecutionDependencies, changed) {
 		return true
 	}
@@ -87,7 +91,7 @@ func nativeTaskDependsOn(task *tidev1.Task, changed tidev1.ScopeRef, stages map[
 		if ref == changed {
 			return true
 		}
-		scope := stages[ref.UID]
+		scope := stage(ref)
 		if scope == nil || scope.Name != ref.Name || seen[ref.UID] {
 			return false
 		}
