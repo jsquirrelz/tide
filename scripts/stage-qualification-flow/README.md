@@ -16,14 +16,26 @@ webhooks, local certificates), the `created.json` ledger, fail-closed
 
 The inference Deployment serves `flow_server.py`, a layer over the reviewed
 endpoint (loaded unchanged) that reuses `../stage-qualification-failure/fault_server.py`
-for its holds. It changes only the reviewed pacing sleep of executor requests:
-instead of 12 s (17 s for `INSPECT_WORKTREE`), each request waits on a hold the
-driver releases with `kubectl exec`. A held request ends by itself after
-`HOLD_SECONDS` (45 s, below the worker's 60 s timeout), so an INSPECT executor
-left unreleased still ends within eight such requests. Every response is the
-reviewed endpoint's own. Planner, outcome and check requests keep the reviewed
-2 s pacing, because A09's contention and A10's planner outage read their windows
-from those Jobs.
+for its holds. It replaces only the reviewed pacing sleep: where the reviewed
+endpoint sleeps (12 s per executor request, 17 s for `INSPECT_WORKTREE`, 2 s for
+every planner, outcome and check request), each request waits on a hold the
+driver releases with `kubectl exec`, and any other request answers at once. A
+held request ends by itself after `HOLD_SECONDS` (45 s, below the worker's 60 s
+timeout), so an INSPECT executor left unreleased still ends within eight such
+requests. Every response is the reviewed endpoint's own.
+
+Executor holds start closed. The planner, outcome and check seats start open,
+so planning and verification run unpaced; a procedure closes a seat only where a
+check reads a window from a Job in flight:
+
+| Seat | Closed | Opened |
+|---|---|---|
+| `planner.seat` | A10, before the outage Project is applied | once every manager is stopped, so the root planner is still running then and completes unobserved |
+| `check.seat` | A09, before the verification Project is applied | after the manager restart, so the first Task check holds the verifier limit across it |
+| `outcome.seat` | A09, at that restart | once an outcome holds on the verifier limit, or after `2 × HOLD_SECONDS` without one: the first branch's outcome occupies the limit while the other branch's waits |
+
+The 2 s pacing these seats replace made both windows a race: a planner could
+finish before the stop, and the outcome hold went unobserved on flow-b8f91126.
 
 | Hold | Serves | Held until |
 |---|---|---|
@@ -38,6 +50,13 @@ A settlement wait whose Project stays quiet, with the same receipts, acceptance,
 conditions and accounting problems for 45 s (longer than the controllers' 30 s
 requeue) while budget and history were read on every poll, fails at once with
 that observation instead of at the 600 s step bound.
+
+Quiet windows (`--quiet-seconds`, default 45) exist only to outlast that 30 s
+requeue: the A09 execution Project's unaccepted settlement, A10's bind-continuity
+window and the failure verdict above. They shrink with the flag once no
+controller relies on a periodic requeue. Every other wait reads again the moment
+a watched Project, Stage, Task, Job or Pod in the namespace changes, or after
+2 s without a change.
 
 An A08 branch or join acceptance wait fails at once, recording the condition,
 when its Stage or a member at its current revision shows a fail-closed result:

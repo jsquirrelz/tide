@@ -6,8 +6,8 @@ import socket
 import subprocess
 import sys
 import tempfile
-import types
 import unittest
+import unittest.mock
 
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
@@ -19,10 +19,7 @@ REVIEWED_SOURCE = (HERE.parent / 'stage-cpu-comparison/testdata/parent-reviewed-
 
 
 def reviewed():
-    namespace = fs.load_reviewed(REVIEWED_SOURCE, AUTH)
-    # The reviewed endpoint paces its own replies. Offline tests do not wait.
-    namespace['time'] = types.SimpleNamespace(sleep=lambda seconds: None)
-    return namespace
+    return fs.load_reviewed(REVIEWED_SOURCE, AUTH)
 
 
 def tools(*names):
@@ -209,6 +206,11 @@ class Decisions(unittest.TestCase):
         with self.assertRaises(ValueError):
             fs.load_reviewed(REVIEWED_SOURCE.replace(fs.TOKEN, 'x'), AUTH)
 
+    def test_the_reviewed_pacing_never_sleeps(self):
+        # The reviewed endpoint sleeps 2, 12 or 17 s per request; only a driver's hold may keep a request.
+        with unittest.mock.patch.object(fs.time, 'sleep', side_effect=AssertionError('paced')):
+            fs.load_reviewed(REVIEWED_SOURCE, AUTH)['time'].sleep(17)
+
 
 class Clock:
     def __init__(self, release_at=None, holds_dir=None, name=None):
@@ -228,7 +230,9 @@ class Holds(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             clock = Clock(release_at=7, holds_dir=directory, name='gate.check')
             holds = fs.Holds(directory, clock.sleep, clock)
-            self.assertEqual(holds.wait('gate.check'), dict(hold='gate.check', released=True, seconds=7.0, seq=1))
+            result = holds.wait('gate.check')
+            self.assertEqual({k: result[k] for k in ('hold', 'released', 'seq')}, dict(hold='gate.check', released=True, seq=1))
+            self.assertAlmostEqual(result['seconds'], 7, delta=fs.RELEASE_POLL_SECONDS)
             # Every later request of a released hold answers at once.
             self.assertEqual(holds.wait('gate.check')['seconds'], 0)
 

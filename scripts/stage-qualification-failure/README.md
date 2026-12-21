@@ -190,6 +190,7 @@ Every A07 procedure also ends with `no-duplicate-executions` and `exact-settleme
 - The post-renderer, webhook scope and certificates are the ones from `../stage-rollback-qualification`, and the webhooks select only this run's namespace.
 - The values add `subagent.tournament.levels.stage` and turn on both Stage switches. Install checks that the manager runs with both switches and with this exact panel.
 - The reviewed fixture ConfigMap gains `fault_server.py`, and the inference Deployment runs that script instead of `launcher.py`. Its SHA-256 is in the `installed` event. Every fault it injects is logged as one `{"event": "fixture-fault", ...}` line.
+- Quiet windows (`unchanged`: A06 and A07-accept's status while denied and after the restart, A07-merge's conflicted Task) are 40 s only to outlast the controllers' 30 s poll; `--quiet-seconds` shrinks them once that backstop is gone. Requests the fault layer does not claim reach the reviewed endpoint without its pacing sleeps.
 - Fault windows are holds, not fixed delays. A held request waits until the driver creates `/tmp/fixture-releases/<task>.<executor|check>` in the fixture container (`kubectl exec`, recorded as a `fixture-release` event), then every request of that hold answers at once. Each held request ends by itself after 45 s, below the worker client's 60 s timeout, so a lost release ends after the hold's rounds. Every held request logs one `fixture-hold` line.
 
 | Hold | Released when |

@@ -3,6 +3,7 @@ import io
 import json
 import pathlib
 import sys
+import tempfile
 import types
 import unittest
 
@@ -48,20 +49,21 @@ def request(cls, payload, auth=AUTH, path=fs.PATH):
 
 
 class Held:
-    def __init__(self):
-        self.names = []
+    """Every hold is released; seconds is how long each request waited for it."""
+
+    def __init__(self, seconds=1.0):
+        self.names, self.seconds = [], seconds
 
     def wait(self, name):
         self.names.append(name)
-        return dict(hold=name, released=True, seconds=1.0, seq=len(self.names))
+        return dict(hold=name, released=True, seconds=self.seconds, seq=len(self.names))
 
 
 class Layer(unittest.TestCase):
     def setUp(self):
-        self.holds, self.sleeps, self.events = Held(), [], []
+        self.holds, self.events = Held(), []
         reviewed = fs.load_reviewed(REVIEWED_SOURCE, AUTH)
-        self.cls = flow_server.handler(reviewed, self.holds, emit=lambda line, flush: self.events.append(json.loads(line)),
-                                       sleep=self.sleeps.append)
+        self.cls = flow_server.handler(reviewed, self.holds, emit=lambda line, flush: self.events.append(json.loads(line)))
         plain = fs.load_reviewed(REVIEWED_SOURCE, AUTH)
         plain['time'] = types.SimpleNamespace(sleep=lambda seconds: None)
         self.reviewed = plain['Handler']
@@ -76,18 +78,37 @@ class Layer(unittest.TestCase):
             for rounds in (0, 1):
                 with self.subTest(hold=hold, rounds=rounds):
                     self.holds.names.clear()
-                    self.sleeps.clear()
                     self.assertTrue(self.serve(body(prompt, rounds=rounds)).endswith(b'200 OK'))
-                    self.assertEqual((self.holds.names, self.sleeps), ([hold], []))
+                    self.assertEqual(self.holds.names, [hold])
         self.assertEqual(self.events[-1], dict(event='fixture-hold', hold='culled.executor', released=True, seconds=1.0, seq=1))
         self.assertEqual(len([e for e in self.events if e['event'] == 'fixture-hold']), 6)
 
-    def test_planning_and_verification_keep_the_reviewed_pacing(self):
-        for payload in (PLANNER, CHECK):
-            with self.subTest(tools=payload['tools']):
-                self.sleeps.clear()
+    def test_planning_and_verification_wait_only_on_their_seat(self):
+        outcome = body('Pinned Stage outcome subject:\n' + json.dumps({'subject': {'scope': {'priorPlan': {'acceptance': []}}}}),
+                       tools('StageOutcomeDecision'), rounds=1)
+        for payload, seat in ((PLANNER, 'planner.seat'), (CHECK, 'check.seat'), (outcome, 'outcome.seat')):
+            with self.subTest(seat=seat):
+                self.holds.names.clear()
                 self.assertTrue(self.serve(payload).endswith(b'200 OK'))
-                self.assertEqual((self.holds.names, self.sleeps), ([], [2]))
+                self.assertEqual(self.holds.names, [seat])
+
+    def test_an_open_seat_answers_without_a_hold_line(self):
+        self.holds.seconds = 0.0
+        self.serve(PLANNER)
+        self.assertEqual(self.events, [], 'an open seat is not a hold')
+        self.serve(body(PLAIN))
+        self.assertEqual([e['hold'] for e in self.events if e['event'] == 'fixture-hold'], ['plain.executor'])
+
+    def test_a_seat_a_driver_closed_logs_its_wait(self):
+        self.serve(CHECK)
+        self.assertEqual(self.events[0], dict(event='fixture-hold', hold='check.seat', released=True, seconds=1.0, seq=1))
+
+    def test_seats_start_open_and_executor_holds_start_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            flow_server.open_seats(directory)
+            holds = fs.Holds(directory)
+            self.assertTrue(all(holds.released(s) for s in flow_server.SEATS.values()))
+            self.assertFalse(holds.released('plain.executor'))
 
     def plan(self, goal):
         payload = body('Author the Stage proposal from this immutable planning input:\n' + json.dumps({'scope': {'goal': goal}}),
@@ -111,21 +132,22 @@ class Layer(unittest.TestCase):
 
     def test_a_refused_request_is_never_held(self):
         self.assertTrue(self.serve(body(INSPECT), auth='Bearer wrong').startswith(b'HTTP/1.0 403'))
-        self.assertEqual((self.holds.names, self.sleeps), ([], []))
+        self.assertEqual(self.holds.names, [])
 
     def test_a_hold_does_not_outlive_its_request(self):
         self.serve(body(PLAIN))
         self.serve(CHECK)
-        self.assertEqual((self.holds.names, self.sleeps), (['plain.executor'], [2]))
+        self.assertEqual(self.holds.names, ['plain.executor', 'check.seat'])
 
-    def test_other_paths_keep_the_reviewed_pacing(self):
+    def test_other_paths_answer_at_once(self):
         self.serve(body(PLAIN), path='/api/nested/v1/chat/completions')
-        self.assertEqual((self.holds.names, self.sleeps), ([], [2]))
+        self.assertEqual(self.holds.names, [])
 
     def test_every_hold_name_is_one_the_driver_can_release(self):
-        for prompt in (INSPECT, PLAIN, CULLED):
-            fs.release_command(flow_server.hold_name(body(prompt)))
-        self.assertIsNone(flow_server.hold_name(PLANNER))
+        for payload in (body(INSPECT), body(PLAIN), body(CULLED), PLANNER, CHECK):
+            fs.release_command(flow_server.hold_name(payload))
+            fs.close_command(flow_server.hold_name(payload))
+        self.assertIsNone(flow_server.hold_name(body('legacy', tools('ChildCRDEmission'))))
 
 
 if __name__ == '__main__':

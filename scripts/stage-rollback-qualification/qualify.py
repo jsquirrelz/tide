@@ -98,8 +98,13 @@ TOTAL_SECONDS = 5400
 STEP_SECONDS = 600
 ROLLOUT_SECONDS = 120
 # Longer than the controllers' 30 second poll, so a suppressed dispatch had
-# at least one complete opportunity to appear.
+# at least one complete opportunity to appear. Bound to that backstop: it can
+# shrink (--quiet-seconds) once no controller relies on a periodic requeue.
 QUIET_SECONDS = 40
+# A wait reads again on the first watched change in its namespace, or after
+# POLL_SECONDS without one, and never sooner than READ_GAP_SECONDS after its last read.
+POLL_SECONDS = 2
+READ_GAP_SECONDS = .5
 CLEANUP_SECONDS = 300
 # A held legacy executor's wall-clock cap.
 HOLD_WALL_SECONDS = 3600
@@ -322,6 +327,79 @@ def legacy_running(target):
 
 # ------------------------------------------------------------- observations
 
+def watch_paths(namespace):
+    """Every collection a wait reads, as API watch paths. A change to any of them ends a wait's pause."""
+    return ([f'/apis/{TIDE_API}/namespaces/{namespace}/{plural}' for plural in ('projects', 'stages', 'tasks')]
+            + [f'/apis/batch/v1/namespaces/{namespace}/jobs', f'/api/v1/namespaces/{namespace}/pods',
+               f'/api/v1/namespaces?fieldSelector=metadata.name%3D{namespace}'])
+
+
+class Changes:
+    """Counts watch events in one namespace, so a waiting reader wakes the moment something changes.
+
+    Each path is followed by one streaming command, opened again whenever it ends.
+    A count says only that something changed: every reader still reads the objects itself.
+    """
+
+    def __init__(self, open_stream, paths, retry=1):
+        self.open_stream, self.paths, self.retry = open_stream, tuple(paths), retry
+        self.count, self.condition = 0, threading.Condition()
+        self.stopped, self.streams, self.threads = threading.Event(), [], []
+
+    def start(self):
+        for path in self.paths:
+            thread = threading.Thread(target=self.follow, args=(path,), name='watch ' + path, daemon=True)
+            thread.start()
+            self.threads.append(thread)
+        return self
+
+    def changed(self):
+        with self.condition:
+            self.count += 1
+            self.condition.notify_all()
+
+    def wait(self, seen, seconds):
+        """Until the count differs from seen, at most seconds. Returns the count."""
+        with self.condition:
+            self.condition.wait_for(lambda: self.count != seen or self.stopped.is_set(), max(0, seconds))
+            return self.count
+
+    def follow(self, path):
+        while not self.stopped.is_set():
+            try:
+                stream = self.open_stream(path)
+            except OSError:
+                self.stopped.wait(self.retry)
+                continue
+            with self.condition:
+                self.streams.append(stream)
+                # A stream opened while stop() ran is ended here, so none outlives its follower.
+                if self.stopped.is_set():
+                    stream.terminate()
+            try:
+                for _ in iter(stream.stdout.readline, b''):
+                    self.changed()
+            finally:
+                with self.condition:
+                    self.streams.remove(stream)
+                if stream.poll() is None:
+                    stream.terminate()
+                stream.wait()
+                stream.stdout.close()
+            self.stopped.wait(self.retry)
+
+    def stop(self):
+        self.stopped.set()
+        with self.condition:
+            streams = list(self.streams)
+            self.condition.notify_all()
+        for stream in streams:
+            if stream.poll() is None:
+                stream.terminate()
+        for thread in self.threads:
+            thread.join(5)
+
+
 def condition(value, kind):
     """An absent object, such as one a poll is still waiting for, has no condition."""
     return next((c for c in (value or {}).get('status', {}).get('conditions', []) if c['type'] == kind), {})
@@ -480,6 +558,9 @@ class Qualification:
         self.secrets, self.events, self.ca = [], [], ''
         self.held_since = None
         self.switches = None
+        self.quiet_seconds = QUIET_SECONDS
+        # A live run follows its namespace's changes and announces its teardown; offline controls do neither.
+        self.live, self.changes = False, None
         # Evidence is written from concurrent procedures through one temporary name.
         self.lock = threading.RLock()
         self.ledger = dict(run=None, namespace=None, expected=[], created=[])
@@ -575,14 +656,16 @@ class Qualification:
         self.write('created.json', shared.raw(self.ledger))
 
     def wait(self, label, check, seconds=STEP_SECONDS):
-        """Poll one observation against one absolute deadline. A false result never extends it.
+        """Read one observation against one absolute deadline. A false result never extends it.
 
+        The next read follows the first watched change after this one began (see await_change).
         Each wait is recorded with its label, its duration and how it ended.
         """
         started, result = self.processes.clock(), 'error'
         try:
             with self.processes.scope(started + seconds):
                 while True:
+                    seen, read = self.changes and self.changes.count, self.processes.clock()
                     try:
                         value = check()
                         if value:
@@ -590,7 +673,7 @@ class Qualification:
                             return value
                     except Unavailable:
                         pass
-                    self.sleep(2)
+                    self.await_change(seen, read)
                     try:
                         self.processes.check()
                     except Stopped:
@@ -601,6 +684,37 @@ class Qualification:
                         raise Failure('timed out: ' + label) from error
         finally:
             self.event('wait', label=label, seconds=round(self.processes.clock() - started, 1), result=result)
+
+    def await_change(self, seen, read):
+        """Until the first watched change after count seen, at most POLL_SECONDS and at least READ_GAP_SECONDS after read."""
+        if self.changes is None:
+            self.sleep(POLL_SECONDS)
+            return
+        self.changes.wait(seen, POLL_SECONDS - (self.processes.clock() - read))
+        gap = READ_GAP_SECONDS - (self.processes.clock() - read)
+        if gap > 0:
+            self.sleep(gap)
+
+    def follow_changes(self):
+        """Wake waits on this namespace's changes. Only a live run follows them; offline waits keep POLL_SECONDS."""
+        if not self.live or self.changes is not None:
+            return
+
+        def open_stream(path):
+            separator = '&' if '?' in path else '?'
+            return subprocess.Popen(['kubectl', '--kubeconfig', self.target.kubeconfig, '--context', self.target.context,
+                                     'get', '--raw', f'{path}{separator}watch=1&timeoutSeconds=300'],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.changes = Changes(open_stream, watch_paths(self.target.namespace)).start()
+
+    def stop_following(self):
+        if self.changes is not None:
+            self.changes.stop()
+
+    def announce_teardown(self):
+        """Tell a sweep that only teardown remains, so the next shard can take this run's lane."""
+        if self.live:
+            print(json.dumps(dict(phase='teardown', namespace=self.target.namespace)), flush=True)
 
     def quiet_many(self, label, sample, observers, seconds):
         """Observe every key through one shared quiet window, one sample per tick.
@@ -642,6 +756,7 @@ class Qualification:
     def preflight(self):
         import yaml
         self.verify_identity()
+        self.follow_changes()
         if self.get('namespace', self.target.namespace):
             raise Failure('namespace already exists')
         crds = {c['metadata']['name']: c for c in yaml.safe_load_all(
@@ -700,8 +815,18 @@ class Qualification:
 
         A lost exec is retried; a hold left closed still ends each request at the fixture's own bound.
         """
+        self.toggle('executor', states)
+
+    def seats(self, **states):
+        """Open (True) or close (False) the planner, outcome or check seat. Every seat starts open.
+
+        A closed seat keeps that role's work in flight until the driver has acted on it.
+        """
+        self.toggle('seat', states)
+
+    def toggle(self, kind, states):
         for name, released in states.items():
-            hold = name + '.executor'
+            hold = name + '.' + kind
             command = fixture.release_command(hold) if released else fixture.close_command(hold)
 
             def attempt():
@@ -1040,12 +1165,12 @@ class Qualification:
             owners = {v['metadata']['uid'] for v in s['Stage'] + s['Task'] if belongs(v, uid)}
             return sorted(j['metadata']['uid'] for j in s['Job'] if j['metadata']['name'].startswith('tide-stage-')
                           and any(o['uid'] in owners for o in j['metadata'].get('ownerReferences', [])))
-        first, end = jobs(snapshot), self.processes.clock() + QUIET_SECONDS
+        first, end = jobs(snapshot), self.processes.clock() + self.quiet_seconds
         while self.processes.clock() < end:
             self.processes.check()
-            self.sleep(5)
+            self.sleep(min(5, end - self.processes.clock()))
             same('a Stage Job started while dispatch was disabled', first, jobs(self.snapshot()))
-        return dict(condition=reason, jobUIDs=first, quietSeconds=QUIET_SECONDS)
+        return dict(condition=reason, jobUIDs=first, quietSeconds=self.quiet_seconds)
 
     # -- protocol
 
@@ -1130,6 +1255,7 @@ class Qualification:
         """Retire Projects while their manager can still settle them, then everything recorded by UID."""
         if not self.ledger['run']:
             return dict(state='nothing created')
+        self.announce_teardown()
         ns = self.target.namespace
         with self.processes.scope(self.processes.clock() + CLEANUP_SECONDS):
             nodes = self.items('nodes')
@@ -1205,6 +1331,17 @@ def plan():
                 legacyHolds=list(HOLDS), sourceSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest())
 
 
+def add_quiet_argument(parser, default=QUIET_SECONDS):
+    """Every driver's quiet windows outlast the controllers' periodic requeue; each shrinks with this flag once that backstop is gone."""
+    def seconds(text):
+        value = float(text)
+        if not 0 <= value <= 600:
+            raise argparse.ArgumentTypeError('quiet seconds must be between 0 and 600')
+        return value
+    parser.add_argument('--quiet-seconds', type=seconds, default=default,
+                        help=f'length of every quiet window, which outlasts the controllers\' 30 s requeue (default {default})')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('mode', nargs='?', choices=['plan', 'execute', 'cleanup', 'post-render'], default='plan')
@@ -1217,6 +1354,7 @@ def main(argv=None):
     parser.add_argument('--tide', help='absolute path of the tide CLI built from this checkout')
     parser.add_argument('--root', help='fresh evidence directory, or the retained one for cleanup')
     parser.add_argument('--workbench-hold', metavar='DIR', help='existing absolute directory: pause before the last legacy release until DIR/resume exists')
+    add_quiet_argument(parser)
     args = parser.parse_args(argv)
     if args.mode == 'post-render':
         post_render(args.settings)
@@ -1238,6 +1376,7 @@ def main(argv=None):
     if args.mode == 'execute':
         root.mkdir(mode=0o700)
     qualification = Qualification(target, root, pause=pause)
+    qualification.quiet_seconds = args.quiet_seconds
 
     def interrupt(*_):
         raise KeyboardInterrupt()
@@ -1249,9 +1388,11 @@ def main(argv=None):
             qualification.write('cleanup.json', shared.raw(result))
             print(json.dumps(result))
             return 0
+        qualification.live = True
         state = qualification.run()
     finally:
         signal.signal(signal.SIGTERM, previous)
+        qualification.stop_following()
     print(json.dumps(dict(state=state, evidence=str(root / 'evidence.json'))))
     return 0 if state == 'PASS' else 1
 

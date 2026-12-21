@@ -68,7 +68,10 @@ SLOTS = (('Stage', 'plannerExecution', 'planner'), ('Stage', 'verificationExecut
          ('Task', 'stageExecution', 'executor'), ('Task', 'stageCheckExecution', 'taskcheck'))
 # Longer than the controllers' 30 second requeue, so a next dispatch had a full
 # opportunity to appear before a Project that cannot be accepted counts as quiet.
+# Bound to that backstop: --quiet-seconds shrinks it once no requeue is periodic.
 QUIET_SECONDS = 45
+# An outcome makes two requests, and a closed seat holds each at most HOLD_SECONDS.
+HELD_OUTCOME_SECONDS = 2 * qualify.fixture.HOLD_SECONDS
 # A dashboard read that fails with the same cause while nothing else changes, for longer than
 # several of its ten-second request deadlines, is not transient: the step bound only repeats it.
 UNOBSERVABLE_SECONDS = 120
@@ -407,6 +410,7 @@ class Terminal(Failure):
 class Flow(qualify.Qualification):
     def __init__(self, target, root, procedures=PROCEDURES, processes=None, sleep=time.sleep):
         super().__init__(target, root, processes or qualify.Runner(), sleep)
+        self.quiet_seconds = QUIET_SECONDS
         self.procedures, self.checks, self.observers = tuple(procedures), [], []
         self.run_id, self.retained, self.digest_build = None, set(), None
 
@@ -825,9 +829,9 @@ class Flow(qualify.Qualification):
     def settled(self, name, unknown, accepted=True):
         """Wait for quiet exact accounting and return the observation; a timeout records the last one.
 
-        Without acceptance, the same receipts must stay settled for QUIET_SECONDS.
+        Without acceptance, the same receipts must stay settled for the quiet window.
         A quiet Project with an accounting problem whose receipts, acceptance,
-        conditions and problems stay the same for QUIET_SECONDS, with budget and
+        conditions and problems stay the same for the quiet window, with budget and
         history read on every poll, cannot change any more: it fails then with that
         observation instead of at the step bound. A failed snapshot restarts that
         window. A dashboard read that keeps failing with the same cause, with
@@ -862,7 +866,7 @@ class Flow(qualify.Qualification):
             else:
                 if stable.get('signature') != signature:
                     stable.update(signature=signature, since=now)
-                if passed and now - stable['since'] >= QUIET_SECONDS:
+                if passed and now - stable['since'] >= self.quiet_seconds:
                     return observed
             # Exact accounting awaiting acceptance is never final: a slow
             # outcome dispatch looks the same until its Job appears. An
@@ -875,7 +879,7 @@ class Flow(qualify.Qualification):
             key = (signature, is_accepted, observed['problems'], conditions(snapshot, uid), budget_error, history_error)
             if final.get('key') != key:
                 final.update(key=key, since=now)
-            elif now - final['since'] >= (UNOBSERVABLE_SECONDS if unobservable else QUIET_SECONDS):
+            elif now - final['since'] >= (UNOBSERVABLE_SECONDS if unobservable else self.quiet_seconds):
                 raise Final(dict(observed, final=True, quietSeconds=round(now - final['since'], 1)))
             return None
         try:
@@ -1220,16 +1224,20 @@ class Flow(qualify.Qualification):
             self.observers.clear()
         # Two independent branches share the root's one verifier slot: deep's leaf and
         # shallow each check one Task, then deep's three outcomes and shallow's one follow.
-        # Both executors wait until both are bound, so neither branch verifies alone.
+        # Both executors wait until both are bound, so neither branch verifies alone. The
+        # first check holds the slot on the closed check seat until the manager restarts.
         self.gates(plain=False, inspect=False)
+        self.seats(check=False)
         try:
             uid = self.limited_project('flow-a09-verify', 'PARALLEL_DEPTH_ROOT', ('first', 'third', 'second'), dict(verifier=1))
             self.observers.append(self.watch_limits(uid, dict(verifier=1), second))
             self.a09_paired_executors(uid)
             restarts['verifier'] = self.a09_held_check('flow-a09-verify', uid, second)
+            self.a09_held_outcome(uid)
             exact_second = self.settled('flow-a09-verify', unknown=0)
         finally:
             self.observers.clear()
+            self.seats(check=True, outcome=True)
         holds = {**second['holds'], **first['holds']}
         for role in ('planner', 'executor', 'taskcheck', 'outcome'):
             self.record('A09', role + '-hold', role in holds, hold=holds.get(role))
@@ -1241,14 +1249,14 @@ class Flow(qualify.Qualification):
         self.record('A09', 'exact-settlement', exact_first[0] and exact_second[0] and exact_second[1].get('accepted') is True,
                     executionProject=exact_first[1], verificationProject=exact_second[1])
 
-    def contention(self, uid, role):
+    def contention(self, uid, role, seconds=STEP_SECONDS):
         """A snapshot with a contended hold for one role, its holder and the held owner."""
         def found():
             s = self.snapshot()
             root = self.root_stage(s, uid)
             hold = root and next((h for h in contended(s, uid, root['metadata']['name']) if h['role'] == role), None)
             return hold and (s, hold)
-        return self.wait(role + ' contention', found)
+        return self.wait(role + ' contention', found, seconds)
 
     def a09_lost_job(self, name, uid):
         """Delete the running executor that holds the slot while no manager runs, then restart the manager.
@@ -1324,6 +1332,9 @@ class Flow(qualify.Qualification):
         holder = next(r for r in receipts(snapshot, uid) if r['role'] in ('taskcheck', 'outcome') and r['owner'] in hold['occupiedBy'])
         previous = self.kill_manager()
         replacement = self.await_manager(previous)
+        # The holder answers only after the restart. Outcomes are held from now on, so the first
+        # branch's outcome keeps the verifier limit while the other branch's outcome waits for it.
+        self.seats(outcome=False, check=True)
 
         def done():
             rows = receipts(self.snapshot(), uid)
@@ -1337,6 +1348,15 @@ class Flow(qualify.Qualification):
         return dict(manager=dict(previous=previous['uid'], replacement=replacement['uid']), holder=first, held=held,
                     passed=previous['uid'] != replacement['uid'] and bool(first['finishedAt']) and bool(held['dispatchStartedAt'])
                     and parse_time(held['dispatchStartedAt']) >= parse_time(first['finishedAt']))
+
+    def a09_held_outcome(self, uid):
+        """Open the outcome seat once an outcome holds on the verifier limit, or once a held outcome has run out by itself."""
+        try:
+            self.contention(uid, 'outcome', HELD_OUTCOME_SECONDS)
+        except Failure as error:
+            self.event('outcome-contention-unseen', error=str(error)[:300])
+        finally:
+            self.seats(outcome=True)
 
     # -- A10
 
@@ -1394,15 +1414,18 @@ class Flow(qualify.Qualification):
                     and hit['final']['settled'] and len(seen.get(hit['id'], {}).get('jobs', ())) == 1, attempts=attempts, hit=hit)
 
         # The outage executor must outlive a manager kill and a continuity window; it runs until released.
+        # The root planner waits on the closed planner seat until no manager runs.
         self.gates(inspect=False)
-        uid = self.apply_project('flow-a10-outage', 'PARALLEL_DEPTH_FIRST', ('first',))
-        self.observers.append(self.track_dispatches(uid, seen))
+        self.seats(planner=False)
         try:
+            uid = self.apply_project('flow-a10-outage', 'PARALLEL_DEPTH_FIRST', ('first',))
+            self.observers.append(self.track_dispatches(uid, seen))
             self.a10_planner(uid, seen)
             self.a10_executor(uid, seen)
             outage_exact = self.settled('flow-a10-outage', unknown=0)
         finally:
             self.observers.clear()
+            self.seats(planner=True)
         repeated = {i: dict(jobs=sorted(v['jobs']), charges=sorted(v['charges'])) for i, v in seen.items()
                     if len(v['jobs']) > 1 or len(v['charges']) > 1}
         self.record('A10', 'single-dispatch', bool(seen) and not repeated, executions=len(seen), repeated=repeated)
@@ -1412,7 +1435,10 @@ class Flow(qualify.Qualification):
         return self.wait(label, lambda: next((r for r in receipts(self.snapshot(), uid) if predicate(r)), None))
 
     def a10_planner(self, uid, seen):
-        """Stop every manager while the root planner runs; its Job completes unobserved."""
+        """Stop every manager while the root planner runs; its Job completes unobserved.
+
+        The planner waits on the closed planner seat, which opens only once no manager runs.
+        """
         try:
             def running():
                 s = self.snapshot()
@@ -1420,6 +1446,7 @@ class Flow(qualify.Qualification):
                              and self.running_pod(s, r['jobUID'])), None)
             work = self.wait('running root planner', running)
             previous = self.stop_manager()
+            self.seats(planner=True)
             self.wait('planner Job completion without a manager', lambda: self.job_finished(self.snapshot(), work['jobUID']))
             outage = next(r for r in receipts(self.snapshot(), uid) if r['id'] == work['id'])
             self.start_manager(previous)
@@ -1431,6 +1458,7 @@ class Flow(qualify.Qualification):
                 and observed['unknownCostDispatches'] == 0 and seen[work['id']]['jobs'] == {work['jobUID']}
         except Failure as error:
             passed, observed = False, dict(error=str(error))
+            self.seats(planner=True)
         self.record('A10', 'completion-before-settlement', passed, **observed)
 
     def a10_executor(self, uid, seen):
@@ -1448,12 +1476,14 @@ class Flow(qualify.Qualification):
             replacement = self.await_manager(killed)
             self.wait('replacement leadership', lambda: self.lease_holder().startswith(replacement['name'] + '_'), ROLLOUT_SECONDS)
             # The new leader has a full requeue period to disturb the running container.
-            continuity, end = [], self.processes.clock() + QUIET_SECONDS
-            while self.processes.clock() < end:
+            continuity, end = [], self.processes.clock() + self.quiet_seconds
+            while True:
                 s = self.snapshot()
                 r = next((r for r in receipts(s, uid) if r['id'] == work['id']), {})
                 continuity.append(dict(jobUID=r.get('jobUID'), boundary=r and boundary(r), pod=self.running_pod(s, r.get('jobUID'))))
-                self.sleep(5)
+                if self.processes.clock() >= end:
+                    break
+                self.sleep(min(5, end - self.processes.clock()))
             observed = dict(work=work, killed=killed['uid'], replacement=replacement['uid'], duringOutage=boundary(during),
                             leaseHolder=holder, continuity=continuity)
             bound = observed['duringOutage'] == 'bound' and (holder.startswith(killed['name'] + '_') or holder == '') \
@@ -1538,6 +1568,7 @@ def main(argv=None):
     parser.add_argument('--image', action='append', default=[], metavar='ROLE=REF@sha256:DIGEST')
     parser.add_argument('--tide', help='absolute path of the tide CLI built from this checkout')
     parser.add_argument('--root', help='fresh evidence directory, or the retained one for cleanup')
+    qualify.add_quiet_argument(parser, QUIET_SECONDS)
     args = parser.parse_args(argv)
     procedures = tuple(p for p in PROCEDURES if p in (args.procedure or PROCEDURES))
     if args.mode == 'plan':
@@ -1554,6 +1585,7 @@ def main(argv=None):
     if args.mode == 'execute':
         root.mkdir(mode=0o700)
     flow = Flow(target, root, procedures)
+    flow.quiet_seconds = args.quiet_seconds
 
     def interrupt(*_):
         raise KeyboardInterrupt()
@@ -1565,9 +1597,11 @@ def main(argv=None):
             flow.write('cleanup.json', shared.raw(result))
             print(json.dumps(result))
             return 0
+        flow.live = True
         state = flow.run()
     finally:
         signal.signal(signal.SIGTERM, previous)
+        flow.stop_following()
     print(json.dumps(dict(state=state, evidence=str(root / 'evidence.json'))))
     return 0 if state == 'PASS' else 1
 

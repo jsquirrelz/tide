@@ -82,7 +82,7 @@ Project `a04` has two root Stages: `replay` (automatic approval, two Tasks) and 
 
 The API cases use `--dry-run=server`. Each also reads the one object it could have written before and after: a proposal stays absent and an admitted object keeps its UID and spec.
 
-The six refusals are established first, then one 45 s quiet window samples all six Projects; the six contested Projects share a second window. Each check is judged on its own Project's samples, so a change in one Project fails only its check; the group's other checks are still recorded before the procedure ends. A04's windows stay serial: each follows a manager restart it must outlast.
+The six refusals are established first, then one 45 s quiet window samples all six Projects; the six contested Projects share a second window. Each check is judged on its own Project's samples, so a change in one Project fails only its check; the group's other checks are still recorded before the procedure ends. A04's windows stay serial: each follows a manager restart it must outlast. Every window exists only to outlast the 30 s Project requeue and the Stage retry backoff; `--quiet-seconds` (default 45) shrinks all six once neither is periodic. The fixture answers every request at once, and the last procedure's Projects are retired by cleanup, which already waits for their accounting.
 
 Contested batches are approved while admission is switched off through Helm, so nothing seals early. Switching it back on starts one manager that sees both batches eligible at once. Scaling the manager to zero would also have stopped the webhook that validates the approvals.
 

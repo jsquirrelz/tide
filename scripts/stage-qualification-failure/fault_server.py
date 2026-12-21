@@ -6,6 +6,10 @@ Claimed requests belong to the FAILURE_* goals and the `FAILURE_TASK:<key>`
 prompts authored here. Each injected fault prints one `fixture-fault` line so
 the driver can prove the fault happened from the inference Pod log.
 
+The reviewed endpoint's fixed pacing sleeps are removed (Unpaced): a request
+answers as soon as its reply is decided. A window a check needs stays open only
+through a hold the driver releases.
+
 A held request waits until the driver releases its hold by creating a file named
 after it in RELEASES, then answers at once. Every later request of a released hold
 answers at once too. A lost release ends each request at HOLD_SECONDS. Each
@@ -36,7 +40,9 @@ PLANNING = ('StagePlannerEmission', 'StageOutcomeDecision', 'GateDecision', 'Chi
 # The worker's client times out a single request after 60 seconds.
 HOLD_SECONDS = 45
 RELEASES = '/tmp/fixture-releases'
-HOLD_NAME = re.compile(r'[a-z]+\.(executor|check)')
+HOLD_NAME = re.compile(r'[a-z]+\.(executor|check|seat)')
+# How often a held request looks for its release file.
+RELEASE_POLL_SECONDS = .1
 
 
 class Task:
@@ -96,12 +102,23 @@ DEPENDENCIES = {'dependent': ['failed']}
 REPAIRABLE_CRITERION = 'initial'
 
 
+class Unpaced:
+    """Stands in for the reviewed module's time: its fixed pacing sleeps return at once."""
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+    def sleep(self, seconds):
+        pass
+
+
 def load_reviewed(source, authorization):
-    """Execute the reviewed fixture as a module, without its server entry point."""
+    """Execute the reviewed fixture as a module, without its server entry point or its pacing."""
     if source.count(TOKEN) != 1:
         raise ValueError('reviewed fixture must carry exactly one authorization placeholder')
     namespace = {'__name__': 'reviewed_fixture'}
     exec(compile(source.replace(TOKEN, authorization), REVIEWED, 'exec'), namespace)
+    namespace['time'] = Unpaced()
     return namespace
 
 
@@ -291,7 +308,7 @@ class Holds:
         while not self.released(name):
             if self.clock() - start >= HOLD_SECONDS:
                 return dict(hold=name, released=False, seconds=round(self.clock() - start, 1), seq=seq)
-            self.sleep(.5)
+            self.sleep(RELEASE_POLL_SECONDS)
         return dict(hold=name, released=True, seconds=round(self.clock() - start, 1), seq=seq)
 
 

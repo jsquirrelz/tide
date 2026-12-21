@@ -730,6 +730,8 @@ class ProtocolTests(Fixture):
         self.assertEqual({r['result'] for r in evidence['checks']}, {'PASS'})
         self.assertEqual(evidence['cleanup']['state'], 'removed')
         self.assertEqual(cluster.objects, {})
+        # Cleanup waits on the last procedure's Projects, so only the earlier retirements are awaited.
+        self.assertEqual([e['awaited'] for e in evidence['events'] if e['step'] == 'retired'], [True, True, False])
         restarts = [e for e in evidence['events'] if e['step'] == 'restart']
         self.assertEqual([e['label'] for e in restarts], ['after-first-child', 'before-seal', 'after-seal'])
         self.assertTrue(all(e['before'] != e['after'] for e in restarts))
@@ -793,6 +795,7 @@ class ProtocolTests(Fixture):
                 self.assertEqual({r['result'] for r in evidence['checks']}, {'PASS'})
                 self.assertEqual(bool([e for e in evidence['events'] if e['step'] == 'restart']), procedure == 'A04')
                 self.assertEqual([e['step'] for e in evidence['events'] if e['step'] in ('procedure-failed', 'retired')], ['retired'])
+                self.assertNotIn('retired Projects', [e.get('label') for e in evidence['events'] if e['step'] == 'wait'])
                 self.assertEqual(cluster.objects, {})
 
     def test_each_a03_group_shares_one_quiet_window(self):

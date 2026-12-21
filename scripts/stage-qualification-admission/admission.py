@@ -29,7 +29,8 @@ ROLES = base.ROLES
 TOTAL_SECONDS = 5400
 STEP_SECONDS = 420
 # Longer than the 30 second Project requeue and the Stage retry backoff, so a
-# refused write had complete opportunities to reappear.
+# refused write had complete opportunities to reappear. Bound to those backstops:
+# --quiet-seconds shrinks every window once neither is periodic.
 QUIET_SECONDS = 45
 # Bound of one manager log read; a longer output fails the read rather than losing its head.
 MANAGER_LOG_LIMIT = 32 * 1024**2
@@ -239,6 +240,7 @@ def material(value):
 class Admission(base.Qualification):
     def __init__(self, target, root, processes=None, sleep=time.sleep, procedures=PROCEDURES):
         super().__init__(target, root, processes or base.Runner(), sleep)
+        self.quiet_seconds = QUIET_SECONDS
         self.results, self.fixtures, self.denied = [], {}, None
         self.procedures = tuple(p for p in PROCEDURES if p in procedures)
         self.checks = selected(self.procedures)
@@ -271,7 +273,8 @@ class Admission(base.Qualification):
                 self.rules(*self.denied)
                 self.denied = None
         try:
-            self.retire_projects(projects)
+            # Cleanup retires the last procedure's Projects and waits for their accounting itself.
+            self.retire_projects(projects, wait=label != self.procedures[-1])
         except Exception as error:
             self.event('retire-failed', procedure=label, error=f'{type(error).__name__}: {error}'[:500])
             if 'absolute operation deadline' in str(error):
@@ -311,16 +314,17 @@ class Admission(base.Qualification):
                 break
         return attempts[-1]['exit'], attempts[-1]['output'], attempts
 
-    def retire_projects(self, names):
+    def retire_projects(self, names, wait=True):
         """Delete one procedure's Projects by UID so the next procedure starts on a quiet manager."""
         ns, removed = self.target.namespace, []
         for value in self.items('projects', '-n', ns):
             if value['metadata']['name'] in names and not value['metadata'].get('deletionTimestamp'):
                 self.delete(f"/apis/{base.TIDE_API}/namespaces/{ns}/projects/{value['metadata']['name']}", value['metadata']['uid'])
                 removed.append(value['metadata']['name'])
-        self.wait('retired Projects', lambda: not [v for v in self.items('projects', '-n', ns)
-                                                   if v['metadata']['name'] in names], 600)
-        self.event('retired', projects=sorted(removed))
+        if wait:
+            self.wait('retired Projects', lambda: not [v for v in self.items('projects', '-n', ns)
+                                                       if v['metadata']['name'] in names], 600)
+        self.event('retired', projects=sorted(removed), awaited=wait)
 
     def preserve(self, procedure):
         """Keep a failed procedure's manager log and its Projects, Stages, Tasks and Jobs with their status.
@@ -412,10 +416,10 @@ class Admission(base.Qualification):
 
     def quiet(self, label, observe):
         """The same observation holds for the whole quiet window."""
-        first, end = observe(), self.processes.clock() + QUIET_SECONDS
+        first, end = observe(), self.processes.clock() + self.quiet_seconds
         while self.processes.clock() < end:
             self.processes.check()
-            self.sleep(5)
+            self.sleep(min(5, end - self.processes.clock()))
             if observe() != first:
                 raise CheckFailed(label + ' changed during the quiet window')
         return first
@@ -695,7 +699,7 @@ class Admission(base.Qualification):
             self.apply_project('neg-' + name, 'neg-' + name, limits)
         # Every refusal is established first, so one window watches them all.
         reasons = {name: self.refused(name, message) for name, (_, _, message, _) in NEGATIVES.items()}
-        quiet = self.quiet_many('invalid roots', self.snapshot, {n: self.negative_view(n) for n in NEGATIVES}, QUIET_SECONDS)
+        quiet = self.quiet_many('invalid roots', self.snapshot, {n: self.negative_view(n) for n in NEGATIVES}, self.quiet_seconds)
         self.each(NEGATIVES, lambda n: self.negative(n, NEGATIVES[n][2], NEGATIVES[n][3], reasons[n], *quiet[n]))
         for name, (_, field, limit, _, _) in LIMITS.items():
             self.apply_project(f'{name}-exact', 'limit-' + name, {field: limit})
@@ -723,7 +727,7 @@ class Admission(base.Qualification):
         cases = [(name, case) for name in LIMITS for case in ('exact', 'over')]
         for name, case in cases:
             self.admitted(name, case)
-        quiet = self.quiet_many('contested admissions', self.snapshot, {c: self.contested_view(*c) for c in cases}, QUIET_SECONDS)
+        quiet = self.quiet_many('contested admissions', self.snapshot, {c: self.contested_view(*c) for c in cases}, self.quiet_seconds)
 
         def record(c):
             _, _, limit, per_batch, message = LIMITS[c[0]]
@@ -768,7 +772,7 @@ class Admission(base.Qualification):
         # A refused root is a settled terminal state: StageReady names the
         # refusal, and the manager logs it once rather than retrying it.
         self.check('A03.invalid-root.' + name, f'refused with "{message}" and published as StageReady {ROOT_REFUSED}; '
-                   f'pending intent {"kept unsealed" if pending else "never recorded"}; no Stage or Job; unchanged for {QUIET_SECONDS}s',
+                   f'pending intent {"kept unsealed" if pending else "never recorded"}; no Stage or Job; unchanged for {self.quiet_seconds:g}s',
                    dict(reason=reason, state=observed, changed=changed),
                    not changed and observed is not None and observed['pending'] == pending and not observed['pendingSeal']
                    and not observed['sealed'] and observed['stages'] == [] and observed['jobs'] == []
@@ -805,7 +809,7 @@ class Admission(base.Qualification):
         wanted = 2 if case == 'exact' else 1
         asserts = f'two approved batches race at {name} limit {limit}: ' + (
             'both admit and the count equals the limit' if case == 'exact'
-            else 'one admits completely, the other has no child, Job or seal and names the bound') + f'; unchanged for {QUIET_SECONDS}s'
+            else 'one admits completely, the other has no child, Job or seal and names the bound') + f'; unchanged for {self.quiet_seconds:g}s'
         if changed or observed is None:
             return self.check(f'A03.limit.{name}.{case}', asserts, dict(limit=limit, observed=observed, changed=changed), False)
         batches = observed['batches']
@@ -1047,6 +1051,7 @@ def main(argv=None):
     parser.add_argument('--image', action='append', default=[], metavar='ROLE=REF@sha256:DIGEST')
     parser.add_argument('--tide', help='absolute path of the tide CLI built from this checkout')
     parser.add_argument('--root', help='fresh evidence directory, or the retained one for cleanup')
+    base.add_quiet_argument(parser, QUIET_SECONDS)
     args = parser.parse_args(argv)
     procedures = tuple(p for p in PROCEDURES if p in (args.procedure or PROCEDURES))
     if args.mode == 'plan':
@@ -1063,6 +1068,7 @@ def main(argv=None):
     if args.mode == 'execute':
         root.mkdir(mode=0o700)
     qualification = Admission(target, root, procedures=procedures)
+    qualification.quiet_seconds = args.quiet_seconds
 
     def interrupt(*_):
         raise KeyboardInterrupt()
@@ -1074,9 +1080,11 @@ def main(argv=None):
             qualification.write('cleanup.json', shared.raw(result))
             print(json.dumps(result))
             return 0
+        qualification.live = True
         state = qualification.run()
     finally:
         signal.signal(signal.SIGTERM, previous)
+        qualification.stop_following()
     print(json.dumps(dict(state=state, evidence=str(root / 'evidence.json'))))
     return 0 if state == 'PASS' else 1
 

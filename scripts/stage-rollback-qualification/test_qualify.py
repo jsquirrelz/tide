@@ -624,6 +624,89 @@ class WaitTests(unittest.TestCase):
             quiet = [e for e in q.events if e['step'] == 'quiet']
             self.assertEqual([(e['label'], e['seconds'], e['changed']) for e in quiet], [('three keys', 45.0, ['early', 'gone', 'late'])])
 
+    def test_a_watched_change_ends_the_pause_before_the_poll(self):
+        cluster = Cluster()
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory, cluster, cluster.sleep)
+            q.changes = qualify.Changes(None, ())
+            reads = []
+
+            def check():
+                reads.append(cluster.now)
+                q.changes.changed()
+                return len(reads) == 3 and 'ready'
+            self.assertEqual(q.wait('changing thing', check, 60), 'ready')
+            # Each change ends the pause at once, but never before the read gap; without one a wait polls (see above).
+            self.assertEqual(reads, [0, qualify.READ_GAP_SECONDS, 2 * qualify.READ_GAP_SECONDS])
+            self.assertLess(qualify.READ_GAP_SECONDS, qualify.POLL_SECONDS)
+
+    def test_changes_count_every_watch_event_and_reopen_an_ended_stream(self):
+        opened = []
+
+        class Stream:
+            def __init__(self):
+                self.stdout, self.ended = io.BytesIO(b'{"type":"ADDED"}\n{"type":"MODIFIED"}\n'), False
+
+            def poll(self):
+                return 0
+
+            def wait(self):
+                return 0
+
+            def terminate(self):
+                self.ended = True
+
+        def open_stream(path):
+            opened.append(path)
+            return Stream()
+        changes = qualify.Changes(open_stream, ['/api/v1/namespaces/x/pods'], retry=.01).start()
+        try:
+            self.assertGreaterEqual(changes.wait(0, 5), 1)
+            deadline = threading.Event()
+            while changes.count < 4 and not deadline.wait(.01):
+                pass
+            self.assertGreaterEqual(changes.count, 4)
+            self.assertGreaterEqual(len(opened), 2, 'an ended watch is opened again')
+        finally:
+            changes.stop()
+        self.assertTrue(all(not t.is_alive() for t in changes.threads))
+
+    def test_a_live_run_watches_every_collection_its_waits_read(self):
+        paths = qualify.watch_paths(NS)
+        for plural in ('projects', 'stages', 'tasks', 'jobs', 'pods'):
+            self.assertTrue([p for p in paths if p.endswith('/namespaces/' + NS + '/' + plural)], plural)
+        self.assertIn('/api/v1/namespaces?fieldSelector=metadata.name%3D' + NS, paths)
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory, Cluster(), Cluster().sleep)
+            q.follow_changes()
+            self.assertIsNone(q.changes, 'offline controls never start a watch')
+
+    def test_only_a_live_run_announces_its_teardown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory, Cluster(), Cluster().sleep)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                q.announce_teardown()
+                q.live = True
+                q.announce_teardown()
+            self.assertEqual([json.loads(line) for line in out.getvalue().splitlines()], [dict(phase='teardown', namespace=NS)])
+
+    def test_seats_open_and_close_the_fixture_seats(self):
+        cluster = Cluster()
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory, cluster, cluster.sleep)
+            q.seats(planner=False, check=True)
+            self.assertEqual([(hold, released) for _, hold, released, _ in cluster.gate_log], [('planner.seat', False), ('check.seat', True)])
+
+    def test_quiet_windows_are_a_bounded_parameter(self):
+        parser = qualify.argparse.ArgumentParser()
+        qualify.add_quiet_argument(parser, 45)
+        self.assertEqual(parser.parse_args([]).quiet_seconds, 45)
+        self.assertEqual(parser.parse_args(['--quiet-seconds', '5']).quiet_seconds, 5)
+        for value in ('-1', '601', 'soon'):
+            with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                parser.parse_args(['--quiet-seconds', value])
+
 
 class CommandTests(unittest.TestCase):
     def test_a_refused_command_records_its_exit_and_a_bounded_redacted_tail(self):

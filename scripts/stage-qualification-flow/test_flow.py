@@ -16,6 +16,7 @@ NODE = '11111111-2222-3333-4444-555555555555'
 NS = 'tide-offline'
 # A held request ends by itself after the fixture's bound; an INSPECT executor makes eight.
 HOLD_CAP = 8 * 45
+SEATS = ('planner.seat', 'outcome.seat', 'check.seat')
 LANES = (('Stage', 'plannerExecution', 'plan', 3), ('Task', 'stageExecution', 'task', 120),
          ('Task', 'stageCheckExecution', 'check', 3), ('Stage', 'verificationExecution', 'outcome', 3))
 
@@ -40,8 +41,8 @@ class World(qualify.Runner):
         self.replicas, self.manager, self.lease, self.lease_expiry = 1, None, '', 0.
         self.deleted, self.commands, self.logs_refused = [], [], False
         self.dashboard_refusal, self.dashboard_pod = '', None
-        # Fixture holds, as the flow layer serves them: every hold starts closed.
-        self.gates, self.gate_log, self.created = {}, [], []
+        # Fixture holds, as the flow layer serves them: every executor hold starts closed, every seat open.
+        self.gates, self.gate_log, self.created = {s: 0. for s in SEATS}, [], []
         self.spawn()
 
     def clock(self):
@@ -91,6 +92,8 @@ class World(qualify.Runner):
         for job in self.jobs.values():
             if job['done']:
                 continue
+            if job['seat'] and job['seat'] not in self.gates and self.now < job['start'] + HOLD_CAP:
+                continue
             if job['hold']:
                 opened = self.gates.get(job['hold'])
                 if opened is not None and self.now >= max(job['start'], opened) + 3:
@@ -119,12 +122,13 @@ class World(qualify.Runner):
                                                spec=dict(projectRef=ref('Project', project['metadata']['name'], uid),
                                                          stageRef=dict(uid=root['metadata']['uid'], revision=1)), status={})
             e = self.receipt(owner, slot, lane)
-            if e is None or not e.get('settled') and not self.dispatch(project, e, duration, 'inspect.executor' if lane == 'task' else None):
+            hold, seat = ('inspect.executor', None) if lane == 'task' else (None, 'planner.seat')
+            if e is None or not e.get('settled') and not self.dispatch(project, e, duration, hold, seat):
                 return
         if self.leading():
             project['status']['conditions'] = [dict(type='StageReady', status='True', reason='StageProjectAccepted')]
 
-    def dispatch(self, project, e, duration, hold=None):
+    def dispatch(self, project, e, duration, hold=None, seat=None):
         """One boundary per call while leading. True once the receipt is settled."""
         if not self.leading():
             return False
@@ -136,7 +140,7 @@ class World(qualify.Runner):
             e['dispatchStartedAt'] = self.stamp()
             return False
         if 'jobUID' not in e:
-            e.update(jobUID=self.create_job(e, duration, hold), state='Running')
+            e.update(jobUID=self.create_job(e, duration, hold, seat), state='Running')
             return False
         if e['state'] == 'Running':
             job = self.jobs.get(e['jobUID'])
@@ -156,10 +160,10 @@ class World(qualify.Runner):
     def stamp(self):
         return '2026-12-17T00:%02d:%02dZ' % divmod(int(self.now), 60)
 
-    def create_job(self, e, duration, hold=None):
+    def create_job(self, e, duration, hold=None, seat=None):
         uid = self.uid('job')
         pod = self.uid('pod')
-        self.jobs[uid] = dict(name=e['jobName'], uid=uid, start=self.now, duration=duration, done=False, pod=pod, hold=hold)
+        self.jobs[uid] = dict(name=e['jobName'], uid=uid, start=self.now, duration=duration, done=False, pod=pod, hold=hold, seat=seat)
         self.created.append(self.jobs[uid])
         self.pods[pod] = dict(name=e['jobName'] + '-pod', uid=pod, job=uid, status=dict(phase='Running', containerStatuses=[
             dict(name='subagent', containerID=self.uid('container'), state=dict(running=dict(startedAt=self.stamp())))]))
@@ -442,12 +446,41 @@ class A09Tests(unittest.TestCase):
         f.settled = lambda name, unknown, accepted=True: (True, dict(accepted=True))
         f.a09_paired_executors = lambda uid: order.append(('paired', uid))
         f.a09_held_check = lambda name, uid, state: order.append(('held', uid)) or dict(passed=True)
+        f.seats = lambda **states: order.append(('seats', states))
+        f.contention = lambda uid, role, seconds: order.append(('contention', role, seconds))
         f.a09()
         closed = dict(plain=False, inspect=False)
         self.assertIn(closed, order)
         self.assertEqual(order[order.index(closed):], [
-            closed, ('flow-a09-verify', 'PARALLEL_DEPTH_ROOT', ('first', 'third', 'second'), dict(verifier=1)),
-            ('paired', 'flow-a09-verify-uid'), ('held', 'flow-a09-verify-uid')])
+            closed, ('seats', dict(check=False)), ('flow-a09-verify', 'PARALLEL_DEPTH_ROOT', ('first', 'third', 'second'), dict(verifier=1)),
+            ('paired', 'flow-a09-verify-uid'), ('held', 'flow-a09-verify-uid'),
+            ('contention', 'outcome', flow.HELD_OUTCOME_SECONDS), ('seats', dict(outcome=True)),
+            ('seats', dict(check=True, outcome=True))])
+
+    def test_the_held_check_answers_after_the_restart_and_outcomes_are_held_from_then(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        order = []
+        holder = receipt(id='h', jobUID='j', state='Completed', settled=True, finishedAt='2026-01-01T00:01:00Z')
+        held = receipt(id='g', jobUID='k', state='Completed', settled=True, dispatchStartedAt='2026-01-01T00:02:00Z')
+        done = snapshot([stage('root')], [task('a', dict(stageCheckExecution=holder)), task('b', dict(stageCheckExecution=held))])
+        f.contention = lambda uid, role: (done, dict(owner='Task/b', occupiedBy=['Task/a']))
+        f.kill_manager = lambda: order.append('kill') or dict(uid='old')
+        f.await_manager = lambda previous: order.append('replacement') or dict(uid='new')
+        f.seats = lambda **states: order.append(states)
+        f.snapshot = lambda: done
+        self.assertTrue(f.a09_held_check('p', 'P', {})['passed'])
+        self.assertEqual(order, ['kill', 'replacement', dict(outcome=False, check=True)])
+
+    def test_an_unseen_outcome_contention_still_opens_the_seat(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        order = []
+
+        def unseen(uid, role, seconds):
+            raise flow.Failure('timed out: outcome contention')
+        f.contention, f.seats = unseen, lambda **states: order.append(states)
+        f.a09_held_outcome('P')
+        self.assertEqual(order, [dict(outcome=True)])
+        self.assertEqual([e['step'] for e in f.events], ['outcome-contention-unseen'])
 
     def test_both_branch_executors_are_released_together_once_bound(self):
         f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
@@ -685,6 +718,9 @@ class A10Tests(unittest.TestCase):
         opened = [(at, managed) for at, name, released, managed in world.gate_log if name == 'inspect.executor' and released]
         self.assertEqual([managed for _, managed in opened], [True, False])
         self.assertLess(held[1]['start'], opened[1][0])
+        # The outage planner waits on its closed seat, which opens only once no manager runs.
+        seat = [(released, managed) for _, name, released, managed in world.gate_log if name == 'planner.seat']
+        self.assertEqual(seat, [(False, True), (True, False), (True, True)])
 
     def test_each_defect_fails_its_own_check(self):
         for fault, failed in {

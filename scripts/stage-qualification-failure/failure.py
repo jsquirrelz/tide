@@ -50,7 +50,8 @@ SETTLE_SECONDS = 240
 STALL_SECONDS = 150
 ROLLOUT_SECONDS = 180
 # Longer than the controllers' 30 second poll, so a suppressed write had at
-# least one complete opportunity to appear.
+# least one complete opportunity to appear. Bound to that backstop:
+# --quiet-seconds shrinks it once no controller relies on a periodic requeue.
 QUIET_SECONDS = 40
 TOURNAMENT = dict(enabled=True, n=2, panel=dict(k=2, seats=[dict(lens='scope'), dict(lens='risk')],
                                                 reduce=dict(strategy='dominance', minSuccess=1)))
@@ -716,6 +717,7 @@ class Qualification(base.Qualification):
     def __init__(self, target, root, processes=None, sleep=time.sleep, procedures=None, outcome_budget='alone',
                  relay_option=None):
         super().__init__(target, root, processes or base.Runner(), sleep)
+        self.quiet_seconds = QUIET_SECONDS
         self.procedures = list(procedures or PROCEDURES)
         self.decisions = dict(relay=relay_option)
         # Fail closed by default: until outcome dispatch starvation is fixed, a wait that includes O is expected to fail.
@@ -1189,12 +1191,13 @@ class Qualification(base.Qualification):
         self.project_uids[procedure] = uid
         return name, uid
 
-    def unchanged(self, label, read, seconds=QUIET_SECONDS):
+    def unchanged(self, label, read, seconds=None):
         """Sample one value until the quiet period ends. Any change ends the observation."""
+        seconds = self.quiet_seconds if seconds is None else seconds
         first, samples, end = read(), 1, self.processes.clock() + seconds
         while self.processes.clock() < end:
             self.processes.check()
-            self.sleep(5)
+            self.sleep(min(5, end - self.processes.clock()))
             samples += 1
             if read() != first:
                 return dict(unchanged=False, samples=samples, label=label)
@@ -1853,6 +1856,7 @@ def main(argv=None):
                         help='outcome dispatch measurement in budgets: alone (fail closed, default) or contended-defect (opt in)')
     parser.add_argument('--relay-option', choices=list(RELAY_OPTIONS),
                         help="the human's choice of where a07-relay restarts; required to execute (README, Decisions)")
+    base.add_quiet_argument(parser, QUIET_SECONDS)
     args = parser.parse_args(argv)
     if args.mode == 'plan':
         print(json.dumps(plan(args.outcome_budget), indent=1))
@@ -1871,6 +1875,7 @@ def main(argv=None):
         root.mkdir(mode=0o700)
     qualification = Qualification(target, root, procedures=args.procedure, outcome_budget=args.outcome_budget,
                                   relay_option=args.relay_option)
+    qualification.quiet_seconds = args.quiet_seconds
 
     def interrupt(*_):
         raise KeyboardInterrupt()
@@ -1882,9 +1887,11 @@ def main(argv=None):
             qualification.write('cleanup.json', shared.raw(result))
             print(json.dumps(result))
             return 0
+        qualification.live = True
         state = qualification.run()
     finally:
         signal.signal(signal.SIGTERM, previous)
+        qualification.stop_following()
     print(json.dumps(dict(state=state, evidence=str(root / 'evidence.json'))))
     return 0 if state == 'PASS' else 1
 

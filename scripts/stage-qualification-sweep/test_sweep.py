@@ -1,3 +1,5 @@
+import io
+import sys
 import threading
 import unittest
 
@@ -47,6 +49,9 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(argv[-2:], ['--relay-option', 'A'])
         rollback = sweep.command(sweep.plan('tide-q', {'rollback'})[0], args)
         self.assertNotIn('--procedure', rollback)
+        self.assertNotIn('--quiet-seconds', argv, 'each driver keeps its own quiet window unless one is named')
+        args.quiet_seconds = 12.0
+        self.assertEqual(sweep.command(shard, args)[-4:-2], ['--quiet-seconds', '12'])
 
 
 class RunnerTest(unittest.TestCase):
@@ -54,7 +59,7 @@ class RunnerTest(unittest.TestCase):
         lock, live, peak = threading.Lock(), [0], [0]
         gate = threading.Event()
 
-        def launch(shard):
+        def launch(shard, free):
             with lock:
                 live[0] += 1
                 peak[0] = max(peak[0], live[0])
@@ -74,7 +79,7 @@ class RunnerTest(unittest.TestCase):
     def test_a_failed_or_unlaunchable_shard_fails_the_sweep_and_the_rest_still_run(self):
         ran = []
 
-        def launch(shard):
+        def launch(shard, free):
             ran.append(shard['namespace'])
             if shard['procedure'] == 'a06':
                 return 1
@@ -89,6 +94,36 @@ class RunnerTest(unittest.TestCase):
         exits = {r['procedure']: r['exit'] for r in result['shards']}
         self.assertEqual(exits['a06'], 1)
         self.assertTrue(str(exits['A05']).startswith('launch failed'))
+
+    def test_a_shard_in_teardown_gives_its_lane_to_the_next(self):
+        shards = sweep.plan('tide-q', {'flow'})
+        started, ending = [], threading.Event()
+
+        def launch(shard, free):
+            started.append(shard['procedure'])
+            if len(started) == 1:
+                free()
+                free()  # a repeated announcement frees the lane once
+                self.assertTrue(ending.wait(5), 'the next shard starts while the first one tears down')
+            elif len(started) == 2:
+                ending.set()
+            return 0
+        result = sweep.Runner(shards, 1, launch).run()
+        self.assertEqual(result['state'], 'PASS')
+        self.assertEqual(len(started), 3)
+        first = next(r for r in result['shards'] if r['procedure'] == started[0])
+        self.assertLessEqual(first['laneSeconds'], first['seconds'])
+
+    def test_the_teardown_line_frees_the_lane_and_the_exit_status_still_counts(self):
+        script = ('import json, sys; print("working"); print(json.dumps(dict(phase="teardown", namespace="tide-x")), flush=True); '
+                  'sys.exit(3)')
+        freed, out = [], io.BytesIO()
+        code = sweep.follow([sys.executable, '-c', script], out, lambda: freed.append(out.getvalue()))
+        self.assertEqual(code, 3)
+        self.assertEqual(len(freed), 1)
+        self.assertIn(b'working', freed[0])
+        self.assertFalse(sweep.tearing_down('{"phase": "running"}'))
+        self.assertFalse(sweep.tearing_down('not json'))
 
     def test_execute_requires_target_identity(self):
         with self.assertRaises(SystemExit):

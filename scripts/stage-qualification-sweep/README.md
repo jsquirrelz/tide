@@ -1,6 +1,6 @@
 # Concurrent qualification sweep
 
-`sweep.py` runs the fixture drivers (failure, flow, admission, rollback) as shards: one driver and one procedure selection per namespace and Helm release. Shards start longest-first into `--lanes` slots (default 3, the measured safe load of one 4 CPU / 6 GiB node), and a free slot is filled the moment a shard ends. The default command is inert and prints the plan with its projected wall time.
+`sweep.py` runs the fixture drivers (failure, flow, admission, rollback) as shards: one driver and one procedure selection per namespace and Helm release. Shards start longest-first into `--lanes` slots (default 3, the measured safe load of one 4 CPU / 6 GiB node). A shard gives up its slot when its driver prints its teardown line (`{"phase": "teardown", ...}`), so the next shard installs while the last one's Projects settle and its namespace is removed; the sweep still waits for every driver's exit status. `--quiet-seconds` passes one quiet window to every driver; by default each keeps its own. The default command is inert and prints the plan with its projected wall time.
 
 ```sh
 python3 -B -m unittest discover -s scripts/stage-qualification-sweep

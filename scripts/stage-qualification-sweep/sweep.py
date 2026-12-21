@@ -5,7 +5,9 @@ Each shard is one driver with one procedure selection, executed in its own
 namespace and Helm release, so a manager restart, a withdrawn ClusterRole rule
 or a fixture hold in one shard never reaches another. Shards start
 longest-first into at most --lanes concurrent slots, which pairs the long
-procedures with short ones. The default command is inert: it prints the plan.
+procedures with short ones. A shard gives up its slot when its driver announces
+teardown, so the next shard installs while the last one's namespace is removed.
+The default command is inert: it prints the plan.
 `execute` runs it and writes sweep.json under --root. See README.md.
 """
 import argparse
@@ -83,11 +85,36 @@ def command(shard, args):
         argv += ['--image', image]
     if shard['procedure']:
         argv += ['--procedure', shard['procedure']]
+    if getattr(args, 'quiet_seconds', None) is not None:
+        argv += ['--quiet-seconds', f'{args.quiet_seconds:g}']
     return argv + list(extra)
 
 
+def tearing_down(line):
+    """The line a driver prints once only its teardown remains (qualify.Qualification.announce_teardown)."""
+    try:
+        value = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(value, dict) and value.get('phase') == 'teardown'
+
+
+def follow(argv, out, free):
+    """Run one driver, copying its output to out, and free its lane at its teardown line. Returns its exit status."""
+    with subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as p:
+        for line in p.stdout:
+            out.write(line)
+            out.flush()
+            if tearing_down(line):
+                free()
+        return p.wait()
+
+
 class Runner:
-    """Starts shards into free lanes the moment one ends; no polling interval."""
+    """Starts shards into free lanes the moment one ends or begins its teardown; no polling interval.
+
+    launch(shard, free) runs one shard and may call free() once only teardown remains.
+    """
 
     def __init__(self, shards, lanes, launch, clock=time.monotonic):
         self.shards, self.lanes, self.launch, self.clock = shards, lanes, launch, clock
@@ -107,16 +134,22 @@ class Runner:
                     shards=sorted(self.results, key=lambda r: r['started']))
 
     def one(self, shard, slots, start):
-        began = self.clock()
+        began, freed, once = self.clock(), [], threading.Lock()
+
+        def free():
+            with once:
+                if not freed:
+                    freed.append(self.clock())
+                    slots.release()
         try:
-            code = self.launch(shard)
+            code = self.launch(shard, free)
         except Exception as error:  # a shard that cannot start fails closed
             code = f'launch failed: {error}'
         finally:
-            slots.release()
+            free()
         with self.lock:
             self.results.append(dict(shard, started=round(began - start, 1), seconds=round(self.clock() - began, 1),
-                                     exit=code))
+                                     laneSeconds=round(freed[0] - began, 1), exit=code))
 
 
 def main(argv=None):
@@ -128,6 +161,7 @@ def main(argv=None):
     for flag in ('--kubeconfig', '--context', '--node-uid', '--tide', '--root'):
         parser.add_argument(flag)
     parser.add_argument('--image', action='append', default=[])
+    parser.add_argument('--quiet-seconds', type=float, help="every driver's quiet window; default: each driver's own")
     args = parser.parse_args(argv)
     if args.lanes < 1:
         parser.error('--lanes must be at least 1')
@@ -144,9 +178,9 @@ def main(argv=None):
         parser.error('--root must be a fresh absolute directory')
     root.mkdir(parents=True)
 
-    def launch(shard):
+    def launch(shard, free):
         with open(root / (shard['namespace'] + '.out'), 'wb') as out:
-            return subprocess.run(command(shard, args), stdout=out, stderr=subprocess.STDOUT).returncode
+            return follow(command(shard, args), out, free)
 
     result = Runner(shards, args.lanes, launch).run()
     (root / 'sweep.json').write_text(json.dumps(result, indent=1))

@@ -2,12 +2,12 @@
 """Deterministic OpenAI chat fixture for admission qualification; never forwards requests or calls a model.
 
 A local variant of ../stage-cpu-comparison/testdata/parent-reviewed-server.py.
-Planner emissions are keyed by the pinned Stage goal; see GOALS below.
+Planner emissions are keyed by the pinned Stage goal; see GOALS below. Every
+reply is sent as soon as it is decided: no admission check depends on pacing.
 """
 import hashlib
 import json
 import ssl
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PATH = '/api/parallel/v1/chat/completions'
@@ -132,7 +132,6 @@ class Handler(BaseHTTPRequestHandler):
         if body.get('model') != 'fixture-coder':
             self.send_error(403)
             return
-        time.sleep(1)
         call = respond(body)
         message = {'role': 'assistant', 'content': 'completed'}
         if call:
