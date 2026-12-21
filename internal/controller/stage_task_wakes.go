@@ -43,7 +43,13 @@ var taskIndexes = map[string]client.IndexerFunc{
 // Tasks and owned Jobs. The wake budget test drives this table.
 func (r *TaskReconciler) taskWatches() []stageWatch {
 	return []stageWatch{
-		{name: "stage-dependents", object: &tidev1.Stage{}, mapper: r.globalDependentsMapper, predicate: newNativeStageEvidenceChangedPredicate()},
+		// A Stage wakes the Tasks it contains when what their admission,
+		// approval, capacity and hold checks read of it changes, and the Tasks
+		// awaiting its acceptance when its accepted evidence changes. Its
+		// outcome progress, accounting and published holds wake neither: its
+		// outcome starts only after every contained Task is accepted.
+		{name: "stage-contained", object: &tidev1.Stage{}, mapper: r.stageContainedTasks, predicate: changedPredicate(stageMembershipView)},
+		{name: "stage-dependents", object: &tidev1.Stage{}, mapper: r.stageDependentTasks, predicate: changedPredicate(stageEvidenceView)},
 		// WR-02: no-op resourceVersion bumps do not re-derive the global graph.
 		{name: "task-dependents", object: &tidev1.Task{}, mapper: r.globalDependentsMapper, predicate: newStatusPhaseOrDepsChangedPredicate()},
 		{name: "task-verifier", object: &tidev1.Task{}, mapper: r.verifierWaitingTasks, predicate: newVerifierReleasedPredicate()},
@@ -61,7 +67,7 @@ func (r *TaskReconciler) taskWatches() []stageWatch {
 		// structure and holds, the membership view of every Stage and Task of
 		// the Project, which carries each ancestor and every member the
 		// containing seals and the current graph read, and its Tidepool
-		// siblings. Ancestors also wake it through stage-dependents.
+		// siblings. Ancestors also wake it through stage-contained.
 		{name: "project", object: &tidev1.Project{}, mapper: r.acceptedProjectTasks, predicate: changedPredicate(projectStructureView)},
 		{name: "stage-membership", object: &tidev1.Stage{}, mapper: r.acceptedProjectTasks, predicate: changedPredicate(stageMembershipView)},
 		{name: "task-membership", object: &tidev1.Task{}, mapper: r.acceptedProjectTasks, predicate: changedPredicate(taskMembershipView)},

@@ -5375,10 +5375,8 @@ func (r *TaskReconciler) handleVerifierCompletion(ctx context.Context, task *tid
 // Guards: UID self-skip (Pitfall 1), empty projectName nil-return (Pitfall 2).
 // Native Stage Tasks use UID-bound execution prerequisites, including declarations
 // on containing Stages, through their separate bounded Project inventory mapper.
+// A changed Stage maps through stageContainedTasks and stageDependentTasks.
 func (r *TaskReconciler) globalDependentsMapper(ctx context.Context, obj client.Object) []reconcile.Request {
-	if scope, ok := obj.(*tideprojectv1alpha3.Stage); ok {
-		return r.nativeScopeTaskDependents(ctx, scope.Namespace, scope.Spec.ProjectRef, tideprojectv1alpha3.ScopeRef{Kind: "Stage", Name: scope.Name, UID: string(scope.UID)})
-	}
 	task, ok := obj.(*tideprojectv1alpha3.Task)
 	if !ok {
 		return nil

@@ -31,6 +31,7 @@ import (
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/owner"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 	batchv1 "k8s.io/api/batch/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
@@ -558,45 +559,18 @@ func TestStageWakeBudget(t *testing.T) {
 // past the informer cache, and an accepted Task, which polls only as a
 // backstop, must wake on every input its retained proof reads: the Project's
 // structure and holds, each ancestor, the Project's membership anywhere and
-// its Tidepool siblings.
+// its Tidepool siblings. A Stage's outcome progress, accounting and published
+// holds wake no Task: its contained Tasks read only its membership view, and
+// its dependents read only its accepted evidence.
 func TestStageTaskWakeBudget(t *testing.T) {
-	const wakeBudget = 22
-	scheme := runtime.NewScheme()
-	if err := tidev1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid", Generation: 1}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
-	projectRef := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
-	root := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "root", Namespace: "test", UID: "root-uid", Generation: 1}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: projectRef}}
-	inner := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "inner", Namespace: "test", UID: "inner-uid", Generation: 1}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: tidev1.ScopeRef{Kind: stageAccountingKind, Name: root.Name, UID: string(root.UID)}}}
-	accepted := metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue, Reason: stageTaskAcceptedReason, ObservedGeneration: 1}
-	task := func(name string) *tidev1.Task {
-		return &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "test", UID: types.UID(name + "-uid"), Generation: 1}, Spec: tidev1.TaskSpec{ProjectRef: &projectRef, StageRef: &tidev1.TaskStageRef{Name: inner.Name, UID: string(inner.UID), Revision: 1}}}
-	}
+	const wakeBudget = 39
+	f := newStageTaskWakeFixture(t)
+	project, root, inner, upstream := f.project, f.root, f.inner, f.upstream
+	done, running, dependent, awaiting, poolA, poolB, downstream := f.tasks["done"], f.tasks["running"], f.tasks["dependent"], f.tasks["awaiting"], f.tasks["pool-a"], f.tasks["pool-b"], f.tasks["downstream"]
 	settled := &tidev1.StageTaskExecution{State: stageExecutionCompleted, Settled: true, Output: &tidev1.StageArtifactRef{Path: "out.json"}}
-	done, running, dependent, awaiting := task("done"), task("running"), task("dependent"), task("awaiting")
-	done.Status.Conditions = []metav1.Condition{accepted}
-	dependent.Spec.ExecutionDependencies = []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: "Task", Name: done.Name, UID: string(done.UID)}, Revision: 1, Evidence: "accepted"}}
-	awaiting.Status.StageExecution = settled
-	poolA, poolB := task("pool-a"), task("pool-b")
-	for _, sibling := range []*tidev1.Task{poolA, poolB} {
-		sibling.Labels = map[string]string{owner.LabelTidepoolGroup: "pool", owner.LabelTidepoolRole: "sibling"}
-	}
-	poolA.Status.Conditions = []metav1.Condition{accepted}
-	poolB.Status.StageExecution = settled
-	poolB.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{ID: "check-b", State: stageExecutionRunning}
-	c := withTaskIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, inner, done, running, dependent, awaiting, poolA, poolB)).Build()
-	reads := &apiReads{Reader: nativeDependentListReader{Reader: c}, scheme: scheme, counts: map[string]int{}}
-	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{CompletionReader: reads}}
-
 	waiting := metav1.Condition{Type: stageWaitingCondition, Status: metav1.ConditionTrue, Reason: "LeaseContended", Message: "Project admission Lease is held"}
 	onProject := func(edit func(*tidev1.Project)) client.Object {
 		next := project.DeepCopy()
-		edit(next)
-		return next
-	}
-	onStage := func(scope *tidev1.Stage, edit func(*tidev1.Stage)) client.Object {
-		next := scope.DeepCopy()
 		edit(next)
 		return next
 	}
@@ -605,7 +579,9 @@ func TestStageTaskWakeBudget(t *testing.T) {
 		edit(next)
 		return next
 	}
-	all := []string{done.Name, running.Name, dependent.Name, awaiting.Name, poolA.Name, poolB.Name}
+	inherited := f.tasks["inherited"]
+	contained := []string{done.Name, running.Name, dependent.Name, awaiting.Name, poolA.Name, poolB.Name, downstream.Name}
+	all := append([]string{inherited.Name}, contained...)
 	total := 0
 	for _, step := range []struct {
 		name      string
@@ -623,13 +599,55 @@ func TestStageTaskWakeBudget(t *testing.T) {
 		{name: "root execution hold", want: all, old: root, next: onStage(root, func(s *tidev1.Stage) {
 			s.Status.Conditions = []metav1.Condition{{Type: tidev1.ConditionFailureHalt, Status: metav1.ConditionTrue, Reason: "Halted"}}
 		})},
+		// The containing Stage's outcome and accounting progress: its outcome
+		// starts only after every contained Task is accepted, and no Task
+		// decision reads it. Settlement only releases verifier capacity to the
+		// Tasks awaiting a check.
+		{name: "inner outcome requested", old: inner, next: onStage(inner, func(s *tidev1.Stage) { s.Status.VerificationExecution = outcomeExecution(stageExecutionRequested) })},
+		{name: "inner outcome running", old: onStage(inner, func(s *tidev1.Stage) { s.Status.VerificationExecution = outcomeExecution(stageExecutionRequested) }),
+			next: onStage(inner, func(s *tidev1.Stage) { s.Status.VerificationExecution = outcomeExecution(stageExecutionRunning) })},
+		{name: "inner outcome completed", old: onStage(inner, func(s *tidev1.Stage) { s.Status.VerificationExecution = outcomeExecution(stageExecutionRunning) }),
+			next: onStage(inner, func(s *tidev1.Stage) {
+				s.Status.VerificationExecution = settledOutcome(outcomeExecution(stageExecutionCompleted), false)
+			})},
+		{name: "inner outcome settled", want: []string{awaiting.Name, poolB.Name}, old: onStage(inner, func(s *tidev1.Stage) {
+			s.Status.VerificationExecution = settledOutcome(outcomeExecution(stageExecutionCompleted), false)
+		}),
+			next: onStage(inner, func(s *tidev1.Stage) {
+				s.Status.VerificationExecution = settledOutcome(outcomeExecution(stageExecutionCompleted), true)
+			})},
+		{name: "inner loop progress", old: inner, next: onStage(inner, func(s *tidev1.Stage) {
+			s.Status.LoopStatus = &tidev1.LoopStatus{Iteration: 1}
+			s.Status.LoopStartedAt = &metav1.Time{Time: time.Unix(100, 0)}
+		})},
+		{name: "inner readiness progress", old: inner, next: onStage(inner, func(s *tidev1.Stage) {
+			s.Status.Conditions = []metav1.Condition{{Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageOutcomePending", Message: "children accepted"}}
+			s.Status.ObservedGeneration = 1
+		})},
+		// A containing approval is read by every contained Task.
+		{name: "inner approval recorded", want: contained, old: inner, next: onStage(inner, func(s *tidev1.Stage) {
+			s.Status.Approval = &tidev1.StageApprovalRecord{Actor: "reviewer", StageUID: string(s.UID)}
+		})},
+		// An awaited Stage's outcome progresses, settles and is accepted. Only
+		// its settled receipt and acceptance wake its dependents, direct and
+		// inherited. Settlement also releases verifier capacity to the Tasks
+		// awaiting a check.
+		{name: "upstream outcome running", old: upstream, next: onStage(upstream, func(s *tidev1.Stage) { s.Status.VerificationExecution = outcomeExecution(stageExecutionRunning) })},
+		{name: "upstream outcome settled", want: []string{downstream.Name, inherited.Name, awaiting.Name, poolB.Name}, old: onStage(upstream, func(s *tidev1.Stage) { s.Status.VerificationExecution = outcomeExecution(stageExecutionRunning) }),
+			next: onStage(upstream, func(s *tidev1.Stage) {
+				s.Status.VerificationExecution = settledOutcome(outcomeExecution(stageExecutionCompleted), true)
+			})},
+		{name: "upstream accepted", want: []string{downstream.Name, inherited.Name}, old: upstream, next: onStage(upstream, func(s *tidev1.Stage) {
+			s.Status.Conditions = []metav1.Condition{{Type: "Ready", Status: metav1.ConditionTrue, Reason: stageAcceptedReason, ObservedGeneration: 1}}
+		})},
+		{name: "upstream hold published", old: upstream, next: onStage(upstream, func(s *tidev1.Stage) { s.Status.Conditions = []metav1.Condition{waiting} })},
 		{name: "Task executor settles", want: []string{running.Name}, old: running, next: onTask(running, func(x *tidev1.Task) { x.Status.StageExecution = settled })},
 		{name: "accepted Task withdrawn", want: []string{done.Name, dependent.Name}, old: done, next: onTask(done, func(x *tidev1.Task) {
 			x.Status.Conditions = []metav1.Condition{{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", ObservedGeneration: 1}}
 		})},
 		// Sealed membership and the current graph read every member.
 		{name: "Task culled", want: []string{running.Name, done.Name, poolA.Name}, old: running, next: onTask(running, func(x *tidev1.Task) { x.Spec.Culled = &tidev1.CullMarker{} })},
-		{name: "Task created in the revision", want: []string{"foreign", done.Name, poolA.Name}, next: task("foreign")},
+		{name: "Task created in the revision", want: []string{"foreign", done.Name, poolA.Name}, next: f.task("foreign", inner)},
 		// The accepted winner's quorum reads every sibling's settled check.
 		{name: "Tidepool sibling check settles", want: []string{poolB.Name, awaiting.Name, poolA.Name}, old: poolB, next: onTask(poolB, func(x *tidev1.Task) {
 			x.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{ID: "check-b", State: stageExecutionCompleted, Settled: true}
@@ -637,7 +655,7 @@ func TestStageTaskWakeBudget(t *testing.T) {
 		{name: "Task trace recorded", want: []string{running.Name}, old: running, next: onTask(running, func(x *tidev1.Task) { x.Status.TaskTraceSpanID = "span" })},
 		{name: "Task hold published", want: []string{running.Name}, old: running, next: onTask(running, func(x *tidev1.Task) { x.Status.Conditions = []metav1.Condition{waiting} })},
 	} {
-		got := r.taskWakes(context.Background(), step.old, step.next)
+		got := f.r.taskWakes(context.Background(), step.old, step.next)
 		want := map[string]bool{}
 		for _, name := range step.want {
 			want[name] = true
@@ -647,13 +665,206 @@ func TestStageTaskWakeBudget(t *testing.T) {
 		}
 		total += len(got)
 	}
-	t.Logf("wakes=%d mapper API reads: %s", total, formatBudget(reads.counts, 1))
+	t.Logf("wakes=%d mapper API reads: %s", total, formatBudget(f.reads.counts, 1))
 	if total > wakeBudget {
 		t.Errorf("representative flow woke %d Task reconciles, budget %d", total, wakeBudget)
 	}
-	if len(reads.counts) != 0 {
-		t.Errorf("wake mapping read past the informer cache: %s", formatBudget(reads.counts, 1))
+	if len(f.reads.counts) != 0 {
+		t.Errorf("wake mapping read past the informer cache: %s", formatBudget(f.reads.counts, 1))
 	}
+}
+
+// Each Stage field a Task decision reads still wakes exactly the Tasks that
+// read it: a containing Stage's membership view wakes the Tasks it contains,
+// and an awaited Stage's accepted evidence wakes its dependents, both direct
+// and through a containing Stage's declaration. Every other field wakes none.
+func TestStageTaskWakeFields(t *testing.T) {
+	f := newStageTaskWakeFixture(t)
+	contained := []string{"done", "running", "dependent", "awaiting", "pool-a", "pool-b", "downstream"}
+	dependents := []string{"downstream", "inherited"}
+	hold := func(condition string) func(*tidev1.Stage) {
+		return func(s *tidev1.Stage) {
+			s.Status.Conditions = []metav1.Condition{{Type: condition, Status: metav1.ConditionTrue, Reason: "Held"}}
+		}
+	}
+	type field struct {
+		name string
+		edit func(*tidev1.Stage)
+		// base, when set, prepares the Stage before and after the edit.
+		base func(*tidev1.Stage)
+	}
+	holds := make([]field, 0, len(stageadmission.ExecutionHoldConditions))
+	for _, condition := range stageadmission.ExecutionHoldConditions {
+		holds = append(holds, field{name: condition + " hold", edit: hold(condition)})
+	}
+	// Admission, seals, approval, holds, policy and capacity ceilings.
+	membership := append([]field{
+		{name: "plan revision", edit: func(s *tidev1.Stage) { s.Spec.Plan = &tidev1.StagePlanBinding{Revision: 2} }},
+		{name: "policy", edit: func(s *tidev1.Stage) { s.Spec.Policy = &tidev1.StagePolicy{} }},
+		{name: "executor ceiling", edit: func(s *tidev1.Stage) { s.Spec.Concurrency = &tidev1.StageConcurrency{Executor: new(int32(1))} }},
+		{name: "execution dependencies", edit: func(s *tidev1.Stage) { s.Spec.ExecutionDependencies = []tidev1.StagePrerequisite{{Revision: 1}} }},
+		{name: "cull requested", edit: func(s *tidev1.Stage) { s.Spec.Cull = &tidev1.StageCull{Reason: "withdrawn"} }},
+		{name: "rescope requested", edit: func(s *tidev1.Stage) { s.Spec.Rescope = &tidev1.StageRescope{RequestID: "r1"} }},
+		{name: "rescope progress", edit: func(s *tidev1.Stage) { s.Status.Rescope = &tidev1.StageRescopeStatus{State: "Planning"} }},
+		{name: "revision superseded", edit: func(s *tidev1.Stage) { s.Status.Superseded = []tidev1.SupersededStageRevision{{}} }},
+		{name: "revision admitted", edit: func(s *tidev1.Stage) { s.Status.AdmittedRevision = &tidev1.StageAdmissionRecord{Seal: "seal"} }},
+		{name: "approval", edit: func(s *tidev1.Stage) { s.Status.Approval = &tidev1.StageApprovalRecord{Actor: "reviewer"} }},
+		{name: "replacement", edit: func(s *tidev1.Stage) { s.UID = "replacement-uid" }},
+		{name: "deleting", edit: func(s *tidev1.Stage) { s.DeletionTimestamp = &metav1.Time{Time: time.Unix(100, 0)} }},
+		{name: "ownership", edit: func(s *tidev1.Stage) { s.OwnerReferences = []metav1.OwnerReference{{Name: "owner"}} }},
+	}, holds...)
+	// What an accepted prerequisite's proof binds beyond membership.
+	evidence := []field{
+		{name: "pending revision", edit: func(s *tidev1.Stage) { s.Status.PendingRevision = &tidev1.StageAdmissionRecord{} }},
+		{name: "settled outcome receipt", edit: func(s *tidev1.Stage) {
+			s.Status.VerificationExecution = settledOutcome(outcomeExecution(stageExecutionCompleted), true)
+		}},
+		{name: "accepted", edit: func(s *tidev1.Stage) {
+			s.Status.Conditions = []metav1.Condition{{Type: "Ready", Status: metav1.ConditionTrue, Reason: stageAcceptedReason, ObservedGeneration: 1}}
+		}},
+	}
+	noise := []field{
+		{name: "outcome requested", edit: func(s *tidev1.Stage) { s.Status.VerificationExecution = outcomeExecution(stageExecutionRequested) }},
+		{name: "outcome completed unsettled", edit: func(s *tidev1.Stage) {
+			s.Status.VerificationExecution = settledOutcome(outcomeExecution(stageExecutionCompleted), false)
+		}},
+		{name: "planner running", edit: func(s *tidev1.Stage) {
+			s.Status.PlannerExecution = &outcomeExecution(stageExecutionRunning).StagePlannerExecution
+		}},
+		{name: "loop progress", edit: func(s *tidev1.Stage) { s.Status.LoopStatus = &tidev1.LoopStatus{Iteration: 2} }},
+		{name: "loop started", edit: func(s *tidev1.Stage) { s.Status.LoopStartedAt = &metav1.Time{Time: time.Unix(100, 0)} }},
+		{name: "observed generation", edit: func(s *tidev1.Stage) { s.Status.ObservedGeneration = 3 }},
+		{name: "readiness progress", edit: func(s *tidev1.Stage) {
+			s.Status.Conditions = []metav1.Condition{{Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageOutcomePending"}}
+		}},
+		{name: "stale acceptance", edit: func(s *tidev1.Stage) {
+			s.Status.Conditions = []metav1.Condition{{Type: "Ready", Status: metav1.ConditionTrue, Reason: stageAcceptedReason, ObservedGeneration: 0}}
+		}},
+		{name: "hold published", edit: func(s *tidev1.Stage) {
+			s.Status.Conditions = []metav1.Condition{{Type: stageWaitingCondition, Status: metav1.ConditionTrue, Reason: "LeaseContended"}}
+		}},
+		{name: "cleared hold reason", edit: func(s *tidev1.Stage) {
+			s.Status.Conditions[0].Reason, s.Status.Conditions[0].Message = "Resumed", "operator"
+		}, base: func(s *tidev1.Stage) {
+			s.Status.Conditions = []metav1.Condition{{Type: tidev1.ConditionFailureHalt, Status: metav1.ConditionFalse, Reason: "Halted"}}
+		}},
+		{name: "accounting protection", edit: func(s *tidev1.Stage) { s.Finalizers = []string{"tideproject.k8s/stage-accounting"} }},
+		{name: "annotation", edit: func(s *tidev1.Stage) { s.Annotations = map[string]string{"note": "x"} }},
+		{name: "label", edit: func(s *tidev1.Stage) { s.Labels = map[string]string{"note": "x"} }},
+		{name: "resourceVersion", edit: func(s *tidev1.Stage) { s.ResourceVersion = "new" }},
+	}
+	check := func(scope *tidev1.Stage, fields []field, want []string) {
+		t.Helper()
+		for _, field := range fields {
+			old := scope
+			if field.base != nil {
+				old = onStage(scope, field.base)
+			}
+			got := f.r.taskWakes(context.Background(), old, onStage(old, field.edit))
+			wanted := map[string]bool{}
+			for _, name := range want {
+				wanted[name] = true
+			}
+			if !reflect.DeepEqual(got, wanted) {
+				t.Errorf("%s %s woke %v, want %v", scope.Name, field.name, got, wanted)
+			}
+		}
+	}
+	// The Stage containing every fixture Task: membership wakes them all.
+	// "done" and "pool-a" are accepted, so membership also wakes them through
+	// the Project membership watch; no other Task depends on the inner Stage.
+	check(f.inner, membership, contained)
+	check(f.inner, evidence, nil)
+	check(f.inner, noise, nil)
+	// An awaited Stage containing no Task. Its membership also wakes the
+	// accepted Tasks of the Project, whose current graph reads it.
+	check(f.upstream, membership, append([]string{"done", "pool-a"}, dependents...))
+	check(f.upstream, evidence, dependents)
+	check(f.upstream, noise, nil)
+}
+
+// stageTaskWakeFixture is one Project with a root Stage containing an inner
+// Stage, which holds the Tasks, and an upstream Stage that "downstream" waits
+// on directly and "inherited" waits on through its containing Stage.
+type stageTaskWakeFixture struct {
+	r                               *TaskReconciler
+	reads                           *apiReads
+	project                         *tidev1.Project
+	root, inner, upstream, awaiting *tidev1.Stage
+	tasks                           map[string]*tidev1.Task
+}
+
+func newStageTaskWakeFixture(t *testing.T) *stageTaskWakeFixture {
+	t.Helper()
+	scheme := runtime.NewScheme()
+	if err := tidev1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	f := &stageTaskWakeFixture{tasks: map[string]*tidev1.Task{}}
+	f.project = &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid", Generation: 1}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
+	projectRef := tidev1.ScopeRef{Kind: "Project", Name: f.project.Name, UID: string(f.project.UID)}
+	stage := func(name string, parent tidev1.ScopeRef) *tidev1.Stage {
+		return &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "test", UID: types.UID(name + "-uid"), Generation: 1}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: parent}}
+	}
+	ref := func(scope *tidev1.Stage) tidev1.ScopeRef {
+		return tidev1.ScopeRef{Kind: stageAccountingKind, Name: scope.Name, UID: string(scope.UID)}
+	}
+	f.root = stage("root", projectRef)
+	f.inner, f.upstream, f.awaiting = stage("inner", ref(f.root)), stage("upstream", ref(f.root)), stage("awaiting-upstream", ref(f.root))
+	onUpstream := tidev1.StagePrerequisite{Target: ref(f.upstream), Revision: 1, Evidence: "accepted"}
+	f.awaiting.Spec.ExecutionDependencies = []tidev1.StagePrerequisite{onUpstream}
+	accepted := metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue, Reason: stageTaskAcceptedReason, ObservedGeneration: 1}
+	settled := &tidev1.StageTaskExecution{State: stageExecutionCompleted, Settled: true, Output: &tidev1.StageArtifactRef{Path: "out.json"}}
+	for _, name := range []string{"done", "running", "dependent", "awaiting", "pool-a", "pool-b", "downstream"} {
+		f.tasks[name] = f.task(name, f.inner)
+	}
+	f.tasks["inherited"] = f.task("inherited", f.awaiting)
+	done := f.tasks["done"]
+	done.Status.Conditions = []metav1.Condition{accepted}
+	f.tasks["dependent"].Spec.ExecutionDependencies = []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: "Task", Name: done.Name, UID: string(done.UID)}, Revision: 1, Evidence: "accepted"}}
+	f.tasks["downstream"].Spec.ExecutionDependencies = []tidev1.StagePrerequisite{onUpstream}
+	f.tasks["awaiting"].Status.StageExecution = settled
+	poolA, poolB := f.tasks["pool-a"], f.tasks["pool-b"]
+	for _, sibling := range []*tidev1.Task{poolA, poolB} {
+		sibling.Labels = map[string]string{owner.LabelTidepoolGroup: "pool", owner.LabelTidepoolRole: "sibling"}
+	}
+	poolA.Status.Conditions = []metav1.Condition{accepted}
+	poolB.Status.StageExecution = settled
+	poolB.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{ID: "check-b", State: stageExecutionRunning}
+	objects := make([]client.Object, 0, 5+len(f.tasks))
+	objects = append(objects, f.project, f.root, f.inner, f.upstream, f.awaiting)
+	for _, task := range f.tasks {
+		objects = append(objects, task)
+	}
+	c := withTaskIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...)).Build()
+	f.reads = &apiReads{Reader: nativeDependentListReader{Reader: c}, scheme: scheme, counts: map[string]int{}}
+	f.r = &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{CompletionReader: f.reads}}
+	return f
+}
+
+func (f *stageTaskWakeFixture) task(name string, parent *tidev1.Stage) *tidev1.Task {
+	projectRef := tidev1.ScopeRef{Kind: "Project", Name: f.project.Name, UID: string(f.project.UID)}
+	return &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "test", UID: types.UID(name + "-uid"), Generation: 1}, Spec: tidev1.TaskSpec{ProjectRef: &projectRef, StageRef: &tidev1.TaskStageRef{Name: parent.Name, UID: string(parent.UID), Revision: 1}}}
+}
+
+func onStage(scope *tidev1.Stage, edit func(*tidev1.Stage)) *tidev1.Stage {
+	next := scope.DeepCopy()
+	edit(next)
+	return next
+}
+
+func outcomeExecution(state string) *tidev1.StageOutcomeExecution {
+	return &tidev1.StageOutcomeExecution{StagePlannerExecution: tidev1.StagePlannerExecution{ID: "outcome-1", TargetRevision: 1, Attempt: 1, JobName: "outcome-1", State: state}}
+}
+
+func settledOutcome(e *tidev1.StageOutcomeExecution, settled bool) *tidev1.StageOutcomeExecution {
+	e.Output = &tidev1.StageArtifactRef{Path: "outcome.json"}
+	e.FinishedAt = &metav1.Time{Time: time.Unix(200, 0)}
+	e.Settled = settled
+	if settled {
+		e.SettledCostCents = new(int64(3))
+	}
+	return e
 }
 
 // An accepted Stage Task revalidates its retained acceptance on every poll and

@@ -107,14 +107,25 @@ func TestNativeStageAcceptanceWakesTaskDependents(t *testing.T) {
 	}
 	c := withTaskIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, first, inner, direct, inherited, contained, unrelated, wrongUID, foreign)).Build()
 	r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{CompletionReader: nativeDependentListReader{Reader: c}}}
-	got := r.globalDependentsMapper(context.Background(), first)
-	want := map[client.ObjectKey]bool{{Namespace: "test", Name: direct.Name}: true, {Namespace: "test", Name: inherited.Name}: true, {Namespace: "test", Name: contained.Name}: true}
-	actual := map[client.ObjectKey]bool{}
-	for _, request := range got {
-		actual[request.NamespacedName] = true
-	}
-	if !reflect.DeepEqual(actual, want) || len(got) != len(want) {
-		t.Fatalf("Stage evidence update mapped %v; want exact direct, inherited and contained Task scopes %v", got, want)
+	for _, mapping := range []struct {
+		name   string
+		mapper func(context.Context, client.Object) []reconcile.Request
+		want   []string
+	}{
+		{name: "evidence", mapper: r.stageDependentTasks, want: []string{direct.Name, inherited.Name}},
+		{name: "membership", mapper: r.stageContainedTasks, want: []string{contained.Name}},
+	} {
+		got := mapping.mapper(context.Background(), first)
+		want, actual := map[client.ObjectKey]bool{}, map[client.ObjectKey]bool{}
+		for _, name := range mapping.want {
+			want[client.ObjectKey{Namespace: "test", Name: name}] = true
+		}
+		for _, request := range got {
+			actual[request.NamespacedName] = true
+		}
+		if !reflect.DeepEqual(actual, want) || len(got) != len(want) {
+			t.Fatalf("Stage %s update mapped %v; want exact UID-bound Task scopes %v", mapping.name, got, want)
+		}
 	}
 }
 

@@ -22,6 +22,7 @@ import (
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -35,13 +36,51 @@ func (r *TaskReconciler) nativeTaskDependents(ctx context.Context, changed *tide
 	if changed.Spec.ProjectRef == nil {
 		return nil
 	}
-	return r.nativeScopeTaskDependents(ctx, changed.Namespace, *changed.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Task", Name: changed.Name, UID: string(changed.UID)})
+	return r.nativeScopeTasks(ctx, changed.Namespace, *changed.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Task", Name: changed.Name, UID: string(changed.UID)}, nativeTaskAwaits)
 }
 
-// Dependents are matched in the informer cache: each status write in the
-// Project notifies this mapper, so an API read here multiplies with the write
-// rate.
-func (r *TaskReconciler) nativeScopeTaskDependents(ctx context.Context, namespace string, projectRef tidev1.ScopeRef, changed tidev1.ScopeRef) []reconcile.Request {
+// stageContainedTasks wakes the Tasks a changed Stage contains, at any depth.
+// Their admission, approval, capacity and hold checks read its membership view.
+func (r *TaskReconciler) stageContainedTasks(ctx context.Context, object client.Object) []reconcile.Request {
+	scope, ok := object.(*tidev1.Stage)
+	if !ok {
+		return nil
+	}
+	return r.nativeScopeTasks(ctx, scope.Namespace, scope.Spec.ProjectRef, tidev1.ScopeRef{Kind: stageAccountingKind, Name: scope.Name, UID: string(scope.UID)}, nativeTaskContainedBy)
+}
+
+// stageDependentTasks wakes the Tasks awaiting a changed Stage's acceptance,
+// directly or through a containing Stage's declaration.
+func (r *TaskReconciler) stageDependentTasks(ctx context.Context, object client.Object) []reconcile.Request {
+	scope, ok := object.(*tidev1.Stage)
+	if !ok {
+		return nil
+	}
+	return r.nativeScopeTasks(ctx, scope.Namespace, scope.Spec.ProjectRef, tidev1.ScopeRef{Kind: stageAccountingKind, Name: scope.Name, UID: string(scope.UID)}, nativeTaskAwaits)
+}
+
+// stageEvidenceView is what a dependent's accepted prerequisite proof reads of
+// the awaited Stage: its membership view, the pending revision its
+// materialization check reads, the settled outcome receipt the acceptance
+// record binds, and whether acceptance is current. The outcome's progress
+// before settlement leaves every dependent waiting.
+func stageEvidenceView(scope *tidev1.Stage) *tidev1.Stage {
+	view := stageMembershipView(scope)
+	view.Status.PendingRevision = scope.Status.PendingRevision
+	if e := scope.Status.VerificationExecution; e != nil && e.Settled {
+		view.Status.VerificationExecution = e
+	}
+	if stageAcceptedCurrent(scope) {
+		view.Status.Conditions = append(view.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionTrue, Reason: stageAcceptedReason})
+	}
+	return view
+}
+
+// nativeScopeTasks maps a changed scope to the Project's Tasks related to it.
+// Tasks are matched in the informer cache: each status write in the Project
+// notifies the mappers that call it, so an API read here multiplies with the
+// write rate.
+func (r *TaskReconciler) nativeScopeTasks(ctx context.Context, namespace string, projectRef tidev1.ScopeRef, changed tidev1.ScopeRef, related func(*tidev1.Task, tidev1.ScopeRef, func(tidev1.ScopeRef) *tidev1.Stage) bool) []reconcile.Request {
 	if changed.UID == "" || projectRef.Kind != "Project" || projectRef.UID == "" {
 		return nil
 	}
@@ -68,37 +107,51 @@ func (r *TaskReconciler) nativeScopeTaskDependents(ctx context.Context, namespac
 		if string(task.UID) == changed.UID {
 			continue
 		}
-		if nativeTaskDependsOn(task, changed, stage) {
+		if related(task, changed, stage) {
 			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(task)})
 		}
 	}
 	return requests
 }
 
-// nativeTaskDependsOn reports whether task, or a Stage containing it, waits on
-// changed, or changed contains it. stage resolves a containing Stage
-// reference, or nil when none matches it.
-func nativeTaskDependsOn(task *tidev1.Task, changed tidev1.ScopeRef, stage func(tidev1.ScopeRef) *tidev1.Stage) bool {
+// nativeTaskAwaits reports whether task, or a Stage containing it, waits on
+// changed's acceptance. stage resolves a containing Stage reference, or nil
+// when none matches it.
+func nativeTaskAwaits(task *tidev1.Task, changed tidev1.ScopeRef, stage func(tidev1.ScopeRef) *tidev1.Stage) bool {
 	if nativeTaskDependencyMatches(task.Spec.ExecutionDependencies, changed) {
 		return true
 	}
+	return nativeTaskContainingStages(task, stage, func(_ tidev1.ScopeRef, scope *tidev1.Stage) bool {
+		return scope != nil && nativeTaskDependencyMatches(scope.Spec.ExecutionDependencies, changed)
+	})
+}
+
+// nativeTaskContainedBy reports whether changed contains task at any depth.
+func nativeTaskContainedBy(task *tidev1.Task, changed tidev1.ScopeRef, stage func(tidev1.ScopeRef) *tidev1.Stage) bool {
+	return nativeTaskContainingStages(task, stage, func(ref tidev1.ScopeRef, _ *tidev1.Stage) bool { return ref == changed })
+}
+
+// nativeTaskContainingStages walks the Stages containing task, innermost
+// first, until match reports true. The walk stops where a reference resolves
+// to no Stage of the Project, after offering match the unresolved reference.
+func nativeTaskContainingStages(task *tidev1.Task, stage func(tidev1.ScopeRef) *tidev1.Stage, match func(tidev1.ScopeRef, *tidev1.Stage) bool) bool {
 	if task.Spec.StageRef == nil {
 		return false
 	}
 	ref := tidev1.ScopeRef{Kind: stageAccountingKind, Name: task.Spec.StageRef.Name, UID: task.Spec.StageRef.UID}
 	seen := make(map[string]bool)
 	for ref.Kind == stageAccountingKind {
-		if ref == changed {
+		scope := stage(ref)
+		if scope != nil && scope.Name != ref.Name {
+			scope = nil
+		}
+		if match(ref, scope) {
 			return true
 		}
-		scope := stage(ref)
-		if scope == nil || scope.Name != ref.Name || seen[ref.UID] {
+		if scope == nil || seen[ref.UID] {
 			return false
 		}
 		seen[ref.UID] = true
-		if nativeTaskDependencyMatches(scope.Spec.ExecutionDependencies, changed) {
-			return true
-		}
 		ref = scope.Spec.ParentRef
 	}
 	return false
