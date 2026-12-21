@@ -73,7 +73,7 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 	if missing && !r.OutcomeDispatchEnabled {
 		return false, ctrl.Result{}, nil
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client, Site: "stage-acceptance"}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
 	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
 		return true, ctrl.Result{RequeueAfter: time.Second}, nil
 	}

@@ -54,7 +54,7 @@ func (r *TaskReconciler) dispatchStageTask(ctx context.Context, expected *tidev1
 		}
 	}
 	lease, err := stageadmission.MeasureAdmission(ctx, "lease-acquire", func() (*stageadmission.AdmissionLease, error) {
-		return acquireStageWork(ctx, r.Deps.CompletionReader, r.Client, ancestry.Project)
+		return acquireStageWork(ctx, "task-dispatch", r.Deps.CompletionReader, r.Client, ancestry.Project)
 	})
 	if err != nil {
 		return nil, nil, err

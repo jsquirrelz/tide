@@ -52,7 +52,7 @@ func (r *ProjectReconciler) reconcileStageRootIntent(ctx context.Context, projec
 	if r.SettlementReader == nil || !filepath.IsAbs(r.StageWorkspaceRoot) || strings.ContainsAny(string(project.UID), "/\\") || project.UID == "." || project.UID == ".." {
 		return result, fmt.Errorf("root intent requires direct API reader and absolute Project workspace root")
 	}
-	store := stageadmission.AdmissionLeaseStore{Reader: r.SettlementReader, Writer: r.Client}
+	store := stageadmission.AdmissionLeaseStore{Reader: r.SettlementReader, Writer: r.Client, Site: "root-intent"}
 	lease, err := store.Acquire(ctx, project, string(uuid.NewUUID()))
 	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
 		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil

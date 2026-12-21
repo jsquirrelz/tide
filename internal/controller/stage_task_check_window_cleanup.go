@@ -70,7 +70,7 @@ func (r *TaskReconciler) reconcileExpiredUnstartedStageTaskCheck(ctx context.Con
 			return true, result, err
 		}
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client, Site: "task-check-window-cleanup"}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
 	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
 		return true, result, nil
 	}

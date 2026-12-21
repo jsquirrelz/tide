@@ -64,7 +64,7 @@ func (r *StageReconciler) recoverMissingStageJob(ctx context.Context, expected *
 	if err := r.stagePlannerWorkActive(ctx, expected); err != nil {
 		return true, err
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client, Site: "planner-missing-job"}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
 	if err != nil {
 		return true, err
 	}

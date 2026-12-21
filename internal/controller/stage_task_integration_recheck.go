@@ -153,7 +153,7 @@ func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, tas
 	if !r.StageTaskDispatchEnabled {
 		return result, r.recordStageCheckFailure(ctx, task, "StageDispatchDisabled", "Inference transport failed. Retry dispatch is disabled")
 	}
-	lease, err := acquireStageWork(ctx, r.Deps.CompletionReader, r.Client, project)
+	lease, err := acquireStageWork(ctx, "task-check-retry", r.Deps.CompletionReader, r.Client, project)
 	if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
 		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}

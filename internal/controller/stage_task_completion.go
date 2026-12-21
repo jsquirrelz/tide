@@ -61,7 +61,7 @@ func (r *TaskReconciler) reconcileStageTaskCompletion(ctx context.Context, task 
 	if stageAttemptAwaitsJob(ctx, r.Deps.CompletionReader, task, "Task", project, e.State, e.Settled, e.Output != nil || e.FinishedAt != nil, e.JobName, e.JobUID, stageTaskExecutorNeverActivated) {
 		return true, ctrl.Result{RequeueAfter: stageBoundJobBackstop}, nil
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client, Site: "task-completion"}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
 	if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
 		return true, result, nil
 	}

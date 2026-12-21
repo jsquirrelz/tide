@@ -73,7 +73,7 @@ func (r *StageReconciler) recoverStagePlannerOutput(ctx context.Context, expecte
 	if r.stagePlannerSettlementCurrent(ctx, repo, expected, &project, out) {
 		return true, nil
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client, Site: "planner-output-recovery"}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
 	if err != nil {
 		return true, err
 	}

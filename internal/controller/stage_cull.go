@@ -46,7 +46,7 @@ func (r *StageReconciler) reconcileStageCull(ctx context.Context, scope *tidev1.
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, ancestry.Project, string(uuid.NewUUID()))
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client, Site: "stage-cull"}).AcquireForCleanup(ctx, ancestry.Project, string(uuid.NewUUID()))
 	if stageadmission.AdmissionContended(ancestry.Project, err) {
 		return wait, nil
 	}

@@ -67,7 +67,7 @@ func (r *StageReconciler) prepareAndDispatchStageOutcome(ctx context.Context, ex
 		}
 	}
 	lease, err := stageadmission.MeasureAdmission(ctx, "lease-acquire", func() (*stageadmission.AdmissionLease, error) {
-		return acquireStageWork(ctx, r.APIReader, r.Client, ancestry.Project)
+		return acquireStageWork(ctx, "outcome-dispatch", r.APIReader, r.Client, ancestry.Project)
 	})
 	if err != nil {
 		return nil, nil, nil, err

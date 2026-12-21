@@ -79,7 +79,7 @@ func (r *StageReconciler) reconcileStageRepair(ctx context.Context, repo *gogit.
 	if !r.StageAdmissionEnabled || !r.PlannerDispatchEnabled || !r.OutcomeDispatchEnabled {
 		return wait, r.recordStageRepair(ctx, scope, "StageRepairDisabled", "Repair requires Stage admission, planning and outcome dispatch")
 	}
-	lease, err := acquireStageWork(ctx, r.APIReader, r.Client, project)
+	lease, err := acquireStageWork(ctx, "stage-repair", r.APIReader, r.Client, project)
 	if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined release failures must surface
 		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}

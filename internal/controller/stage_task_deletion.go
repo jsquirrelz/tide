@@ -52,7 +52,7 @@ func (r *TaskReconciler) reconcileStageTaskDeletion(ctx context.Context, scope *
 	if string(project.UID) != scope.Spec.ProjectRef.UID {
 		return ctrl.Result{}, fmt.Errorf("stage Task cleanup Project identity changed")
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client, Site: "task-deletion"}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
 	if err != nil {
 		return ctrl.Result{}, err
 	}

@@ -100,7 +100,7 @@ func (r *StageReconciler) reconcileStageOutcomeCompletion(ctx context.Context, s
 		result, err := r.observeSettledStageOutcome(ctx, scope, project)
 		return true, result, err
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client, Site: "outcome-completion"}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
 	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
 		return true, result, nil
 	}

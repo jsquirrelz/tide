@@ -76,7 +76,7 @@ func (r *StageReconciler) admitSuppliedStagePlan(ctx context.Context, scope *tid
 	if err != nil {
 		return err
 	}
-	lease, err := acquireStageWork(ctx, r.APIReader, r.Client, project)
+	lease, err := acquireStageWork(ctx, "supplied-plan", r.APIReader, r.Client, project)
 	if err != nil {
 		return err
 	}

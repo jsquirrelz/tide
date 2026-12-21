@@ -50,6 +50,10 @@ type AdmissionLeaseStore struct {
 	Writer   client.Writer
 	Duration time.Duration
 	Now      func() time.Time
+	// Site names the calling code path. It prefixes the holder identity, so a
+	// contended caller can name the site that holds the Lease, and labels the
+	// contention metric. It must be a short constant.
+	Site string
 }
 
 // AdmissionLease pins both the Lease incarnation and its acquisition generation.
@@ -89,34 +93,41 @@ func (s AdmissionLeaseStore) configuration() (AdmissionLeaseStore, int32, error)
 // holds the Lease. Nothing is retried in place, and a lost API response is
 // still an error.
 func (s AdmissionLeaseStore) Acquire(ctx context.Context, expected *tidev1alpha3.Project, holder string) (*AdmissionLease, error) {
-	return s.acquire(ctx, expected, holder, false)
+	lease, current, err := s.acquire(ctx, expected, holder, false)
+	return lease, s.observeAcquisition(ctx, expected, current, err)
 }
 
 // AcquireForCleanup uses the same exclusion domain for accounting cleanup.
 // It permits an original Project that is deleting, but grants no authority to
 // admit work. Cleanup must retain its own UID/version and accounting fences.
 func (s AdmissionLeaseStore) AcquireForCleanup(ctx context.Context, expected *tidev1alpha3.Project, holder string) (*AdmissionLease, error) {
-	return s.acquire(ctx, expected, holder, true)
+	lease, current, err := s.acquire(ctx, expected, holder, true)
+	return lease, s.observeAcquisition(ctx, expected, current, err)
 }
 
-func (s AdmissionLeaseStore) acquire(ctx context.Context, expected *tidev1alpha3.Project, holder string, cleanup bool) (*AdmissionLease, error) {
+// acquire also returns the live holder identity that made it contended, when
+// it read one. A lost write race names no holder.
+func (s AdmissionLeaseStore) acquire(ctx context.Context, expected *tidev1alpha3.Project, holder string, cleanup bool) (*AdmissionLease, string, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	configured, seconds, err := s.configuration()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	s = configured
+	if s.Site != "" {
+		holder = s.Site + "/" + holder
+	}
 	if expected == nil || expected.Name == "" || expected.Namespace == "" || expected.UID == "" || !boundedText(holder, 128) {
-		return nil, fmt.Errorf("project identity and unique admission holder nonce are required")
+		return nil, "", fmt.Errorf("project identity and unique admission holder nonce are required")
 	}
 	var project tidev1alpha3.Project
 	if err := s.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &project); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if project.UID != expected.UID || project.Spec.TopologyMode.Effective() != tidev1alpha3.TopologyModeStages || (!cleanup && !project.DeletionTimestamp.IsZero()) {
-		return nil, fmt.Errorf("admission lease requires current active Stage-mode Project")
+		return nil, "", fmt.Errorf("admission lease requires current active Stage-mode Project")
 	}
 	key := client.ObjectKey{Namespace: project.Namespace, Name: admissionLeaseName(string(project.UID))}
 	var current coordinationv1.Lease
@@ -125,20 +136,21 @@ func (s AdmissionLeaseStore) acquire(ctx context.Context, expected *tidev1alpha3
 		current = coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace, OwnerReferences: []metav1.OwnerReference{{APIVersion: tidev1alpha3.GroupVersion.String(), Kind: kindProject, Name: project.Name, UID: project.UID, Controller: new(true), BlockOwnerDeletion: new(true)}}}}
 		setLeaseClaim(&current, holder, seconds, 0, s.Now())
 		if err := s.Writer.Create(ctx, &current); err != nil {
-			return nil, leaseWriteRace(err)
+			return nil, "", leaseWriteRace(err)
 		}
 	} else {
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		if err := s.claimExisting(ctx, &current, projectScope(&project), holder, seconds); err != nil {
-			return nil, err
+		if live, err := s.claimExisting(ctx, &current, projectScope(&project), holder, seconds); err != nil {
+			return nil, live, err
 		}
 	}
 	if err := s.Reader.Get(ctx, key, &current); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return s.claim(&current, projectScope(&project), holder)
+	lease, err := s.claim(&current, projectScope(&project), holder)
+	return lease, "", err
 }
 
 func setLeaseClaim(lease *coordinationv1.Lease, holder string, seconds, generation int32, now time.Time) {
@@ -246,29 +258,30 @@ func (l *AdmissionLease) Release(ctx context.Context) error {
 	return l.store.Writer.Update(ctx, current)
 }
 
-func (s AdmissionLeaseStore) claimExisting(ctx context.Context, current *coordinationv1.Lease, project tidev1alpha3.ScopeRef, holder string, seconds int32) error {
+// claimExisting returns the live holder identity when another claim holds.
+func (s AdmissionLeaseStore) claimExisting(ctx context.Context, current *coordinationv1.Lease, project tidev1alpha3.ScopeRef, holder string, seconds int32) (string, error) {
 	if err := matchLeaseProject(current, project); err != nil {
-		return err
+		return "", err
 	}
 	expired, err := leaseExpired(current, s.Now())
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !expired {
 		if current.Spec.HolderIdentity == nil || *current.Spec.HolderIdentity != holder {
-			return ErrAdmissionLeaseBusy
+			return *current.Spec.HolderIdentity, ErrAdmissionLeaseBusy
 		}
-		return nil
+		return "", nil
 	}
 	generation := int32(0)
 	if current.Spec.LeaseTransitions != nil {
 		generation = *current.Spec.LeaseTransitions
 	}
 	if generation < 0 || generation == math.MaxInt32 {
-		return fmt.Errorf("admission lease acquisition generation is invalid or exhausted")
+		return "", fmt.Errorf("admission lease acquisition generation is invalid or exhausted")
 	}
 	setLeaseClaim(current, holder, seconds, generation+1, s.Now())
-	return leaseWriteRace(s.Writer.Update(ctx, current))
+	return "", leaseWriteRace(s.Writer.Update(ctx, current))
 }
 
 // A rejected conditional write leaves no claim of ours on the Lease.
@@ -294,20 +307,47 @@ func AdmissionContended(project *tidev1alpha3.Project, err error) bool {
 	return details != nil && details.Group == coordinationv1.GroupName && details.Kind == "leases" && details.Name == admissionLeaseName(string(project.UID))
 }
 
-// AcquireForOperator waits briefly for a competing writer. It never repeats
-// the operator's action. The caller must revalidate the reviewed snapshot
-// under the returned lease before writing.
+// operatorLeaseWaits bounds an operator's wait in whole Lease durations. A
+// manager session holds the Lease briefly; a holder that stopped renewing
+// expires within one duration, so two always outlast an abandoned claim.
+const operatorLeaseWaits = 2
+
+// operatorLeasePoll caps the interval between an operator's attempts.
+const operatorLeasePoll = 500 * time.Millisecond
+
+// AcquireForOperator waits for competing writers, for at most two Lease
+// durations or until ctx ends. It never repeats the operator's action. The
+// caller must revalidate the reviewed snapshot under the returned lease before
+// writing. Giving up names the last holder seen.
 func (s AdmissionLeaseStore) AcquireForOperator(ctx context.Context, project *tidev1alpha3.Project, holder string) (*AdmissionLease, error) {
-	deadline := time.Now().Add(5 * time.Second)
+	configured, _, err := s.configuration()
+	if err != nil {
+		return nil, err
+	}
+	bound := operatorLeaseWaits * configured.Duration
+	wait, cancel := context.WithTimeout(ctx, bound)
+	defer cancel()
+	poll, last := 100*time.Millisecond, ""
 	for {
-		lease, err := s.Acquire(ctx, project, holder)
-		if !AdmissionContended(project, err) || !time.Now().Before(deadline) {
-			return lease, err
+		lease, current, err := s.acquire(wait, project, holder, false)
+		if current != "" {
+			last = current
 		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(100 * time.Millisecond):
+		if err == nil || !AdmissionContended(project, err) && wait.Err() == nil {
+			return lease, s.observeAcquisition(ctx, project, current, err)
 		}
+		if wait.Err() == nil {
+			select {
+			case <-wait.Done():
+			case <-time.After(poll):
+				poll = min(2*poll, operatorLeasePoll)
+				continue
+			}
+		}
+		recordLeaseContention(ctx, s.Site, last, "operator_timeout", project)
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("%w: project admission lease still held by %s", err, describeHolder(last))
+		}
+		return nil, fmt.Errorf("%w: still held by %s after %s. Manager sessions hold it briefly, so retry; a holder that persists across retries is stuck, so check the manager log", ErrAdmissionLeaseBusy, describeHolder(last), bound)
 	}
 }

@@ -32,7 +32,7 @@ func (r *StageReconciler) reserveStagePlannerIntent(ctx context.Context, scope *
 	if err != nil {
 		return nil, err
 	}
-	lease, err := acquireStageWork(ctx, r.APIReader, r.Client, ancestry.Project)
+	lease, err := acquireStageWork(ctx, "planner-reservation", r.APIReader, r.Client, ancestry.Project)
 	if err != nil {
 		return nil, err
 	}

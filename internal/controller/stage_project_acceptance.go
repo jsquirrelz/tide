@@ -78,7 +78,7 @@ func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context,
 	if r.stageProjectAcceptanceCurrent(ctx, project) {
 		return result, nil
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.SettlementReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.SettlementReader, Writer: r.Client, Site: "project-acceptance"}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
 	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
 		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}

@@ -65,7 +65,7 @@ func TestStageBlockedOutcomeProjectWriteInterruption(t *testing.T) {
 				t.Fatal("wrong Project write boundary")
 			}
 			// Start from only persisted state. All sibling roles use this acquisition.
-			lease, err := acquireStageWork(ctx, api, api, p)
+			lease, err := acquireStageWork(ctx, "test-work", api, api, p)
 			if lease != nil || !errors.Is(err, errStagePlanningHeld) {
 				t.Fatal("unresolved verification authorized sibling work", err)
 			}
@@ -104,7 +104,7 @@ func TestStageBlockedOutcomeProjectWriteInterruption(t *testing.T) {
 					t.Fatal("missing or repeated fence", boundary)
 				}
 				if boundary != "project resolution" || !after {
-					if lease, err := acquireStageWork(ctx, api, api, p); lease != nil || !errors.Is(err, errStagePlanningHeld) {
+					if lease, err := acquireStageWork(ctx, "test-work", api, api, p); lease != nil || !errors.Is(err, errStagePlanningHeld) {
 						t.Fatal("partial resolution released work", boundary, err)
 					}
 				}
@@ -136,7 +136,7 @@ func TestStageBlockedOutcomeProjectWriteInterruption(t *testing.T) {
 			if err := <-released; err != nil {
 				t.Fatal(err)
 			}
-			lease, err = acquireStageWork(ctx, api, api, p)
+			lease, err = acquireStageWork(ctx, "test-work", api, api, p)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -165,7 +165,7 @@ func TestStageWorkWaitsOnPublishedVerificationHaltWithoutLease(t *testing.T) {
 		t.Fatal("fixture did not publish the Project halt")
 	}
 	before := stageLeaseVersions(t, api, p.Namespace)
-	if lease, err := acquireStageWork(ctx, api, api, p); lease != nil || err != errProjectVerificationHeld { //nolint:errorlint // the clean hold sentinel, not a joined failure
+	if lease, err := acquireStageWork(ctx, "test-work", api, api, p); lease != nil || err != errProjectVerificationHeld { //nolint:errorlint // the clean hold sentinel, not a joined failure
 		t.Fatal("published halt did not hold work", err)
 	}
 	if !reflect.DeepEqual(stageLeaseVersions(t, api, p.Namespace), before) {

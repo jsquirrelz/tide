@@ -40,7 +40,7 @@ func (r *StageReconciler) prepareStageOutcomeIntent(ctx context.Context, scope *
 	if err != nil {
 		return nil, err
 	}
-	lease, err := acquireStageWork(ctx, r.APIReader, r.Client, ancestry.Project)
+	lease, err := acquireStageWork(ctx, "outcome-preparation", r.APIReader, r.Client, ancestry.Project)
 	if err != nil {
 		return nil, err
 	}

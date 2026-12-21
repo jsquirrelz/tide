@@ -65,7 +65,7 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 			return nil
 		}
 	}
-	lease, err := acquireStageWork(ctx, r.APIReader, r.Client, ancestry.Project)
+	lease, err := acquireStageWork(ctx, "plan-publication", r.APIReader, r.Client, ancestry.Project)
 	if err != nil {
 		if current.Status.AdmittedRevision == nil && errors.Is(err, errVerificationHalt) {
 			message := fmt.Sprintf("Project %s has a verification halt. Inspect the blocked check with tide watch %s --namespace %s", ancestry.Project.Name, ancestry.Project.Name, current.Namespace)

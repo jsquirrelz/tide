@@ -19,16 +19,20 @@ package stage
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-logr/logr/funcr"
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	coordinationv1 "k8s.io/api/coordination/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 )
 
 func admissionLeaseFixture(t *testing.T) (AdmissionLeaseStore, *pendingTestWriter, *tidev1alpha3.Project, *time.Time) {
@@ -373,5 +377,85 @@ func TestOperatorLeaseWaitHonorsCancellation(t *testing.T) {
 	}
 	if _, err := store.AcquireForOperator(context.Background(), p, "operator"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Acquisitions are counted by site, so their rate attributes Lease writes. A
+// contended acquisition names both sides: the contending site in the metric
+// and log, and the holding site read from the Lease's holder identity.
+func TestAdmissionLeaseContentionNamesHolderSite(t *testing.T) {
+	store, _, p, _ := admissionLeaseFixture(t)
+	holding := store
+	holding.Site = "task-completion"
+	acquired := AdmissionLeaseAcquisitionsTotal.WithLabelValues("task-completion")
+	acquisitions := testutil.ToFloat64(acquired)
+	if _, err := holding.Acquire(context.Background(), p, "worker-a"); err != nil {
+		t.Fatal(err)
+	}
+	if testutil.ToFloat64(acquired)-acquisitions != 1 {
+		t.Fatal("acquisition was not counted by site")
+	}
+	var current coordinationv1.Lease
+	if err := store.Reader.Get(context.Background(), client.ObjectKey{Namespace: p.Namespace, Name: admissionLeaseName(string(p.UID))}, &current); err != nil {
+		t.Fatal(err)
+	}
+	if *current.Spec.HolderIdentity != "task-completion/worker-a" {
+		t.Fatalf("holder identity %q does not name its site", *current.Spec.HolderIdentity)
+	}
+	contending := store
+	contending.Site = "stage-acceptance"
+	counter := AdmissionLeaseContentionTotal.WithLabelValues("stage-acceptance", "task-completion", "requeued")
+	before := testutil.ToFloat64(counter)
+	var logged []string
+	ctx := logf.IntoContext(context.Background(), funcr.New(func(_, args string) { logged = append(logged, args) }, funcr.Options{Verbosity: 1}))
+	for _, acquire := range []func(context.Context, *tidev1alpha3.Project, string) (*AdmissionLease, error){contending.Acquire, contending.AcquireForCleanup} {
+		if got, err := acquire(ctx, p, "worker-b"); got != nil || err != ErrAdmissionLeaseBusy { //nolint:errorlint // callers compare identity
+			t.Fatalf("contended acquisition: %+v %v", got, err)
+		}
+	}
+	if got := testutil.ToFloat64(counter) - before; got != 2 {
+		t.Fatalf("contention counted %v times, want 2", got)
+	}
+	if len(logged) != 2 || !strings.Contains(logged[0], "stage-acceptance") || !strings.Contains(logged[0], "task-completion/worker-a") {
+		t.Fatalf("contention log does not name both sites: %q", logged)
+	}
+}
+
+// Manager sessions hold the Lease briefly and often, and a holder that stops
+// renewing keeps it for one full duration. An operator outwaits a holder
+// longer than the former five-second budget, and a timeout names the holder.
+func TestOperatorLeaseOutwaitsHolderAndNamesItOnTimeout(t *testing.T) {
+	store, _, p, _ := admissionLeaseFixture(t)
+	worker := store
+	worker.Site = "task-completion"
+	held, err := worker.Acquire(context.Background(), p, "worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan error, 1)
+	go func() {
+		time.Sleep(6 * time.Second)
+		released <- held.Release(context.Background())
+	}()
+	operator := store
+	operator.Site = "operator-resume"
+	if got, err := operator.AcquireForOperator(context.Background(), p, "operator"); got == nil || err != nil {
+		t.Fatal("operator gave up on a held Lease before it was released", err)
+	}
+	if err := <-released; err != nil {
+		t.Fatal(err)
+	}
+	other := store
+	other.Site = "operator-cull"
+	counter := AdmissionLeaseContentionTotal.WithLabelValues("operator-cull", "operator-resume", "operator_timeout")
+	before := testutil.ToFloat64(counter)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	got, err := other.AcquireForOperator(ctx, p, "operator")
+	if got != nil || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), `"operator-resume/operator"`) {
+		t.Fatal("operator timeout does not name the holder", err)
+	}
+	if testutil.ToFloat64(counter)-before != 1 {
+		t.Fatal("operator timeout was not counted")
 	}
 }

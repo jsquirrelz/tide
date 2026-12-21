@@ -54,7 +54,7 @@ func (r *StageReconciler) reconcileStageDeletion(ctx context.Context, scope *tid
 	if string(project.UID) != scope.Spec.ProjectRef.UID {
 		return ctrl.Result{}, fmt.Errorf("stage cleanup Project identity changed")
 	}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
+	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client, Site: "stage-deletion"}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
 	if err != nil {
 		return ctrl.Result{}, err
 	}

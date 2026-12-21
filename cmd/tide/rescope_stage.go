@@ -221,7 +221,7 @@ func (o stageRescopeOptions) rescopeStage(ctx context.Context, c client.Client, 
 	if o.DryRun {
 		return patch(ctx, nil, client.DryRunAll)
 	}
-	store := stage.AdmissionLeaseStore{Reader: c, Writer: c}
+	store := stage.AdmissionLeaseStore{Reader: c, Writer: c, Site: "operator-rescope"}
 	lease, err := store.AcquireForOperator(ctx, branch.Project, string(uuid.NewUUID()))
 	if err != nil {
 		return err

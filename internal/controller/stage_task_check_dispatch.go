@@ -49,7 +49,7 @@ func (r *TaskReconciler) dispatchStageTaskCheck(ctx context.Context, expected *t
 		return nil, nil, err
 	}
 	lease, err := stageadmission.MeasureAdmission(ctx, "lease-acquire", func() (*stageadmission.AdmissionLease, error) {
-		return acquireStageWork(ctx, r.Deps.CompletionReader, r.Client, ancestry.Project)
+		return acquireStageWork(ctx, "task-check-dispatch", r.Deps.CompletionReader, r.Client, ancestry.Project)
 	})
 	if err != nil {
 		return nil, nil, err
