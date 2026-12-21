@@ -147,6 +147,32 @@ func TestStageBlockedOutcomeProjectWriteInterruption(t *testing.T) {
 	}
 }
 
+// A published verification halt clears only through an exact operator resume.
+// Every planner, executor, verifier and publication session would take the
+// Project Lease only to find it held, so the hold is read without the Lease and
+// the operator's resume is not starved by work that cannot start.
+func TestStageWorkWaitsOnPublishedVerificationHaltWithoutLease(t *testing.T) {
+	ctx := context.Background()
+	r, p, s, _ := syntheticStageVerdict(t, dispatch.VerdictBlocked)
+	api := r.Client
+	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := api.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+		t.Fatal(err)
+	}
+	if !meta.IsStatusConditionTrue(p.Status.Conditions, tidev1.ConditionVerifyHalt) {
+		t.Fatal("fixture did not publish the Project halt")
+	}
+	before := stageLeaseVersions(t, api, p.Namespace)
+	if lease, err := acquireStageWork(ctx, api, api, p); lease != nil || err != errProjectVerificationHeld { //nolint:errorlint // the clean hold sentinel, not a joined failure
+		t.Fatal("published halt did not hold work", err)
+	}
+	if !reflect.DeepEqual(stageLeaseVersions(t, api, p.Namespace), before) {
+		t.Fatal("a published verification halt took the Project Lease")
+	}
+}
+
 // The manager writes owner and Project status outside the Project Lease, so a
 // resume write can lose an optimistic-lock race at every boundary.
 func TestStageVerificationResumeSurvivesConcurrentStatusWrites(t *testing.T) {

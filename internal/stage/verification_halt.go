@@ -140,34 +140,53 @@ func VerificationHaltPending(ctx context.Context, reader client.Reader, project 
 // RepairVerificationHalt runs under the Project lease before issuing new work.
 // A missing owner never clears a Project halt. Only exact operator resume can.
 func RepairVerificationHalt(ctx context.Context, reader client.Reader, status client.SubResourceWriter, lease *AdmissionLease, project *tidev1.Project) (bool, error) {
+	held, p, err := readVerificationHalt(ctx, reader, project)
+	if err != nil || p == nil {
+		return held, err
+	}
+	if err := lease.CheckProject(ctx, p); err != nil {
+		return true, err
+	}
+	return true, status.Update(ctx, p)
+}
+
+// VerificationHaltSettled reports a held Project whose published halt needs no
+// repair. Only an exact operator resume clears it, so new work can wait on it
+// without the Project Lease. Any read failure, unpublished blocker or pending
+// repair reports false, and the Lease-held repair decides instead.
+func VerificationHaltSettled(ctx context.Context, reader client.Reader, project *tidev1.Project) bool {
+	held, repair, err := readVerificationHalt(ctx, reader, project)
+	return held && repair == nil && err == nil
+}
+
+// readVerificationHalt reports whether new work is held and, when the
+// published halt is incomplete, the Project status that repairs it.
+func readVerificationHalt(ctx context.Context, reader client.Reader, project *tidev1.Project) (bool, *tidev1.Project, error) {
 	expected := project.DeepCopy()
 	expected.ResourceVersion = ""
 	inv, err := ReadProjectInventory(ctx, reader, expected)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	p := inv.Project
 	current := meta.FindStatusCondition(p.Status.Conditions, tidev1.ConditionVerifyHalt)
 	held := current != nil && current.Status != metav1.ConditionFalse
 	if held && current.Reason != VerificationBlocked {
-		return true, nil
+		return true, nil, nil
 	}
 	blocker := inv.verificationBlocker()
 	if blocker == nil {
-		return held, nil
+		return held, nil, nil
 	}
 	t, err := verificationTarget(blocker)
 	if err != nil {
-		return true, err
+		return true, nil, err
 	}
 	condition := metav1.Condition{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionTrue, Reason: VerificationBlocked, Message: verificationMessage(blocker, t), ObservedGeneration: p.Generation}
 	changed := meta.SetStatusCondition(&p.Status.Conditions, condition)
 	condition.Type, condition.Status = verificationStageReady, metav1.ConditionFalse
 	if meta.SetStatusCondition(&p.Status.Conditions, condition) || changed {
-		if err := lease.CheckProject(ctx, p); err != nil {
-			return true, err
-		}
-		return true, status.Update(ctx, p)
+		return true, p, nil
 	}
-	return true, nil
+	return true, nil, nil
 }

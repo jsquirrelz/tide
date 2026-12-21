@@ -399,18 +399,7 @@ func TestStagePlannerRecoveryWaitsOnRunningWorkWithoutLease(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			leases := func() map[string]string {
-				var list coordinationv1.LeaseList
-				if err := c.List(ctx, &list, client.InNamespace(scope.Namespace)); err != nil {
-					t.Fatal(err)
-				}
-				versions := map[string]string{}
-				for _, lease := range list.Items {
-					versions[lease.Name] = lease.ResourceVersion
-				}
-				return versions
-			}
-			before, receipt := leases(), scope.Status.PlannerExecution.DeepCopy()
+			before, receipt := stageLeaseVersions(t, c, scope.Namespace), scope.Status.PlannerExecution.DeepCopy()
 			recover := r.recoverMissingStageJob
 			if scenario == "capture active Job" {
 				recover = r.recoverStagePlannerOutput
@@ -419,7 +408,7 @@ func TestStagePlannerRecoveryWaitsOnRunningWorkWithoutLease(t *testing.T) {
 			if o, ok := stageadmission.OutcomeOf(err); !handled || !ok || o.Reason != "ExecutionActive" {
 				t.Fatalf("running planner work: handled=%v err=%v, want the ExecutionActive wait", handled, err)
 			}
-			if !reflect.DeepEqual(leases(), before) {
+			if !reflect.DeepEqual(stageLeaseVersions(t, c, scope.Namespace), before) {
 				t.Fatal("waiting on running planner work wrote the Project Lease")
 			}
 			if err := c.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
@@ -430,4 +419,18 @@ func TestStagePlannerRecoveryWaitsOnRunningWorkWithoutLease(t *testing.T) {
 			}
 		})
 	}
+}
+
+// stageLeaseVersions identifies every Lease write in a namespace.
+func stageLeaseVersions(t testing.TB, c client.Reader, namespace string) map[string]string {
+	t.Helper()
+	var list coordinationv1.LeaseList
+	if err := c.List(context.Background(), &list, client.InNamespace(namespace)); err != nil {
+		t.Fatal(err)
+	}
+	versions := map[string]string{}
+	for _, lease := range list.Items {
+		versions[lease.Name] = lease.ResourceVersion
+	}
+	return versions
 }

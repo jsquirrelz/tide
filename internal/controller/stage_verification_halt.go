@@ -36,6 +36,12 @@ var errProjectVerificationHeld = stageadmission.Wait("VerificationHalted", 30*ti
 // All planner, executor and verifier work enters here. Terminal recovery
 // still uses AcquireForCleanup, including while the halt write is failing.
 func acquireStageWork(ctx context.Context, reader client.Reader, writer client.Client, project *tidev1.Project) (*stageadmission.AdmissionLease, error) {
+	// A published halt holds until an exact operator resume, which itself
+	// needs the Lease. Waiting on it takes none; an unpublished or incomplete
+	// halt still takes the Lease-held repair below.
+	if meta.IsStatusConditionTrue(project.Status.Conditions, tidev1.ConditionVerifyHalt) && stageadmission.VerificationHaltSettled(ctx, reader, project) {
+		return nil, errProjectVerificationHeld
+	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: reader, Writer: writer}).Acquire(ctx, project, string(uuid.NewUUID()))
 	if stageadmission.AdmissionContended(project, err) {
 		return nil, stageadmission.ErrAdmissionLeaseBusy
