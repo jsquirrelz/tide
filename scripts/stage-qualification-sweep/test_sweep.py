@@ -1,5 +1,8 @@
 import io
+import pathlib
+import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 
@@ -24,6 +27,16 @@ class PlanTest(unittest.TestCase):
         self.assertEqual([s['procedure'] for s in sweep.plan('tide-q', {'failure:a06'})], ['a06'])
         with self.assertRaises(ValueError):
             sweep.plan('tide-q', {'nothing'})
+
+    def test_procedures_one_release_runs_together_share_one_shard(self):
+        group = sweep.plan('tide-q', {'failure'})[0]
+        self.assertEqual(group['namespace'], 'tide-q-fail-a07-group')
+        self.assertEqual(group['procedures'], ['a07-relay', 'a07-repair', 'a07-merge', 'a07-stale'])
+        named = sweep.plan('tide-q', {'failure:a07-merge', 'failure:a07-stale'})
+        self.assertEqual([(s['namespace'], s['procedures']) for s in named], [('tide-q-fail-a07-group', ['a07-merge', 'a07-stale'])])
+        for exclusive in ('a06', 'a07-accept'):
+            self.assertEqual(sweep.plan('tide-q', {'failure:' + exclusive})[0]['procedures'], [exclusive],
+                             'a procedure that withdraws manager rules keeps its own release')
 
     def test_a_prefix_that_breaks_the_namespace_rule_is_refused(self):
         with self.assertRaises(ValueError):
@@ -52,6 +65,103 @@ class PlanTest(unittest.TestCase):
         self.assertNotIn('--quiet-seconds', argv, 'each driver keeps its own quiet window unless one is named')
         args.quiet_seconds = 12.0
         self.assertEqual(sweep.command(shard, args)[-4:-2], ['--quiet-seconds', '12'])
+
+    def test_a_group_passes_each_member_and_flow_gets_the_prebuilt_helper(self):
+        args = sweep.main.__globals__['argparse'].Namespace(
+            kubeconfig='/k', context='c', node_uid='u', tide='/t', root='/r', image=[],
+            helpers={'flow': {'--plan-digest': '/r/bin/plandigest'}})
+        group = sweep.command(sweep.plan('tide-q', {'failure'})[0], args)
+        self.assertEqual([group[i + 1] for i, a in enumerate(group) if a == '--procedure'],
+                         ['a07-relay', 'a07-repair', 'a07-merge', 'a07-stale'])
+        self.assertNotIn('--plan-digest', group)
+        a08 = sweep.command(sweep.plan('tide-q', {'flow:A08'})[0], args)
+        self.assertEqual(a08[a08.index('--plan-digest') + 1], '/r/bin/plandigest')
+
+
+class HelperTest(unittest.TestCase):
+    def test_each_helper_is_built_once_before_any_shard(self):
+        """sweep-4fb644c0 A08 failed: its driver compiled the digest helper under its own run deadline."""
+        builds = []
+
+        def run(args, **kwargs):
+            builds.append(args)
+            pathlib.Path(args[args.index('-o') + 1]).write_bytes(b'')
+            return subprocess.CompletedProcess(args, 0, b'', b'')
+        with tempfile.TemporaryDirectory() as directory:
+            helpers = sweep.build_helpers(sweep.plan('tide-q'), directory, run)
+            path = pathlib.Path(directory) / 'plandigest'
+            self.assertEqual(helpers, {'flow': {'--plan-digest': path}})
+            self.assertEqual(builds, [['go', '-C', str(sweep.SCRIPTS.parent), 'build', '-o', str(path),
+                                       './scripts/stage-qualification-flow/plandigest']])
+            self.assertEqual(sweep.build_helpers(sweep.plan('tide-q', {'admission'}), directory, run), {})
+
+    def test_a_failed_build_is_an_error_before_any_shard(self):
+        def run(args, **kwargs):
+            return subprocess.CompletedProcess(args, 1, b'', b'go: cannot find module')
+        with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(RuntimeError, 'plandigest build failed: go: cannot find'):
+            sweep.build_helpers(sweep.plan('tide-q', {'flow'}), directory, run)
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class AdmissionTest(unittest.TestCase):
+    def admission(self, loads, gap=30):
+        clock, readings = Clock(), iter(loads)
+
+        def sample():
+            value = next(readings)
+            if isinstance(value, Exception):
+                raise value
+            return dict(cpu=value, memory=.5)
+        return sweep.Admission(sample, cpu=.7, memory=.8, gap=gap, clock=clock, sleep=clock.sleep), clock
+
+    def test_an_idle_sweep_starts_at_once_whatever_the_load(self):
+        admission, _ = self.admission([.99])
+        self.assertEqual(admission.wait(lambda: 0)['reason'], 'idle')
+
+    def test_a_busy_node_waits_for_the_mean_to_fall_and_for_the_gap(self):
+        admission, clock = self.admission([.2, .95, .95, .6, .3, .3, .3, .3])
+        admission.wait(lambda: 0)
+        load = admission.wait(lambda: 1)
+        self.assertEqual(load['reason'], 'room')
+        self.assertLess(load['meanCPU'], .7)
+        self.assertGreaterEqual(clock.now, 30)
+
+    def test_memory_pressure_holds_the_start(self):
+        clock, values = Clock(), iter([dict(cpu=.1, memory=.9)] * 3 + [dict(cpu=.1, memory=.5)])
+        admission = sweep.Admission(lambda: next(values), gap=0, clock=clock, sleep=clock.sleep)
+        self.assertEqual(admission.wait(lambda: 1)['memory'], .5)
+        self.assertEqual(clock.now, 3 * sweep.LOAD_INTERVAL_SECONDS)
+
+    def test_an_unreadable_node_admits_only_when_nothing_runs(self):
+        busy = [1]
+        admission, clock = self.admission([RuntimeError('docker gone')] * 3 + [RuntimeError('docker gone')], gap=0)
+
+        def active():
+            if clock.now >= 3 * sweep.LOAD_INTERVAL_SECONDS:
+                busy[0] = 0
+            return busy[0]
+        self.assertEqual(admission.wait(active), dict(error='docker gone', reason='idle'))
+
+    def test_node_load_is_a_fraction_of_the_container_limits(self):
+        def run(args, **kwargs):
+            out = b'4000000000' if args[1] == 'inspect' else b'312.00% 40.5%'
+            return subprocess.CompletedProcess(args, 0, out, b'')
+        self.assertEqual(sweep.NodeLoad('node', run)(), dict(cpu=.78, memory=.405))
+
+        def unlimited(args, **kwargs):
+            return subprocess.CompletedProcess(args, 0, b'0', b'')
+        with self.assertRaisesRegex(RuntimeError, 'no CPU limit'):
+            sweep.NodeLoad('node', unlimited)
 
 
 class RunnerTest(unittest.TestCase):
@@ -124,6 +234,21 @@ class RunnerTest(unittest.TestCase):
         self.assertIn(b'working', freed[0])
         self.assertFalse(sweep.tearing_down('{"phase": "running"}'))
         self.assertFalse(sweep.tearing_down('not json'))
+
+    def test_admission_decides_each_start_and_is_recorded(self):
+        calls = []
+
+        class Gate:
+            def wait(self, active):
+                calls.append(active())
+                return dict(cpu=.1, memory=.1, reason='room')
+
+        def launch(shard, free):
+            free()
+            return 0
+        result = sweep.Runner(sweep.plan('tide-q', {'flow'}), 3, launch, admission=Gate()).run()
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(all(r['admittedLoad']['reason'] == 'room' for r in result['shards']))
 
     def test_execute_requires_target_identity(self):
         with self.assertRaises(SystemExit):
