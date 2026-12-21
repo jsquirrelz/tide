@@ -89,10 +89,13 @@ Build and pin the `--image` set, and the `tide` binary, with
 `hack/qualification/README.md`); each `pins/ROLE.pin` names one `--image`.
 
 `--procedure A08` (repeatable) narrows the run. `cleanup --root <dir>` with the
-same identity flags removes a retained run by UID. Go must be on `PATH`: plan
-digests for reviewed rescope replacements come from `./plandigest`, built once
-into the run root during prepare,
-which mirrors `internal/stage/rescope.go`'s own resolution.
+same identity flags removes a retained run by UID. Plan digests for reviewed
+rescope replacements come from `./plandigest`, which mirrors
+`internal/stage/rescope.go`'s own resolution. `--plan-digest /abs/path` runs a
+prebuilt helper (the sweep builds one for all its shards); without it, Go must
+be on `PATH` and the helper is built into the run root before the run's
+deadline starts. Rejected: building it beside the install under the run
+deadline, which a cold build on a loaded host lost (sweep-4fb644c0 A08).
 
 The run takes up to three hours, one absolute deadline shared by every step.
 The state is `PASS` only if every catalogued check was recorded exactly once

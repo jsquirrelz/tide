@@ -14,7 +14,6 @@ import json
 import pathlib
 import signal
 import sys
-import threading
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -64,6 +63,9 @@ TOTAL_SECONDS = 3 * 3600
 STEP_SECONDS = 900
 ROLLOUT_SECONDS = 300
 TERMINAL = ('Completed', 'Failed', 'Unknown')
+PLAN_DIGEST_PACKAGE = './scripts/stage-qualification-flow/plandigest'
+# One cold build of the digest helper; it never runs under a run deadline.
+BUILD_SECONDS = 900
 SLOTS = (('Stage', 'plannerExecution', 'planner'), ('Stage', 'verificationExecution', 'outcome'),
          ('Task', 'stageExecution', 'executor'), ('Task', 'stageCheckExecution', 'taskcheck'))
 # Longer than the controllers' 30 second requeue, so a next dispatch had a full
@@ -399,6 +401,17 @@ class Final(Failure):
         self.observed = observed
 
 
+def build_plan_digest(path, processes=None):
+    """Compile the digest helper, so each digest is one process rather than a go run.
+
+    Callers build it before any run deadline starts: a cold build on a loaded host
+    outlasted the install it overlapped (sweep-4fb644c0 A08).
+    """
+    (processes or qualify.Runner()).call(['go', '-C', str(REPO), 'build', '-o', str(path), PLAN_DIGEST_PACKAGE],
+                                         seconds=BUILD_SECONDS)
+    return pathlib.Path(path)
+
+
 class Terminal(Failure):
     """An acceptance wait met a fail-closed result that no later step can turn into acceptance."""
 
@@ -408,11 +421,13 @@ class Terminal(Failure):
 
 
 class Flow(qualify.Qualification):
-    def __init__(self, target, root, procedures=PROCEDURES, processes=None, sleep=time.sleep):
+    def __init__(self, target, root, procedures=PROCEDURES, processes=None, sleep=time.sleep, plan_digest=None):
         super().__init__(target, root, processes or qualify.Runner(), sleep)
         self.quiet_seconds = QUIET_SECONDS
         self.procedures, self.checks, self.observers = tuple(procedures), [], []
-        self.run_id, self.retained, self.digest_build = None, set(), None
+        self.run_id, self.retained = None, set()
+        # Built before the run (main, or a sweep for all its shards), never under a run deadline.
+        self.digest_binary = pathlib.Path(plan_digest) if plan_digest else self.root / 'plandigest'
 
     # -- evidence
 
@@ -785,39 +800,8 @@ class Flow(qualify.Qualification):
         self.call('tide apply', self.tide_args('apply', '-f', str(manifest)))
         return self.project(name, self.stage_task_snapshot())['metadata']['uid']
 
-    def prepare(self):
-        super().prepare()
-        self.start_plan_digest_build()
-
-    def build_plan_digest(self):
-        """Compile the digest helper once per run, so each digest is one process rather than a go run."""
-        self.call('plan digest build', ['go', '-C', str(REPO), 'build', '-o', str(self.root / 'plandigest'),
-                                        './scripts/stage-qualification-flow/plandigest'], seconds=300)
-
-    def start_plan_digest_build(self):
-        """Build the digest helper on the host while the release installs. The first digest waits for it."""
-        outcome, deadline = {}, self.processes.clock() + 300
-
-        def build():
-            try:
-                with self.processes.scope(deadline):
-                    self.build_plan_digest()
-            except BaseException as error:
-                outcome['error'] = error
-        thread = threading.Thread(target=build, name='plan digest build', daemon=True)
-        thread.start()
-        self.digest_build = thread, outcome
-
     def plan_digest(self, request):
-        if self.digest_build:
-            thread, outcome = self.digest_build
-            while thread.is_alive():
-                self.processes.check()
-                thread.join(.2)
-            self.digest_build = None
-            if 'error' in outcome:
-                raise Failure(f'plan digest helper build failed: {outcome["error"]}')
-        binary = self.root / 'plandigest'
+        binary = self.digest_binary
         if not binary.is_file():
             raise Failure('plan digest helper is not built')
         output = self.call('plan digest', [str(binary)], input_bytes=shared.raw(request), seconds=60)
@@ -1568,9 +1552,12 @@ def main(argv=None):
     parser.add_argument('--image', action='append', default=[], metavar='ROLE=REF@sha256:DIGEST')
     parser.add_argument('--tide', help='absolute path of the tide CLI built from this checkout')
     parser.add_argument('--root', help='fresh evidence directory, or the retained one for cleanup')
+    parser.add_argument('--plan-digest', help='absolute path of a prebuilt plan digest helper; default: build one into --root first')
     qualify.add_quiet_argument(parser, QUIET_SECONDS)
     args = parser.parse_args(argv)
     procedures = tuple(p for p in PROCEDURES if p in (args.procedure or PROCEDURES))
+    if args.plan_digest and not (pathlib.Path(args.plan_digest).is_absolute() and pathlib.Path(args.plan_digest).is_file()):
+        raise Failure('--plan-digest must name an existing absolute file')
     if args.mode == 'plan':
         print(json.dumps(plan(procedures), indent=1))
         return 0
@@ -1584,7 +1571,9 @@ def main(argv=None):
     root = pathlib.Path(args.root).resolve()
     if args.mode == 'execute':
         root.mkdir(mode=0o700)
-    flow = Flow(target, root, procedures)
+        if not args.plan_digest:
+            build_plan_digest(root / 'plandigest')
+    flow = Flow(target, root, procedures, plan_digest=args.plan_digest)
     flow.quiet_seconds = args.quiet_seconds
 
     def interrupt(*_):

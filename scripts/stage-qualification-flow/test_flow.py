@@ -5,7 +5,6 @@ import io
 import json
 import pathlib
 import tempfile
-import threading
 import unittest
 import urllib.parse
 
@@ -902,62 +901,42 @@ class SettledTests(unittest.TestCase):
 
 
 class PlanDigestTests(unittest.TestCase):
-    def test_the_helper_is_built_once_into_the_run_root(self):
-        calls = []
-
+    def go(self, calls, digest=b'a' * 64):
         class Go(qualify.Runner):
             def call(self, args, seconds=30, input_bytes=None, limit=64 * 1024**2, allow_nonzero=False):
                 calls.append((args, input_bytes))
                 if args[0] != 'go':
-                    return b'a' * 64 + b'\n'
+                    return digest + b'\n'
                 pathlib.Path(args[args.index('-o') + 1]).write_bytes(b'')
                 return b''
+        return Go()
+
+    def test_the_helper_is_built_once_and_each_digest_is_one_process(self):
+        calls = []
         with tempfile.TemporaryDirectory() as directory:
-            f = flow.Flow(target(), directory, ('A08',), Go())
-            f.build_plan_digest()
+            binary = str(pathlib.Path(directory) / 'plandigest')
+            flow.build_plan_digest(binary, self.go(calls))
+            f = flow.Flow(target(), directory, ('A08',), self.go(calls))
             digests = [f.plan_digest(dict(request=n)) for n in range(3)]
             (build,), runs = [c for c, _ in calls if c[0] == 'go'], calls[1:]
-            binary = str(pathlib.Path(directory) / 'plandigest')
             self.assertEqual(build, ['go', '-C', str(flow.REPO), 'build', '-o', binary, './scripts/stage-qualification-flow/plandigest'])
             self.assertEqual([args for args, _ in runs], [[binary]] * 3)
             self.assertEqual([json.loads(data) for _, data in runs], [dict(request=n) for n in range(3)])
             self.assertEqual(digests, ['a' * 64] * 3)
 
-    def test_the_helper_builds_beside_the_install_and_the_first_digest_waits_for_it(self):
-        """flow-5714a11b spent 79 s between preflight and rollout, most of it a cold go build the install never needed."""
-        started, release, calls = threading.Event(), threading.Event(), []
+    def test_a_prebuilt_helper_is_run_where_it_is_and_nothing_is_built(self):
+        """sweep-4fb644c0 A08 failed when a cold go build under its run deadline lost to three installs."""
+        calls = []
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as shared_bin:
+            prebuilt = pathlib.Path(shared_bin) / 'plandigest'
+            prebuilt.write_bytes(b'')
+            f = flow.Flow(target(), directory, ('A08',), self.go(calls, b'b' * 64), plan_digest=prebuilt)
+            self.assertEqual(f.plan_digest({}), 'b' * 64)
+            self.assertEqual(calls, [([str(prebuilt)], b'{}')])
 
-        class Go(qualify.Runner):
-            def call(self, args, seconds=30, input_bytes=None, limit=64 * 1024**2, allow_nonzero=False):
-                calls.append(args[0])
-                if args[0] != 'go':
-                    return b'b' * 64 + b'\n'
-                started.set()
-                assert release.wait(10)
-                pathlib.Path(args[args.index('-o') + 1]).write_bytes(b'')
-                return b''
-        with tempfile.TemporaryDirectory() as directory:
-            f = flow.Flow(target(), directory, ('A08',), Go())
-            with f.processes.scope(f.processes.clock() + 60):
-                f.start_plan_digest_build()
-                self.assertTrue(started.wait(10))
-                self.assertEqual(calls, ['go'], 'the build runs while the caller goes on')
-                threading.Timer(.2, release.set).start()
-                self.assertEqual(f.plan_digest({}), 'b' * 64)
-                self.assertEqual(f.plan_digest({}), 'b' * 64)
-            binary = str(pathlib.Path(directory) / 'plandigest')
-            self.assertEqual(calls, ['go', binary, binary])
-
-    def test_a_failed_background_build_fails_the_first_digest(self):
-        class Broken(qualify.Runner):
-            def call(self, args, seconds=30, input_bytes=None, limit=64 * 1024**2, allow_nonzero=False):
-                raise flow.Failure('go: cannot find module')
-        with tempfile.TemporaryDirectory() as directory:
-            f = flow.Flow(target(), directory, ('A08',), Broken())
-            with f.processes.scope(f.processes.clock() + 60):
-                f.start_plan_digest_build()
-                with self.assertRaisesRegex(flow.Failure, 'plan digest helper build failed: .*go: cannot find module'):
-                    f.plan_digest({})
+    def test_main_refuses_a_prebuilt_helper_that_is_not_an_absolute_file(self):
+        with self.assertRaisesRegex(flow.Failure, '--plan-digest must name an existing absolute file'):
+            flow.main(['execute', '--plan-digest', 'relative/plandigest'])
 
     def test_a_digest_needs_the_built_helper(self):
         f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
