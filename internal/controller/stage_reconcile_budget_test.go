@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/owner"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
@@ -230,6 +232,17 @@ func TestStageWaitingReconcileRequestBudget(t *testing.T) {
 			if err := api.Status().Update(context.Background(), child); err != nil {
 				t.Fatal(err)
 			}
+			return r, parent
+		}},
+		// A child's check settled but its acceptance receipt is not yet
+		// published, which takes the Project Lease the outcome must not hold.
+		{name: "outcome intent waits on a child acceptance receipt", tolerated: "planner-output-recovery", budget: map[string]int{
+			"GET Project": 9, "GET Stage": 11, "GET Task": 5, "GET Job": 2, "LIST Pod": 2, "LIST Stage": 3, "LIST Task": 3,
+			"GET Lease": 8, "CREATE Lease(planner-output-recovery)": 1, "PUT Lease(planner-output-recovery)": 2, "PUT Lease": 1,
+			"PATCH status Project": 1, "PATCH status Stage": 2, "PUT status Stage": 1,
+		}, prepare: func(t *testing.T) (*StageReconciler, *tidev1.Stage) {
+			r, _, parent, api := configuredSyntheticOutcomeDispatch(t)
+			withholdTaskAcceptance(t, r, parent, fixtureTask(t, api, parent))
 			return r, parent
 		}},
 		{name: "outcome Job running", budget: map[string]int{"GET Project": 1, "GET Stage": 1, "GET Job": 2}, prepare: func(t *testing.T) (*StageReconciler, *tidev1.Stage) {
@@ -1015,6 +1028,78 @@ func TestAcceptedStageTaskRevalidatesThroughWake(t *testing.T) {
 				t.Fatalf("%s was not observed by the woken reconcile: %+v", input.name, current.Status.Conditions)
 			}
 		})
+	}
+}
+
+// A Stage whose outcome intent waits on its last child's acceptance receipt
+// is woken by the Task status write that records the acceptance, and that
+// reconcile dispatches the outcome.
+func TestHeldStageOutcomeDispatchesOnChildAcceptance(t *testing.T) {
+	ctx := context.Background()
+	r, _, parent, api := configuredSyntheticOutcomeDispatch(t)
+	child := fixtureTask(t, api, parent)
+	restore := withholdTaskAcceptance(t, r, parent, child)
+	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(parent)}
+	if _, err := r.Reconcile(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	var held tidev1.Stage
+	if err := api.Get(ctx, request.NamespacedName, &held); err != nil {
+		t.Fatal(err)
+	}
+	intent := meta.FindStatusCondition(held.Status.Conditions, "OutcomeIntentReady")
+	if intent == nil || intent.Reason != "OutcomeIntentHeld" || held.Status.VerificationExecution != nil || api.creates != 0 {
+		t.Fatalf("outcome did not hold on the absent receipt: %+v", held.Status.Conditions)
+	}
+	restore()
+	unaccepted := child.DeepCopy()
+	meta.RemoveStatusCondition(&unaccepted.Status.Conditions, "StageReady")
+	if currentTaskAcceptedCondition(child) == nil || !r.stageWakes(ctx, unaccepted, child)[parent.Name] {
+		t.Fatal("recording child acceptance does not wake the held Stage")
+	}
+	if _, err := r.Reconcile(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	var dispatched tidev1.Stage
+	if err := api.Get(ctx, request.NamespacedName, &dispatched); err != nil {
+		t.Fatal(err)
+	}
+	if e := dispatched.Status.VerificationExecution; e == nil || e.State != stageExecutionRunning || api.creates != 1 {
+		t.Fatalf("accepted children did not dispatch the outcome: %+v %+v", e, dispatched.Status.Conditions)
+	}
+}
+
+// fixtureTask returns the first Task of the outcome fixture.
+func fixtureTask(t *testing.T, c client.Reader, parent *tidev1.Stage) *tidev1.Task {
+	t.Helper()
+	var tasks tidev1.TaskList
+	if err := c.List(context.Background(), &tasks, client.InNamespace(parent.Namespace)); err != nil || len(tasks.Items) == 0 {
+		t.Fatal("missing fixture Tasks", err)
+	}
+	return &tasks.Items[0]
+}
+
+// withholdTaskAcceptance removes the acceptance receipt reference of the
+// Task's current attempt, as before the Task publishes it, and returns what
+// restores it.
+func withholdTaskAcceptance(t *testing.T, r *StageReconciler, scope *tidev1.Stage, task *tidev1.Task) func() {
+	t.Helper()
+	repo, err := r.stageRepository(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := plumbing.ReferenceName(fmt.Sprintf("refs/tide/task-acceptances/%x/%x", sha256.Sum256([]byte(task.UID)), sha256.Sum256([]byte(task.Status.StageExecution.ID))))
+	ref, err := repo.Reference(name, false)
+	if err != nil {
+		t.Fatal("fixture Task has no acceptance receipt", err)
+	}
+	if err := repo.Storer.RemoveReference(name); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := repo.Storer.SetReference(ref); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

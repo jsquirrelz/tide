@@ -53,6 +53,20 @@ type TaskAcceptanceWriter struct {
 	Check                   func(context.Context, *tidev1.Task, *TaskAcceptance) error
 }
 
+// TaskAcceptanceRecorded reports whether the direct receipt reference of the
+// Task attempt exists. It reads one reference and authenticates nothing, so
+// only an observed absence is a fact, and it only means "not yet".
+func TaskAcceptanceRecorded(repo *gogit.Repository, taskUID, id string) (bool, error) {
+	if repo == nil {
+		return false, fmt.Errorf("task acceptance observation requires a repository")
+	}
+	_, err := repo.Reference(taskAcceptanceReference(taskUID, id), false)
+	if errors.Is(err, plumbing.ErrReferenceNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func taskAcceptanceReference(uid, id string) plumbing.ReferenceName {
 	return plumbing.ReferenceName(fmt.Sprintf("refs/tide/task-acceptances/%x/%x", sha256.Sum256([]byte(uid)), sha256.Sum256([]byte(id))))
 }

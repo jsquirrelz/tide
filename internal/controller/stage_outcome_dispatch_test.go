@@ -119,6 +119,11 @@ func TestStageOutcomePendingChildAvoidsLease(t *testing.T) {
 	if err := api.Status().Update(ctx, child); err != nil {
 		t.Fatal(err)
 	}
+	restore := withholdTaskAcceptance(t, r, parent, child)
+	if _, _, err := r.dispatchStageOutcome(ctx, parent); !errors.Is(err, stageadmission.ErrTaskAcceptanceMissing) {
+		t.Fatal("a parent lacking a child acceptance receipt competed for the Project Lease", err)
+	}
+	restore()
 	if _, _, err := r.dispatchStageOutcome(ctx, parent); !errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
 		t.Fatal("presence of child evidence must still require original admission authority", err)
 	}
@@ -144,7 +149,7 @@ func TestStageOutcomeNamesStoppedChild(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := checkPendingOutcomeChildren(ctx, r.APIReader, project, parent); !errors.Is(err, stageadmission.ErrTaskAcceptancePending) || strings.Contains(err.Error(), "tide rescope") {
+			if err := r.checkPendingOutcomeChildren(ctx, project, parent); !errors.Is(err, stageadmission.ErrTaskAcceptancePending) || strings.Contains(err.Error(), "tide rescope") {
 				t.Fatal("unfinished children were reported as stopped", err)
 			}
 			stopped := &tasks.Items[len(tasks.Items)-1]
@@ -152,7 +157,7 @@ func TestStageOutcomeNamesStoppedChild(t *testing.T) {
 			if err := api.Status().Update(ctx, stopped); err != nil {
 				t.Fatal(err)
 			}
-			err := checkPendingOutcomeChildren(ctx, r.APIReader, project, parent)
+			err := r.checkPendingOutcomeChildren(ctx, project, parent)
 			if !errors.Is(err, stageadmission.ErrTaskAcceptancePending) {
 				t.Fatal("stopped child no longer holds its parent", err)
 			}

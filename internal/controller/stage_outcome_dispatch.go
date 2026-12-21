@@ -25,6 +25,7 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
+	"github.com/jsquirrelz/tide/internal/owner"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -62,7 +63,7 @@ func (r *StageReconciler) prepareAndDispatchStageOutcome(ctx context.Context, ex
 		return nil, nil, nil, err
 	}
 	if current.Status.VerificationExecution == nil && current.Status.AdmittedRevision != nil {
-		if err := checkPendingOutcomeChildren(ctx, r.APIReader, ancestry.Project, &current); err != nil {
+		if err := r.checkPendingOutcomeChildren(ctx, ancestry.Project, &current); err != nil {
 			return nil, nil, nil, err
 		}
 	}
@@ -86,11 +87,12 @@ func (r *StageReconciler) prepareAndDispatchStageOutcome(ctx context.Context, ex
 	return prepared, scope, job, err
 }
 
-// Avoid competing with the workers needed to make this parent eligible.
-// Only absence can hold initial work here. Admission still authenticates the
-// complete sealed batch and every acceptance under the original Project Lease.
-func checkPendingOutcomeChildren(ctx context.Context, reader client.Reader, project *tidev1.Project, parent *tidev1.Stage) error {
-	inventory, err := stageadmission.ReadProjectInventory(ctx, reader, project)
+// Avoid competing with the workers needed to make this parent eligible: a
+// child's acceptance publication takes the same Project Lease. Only absence
+// can hold initial work here. Admission still authenticates the complete
+// sealed batch and every acceptance under the original Project Lease.
+func (r *StageReconciler) checkPendingOutcomeChildren(ctx context.Context, project *tidev1.Project, parent *tidev1.Stage) error {
+	inventory, err := stageadmission.ReadProjectInventory(ctx, r.APIReader, project)
 	if err != nil {
 		return err
 	}
@@ -98,11 +100,18 @@ func checkPendingOutcomeChildren(ctx context.Context, reader client.Reader, proj
 	switch record.ChildMode {
 	case "tasks":
 		var pending error
+		var repo *gogit.Repository
 		for i := range inventory.Tasks {
 			task := &inventory.Tasks[i]
 			ref := task.Spec.StageRef
 			if ref == nil || ref.Name != parent.Name || ref.UID != string(parent.UID) || ref.Revision != record.Key.Revision ||
-				ref.PlanDigest != record.Key.PlanDigest || task.Status.StageCheckExecution != nil {
+				ref.PlanDigest != record.Key.PlanDigest {
+				continue
+			}
+			if task.Status.StageCheckExecution != nil {
+				if pending == nil && r.outcomeChildReceiptAbsent(ctx, &repo, parent, task) {
+					pending = fmt.Errorf("stage outcome child %s UID %s revision %d: %w", task.Name, task.UID, ref.Revision, stageadmission.ErrTaskAcceptanceMissing)
+				}
 				continue
 			}
 			// Stopped work never becomes eligible, so report it before siblings
@@ -128,6 +137,33 @@ func checkPendingOutcomeChildren(ctx context.Context, reader client.Reader, proj
 	}
 	return nil
 }
+
+// outcomeChildReceiptAbsent reports a checked child whose current attempt has
+// no acceptance receipt and whose Task did not change across that read. A
+// Tidepool member, a read failure or a change reports false and leaves the
+// decision to admission under the Lease.
+func (r *StageReconciler) outcomeChildReceiptAbsent(ctx context.Context, repo **gogit.Repository, parent *tidev1.Stage, task *tidev1.Task) bool {
+	e := task.Status.StageExecution
+	if e == nil || task.Spec.Tidepool != nil || task.Labels[owner.LabelTidepoolRole] != "" {
+		return false
+	}
+	if *repo == nil {
+		opened, err := r.stageRepository(parent)
+		if err != nil {
+			return false
+		}
+		*repo = opened
+	}
+	if recorded, err := stageadmission.TaskAcceptanceRecorded(*repo, string(task.UID), e.ID); err != nil || recorded {
+		return false
+	}
+	var fresh tidev1.Task
+	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(task), &fresh); err != nil {
+		return false
+	}
+	return fresh.UID == task.UID && fresh.ResourceVersion == task.ResourceVersion
+}
+
 func (r *StageReconciler) stageOutcomeDispatchConfigured() bool {
 	return r.OutcomeDispatchEnabled && r.Client != nil && r.APIReader != nil && r.Scheme != nil && r.SharedPVCName != "" && r.Deps.CredproxyImage != "" && r.Deps.TidePushImage != "" && r.Deps.Reservations != nil && r.Deps.Reservations.RecoveryReady() && r.Deps.ReserveEstimateCents > 0 && r.Deps.EndpointAdmission != nil && r.Deps.EndpointAdmission.Reader != nil && r.Deps.EndpointAdmission.ReadyForDispatch != nil && r.Deps.EndpointAdmission.ReadyForDispatch()
 }
