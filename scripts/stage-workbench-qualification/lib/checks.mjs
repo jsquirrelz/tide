@@ -8,6 +8,9 @@ export const VIEWPORTS = [
   { width: 390, height: 844, mobile: true },
 ];
 
+/** Pixels a log must scroll past its viewport for scroll:log-viewport to observe it. */
+export const LOG_OVERFLOW_PX = 40;
+
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 /** Parses `--flag value` pairs. Both endpoints must stay on loopback. */

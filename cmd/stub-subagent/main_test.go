@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -514,6 +515,38 @@ func TestWaitForSignal_SignalAbsentContextCancel(t *testing.T) {
 	outPath := filepath.Join(envDir, "out.json")
 	if _, err := os.Stat(outPath); err == nil {
 		t.Errorf("wait-for-signal ctx-cancel: out.json should not be written")
+	}
+}
+
+// TestWaitForSignal_WritesHeldLog verifies a held executor writes its whole
+// deterministic log before it waits, so a log viewer has a log that overflows
+// it (the workbench A14 log-viewport scroll check) while the hold lasts.
+func TestWaitForSignal_WritesHeldLog(t *testing.T) {
+	dir := t.TempDir()
+	withWorkspaceRoot(t, dir)
+	inPath := makeEnvelope(t, dir, "wait-for-signal", []string{})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	var first, second strings.Builder
+	if code := run(ctx, inPath, &first, os.Stderr); code != 0 {
+		t.Fatalf("wait-for-signal: want exit 0, got %d", code)
+	}
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel2()
+	_ = run(ctx2, inPath, &second, os.Stderr)
+
+	lines := strings.Split(strings.TrimSuffix(first.String(), "\n"), "\n")
+	if len(lines) != 400 {
+		t.Fatalf("held log: want 400 lines, got %d", len(lines))
+	}
+	for i, line := range lines {
+		if line == "" {
+			t.Fatalf("held log line %d is empty", i+1)
+		}
+	}
+	if first.String() != second.String() {
+		t.Error("held log differs between two runs of the same envelope")
 	}
 }
 

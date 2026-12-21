@@ -39,7 +39,8 @@ limitations under the License.
 //	fail-exit-1         — writes failure out.json; exit 1.
 //	hang                — loops until SIGTERM/context cancellation; exit 0.
 //	exceed-output-paths — writes /workspace/escape/leak.txt + failure out.json; exit 1.
-//	wait-for-signal     — polls /workspace/envelopes/{task-uid}/release every
+//	wait-for-signal     — writes a heldLogLines-line log to stdout, then polls
+//	                      /workspace/envelopes/{task-uid}/release every
 //	                      500ms (Phase 3 D-D3); on signal-file appearance writes
 //	                      canned success out.json; on ctx cancel returns 0.
 //	(empty)             — treated as "success".
@@ -81,6 +82,13 @@ const leakEscapePath = "/workspace/escape/leak.txt"
 // coincidentally-identical ones).
 const testModeSuccess = "success"
 
+// heldLogLines is the length of the log a wait-for-signal executor writes
+// before it waits. A held executor is the live log source the workbench
+// qualification (A14 scroll:log-viewport) scrolls, so its log must overflow
+// the log viewport at every qualified width; at any legible line height 400
+// lines far exceed the tallest (960px) viewport.
+const heldLogLines = 400
+
 // wait-for-signal polling cadence (D-D3) is locked at 500ms per CONTEXT.md /
 // RESEARCH §"Open Questions Q4 RESOLVED". The literal is inlined at
 // time.NewTicker call sites so the plan-acceptance grep
@@ -114,8 +122,6 @@ func main() {
 // run is the testable in-process entry point. It reads the EnvelopeIn at
 // envelopePath, dispatches on Dev.TestMode, writes out.json, and returns
 // the process exit code (0, 1, or 2).
-//
-//nolint:unparam // stdout is part of the shared subagent-binary (stdout, stderr) entry-point contract
 func run(ctx context.Context, envelopePath string, stdout, stderr io.Writer) int {
 	// Derive the output path: replace "in.json" basename with "out.json".
 	outPath := filepath.Join(filepath.Dir(envelopePath), "out.json")
@@ -176,7 +182,7 @@ func run(ctx context.Context, envelopePath string, stdout, stderr io.Writer) int
 		return dispatchExceedOutputPaths(env, outPath, stderr)
 
 	case "wait-for-signal":
-		return dispatchWaitForSignal(ctx, env, outPath, stderr)
+		return dispatchWaitForSignal(ctx, env, outPath, stdout, stderr)
 
 	default:
 		fmt.Fprintf(stderr, "stub-subagent: unknown testMode %q\n", testMode)
@@ -936,6 +942,7 @@ func dispatchExceedOutputPaths(env pkgdispatch.EnvelopeIn, outPath string, stder
 }
 
 // dispatchWaitForSignal handles testMode == "wait-for-signal" (Phase 3 D-D3).
+// It first writes its heldLogLines-line log to stdout.
 // Polls <workspaceRoot>/envelopes/{TaskUID}/release every signalPollInterval
 // (500ms). On signal-file appearance, delegates to dispatchSuccess to write
 // the canned success envelope at outPath and exits 0. On context cancellation
@@ -946,7 +953,13 @@ func dispatchExceedOutputPaths(env pkgdispatch.EnvelopeIn, outPath string, stder
 // Used by the chaos-resume Layer B integration test (plan 03-10) to pin
 // Tasks at Running long enough for pod-kill + leader-handoff to observe,
 // then release them post-restart by touching the signal file.
-func dispatchWaitForSignal(ctx context.Context, env pkgdispatch.EnvelopeIn, outPath string, stderr io.Writer) int {
+func dispatchWaitForSignal(
+	ctx context.Context, env pkgdispatch.EnvelopeIn, outPath string, stdout, stderr io.Writer,
+) int {
+	for i := 1; i <= heldLogLines; i++ {
+		fmt.Fprintf(stdout, "stub-subagent: task %s held, waiting for release (line %03d of %d)\n",
+			env.TaskUID, i, heldLogLines)
+	}
 	signalPath := filepath.Join(workspaceRoot, "envelopes", env.TaskUID, "release")
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()

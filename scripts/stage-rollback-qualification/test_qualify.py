@@ -567,6 +567,16 @@ class ChartTests(unittest.TestCase):
         for pin in qualify.shared.PINS.values():
             self.assertNotIn(pin, text)
 
+    def test_held_legacy_executors_write_the_stub_held_log(self):
+        # The workbench A14 log-viewport check scrolls a held executor's log; the stub image
+        # writes its heldLogLines-line log only in wait-for-signal (contract.test.mjs bounds it).
+        values = qualify.legacy_running(target())
+        project = next(v for v in values if v['kind'] == 'Project')
+        self.assertEqual(project['spec']['subagent']['image'], target().images['stub'])
+        tasks = [v for v in values if v['kind'] == 'Task']
+        self.assertEqual([t['metadata']['name'] for t in tasks], list(qualify.HOLDS))
+        self.assertTrue(all(t['spec']['dev'] == {'testMode': 'wait-for-signal'} for t in tasks))
+
 
     def test_a_fixture_layer_adds_files_and_changes_only_the_entry_point(self):
         layered, reviewed = qualify.fixture_layer(target(), {'layer.py': 'print(1)\n'}, 'layer.py'), qualify.support_resources(target())

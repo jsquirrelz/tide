@@ -1,7 +1,7 @@
 // A14: late responses, disconnects, missing Pods and scroll retention in one
 // live procedure. Responses are delayed or aborted with Fetch interception;
 // live streams are dropped at the loopback relay. The browser never sends a write.
-import { createRequestGate, fakeUid, logSourceCandidates, requestTargetsProject, streamMatches, workbenchURL } from "./lib/checks.mjs";
+import { createRequestGate, fakeUid, LOG_OVERFLOW_PX, logSourceCandidates, requestTargetsProject, streamMatches, workbenchURL } from "./lib/checks.mjs";
 import { clickButton, paneScroll, readActivity, readBudget, readLog, readRoster, readSelection, scrollFirstPane, scrollLogTo, setControl, showPane } from "./lib/probes.mjs";
 import { delay, runProcedure } from "./lib/session.mjs";
 
@@ -153,12 +153,12 @@ await runProcedure("a14", async ({ session, recorder, observations: obs, shot, o
     await shot(`scroll-${v.width}`);
   }
   await session.viewport(viewports[0]);
-  // The held executor may write too little to overflow; any exact Project A source whose log overflows will do.
+  // The held executor's log overflows at every width (contract.test.mjs); any exact Project A source whose log overflows will do.
   const candidates = logSourceCandidates(await session.latestJSON("/dispatches", r => requestTargetsProject(r.url, A)), live);
   let overflowing;
   for (const source of candidates) {
     await session.navigate(logURL(source));
-    if (await session.waitFor(async () => (await session.run(readLog)).scrollable > 40, 10000)) { overflowing = source; break; }
+    if (await session.waitFor(async () => (await session.run(readLog)).scrollable > LOG_OVERFLOW_PX, 10000)) { overflowing = source; break; }
   }
   if (!overflowing) recorder.unobservable("scroll:log-viewport", `none of ${candidates.length} Project A log sources overflowed its viewport`);
   else {
@@ -168,6 +168,6 @@ await runProcedure("a14", async ({ session, recorder, observations: obs, shot, o
     await session.run(clickButton, "Refresh");
     await delay(6500);
     const logAfter = await session.run(readLog);
-    recorder.check("scroll:log-viewport", { observed: { pod: overflowing.pod, scrollable: unfollowed.scrollable, set: top, after: logAfter.scrollTop, follow: logAfter.follow }, expected: { after: 0, follow: false }, pass: unfollowed.scrollable > 40 && top === 0 && logAfter.scrollTop === 0 && logAfter.follow === false });
+    recorder.check("scroll:log-viewport", { observed: { pod: overflowing.pod, scrollable: unfollowed.scrollable, set: top, after: logAfter.scrollTop, follow: logAfter.follow }, expected: { after: 0, follow: false }, pass: unfollowed.scrollable > LOG_OVERFLOW_PX && top === 0 && logAfter.scrollTop === 0 && logAfter.follow === false });
   }
 }, { proxy: true });
