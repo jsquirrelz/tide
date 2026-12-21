@@ -34,6 +34,7 @@ import (
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 	batchv1 "k8s.io/api/batch/v1"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -180,6 +181,74 @@ func (fixture *outcomeFixture) restore(t *testing.T, prepare func(*testing.T) (*
 		t.Fatal("original reservation was not restored")
 	}
 	return r, p, s, restored
+}
+
+// A running outcome Job can only be waited on. Its terminal condition arrives
+// through the Stage's Owns(Job) watch, so the wait neither writes the Project
+// admission Lease nor polls it once a second: a running verifier must not
+// starve a sibling's acceptance or a parent's dispatch of that Lease.
+func TestStageOutcomeCompletionWaitsOnRunningJobWithoutLease(t *testing.T) {
+	r, p, s, job := terminalSyntheticOutcome(t)
+	ctx := context.Background()
+	out := filepath.Join(r.WorkspaceRoot, string(p.UID), "workspace", "envelopes", s.Status.VerificationExecution.ID, "out.json")
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(out); err != nil {
+		t.Fatal(err)
+	}
+	terminal := job.Status
+	started := metav1.Now()
+	job.Status = batchv1.JobStatus{Active: 1, StartTime: &started}
+	if err := r.Status().Update(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	leases := func() map[string]string {
+		var list coordinationv1.LeaseList
+		if err := r.List(ctx, &list, client.InNamespace(s.Namespace)); err != nil {
+			t.Fatal(err)
+		}
+		versions := map[string]string{}
+		for _, lease := range list.Items {
+			versions[lease.Name] = lease.ResourceVersion
+		}
+		return versions
+	}
+	before, receipt := leases(), s.Status.VerificationExecution.DeepCopy()
+	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+	result, err := r.Reconcile(ctx, request)
+	if err != nil || result.RequeueAfter != stageBoundJobBackstop {
+		t.Fatalf("running outcome Job wait: result=%+v err=%v, want the bound Job backstop", result, err)
+	}
+	if !reflect.DeepEqual(leases(), before) {
+		t.Fatal("waiting on a running outcome Job wrote the Project Lease")
+	}
+	if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(s.Status.VerificationExecution, receipt) {
+		t.Fatal("waiting on a running outcome Job changed its attempt")
+	}
+	// The terminal Job event resumes the Lease-held completion session.
+	job.Status = terminal
+	if err := r.Status().Update(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(out, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := r.Reconcile(ctx, request); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Get(ctx, request.NamespacedName, s); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Status.VerificationExecution.Settled {
+		t.Fatal("terminal outcome Job was not settled after the wait")
+	}
 }
 
 func TestStageOutcomeCompletionWhileDispatchDisabled(t *testing.T) {

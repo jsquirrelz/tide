@@ -55,7 +55,7 @@ func (r *TaskReconciler) reconcileStageTaskCheckCompletion(ctx context.Context, 
 	if !needed {
 		return false, ctrl.Result{}, nil
 	}
-	if stageAttemptAwaitsJob(ctx, r.Deps.CompletionReader, task, project, e.State, e.Settled, e.Output != nil || e.FinishedAt != nil, e.JobName, e.JobUID, stageTaskCheckNeverActivated) {
+	if stageAttemptAwaitsJob(ctx, r.Deps.CompletionReader, task, "Task", project, e.State, e.Settled, e.Output != nil || e.FinishedAt != nil, e.JobName, e.JobUID, stageTaskCheckNeverActivated) {
 		return true, ctrl.Result{RequeueAfter: stageBoundJobBackstop}, nil
 	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))

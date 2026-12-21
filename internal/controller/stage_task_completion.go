@@ -58,7 +58,7 @@ func (r *TaskReconciler) reconcileStageTaskCompletion(ctx context.Context, task 
 	if !needed {
 		return false, ctrl.Result{}, nil
 	}
-	if stageAttemptAwaitsJob(ctx, r.Deps.CompletionReader, task, project, e.State, e.Settled, e.Output != nil || e.FinishedAt != nil, e.JobName, e.JobUID, stageTaskExecutorNeverActivated) {
+	if stageAttemptAwaitsJob(ctx, r.Deps.CompletionReader, task, "Task", project, e.State, e.Settled, e.Output != nil || e.FinishedAt != nil, e.JobName, e.JobUID, stageTaskExecutorNeverActivated) {
 		return true, ctrl.Result{RequeueAfter: stageBoundJobBackstop}, nil
 	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
@@ -121,20 +121,20 @@ func (r *TaskReconciler) runStageTaskCompletionSession(ctx context.Context, leas
 const stageBoundJobBackstop = 30 * time.Second
 
 // An unsettled running attempt whose own activated Job has not terminated can
-// only wait. Its terminal condition arrives through the Task's Owns(Job)
+// only wait. Its terminal condition arrives through the owner's Owns(Job)
 // watch, so the wait takes no Project Lease. Any other shape (pending usage, a
-// deleting Task, a missing, foreign, deleting, suspended or terminal Job)
+// deleting owner, a missing, foreign, deleting, suspended or terminal Job)
 // takes the Lease-held completion session.
-func stageAttemptAwaitsJob(ctx context.Context, reader client.Reader, task *tidev1.Task, project *tidev1.Project, state string, settled, finished bool, jobName, jobUID string, neverActivated func(*batchv1.Job) bool) bool {
-	if state != stageExecutionRunning || settled || finished || jobUID == "" || project.Status.Budget.PendingUsage != nil || !task.DeletionTimestamp.IsZero() {
+func stageAttemptAwaitsJob(ctx context.Context, reader client.Reader, attemptOwner client.Object, ownerKind string, project *tidev1.Project, state string, settled, finished bool, jobName, jobUID string, neverActivated func(*batchv1.Job) bool) bool {
+	if state != stageExecutionRunning || settled || finished || jobUID == "" || project.Status.Budget.PendingUsage != nil || attemptOwner.GetDeletionTimestamp() != nil {
 		return false
 	}
 	var job batchv1.Job
-	if err := reader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: jobName}, &job); err != nil {
+	if err := reader.Get(ctx, client.ObjectKey{Namespace: attemptOwner.GetNamespace(), Name: jobName}, &job); err != nil {
 		return false
 	}
 	owner := metav1.GetControllerOf(&job)
-	return string(job.UID) == jobUID && job.DeletionTimestamp.IsZero() && owner != nil && owner.APIVersion == tidev1.GroupVersion.String() && owner.Kind == "Task" && owner.Name == task.Name && owner.UID == task.UID && !neverActivated(&job) && !isJobSucceeded(&job) && !isJobFailed(&job)
+	return string(job.UID) == jobUID && job.DeletionTimestamp.IsZero() && owner != nil && owner.APIVersion == tidev1.GroupVersion.String() && owner.Kind == ownerKind && owner.Name == attemptOwner.GetName() && owner.UID == attemptOwner.GetUID() && !neverActivated(&job) && !isJobSucceeded(&job) && !isJobFailed(&job)
 }
 
 func (r *TaskReconciler) stageTaskCompletionProject(ctx context.Context, task *tidev1.Task) (*tidev1.Project, error) {
