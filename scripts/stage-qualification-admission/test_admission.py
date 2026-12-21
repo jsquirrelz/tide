@@ -121,7 +121,7 @@ class Cluster(base.Runner):
             del self.objects['Pod', old['metadata']['name']]
         if 'long-log' in self.faults and old is None:
             # Logged before any Project exists, and alone longer than the driver's read bound.
-            self.logs = [(self.now, 'x' * (admission.MANAGER_LOG_LIMIT + 1))]
+            self.logs = [(self.now, 'x' * (admission.base.MANAGER_LOG_LIMIT + 1))]
         else:
             self.logs = []
         self.previous_logs = None

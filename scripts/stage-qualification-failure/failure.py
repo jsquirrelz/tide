@@ -1693,17 +1693,6 @@ class Qualification(base.Qualification):
         if errors:
             raise errors[0]
 
-    def preserve(self, procedure):
-        """Keep a failed procedure's manager log and objects. Each restart already kept its outgoing Pod's log."""
-        ns = self.target.namespace
-        try:
-            self.write(procedure + '-manager.log', self.kubectl(
-                'logs', '-n', ns, 'deployment/' + ns + '-controller-manager', '--tail=-1', limit=32 * 1024**2))
-            s = self.snapshot()
-            self.write(procedure + '-objects.json', shared.raw({k: s[k] for k in ('Project', 'Stage', 'Task', 'Job')}))
-        except (Failure, Unavailable) as error:
-            self.event('preserve-failed', procedure=procedure, error=str(error)[:300])
-
     def teardown(self, procedure):
         """Delete a failed procedure's own Project by UID, then open its own unreleased holds.
 

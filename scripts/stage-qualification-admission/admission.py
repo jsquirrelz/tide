@@ -32,8 +32,6 @@ STEP_SECONDS = 420
 # refused write had complete opportunities to reappear. Bound to those backstops:
 # --quiet-seconds shrinks every window once neither is periodic.
 QUIET_SECONDS = 45
-# Bound of one manager log read; a longer output fails the read rather than losing its head.
-MANAGER_LOG_LIMIT = 32 * 1024**2
 ACTOR = 'admission-qualification'
 FIXTURE_SOURCE = 'admission-qualification-fixture'
 FIXTURE_README = b'# CPU fixture\n'
@@ -118,9 +116,7 @@ def condition(value, kind):
     return base.condition(value, kind)
 
 
-def restarts(pod):
-    """In-place restarts of a Pod's manager container; only `kubectl logs --previous` still holds the last one's log."""
-    return next((c.get('restartCount', 0) for c in pod.get('status', {}).get('containerStatuses', []) if c.get('name') == 'manager'), 0)
+restarts = base.restarts
 
 
 def key_of(record):
@@ -328,41 +324,6 @@ class Admission(base.Qualification):
             self.wait('retired Projects', lambda: not [v for v in self.items('projects', '-n', ns)
                                                        if v['metadata']['name'] in names], 600)
         self.event('retired', projects=sorted(removed), awaited=wait)
-
-    def preserve(self, procedure):
-        """Keep a failed procedure's manager log and its Projects, Stages, Tasks and Jobs with their status.
-
-        Each part is kept on its own. A part that cannot be read is recorded as
-        preserve-failed and never replaces the procedure's own failure.
-        """
-        ns, kept = self.target.namespace, []
-
-        def keep(name, read):
-            try:
-                self.write(name, read())
-                kept.append(name)
-            except Exception as error:
-                self.event('preserve-failed', procedure=procedure, file=name, error=f'{type(error).__name__}: {error}'[:300])
-        try:
-            pods = self.items('pods', '-n', ns, '-l', 'control-plane=controller-manager')
-        except Exception as error:
-            pods = []
-            self.event('preserve-failed', procedure=procedure, file=procedure + '-manager.log', error=f'{type(error).__name__}: {error}'[:300])
-        for pod in pods:
-            prefix = procedure + '-manager' + ('' if len(pods) == 1 else '-' + pod['metadata']['uid'])
-            keep(prefix + '.log', lambda pod=pod: self.manager_log(pod))
-            if restarts(pod):
-                keep(prefix + '-previous.log', lambda pod=pod: self.manager_log(pod, '--previous'))
-
-        def objects():
-            s = self.snapshot()
-            return shared.raw({k: s[k] for k in ('Project', 'Stage', 'Task', 'Job')})
-        keep(procedure + '-objects.json', objects)
-        self.event('preserved', procedure=procedure, files=kept)
-
-    def manager_log(self, pod, *args):
-        return self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--tail=-1', *args,
-                            limit=MANAGER_LOG_LIMIT)
 
     def keep_outgoing(self, pod):
         """Keep a manager Pod's log, and its previous container's, before the Pod is replaced."""

@@ -229,6 +229,9 @@ class Cluster(qualify.Runner):
             return json.dumps(self.add(json.loads(input_bytes))).encode()
         if args[0] == 'exec':
             return self.exec(args, input_bytes)
+        if args[0] == 'logs':
+            assert args[3] == self.objects['Pod', 'manager']['metadata']['name'] and '--tail=-1' in args, args
+            return b'manager log\n'
         if args[0] == 'delete':
             path, options = args[args.index('--raw') + 1], json.loads(input_bytes)
             key = next(k for k, v in self.objects.items() if v['metadata']['uid'] == options['preconditions']['uid'])
@@ -434,6 +437,19 @@ class ProtocolTests(unittest.TestCase):
                 self.assertEqual(q.run(), 'FAIL')
                 self.assertIn(message, self.evidence(q)['error'])
                 self.assertEqual(cluster.objects, {})
+
+    def test_a_failed_run_keeps_its_manager_log_and_objects_before_cleanup(self):
+        """CLAUDE.md: a failed procedure keeps its manager log and objects before anything restarts or removes them."""
+        q, cluster = self.qualification('wrong-cost')
+        self.assertEqual(q.run(), 'FAIL')
+        steps = [e['step'] for e in self.evidence(q)['events']]
+        self.assertLess(steps.index('preserved'), steps.index('wait', steps.index('preserved')))
+        self.assertNotIn('Project accounting cleanup', [e.get('label') for e in self.evidence(q)['events'][:steps.index('preserved')]])
+        self.assertEqual((q.root / 'run-manager.log').read_bytes(), b'manager log\n')
+        objects = json.loads((q.root / 'run-objects.json').read_text())
+        self.assertEqual(sorted(objects), ['Job', 'Project', 'Stage', 'Task'])
+        self.assertTrue(any(p['metadata']['name'] == qualify.SOURCE for p in objects['Project']))
+        self.assertEqual(cluster.objects, {})
 
     def test_a_changed_source_records_both_views_and_each_changed_field(self):
         q, _ = self.qualification('source-changed')

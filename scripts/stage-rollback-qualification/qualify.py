@@ -97,6 +97,8 @@ SLOTS = ('plannerExecution', 'verificationExecution', 'stageExecution', 'stageCh
 TOTAL_SECONDS = 5400
 STEP_SECONDS = 600
 ROLLOUT_SECONDS = 120
+# Bound of one manager log read; a longer output fails the read rather than losing its head.
+MANAGER_LOG_LIMIT = 32 * 1024**2
 # Longer than the controllers' 30 second poll, so a suppressed dispatch had
 # at least one complete opportunity to appear. Bound to that backstop: it can
 # shrink (--quiet-seconds) once no controller relies on a periodic requeue.
@@ -527,6 +529,11 @@ def settlement(snapshot, project):
     if sum(e['cents'] for e in settled) != view['costSpentCents'] or view['unknownCostDispatches'] or view['pendingUsage']:
         return None
     return dict(costSpentCents=view['costSpentCents'], executions=roles)
+
+
+def restarts(pod):
+    """In-place restarts of a Pod's manager container; only `kubectl logs --previous` still holds the last one's log."""
+    return next((c.get('restartCount', 0) for c in pod.get('status', {}).get('containerStatuses', []) if c.get('name') == 'manager'), 0)
 
 
 def gates(admission, dispatch):
@@ -1357,6 +1364,42 @@ class Qualification:
         self.event('finished', legacyRunning=running, legacySource=source, stageExecutions=len(identities),
                    dashboard=self.dashboard(names))
 
+    def manager_log(self, pod, *args):
+        return self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--tail=-1', *args,
+                            limit=MANAGER_LOG_LIMIT)
+
+    def preserve(self, procedure):
+        """Keep a failed procedure's manager logs and its Projects, Stages, Tasks and Jobs with their status.
+
+        Runs before anything restarts the manager or removes the namespace. Each part is kept on
+        its own; a part that cannot be read is recorded as preserve-failed and never replaces the
+        procedure's own failure.
+        """
+        ns, kept = self.target.namespace, []
+
+        def keep(name, read):
+            try:
+                self.write(name, read())
+                kept.append(name)
+            except Exception as error:
+                self.event('preserve-failed', procedure=procedure, file=name, error=f'{type(error).__name__}: {error}'[:300])
+        try:
+            pods = self.items('pods', '-n', ns, '-l', 'control-plane=controller-manager')
+        except Exception as error:
+            pods = []
+            self.event('preserve-failed', procedure=procedure, file=procedure + '-manager.log', error=f'{type(error).__name__}: {error}'[:300])
+        for pod in pods:
+            prefix = procedure + '-manager' + ('' if len(pods) == 1 else '-' + pod['metadata']['uid'])
+            keep(prefix + '.log', lambda pod=pod: self.manager_log(pod))
+            if restarts(pod):
+                keep(prefix + '-previous.log', lambda pod=pod: self.manager_log(pod, '--previous'))
+
+        def objects():
+            s = self.snapshot()
+            return shared.raw({k: s[k] for k in ('Project', 'Stage', 'Task', 'Job')})
+        keep(procedure + '-objects.json', objects)
+        self.event('preserved', procedure=procedure, files=kept)
+
     def diagnose(self):
         """Keep a bounded account of a failure before its namespace is removed."""
         s = self.snapshot()
@@ -1439,6 +1482,12 @@ class Qualification:
             if cause is not None:
                 fields['mismatch'] = cause.record
             if self.ledger['namespace']:
+                # Cleanup removes the namespace: its manager log and objects are kept first.
+                try:
+                    with self.processes.scope(self.processes.clock() + 60):
+                        self.preserve('run')
+                except Exception as failure:
+                    self.event('preserve-failed', procedure='run', error=f'{type(failure).__name__}: {failure}'[:300])
                 try:
                     with self.processes.scope(self.processes.clock() + 30):
                         fields['diagnosis'] = self.diagnose()

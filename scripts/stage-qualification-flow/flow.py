@@ -370,9 +370,7 @@ def conditions(snapshot, project_uid):
         for v in owners)
 
 
-def restarts(pod):
-    """In-place restarts of a Pod's manager container; only `kubectl logs --previous` still holds the last one's log."""
-    return next((c.get('restartCount', 0) for c in pod.get('status', {}).get('containerStatuses', []) if c.get('name') == 'manager'), 0)
+restarts = qualify.restarts
 
 
 WORKER_JOBS = ('tide-stage-outcome-', 'tide-stage-check-', 'tide-stage-task-')
@@ -600,10 +598,6 @@ class Flow(qualify.Qualification):
     def manager_pods(self):
         return self.items('pods', '-n', self.target.namespace, '-l', 'control-plane=controller-manager')
 
-    def manager_log(self, pod, *args):
-        return self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--tail=-1', *args,
-                            limit=32 * 1024**2)
-
     def pod_log(self, pod, *args):
         return self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '--all-containers', '--prefix', '--tail=-1', *args,
                             limit=32 * 1024**2)
@@ -647,6 +641,10 @@ class Flow(qualify.Qualification):
     def start_manager(self, previous):
         self.kubectl('scale', 'deployment/' + self.deployment(), '-n', self.target.namespace, '--replicas=1')
         return self.await_manager(previous)
+
+    def preserve(self, procedure):
+        """A run that fails outside a procedure keeps the same evidence as a failed procedure."""
+        self.retain_once(procedure)
 
     def retain_once(self, procedure):
         """Keep a procedure's evidence at its first failure, recorded or raised: the earliest state is nearest its cause."""

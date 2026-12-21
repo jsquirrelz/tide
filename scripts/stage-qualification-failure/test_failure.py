@@ -1192,6 +1192,8 @@ class Functions(unittest.TestCase):
 
             def kubectl(*args, **kwargs):
                 logs.append(args)
+                if args[0] == 'get':
+                    return json.dumps(dict(items=[dict(metadata=dict(name='manager-0', uid='m'), status={})])).encode()
                 return b'{"msg":"planner held"}\n'
             q.kubectl = kubectl
 
@@ -1200,7 +1202,7 @@ class Functions(unittest.TestCase):
             q.a07_repair = stalled
             q.a07_relay = lambda: None.get('x')
             q.execute()
-            self.assertIn('deployment/' + NS + '-controller-manager', logs[0])
+            self.assertEqual(logs[1][:6], ('logs', '-n', NS, 'manager-0', '-c', 'manager'))
             self.assertEqual((q.root / 'a07-repair-manager.log').read_bytes(), b'{"msg":"planner held"}\n')
             self.assertEqual([v['metadata']['name'] for v in json.loads((q.root / 'a07-repair-objects.json').read_text())['Project']],
                              ['a07-repair'])

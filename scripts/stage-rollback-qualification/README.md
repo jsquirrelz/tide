@@ -48,6 +48,8 @@ Every rollout (`switch`) ends only once the new manager's webhook answers a serv
 | `workbench-hold` | Only with `--workbench-hold`: `resumed` or `expired`, its length, and the held legacy executor that spans it |
 | `finished` | The legacy source is unchanged, the imported root keeps its provenance, no execution ID repeats, and the dashboard lists both topologies |
 
+A failed run keeps `run-manager.log` (and `run-manager-previous.log` when the manager container restarted in place) and `run-objects.json` (every Project, Stage, Task and Job with status) before diagnosis and cleanup, and records them in a `preserved` event. The step is `qualify.Qualification.preserve`, which the admission and failure drivers use for each failed procedure; a part that cannot be read is a `preserve-failed` event and never replaces the failure.
+
 A failed comparison between an observation and its record (the legacy source view, an execution, a held Pod, a provenance reference, a CRD schema, the webhook answers) also writes `mismatch` beside `error`: both sides, each changed field by its dotted path, and the count. A value over 4 KiB is kept as its digest and size.
 
 ## Overlay
