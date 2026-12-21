@@ -121,7 +121,9 @@ func (p TaskAcceptancePublisher) publish(ctx context.Context, branchName string,
 	if _, err := check(); err != nil {
 		return err
 	}
-	if err := repo.Storer.CheckAndSetReference(plumbing.NewHashReference(name, plumbing.NewHash(integration.IntegratedCommit)), branch); err != nil {
+	if err := writeNative(ctx, repo, func() error {
+		return repo.Storer.CheckAndSetReference(plumbing.NewHashReference(name, plumbing.NewHash(integration.IntegratedCommit)), branch)
+	}); err != nil {
 		return err
 	}
 	_, err = check()

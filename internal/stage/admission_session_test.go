@@ -114,6 +114,27 @@ func TestAdmissionSessionWorkReadsThroughOneSession(t *testing.T) {
 	if readSessionFrom(work) == nil {
 		t.Fatal("admission work has no read session")
 	}
+	if nativePassFrom(work) == nil {
+		t.Fatal("admission work has no native pass")
+	}
+}
+
+// Lease-held work shares one native pass, and evidence that changes while it
+// runs fails the work closed before the Lease is released.
+func TestAdmissionSessionFencesItsNativePass(t *testing.T) {
+	lease, writer := sessionFixture(t)
+	repo, h, name, _ := observationFixture(t)
+	err := lease.Run(context.Background(), func(ctx context.Context) error {
+		if _, err := observedBlob(ctx, repo, h); err != nil {
+			return err
+		}
+		return repo.Storer.RemoveReference(name)
+	})
+	if !errors.Is(err, ErrNativeReferencesChanged) {
+		t.Fatalf("changed evidence escaped the Lease-held pass: %v", err)
+	}
+	for got := receiveSession(t, writer.events); got != "release"; got = receiveSession(t, writer.events) {
+	}
 }
 
 func TestAdmissionSessionCancelsOnRenewalFailureAndWaitsForWork(t *testing.T) {

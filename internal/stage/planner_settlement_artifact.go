@@ -152,10 +152,9 @@ func (w PlannerSettlementWriter) retain(ctx context.Context, record *PlannerSett
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	if err := gitops.RetainStagePlannerSettlement(ctx, root.Name(), record.Stage.UID, record.Execution.ID, hash.String()); err != nil {
-		return err
-	}
-	return nil
+	return writeNative(ctx, w.Repository, func() error {
+		return gitops.RetainStagePlannerSettlement(ctx, root.Name(), record.Stage.UID, record.Execution.ID, hash.String())
+	})
 }
 
 func plannerSettlementReference(uid, id string) plumbing.ReferenceName {

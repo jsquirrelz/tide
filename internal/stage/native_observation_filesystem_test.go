@@ -19,8 +19,11 @@ package stage
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	billy "github.com/go-git/go-billy/v5"
@@ -29,6 +32,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/cache"
 	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/storage/filesystem"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type observationCatalogFilesystem struct {
@@ -138,6 +143,260 @@ func TestNativeObservationFilesystemCatalogBoundary(t *testing.T) {
 		})
 		if !errors.Is(err, ErrNativeReferencesChanged) || value != "" {
 			t.Fatal("original packed-reference cache concealed changed disk catalog", value, err)
+		}
+	})
+}
+
+// nativeFenceCounts counts the catalog reads and fences made under ctx.
+func nativeFenceCounts(ctx context.Context) (context.Context, func() (int, int)) {
+	var mu sync.Mutex
+	catalogs, fences := 0, 0
+	ctx = WithAdmissionTiming(ctx, func(e AdmissionTiming) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch e.Operation {
+		case "native-catalog":
+			catalogs++
+		case "native-revalidation":
+			fences++
+		}
+	})
+	return ctx, func() (int, int) {
+		mu.Lock()
+		defer mu.Unlock()
+		return catalogs, fences
+	}
+}
+
+// Every native observation of one pass shares one capture of the catalog and
+// one fence at its end, however many artifacts the pass reads.
+func TestNativePassReadsTheCatalogOncePerPass(t *testing.T) {
+	repo, hash, _, _ := observationFixture(t)
+	ctx, counts := nativeFenceCounts(context.Background())
+	pass, finish := withNativePass(ctx)
+	digest := ""
+	for range 5 {
+		if value, err := observedBlob(pass, repo, hash); err != nil || value != "original" {
+			t.Fatal(value, err)
+		}
+		current, ok := nativeReferenceCatalog(pass, repo)
+		if !ok || digest != "" && current != digest {
+			t.Fatal("pass catalog digest is missing or moved", current, digest)
+		}
+		digest = current
+	}
+	if catalogs, fences := counts(); catalogs != 1 || fences != 0 {
+		t.Fatalf("five observations in one pass read the catalog %d times and fenced %d times", catalogs, fences)
+	}
+	if err := finish(pass); err != nil {
+		t.Fatal(err)
+	}
+	if catalogs, fences := counts(); catalogs != 2 || fences != 1 {
+		t.Fatalf("the end of the pass read the catalog %d times and fenced %d times in all", catalogs, fences)
+	}
+	// Nothing read since the last fence: guards and writes fence for free.
+	if err := fenceNativePass(pass); err != nil {
+		t.Fatal(err)
+	}
+	if catalogs, fences := counts(); catalogs != 2 || fences != 1 {
+		t.Fatalf("a fence with nothing read since the last one read the catalog again: %d reads, %d fences", catalogs, fences)
+	}
+	outside, ok := nativeReferenceCatalog(ctx, repo)
+	if !ok || outside != digest {
+		t.Fatal("pass catalog digest differs from the catalog it captured")
+	}
+}
+
+// Evidence that changes while a pass runs fails the pass closed at its end;
+// an observation still reading it fails with the fence, and a later one, such
+// as a caller's retry, captures the catalog again.
+func TestNativePassFencesChangesAtItsEnd(t *testing.T) {
+	for _, test := range nativeEvidenceChanges {
+		t.Run(test.name, func(t *testing.T) {
+			repo, h, name, dir := observationFixture(t)
+			ctx, counts := nativeFenceCounts(context.Background())
+			pass, finish := withNativePass(ctx)
+			if value, err := observedBlob(pass, repo, h); err != nil || value != "original" {
+				t.Fatal(value, err)
+			}
+			test.change(t, repo, h, name, dir)
+			if err := finish(pass); err == nil {
+				t.Fatal("changed evidence escaped the end of the pass")
+			}
+			before, _ := counts()
+			_, _ = ObserveNativeRead(pass, repo, func(*gogit.Repository) (bool, error) { return true, nil })
+			if after, _ := counts(); after != before+1 {
+				t.Fatal("an observation after a failed fence reused the evidence it failed")
+			}
+		})
+	}
+	t.Run("object proven at an earlier fence", func(t *testing.T) {
+		repo, h, _, dir := observationFixture(t)
+		pass, _ := withNativePass(context.Background())
+		if _, err := observedBlob(pass, repo, h); err != nil {
+			t.Fatal(err)
+		}
+		if err := fenceNativePass(pass); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(dir, "objects", h.String()[:2], h.String()[2:])); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := observedBlob(pass, repo, h); err != nil {
+			t.Fatal(err)
+		}
+		if err := fenceNativePass(pass); err == nil {
+			t.Fatal("a later guard relied on a buffered object its fence did not reread")
+		}
+	})
+	t.Run("evidence only a failed observation read", func(t *testing.T) {
+		for _, relied := range []bool{false, true} {
+			repo, h, name, _ := observationFixture(t)
+			pass, finish := withNativePass(context.Background())
+			if relied {
+				if _, err := observedBlob(pass, repo, h); err != nil {
+					t.Fatal(err)
+				}
+			}
+			failure := errors.New("caller handles this failure")
+			if _, err := ObserveNativeRead(pass, repo, func(*gogit.Repository) (bool, error) { return false, failure }); !errors.Is(err, failure) {
+				t.Fatal(err)
+			}
+			if err := repo.Storer.RemoveReference(name); err != nil {
+				t.Fatal(err)
+			}
+			if err := finish(pass); (err != nil) != relied {
+				t.Fatalf("relied=%v: the end of the pass returned %v", relied, err)
+			}
+		}
+	})
+	t.Run("overlapping observation", func(t *testing.T) {
+		repo, h, name, _ := observationFixture(t)
+		pass, _ := withNativePass(context.Background())
+		value, err := ObserveNativeRead(pass, repo, func(view *gogit.Repository) (string, error) {
+			value, err := observedBlob(pass, view, h)
+			if err != nil {
+				return "", err
+			}
+			if err := repo.Storer.RemoveReference(name); err != nil {
+				return "", err
+			}
+			if err := fenceNativePass(pass); !errors.Is(err, ErrNativeReferencesChanged) {
+				return "", fmt.Errorf("fence missed the change: %w", err)
+			}
+			return value, nil
+		})
+		if err == nil || value != "" {
+			t.Fatal("an observation that overlapped a failed fence vouched for its evidence", value, err)
+		}
+	})
+}
+
+// The pass fences everything it has read before each of its own Git writes,
+// and its later observations see the write.
+func TestNativePassFencesBeforeItsOwnWrite(t *testing.T) {
+	t.Run("own write", func(t *testing.T) {
+		repo, h, _, _ := observationFixture(t)
+		ctx, counts := nativeFenceCounts(context.Background())
+		pass, finish := withNativePass(ctx)
+		if value, err := observedBlob(pass, repo, h); err != nil || value != "original" {
+			t.Fatal(value, err)
+		}
+		written := plumbing.ReferenceName("refs/tide/observation/written")
+		if err := writeNative(pass, repo, func() error { return repo.Storer.SetReference(plumbing.NewHashReference(written, h)) }); err != nil {
+			t.Fatal(err)
+		}
+		seen, err := ObserveNativeRead(pass, repo, func(view *gogit.Repository) (bool, error) {
+			_, err := view.Reference(written, false)
+			return err == nil, nil
+		})
+		if err != nil || !seen {
+			t.Fatal("a later observation in the pass missed the pass's own write", err)
+		}
+		if err := finish(pass); err != nil {
+			t.Fatal(err)
+		}
+		if _, fences := counts(); fences != 2 {
+			t.Fatalf("one write and the end of the pass fenced %d times", fences)
+		}
+	})
+	t.Run("changed evidence before own write", func(t *testing.T) {
+		repo, h, _, _ := observationFixture(t)
+		pass, _ := withNativePass(context.Background())
+		if value, err := observedBlob(pass, repo, h); err != nil || value != "original" {
+			t.Fatal(value, err)
+		}
+		if err := repo.Storer.SetReference(plumbing.NewHashReference("refs/tide/observation/other-writer", h)); err != nil {
+			t.Fatal(err)
+		}
+		ran := false
+		err := writeNative(pass, repo, func() error { ran = true; return nil })
+		if !errors.Is(err, ErrNativeReferencesChanged) || ran {
+			t.Fatal("a write ran on evidence the pass could not fence", err, ran)
+		}
+	})
+}
+
+// A guard's verification and every API write the pass sends wait for a fence
+// of what the pass has read: changed evidence fails the guard, and a write
+// never reaches the API on evidence no fence has checked.
+func TestNativePassFencesGuardsAndAPIWrites(t *testing.T) {
+	t.Run("guard verification", func(t *testing.T) {
+		repo, h, name, _ := observationFixture(t)
+		pass, _ := withNativePass(WithReadSession(context.Background()))
+		task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "t", Namespace: "ns", UID: "task-uid", ResourceVersion: "1"}}
+		_, err := ReuseVerifiedInput(pass, repo, "executor", []any{task}, func() error { return nil }, func() (string, error) {
+			value, err := observedBlob(pass, repo, h)
+			if err != nil {
+				return "", err
+			}
+			return value, repo.Storer.RemoveReference(name)
+		})
+		if !errors.Is(err, ErrNativeReferencesChanged) {
+			t.Fatalf("a guard vouched for evidence that changed under it: %v", err)
+		}
+	})
+	t.Run("reused guard", func(t *testing.T) {
+		repo, h, name, _ := observationFixture(t)
+		pass, _ := withNativePass(WithReadSession(context.Background()))
+		task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "t", Namespace: "ns", UID: "task-uid", ResourceVersion: "1"}}
+		guard := func() error {
+			_, err := ReuseVerifiedInput(pass, repo, "executor", []any{task}, func() error { return nil }, func() (string, error) { return observedBlob(pass, repo, h) })
+			return err
+		}
+		if err := guard(); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Storer.RemoveReference(name); err != nil {
+			t.Fatal(err)
+		}
+		if err := guard(); err != nil {
+			t.Fatal(err)
+		}
+		if err := fenceNativePass(pass); !errors.Is(err, ErrNativeReferencesChanged) {
+			t.Fatalf("a write after a reused guard went out unfenced: %v", err)
+		}
+	})
+	t.Run("API write", func(t *testing.T) {
+		repo, h, name, _ := observationFixture(t)
+		api, rt := newReadSessionAPI()
+		pass, _ := withNativePass(WithReadSession(context.Background()))
+		if _, err := observedBlob(pass, repo, h); err != nil {
+			t.Fatal(err)
+		}
+		sessionRequest(t, pass, rt, http.MethodGet, sessionTasks)
+		if err := repo.Storer.RemoveReference(name); err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequestWithContext(pass, http.MethodPatch, "https://api.test"+sessionTasks+"/t", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := rt.RoundTrip(req); !errors.Is(err, ErrNativeReferencesChanged) {
+			t.Fatalf("an API write went out on unfenced evidence: %v", err)
+		}
+		if api.calls[http.MethodPatch+" "+sessionTasks+"/t"] != 0 {
+			t.Fatal("the unfenced write reached the API")
 		}
 	})
 }

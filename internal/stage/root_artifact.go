@@ -156,7 +156,7 @@ func retainRootArtifact(ctx context.Context, repo *gogit.Repository, name plumbi
 	if !errors.Is(err, plumbing.ErrReferenceNotFound) {
 		return err
 	}
-	if err := repo.Storer.SetReference(plumbing.NewHashReference(name, hash)); err != nil {
+	if err := writeNative(ctx, repo, func() error { return repo.Storer.SetReference(plumbing.NewHashReference(name, hash)) }); err != nil {
 		return err
 	}
 	current, err = repo.Storer.Reference(name)

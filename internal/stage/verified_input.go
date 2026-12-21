@@ -22,7 +22,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"reflect"
 	"slices"
 
@@ -57,11 +56,11 @@ import (
 func ReuseVerifiedInput[T any](ctx context.Context, repo *gogit.Repository, lane string, objects []any, fence func() error, verify func() (T, error)) (T, error) {
 	session := readSessionFrom(ctx)
 	if session == nil || fence == nil {
-		return verify()
+		return fencedVerification(ctx, verify)
 	}
 	key, ok := verificationKey(lane, objects)
 	if !ok {
-		return verify()
+		return fencedVerification(ctx, verify)
 	}
 	session.mu.Lock()
 	kept, found := session.verified[key]
@@ -73,12 +72,15 @@ func ReuseVerifiedInput[T any](ctx context.Context, repo *gogit.Repository, lane
 			if err := fence(); err != nil {
 				return value, err
 			}
-			if catalog, ok := nativeReferenceCatalog(repo); !ok || catalog != kept.catalog {
+			if catalog, ok := nativeReferenceCatalog(ctx, repo); !ok || catalog != kept.catalog {
 				return value, nil
 			}
 			reused = true
 			return value, json.Unmarshal(kept.answer, &value)
 		})
+		if err == nil && reused {
+			relyOnNativePass(ctx, repo)
+		}
 		if err != nil || reused {
 			return value, err
 		}
@@ -86,14 +88,17 @@ func ReuseVerifiedInput[T any](ctx context.Context, repo *gogit.Repository, lane
 		delete(session.verified, key)
 		session.mu.Unlock()
 	}
-	catalog, ok := nativeReferenceCatalog(repo)
+	catalog, ok := nativeReferenceCatalog(ctx, repo)
 	if !ok {
-		return verify()
+		return fencedVerification(ctx, verify)
 	}
 	session.mu.Lock()
 	writes := session.allWrites
 	session.mu.Unlock()
 	value, err := verify()
+	if err == nil {
+		err = fenceNativePass(ctx)
+	}
 	if err != nil {
 		return value, err
 	}
@@ -107,6 +112,16 @@ func ReuseVerifiedInput[T any](ctx context.Context, repo *gogit.Repository, lane
 	}
 	session.mu.Unlock()
 	return value, nil
+}
+
+// fencedVerification runs verify and then fences the native pass it read
+// through, so a guard never vouches for evidence no fence has checked.
+func fencedVerification[T any](ctx context.Context, verify func() (T, error)) (T, error) {
+	value, err := verify()
+	if err == nil {
+		err = fenceNativePass(ctx)
+	}
+	return value, err
 }
 
 // verifiedAnswer is a kept verification: the reference catalog read before it
@@ -150,11 +165,14 @@ func verificationKey(lane string, objects []any) (string, bool) {
 }
 
 // nativeReferenceCatalog digests every reference of the original storer, never
-// a buffered observation view. A missing repository or an oversized or
-// unreadable catalog has no digest.
-func nativeReferenceCatalog(repo *gogit.Repository) (string, bool) {
+// a buffered observation view; inside a native pass, the pass's catalog of it.
+// A missing repository or an oversized or unreadable catalog has no digest.
+func nativeReferenceCatalog(ctx context.Context, repo *gogit.Repository) (string, bool) {
 	if repo == nil {
 		return "", false
+	}
+	if digest, ok, inPass := passReferenceCatalog(ctx, repo); inPass {
+		return digest, ok
 	}
 	storer := repo.Storer
 	for {
@@ -164,20 +182,17 @@ func nativeReferenceCatalog(repo *gogit.Repository) (string, bool) {
 		}
 		storer = scoped.nativeObjectObservation().Storer
 	}
-	iter, err := storer.IterReferences()
-	if err != nil {
+	refs, within, err := nativeObservationReferences(ctx, storer)
+	if err != nil || !within {
 		return "", false
 	}
-	defer iter.Close()
-	var refs []string
-	for {
-		ref, err := iter.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil || len(refs) >= nativeObservationReferenceLimit {
-			return "", false
-		}
+	return digestReferences(refs), true
+}
+
+// digestReferences digests a catalog independent of its order.
+func digestReferences(references map[plumbing.ReferenceName]*plumbing.Reference) string {
+	refs := make([]string, 0, len(references))
+	for _, ref := range references {
 		target := ref.Hash().String()
 		if ref.Type() == plumbing.SymbolicReference {
 			target = "ref: " + ref.Target().String()
@@ -189,5 +204,5 @@ func nativeReferenceCatalog(repo *gogit.Repository) (string, bool) {
 	for _, ref := range refs {
 		_, _ = fmt.Fprintf(sum, "%s\x00", ref)
 	}
-	return hex.EncodeToString(sum.Sum(nil)), true
+	return hex.EncodeToString(sum.Sum(nil))
 }

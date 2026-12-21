@@ -184,7 +184,9 @@ func (w StageAcceptanceWriter) retain(ctx context.Context, record *StageAcceptan
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	return gitops.RetainStageAcceptance(ctx, root.Name(), record.Stage.UID, record.Execution.ID, hash.String())
+	return writeNative(ctx, w.Repository, func() error {
+		return gitops.RetainStageAcceptance(ctx, root.Name(), record.Stage.UID, record.Execution.ID, hash.String())
+	})
 }
 
 func decodeStageAcceptance(raw []byte) (*StageAcceptance, error) {

@@ -91,6 +91,9 @@ func (t readSessionTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	}
 	resource, cacheable := sessionResource(req.URL.Path)
 	if req.Method != http.MethodGet {
+		if err := fenceNativePass(req.Context()); err != nil {
+			return nil, err
+		}
 		session.drop(resource)
 		defer session.drop(resource)
 		return t.next.RoundTrip(req)

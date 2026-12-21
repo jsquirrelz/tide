@@ -125,35 +125,40 @@ func overwriteObservedBlob(t *testing.T, dir string, h plumbing.Hash) {
 		t.Fatal(err)
 	}
 }
+
+// nativeEvidenceChanges are the changes to retained native evidence an
+// observation, or a native pass, must refuse to vouch for.
+var nativeEvidenceChanges = []struct {
+	name   string
+	change func(*testing.T, *gogit.Repository, plumbing.Hash, plumbing.ReferenceName, string)
+}{
+	{"removed reference", func(t *testing.T, r *gogit.Repository, h plumbing.Hash, n plumbing.ReferenceName, d string) {
+		if err := r.Storer.RemoveReference(n); err != nil {
+			t.Fatal(err)
+		}
+	}},
+	{"moved reference", func(t *testing.T, r *gogit.Repository, h plumbing.Hash, n plumbing.ReferenceName, d string) {
+		if err := r.Storer.SetReference(plumbing.NewHashReference(n, plumbing.NewHash("1111111111111111111111111111111111111111"))); err != nil {
+			t.Fatal(err)
+		}
+	}},
+	{"added reference", func(t *testing.T, r *gogit.Repository, h plumbing.Hash, n plumbing.ReferenceName, d string) {
+		if err := r.Storer.SetReference(plumbing.NewHashReference("refs/tide/observation/new", h)); err != nil {
+			t.Fatal(err)
+		}
+	}},
+	{"removed object", func(t *testing.T, r *gogit.Repository, h plumbing.Hash, n plumbing.ReferenceName, d string) {
+		if err := os.Remove(filepath.Join(d, "objects", h.String()[:2], h.String()[2:])); err != nil {
+			t.Fatal(err)
+		}
+	}},
+	{"same hash object tamper", func(t *testing.T, r *gogit.Repository, h plumbing.Hash, n plumbing.ReferenceName, d string) {
+		overwriteObservedBlob(t, d, h)
+	}},
+}
+
 func TestNativeObservationFencesChangesDuringRead(t *testing.T) {
-	for _, test := range []struct {
-		name   string
-		change func(*testing.T, *gogit.Repository, plumbing.Hash, plumbing.ReferenceName, string)
-	}{
-		{"removed reference", func(t *testing.T, r *gogit.Repository, h plumbing.Hash, n plumbing.ReferenceName, d string) {
-			if err := r.Storer.RemoveReference(n); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"moved reference", func(t *testing.T, r *gogit.Repository, h plumbing.Hash, n plumbing.ReferenceName, d string) {
-			if err := r.Storer.SetReference(plumbing.NewHashReference(n, plumbing.NewHash("1111111111111111111111111111111111111111"))); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"added reference", func(t *testing.T, r *gogit.Repository, h plumbing.Hash, n plumbing.ReferenceName, d string) {
-			if err := r.Storer.SetReference(plumbing.NewHashReference("refs/tide/observation/new", h)); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"removed object", func(t *testing.T, r *gogit.Repository, h plumbing.Hash, n plumbing.ReferenceName, d string) {
-			if err := os.Remove(filepath.Join(d, "objects", h.String()[:2], h.String()[2:])); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"same hash object tamper", func(t *testing.T, r *gogit.Repository, h plumbing.Hash, n plumbing.ReferenceName, d string) {
-			overwriteObservedBlob(t, d, h)
-		}},
-	} {
+	for _, test := range nativeEvidenceChanges {
 		t.Run(test.name, func(t *testing.T) {
 			repo, h, name, dir := observationFixture(t)
 			result, err := ObserveNativeRead(context.Background(), repo, func(view *gogit.Repository) (string, error) {

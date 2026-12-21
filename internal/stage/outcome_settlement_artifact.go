@@ -152,10 +152,9 @@ func (w OutcomeSettlementWriter) retain(ctx context.Context, record *OutcomeSett
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	if err := gitops.RetainStageOutcomeSettlement(ctx, root.Name(), record.Stage.UID, record.Execution.ID, hash.String()); err != nil {
-		return err
-	}
-	return nil
+	return writeNative(ctx, w.Repository, func() error {
+		return gitops.RetainStageOutcomeSettlement(ctx, root.Name(), record.Stage.UID, record.Execution.ID, hash.String())
+	})
 }
 
 func outcomeSettlementReference(uid, id string) plumbing.ReferenceName {

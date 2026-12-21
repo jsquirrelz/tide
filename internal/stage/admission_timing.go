@@ -62,7 +62,7 @@ func WithAdmissionTiming(ctx context.Context, observe func(AdmissionTiming)) con
 
 func validAdmissionOperation(op string) bool {
 	switch op {
-	case "dispatch", "current-read", "ancestry-read", "lease-acquire", "lease-session", "lease-initial-read", "lease-initial-refresh", "lease-work", "lease-renew", "lease-release", "repository-open", "prepare", "input-read", "verify-input", "reservation-check", "reserve", "claim", "job-check", "job-build", "job-create", "job-bind", "activate", "native-observation", "native-revalidation", "preparation-input", "intent-persist", "loop-append", "task-proof-unbuffered", "task-proof-noncanonical", "task-proof-reuse", "task-proof-read", "verify-reuse":
+	case "dispatch", "current-read", "ancestry-read", "lease-acquire", "lease-session", "lease-initial-read", "lease-initial-refresh", "lease-work", "lease-renew", "lease-release", "repository-open", "prepare", "input-read", "verify-input", "reservation-check", "reserve", "claim", "job-check", "job-build", "job-create", "job-bind", "activate", "native-observation", nativeRevalidation, "native-catalog", "preparation-input", "intent-persist", "loop-append", "task-proof-unbuffered", "task-proof-noncanonical", "task-proof-reuse", "task-proof-read", "verify-reuse":
 		return true
 	}
 	return false

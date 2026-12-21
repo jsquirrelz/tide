@@ -208,7 +208,9 @@ func (w VerificationLoopWriter) retain(ctx context.Context, event *VerificationL
 	if err := root.Close(); err != nil {
 		return nil, err
 	}
-	if err := tidegit.RetainStageVerificationLoopEvent(ctx, path, event.Stage.UID, event.LoopID, event.Sequence, hash.String()); err != nil {
+	if err := writeNative(ctx, w.Repository, func() error {
+		return tidegit.RetainStageVerificationLoopEvent(ctx, path, event.Stage.UID, event.LoopID, event.Sequence, hash.String())
+	}); err != nil {
 		return nil, err
 	}
 	return &tidev1.StageArtifactRef{Path: verificationLoopPath, Commit: hash.String(), SHA256: plannerInputDigest(raw), SourceUID: event.Stage.UID, ExecutionID: event.LoopID}, nil

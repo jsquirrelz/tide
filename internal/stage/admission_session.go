@@ -90,5 +90,11 @@ func (l *AdmissionLease) runWithRenewals(ctx context.Context, interval time.Dura
 		defer stop()
 		result = errors.Join(result, cause, MeasureAdmissionError(cleanupCtx, "lease-release", func() error { return l.Release(cleanupCtx) }))
 	}()
-	return MeasureAdmissionError(workCtx, "lease-work", func() error { return work(WithReadSession(workCtx)) })
+	return MeasureAdmissionError(workCtx, "lease-work", func() error {
+		passCtx, finish := withNativePass(WithReadSession(workCtx))
+		if err := work(passCtx); err != nil {
+			return err
+		}
+		return finish(passCtx)
+	})
 }
