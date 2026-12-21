@@ -35,6 +35,8 @@ class Cluster(qualify.Runner):
         self.docs, self.deleted = [], []
         # Inference fixture holds: hold name -> the time it was released; absent while closed.
         self.opened, self.gate_log = {}, []
+        # The webhook refuses connections until this time; a 'webhook-starting' rollout serves 15 s after its Pod is Ready.
+        self.serving_at = 0.
 
     def clock(self):
         return self.now
@@ -167,6 +169,9 @@ class Cluster(qualify.Runner):
             return self.upgrade(json.loads(pathlib.Path(args[args.index('--values') + 1]).read_text()))
         if args[0] == 'sh' and 'EXIT=' in args[2]:
             return self.call(args[4:], seconds, input_bytes, limit, allow_nonzero) + b'\nEXIT=0\n'
+        if args[0] == 'sh' and self.now < self.serving_at:
+            return (b'Error from server (InternalError): Internal error occurred: failed calling webhook: '
+                    b'failing closed: connect: connection refused')
         if args[0] == 'sh':
             value = json.loads(input_bytes)
             refused = value['spec'].get('topologyMode') == 'stages' and not self.flags[0]
@@ -183,6 +188,8 @@ class Cluster(qualify.Runner):
         spec = copy.deepcopy(manager['spec']['template']['spec'])
         spec['containers'][0]['args'] = [f'--stage-{n}-enabled={str(on).lower()}' for n, on in zip(('admission', 'dispatch'), self.flags)]
         self.add(dict(kind='Pod', metadata=dict(name='manager'), spec=spec), conditions=[dict(type='Ready', status='True')])
+        if self.fault == 'webhook-starting':
+            self.serving_at = self.now + 15
         for d in self.docs:
             if d['kind'] in qualify.CLUSTER_PATHS and (d['kind'], d['metadata']['name']) not in self.objects:
                 d = copy.deepcopy(d)
@@ -196,6 +203,8 @@ class Cluster(qualify.Runner):
 
     def tide(self, args, allow_nonzero):
         manifest = json.loads(pathlib.Path(args[args.index('-f') + 1]).read_text())
+        if self.now < self.serving_at:
+            raise qualify.Failure('direct process nonzero exit')
         if args[0] == 'apply':
             self.add(manifest)
             return b''
@@ -465,6 +474,18 @@ class ProtocolTests(unittest.TestCase):
         lists = [c for c in cluster.commands if c[0] == 'kubectl' and c[6:8] == ['get', qualify.CLUSTER_LIST]]
         self.assertLessEqual(len(lists), 5, 'install, adoption, two retirements and the final check')
         self.assertEqual(self.evidence(q)['cleanup']['clusterObjects'], len(q.ledger['created']))
+
+    def test_a_rollout_ends_only_once_its_webhook_answers(self):
+        """sweep-4fb644c0 a07-merge: tide apply right after a Ready rollout failed closed with connection refused."""
+        q, cluster = self.qualification('webhook-starting')
+        q.prepare()
+        for admission, dispatch in ((False, False), (True, True)):
+            with self.subTest(admission=admission):
+                rollout = q.switch(admission, dispatch)
+                self.assertGreaterEqual(cluster.now, cluster.serving_at)
+                self.assertEqual(rollout['webhook'], dict(legacy='allowed', stages='allowed' if admission else 'stage admission is disabled'))
+        manifest = q.write('probe.json', qualify.shared.raw(qualify.stage_project(target(), 'after-rollout')))
+        q.command('tide apply', q.tide_args('apply', '-f', str(manifest)))
 
     def test_existing_cluster_object_is_never_adopted(self):
         q, cluster = self.qualification()

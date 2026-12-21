@@ -962,7 +962,7 @@ class Admission(base.Qualification):
         with self.processes.scope(self.processes.clock() + TOTAL_SECONDS):
             self.preflight()
             self.prepare()
-            self.event('installed', rollout=self.switch(True, True), webhook=self.probe(True))
+            self.event('installed', rollout=self.switch(True, True))
             self.publish_fixtures()
             projects = dict(A04={'a04'}, A03={'neg-' + k for k in NEGATIVES} | {f'{k}-{c}' for k in LIMITS for c in ('exact', 'over')},
                             A05={'a05'})

@@ -1260,6 +1260,24 @@ class Functions(unittest.TestCase):
         self.assertEqual(failure.ROUND_JOBS, 7)
         self.assertEqual(values['subagent']['verify'], dict(posture='disabled'))
 
+    def test_install_ends_only_once_the_webhook_answers(self):
+        """sweep-4fb644c0 a07-merge: tide apply right after the manager was Ready failed closed with connection refused."""
+        with tempfile.TemporaryDirectory() as directory:
+            q = failure.Qualification(target(), directory, Clock(), lambda seconds: None, ['a06'])
+            order, container = [], dict(name='manager', image=target().images['manager'], args=[
+                '--stage-admission-enabled=true', '--stage-dispatch-enabled=true',
+                '--tournament-levels-json=' + json.dumps(dict(stage=failure.TOURNAMENT))])
+            q.verify_identity = q.adopt = lambda: None
+            q.helm = lambda *args, **kwargs: order.append('helm')
+            q.manager = lambda: dict(metadata=dict(uid='m'), spec=dict(containers=[container]))
+            q.get = lambda *args: dict(metadata=dict(uid='i'), status=dict(availableReplicas=1))
+            q.role = lambda: dict(metadata=dict(uid='r'), rules=[])
+            q.probe = lambda admission: order.append(('probe', admission)) or dict(legacy='allowed', stages='allowed')
+            q.install()
+            self.assertEqual(order, ['helm', ('probe', True)])
+            installed = next(e for e in q.events if e['step'] == 'installed')
+            self.assertEqual(installed['webhook'], dict(legacy='allowed', stages='allowed'))
+
     def test_projects(self):
         for procedure, (name, goal, attempts, _) in failure.PROCEDURES.items():
             spec = failure.failure_project(target(), name, goal, attempts)['spec']

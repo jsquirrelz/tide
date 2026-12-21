@@ -38,6 +38,8 @@ The run has one 90 minute deadline. Exit 0 means every step below passed and cle
 | Event in `evidence.json` | Observation |
 |---|---|
 | `installed` | Both switches off, the chart default. The webhook refuses a new Stage Project and accepts a legacy one |
+
+Every rollout (`switch`) ends only once the new manager's webhook answers a server dry run of both topologies, recorded as the rollout's `webhook`. A Ready manager Pod can still refuse every write with `connection refused` while its webhook server starts (sweep-4fb644c0 a07-merge). `failure.py` installs its own release and ends its install with the same probe.
 | `legacy` | An existing manifest without `topologyMode` completes and its boundary push lands (`BoundaryPushed`, `lastPushedSHA`): the push starts only after `Complete`, so the source view is recorded once both are final. A second legacy Project has an executor running |
 | `import` | Review creates nothing, a wrong digest creates nothing, the reviewed digest creates a new UID with zero spend |
 | `configuration` (three) | `admission-off`, `dispatch-off`, `both-off`. Legacy and Stage executors run in the same snapshot, the manager Pod rotates, and the same Stage container continues and settles once at its exact cost. Conditions, webhook and `tide watch` agree. One legacy executor settles and the next one starts |

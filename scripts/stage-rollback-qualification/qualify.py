@@ -915,7 +915,12 @@ class Qualification:
         return pods[0] if ready else None
 
     def switch(self, admission, dispatch):
-        """Roll the release to one configuration and prove that its manager Pod is new."""
+        """Roll the release to one configuration and prove that its manager Pod is new and its webhook answers.
+
+        A Ready manager Pod does not mean its webhook serves: the API server can still
+        refuse every write with `connection refused` (sweep-4fb644c0 a07-merge), so the
+        rollout ends only once the webhook answers both topologies (see probe).
+        """
         self.verify_identity()
         previous = None
         if self.switches is not None:
@@ -937,10 +942,11 @@ class Qualification:
                 raise Failure('manager runs without the requested switch: ' + flag)
         if container['image'] != self.target.images['manager']:
             raise Failure('manager image differs from its digest')
+        webhook = self.probe(admission)
         role = self.get('clusterrole', self.target.namespace + '-manager-role')
         return dict(admission=admission, dispatch=dispatch, managerPodUID=pod['metadata']['uid'],
                     previousManagerPodUID=previous and previous['metadata']['uid'],
-                    managerRoleUID=role['metadata']['uid'], managerRulesSHA256=shared.sha(shared.raw(role['rules'])))
+                    managerRoleUID=role['metadata']['uid'], managerRulesSHA256=shared.sha(shared.raw(role['rules'])), webhook=webhook)
 
     # -- observations
 
@@ -1205,12 +1211,12 @@ class Qualification:
         with self.processes.scope(self.processes.clock() + TOTAL_SECONDS + (HOLD_SECONDS if self.pause else 0)):
             self.preflight()
             self.prepare()
-            self.event('installed', rollout=self.switch(False, False), webhook=self.probe(False),
+            self.event('installed', rollout=self.switch(False, False),
                        fixtureSHA256={name: shared.sha(text.encode()) for name, text in hold_fixture_files().items()})
             # Only the inspecting executor waits on the driver; any other executor answers at once.
             self.gates(plain=True)
             source = self.start_legacy()
-            self.event('enabled', rollout=self.switch(True, True), webhook=self.probe(True))
+            self.event('enabled', rollout=self.switch(True, True))
             retained = self.import_project(source)
             for index, (label, admission, dispatch) in enumerate(CONFIGURATIONS):
                 self.configuration(label, admission, dispatch, HOLDS[index], HOLDS[index + 1])

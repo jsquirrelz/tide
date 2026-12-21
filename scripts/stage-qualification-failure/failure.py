@@ -917,8 +917,10 @@ class Qualification(base.Qualification):
             value = self.get('deployment', 'inference', '-n', self.target.namespace)
             return value if value and value.get('status', {}).get('availableReplicas') == 1 else None
         fixture = self.wait('fault fixture', inference, 300)
+        # A Ready manager can still refuse every write until its webhook serves.
+        webhook = self.probe(True)
         role = self.role()
-        self.event('installed', managerPodUID=pod['metadata']['uid'], managerRoleUID=role['metadata']['uid'],
+        self.event('installed', managerPodUID=pod['metadata']['uid'], managerRoleUID=role['metadata']['uid'], webhook=webhook,
                    managerRulesSHA256=shared.sha(shared.raw(role['rules'])), tournament=levels[0]['stage'],
                    faultFixtureSHA256=shared.sha((HERE / 'fault_server.py').read_bytes()),
                    inferenceDeploymentUID=fixture['metadata']['uid'])
