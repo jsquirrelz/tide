@@ -484,7 +484,12 @@ func TestStageTaskNotificationTargetsOriginalContainingStage(t *testing.T) {
 			case "no Stage":
 				task.Spec.StageRef = nil
 			}
+			reads := &apiReads{Reader: r.APIReader, scheme: r.Client.Scheme(), counts: map[string]int{}}
+			r.APIReader = reads
 			requests := r.taskContainingStage(context.Background(), task)
+			if len(reads.counts) != 0 {
+				t.Errorf("Task notification read past the informer cache: %s", formatBudget(reads.counts, 1))
+			}
 			shouldWake := scenario == "current" || scenario == "old revision still wakes original"
 			if shouldWake && (len(requests) != 1 || requests[0].NamespacedName != client.ObjectKeyFromObject(scope)) || !shouldWake && len(requests) != 0 {
 				t.Fatal("notification used mutable names or unrelated lineage", requests)

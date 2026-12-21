@@ -297,10 +297,7 @@ func (r *StageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.APIReader == nil {
 		r.APIReader = mgr.GetAPIReader()
 	}
-	for index, extract := range map[string]client.IndexerFunc{
-		stageProjectUIDIndex: func(obj client.Object) []string { return []string{obj.(*tidev1.Stage).Spec.ProjectRef.UID} },
-		stageParentUIDIndex:  func(obj client.Object) []string { return []string{obj.(*tidev1.Stage).Spec.ParentRef.UID} },
-	} {
+	for index, extract := range stageIndexes {
 		if err := mgr.GetFieldIndexer().IndexField(context.Background(), &tidev1.Stage{}, index, extract); err != nil {
 			return err
 		}
@@ -308,17 +305,13 @@ func (r *StageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.acceptanceWakes == nil {
 		r.acceptanceWakes = make(chan event.GenericEvent, 64)
 	}
-	return ctrl.NewControllerManagedBy(mgr).
-		For(&tidev1.Stage{}).
-		Owns(&batchv1.Job{}).
-		Watches(&tidev1.Project{}, handler.EnqueueRequestsFromMapFunc(r.relatedStages)).
-		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.relatedStages)).
-		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.taskContainingStage)).
-		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.stageEvidenceDependents), builder.WithPredicates(newNativeStageEvidenceChangedPredicate())).
-		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.stageEvidenceDependents), builder.WithPredicates(newNativeTaskEvidenceChangedPredicate())).
-		WatchesRawSource(source.Channel(r.acceptanceWakes, handler.EnqueueRequestsFromMapFunc(r.stageEvidenceDependents))).
-		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.verifierWaitingStages), builder.WithPredicates(newVerifierReleasedPredicate())).
-		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.verifierWaitingStages), builder.WithPredicates(newVerifierReleasedPredicate())).
+	b := ctrl.NewControllerManagedBy(mgr).
+		For(&tidev1.Stage{}, builder.WithPredicates(stageSelfWakePredicate())).
+		Owns(&batchv1.Job{})
+	for _, watch := range r.stageWatches() {
+		b = b.Watches(watch.object, handler.EnqueueRequestsFromMapFunc(watch.mapper), builder.WithPredicates(watch.predicate))
+	}
+	return b.WatchesRawSource(source.Channel(r.acceptanceWakes, handler.EnqueueRequestsFromMapFunc(r.stageEvidenceDependents))).
 		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles, RateLimiter: reconcileRateLimiter()}).
 		Named("stage").Complete(r)
 }

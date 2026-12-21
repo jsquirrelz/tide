@@ -153,8 +153,16 @@ func TestNativeScopeEvidenceWakesStageDependents(t *testing.T) {
 	if err := tidev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, first, nested, planner, executor, unrelated, planned, wrongUID, foreign, work, afterWork).Build()
-	r := &StageReconciler{Client: c, APIReader: nativeDependentListReader{Reader: c}}
+	c := withStageIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, first, nested, planner, executor, unrelated, planned, wrongUID, foreign, work, afterWork)).Build()
+	// Notifications map from the informer cache: a read past it per event
+	// multiplies with every status write in the Project.
+	reads := &apiReads{Reader: nativeDependentListReader{Reader: c}, scheme: scheme, counts: map[string]int{}}
+	r := &StageReconciler{Client: c, APIReader: reads}
+	defer func() {
+		if len(reads.counts) != 0 {
+			t.Errorf("evidence mapping read past the informer cache: %s", formatBudget(reads.counts, 1))
+		}
+	}()
 	names := func(requests []reconcile.Request) map[string]bool {
 		got := map[string]bool{}
 		for _, request := range requests {
@@ -243,6 +251,9 @@ func TestNativeStageEvidenceWatchPredicate(t *testing.T) {
 		{"replacement", func(x *tidev1.Stage) { x.UID = "replacement-uid" }, true},
 		{"deleting", func(x *tidev1.Stage) { x.DeletionTimestamp = &metav1.Time{Time: time.Unix(100, 0)} }, true},
 		{"resourceVersion only", func(x *tidev1.Stage) { x.ResourceVersion = "new" }, false},
+		{"hold published", func(x *tidev1.Stage) {
+			x.Status.Conditions = append(x.Status.Conditions, metav1.Condition{Type: stageWaitingCondition, Status: metav1.ConditionTrue, Reason: "LeaseContended"})
+		}, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			next := old.DeepCopy()

@@ -49,21 +49,22 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 	if !r.StageAdmissionEnabled && (current.Status.AdmittedRevision == nil || replacing) {
 		return r.recordStagePublicationHold(ctx, &current, stageAdmissionDisabledReason, "Planner settlement is retained. New revision admission is disabled in this manager")
 	}
-	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &current)
-	if err != nil {
-		return err
-	}
 	repo, err := r.stageRepository(&current)
 	if err != nil {
 		return err
 	}
 	// An admitted revision is only reverified. A clean read needs no
 	// publication authority and must not contend with new work for the Project
-	// Lease; any failure repeats the verification under it.
+	// Lease; any failure repeats the verification under it. Verification reads
+	// its own ancestry, so the Lease path alone reads it here.
 	if current.Status.AdmittedRevision != nil && !replacing {
 		if _, _, err := stageadmission.VerifyStageMaterialization(ctx, r.APIReader, repo, &current); err == nil {
 			return nil
 		}
+	}
+	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, &current)
+	if err != nil {
+		return err
 	}
 	lease, err := acquireStageWork(ctx, "plan-publication", r.APIReader, r.Client, ancestry.Project)
 	if err != nil {

@@ -158,14 +158,15 @@ func (r *StageReconciler) observeStageOutcomeDispatch(ctx context.Context, prepa
 }
 
 // Task acceptance, settlement and replacement notifications wake the exact
-// original containing Stage. Current sealed input supplies authority later.
+// original containing Stage, matched in the informer cache. Current sealed
+// input supplies authority later.
 func (r *StageReconciler) taskContainingStage(ctx context.Context, object client.Object) []reconcile.Request {
 	task, ok := object.(*tidev1.Task)
-	if !ok || task.Spec.StageRef == nil || task.Spec.ProjectRef == nil || task.Spec.PlanRef != "" || r.APIReader == nil {
+	if !ok || task.Spec.StageRef == nil || task.Spec.ProjectRef == nil || task.Spec.PlanRef != "" {
 		return nil
 	}
 	var parent tidev1.Stage
-	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.StageRef.Name}, &parent); err != nil {
+	if err := r.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.StageRef.Name}, &parent); err != nil {
 		return nil
 	}
 	if string(parent.UID) != task.Spec.StageRef.UID || parent.Spec.ProjectRef != *task.Spec.ProjectRef || parent.UID == "" {
