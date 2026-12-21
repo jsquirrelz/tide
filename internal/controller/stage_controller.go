@@ -36,9 +36,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/source"
 )
 
 const stageProjectUIDIndex = "stage.controller.projectUID"
@@ -66,6 +68,9 @@ type StageReconciler struct {
 	// optimistic resourceVersion fences serialize their shared writes.
 	MaxConcurrentReconciles int
 	Deps                    PlannerReconcilerDeps
+	// acceptanceWakes carries Stages whose acceptance receipt was just
+	// retained, so waiting parents and dependents run before their poll.
+	acceptanceWakes chan event.GenericEvent
 }
 
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=stages,verbs=get;list;watch;create;update;patch;delete
@@ -298,6 +303,9 @@ func (r *StageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			return err
 		}
 	}
+	if r.acceptanceWakes == nil {
+		r.acceptanceWakes = make(chan event.GenericEvent, 64)
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&tidev1.Stage{}).
 		Owns(&batchv1.Job{}).
@@ -306,6 +314,7 @@ func (r *StageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.taskContainingStage)).
 		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.stageEvidenceDependents), builder.WithPredicates(newNativeStageEvidenceChangedPredicate())).
 		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.stageEvidenceDependents), builder.WithPredicates(newNativeTaskEvidenceChangedPredicate())).
+		WatchesRawSource(source.Channel(r.acceptanceWakes, handler.EnqueueRequestsFromMapFunc(r.stageEvidenceDependents))).
 		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.verifierWaitingStages), builder.WithPredicates(newVerifierReleasedPredicate())).
 		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.verifierWaitingStages), builder.WithPredicates(newVerifierReleasedPredicate())).
 		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles, RateLimiter: reconcileRateLimiter()}).

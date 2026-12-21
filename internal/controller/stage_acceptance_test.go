@@ -36,6 +36,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 )
 
 func TestStageAcceptanceObservationRetryBoundary(t *testing.T) {
@@ -400,8 +401,19 @@ func TestStageAcceptanceControllerRecoversAcceptedConditionResponse(t *testing.T
 			receipt, spent := s.Status.VerificationExecution.DeepCopy(), p.Status.Budget.CostSpentCents
 			fault := &outcomeTerminalPatchFault{Client: r.Client, after: after, failure: errors.New("lost accepted condition response")}
 			r.Client, r.APIReader = fault, fault
+			r.acceptanceWakes = make(chan event.GenericEvent, 1)
 			if _, err := r.Reconcile(ctx, request); !errors.Is(err, fault.failure) || !fault.fired {
 				t.Fatal("accepted condition write cut not exercised", err)
+			}
+			// Waiting parents consume the retained receipt. They are woken even
+			// when its Ready observation is lost and no Stage update is watched.
+			select {
+			case woken := <-r.acceptanceWakes:
+				if woken.Object.GetUID() != s.UID {
+					t.Fatal("receipt retention woke the dependents of another Stage")
+				}
+			default:
+				t.Fatal("receipt retention did not wake the Stages waiting on it")
 			}
 			repo, err := r.stageRepository(s)
 			if err != nil {

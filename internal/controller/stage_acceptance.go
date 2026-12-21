@@ -32,6 +32,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/uuid"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 )
 
 // Accounting and stopped-work recovery precede acceptance. New publication
@@ -97,10 +98,30 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 		}
 		return r.recordStageAcceptance(ctx, repo, current, lease)
 	})
+	// Parents and dependents consume the retained receipt, not the Ready
+	// observation, which can lag it when a later check in this session fails.
+	if missing {
+		if _, _, readErr := stageadmission.ReadStageAcceptance(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, owner, e.ID); readErr == nil {
+			r.wakeAcceptanceDependents(scope)
+		}
+	}
 	return true, result, err
 }
 
 const stageAcceptedReason = "StageAccepted"
+
+// wakeAcceptanceDependents notifies, without blocking, the Stages that wait on
+// this Stage's acceptance receipt. A notification carries no authority; a full
+// buffer or an unwired reconciler leaves the waiters to their polling backstop.
+func (r *StageReconciler) wakeAcceptanceDependents(scope *tidev1.Stage) {
+	if r.acceptanceWakes == nil {
+		return
+	}
+	select {
+	case r.acceptanceWakes <- event.GenericEvent{Object: scope.DeepCopy()}:
+	default:
+	}
+}
 
 // A sibling can publish a new reference while an already accepted branch
 // revalidates its proof. Discard that entire observation and read once more
