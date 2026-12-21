@@ -287,10 +287,25 @@ export default function App() {
     [projects, selectedProject],
   );
 
+  // A #/plan/<name> link names a Plan, not its Project, and a fresh load
+  // auto-selects projects[0], which may hold no such Plan or live in another
+  // namespace. A Plan is read only once the selected Project's own
+  // namespace-qualified detail lists it; until then reading it would 404.
+  const projectOwnsPlan = useCallback(
+    (name: string) =>
+      projectDetail !== null &&
+      projectDetail.name === selectedProject &&
+      projectDetail.namespace === selectedNamespace &&
+      projectDetail.plans.some((p) => p.name === name),
+    [projectDetail, selectedProject, selectedNamespace],
+  );
+  const ownedPlan =
+    selectedPlan !== null && projectOwnsPlan(selectedPlan) ? selectedPlan : null;
+
   const executionPlan = useTasks(
     selectedProject,
     selectedNamespace,
-    selectedPlan,
+    ownedPlan,
   );
   const taskDetail = useTaskDetail(
     selectedProject,
@@ -305,13 +320,17 @@ export default function App() {
   // this is a small targeted fetch of the SAME existing GET plan endpoint
   // (53-04 already landed the payload; no new endpoint, no shape change).
   const [planCheckDetail, setPlanCheckDetail] = useState<PlanDetail | null>(null);
+  const planNodeName =
+    selectedNode?.kind === "plan" && projectOwnsPlan(selectedNode.name)
+      ? selectedNode.name
+      : null;
   useEffect(() => {
-    if (!selectedNode || selectedNode.kind !== "plan") {
+    if (!planNodeName || !selectedNamespace) {
       setPlanCheckDetail(null);
       return;
     }
     let cancelled = false;
-    fetchPlan(selectedNode.name, selectedNamespace ?? undefined)
+    fetchPlan(planNodeName, selectedNamespace)
       .then((detail) => {
         if (!cancelled) setPlanCheckDetail(detail);
       })
@@ -328,7 +347,7 @@ export default function App() {
     // while the envelope/conditions sections of the same panel update.
     // The refetch is cancelled-guarded and idempotent; plan nodes are the
     // only kind that runs it.
-  }, [selectedNode, selectedNamespace, detailRefreshKey]);
+  }, [planNodeName, selectedNamespace, detailRefreshKey]);
 
   // Plan 26-04 (D-07): fetch the project-scoped global execution DAG when
   // showGlobalDAG is active. Mirrors the fetchPlan hook pattern in lib/tasks.ts.

@@ -629,3 +629,82 @@ describe("App — Test 7: projectDetail retained on transient SSE-driven refresh
     expect(screen.queryByTestId("approve-strip")).not.toBeNull();
   });
 });
+
+// ── Test 8: a fresh #/plan/<name> load reads the Plan only through its owner ──
+//
+// A #/plan/<name> link names a Plan, not its Project. On a fresh load the
+// auto-default selects projects[0], which on a shared cluster can be another
+// namespace's Project; reading the Plan against that namespace 404s. The Plan
+// is read only once the selected Project's own detail lists it.
+
+describe("App — Test 8: fresh #/plan/<name> load waits for the Plan's Project", () => {
+  const OWNER = { name: "legacy-source", namespace: "tide-rb", phase: "Running" };
+  const LISTED_FIRST = { name: "listed-first", namespace: "tide-other", phase: "Running" };
+  const detail = (p: typeof OWNER, plans: string[]) => ({
+    ...EMPTY_PROJECT_DETAIL,
+    ...p,
+    plans: plans.map((name) => ({ name, phase: "Running", parent: "ph1" })),
+  });
+
+  // Serves Plans only from the namespace that holds them, as the API does.
+  function serveCluster() {
+    const reads: { url: string; status: number }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        let status = 200;
+        let body: unknown = {};
+        if (url.startsWith("/api/v1/plans/")) {
+          if (url === "/api/v1/plans/stub-plan-1?namespace=tide-rb") {
+            body = { name: "stub-plan-1", phase: "Running", tasks: [], activeDispatchWave: null };
+          } else {
+            status = 404;
+            body = { error: "plan not found" };
+          }
+        } else if (url.startsWith("/api/v1/projects/legacy-source")) {
+          body = detail(OWNER, ["stub-plan-1"]);
+        } else if (url.startsWith("/api/v1/projects/listed-first")) {
+          body = detail(LISTED_FIRST, []);
+        }
+        reads.push({ url, status });
+        return Promise.resolve({ ok: status < 400, status, json: async () => body });
+      }) as unknown as typeof fetch,
+    );
+    return reads;
+  }
+
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import("./lib/tasks")>("./lib/tasks");
+    (useTasks as ReturnType<typeof vi.fn>).mockImplementation(actual.useTasks);
+    (useProjects as ReturnType<typeof vi.fn>).mockReturnValue({
+      projects: [LISTED_FIRST, OWNER],
+      loading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    history.replaceState(null, "", "/#/plan/stub-plan-1");
+  });
+
+  it("makes no 4xx read before and after the Plan's Project is picked", async () => {
+    const reads = serveCluster();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(reads.some((r) => r.url === "/api/v1/projects/listed-first?namespace=tide-other")).toBe(true);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(reads.filter((r) => r.url.startsWith("/api/v1/plans/"))).toEqual([]);
+
+    fireEvent.click(screen.getByTestId("project-picker-trigger"));
+    fireEvent.click(screen.getByRole("option", { name: "tide-rb/legacy-source" }));
+
+    await waitFor(() => {
+      expect(reads.filter((r) => r.url.startsWith("/api/v1/plans/"))).toEqual([
+        { url: "/api/v1/plans/stub-plan-1?namespace=tide-rb", status: 200 },
+      ]);
+    });
+    expect(reads.filter((r) => r.status >= 400)).toEqual([]);
+  });
+});
