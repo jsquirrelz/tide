@@ -296,7 +296,10 @@ class Cluster(base.Runner):
                 return
             if admission_on:
                 error = self.materialize(stage, project)
-                if error:
+                reason = error and self.bound(error)
+                if reason and 'capacity-unpublished' not in self.faults:
+                    self.park(stage, reason, error)
+                elif error:
                     self.log(stage['metadata']['name'], error)
             return
         if not admitted or not dispatch_on:
@@ -315,6 +318,23 @@ class Cluster(base.Runner):
             status['repairRevision'] = 2
             status['verificationExecution'] = dict(targetRevision=1, settled=True)
             status['conditions'] = [dict(type='Ready', status='False', reason='StageRepairRequested', message='')]
+            self.touch(stage)
+
+    @staticmethod
+    def bound(error):
+        """The reason an exhausted Project-wide bound parks under; other refusals stay errors."""
+        if error.startswith('project active capacity exceeded'):
+            return 'ProjectCapacityExceeded'
+        if error.startswith('expanded Project dependency graph exceeds'):
+            return 'ProjectGraphEdgeLimitExceeded'
+        return None
+
+    def park(self, stage, reason, error):
+        """Publish the hold as Waiting once; a parked reconcile logs nothing."""
+        conditions = stage['status'].setdefault('conditions', [])
+        want = dict(type='Waiting', status='True', reason=reason, message=error)
+        if want not in conditions:
+            conditions[:] = [c for c in conditions if c['type'] != 'Waiting'] + [want]
             self.touch(stage)
 
     @staticmethod
@@ -774,6 +794,7 @@ class ProtocolTests(Fixture):
                 'decode-records-pending': 'A03.invalid-root.duplicate-key',
                 'over-limit-admitted': 'A03.limit.stages.over',
                 'partial-over-limit': 'A03.limit.stages.over',
+                'capacity-unpublished': 'A03.limit.stages.over',
                 'webhook-allows-sealed-goal': 'A03.api.sealed-goal',
                 'stale-approval-admits': 'A05.stale-r1',
                 'stale-generation-admits': 'A05.stale-version',

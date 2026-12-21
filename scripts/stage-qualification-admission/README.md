@@ -46,7 +46,7 @@ Cleanup removes the namespace, so the driver keeps what a diagnosis needs in the
 
 A `preserved` event lists the files kept for a failed procedure. A part that cannot be read is a `preserve-failed` event (an outgoing log a `manager-log-lost` event); neither replaces the procedure's own failure. Each read is bounded at 32 MiB: a longer log fails that read and is recorded, never kept truncated.
 
-Log checks (`first-child-held`, `foreign-child-refused`, the refusals and capacity losers) need the message and the object's name on one log line. They search the kept outgoing logs and the current manager — its previous container's log too after an in-place restart — from the creation time of the object they name, so a long log's older lines neither hide a refusal nor exceed the read bound.
+Log checks (`first-child-held`, `foreign-child-refused` and the refusals) need the message and the object's name on one log line. They search the kept outgoing logs and the current manager — its previous container's log too after an in-place restart — from the creation time of the object they name, so a long log's older lines neither hide a refusal nor exceed the read bound.
 
 ## What it checks
 
@@ -73,7 +73,7 @@ Project `a04` has two root Stages: `replay` (automatic approval, two Tasks) and 
 | `invalid-root.{duplicate-key,fanout,manifest-bytes}` | The manager logs the decode refusal; no pending intent is recorded; no seal, Stage or Job; `StageReady=False/RootAdmissionPending` for the quiet window |
 | `invalid-root.{self,cycle,unknown-key}` | The graph refusal is logged; the pending intent is recorded but never sealed; no Stage or Job; same condition |
 | `limit.{stages,tasks,edges}.exact` | Two approved batches become eligible in the same manager start and both seal at exactly the limit |
-| `limit.{stages,tasks,edges}.over` | With the limit one lower, exactly one batch seals; the other logs the capacity or edge-limit refusal, keeps its pending revision, has no seal and no children; totals stay within the limit |
+| `limit.{stages,tasks,edges}.over` | With the limit one lower, exactly one batch seals; the other parks: within 60 s its Stage publishes `Waiting=True` with reason `ProjectCapacityExceeded` (Stages, Tasks) or `ProjectGraphEdgeLimitExceeded` (edges) and the bound in its message, keeps its pending revision, has no seal and no children; totals stay within the limit |
 | `api.extra-root-child` | The webhook refuses a new root Stage in a sealed root batch |
 | `api.foreign-project` | The webhook refuses a Stage whose Project UID differs |
 | `api.sealed-goal` | The webhook refuses a goal change on a sealed Stage |

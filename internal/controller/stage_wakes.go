@@ -65,7 +65,8 @@ var stageIndexes = map[string]client.IndexerFunc{
 // Job backstop, the accepted revalidation backstop) or a declared hold, so a
 // dropped wake only delays a decision the poll still reaches. Parked holds are
 // not polled; the changes they wait on (Project spec, conditions, budget,
-// rescope and deletion; Stage spec, receipts and acceptance) all still wake.
+// rescope and deletion; Stage spec, receipts and acceptance; for an exhausted
+// Project capacity or edge bound, any member's membership) all still wake.
 // An accepted Stage's backstop is long, so every API input its retained proof
 // reads wakes it: its own object and outcome Job, the Project's structure,
 // each child, and the membership view of every Stage and Task of the Project,
@@ -88,8 +89,8 @@ func (r *StageReconciler) stageWatches() []stageWatch {
 		{name: "task-evidence", object: &tidev1.Task{}, mapper: r.stageEvidenceDependents, predicate: newNativeTaskEvidenceChangedPredicate()},
 		{name: "task-verifier", object: &tidev1.Task{}, mapper: r.verifierWaitingStages, predicate: newVerifierReleasedPredicate()},
 		{name: "stage-verifier", object: &tidev1.Stage{}, mapper: r.verifierWaitingStages, predicate: newVerifierReleasedPredicate()},
-		{name: "stage-membership", object: &tidev1.Stage{}, mapper: r.acceptedProjectStages, predicate: changedPredicate(stageMembershipView)},
-		{name: "task-membership", object: &tidev1.Task{}, mapper: r.acceptedProjectStages, predicate: changedPredicate(taskMembershipView)},
+		{name: "stage-membership", object: &tidev1.Stage{}, mapper: r.membershipReaders, predicate: changedPredicate(stageMembershipView)},
+		{name: "task-membership", object: &tidev1.Task{}, mapper: r.membershipReaders, predicate: changedPredicate(taskMembershipView)},
 	}
 }
 
@@ -230,25 +231,33 @@ func nativeProjectRef(object client.Object) (tidev1.ScopeRef, bool) {
 	return tidev1.ScopeRef{}, false
 }
 
-// acceptedProjectStages wakes the accepted Stages of the changed object's
-// Project, matched in the informer cache.
-func (r *StageReconciler) acceptedProjectStages(ctx context.Context, object client.Object) []reconcile.Request {
+// membershipReaders wakes the Stages of the changed object's Project that read
+// its whole membership, matched in the informer cache: accepted Stages, whose
+// retained proof reads it, and Stages parked on an exhausted Project-wide
+// bound, which a member leaving or changing revision can free.
+func (r *StageReconciler) membershipReaders(ctx context.Context, object client.Object) []reconcile.Request {
 	projectRef, ok := nativeProjectRef(object)
 	if !ok {
 		return nil
 	}
 	var stages tidev1.StageList
 	if err := r.List(ctx, &stages, client.InNamespace(object.GetNamespace()), client.MatchingFields{stageProjectUIDIndex: projectRef.UID}); err != nil {
-		log.FromContext(ctx).Error(err, "could not list accepted Project Stages")
+		log.FromContext(ctx).Error(err, "could not list Project membership readers")
 		return nil
 	}
 	var requests []reconcile.Request
 	for i := range stages.Items {
-		if scope := &stages.Items[i]; scope.Spec.ProjectRef == projectRef && stageAcceptedCurrent(scope) {
+		if scope := &stages.Items[i]; scope.Spec.ProjectRef == projectRef && (stageAcceptedCurrent(scope) || stageParkedOnProjectBound(scope)) {
 			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
 		}
 	}
 	return requests
+}
+
+func stageParkedOnProjectBound(scope *tidev1.Stage) bool {
+	waiting := meta.FindStatusCondition(scope.Status.Conditions, stageWaitingCondition)
+	return waiting != nil && waiting.Status == metav1.ConditionTrue &&
+		(waiting.Reason == stageadmission.ProjectCapacityExceeded || waiting.Reason == stageadmission.ProjectGraphEdgeLimitExceeded)
 }
 
 func stageAcceptedCurrent(scope *tidev1.Stage) bool {

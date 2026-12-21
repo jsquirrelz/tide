@@ -97,6 +97,12 @@ LIMITS = {
     'edges': (roots(child('x', 'A03_PAIR:x'), child('y', 'A03_PAIR:y'), child('z', 'A03_HOLD', 'x', 'y')),
               'maxExpandedEdges', 4, 2, 'expanded Project dependency graph exceeds configured edge limit'),
 }
+# The losing batch parks on its exhausted bound: a requeue with no error,
+# published as the Stage's Waiting condition under this reason, never logged as a
+# reconciler error. The condition follows the losing reconcile, which the
+# contested window already outlasted; the wait only absorbs one status write.
+LIMIT_REASONS = dict(stages='ProjectCapacityExceeded', tasks='ProjectCapacityExceeded', edges='ProjectGraphEdgeLimitExceeded')
+PARKED_SECONDS = 60
 # Every limit Project's roots plan together, through the one fixture endpoint.
 # It grants a freed slot to whichever waiter polls first, in no order, so with
 # the reviewed 3 slots adm-4's stages-exact/x waited eight minutes behind later
@@ -790,11 +796,27 @@ class Admission(base.Qualification):
             loser = losers[0] if len(losers) == 1 else None
             stage = loser and next(v for v in self.snapshot()['Stage'] if v['spec']['parentAdmission']['childKey'] == loser
                                    and v['spec']['projectRef']['name'] == project_name)
-            reasons = stage and self.logged(stage['metadata']['creationTimestamp'], message, stage['metadata']['name'])
+            reasons = stage and self.parked(stage, LIMIT_REASONS[name], message)
             passed = passed and loser is not None and bool(reasons) and observed[total] <= limit and batches[loser]['children'] == [] \
                 and batches[loser]['pending'] is not None and not batches[loser]['admitted'] and not batches[loser]['seal']
         self.check(f'A03.limit.{name}.{case}', asserts,
                    dict(limit=limit, observed=observed, changed=changed, winners=winners, refusal=reasons), passed)
+
+    def parked(self, stage, reason, message):
+        """The losing Stage's Waiting condition naming its bound, or None when none appears within PARKED_SECONDS."""
+        uid = stage['metadata']['uid']
+
+        def published():
+            current = next((v for v in self.snapshot()['Stage'] if v['metadata']['uid'] == uid), None)
+            waiting = condition(current, 'Waiting')
+            met = waiting.get('status') == 'True' and waiting.get('reason') == reason and message in waiting.get('message', '')
+            return met and {k: waiting[k] for k in ('status', 'reason', 'message')}
+        try:
+            return self.wait('parked loser ' + stage['metadata']['name'], published, PARKED_SECONDS)
+        except Failure as error:
+            if not str(error).startswith('timed out: '):
+                raise
+            return None
 
     def a03_api(self, project):
         """Direct API proposals the deployed webhooks must refuse; none may persist."""

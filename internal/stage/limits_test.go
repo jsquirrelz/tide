@@ -70,13 +70,19 @@ func TestResolveLimitsRejectsInvalidValues(t *testing.T) {
 func TestProjectDependenciesHonorConfiguredStructuralLimits(t *testing.T) {
 	root := graphScope("root", "Stage", graphProject())
 	child := graphScope("child", "Stage", root.Scope)
+	// Shape bounds a proposal alone exceeds fail closed; only a Project-wide
+	// aggregate that a sibling's departure or a policy change can clear parks.
 	if err := ValidateProjectDependenciesWithLimits(graphProject(), []ProjectGraphScope{root, child}, &tidev1alpha3.StageLimits{MaxDepth: new(int32(1))}); err == nil {
 		t.Fatal("tighter depth ignored")
+	} else if _, parked := OutcomeOf(err); parked {
+		t.Fatalf("depth fault parked: %v", err)
 	}
 	a, b := graphScope("a", "Stage", graphProject()), graphScope("b", "Stage", graphProject())
 	root.Execution = []tidev1alpha3.StagePrerequisite{graphRef(a, "accepted"), graphRef(b, "accepted")}
 	if err := ValidateProjectDependenciesWithLimits(graphProject(), []ProjectGraphScope{root, a, b}, &tidev1alpha3.StageLimits{MaxDependencies: new(int32(1))}); err == nil {
 		t.Fatal("tighter declaration limit ignored")
+	} else if _, parked := OutcomeOf(err); parked {
+		t.Fatalf("declaration fault parked: %v", err)
 	}
 	left, right := graphBranch("left", 2), graphBranch("right", 2)
 	right[0].Execution = []tidev1alpha3.StagePrerequisite{graphRef(left[0], "accepted")}
@@ -85,6 +91,9 @@ func TestProjectDependenciesHonorConfiguredStructuralLimits(t *testing.T) {
 		err := ValidateProjectDependenciesWithLimits(graphProject(), scopes, &tidev1alpha3.StageLimits{MaxExpandedEdges: &limit})
 		if (err != nil) != (limit == 3) {
 			t.Fatalf("four expanded edges with limit %d: %v", limit, err)
+		}
+		if o, ok := OutcomeOf(err); err != nil && (!ok || o.Reason != "ProjectGraphEdgeLimitExceeded" || o.After != 0) {
+			t.Fatalf("exhausted edge limit is not parked: %#v", err)
 		}
 	}
 }

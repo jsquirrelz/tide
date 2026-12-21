@@ -236,7 +236,7 @@ func (g *projectGraph) checkExpandedLimits() error {
 					for _, owner := range owners {
 						seen[dag.Edge{From: target, To: owner}] = true
 						if len(seen) > g.limits.MaxExpandedEdges {
-							return fmt.Errorf("expanded Project dependency graph exceeds configured edge limit")
+							return Park(ProjectGraphEdgeLimitExceeded, fmt.Errorf("expanded Project dependency graph exceeds configured edge limit"))
 						}
 					}
 				}

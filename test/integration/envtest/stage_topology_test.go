@@ -485,23 +485,30 @@ func reconcileSuppliedOnce(work context.Context, writer client.Client, parent *t
 // Follow only the busy requeue and the Lease acquisition CAS conflict.
 // A child or seal write failure must surface on the same attempt.
 func reconcileSuppliedAfterContention(work context.Context, writer client.Client, parent *tidev1.Stage) error {
+	_, err := reconcileSuppliedPastContention(work, writer, parent)
+	return err
+}
+
+// reconcileSuppliedPastContention also returns the result that ended the
+// contention, so a caller can tell a declared hold from progress.
+func reconcileSuppliedPastContention(work context.Context, writer client.Client, parent *tidev1.Stage) (ctrl.Result, error) {
 	for range 10 {
 		result, err := reconcileSuppliedOnce(work, writer, parent)
 		if err != nil {
 			var status *apierrors.StatusError
 			if !apierrors.IsConflict(err) || !errors.As(err, &status) || status.ErrStatus.Details == nil || status.ErrStatus.Details.Kind != "leases" {
-				return err
+				return result, err
 			}
 		} else if result.RequeueAfter != time.Second {
-			return nil
+			return result, nil
 		}
 		select {
 		case <-work.Done():
-			return work.Err()
+			return ctrl.Result{}, work.Err()
 		case <-time.After(time.Second):
 		}
 	}
-	return stage.ErrAdmissionLeaseBusy
+	return ctrl.Result{}, stage.ErrAdmissionLeaseBusy
 }
 
 // Pause the first controller at an actual child Create. The other controller
@@ -530,7 +537,7 @@ func (w *pausedChildCreate) Create(ctx context.Context, obj client.Object, opts 
 }
 
 var _ = DescribeTable("Concurrent Stage admission", Label("envtest", "stage-topology"),
-	func(name string, limits *tidev1.StageLimits, rejection string) {
+	func(name string, limits *tidev1.StageLimits, reason, rejection string) {
 		project := topologyProject(name, limits)
 		repo, save := stageHistory(stageRepositoryPath(project), project)
 		const goal = "Deliver both results"
@@ -573,19 +580,27 @@ var _ = DescribeTable("Concurrent Stage admission", Label("envtest", "stage-topo
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.RequeueAfter).To(Equal(time.Second))
 		Eventually(done, "20s").Should(Receive(BeNil()))
-		err = reconcileSuppliedAfterContention(ctx, k8sClient, &parents[1])
-		Expect(err).To(MatchError(ContainSubstring(rejection)))
+		// An exhausted Project bound parks the losing batch: a requeue with no
+		// error, published as Waiting, never controller-runtime's error backoff.
+		result, err = reconcileSuppliedPastContention(ctx, k8sClient, &parents[1])
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(BeNumerically(">", time.Second))
 		for i := range parents {
 			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(&parents[i]), &parents[i])).To(Succeed())
 		}
+		waiting := meta.FindStatusCondition(parents[1].Status.Conditions, "Waiting")
+		Expect(waiting).NotTo(BeNil())
+		Expect(waiting.Status).To(Equal(metav1.ConditionTrue))
+		Expect(waiting.Reason).To(Equal(reason))
+		Expect(waiting.Message).To(ContainSubstring(rejection))
 		Expect(parents[0].Status.AdmittedRevision).NotTo(BeNil())
 		Expect(parents[1].Status.AdmittedRevision).To(BeNil())
 		Expect(parents[1].Status.PendingRevision).NotTo(BeNil())
 		verifyOnlySelectedBatch(repo, project, &parents[0])
 	},
-	Entry("one remaining Stage slot", "stage-cap", &tidev1.StageLimits{MaxActiveStages: new(int32(3))}, "Stages 4/3"),
-	Entry("two remaining Task slots", "task-cap", &tidev1.StageLimits{MaxActiveTasks: new(int32(2))}, "Tasks 4/2"),
-	Entry("one expanded execution edge", "edge-cap", &tidev1.StageLimits{MaxExpandedEdges: new(int32(1))}, "expanded Project dependency graph exceeds"),
+	Entry("one remaining Stage slot", "stage-cap", &tidev1.StageLimits{MaxActiveStages: new(int32(3))}, "ProjectCapacityExceeded", "Stages 4/3"),
+	Entry("two remaining Task slots", "task-cap", &tidev1.StageLimits{MaxActiveTasks: new(int32(2))}, "ProjectCapacityExceeded", "Tasks 4/2"),
+	Entry("one expanded execution edge", "edge-cap", &tidev1.StageLimits{MaxExpandedEdges: new(int32(1))}, "ProjectGraphEdgeLimitExceeded", "expanded Project dependency graph exceeds"),
 )
 
 var _ = Describe("Stage approval", Label("envtest", "stage-approval"), func() {

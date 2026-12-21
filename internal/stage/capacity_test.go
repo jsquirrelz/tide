@@ -53,6 +53,9 @@ func TestProposedCapacityIncludesPendingBatchOnce(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), "active capacity exceeded") {
 					t.Fatalf("capacity rejection missing: %v", err)
 				}
+				if o, ok := OutcomeOf(err); !ok || o.Reason != "ProjectCapacityExceeded" || o.After != 0 {
+					t.Fatalf("exhausted capacity is not parked: %#v", err)
+				}
 			} else if err != nil {
 				t.Fatal(err)
 			}

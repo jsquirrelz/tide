@@ -18,6 +18,13 @@ package stage
 
 import "fmt"
 
+// Reasons a batch parks on an exhausted Project-wide bound. A current member
+// leaving (culled, superseded or deleted) or a raised Project limit clears it.
+const (
+	ProjectCapacityExceeded       = "ProjectCapacityExceeded"
+	ProjectGraphEdgeLimitExceeded = "ProjectGraphEdgeLimitExceeded"
+)
+
 // Current revision members, including unsealed children, occupy admission
 // capacity. Historical superseded membership is excluded by CurrentGraph.
 // Planner completion, failure holds and deletion requests do not retire a
@@ -40,7 +47,7 @@ func (i *ProjectInventory) validateActiveCapacity(graph *CurrentProjectGraph) er
 		}
 	}
 	if stages > limits.MaxActiveStages || tasks > limits.MaxActiveTasks {
-		return fmt.Errorf("project active capacity exceeded: Stages %d/%d, Tasks %d/%d", stages, limits.MaxActiveStages, tasks, limits.MaxActiveTasks)
+		return Park(ProjectCapacityExceeded, fmt.Errorf("project active capacity exceeded: Stages %d/%d, Tasks %d/%d", stages, limits.MaxActiveStages, tasks, limits.MaxActiveTasks))
 	}
 	return nil
 }

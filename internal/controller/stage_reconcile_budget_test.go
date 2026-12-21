@@ -568,6 +568,59 @@ func TestStageWakeBudget(t *testing.T) {
 	}
 }
 
+// A batch parked on an exhausted Project capacity or edge bound is not polled.
+// A member leaving or a raised Project limit can free the bound, so each wakes
+// it; a Stage parked for another reason and a hold published elsewhere do not.
+func TestStageProjectBoundParkWakes(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := tidev1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid", Generation: 1}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
+	projectRef := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+	stage := func(name, reason string) *tidev1.Stage {
+		scope := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "test", UID: types.UID(name + "-uid"), Generation: 1}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: projectRef}}
+		if reason != "" {
+			scope.Status.Conditions = []metav1.Condition{{Type: stageWaitingCondition, Status: metav1.ConditionTrue, Reason: reason}}
+		}
+		return scope
+	}
+	winner := stage("winner", "")
+	capacity, edges := stage("capacity", stageadmission.ProjectCapacityExceeded), stage("edges", stageadmission.ProjectGraphEdgeLimitExceeded)
+	other := stage("other", "VerificationLoopExhausted")
+	c := withStageIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, winner, capacity, edges, other)).Build()
+	r := &StageReconciler{Client: c, APIReader: c}
+	parked := map[string]bool{capacity.Name: true, edges.Name: true}
+	culled := winner.DeepCopy()
+	culled.Spec.Cull = &tidev1.StageCull{}
+	deleting := winner.DeepCopy()
+	deleting.DeletionTimestamp = &metav1.Time{}
+	raised := project.DeepCopy()
+	raised.Generation, raised.Spec.StageLimits = 2, &tidev1.StageLimits{MaxActiveStages: new(int32(8))}
+	hold := winner.DeepCopy()
+	hold.Status.Conditions = []metav1.Condition{{Type: stageWaitingCondition, Status: metav1.ConditionTrue, Reason: "LeaseContended"}}
+	for _, step := range []struct {
+		name      string
+		old, next client.Object
+		woken     bool
+	}{
+		{"sibling culled", winner, culled, true},
+		{"sibling deleting", winner, deleting, true},
+		{"Project limit raised", project, raised, true},
+		{"sibling hold published", winner, hold, false},
+	} {
+		got := r.stageWakes(context.Background(), step.old, step.next)
+		for name := range parked {
+			if got[name] != step.woken {
+				t.Errorf("%s: %s woken %v, want %v", step.name, name, got[name], step.woken)
+			}
+		}
+		if got[other.Name] && step.name != "Project limit raised" {
+			t.Errorf("%s woke a Stage parked on another bound", step.name)
+		}
+	}
+}
+
 // Every wake costs a full Task reconcile. Mapping a notification must not read
 // past the informer cache, and an accepted Task, which polls only as a
 // backstop, must wake on every input its retained proof reads: the Project's
