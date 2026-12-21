@@ -46,6 +46,11 @@ type readSession struct {
 	// writes counts the writes sent per resource, so a read that was in
 	// flight while one was sent is not stored.
 	writes map[string]int
+	// verified holds successful guard verifications (ReuseVerifiedInput).
+	// Every write the session sends, to any resource, drops them all;
+	// allWrites counts those writes for verifications in flight.
+	verified  map[string]verifiedAnswer
+	allWrites int
 }
 
 type sessionResponse struct {
@@ -58,7 +63,7 @@ type readSessionKey struct{}
 
 // WithReadSession returns a context whose API reads share one read session.
 func WithReadSession(ctx context.Context) context.Context {
-	return context.WithValue(ctx, readSessionKey{}, &readSession{responses: map[string]map[string]sessionResponse{}, writes: map[string]int{}})
+	return context.WithValue(ctx, readSessionKey{}, &readSession{responses: map[string]map[string]sessionResponse{}, writes: map[string]int{}, verified: map[string]verifiedAnswer{}})
 }
 
 func readSessionFrom(ctx context.Context) *readSession {
@@ -143,6 +148,8 @@ func (s *readSession) drop(resource string) {
 	defer s.mu.Unlock()
 	s.writes[resource]++
 	delete(s.responses, resource)
+	s.allWrites++
+	clear(s.verified)
 }
 
 // sessionCachedResources are the resources whose reads a session may share.

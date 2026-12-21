@@ -106,6 +106,7 @@ type ReservationStore struct {
 	m               map[string]int64
 	projects        map[string]string
 	nonExecutor     map[string]bool
+	version         uint64
 	recoveryPending atomic.Bool
 }
 
@@ -170,6 +171,7 @@ func (s *ReservationStore) reserveScopedLane(scope, taskUID string, estimatedCen
 
 // setScopedLaneLocked requires the store write lock.
 func (s *ReservationStore) setScopedLaneLocked(scope, taskUID string, estimatedCents int64, nonExecutor bool) {
+	s.version++
 	if s.m == nil {
 		s.m = make(map[string]int64)
 	}
@@ -201,9 +203,21 @@ func (s *ReservationStore) Release(taskUID string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.version++
 	delete(s.m, taskUID)
 	delete(s.projects, taskUID)
 	delete(s.nonExecutor, taskUID)
+}
+
+// Version changes whenever any reservation changes, so a caller can tell that
+// a headroom answer it derived from the store is still current.
+func (s *ReservationStore) Version() uint64 {
+	if s == nil {
+		return 0
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.version
 }
 
 // ReserveGroup atomically reserves every member of a tidepool group. Readers
@@ -233,6 +247,7 @@ func (s *ReservationStore) reserveGroupScoped(scope string, estimates map[string
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.version++
 	if s.m == nil {
 		s.m = make(map[string]int64)
 	}
@@ -344,6 +359,7 @@ func (s *ReservationStore) ReleaseDerived(taskUID string) int {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.version++
 	prefix := taskUID + "-"
 	count := 0
 	for key := range s.m {

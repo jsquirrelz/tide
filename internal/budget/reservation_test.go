@@ -44,6 +44,44 @@ func TestReservationStore_ReserveAndTotal(t *testing.T) {
 	}
 }
 
+// Every reservation change moves Version; reads do not.
+func TestReservationStore_VersionMovesOnEveryChange(t *testing.T) {
+	s := NewReservationStore()
+	project := &tidev1alpha3.Project{ObjectMeta: metav1.ObjectMeta{UID: "project-uid"}}
+	if (*ReservationStore)(nil).Version() != 0 {
+		t.Fatal("nil store has a version")
+	}
+	seen := map[uint64]bool{s.Version(): true}
+	for _, change := range []struct {
+		name string
+		do   func()
+	}{
+		{"reserve", func() { s.Reserve("a", 1) }},
+		{"reserve for project", func() { s.ReserveForProject(project, "b", 2) }},
+		{"non-executor", func() { s.ReserveNonExecutorForProject(project, "c", 3) }},
+		{"group", func() { s.ReserveGroupForProject(project, map[string]int64{"d": 4}) }},
+		{"retain", func() {
+			if err := s.retainScopedLane(reservationProjectScope(project), "e", 5, false); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"settle", func() { s.Settle("a") }},
+		{"release", func() { s.Release("b") }},
+		{"release derived", func() { s.ReleaseDerived("d") }},
+	} {
+		change.do()
+		version := s.Version()
+		if seen[version] {
+			t.Fatalf("%s left Version at %d", change.name, version)
+		}
+		seen[version] = true
+		_ = s.TotalReservedForProject(project)
+		if s.Version() != version {
+			t.Fatalf("a read after %s moved Version", change.name)
+		}
+	}
+}
+
 func TestReservationStore_Settle(t *testing.T) {
 	s := NewReservationStore()
 	s.Reserve("task-x", 500)

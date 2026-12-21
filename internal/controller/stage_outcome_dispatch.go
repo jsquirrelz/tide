@@ -214,9 +214,20 @@ func (r *StageReconciler) dispatchStageOutcomeWithLease(ctx context.Context, rep
 // Financial admission owns Reserve/ClaimBypass. All subsequent mutation checks
 // authenticate the original current input and merged reserved headroom again.
 func (r *StageReconciler) verifyStageOutcomeDispatchInput(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease, reserved bool) (*stageadmission.OutcomeCheckInput, error) {
-	if project == nil {
+	if project == nil || lease == nil {
 		return nil, fmt.Errorf("stage outcome dispatch requires original Project")
 	}
+	if err := lease.CheckProject(ctx, project); err != nil {
+		return nil, err
+	}
+	// Guards between two writes of one admission share a full verification.
+	fence := func() error { return (stagePlannerJobStarter{Reader: r.APIReader}).fence(ctx, scope, project) }
+	return stageadmission.ReuseVerifiedInput(ctx, repo, "outcome", []any{scope, project, reserved, r.Deps.Reservations.Version(), r.Deps.Reservations.RecoveryReady()}, fence, func() (*stageadmission.OutcomeCheckInput, error) {
+		return r.verifyStageOutcomeDispatchInputOnce(ctx, repo, scope, project, lease, reserved)
+	})
+}
+
+func (r *StageReconciler) verifyStageOutcomeDispatchInputOnce(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease, reserved bool) (*stageadmission.OutcomeCheckInput, error) {
 	read, err := r.readStageOutcomeDispatchInput(ctx, repo, scope, project, lease)
 	if err != nil {
 		return nil, err
@@ -257,7 +268,8 @@ type stageOutcomeDispatchRead struct {
 
 // Only this synchronous read-only validation shares a bounded native proof.
 // Its final object/reference fence precedes the two independent financial
-// observations; no proof survives a mutation or another dispatch validation.
+// observations; no proof survives a mutation. Another guard of the same read
+// session reuses the whole validation only through ReuseVerifiedInput.
 func (r *StageReconciler) readStageOutcomeDispatchInput(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) (*stageOutcomeDispatchRead, error) {
 	return stageadmission.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (*stageOutcomeDispatchRead, error) {
 		stored, err := stageadmission.MeasureAdmission(ctx, "input-read", func() (*stageadmission.OutcomeCheckInput, error) {

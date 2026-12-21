@@ -192,9 +192,22 @@ func (r *TaskReconciler) checkStageTaskCheckPreparationGates(ctx context.Context
 }
 
 func (r *TaskReconciler) verifyStageTaskCheckDispatchInput(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease, estimate int64) (*stageadmission.TaskCheckInput, error) {
-	if project == nil {
+	if project == nil || lease == nil {
 		return nil, fmt.Errorf("task check dispatch requires original Project")
 	}
+	if err := lease.CheckProject(ctx, project); err != nil {
+		return nil, err
+	}
+	// Guards between two writes of one admission share a full verification.
+	fence := func() error {
+		return (stagePlannerJobStarter{Reader: r.Deps.CompletionReader}).fence(ctx, task, project)
+	}
+	return stageadmission.ReuseVerifiedInput(ctx, repo, "check", []any{task, project, estimate, r.Deps.Reservations.Version(), r.Deps.Reservations.RecoveryReady()}, fence, func() (*stageadmission.TaskCheckInput, error) {
+		return r.verifyStageTaskCheckDispatchInputOnce(ctx, repo, task, project, lease, estimate)
+	})
+}
+
+func (r *TaskReconciler) verifyStageTaskCheckDispatchInputOnce(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease, estimate int64) (*stageadmission.TaskCheckInput, error) {
 	// Share native proof only within this synchronous read. The final uncached
 	// object and catalog fences precede independent financial and Lease checks.
 	stored, err := stageadmission.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (*stageadmission.TaskCheckInput, error) {

@@ -31,6 +31,8 @@ import (
 // verifyStageTaskDispatchInput composes current input, holds, executor capacity and envelopes
 // and Project headroom under the caller's renewable Lease. Prerequisite
 // integration, global worker limits and Job authority remain separate gates.
+// Guards between two writes of one admission share a full verification
+// (ReuseVerifiedInput); the Lease is checked at every guard.
 func (r *TaskReconciler) verifyStageTaskDispatchInput(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease, estimate int64) (*stageadmission.TaskInput, error) {
 	if r.Deps.CompletionReader == nil || project == nil || lease == nil {
 		return nil, fmt.Errorf("stage Task dispatch input requires authoritative reads and Project ownership")
@@ -38,6 +40,15 @@ func (r *TaskReconciler) verifyStageTaskDispatchInput(ctx context.Context, repo 
 	if err := lease.CheckProject(ctx, project); err != nil {
 		return nil, err
 	}
+	fence := func() error {
+		return (stagePlannerJobStarter{Reader: r.Deps.CompletionReader}).fence(ctx, task, project)
+	}
+	return stageadmission.ReuseVerifiedInput(ctx, repo, "executor", []any{task, project, estimate, r.Deps.Reservations.Version(), r.Deps.Reservations.RecoveryReady()}, fence, func() (*stageadmission.TaskInput, error) {
+		return r.verifyStageTaskDispatchInputOnce(ctx, repo, task, project, lease, estimate)
+	})
+}
+
+func (r *TaskReconciler) verifyStageTaskDispatchInputOnce(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease, estimate int64) (*stageadmission.TaskInput, error) {
 	ancestry, err := stageadmission.ReadTaskAncestry(ctx, r.Deps.CompletionReader, task)
 	if err != nil {
 		return nil, err

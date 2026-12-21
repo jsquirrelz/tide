@@ -114,8 +114,9 @@ func (s *outcomeDispatchObservationCounter) EncodedObject(kind plumbing.ObjectTy
 }
 
 // Parsing may do less pure work inside each payload, but the complete durable
-// chain must still authenticate its input independently at every original
-// preparation, financial and Job mutation boundary.
+// chain must still authenticate its input before every original preparation,
+// financial and Job mutation: in full after each write, and otherwise through
+// the verification made since that write (ReuseVerifiedInput).
 func TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries(t *testing.T) {
 	r, project, scope, api := configuredSyntheticOutcomeDispatch(t)
 	ctx := context.Background()
@@ -147,14 +148,16 @@ func TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries(t *testing.T) {
 		if e.ID != original.ID || e.Input != original.Input || !e.RequestedAt.Equal(&original.RequestedAt) || e.Reservation == nil || e.Reservation.Cents != 10 || e.JobUID != string(job.UID) || e.DispatchStartedAt == nil || api.creates != 1 || e.Settled || job.Spec.Suspend == nil || *job.Spec.Suspend {
 			t.Fatal("complete chain lost original protected attempt or duplicated work")
 		}
-		// One retained preparation, one estimate, and twelve independent
-		// dispatch checks each including two separate financial observations.
+		// One retained preparation, one estimate, and twelve dispatch guards.
+		// The five guards that follow a write verify in full, each with one
+		// input observation and two separate financial observations; the other
+		// seven reuse the verification made since that write.
 		inputReads := counter.reads[plumbing.NewHash(original.Input.Commit)]
-		if inputReads != 38 {
+		if inputReads != 17 {
 			t.Fatalf("complete admission changed independent input obligations: %d", inputReads)
 		}
 		final.check(t, counter.reads)
-		if final.catalogs.Load() != 38 {
+		if final.catalogs.Load() != 17 {
 			t.Fatalf("complete admission omitted independent fresh catalogs: %d", final.catalogs.Load())
 		}
 		return nil

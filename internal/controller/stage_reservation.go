@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 
+	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
@@ -57,6 +58,14 @@ func (r *StageReconciler) verifyStageDispatchInput(checkCtx context.Context, cur
 	if err != nil {
 		return nil, err
 	}
+	// Guards between two writes of one admission share a full verification.
+	fence := func() error { return (stagePlannerJobStarter{Reader: r.APIReader}).fence(checkCtx, current, project) }
+	return stageadmission.ReuseVerifiedInput(checkCtx, repo, "planner", []any{current, project, r.Deps.Reservations.Version(), r.Deps.Reservations.RecoveryReady()}, fence, func() (*stageadmission.PlannerInput, error) {
+		return r.verifyStageDispatchInputOnce(checkCtx, repo, current, project, lease)
+	})
+}
+
+func (r *StageReconciler) verifyStageDispatchInputOnce(checkCtx context.Context, repo *gogit.Repository, current *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) (*stageadmission.PlannerInput, error) {
 	// Dispatch recovers an existing intent. Start from its authenticated Git
 	// bytes. Ensure independently resolves and fences all current inputs both
 	// before and after reading that intent, including Project identity.

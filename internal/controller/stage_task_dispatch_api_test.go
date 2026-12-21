@@ -198,10 +198,11 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	}
 	probe := stageTaskAdmissionReadProbe(tr)
 	var lastResult ctrl.Result
+	reconcileCtx := ctx
 	reconcile := func(task *tidev1.Task) error {
 		finishProbe := probe(task)
 		var err error
-		lastResult, err = tr.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		lastResult, err = tr.Reconcile(reconcileCtx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
 		finishProbe(err)
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 		return err
@@ -232,9 +233,17 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 		Expect(store.TotalReservedForProject(project)).To(BeZero())
 	})
 	interruptions := make([]map[string]any, 0, 5)
+	// Guards between two writes share one full input verification.
+	fullVerifications := map[string]int{"create": 1, "binding": 1}
 	for _, boundary := range []string{"intent", "reservation", "create", "binding", "activation"} {
 		fault.boundary = boundary
+		var verifications *admissionVerifications
+		reconcileCtx, verifications = countAdmissionVerifications(ctx, "executor")
 		err := reconcile(work)
+		reconcileCtx = ctx
+		if want, ok := fullVerifications[boundary]; ok {
+			Expect(verifications.full()).To(Equal(want), "%s: %d guards verified input", boundary, verifications.guards)
+		}
 		Expect(errors.Is(err, fault.failure)).To(BeTrue(), "%s: %v", boundary, err)
 		Expect(fault.boundary).To(BeEmpty(), boundary)
 		Expect(work.Status.StageExecution).NotTo(BeNil())

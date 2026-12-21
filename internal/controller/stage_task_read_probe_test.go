@@ -21,10 +21,15 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/go-logr/logr/funcr"
+	"sigs.k8s.io/controller-runtime/pkg/log"
+
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -77,6 +82,40 @@ func (r *stageTaskReadProbe) List(ctx context.Context, list client.ObjectList, o
 	err := r.Reader.List(ctx, list, opts...)
 	r.observe("List", list, started, err)
 	return err
+}
+
+// admissionVerifications counts, from the opt-in admission timing records of
+// one lane, the guards that asked for input verification and those answered by
+// a verification already made in the same read session.
+type admissionVerifications struct {
+	mu     sync.Mutex
+	guards int
+	reused int
+}
+
+func (v *admissionVerifications) full() int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.guards - v.reused
+}
+
+func countAdmissionVerifications(ctx context.Context, role string) (context.Context, *admissionVerifications) {
+	counts := &admissionVerifications{}
+	logger := funcr.New(func(prefix, args string) {
+		GinkgoWriter.Println(prefix, args)
+		if !strings.Contains(args, `"role"="`+role+`"`) || !strings.Contains(args, `"status"="success"`) {
+			return
+		}
+		counts.mu.Lock()
+		defer counts.mu.Unlock()
+		switch {
+		case strings.Contains(args, `"operation"="verify-input"`):
+			counts.guards++
+		case strings.Contains(args, `"operation"="verify-reuse"`):
+			counts.reused++
+		}
+	}, funcr.Options{Verbosity: 1})
+	return log.IntoContext(ctx, logger), counts
 }
 
 func stageTaskAdmissionReadProbe(r *TaskReconciler) func(*tidev1.Task) func(error) {

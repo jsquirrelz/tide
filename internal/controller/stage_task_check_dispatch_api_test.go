@@ -152,8 +152,10 @@ func assertStageTaskCheckNormalDispatch(ctx context.Context, r *TaskReconciler, 
 		advanced = stageTaskCheckBranchFixture(repo, retained.BaseCommit, true)
 	}
 	Expect(repo.Storer.SetReference(plumbing.NewHashReference(branchName, advanced))).To(Succeed())
-	// Every mutation boundary independently validates this input. Its synchronous
-	// read may share native evidence, with uncached final object/reference fences.
+	// Every mutation boundary validates this input. Its synchronous read may
+	// share native evidence, with uncached final object/reference fences; an
+	// identical guard before the next write reuses that validation behind a
+	// fresh API fence and receives its own copy.
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).Acquire(ctx, project, "task-check-read-work")
 	Expect(err).NotTo(HaveOccurred())
 	Expect(lease.Run(ctx, func(ctx context.Context) error {
@@ -161,18 +163,20 @@ func assertStageTaskCheckNormalDispatch(ctx context.Context, r *TaskReconciler, 
 		counter := &outcomeDispatchObservationCounter{Storer: original, fs: original.(interface{ Filesystem() billy.Filesystem }).Filesystem(), reads: make(map[plumbing.Hash]int)}
 		counted := *repo
 		counted.Storer = counter
-		for range 2 {
+		for n := range 2 {
 			counter.reads = make(map[plumbing.Hash]int)
 			read, err := r.verifyStageTaskCheckDispatchInput(ctx, &counted, task, project, lease, 250)
 			if err != nil {
 				return err
 			}
 			Expect(read).To(Equal(retained))
-			Expect(counter.reads[plumbing.NewHash(task.Status.StageCheckExecution.Input.Commit)]).To(Equal(1), "one Task check input validation repeated native input traversal")
+			Expect(counter.reads[plumbing.NewHash(task.Status.StageCheckExecution.Input.Commit)]).To(Equal(1-n), "one Task check input validation repeated native input traversal")
 			read.Subject.Prompt = "caller mutation"
 		}
 		// Mutation between retained-input authentication and current Project
 		// checks must fail the final native catalog fence before financial use.
+		// A new read session holds no earlier verification to reuse.
+		ctx = stageadmission.WithReadSession(ctx)
 		reader := r.Deps.CompletionReader
 		changed := false
 		injected := &outcomeDispatchAPI{Client: k8sClient, afterGet: func(_ context.Context, object client.Object) error {
@@ -227,7 +231,10 @@ func assertStageTaskCheckNormalDispatch(ctx context.Context, r *TaskReconciler, 
 		Expect(errors.Is(err, verificationFailure)).To(BeTrue())
 		Expect(repo.Storer.RemoveReference("refs/tide/test-task-check-error-priority")).To(Succeed())
 		// Even the original filesystem storer's object cache cannot authorize
-		// a second call after its authentic loose object disappears.
+		// a new validation after its authentic loose object disappears. Within
+		// one read session an identical guard reuses the immutable evidence it
+		// already authenticated; a new session authenticates it again.
+		ctx = stageadmission.WithReadSession(ctx)
 		hash := task.Status.StageCheckExecution.Input.Commit
 		objectPath := "objects/" + hash[:2] + "/" + hash[2:]
 		Expect(counter.fs.Rename(objectPath, objectPath+".owned-read-test")).To(Succeed())
