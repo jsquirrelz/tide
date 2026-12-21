@@ -1237,7 +1237,7 @@ def main(
         except Exception as exc:  # noqa: BLE001 — fail-closed: any other planner agent-loop failure is a structured, nonzero exit
             return _fail(
                 resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage),
-                stage_env=env,
+                terminal_reason=_loop_terminal_reason(exc), stage_env=env,
             )
         return _handle_planner_result(
             resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
@@ -1260,7 +1260,7 @@ def main(
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
             return _fail(
                 resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage),
-                stage_env=env,
+                terminal_reason=_loop_terminal_reason(exc), stage_env=env,
             )
         return _handle_executor_result(
             resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
@@ -1315,7 +1315,7 @@ def main(
         except Exception as exc:  # noqa: BLE001 — fail-closed: any reduce agent-loop failure is a structured, nonzero exit
             return _fail(
                 resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage),
-                stage_env=env,
+                terminal_reason=_loop_terminal_reason(exc), stage_env=env,
             )
         return _handle_reduce_result(
             resolved_in_path, stub_path, sibling_names, result_text, usage=_assemble_usage(env, raw_usage)
@@ -1340,7 +1340,7 @@ def main(
             usage["costUnknown"] = True
         return _fail(
             resolved_in_path, stub_path, "inference transport failed" if failure else f"agent-error: {exc}",
-            usage=usage, stage_env=env, check_failure=failure,
+            usage=usage, terminal_reason=_loop_terminal_reason(exc), stage_env=env, check_failure=failure,
         )
 
     # Everything below is the verifier/system path — Phase 51's T-51-02
@@ -1472,6 +1472,12 @@ def main(
         usage=usage,
     )
     return 0
+
+
+def _loop_terminal_reason(exc: BaseException) -> str:
+    """A loop ended by one tool's repeated error is a tool failure on every
+    dispatch shape; any other agent-loop exception keeps _fail's default."""
+    return "tool_failure" if isinstance(exc, agent.RepeatedToolError) else ""
 
 
 def _fail(

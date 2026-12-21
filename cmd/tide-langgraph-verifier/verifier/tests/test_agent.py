@@ -92,6 +92,53 @@ def test_executor_reports_live_rounds_without_payloads(fixture_worktree: Path, c
     ]
 
 
+def _read_file_without_path(rounds: int) -> list[AIMessage]:
+    return [AIMessage(content="", tool_calls=[{"name": "read_file", "args": {}, "id": f"call-{n}"}])
+            for n in range(rounds)]
+
+
+def test_run_agent_ends_on_one_tool_error_repeated(fixture_worktree: Path, capsys) -> None:
+    """Incident (Stage coding executors, 2026-12-21): a model that repeats a
+    rejected tool call gets the same error back each round and burned all
+    50 model calls to the recursion limit. The loop ends once one tool
+    returns one identical error REPEATED_TOOL_ERROR_LIMIT times in a row,
+    naming the tool and the error."""
+    with pytest.raises(agent.RepeatedToolError) as excinfo:
+        agent.run_agent(_fake_model(_read_file_without_path(60)), "fix it", role="executor")
+
+    assert excinfo.value.tool == "read_file"
+    assert "path: Field required" in excinfo.value.error
+    assert str(excinfo.value).startswith(
+        f"tool 'read_file' returned the same error {agent.REPEATED_TOOL_ERROR_LIMIT} times in a row: ")
+    requests = capsys.readouterr().err.count("started executor model request")
+    assert requests == agent.REPEATED_TOOL_ERROR_LIMIT
+
+
+def test_run_agent_keeps_going_after_an_error_the_model_recovers_from(fixture_worktree: Path) -> None:
+    recovered = [
+        *_read_file_without_path(agent.REPEATED_TOOL_ERROR_LIMIT - 1),
+        AIMessage(content="", tool_calls=[{"name": "read_file", "args": {"path": "README.md"}, "id": "call-ok"}]),
+        *_read_file_without_path(agent.REPEATED_TOOL_ERROR_LIMIT - 1),
+        AIMessage(content="done"),
+    ]
+    assert agent.run_agent(_fake_model(recovered), "fix it", role="executor") == "done"
+
+
+def test_main_repeated_tool_error_fails_closed_as_tool_failure(tmp_path: Path, envelope_in_dict) -> None:
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"})))
+    stub_path = tmp_path / "termination-log"
+
+    def _repeating(model, prompt, **kwargs):  # noqa: ARG001
+        raise agent.RepeatedToolError("read_file", "path: Field required", agent.REPEATED_TOOL_ERROR_LIMIT)
+
+    assert entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path),
+                           build_model=lambda env: object(), run_agent_fn=_repeating) != 0
+    stub = json.loads(stub_path.read_text())
+    assert stub["terminalReason"] == "tool_failure"
+    assert stub["reason"].startswith("agent-error: tool 'read_file' returned the same error")
+
+
 def test_run_agent_sums_usage_across_rounds(monkeypatch, fixture_worktree: Path) -> None:
     """D-1: a multi-round tool-calling loop must SUM usage_metadata across
     every AIMessage, not sample only the last one — the same two-message
@@ -332,7 +379,7 @@ def _install_create_agent_spy(monkeypatch) -> list[dict[str, Any]]:
     wrong is exactly the bug this proof exists to catch)."""
     calls: list[dict[str, Any]] = []
 
-    def _spy(model, *, tools, system_prompt=None, response_format=None):
+    def _spy(model, *, tools, system_prompt=None, middleware=(), response_format=None):  # noqa: ARG001
         calls.append(
             {
                 "model": model,

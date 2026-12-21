@@ -20,9 +20,10 @@ from typing import TYPE_CHECKING, Any
 
 import pydantic
 from langchain.agents import create_agent
+from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.callbacks import BaseCallbackHandler, get_usage_metadata_callback
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 
 from verifier.childcrd import ChildCRDEmission
@@ -61,6 +62,14 @@ RECURSION_LIMIT = 100
 
 TOOLS = [git_read, run_gate_command]
 
+# A model that repeats a rejected tool call gets the same error back every
+# round; nothing in the loop changes until the recursion limit ends it, 50
+# model calls later. Three identical errors from one tool in a row end the
+# loop instead. Distinct errors, or any successful tool result between
+# them, reset the count, so a model that corrects its call keeps going.
+REPEATED_TOOL_ERROR_LIMIT = 3
+_REPEATED_TOOL_ERROR_TEXT_CHARS = 300
+
 
 class UnknownRoleError(Exception):
     """Raised by [build_agent_for_role] when `role` is not a ROLE_REGISTRY
@@ -72,6 +81,40 @@ class UnknownRoleError(Exception):
     def __init__(self, role: str | None) -> None:
         self.role = role
         super().__init__(f"unknown or absent Role: {role!r}")
+
+
+class RepeatedToolError(Exception):
+    """Raised out of the agent loop when one tool returned the same error
+    REPEATED_TOOL_ERROR_LIMIT times in a row. Names the tool and the error so
+    the fail-closed terminal reason says what the model kept hitting."""
+
+    def __init__(self, tool: str, error: str, count: int) -> None:
+        self.tool = tool
+        self.error = error
+        self.count = count
+        super().__init__(
+            f"tool {tool!r} returned the same error {count} times in a row: {error[:_REPEATED_TOOL_ERROR_TEXT_CHARS]}"
+        )
+
+
+class _RepeatedToolErrorGuard(AgentMiddleware):
+    """Ends the loop before the next model request once the most recent
+    REPEATED_TOOL_ERROR_LIMIT tool results are one tool's identical error."""
+
+    def before_model(self, state: Any, runtime: Any) -> None:  # noqa: ARG002
+        results: list[ToolMessage] = []
+        for message in reversed(state["messages"]):
+            if isinstance(message, ToolMessage):
+                results.append(message)
+                if len(results) == REPEATED_TOOL_ERROR_LIMIT:
+                    break
+            elif not isinstance(message, AIMessage):
+                break
+        if len(results) < REPEATED_TOOL_ERROR_LIMIT or any(m.status != "error" for m in results):
+            return None
+        if len({(m.name, str(m.content)) for m in results}) == 1:
+            raise RepeatedToolError(results[0].name or "", str(results[0].content), len(results))
+        return None
 
 
 class EmissionExhaustedError(Exception):
@@ -204,6 +247,7 @@ def build_agent_for_role(
         model,
         tools=tools,
         system_prompt=system_prompt,
+        middleware=[_RepeatedToolErrorGuard()],
         response_format=response_format,
     )
 

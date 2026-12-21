@@ -22,7 +22,7 @@ from verifier.verdict import GateDecision
 def test_reduce_role_builds_with_zero_tools_and_reducedecision_format(monkeypatch) -> None:
     calls: list[dict[str, Any]] = []
 
-    def _spy(model, *, tools, system_prompt=None, response_format=None):
+    def _spy(model, *, tools, system_prompt=None, middleware=(), response_format=None):  # noqa: ARG001
         calls.append({"tools": tools, "response_format": response_format})
         return object()
 
