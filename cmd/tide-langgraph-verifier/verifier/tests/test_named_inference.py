@@ -237,13 +237,11 @@ _UNUSED_SDK_MODULES = {
 
 
 @pytest.mark.parametrize("vendor", ["openai", "anthropic"])
-def test_model_request_loads_only_the_resources_and_models_it_uses(tmp_path, envelope_in_dict, vendor):
+def test_model_request_loads_only_the_resources_it_uses(tmp_path, envelope_in_dict, vendor):
     """The OpenAI SDK's resources package imports every API (admin, beta,
-    evals, ...), langgraph_sdk its remote clients, and the SDK stack defines
-    thousands of pydantic models; under pod CPU contention that costs
-    seconds. A dispatch's first model request loads only the chat resource
-    and builds only the models it validates, while the rest stays reachable
-    on first use."""
+    evals, ...) and langgraph_sdk its remote clients; under pod CPU
+    contention that costs seconds. A dispatch's first model request loads
+    only the chat resource, while the rest stays reachable on first use."""
     model = "gpt-4.1" if vendor == "openai" else "claude-sonnet-4-6"
     source = tmp_path / "in.json"
     source.write_text(json.dumps(envelope_in_dict(provider={"vendor": vendor, "model": model})))
@@ -283,16 +281,45 @@ if vendor == "openai":
     import importlib
     resources = importlib.import_module("openai.resources")
     lazy = [getattr(resources, "Models").__name__, getattr(resources, "NoSuchResource", None), "openai.resources.models" in sys.modules]
-from langsmith.schemas import Dataset
-deferred = not Dataset.__pydantic_complete__
-built = "title" in Dataset.model_json_schema()
-print(json.dumps({"content": content, "loaded": loaded, "scanned": scanned, "deferred": deferred, "built": built, "lazy": lazy}))
+print(json.dumps({"content": content, "loaded": loaded, "scanned": scanned, "lazy": lazy}))
 """ % (vendor, str(source), [*_UNUSED_SDK_MODULES[vendor], "langgraph_sdk.client"])
     result = _fresh_interpreter(script, tmp_path, **{f"{vendor.upper()}_API_KEY": "fixture"})
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout.strip().splitlines()[-1])
-    assert report == {"content": "pong", "loaded": [], "scanned": False, "deferred": True, "built": True,
+    assert report == {"content": "pong", "loaded": [], "scanned": False,
                       "lazy": ["Models", None, True] if vendor == "openai" else None}
+
+
+_ROLE_TOOL_SCHEMAS = """
+import json, os
+if os.environ["SCHEMA_MODE"] == "entrypoint":
+    import verifier.__main__
+from langchain_core.utils.function_calling import convert_to_openai_tool
+from verifier import agent
+schemas = {}
+for role, (tools, response_format) in sorted(agent.ROLE_REGISTRY.items()):
+    offered = list(tools) + ([response_format.schema] if response_format is not None else [])
+    schemas[role] = {convert_to_openai_tool(t)["function"]["name"]: convert_to_openai_tool(t)["function"]["parameters"]
+                     for t in offered}
+print(json.dumps(schemas, sort_keys=True))
+"""
+
+
+def test_entrypoint_import_keeps_every_tool_schema_the_model_is_offered(tmp_path):
+    """Incident (Stage coding runs on b8f91126 and 30796346): a deferred
+    pydantic build left langchain's tool-call schemas without fields, so
+    the model was offered read_file with no parameters, called it with {}
+    and got "path: Field required" back until the recursion limit. Every
+    role's tool and structured-output schemas must be identical with and
+    without the production entrypoint loaded."""
+    def schemas(mode):
+        result = _fresh_interpreter(_ROLE_TOOL_SCHEMAS, tmp_path, SCHEMA_MODE=mode)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    plain, dispatched = schemas("plain"), schemas("entrypoint")
+    assert plain["executor"]["read_file"]["required"] == ["path"]
+    assert dispatched == plain
 
 
 def test_deferred_package_init_runs_once_on_first_attribute(tmp_path, monkeypatch):

@@ -38,14 +38,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from pydantic._internal import _config as _pydantic_config
-
-# The SDK stack defines thousands of pydantic models (langsmith's run schemas,
-# every provider API type) and a dispatch validates a few dozen of them.
-# Deferring each model's validator build to its first use keeps the rest from
-# costing CPU at import; validation itself is unchanged. The image installs no
-# pydantic plugin, so the entry-point scan for one is skipped too.
-_pydantic_config.config_defaults["defer_build"] = True
+# The image installs no pydantic plugin, so the entry-point scan for one is
+# skipped. Model builds are not deferred process-wide: langchain derives each
+# tool's call schema from the model's signature, which an unbuilt model does
+# not carry, so a global defer_build offered every tool with no parameters.
 os.environ.setdefault("PYDANTIC_DISABLE_PLUGINS", "__all__")
 
 # Packages whose __init__ imports far more than the submodules a dispatch
