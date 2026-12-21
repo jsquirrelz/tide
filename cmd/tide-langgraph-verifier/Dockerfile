@@ -87,6 +87,12 @@ WORKDIR /app
 COPY cmd/tide-langgraph-verifier/requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r requirements.txt
 
+# Bytecode for the standard library. The python base image ships its stdlib
+# without bytecode and uid 1000 cannot write it, so every pod recompiled the
+# stdlib modules the SDK stack imports (asyncio, email, http, ...) on each
+# start. pip already compiled site-packages; compileall skips current files.
+RUN python -m compileall -q -j 0 "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
+
 # Runtime source only — never requirements-dev.txt/requirements-dev.in/
 # pyproject.toml/verifier/tests/. The .dockerignore re-include
 # (`!cmd/tide-langgraph-verifier/**`) admits the whole tree so the build
@@ -175,6 +181,12 @@ USER 1000
 # price table + cost formulas the envelope assembly site imports to
 # populate usage.estimatedCostCents, same forgotten-COPY class.
 RUN cd / && python -c "import verifier.mcp_client, verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.executor_prompt, verifier.shadow_evidence, verifier.filter_evidence, verifier.executor_evidence, verifier.params, verifier.reduce_prompt, verifier.pricing, verifier.stage_task_check, verifier.stage_outcome_check, verifier.stage_emission"
+
+# Build-time bytecode guard: as uid 1000 (which cannot write a cache), fail
+# when the entrypoint's import chain or a provider package loads any source
+# module without cached bytecode, so a base-image or COPY change cannot
+# silently return per-pod compilation.
+RUN cd / && python -B -c "import importlib.machinery as m, importlib.util as u, os, sys, verifier.__main__, verifier.mcp_client, verifier.tracing, langchain_anthropic, langchain_openai; missing = sorted(n for n, mod in list(sys.modules.items()) if isinstance(getattr(mod, '__loader__', None), m.SourceFileLoader) and not os.path.exists(u.cache_from_source(mod.__file__))); sys.exit('modules without bytecode: ' + ', '.join(missing) if missing else 0)"
 
 # Consumed by ChatAnthropic's httpx transport to trust the credproxy sidecar's
 # freshly-minted self-signed CA (D-06/D-07) — the sidecar writes ca.crt to this

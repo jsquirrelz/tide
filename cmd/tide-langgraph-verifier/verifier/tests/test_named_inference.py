@@ -193,3 +193,86 @@ def test_provider_prewarm_imports_vendor_package_and_isolates_failures(monkeypat
     entrypoint._prewarm_provider("openai").join(timeout=5)
     assert imported == ["langchain_openai"]
     assert entrypoint._prewarm_provider("unsupported") is None
+
+
+_OPTIONAL_INTEGRATIONS = ("verifier.mcp_client", "mcp", "verifier.tracing", "openinference.instrumentation.langchain",
+                          "opentelemetry.exporter.otlp.proto.grpc.trace_exporter")
+
+
+def _fresh_interpreter(script, tmp_path, **env):
+    import os
+    import subprocess
+    import sys
+    return subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=300,
+                          cwd=str(tmp_path), env={**os.environ, "PYTHONPATH": str(Path(entrypoint.__file__).parents[1]), **env})
+
+
+def test_dispatch_without_grant_or_collector_loads_no_optional_integration(tmp_path):
+    """MCP and OTLP export cost seconds of CPU to import; a dispatch carrying
+    neither an MCP grant nor a collector endpoint must not pay for them."""
+    script = """
+import gc, json, sys
+import verifier.__main__
+from verifier import agent
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+class Fake(GenericFakeChatModel):
+    def bind_tools(self, tools, **kwargs):
+        return self
+agent.run_agent(Fake(messages=iter(["done"])), "work", role="executor")
+print(json.dumps({"loaded": sorted(set(sys.modules) & set(%r)), "gc": gc.isenabled()}))
+""" % (list(_OPTIONAL_INTEGRATIONS),)
+    result = _fresh_interpreter(script, tmp_path)
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    assert report == {"loaded": [], "gc": True}
+
+
+def test_collector_endpoint_still_registers_tracing(tmp_path, envelope_in_dict, monkeypatch):
+    from verifier import tracing
+    calls = []
+    monkeypatch.setattr(tracing, "setup", calls.append)
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "collector.tide-system.svc:4317")
+    source = tmp_path / "in.json"
+    source.write_text(json.dumps(envelope_in_dict(provider={"vendor": "unsupported", "model": "m"})))
+    assert entrypoint.main(in_path=str(source), termination_message_path=str(tmp_path / "stub")) == 1
+    assert calls == ["collector.tide-system.svc:4317"]
+
+
+def test_exit_flushes_output_and_keeps_the_status(tmp_path):
+    """The entrypoint skips interpreter teardown (seconds of CPU for the SDK
+    object graph) but never the buffered output or the exit status."""
+    result = _fresh_interpreter('import verifier.__main__ as m; print("buffered", end=""); m._exit(3)', tmp_path)
+    assert (result.returncode, result.stdout) == (3, "buffered")
+
+
+def test_exit_flushes_registered_tracing_before_leaving(monkeypatch):
+    from verifier import tracing
+    events = []
+    monkeypatch.setattr(tracing, "shutdown", lambda: events.append("flushed"))
+    monkeypatch.setattr(entrypoint.os, "_exit", events.append)
+    entrypoint._exit(1)
+    assert events == ["flushed", 1]
+
+    def broken():
+        raise RuntimeError("collector unreachable")
+    monkeypatch.setattr(tracing, "shutdown", broken)
+    events.clear()
+    with pytest.raises(RuntimeError):
+        entrypoint._exit(0)
+    assert events == [0]  # the status still reaches the kernel
+
+
+def test_module_entrypoint_fails_closed_through_fast_exit(tmp_path):
+    stub = tmp_path / "stub"
+    result = subprocess_module_run(tmp_path, TIDE_ENVELOPE_PATH=str(tmp_path / "missing" / "in.json"),
+                                   TIDE_TERMINATION_MESSAGE_PATH=str(stub))
+    assert result.returncode == 1, result.stderr
+    assert "envelope-missing" in stub.read_text()
+
+
+def subprocess_module_run(tmp_path, **env):
+    import os
+    import subprocess
+    import sys
+    return subprocess.run([sys.executable, "-m", "verifier"], capture_output=True, text=True, timeout=300, cwd=str(tmp_path),
+                          env={**os.environ, "PYTHONPATH": str(Path(entrypoint.__file__).parents[1]), **env})

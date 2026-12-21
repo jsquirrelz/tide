@@ -19,6 +19,13 @@ deterministic failure always dominates a probabilistic judge's approval.
 
 from __future__ import annotations
 
+import gc
+
+# The SDK imports below allocate hundreds of thousands of long-lived objects;
+# cyclic collection during them is pure CPU cost. Re-enabled, with the import
+# graph frozen out of later collections, once they finish.
+gc.disable()
+
 import importlib
 import json
 import os
@@ -30,10 +37,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier import agent, inference, sandbox, childcrd, commit, envelope, executor_evidence, filter_evidence, params, pricing, redact, reduce_prompt, shadow_evidence, tools, tracing, verdict
+from verifier import agent, inference, sandbox, childcrd, commit, envelope, executor_evidence, filter_evidence, params, pricing, redact, reduce_prompt, shadow_evidence, tools, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 from verifier import stage_task_check, stage_outcome_check
+
+gc.freeze()
+gc.enable()
 
 ENVELOPE_PATH_ENV = "TIDE_ENVELOPE_PATH"
 TASK_UID_ENV = "TIDE_TASK_UID"
@@ -968,8 +978,12 @@ def main(
     # OBS-05/D-11: register OpenInference LangChain instrumentation + a
     # redacting OTLP exporter BEFORE build_model/run_agent so every span the
     # agent run produces is born under the extracted TRACEPARENT context.
-    # No-ops when the pod env carries no OTLP endpoint (tracing-dark).
-    tracing.setup(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", ""))
+    # Tracing-dark pods (no OTLP endpoint) never import the exporter stack,
+    # which costs seconds of CPU.
+    otlp_endpoint = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+    if otlp_endpoint:
+        from verifier import tracing
+        tracing.setup(otlp_endpoint)
 
     if env.provider_vendor not in SUPPORTED_VENDORS:
         return _fail(
@@ -1449,5 +1463,20 @@ def _fail(
     return 1
 
 
+def _exit(code: int) -> None:
+    """End the process without interpreter teardown, which spends seconds of
+    CPU freeing the SDK object graph. Every terminal artifact is already
+    written and closed; registered spans and buffered output are flushed
+    here because os._exit skips atexit handlers and stream finalizers. A
+    failed flush never changes the dispatch's exit status."""
+    try:
+        if "verifier.tracing" in sys.modules:
+            sys.modules["verifier.tracing"].shutdown()
+        sys.stdout.flush()
+        sys.stderr.flush()
+    finally:
+        os._exit(code)
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    _exit(main(sys.argv[1:]))

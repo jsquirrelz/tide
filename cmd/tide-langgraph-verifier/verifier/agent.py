@@ -401,9 +401,10 @@ def run_agent(
         resolved_system_prompt = system_prompt
     else:
         resolved_system_prompt = prompt
-    from verifier.mcp_client import dispatch_tools, validate_grant
     connection = nullcontext(None)
     if mcp_grant is not None:
+        # The MCP SDK costs seconds of CPU to import; only granted dispatches load it.
+        from verifier.mcp_client import dispatch_tools, validate_grant
         connection = dispatch_tools(validate_grant(mcp_grant, role),
                                     mcp_receipts if mcp_receipts is not None else [])
     with connection as remote_tools:
