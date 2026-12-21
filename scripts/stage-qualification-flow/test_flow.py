@@ -498,6 +498,33 @@ class A09Tests(unittest.TestCase):
         f.a09_paired_executors('P')
         self.assertEqual(gated, [(dict(plain=True, inspect=True), 3)], 'both holds open only after the second executor is bound')
 
+    def test_branch_executors_bind_after_minutes_of_planning_and_a_frozen_wait_stalls(self):
+        """sweep-4fb644c0 A09: the deep branch planned level after level under load and a fixed 600 s wait ended while each moved."""
+        for frozen in (False, True):
+            with self.subTest(frozen=frozen):
+                world = World()
+                f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), world, world.sleep)
+                shallow = task('first', dict(stageExecution=receipt(id='s', jobUID='js')), stage_uid='shallow-uid')
+
+                def read():
+                    level = 0 if frozen else min(int(world.clock() // 120), 6)
+                    planners = [stage(f'level-{n}', dict(plannerExecution=receipt(id=f'p{n}', state='Completed' if n < level else 'Running')))
+                                for n in range(level + 1)]
+                    leaf = [task('third', dict(stageExecution=receipt(id='l', jobUID='jl')), stage_uid='leaf-uid')] if level == 6 else []
+                    f.seen.snapshot = snapshot(planners, [shallow] + leaf)
+                    return f.seen.snapshot
+                gated = []
+                f.snapshot, f.gates = read, lambda **states: gated.append(states)
+                with f.processes.scope(world.clock() + 3600):
+                    if frozen:
+                        with self.assertRaisesRegex(flow.Failure, 'stalled: both branch executors bound'):
+                            f.a09_paired_executors('P')
+                        self.assertLessEqual(world.clock(), qualify.STALL_SECONDS + 5)
+                    else:
+                        self.assertEqual([r['id'] for r in f.a09_paired_executors('P')], ['s', 'l'])
+                        self.assertGreaterEqual(world.clock(), 720)
+                self.assertEqual(gated, [] if frozen else [dict(plain=True, inspect=True)])
+
     def test_a_holder_that_finished_before_deletion_is_not_a_lost_job(self):
         for always_unknown in (False, True):
             with self.subTest(always_unknown=always_unknown):

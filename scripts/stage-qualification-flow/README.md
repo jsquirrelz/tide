@@ -163,7 +163,10 @@ not at the step bound; an intermittent or changing cause still waits it out.
   with `verifier=1` and two independent branches: `shallow` (one INSPECT
   Task) and `deep` (three nested Stages over one Task), with `join` after both.
   Both branch executors are released together once both are bound, so their
-  checks and the deep branch's three outcomes queue on the one slot. When a check
+  checks and the deep branch's three outcomes queue on the one slot. The wait
+  for both bindings spans four sequential planner levels; it is stall-checked
+  against the Project's progress with a 1800 s ceiling, not a fixed step bound
+  (sweep-4fb644c0 missed a fixed 600 s while every level moved). When a check
   or outcome settles, the sibling waiter is woken at once while the settled
   branch's next outcome must first see its acceptance receipt, so the waiter
   usually takes the slot and the outcome holds against it. A run in which every

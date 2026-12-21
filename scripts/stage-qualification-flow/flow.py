@@ -68,6 +68,11 @@ PLAN_DIGEST_PACKAGE = './scripts/stage-qualification-flow/plandigest'
 BUILD_SECONDS = 900
 SLOTS = (('Stage', 'plannerExecution', 'planner'), ('Stage', 'verificationExecution', 'outcome'),
          ('Task', 'stageExecution', 'executor'), ('Task', 'stageCheckExecution', 'taskcheck'))
+# The A09 verification Project binds its shallow executor at once and its deep leaf's only after four
+# sequential planner levels (the root's children, then deep, inner and leaf). Live sweep-4fb644c0 spent about
+# three minutes a level on a loaded node and missed a fixed 600 s wait while each level moved. The wait is
+# stall-checked (qualify.STALL_SECONDS), so this ceiling only ends planning that keeps moving but never binds.
+BRANCH_BIND_SECONDS = 1800
 # Longer than the controllers' 30 second requeue, so a next dispatch had a full
 # opportunity to appear before a Project that cannot be accepted counts as quiet.
 # Bound to that backstop: --quiet-seconds shrinks it once no requeue is periodic.
@@ -1301,12 +1306,13 @@ class Flow(qualify.Qualification):
         """Release both branch executors together once each is bound.
 
         The shallow executor is bound first and waits while the deep branch plans
-        three more levels; its eight INSPECT requests outlast that by far.
+        three more levels; its eight INSPECT requests outlast that by far. The wait
+        ends early only once the Project stops moving (BRANCH_BIND_SECONDS).
         """
         def bound():
             rows = [r for r in receipts(self.snapshot(), uid) if r['role'] == 'executor' and r['jobUID']]
             return rows if len(rows) >= 2 else None
-        rows = self.wait('both branch executors bound', bound)
+        rows = self.wait('both branch executors bound', bound, BRANCH_BIND_SECONDS, moving=uid)
         self.gates(plain=True, inspect=True)
         return rows
 
