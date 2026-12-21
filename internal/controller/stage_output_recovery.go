@@ -169,6 +169,10 @@ func historicalAdmittedStagePlanner(scope *tidev1.Stage) bool {
 		plan.Digest == admitted.Key.PlanDigest && plan.Artifact.ExecutionID == e.ID
 }
 
+// errStagePlannerExecutionActive holds planner recovery until the original Job
+// and its Pods stop. The Stage's Owns(Job) watch normally ends the wait.
+var errStagePlannerExecutionActive = stageadmission.Wait("ExecutionActive", stageBoundJobBackstop, errors.New("stage planner execution remains active"))
+
 func (r *StageReconciler) checkStageOutputStopped(ctx context.Context, scope *tidev1.Stage) error {
 	e := scope.Status.PlannerExecution
 	var job batchv1.Job
@@ -188,7 +192,7 @@ func (r *StageReconciler) checkStageOutputStopped(ctx context.Context, scope *ti
 			}
 		}
 		if !terminal || job.Status.Active != 0 {
-			return fmt.Errorf("stage output waits for terminal Job")
+			return fmt.Errorf("%w: stage output waits for terminal Job", errStagePlannerExecutionActive)
 		}
 		if _, err := budget.OutstandingObligations(ctx, r.APIReader, []batchv1.Job{job}); err != nil {
 			return err

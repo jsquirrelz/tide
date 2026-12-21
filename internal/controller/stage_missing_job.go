@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -60,6 +61,9 @@ func (r *StageReconciler) recoverMissingStageJob(ctx context.Context, expected *
 	} else if !apierrors.IsNotFound(err) {
 		return true, err
 	}
+	if err := r.stagePlannerWorkActive(ctx, expected); err != nil {
+		return true, err
+	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
 	if err != nil {
 		return true, err
@@ -100,6 +104,21 @@ func (r *StageReconciler) recoverMissingStageJob(ctx context.Context, expected *
 		return r.finishMissingStagePlannerSettlement(workCtx, terminal, &project, lease)
 	})
 	return true, err
+}
+
+// stagePlannerWorkActive returns the ExecutionActive wait when a lock-free read
+// finds the original planner Job or Pod still running. Recovery can only wait
+// for it, and the Stage's Owns(Job) watch reports the stop, so the wait takes
+// no Project Lease. Every check repeats under the Lease before any write.
+func (r *StageReconciler) stagePlannerWorkActive(ctx context.Context, scope *tidev1.Stage) error {
+	stopped := r.checkStageJobAbsent
+	if scope.Status.PlannerExecution.State == stageExecutionUnknown {
+		stopped = r.checkStageOutputStopped
+	}
+	if err := stopped(ctx, scope); errors.Is(err, errStagePlannerExecutionActive) {
+		return err
+	}
+	return nil
 }
 
 func (r *StageReconciler) finishMissingStagePlannerSettlement(ctx context.Context, terminal *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) error {
@@ -146,7 +165,7 @@ func (r *StageReconciler) checkStagePlannerPodsStopped(ctx context.Context, scop
 			return fmt.Errorf("stage recovery Pod ownership is ambiguous")
 		}
 		if pod.Status.Phase != corev1.PodSucceeded && pod.Status.Phase != corev1.PodFailed {
-			return fmt.Errorf("stage recovery waits for remaining planner Pod")
+			return fmt.Errorf("%w: stage recovery waits for remaining planner Pod", errStagePlannerExecutionActive)
 		}
 	}
 	return nil

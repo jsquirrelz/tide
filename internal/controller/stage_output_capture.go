@@ -42,6 +42,12 @@ func (r *StageReconciler) captureStagePlannerOutput(ctx context.Context, expecte
 	if expected.Spec.ProjectRef != (tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}) || project.Spec.TopologyMode != tidev1.TopologyModeStages || !slices.Contains(project.Finalizers, budget.ProjectAccountingFinalizer) {
 		return true, fmt.Errorf("stage output capture Project changed")
 	}
+	// Capture waits for the original work to stop, which the Stage's Owns(Job)
+	// watch reports. Rediscovering running work takes no Project Lease; every
+	// check repeats under it before anything is written.
+	if err := r.checkStageOutputStopped(ctx, expected); errors.Is(err, errStagePlannerExecutionActive) {
+		return true, err
+	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, &project, string(uuid.NewUUID()))
 	if err != nil {
 		return true, err

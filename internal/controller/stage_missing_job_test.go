@@ -30,6 +30,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -278,9 +279,10 @@ func TestStageMissingJobRecovery(t *testing.T) {
 				if handled, err := r.recoverStagePlannerOutput(ctx, scope); handled || err != nil {
 					t.Fatalf("Unknown receipt entered output capture: handled=%v error=%v", handled, err)
 				}
-				_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
-				if (scenario != "late terminal Job") != (err != nil) {
-					t.Fatalf("late Job reconcile: %v", err)
+				// A late active Job is an expected wait that its Job watch ends.
+				result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
+				if (scenario == "late replaced Job") != (err != nil) || scenario == "late active Job" && result.RequeueAfter != stageBoundJobBackstop {
+					t.Fatalf("late Job reconcile: result=%+v err=%v", result, err)
 				}
 				if err := c.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
 					t.Fatal(err)
@@ -357,6 +359,74 @@ func TestStageMissingJobRecovery(t *testing.T) {
 			child.Spec.ParentAdmission.Revision = 3
 			if !strings.Contains(stagePlannerStopped(child), "replace revision 3 with tide rescope stage/parent") {
 				t.Fatalf("stopped child planner names no replacement: %s", stagePlannerStopped(child))
+			}
+		})
+	}
+}
+
+// A planner whose original Job or Pod is still running can only wait. Its stop
+// arrives through the Stage's Owns(Job) watch, so neither output capture nor
+// missing Job recovery takes the Project admission Lease to rediscover it: a
+// running planner must not starve a sibling's acceptance or an operator.
+func TestStagePlannerRecoveryWaitsOnRunningWorkWithoutLease(t *testing.T) {
+	for _, scenario := range []string{"capture active Job", "Unknown active Job", "missing Job remaining Pod"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx := context.Background()
+			r, _, scope := missingPlannerArchiveFixture(t)
+			c := r.Client
+			if err := corev1.AddToScheme(c.Scheme()); err != nil {
+				t.Fatal(err)
+			}
+			e := scope.Status.PlannerExecution
+			e.JobUID, e.State = "original-job", stageExecutionRunning
+			if scenario == "Unknown active Job" {
+				finished := metav1.Now()
+				e.State, e.FinishedAt = stageExecutionUnknown, &finished
+			}
+			if err := c.Status().Update(ctx, scope); err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "missing Job remaining Pod" {
+				job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: e.JobName, UID: "original-job"}}
+				pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "remaining", Namespace: scope.Namespace, OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(job, batchv1.SchemeGroupVersion.WithKind("Job"))}}, Status: corev1.PodStatus{Phase: corev1.PodRunning}}
+				if err := c.Create(ctx, pod); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				job := suspendedStageTestJob(scope)
+				job.UID, job.Spec.Suspend, job.Status.Active = "original-job", new(false), 1
+				if err := c.Create(ctx, job); err != nil {
+					t.Fatal(err)
+				}
+			}
+			leases := func() map[string]string {
+				var list coordinationv1.LeaseList
+				if err := c.List(ctx, &list, client.InNamespace(scope.Namespace)); err != nil {
+					t.Fatal(err)
+				}
+				versions := map[string]string{}
+				for _, lease := range list.Items {
+					versions[lease.Name] = lease.ResourceVersion
+				}
+				return versions
+			}
+			before, receipt := leases(), scope.Status.PlannerExecution.DeepCopy()
+			recover := r.recoverMissingStageJob
+			if scenario == "capture active Job" {
+				recover = r.recoverStagePlannerOutput
+			}
+			handled, err := recover(ctx, scope)
+			if o, ok := stageadmission.OutcomeOf(err); !handled || !ok || o.Reason != "ExecutionActive" {
+				t.Fatalf("running planner work: handled=%v err=%v, want the ExecutionActive wait", handled, err)
+			}
+			if !reflect.DeepEqual(leases(), before) {
+				t.Fatal("waiting on running planner work wrote the Project Lease")
+			}
+			if err := c.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(scope.Status.PlannerExecution, receipt) {
+				t.Fatal("waiting on running planner work changed its attempt")
 			}
 		})
 	}
