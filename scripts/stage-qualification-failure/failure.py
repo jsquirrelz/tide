@@ -39,15 +39,14 @@ Failure, Unavailable = base.Failure, base.Unavailable
 ROLES = base.ROLES
 # The exclusive procedures' budgets are about 2-3x what each wait took in a passing run with 45 s
 # Stage steps. The concurrent waits' budgets and the run deadline are derived from MEASURED below.
-# A wait that names its Project also fails once that Project's work stops changing for STALL_SECONDS.
+# A wait that names its Project also fails once that Project's work stops changing for STALL_SECONDS (base.progress).
 FIRST_CHECK_SECONDS = 360  # apply, planner, executors, then a check Pod runs: about three steps
 STEP_SECONDS = 180  # one Job or one reconcile, across at most one manager restart
 OUTCOME_SECONDS = 240  # one check or evaluation, then the acceptance or outcome it decides
 # A released check exits in seconds. A lost release ends after 4 held rounds of 45 s.
 HELD_EXIT_SECONDS = 180
 SETTLE_SECONDS = 240
-# Over three 45 s steps, and over one manager restart, without any change.
-STALL_SECONDS = 150
+STALL_SECONDS = base.STALL_SECONDS
 ROLLOUT_SECONDS = 180
 # Longer than the controllers' 30 second poll, so a suppressed write had at
 # least one complete opportunity to appear. Bound to that backstop:
@@ -597,31 +596,6 @@ def parse_receipts(text):
     return receipts, refs
 
 
-# Declared holds that wait on capacity or a Lease shared with every other Project in the namespace.
-SHARED_HOLDS = ('ExecutorCapacityFull', 'StageExecutorCapacityFull', 'VerifierCapacityFull', 'EndpointCapacityExhausted', 'LeaseContended')
-
-
-def progress(snapshot, uid):
-    """What changes whenever a Project's work moves: its Jobs, their Pods, its executions and its conditions.
-
-    While the Project declares a hold on shared capacity, every Job and Pod in the namespace counts too: the
-    occupants it waits on belong to other Projects, and a frozen namespace still stalls.
-    """
-    owned = [p for p in snapshot['Project'] if p['metadata']['uid'] == uid] + members(snapshot, uid)
-    owners = {v['metadata']['uid'] for v in owned}
-    sharing = any(c.get('type') == 'Waiting' and c.get('status') == 'True' and c.get('reason') in SHARED_HOLDS
-                  for v in owned for c in v.get('status', {}).get('conditions', []))
-    jobs = [j for j in snapshot['Job'] if sharing or any(o['uid'] in owners for o in j['metadata'].get('ownerReferences', []))]
-    job_uids = {j['metadata']['uid'] for j in jobs}
-    return shared.sha(shared.raw(dict(
-        jobs=sorted([j['metadata']['uid']] + [j.get('status', {}).get(k, 0) for k in ('active', 'succeeded', 'failed')] for j in jobs),
-        pods=sorted([p['metadata']['uid']] + sorted(s for c in p.get('status', {}).get('containerStatuses', []) for s in c.get('state', {}))
-                    for p in snapshot['Pod'] if any(o['uid'] in job_uids for o in p['metadata'].get('ownerReferences', []))),
-        executions=sorted([k, e['state'], e['settled']] for k, e in base.executions(snapshot, uid).items()),
-        conditions=sorted([v['kind'], v['metadata']['name'], c.get('type', ''), c.get('status', ''), c.get('reason', '')]
-                          for v in owned for c in v.get('status', {}).get('conditions', [])))))
-
-
 def owner_prefix(kind, uid):
     return f'refs/tide/{kind}/{hashlib.sha256(uid.encode()).hexdigest()}/'
 
@@ -727,8 +701,7 @@ class Qualification(base.Qualification):
         self.policy, self.total = outcome_budget, total_seconds(outcome_budget)
         self.slow_outcomes = []
         self.checks, self.denials, self.project_uids = [], [], {}
-        # The last snapshot each thread read, which a stall check compares, and the thread's procedure.
-        self.seen = threading.local()
+        # self.seen also holds each thread's procedure and its contradiction context.
         # Restarts take turns, so each deletes exactly the Pod it read. The holder names who a waiter waits on.
         self.manager_lock, self.lock_holder = threading.Lock(), None
         # Every hold the driver released, which contradictions and teardown read.
@@ -777,8 +750,7 @@ class Qualification(base.Qualification):
     def wait(self, label, check, seconds, moving=None):
         """The base wait, failing at once on a contradiction its own Project shows (see CONTRADICTIONS).
 
-        With a Project UID it also fails once that Project's work shows no change for STALL_SECONDS.
-        Progress never extends the absolute deadline; it only keeps the earlier stall bound from ending the wait.
+        With a Project UID it also fails once that Project's work stops changing (base.Qualification.stalling).
         """
         outer, start = self.processes.deadline, self.processes.clock()
         try:
@@ -792,28 +764,18 @@ class Qualification(base.Qualification):
 
     def watch(self, label, check, seconds, moving):
         against = self.against(label)
-        if moving is None and against is None:
-            return super().wait(label, check, seconds)
-        last = dict(token=None, at=self.processes.clock())
+        if against is None:
+            return super().wait(label, check, seconds, moving)
 
         def watched():
             value = check()
             observed = getattr(self.seen, 'snapshot', None)
-            if against and observed is not None:
+            if observed is not None:
                 found = contradiction(observed, against[0], against[1], self.context())
                 if found:
                     raise Contradiction(label, found)
-            if value:
-                return value
-            if moving is None:
-                return None
-            token, now = observed and progress(observed, moving), self.processes.clock()
-            if token != last['token']:
-                last.update(token=token, at=now)
-            elif now - last['at'] >= STALL_SECONDS:
-                raise Failure(f'stalled: {label}: no change in the Project\'s Jobs, Pods, executions or conditions for {STALL_SECONDS} s')
-            return None
-        return super().wait(label, watched, seconds)
+            return value
+        return super().wait(label, watched, seconds, moving)
 
     def snapshot(self):
         value = self.list_objects()

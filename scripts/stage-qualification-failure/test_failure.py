@@ -812,6 +812,27 @@ def churning(name):
     return lambda q: snapshot([project(name, [cond('Progress', 'True', 'Step' + str(q.calls))])])
 
 
+def receipt_moves(name):
+    """A Project whose only movement, every 100 s, is in its receipts: a reservation, a dispatch, a Job only the receipt
+    names, that Job's Pod pending and then running, and a retry at the same ID. Then nothing moves."""
+    def scene(q):
+        step = min(int(q.processes.now // 100), 6)
+        work = dict(id='e-x', state='Requested', attempt=2 if step >= 6 else 1, requestedAt='2026-12-17T09:00:00Z')
+        if step >= 1:
+            work['reservation'] = dict(reservedAt='2026-12-17T09:01:00Z')
+        if step >= 2:
+            work['dispatchStartedAt'] = '2026-12-17T09:02:00Z'
+        jobs, pods = [], []
+        if step >= 3:
+            work.update(jobUID='j-x', state='Running')
+            jobs.append(job('j-x', 'uid-unrelated', active=1))
+        if step >= 4:
+            pods.append(dict(kind='Pod', metadata=dict(uid='pod-x', ownerReferences=[dict(kind='Job', uid='j-x')]),
+                             status=dict(phase='Pending' if step == 4 else 'Running')))
+        return snapshot([project(name)], tasks=[task('x', [], work)], jobs=jobs, pods=pods)
+    return scene
+
+
 class Budgets(unittest.TestCase):
     def stuck(self, procedure, scene):
         with scripted(procedure, scene) as q:
@@ -835,6 +856,13 @@ class Budgets(unittest.TestCase):
         self.assertIn('timed out', reason)
         elapsed, reason = self.stuck('a07-merge', capacity_held('a07-merge', others_move=False))
         self.assertLessEqual(elapsed, failure.STALL_SECONDS + 4)
+        self.assertIn('stalled', reason)
+
+    def test_receipt_and_job_movement_resets_the_stall_bound(self):
+        # Live a07-repair failed as stalled 47 s after its tournament planner's attempt 11 was reserved.
+        elapsed, reason = self.stuck('a07-merge', receipt_moves('a07-merge'))
+        self.assertGreaterEqual(elapsed, 600 + failure.STALL_SECONDS)
+        self.assertLessEqual(elapsed, 600 + failure.STALL_SECONDS + 4)
         self.assertIn('stalled', reason)
 
     def test_moving_work_never_extends_the_wait_budget(self):

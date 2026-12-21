@@ -106,6 +106,11 @@ QUIET_SECONDS = 40
 POLL_SECONDS = 2
 READ_GAP_SECONDS = .5
 CLEANUP_SECONDS = 300
+# A wait that names its Project also fails once that Project's work shows no change
+# for STALL_SECONDS: over three 45 s steps, and over one manager restart.
+STALL_SECONDS = 150
+# Declared holds that wait on capacity or a Lease shared with every other Project in the namespace.
+SHARED_HOLDS = ('ExecutorCapacityFull', 'StageExecutorCapacityFull', 'VerifierCapacityFull', 'EndpointCapacityExhausted', 'LeaseContended')
 # A held legacy executor's wall-clock cap.
 HOLD_WALL_SECONDS = 3600
 # The opt-in workbench hold, and the part of the held executor's cap it leaves
@@ -439,6 +444,38 @@ def executions(snapshot, project_uid):
     return result
 
 
+def progress(snapshot, uid):
+    """What changes whenever a Project's work moves: its executions, its Jobs, their Pods and its conditions.
+
+    An execution moves through its attempt, request, reservation, dispatch, Job binding, state and
+    settlement; a Job through its creation and counts; a Pod through its creation, phase and every
+    container's state. A Job counts when one of the Project's objects owns it or one of its executions
+    names it. While the Project declares a hold on shared capacity, every Job and Pod in the namespace
+    counts too: the occupants it waits on belong to other Projects, and a frozen namespace still stalls.
+    """
+    owned = [p for p in snapshot['Project'] if p['metadata']['uid'] == uid] + \
+        [v for v in snapshot['Stage'] + snapshot['Task'] if belongs(v, uid)]
+    owners = {v['metadata']['uid'] for v in owned}
+    sharing = any(c.get('type') == 'Waiting' and c.get('status') == 'True' and c.get('reason') in SHARED_HOLDS
+                  for v in owned for c in v.get('status', {}).get('conditions', []))
+    receipts = [e for v in owned for e in (v.get('status', {}).get(slot) for slot in SLOTS) if e]
+    named = {e.get('jobUID') for e in receipts} - {None, ''}
+    jobs = [j for j in snapshot['Job'] if sharing or j['metadata']['uid'] in named
+            or any(o['uid'] in owners for o in j['metadata'].get('ownerReferences', []))]
+    job_uids = {j['metadata']['uid'] for j in jobs}
+
+    def states(pod, kind):
+        return sorted(s for c in pod.get('status', {}).get(kind, []) for s in c.get('state', {}))
+    return shared.sha(shared.raw(dict(
+        executions=sorted([e['id'], e.get('attempt', 0), e['state'], e.get('requestedAt', ''), bool(e.get('reservation')),
+                           bool(e.get('dispatchStartedAt')), e.get('jobUID', ''), e.get('settled', False)] for e in receipts),
+        jobs=sorted([j['metadata']['uid']] + [j.get('status', {}).get(k, 0) for k in ('active', 'ready', 'succeeded', 'failed')] for j in jobs),
+        pods=sorted([p['metadata']['uid'], p.get('status', {}).get('phase', ''), states(p, 'initContainerStatuses'), states(p, 'containerStatuses')]
+                    for p in snapshot['Pod'] if any(o['uid'] in job_uids for o in p['metadata'].get('ownerReferences', []))),
+        conditions=sorted([v['kind'], v['metadata']['name'], c.get('type', ''), c.get('status', ''), c.get('reason', '')]
+                          for v in owned for c in v.get('status', {}).get('conditions', [])))))
+
+
 def project_view(value):
     status = value.get('status', {})
     spend, git = status.get('budget', {}), status.get('git', {})
@@ -581,6 +618,8 @@ class Qualification:
         self.live, self.changes = False, None
         # Evidence is written from concurrent procedures through one temporary name.
         self.lock = threading.RLock()
+        # The last snapshot each thread read, which a stall check compares.
+        self.seen = threading.local()
         self.ledger = dict(run=None, namespace=None, expected=[], created=[])
 
     # -- commands
@@ -676,12 +715,17 @@ class Qualification:
     def save_ledger(self):
         self.write('created.json', shared.raw(self.ledger))
 
-    def wait(self, label, check, seconds=STEP_SECONDS):
+    def wait(self, label, check, seconds=STEP_SECONDS, moving=None):
         """Read one observation against one absolute deadline. A false result never extends it.
 
         The next read follows the first watched change after this one began (see await_change).
+        With `moving`, a Project UID, it also fails once that Project's work (progress) shows no
+        change for STALL_SECONDS. Progress never extends the deadline; it only keeps the earlier
+        stall bound from ending the wait.
         Each wait is recorded with its label, its duration and how it ended.
         """
+        if moving is not None:
+            check = self.stalling(label, check, moving)
         started, result = self.processes.clock(), 'error'
         try:
             with self.processes.scope(started + seconds):
@@ -705,6 +749,23 @@ class Qualification:
                         raise Failure('timed out: ' + label) from error
         finally:
             self.event('wait', label=label, seconds=round(self.processes.clock() - started, 1), result=result)
+
+    def stalling(self, label, check, uid):
+        """check, failing once the Project's progress in this thread's last snapshot stops changing for STALL_SECONDS."""
+        last = dict(token=None, at=self.processes.clock())
+
+        def watched():
+            value = check()
+            if value:
+                return value
+            observed = getattr(self.seen, 'snapshot', None)
+            token, now = observed and progress(observed, uid), self.processes.clock()
+            if token != last['token']:
+                last.update(token=token, at=now)
+            elif now - last['at'] >= STALL_SECONDS:
+                raise Failure(f'stalled: {label}: no change in the Project\'s Jobs, Pods, executions or conditions for {STALL_SECONDS} s')
+            return None
+        return watched
 
     def await_change(self, seen, read):
         """Until the first watched change after count seen, at most POLL_SECONDS and at least READ_GAP_SECONDS after read."""
@@ -956,7 +1017,9 @@ class Qualification:
     def snapshot(self):
         items = json.loads(self.kubectl('get', 'projects,stages,tasks,jobs,pods', '-n', self.target.namespace,
                                         '-o', 'json'))['items']
-        return {kind: [v for v in items if v['kind'] == kind] for kind in ('Project', 'Stage', 'Task', 'Job', 'Pod')}
+        value = {kind: [v for v in items if v['kind'] == kind] for kind in ('Project', 'Stage', 'Task', 'Job', 'Pod')}
+        self.seen.snapshot = value
+        return value
 
     def project(self, name, snapshot=None):
         items = (snapshot or self.snapshot())['Project']

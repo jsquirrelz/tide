@@ -87,7 +87,7 @@ Each record in `evidence.json` `checks` carries the observed values and `PASS` o
 
 ### Budgets
 
-Contradictions and the 150 s stall bound decide every wait. A wait over several Stage steps fails as `stalled` once its own Project's Jobs, Pods, executions and conditions stop changing for 150 s. Budgets are backstops only, for work that keeps moving but never finishes, and progress never extends one. The set of stall-checked waits is unchanged from 87f2057a.
+Contradictions and the 150 s stall bound decide every wait. A wait over several Stage steps fails as `stalled` once its own Project's Jobs, Pods, executions and conditions stop changing for 150 s. The fingerprint is `qualify.progress`, shared with every driver's stall-checked wait: each execution's attempt, request, reservation, dispatch, bound Job, state and settlement; each Job its Project owns or an execution names, with its counts; each such Job's Pods, with their phase and every container's state; and each condition. Live a07-repair (sweep-4fb644c0) failed as stalled 47 s after its tournament planner's attempt 11 was reserved, which the earlier fingerprint (state and settlement) did not see. Budgets are backstops only, for work that keeps moving but never finishes, and progress never extends one. The set of stall-checked waits is unchanged from 87f2057a.
 
 `a06` and `a07-accept` keep their hand-set budgets (2.5–6× their measurements): first check 360 s, step 180 s, outcome 240 s, held exit 180 s, settle 240 s.
 
