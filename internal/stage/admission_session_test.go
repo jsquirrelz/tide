@@ -24,6 +24,7 @@ import (
 
 	coordinationv1 "k8s.io/api/coordination/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/metrics"
 )
 
 type sessionTestWriter struct {
@@ -221,8 +222,12 @@ func TestAdmissionSessionPublicRunAndMissingCallback(t *testing.T) {
 	if err := lease.Run(context.Background(), nil); err == nil {
 		t.Fatal("nil callback accepted")
 	}
-	if err := lease.Run(context.Background(), func(context.Context) error { return nil }); err != nil {
+	sessions, held := admissionLeaseSessionSamples(t)
+	if err := lease.Run(context.Background(), func(context.Context) error { time.Sleep(20 * time.Millisecond); return nil }); err != nil {
 		t.Fatal(err)
+	}
+	if count, sum := admissionLeaseSessionSamples(t); count != sessions+1 || sum-held < 0.02 {
+		t.Fatalf("Lease-held session time recorded %d sessions and %.3fs, want the session and its work's time", count-sessions, sum-held)
 	}
 	if got := receiveSession(t, writer.events); got != "renew" {
 		t.Fatal("public session did not refresh before work")
@@ -273,4 +278,26 @@ func TestAdmissionSessionRefreshesRecoveredClaimBeforeWork(t *testing.T) {
 	if err != nil {
 		t.Fatalf("work started with nearly expired recovered claim: %v", err)
 	}
+}
+
+// admissionLeaseSessionSamples sums the Lease-held session histogram over its
+// sites.
+func admissionLeaseSessionSamples(t *testing.T) (uint64, float64) {
+	t.Helper()
+	families, err := metrics.Registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var count uint64
+	var sum float64
+	for _, family := range families {
+		if family.GetName() != "tide_stage_admission_lease_session_seconds" {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			count += metric.GetHistogram().GetSampleCount()
+			sum += metric.GetHistogram().GetSampleSum()
+		}
+	}
+	return count, sum
 }

@@ -246,6 +246,7 @@ func nativeObservationReferences(ctx context.Context, store storage.Storer) (map
 }
 
 func readNativeReferences(store storage.Storer) (map[plumbing.ReferenceName]*plumbing.Reference, bool, error) {
+	NativeCatalogReadsTotal.Inc()
 	iter, err := store.IterReferences()
 	if err != nil {
 		return nil, false, err

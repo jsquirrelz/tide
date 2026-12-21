@@ -71,6 +71,9 @@ type StageReconciler struct {
 	// acceptanceWakes carries Stages whose acceptance receipt was just
 	// retained, so waiting parents and dependents run before their poll.
 	acceptanceWakes chan event.GenericEvent
+	// leaseWakes requeues Stages that found the Project admission Lease held
+	// when this process releases it.
+	leaseWakes leaseWakeQueue
 }
 
 // +kubebuilder:rbac:groups=tideproject.k8s,resources=stages,verbs=get;list;watch;create;update;patch;delete
@@ -80,6 +83,7 @@ type StageReconciler struct {
 
 func (r *StageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	ctx, seen := observeWaiting(ctx)
+	ctx = r.leaseWakes.with(ctx, "Stage", &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: req.Namespace, Name: req.Name}})
 	result, err := r.reconcileStage(ctx, req)
 	publishStageWaiting(ctx, r.Client, req.NamespacedName, err, seen)
 	return reconcileExit(result, err)
@@ -305,6 +309,9 @@ func (r *StageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.acceptanceWakes == nil {
 		r.acceptanceWakes = make(chan event.GenericEvent, 64)
 	}
+	if r.leaseWakes == nil {
+		r.leaseWakes = make(leaseWakeQueue, leaseWakeQueueSize)
+	}
 	b := ctrl.NewControllerManagedBy(mgr).
 		For(&tidev1.Stage{}, builder.WithPredicates(stageSelfWakePredicate())).
 		Owns(&batchv1.Job{})
@@ -312,6 +319,7 @@ func (r *StageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		b = b.Watches(watch.object, handler.EnqueueRequestsFromMapFunc(watch.mapper), builder.WithPredicates(watch.predicate))
 	}
 	return b.WatchesRawSource(source.Channel(r.acceptanceWakes, handler.EnqueueRequestsFromMapFunc(r.stageEvidenceDependents))).
+		WatchesRawSource(source.Channel(r.leaseWakes, &handler.EnqueueRequestForObject{})).
 		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles, RateLimiter: reconcileRateLimiter()}).
 		Named("stage").Complete(r)
 }

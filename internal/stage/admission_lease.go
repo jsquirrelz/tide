@@ -93,16 +93,27 @@ func (s AdmissionLeaseStore) configuration() (AdmissionLeaseStore, int32, error)
 // holds the Lease. Nothing is retried in place, and a lost API response is
 // still an error.
 func (s AdmissionLeaseStore) Acquire(ctx context.Context, expected *tidev1alpha3.Project, holder string) (*AdmissionLease, error) {
+	seen := admissionLeaseReleases(expected)
 	lease, current, err := s.acquire(ctx, expected, holder, false)
-	return lease, s.observeAcquisition(ctx, expected, current, err)
+	return lease, s.observeAcquisition(ctx, expected, current, seen, err)
 }
 
 // AcquireForCleanup uses the same exclusion domain for accounting cleanup.
 // It permits an original Project that is deleting, but grants no authority to
 // admit work. Cleanup must retain its own UID/version and accounting fences.
 func (s AdmissionLeaseStore) AcquireForCleanup(ctx context.Context, expected *tidev1alpha3.Project, holder string) (*AdmissionLease, error) {
+	seen := admissionLeaseReleases(expected)
 	lease, current, err := s.acquire(ctx, expected, holder, true)
-	return lease, s.observeAcquisition(ctx, expected, current, err)
+	return lease, s.observeAcquisition(ctx, expected, current, seen, err)
+}
+
+// admissionLeaseReleases reads this process's release count of the Project's
+// Lease before an acquisition reads the Lease (admissionLeaseWakes).
+func admissionLeaseReleases(project *tidev1alpha3.Project) uint64 {
+	if project == nil {
+		return 0
+	}
+	return admissionLeaseWakes.releases(project.UID)
 }
 
 // acquire also returns the live holder identity that made it contended, when
@@ -255,7 +266,11 @@ func (l *AdmissionLease) Release(ctx context.Context) error {
 		return err
 	}
 	current.Spec.HolderIdentity, current.Spec.AcquireTime, current.Spec.RenewTime = nil, nil, nil
-	return l.store.Writer.Update(ctx, current)
+	if err := l.store.Writer.Update(ctx, current); err != nil {
+		return err
+	}
+	admissionLeaseWakes.release(types.UID(l.project.UID))
+	return nil
 }
 
 // claimExisting returns the live holder identity when another claim holds.
@@ -329,12 +344,13 @@ func (s AdmissionLeaseStore) AcquireForOperator(ctx context.Context, project *ti
 	defer cancel()
 	poll, last := 100*time.Millisecond, ""
 	for {
+		seen := admissionLeaseReleases(project)
 		lease, current, err := s.acquire(wait, project, holder, false)
 		if current != "" {
 			last = current
 		}
 		if err == nil || !AdmissionContended(project, err) && wait.Err() == nil {
-			return lease, s.observeAcquisition(ctx, project, current, err)
+			return lease, s.observeAcquisition(ctx, project, current, seen, err)
 		}
 		if wait.Err() == nil {
 			select {

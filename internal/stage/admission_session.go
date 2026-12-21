@@ -38,6 +38,10 @@ var errAdmissionWorkFinished = errors.New("admission work finished")
 // Cooperative cancellation cannot revoke requests already accepted by the API.
 func (l *AdmissionLease) Run(ctx context.Context, work func(context.Context) error) (result error) {
 	defer BeginAdmission(ctx, "lease-session")(&result)
+	start := time.Now()
+	defer func() {
+		AdmissionLeaseSessionSeconds.WithLabelValues(siteLabel(l.store.Site)).Observe(time.Since(start).Seconds())
+	}()
 	if work == nil {
 		return fmt.Errorf("admission work callback is required")
 	}

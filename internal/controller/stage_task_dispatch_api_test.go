@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,6 +43,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	ctrlconfig "sigs.k8s.io/controller-runtime/pkg/config"
+	ctrlmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 )
 
@@ -427,6 +429,68 @@ func finishStageExecutorFixture(ctx context.Context, parent *StageReconciler, pr
 // dependent must wait for its prerequisite's acceptance without claiming it:
 // one that claims it only to learn the prerequisite is still running holds
 // back the very completion, check and acceptance it waits for.
+// stageLeaseCatalogReadsPerSession bounds the mean retained reference catalog
+// reads of a Lease-held session over the hop latency spec. A session measured
+// about ten (a capture, its fences and its recaptures); one that read the
+// catalog once per artifact read measured 46 to 106.
+const stageLeaseCatalogReadsPerSession = 16
+
+// stageLeaseCost sums the process-wide Lease-held session histogram and the
+// native catalog read counter.
+type stageLeaseCost struct {
+	sessions uint64
+	held     float64
+	reads    float64
+	buckets  map[float64]uint64
+}
+
+func gatherStageLeaseCost() stageLeaseCost {
+	GinkgoHelper()
+	families, err := ctrlmetrics.Registry.Gather()
+	Expect(err).NotTo(HaveOccurred())
+	cost := stageLeaseCost{buckets: map[float64]uint64{}}
+	for _, family := range families {
+		for _, metric := range family.GetMetric() {
+			switch family.GetName() {
+			case "tide_stage_admission_lease_session_seconds":
+				cost.sessions += metric.GetHistogram().GetSampleCount()
+				cost.held += metric.GetHistogram().GetSampleSum()
+				for _, bucket := range metric.GetHistogram().GetBucket() {
+					cost.buckets[bucket.GetUpperBound()] += bucket.GetCumulativeCount()
+				}
+			case "tide_stage_native_catalog_reads_total":
+				cost.reads += metric.GetCounter().GetValue()
+			}
+		}
+	}
+	return cost
+}
+
+func (c stageLeaseCost) since(before stageLeaseCost) stageLeaseCost {
+	delta := stageLeaseCost{sessions: c.sessions - before.sessions, held: c.held - before.held, reads: c.reads - before.reads, buckets: map[float64]uint64{}}
+	for bound, count := range c.buckets {
+		delta.buckets[bound] = count - before.buckets[bound]
+	}
+	return delta
+}
+
+// String names the sessions, their mean and longest hold (as the smallest
+// histogram bucket holding every session) and the catalog reads per session.
+func (c stageLeaseCost) String() string {
+	if c.sessions == 0 {
+		return "no sessions"
+	}
+	longest := "over the largest bucket"
+	bounds := slices.Sorted(maps.Keys(c.buckets))
+	for _, bound := range bounds {
+		if c.buckets[bound] == c.sessions {
+			longest = fmt.Sprintf("<= %gs", bound)
+			break
+		}
+	}
+	return fmt.Sprintf("%d sessions, mean hold %.3fs, longest %s, %.1f catalog reads per session", c.sessions, c.held/float64(c.sessions), longest, c.reads/float64(c.sessions))
+}
+
 func assertStageTaskHopLatency(ctx context.Context, parent *StageReconciler, scope *tidev1.Stage, project *tidev1.Project) {
 	var tasks tidev1.TaskList
 	Expect(k8sClient.List(ctx, &tasks, client.InNamespace(scope.Namespace))).To(Succeed())
@@ -513,6 +577,7 @@ func assertStageTaskHopLatency(ctx context.Context, parent *StageReconciler, sco
 	}
 	var hops []hop
 
+	before := gatherStageLeaseCost()
 	requested := observe("executor intent", work, func(task *tidev1.Task) bool { return task.Status.StageExecution != nil })
 	job, created := activated(work, executorJob)
 	hops = append(hops, hop{"executor requested -> Job activated", requested, created})
@@ -540,6 +605,13 @@ func assertStageTaskHopLatency(ctx context.Context, parent *StageReconciler, sco
 		report = append(report, fmt.Sprintf("%s: %s", h.name, h.to.Sub(h.from).Round(time.Millisecond)))
 	}
 	AddReportEntry("Stage Job hop latency", strings.Join(report, "; "))
+	cost := gatherStageLeaseCost().since(before)
+	AddReportEntry("Stage Lease-held sessions", cost.String())
+	// A session reads the retained reference catalog once, then once per
+	// fence (a guard verification, a write) and once after each of its own
+	// reference writes; never once per artifact it reads.
+	Expect(cost.sessions).To(BeNumerically(">", 0))
+	Expect(cost.reads/float64(cost.sessions)).To(BeNumerically("<=", stageLeaseCatalogReadsPerSession), cost.String())
 	if value := os.Getenv("TIDE_STAGE_HOP_BOUND"); value != "" {
 		bound, err := time.ParseDuration(value)
 		Expect(err).NotTo(HaveOccurred())

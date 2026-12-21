@@ -30,6 +30,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -457,5 +458,61 @@ func TestOperatorLeaseOutwaitsHolderAndNamesItOnTimeout(t *testing.T) {
 	}
 	if testutil.ToFloat64(counter)-before != 1 {
 		t.Fatal("operator timeout was not counted")
+	}
+}
+
+func TestAdmissionLeaseReleaseWakesContendedWaiters(t *testing.T) {
+	store, _, project, _ := admissionLeaseFixture(t)
+	woken := map[string]int{}
+	waiting := func(key string) context.Context {
+		return WithAdmissionLeaseWake(context.Background(), key, func() { woken[key]++ })
+	}
+	holder, err := store.Acquire(context.Background(), project, "worker-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := store.Acquire(waiting("task"), project, "worker-b"); err != ErrAdmissionLeaseBusy { //nolint:errorlint // callers compare identity
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.Acquire(waiting("stage"), project, "worker-c"); err != ErrAdmissionLeaseBusy { //nolint:errorlint // callers compare identity
+		t.Fatal(err)
+	}
+	if len(woken) != 0 {
+		t.Fatalf("a waiter woke while the Lease was held: %v", woken)
+	}
+	if err := holder.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if woken["task"] != 1 || woken["stage"] != 1 {
+		t.Fatalf("release woke %v, want each contended waiter once", woken)
+	}
+	again, err := store.Acquire(context.Background(), project, "worker-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := again.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if woken["task"] != 1 || woken["stage"] != 1 {
+		t.Fatalf("a woken waiter woke again without contending: %v", woken)
+	}
+}
+
+func TestAdmissionLeaseWakesAWaiterThatMissedTheRelease(t *testing.T) {
+	uid := types.UID(t.Name())
+	woken := 0
+	ctx := WithAdmissionLeaseWake(context.Background(), "task", func() { woken++ })
+	seen := admissionLeaseWakes.releases(uid)
+	admissionLeaseWakes.release(uid)
+	admissionLeaseWakes.wait(ctx, uid, seen)
+	if woken != 1 {
+		t.Fatalf("a waiter that contended before a release and registered after it slept: woken %d", woken)
+	}
+	admissionLeaseWakes.wait(context.Background(), uid, admissionLeaseWakes.releases(uid))
+	admissionLeaseWakes.release(uid)
+	if woken != 1 {
+		t.Fatalf("a context with no wake was woken: %d", woken)
 	}
 }

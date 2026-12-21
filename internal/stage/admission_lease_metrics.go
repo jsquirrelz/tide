@@ -47,8 +47,26 @@ var AdmissionLeaseAcquisitionsTotal = prometheus.NewCounterVec(prometheus.Counte
 	Help: "Successful Project admission Lease acquisitions, by acquiring site.",
 }, []string{"site"})
 
+// AdmissionLeaseSessionSeconds times each Lease-held session (Run), from its
+// first read of the Lease to its release, by site. Every Task and Stage of a
+// Project waits on that one Lease, so this is the time each session takes
+// from all of its siblings.
+var AdmissionLeaseSessionSeconds = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+	Name:    "tide_stage_admission_lease_session_seconds",
+	Help:    "Seconds each Project admission Lease-held session held the Lease, from its first read to its release, by site.",
+	Buckets: []float64{0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30},
+}, []string{"site"})
+
+// NativeCatalogReadsTotal counts reads of a retained Git reference catalog by
+// native observation: one per pass capture, fence and write recapture, and one
+// per observation outside a pass.
+var NativeCatalogReadsTotal = prometheus.NewCounter(prometheus.CounterOpts{
+	Name: "tide_stage_native_catalog_reads_total",
+	Help: "Reads of a retained Git reference catalog by native observation.",
+})
+
 func init() {
-	metrics.Registry.MustRegister(AdmissionLeaseContentionTotal, AdmissionLeaseAcquisitionsTotal)
+	metrics.Registry.MustRegister(AdmissionLeaseContentionTotal, AdmissionLeaseAcquisitionsTotal, AdmissionLeaseSessionSeconds, NativeCatalogReadsTotal)
 }
 
 // leaseSite matches a Site prefix. Anything else, including a holder from a
@@ -70,13 +88,18 @@ func describeHolder(holder string) string {
 }
 
 // observeAcquisition records an acquisition or a contended manager attempt
-// and returns err unchanged, so callers keep comparing the exact sentinel.
-func (s AdmissionLeaseStore) observeAcquisition(ctx context.Context, project *tidev1alpha3.Project, holder string, err error) error {
+// and returns err unchanged, so callers keep comparing the exact sentinel. A
+// contended attempt whose ctx carries a wake waits for the next release
+// (admissionLeaseWakes); seen is the release count read before the attempt.
+func (s AdmissionLeaseStore) observeAcquisition(ctx context.Context, project *tidev1alpha3.Project, holder string, seen uint64, err error) error {
 	switch err { //nolint:errorlint // only the exact contention sentinel
 	case nil:
 		AdmissionLeaseAcquisitionsTotal.WithLabelValues(siteLabel(s.Site)).Inc()
 	case ErrAdmissionLeaseBusy:
 		recordLeaseContention(ctx, s.Site, holder, "requeued", project)
+		if project != nil {
+			admissionLeaseWakes.wait(ctx, project.UID, seen)
+		}
 	}
 	return err
 }

@@ -33,6 +33,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -173,6 +174,7 @@ func nativeFenceCounts(ctx context.Context) (context.Context, func() (int, int))
 func TestNativePassReadsTheCatalogOncePerPass(t *testing.T) {
 	repo, hash, _, _ := observationFixture(t)
 	ctx, counts := nativeFenceCounts(context.Background())
+	reads := testutil.ToFloat64(NativeCatalogReadsTotal)
 	pass, finish := withNativePass(ctx)
 	digest := ""
 	for range 5 {
@@ -204,6 +206,9 @@ func TestNativePassReadsTheCatalogOncePerPass(t *testing.T) {
 	outside, ok := nativeReferenceCatalog(ctx, repo)
 	if !ok || outside != digest {
 		t.Fatal("pass catalog digest differs from the catalog it captured")
+	}
+	if got := testutil.ToFloat64(NativeCatalogReadsTotal) - reads; got != 3 {
+		t.Fatalf("the catalog read metric counted %v reads, want the pass's two and one outside it", got)
 	}
 }
 

@@ -51,6 +51,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	"k8s.io/client-go/tools/record"
 
@@ -335,6 +336,9 @@ type TaskReconciler struct {
 	StageWorkspaceRoot string
 	client.Client
 	Scheme *runtime.Scheme
+	// leaseWakes requeues Tasks that found the Project admission Lease held
+	// when this process releases it.
+	leaseWakes leaseWakeQueue
 
 	MaxConcurrentReconciles int
 
@@ -381,6 +385,7 @@ func (r *TaskReconciler) sharedPVCName() string {
 // Reconcile implements the six-step Standard-depth Reconcile pattern.
 func (r *TaskReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	ctx, seen := observeWaiting(ctx)
+	ctx = r.leaseWakes.with(ctx, "Task", &tideprojectv1alpha3.Task{ObjectMeta: metav1.ObjectMeta{Namespace: req.Namespace, Name: req.Name}})
 	result, err := r.reconcileTask(ctx, req)
 	publishTaskWaiting(ctx, r.Client, req.NamespacedName, err, seen)
 	return reconcileExit(result, err)
@@ -5605,6 +5610,9 @@ func (r *TaskReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			return err
 		}
 	}
+	if r.leaseWakes == nil {
+		r.leaseWakes = make(leaseWakeQueue, leaseWakeQueueSize)
+	}
 	b := ctrl.NewControllerManagedBy(mgr).
 		For(&tideprojectv1alpha3.Task{}).
 		Owns(&batchv1.Job{})
@@ -5612,6 +5620,7 @@ func (r *TaskReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		b = b.Watches(watch.object, handler.EnqueueRequestsFromMapFunc(watch.mapper), builder.WithPredicates(watch.predicate))
 	}
 	return b.
+		WatchesRawSource(source.Channel(r.leaseWakes, &handler.EnqueueRequestForObject{})).
 		WithEventFilter(nsPred).
 		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles, RateLimiter: reconcileRateLimiter()}).
 		Named("task").
