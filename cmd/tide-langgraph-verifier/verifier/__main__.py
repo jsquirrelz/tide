@@ -27,6 +27,7 @@ import gc
 gc.disable()
 
 import importlib
+import importlib.machinery
 import json
 import os
 import posixpath
@@ -36,6 +37,73 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+
+from pydantic._internal import _config as _pydantic_config
+
+# The SDK stack defines thousands of pydantic models (langsmith's run schemas,
+# every provider API type) and a dispatch validates a few dozen of them.
+# Deferring each model's validator build to its first use keeps the rest from
+# costing CPU at import; validation itself is unchanged. The image installs no
+# pydantic plugin, so the entry-point scan for one is skipped too.
+_pydantic_config.config_defaults["defer_build"] = True
+os.environ.setdefault("PYDANTIC_DISABLE_PLUGINS", "__all__")
+
+# Packages whose __init__ imports far more than the submodules a dispatch
+# uses: the OpenAI SDK's resources package imports every API (admin, batches,
+# beta, evals, ...) while the chat client imports only the chat subpackage,
+# and langgraph_sdk imports its remote clients while langgraph reads only its
+# auth types. Each runs its __init__ on first attribute access. The anthropic
+# package imports its own resources at import, so it gains nothing.
+_DEFERRED_PACKAGE_INITS = frozenset({"openai.resources", "langgraph_sdk"})
+
+
+class _DeferredInitLoader:
+    """Wraps a package loader so the package's submodules import without
+    running its __init__, which runs, once, when an attribute the package
+    does not yet hold is first read."""
+
+    def __init__(self, loader: Any) -> None:
+        self._loader = loader
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._loader, name)
+
+    def create_module(self, spec: Any) -> Any:
+        return self._loader.create_module(spec)
+
+    def exec_module(self, module: Any) -> None:
+        lock = threading.RLock()
+        state = {"started": False}
+
+        def __getattr__(name: str) -> Any:
+            with lock:
+                if not state["started"]:
+                    state["started"] = True
+                    try:
+                        self._loader.exec_module(module)
+                    finally:
+                        if module.__dict__.get("__getattr__") is __getattr__:
+                            del module.__dict__["__getattr__"]
+            try:
+                return module.__dict__[name]
+            except KeyError:
+                raise AttributeError(f"module {module.__name__!r} has no attribute {name!r}") from None
+
+        module.__getattr__ = __getattr__
+
+
+class _DeferredInitFinder:
+    @staticmethod
+    def find_spec(fullname: str, path: Any, target: Any = None) -> Any:
+        if fullname not in _DEFERRED_PACKAGE_INITS:
+            return None
+        spec = importlib.machinery.PathFinder.find_spec(fullname, path)
+        if spec is not None and spec.loader is not None and spec.submodule_search_locations is not None:
+            spec.loader = _DeferredInitLoader(spec.loader)
+        return spec
+
+
+sys.meta_path.insert(0, _DeferredInitFinder)
 
 from verifier import agent, inference, sandbox, childcrd, commit, envelope, executor_evidence, filter_evidence, params, pricing, redact, reduce_prompt, shadow_evidence, tools, verdict
 from verifier.agent import run_agent as _default_run_agent

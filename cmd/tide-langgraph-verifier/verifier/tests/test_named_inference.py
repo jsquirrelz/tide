@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import httpx
@@ -225,6 +226,103 @@ print(json.dumps({"loaded": sorted(set(sys.modules) & set(%r)), "gc": gc.isenabl
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout.strip().splitlines()[-1])
     assert report == {"loaded": [], "gc": True}
+
+
+# The anthropic package imports its resources itself (lib.vertex), so only the
+# OpenAI SDK's resource imports are deferred.
+_UNUSED_SDK_MODULES = {
+    "openai": ("openai.resources.admin", "openai.resources.beta", "openai.resources.evals", "openai.resources.models"),
+    "anthropic": (),
+}
+
+
+@pytest.mark.parametrize("vendor", ["openai", "anthropic"])
+def test_model_request_loads_only_the_resources_and_models_it_uses(tmp_path, envelope_in_dict, vendor):
+    """The OpenAI SDK's resources package imports every API (admin, beta,
+    evals, ...), langgraph_sdk its remote clients, and the SDK stack defines
+    thousands of pydantic models; under pod CPU contention that costs
+    seconds. A dispatch's first model request loads only the chat resource
+    and builds only the models it validates, while the rest stays reachable
+    on first use."""
+    model = "gpt-4.1" if vendor == "openai" else "claude-sonnet-4-6"
+    source = tmp_path / "in.json"
+    source.write_text(json.dumps(envelope_in_dict(provider={"vendor": vendor, "model": model})))
+    script = """
+import json, os, sys, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import verifier.__main__ as entry
+from verifier import envelope
+vendor = %r
+reply = json.dumps({
+    "openai": {"id": "r", "object": "chat.completion", "created": 1, "model": "m",
+               "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "pong"}}]},
+    "anthropic": {"id": "r", "type": "message", "role": "assistant", "model": "m", "stop_reason": "end_turn",
+                  "stop_sequence": None, "content": [{"type": "text", "text": "pong"}],
+                  "usage": {"input_tokens": 1, "output_tokens": 1}},
+}[vendor]).encode()
+class Stub(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(reply)))
+        self.end_headers()
+        self.wfile.write(reply)
+    def log_message(self, *args):
+        pass
+server = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+base = "http://127.0.0.1:%%d" %% server.server_address[1]
+os.environ.update(OPENAI_BASE_URL=base + "/v1", ANTHROPIC_BASE_URL=base)
+content = entry._build_default_model(envelope.read_envelope_in(%r)).invoke("ping").content
+loaded = sorted(set(sys.modules) & set(%r))
+from pydantic.plugin import _loader
+scanned = _loader._plugins is not None
+lazy = None
+if vendor == "openai":
+    import importlib
+    resources = importlib.import_module("openai.resources")
+    lazy = [getattr(resources, "Models").__name__, getattr(resources, "NoSuchResource", None), "openai.resources.models" in sys.modules]
+from langsmith.schemas import Dataset
+deferred = not Dataset.__pydantic_complete__
+built = "title" in Dataset.model_json_schema()
+print(json.dumps({"content": content, "loaded": loaded, "scanned": scanned, "deferred": deferred, "built": built, "lazy": lazy}))
+""" % (vendor, str(source), [*_UNUSED_SDK_MODULES[vendor], "langgraph_sdk.client"])
+    result = _fresh_interpreter(script, tmp_path, **{f"{vendor.upper()}_API_KEY": "fixture"})
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    assert report == {"content": "pong", "loaded": [], "scanned": False, "deferred": True, "built": True,
+                      "lazy": ["Models", None, True] if vendor == "openai" else None}
+
+
+def test_deferred_package_init_runs_once_on_first_attribute(tmp_path, monkeypatch):
+    package = tmp_path / "deferred_fixture_pkg"
+    package.mkdir()
+    runs = tmp_path / "runs"
+    (package / "__init__.py").write_text(
+        "import time\nwith open(%r, 'a') as f:\n    f.write('x')\ntime.sleep(0.2)\nVALUE = 1\n" % str(runs))
+    (package / "sub.py").write_text("SUB = 2\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(entrypoint, "_DEFERRED_PACKAGE_INITS", frozenset({"deferred_fixture_pkg"}))
+    for name in ("deferred_fixture_pkg", "deferred_fixture_pkg.sub"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+
+    import importlib
+    import threading
+    assert importlib.import_module("deferred_fixture_pkg.sub").SUB == 2
+    assert not runs.exists()  # a submodule import leaves the package __init__ unrun
+
+    pkg = sys.modules["deferred_fixture_pkg"]
+    values = []
+    readers = [threading.Thread(target=lambda: values.append(pkg.VALUE)) for _ in range(8)]
+    for reader in readers:
+        reader.start()
+    for reader in readers:
+        reader.join()
+    assert values == [1] * 8 and runs.read_text() == "x"
+    with pytest.raises(AttributeError):
+        pkg.MISSING
+    assert pkg.sub.SUB == 2 and runs.read_text() == "x"
 
 
 def test_collector_endpoint_still_registers_tracing(tmp_path, envelope_in_dict, monkeypatch):
