@@ -304,6 +304,8 @@ func (r *StageReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&tidev1.Project{}, handler.EnqueueRequestsFromMapFunc(r.relatedStages)).
 		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.relatedStages)).
 		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.taskContainingStage)).
+		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.stageEvidenceDependents), builder.WithPredicates(newNativeStageEvidenceChangedPredicate())).
+		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.stageEvidenceDependents), builder.WithPredicates(newNativeTaskEvidenceChangedPredicate())).
 		Watches(&tidev1.Task{}, handler.EnqueueRequestsFromMapFunc(r.verifierWaitingStages), builder.WithPredicates(newVerifierReleasedPredicate())).
 		Watches(&tidev1.Stage{}, handler.EnqueueRequestsFromMapFunc(r.verifierWaitingStages), builder.WithPredicates(newVerifierReleasedPredicate())).
 		WithOptions(controller.Options{MaxConcurrentReconciles: r.MaxConcurrentReconciles, RateLimiter: reconcileRateLimiter()}).

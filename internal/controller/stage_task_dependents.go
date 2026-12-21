@@ -111,6 +111,81 @@ func nativeTaskDependencyMatches(dependencies []tidev1.StagePrerequisite, change
 	return false
 }
 
+// stageEvidenceDependents wakes the Stages that wait on a changed Stage or
+// Task: a Stage's parent, whose outcome waits for its child Stages, and every
+// Stage of the same Project whose planning prerequisites or execution
+// dependencies name the changed scope by UID. Notifications carry no
+// authority; reconciliation still verifies evidence under the Project Lease.
+func (r *StageReconciler) stageEvidenceDependents(ctx context.Context, object client.Object) []reconcile.Request {
+	var projectRef, changed tidev1.ScopeRef
+	var parent *tidev1.ScopeRef
+	switch scope := object.(type) {
+	case *tidev1.Stage:
+		projectRef, changed = scope.Spec.ProjectRef, tidev1.ScopeRef{Kind: stageAccountingKind, Name: scope.Name, UID: string(scope.UID)}
+		if scope.Spec.ParentRef.Kind == stageAccountingKind {
+			parent = &scope.Spec.ParentRef
+		}
+	case *tidev1.Task:
+		if scope.Spec.ProjectRef == nil || scope.Spec.StageRef == nil {
+			return nil
+		}
+		projectRef, changed = *scope.Spec.ProjectRef, tidev1.ScopeRef{Kind: "Task", Name: scope.Name, UID: string(scope.UID)}
+	default:
+		return nil
+	}
+	if r.APIReader == nil || changed.UID == "" {
+		return nil
+	}
+	var project tidev1.Project
+	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: object.GetNamespace(), Name: projectRef.Name}, &project); err != nil {
+		return nil
+	}
+	if projectRef != (tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}) {
+		return nil
+	}
+	inventory, err := stageadmission.ReadProjectInventory(ctx, r.APIReader, &project)
+	if err != nil {
+		log.FromContext(ctx).V(1).Info("could not read Stage dependents", "scope", changed.Name, "kind", changed.Kind, "error", err)
+		return nil
+	}
+	var requests []reconcile.Request
+	for i := range inventory.Stages {
+		scope := &inventory.Stages[i]
+		if string(scope.UID) == changed.UID || !scope.DeletionTimestamp.IsZero() {
+			continue
+		}
+		isParent := parent != nil && *parent == tidev1.ScopeRef{Kind: stageAccountingKind, Name: scope.Name, UID: string(scope.UID)}
+		if isParent || stagePrerequisiteNames(scope.Spec.PlanningPrerequisites, changed) || stagePrerequisiteNames(scope.Spec.ExecutionDependencies, changed) {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
+		}
+	}
+	return requests
+}
+
+// stagePrerequisiteNames reports whether any prerequisite, of any evidence
+// kind, targets the exact scope.
+func stagePrerequisiteNames(prerequisites []tidev1.StagePrerequisite, changed tidev1.ScopeRef) bool {
+	for _, prerequisite := range prerequisites {
+		if prerequisite.Target == changed {
+			return true
+		}
+	}
+	return false
+}
+
+func newNativeTaskEvidenceChangedPredicate() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			before, beforeOK := e.ObjectOld.(*tidev1.Task)
+			after, afterOK := e.ObjectNew.(*tidev1.Task)
+			return beforeOK && afterOK && (before.UID != after.UID || nativeTaskEvidenceChanged(before, after) || !reflect.DeepEqual(before.DeletionTimestamp, after.DeletionTimestamp))
+		},
+		CreateFunc:  func(event.CreateEvent) bool { return true },
+		DeleteFunc:  func(event.DeleteEvent) bool { return true },
+		GenericFunc: func(event.GenericEvent) bool { return false },
+	}
+}
+
 func newNativeStageEvidenceChangedPredicate() predicate.Funcs {
 	return predicate.Funcs{
 		UpdateFunc: func(e event.UpdateEvent) bool {

@@ -118,6 +118,64 @@ func TestNativeStageAcceptanceWakesTaskDependents(t *testing.T) {
 	}
 }
 
+// A Stage waits on other scopes in two ways: a parent's outcome waits for its
+// child Stages, and planning or execution prerequisites wait for a target's
+// acceptance or plan. A change to the awaited scope wakes exactly those Stages,
+// so a waiting Stage never sits out its polling interval.
+func TestNativeScopeEvidenceWakesStageDependents(t *testing.T) {
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
+	projectRef := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+	stage := func(name string, parent tidev1.ScopeRef) *tidev1.Stage {
+		return &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "test", UID: types.UID(name + "-uid")}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: parent}}
+	}
+	ref := func(scope *tidev1.Stage) tidev1.ScopeRef {
+		return tidev1.ScopeRef{Kind: "Stage", Name: scope.Name, UID: string(scope.UID)}
+	}
+	root := stage("root", projectRef)
+	first := stage("first", ref(root))
+	nested := stage("nested", ref(first))
+	onFirst := tidev1.StagePrerequisite{Target: ref(first), Revision: 1, Evidence: "accepted"}
+	planner, executor, unrelated := stage("planner", ref(root)), stage("executor", ref(root)), stage("unrelated", ref(root))
+	planner.Spec.PlanningPrerequisites = []tidev1.StagePrerequisite{onFirst}
+	executor.Spec.ExecutionDependencies = []tidev1.StagePrerequisite{onFirst}
+	planned := stage("planned", ref(root))
+	planned.Spec.PlanningPrerequisites = []tidev1.StagePrerequisite{{Target: ref(first), Revision: 1, Evidence: "plan"}}
+	wrongUID := stage("wrong-uid", ref(root))
+	wrongUID.Spec.PlanningPrerequisites = []tidev1.StagePrerequisite{onFirst}
+	wrongUID.Spec.PlanningPrerequisites[0].Target.UID = "recreated-first-uid"
+	foreign := stage("foreign", ref(root))
+	foreign.Spec.ProjectRef.UID = "other-project-uid"
+	foreign.Spec.PlanningPrerequisites = []tidev1.StagePrerequisite{onFirst}
+	work := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "work", Namespace: "test", UID: "work-uid"}, Spec: tidev1.TaskSpec{ProjectRef: &projectRef, StageRef: &tidev1.TaskStageRef{Name: root.Name, UID: string(root.UID), Revision: 1}}}
+	afterWork := stage("after-work", ref(root))
+	afterWork.Spec.PlanningPrerequisites = []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: "Task", Name: work.Name, UID: string(work.UID)}, Revision: 1, Evidence: "accepted"}}
+	scheme := runtime.NewScheme()
+	if err := tidev1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, first, nested, planner, executor, unrelated, planned, wrongUID, foreign, work, afterWork).Build()
+	r := &StageReconciler{Client: c, APIReader: nativeDependentListReader{Reader: c}}
+	names := func(requests []reconcile.Request) map[string]bool {
+		got := map[string]bool{}
+		for _, request := range requests {
+			if request.Namespace != "test" || got[request.Name] {
+				t.Fatalf("unexpected or repeated request %v", request)
+			}
+			got[request.Name] = true
+		}
+		return got
+	}
+	if got, want := names(r.stageEvidenceDependents(context.Background(), first)), map[string]bool{root.Name: true, planner.Name: true, executor.Name: true, planned.Name: true}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Stage evidence update woke %v, want its parent and exact UID-bound dependents %v", got, want)
+	}
+	if got, want := names(r.stageEvidenceDependents(context.Background(), work)), map[string]bool{afterWork.Name: true}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Task evidence update woke %v, want its exact Stage dependents %v", got, want)
+	}
+	if got := r.stageEvidenceDependents(context.Background(), root); len(got) != 0 {
+		t.Fatalf("a root Stage with no dependents woke %v", got)
+	}
+}
+
 type nativeDependentListReader struct{ client.Reader }
 
 func (r nativeDependentListReader) List(ctx context.Context, list client.ObjectList, options ...client.ListOption) error {
