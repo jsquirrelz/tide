@@ -37,6 +37,9 @@ class Cluster(qualify.Runner):
         self.opened, self.gate_log = {}, []
         # The webhook refuses connections until this time; a 'webhook-starting' rollout serves 15 s after its Pod is Ready.
         self.serving_at = 0.
+        # 'slow-cleanup': a deleted Project goes after its accounting settles, a deleted namespace after its
+        # contents drain, and the first cluster-scoped list after that answers past its process deadline.
+        self.going, self.late_lists = {}, 1
 
     def clock(self):
         return self.now
@@ -231,6 +234,11 @@ class Cluster(qualify.Runner):
             key = next(k for k, v in self.objects.items() if v['metadata']['uid'] == options['preconditions']['uid'])
             assert path.endswith('/' + key[1])
             self.deleted.append(key)
+            if self.fault == 'slow-cleanup' and key[0] in ('Project', 'Namespace'):
+                # sweep-4fb644c0 A04: accounting cleanup took 169 s and namespace removal 96 s.
+                self.going[key] = self.now + (170 if key[0] == 'Project' else 120)
+                self.objects[key]['metadata']['deletionTimestamp'] = 'now'
+                return b''
             if key[0] == 'Project' and self.fault == 'stuck-finalizer':
                 self.objects[key]['metadata']['deletionTimestamp'] = 'now'
             else:
@@ -239,6 +247,18 @@ class Cluster(qualify.Runner):
                 self.objects = {k: v for k, v in self.objects.items() if k[0] in qualify.CLUSTER_PATHS}
             return b''
         assert args[0] == 'get', args
+        for key, at in list(self.going.items()):
+            if self.now >= at:
+                del self.going[key]
+                del self.objects[key]
+                if key[0] == 'Namespace':
+                    self.objects = {k: v for k, v in self.objects.items() if k[0] in qualify.CLUSTER_PATHS}
+        if args[1] == qualify.CLUSTER_LIST and self.fault == 'slow-cleanup' and ('Namespace', NS) not in self.objects \
+                and self.late_lists and self.deleted:
+            # The API server answers this list only after the command's deadline (sweep-4fb644c0 A04).
+            self.late_lists -= 1
+            self.now = min(self.now + 30, self.deadline or float('inf'))
+            raise qualify.Failure('direct process work deadline')
         data = self.read(args[1:])
         # kubectl prints nothing for an empty list read with --ignore-not-found.
         if '--ignore-not-found' in args and data and json.loads(data) == {'items': []}:
@@ -428,6 +448,18 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(self.evidence(q)['cleanup']['state'], 'INCOMPLETE')
         self.assertEqual({k for k, _ in cluster.deleted}, {'Project'})
         self.assertIn(('Namespace', NS), cluster.objects)
+
+    def test_cleanup_reads_outlast_slow_removals_and_a_late_list(self):
+        """sweep-4fb644c0 A04: the two cleanup waits left 19 s of the cleanup budget and the next list read missed it."""
+        q, cluster = self.qualification('slow-cleanup')
+        q.prepare()
+        q.switch(True, True)
+        manifest = q.write('cleanup.json', qualify.shared.raw(qualify.stage_project(target(), 'cleanup')))
+        q.command('tide apply', q.tide_args('apply', '-f', str(manifest)))
+        result = q.cleanup()
+        self.assertEqual(result['state'], 'removed')
+        self.assertEqual(cluster.objects, {})
+        self.assertEqual([e['attempt'] for e in q.events if e['step'] == 'cleanup-read-retry'], [1])
 
     def test_wrong_cluster_is_never_changed(self):
         q, cluster = self.qualification()

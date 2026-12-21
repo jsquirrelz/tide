@@ -437,7 +437,8 @@ class Cluster(base.Runner):
             return self.helm(args)
         if args[0] == TIDE:
             return self.tide(args[args.index('--namespace') + 2:])
-        assert args[:6] == ['kubectl', '--kubeconfig', '/fixture/kubeconfig', '--context', 'fixture', '--request-timeout=25s'], args
+        assert args[:5] == ['kubectl', '--kubeconfig', '/fixture/kubeconfig', '--context', 'fixture'] and \
+            args[5].startswith('--request-timeout='), args
         self.advance()
         return self.kubectl(args[6:], input_bytes)
 

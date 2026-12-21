@@ -105,7 +105,16 @@ QUIET_SECONDS = 40
 # POLL_SECONDS without one, and never sooner than READ_GAP_SECONDS after its last read.
 POLL_SECONDS = 2
 READ_GAP_SECONDS = .5
-CLEANUP_SECONDS = 300
+# Cleanup's Project accounting and namespace removal each wait at most CLEANUP_WAIT_SECONDS, and
+# CLEANUP_SECONDS holds both whole with the reads and deletes around them. The cluster-scoped
+# retirement after the namespace is gone has its own deadline: sweep-4fb644c0 A04's two waits took
+# 265 of a shared 300 s and left the next list read 19 s, which it missed.
+CLEANUP_WAIT_SECONDS = 180
+CLEANUP_SECONDS = 2 * CLEANUP_WAIT_SECONDS + 60
+# A cleanup read gets this long per attempt and this many attempts, so one late answer from a loaded
+# API server costs a retry rather than the cleanup.
+CLEANUP_READ_SECONDS = 60
+CLEANUP_READ_ATTEMPTS = 3
 # A wait that names its Project also fails once that Project's work shows no change
 # for STALL_SECONDS: over three 45 s steps, and over one manager restart.
 STALL_SECONDS = 150
@@ -656,26 +665,41 @@ class Qualification:
         last = tail.splitlines()[-1][:300] if tail.strip() else 'no output'
         raise CommandFailed(f'{label}: exit {code}: {last}')
 
-    def kubectl_args(self, *args):
+    def kubectl_args(self, *args, request_seconds=25):
         return ['kubectl', '--kubeconfig', self.target.kubeconfig, '--context', self.target.context,
-                '--request-timeout=25s', *args]
+                f'--request-timeout={request_seconds}s', *args]
 
     def kubectl(self, *args, **kwargs):
+        """One kubectl command. A request may take up to 5 s less than the command's own seconds (default 30)."""
+        request = dict(request_seconds=kwargs['seconds'] - 5) if 'seconds' in kwargs else {}
         try:
-            return self.call('kubectl ' + args[0], self.kubectl_args(*args), **kwargs)
+            return self.call('kubectl ' + args[0], self.kubectl_args(*args, **request), **kwargs)
         except Failure as error:
             if args[0] == 'get':
                 raise Unavailable(str(error)) from error
             raise
 
-    def get(self, *args):
-        data = self.kubectl('get', *args, '--ignore-not-found', '-o', 'json')
+    def get(self, *args, **kwargs):
+        data = self.kubectl('get', *args, '--ignore-not-found', '-o', 'json', **kwargs)
         return json.loads(data) if data.strip() else None
 
-    def items(self, *args):
+    def items(self, *args, **kwargs):
         """List read; kubectl prints nothing for an empty list with --ignore-not-found."""
-        value = self.get(*args)
+        value = self.get(*args, **kwargs)
         return [] if value is None else value['items']
+
+    def patient(self, label, read):
+        """A cleanup read: CLEANUP_READ_ATTEMPTS attempts of CLEANUP_READ_SECONDS each, every retry recorded.
+
+        read takes the seconds of one attempt. Only an unanswered read is retried, never a wrong answer.
+        """
+        for attempt in range(1, CLEANUP_READ_ATTEMPTS + 1):
+            try:
+                return read(CLEANUP_READ_SECONDS)
+            except Unavailable as error:
+                self.event('cleanup-read-retry', label=label, attempt=attempt, error=str(error)[:300])
+                if attempt == CLEANUP_READ_ATTEMPTS:
+                    raise
 
     def tide_args(self, *args):
         return [self.target.tide, '--kubeconfig', self.target.kubeconfig, '--context', self.target.context,
@@ -934,8 +958,8 @@ class Qualification:
             key.unlink(missing_ok=True)
 
     def cluster_objects(self):
-        """Every object of a kind in CLUSTER_PATHS, by (kind, name), from one list read."""
-        value = self.get(CLUSTER_LIST)
+        """Every object of a kind in CLUSTER_PATHS, by (kind, name), from one patient list read of every release's objects."""
+        value = self.patient('cluster objects', lambda seconds: self.get(CLUSTER_LIST, seconds=seconds))
         return {} if value is None else {(v['kind'], v['metadata']['name']): v for v in value['items']}
 
     def expect_cluster_objects(self):
@@ -1357,10 +1381,10 @@ class Qualification:
         self.announce_teardown()
         ns = self.target.namespace
         with self.processes.scope(self.processes.clock() + CLEANUP_SECONDS):
-            nodes = self.items('nodes')
+            nodes = self.patient('nodes', lambda seconds: self.items('nodes', seconds=seconds))
             if [n['metadata']['uid'] for n in nodes] != [self.target.node_uid]:
                 raise Failure('cluster node identity differs, nothing was removed')
-            current = self.get('namespace', ns)
+            current = self.patient('namespace', lambda seconds: self.get('namespace', ns, seconds=seconds))
             if current and not self.ledger['namespace'] and current['metadata'].get('labels', {}).get(RUN_LABEL) == self.ledger['run']:
                 self.ledger['namespace'] = current['metadata']['uid']
             self.adopt()
@@ -1373,12 +1397,14 @@ class Qualification:
                         self.delete(f"/apis/{TIDE_API}/namespaces/{ns}/projects/{value['metadata']['name']}", value['metadata']['uid'])
                 # A finalizer protects unsettled usage. Removing one by hand would
                 # discard that accounting, so an overdue Project keeps everything.
-                self.wait('Project accounting cleanup', lambda: not self.items('projects', '-n', ns), 180)
+                self.wait('Project accounting cleanup', lambda: not self.items('projects', '-n', ns), CLEANUP_WAIT_SECONDS)
             webhooks = [v for v in self.ledger['created'] if v['kind'].endswith('WebhookConfiguration')]
             self.retire_all(webhooks)
             if current:
                 self.delete('/api/v1/namespaces/' + ns, self.ledger['namespace'])
-                self.wait('namespace removal', lambda: not self.get('namespace', ns), 180)
+                self.wait('namespace removal', lambda: not self.get('namespace', ns), CLEANUP_WAIT_SECONDS)
+        # Two patient reads: the retirement's list and the final check.
+        with self.processes.scope(self.processes.clock() + 2 * CLEANUP_READ_ATTEMPTS * CLEANUP_READ_SECONDS):
             self.retire_all([v for v in self.ledger['created'] if v not in webhooks])
             present = self.cluster_objects()
             remaining = [v for v in self.ledger['created']
