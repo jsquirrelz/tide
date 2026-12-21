@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-git/go-git/v5/plumbing"
@@ -118,7 +119,23 @@ func assertStageTaskIntegrationRecheckAPI(ctx context.Context, r *TaskReconciler
 	if transport != "" {
 		fault := &stageTaskDispatchFault{Client: k8sClient, lane: "verifier", boundary: "intent", failure: errors.New("lost retry intent response")}
 		r.Client = fault
-		Expect(errors.Is(reconcile(), fault.failure)).To(BeTrue())
+		// Retry preparation holds the Project Lease while it repeats its guard
+		// before every write. Each guard pass is one fenced native observation,
+		// however many retained artifacts it reads; one observation per read
+		// multiplied the session's Git catalog walks by the artifacts read.
+		var mu sync.Mutex
+		observations := 0
+		measured := stageadmission.WithAdmissionTiming(ctx, func(e stageadmission.AdmissionTiming) {
+			if e.Operation == "native-revalidation" {
+				mu.Lock()
+				defer mu.Unlock()
+				observations++
+			}
+		})
+		_, err := r.Reconcile(measured, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+		Expect(errors.Is(err, fault.failure)).To(BeTrue())
+		Expect(observations).To(BeNumerically("<=", 24), "native observations in one retry preparation")
 		Expect(fault.boundary).To(BeEmpty())
 		r.Client = k8sClient
 		r.Deps.Reservations = budget.NewReservationStore()

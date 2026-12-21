@@ -46,52 +46,73 @@ func (r *TaskReconciler) prepareStageTaskRecheck(ctx context.Context, repo *gogi
 	if requested.Before(previous.FinishedAt) {
 		return nil, fmt.Errorf("task integration recheck clock precedes completed predecessor")
 	}
-	input, project, err := r.stageTaskCheckPreparationInputForBase(ctx, repo, task, lease, true, requested.Time)
+	type prepared struct {
+		input   *stageadmission.TaskCheckInput
+		project *tidev1.Project
+	}
+	initial, err := stageadmission.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (prepared, error) {
+		input, project, err := r.stageTaskCheckPreparationInputForBase(ctx, observed, task, lease, true, requested.Time)
+		return prepared{input, project}, err
+	})
 	if err != nil {
 		return nil, err
 	}
+	input, project := initial.input, initial.project
+	// The guard repeats before every write while the Project Lease is held.
+	// One pass shares a single fenced native observation instead of observing
+	// the retained history once per artifact it reads.
 	check := func(ctx context.Context, current *tidev1.Task, expected *stageadmission.TaskCheckInput) error {
-		e := current.Status.StageCheckExecution
-		if e == nil || e.Attempt != previous.Attempt && e.Attempt != previous.Attempt+1 {
-			return fmt.Errorf("task integration recheck predecessor changed")
-		}
-		replacing := e.Attempt == previous.Attempt
-		if replacing && !reflect.DeepEqual(e, previous) {
-			return fmt.Errorf("task integration recheck paid predecessor changed")
-		}
-		if replacing && previous.State == stageExecutionFailed {
-			if err := r.verifyStageTaskCheckRetry(ctx, repo, current); err != nil {
-				return err
-			}
-		}
-		actual, owner, err := r.stageTaskCheckPreparationInputForBase(ctx, repo, current, lease, replacing, requested.Time)
-		if err != nil {
-			return err
-		}
-		if !reflect.DeepEqual(actual, expected) {
-			return fmt.Errorf("task integration recheck base or authority changed")
-		}
-		window, err := readStageTaskCheckWindow(ctx, repo, current)
-		if err != nil {
-			return err
-		}
-		estimate := r.Deps.ReserveEstimateCents
-		if endpoint := expected.Provider.Endpoint; endpoint != nil {
-			estimate = max(estimate, endpoint.ReserveCents)
-		}
-		if window.settled > owner.Status.Budget.CostSpentCents {
-			return fmt.Errorf("task integration recheck charges exceed acknowledged Project usage")
-		}
-		if err := window.checkAdmission(r.stageTaskCheckNow(), expected.Caps, estimate, replacing); err != nil {
-			return err
-		}
-		return lease.CheckProject(ctx, owner)
+		_, err := stageadmission.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (struct{}, error) {
+			return struct{}{}, r.checkStageTaskRecheck(ctx, observed, current, expected, previous, lease, requested.Time)
+		})
+		return err
 	}
 	if err := check(ctx, task, input); err != nil {
 		return nil, err
 	}
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	return (stageadmission.TaskCheckIntentWriter{Reader: r.Deps.CompletionReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email, Check: check}).Ensure(ctx, task, input, previous.Attempt+1, requested)
+}
+
+// checkStageTaskRecheck is the retry guard: the paid predecessor, its retry
+// evidence, the current preparation input, the shared window and the Project
+// fence, all read from one repository observation.
+func (r *TaskReconciler) checkStageTaskRecheck(ctx context.Context, repo *gogit.Repository, current *tidev1.Task, expected *stageadmission.TaskCheckInput, previous *tidev1.StageTaskCheckExecution, lease *stageadmission.AdmissionLease, requested time.Time) error {
+	e := current.Status.StageCheckExecution
+	if e == nil || e.Attempt != previous.Attempt && e.Attempt != previous.Attempt+1 {
+		return fmt.Errorf("task integration recheck predecessor changed")
+	}
+	replacing := e.Attempt == previous.Attempt
+	if replacing && !reflect.DeepEqual(e, previous) {
+		return fmt.Errorf("task integration recheck paid predecessor changed")
+	}
+	if replacing && previous.State == stageExecutionFailed {
+		if err := r.verifyStageTaskCheckRetry(ctx, repo, current); err != nil {
+			return err
+		}
+	}
+	actual, owner, err := r.stageTaskCheckPreparationInputForBase(ctx, repo, current, lease, replacing, requested)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(actual, expected) {
+		return fmt.Errorf("task integration recheck base or authority changed")
+	}
+	window, err := readStageTaskCheckWindow(ctx, repo, current)
+	if err != nil {
+		return err
+	}
+	estimate := r.Deps.ReserveEstimateCents
+	if endpoint := expected.Provider.Endpoint; endpoint != nil {
+		estimate = max(estimate, endpoint.ReserveCents)
+	}
+	if window.settled > owner.Status.Budget.CostSpentCents {
+		return fmt.Errorf("task integration recheck charges exceed acknowledged Project usage")
+	}
+	if err := window.checkAdmission(r.stageTaskCheckNow(), expected.Caps, estimate, replacing); err != nil {
+		return err
+	}
+	return lease.CheckProject(ctx, owner)
 }
 
 func (r *TaskReconciler) verifyStageTaskCheckRetry(ctx context.Context, repo *gogit.Repository, task *tidev1.Task) error {
