@@ -20,10 +20,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -39,6 +41,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	ctrlconfig "sigs.k8s.io/controller-runtime/pkg/config"
+	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 )
 
 type stageTaskDispatchFault struct {
@@ -412,4 +416,144 @@ func finishStageExecutorFixture(ctx context.Context, parent *StageReconciler, pr
 	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: "True", LastTransitionTime: *job.Status.CompletionTime}, {Type: batchv1.JobComplete, Status: "True", LastTransitionTime: *job.Status.CompletionTime}}
 	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
 
+}
+
+// Every Stage Job hop a real Project pays runs here through the production
+// manager wiring: a dispatched Task's activated Job, its terminal status, the
+// independent check that follows, and the dependent Task its acceptance
+// releases. The Jobs finish at once, so each measured interval is controller
+// latency alone; it is reported, and TIDE_STAGE_HOP_BOUND (a duration) bounds
+// each hop. Every Task of a Project contends for its one admission Lease, so a
+// dependent must wait for its prerequisite's acceptance without claiming it:
+// one that claims it only to learn the prerequisite is still running holds
+// back the very completion, check and acceptance it waits for.
+func assertStageTaskHopLatency(ctx context.Context, parent *StageReconciler, scope *tidev1.Stage, project *tidev1.Project) {
+	var tasks tidev1.TaskList
+	Expect(k8sClient.List(ctx, &tasks, client.InNamespace(scope.Namespace))).To(Succeed())
+	var work, dependent *tidev1.Task
+	for n := range tasks.Items {
+		task := &tasks.Items[n]
+		if task.Spec.StageRef == nil || task.Spec.StageRef.UID != string(scope.UID) {
+			continue
+		}
+		if len(task.Spec.ExecutionDependencies) == 0 {
+			work = task
+		} else {
+			dependent = task
+		}
+	}
+	Expect(work).NotTo(BeNil())
+	Expect(dependent).NotTo(BeNil())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	project.Spec.Budget.AbsoluteCapCents = 100000
+	Expect(k8sClient.Update(ctx, project)).To(Succeed())
+
+	mgr, err := ctrl.NewManager(cfg, ctrl.Options{Scheme: k8sClient.Scheme(), Metrics: metricsserver.Options{BindAddress: "0"}, Controller: ctrlconfig.Controller{SkipNameValidation: new(true)}})
+	Expect(err).NotTo(HaveOccurred())
+	tr := &TaskReconciler{Client: mgr.GetClient(), Scheme: mgr.GetScheme(), StageWorkspaceRoot: parent.WorkspaceRoot, SharedPVCName: parent.SharedPVCName, StageTaskDispatchEnabled: true, WatchNamespace: scope.Namespace, MaxConcurrentReconciles: 16,
+		Deps: TaskReconcilerDeps{CompletionReader: mgr.GetAPIReader(), Reservations: budget.NewReservationStore(), ReserveEstimateCents: 250, SigningKey: []byte(strings.Repeat("k", 32)), CredproxyImage: "proxy:fixture", TidePushImage: "push:fixture",
+			HelmProviderDefaults: ProviderDefaults{Image: "example.invalid/executor@sha256:" + strings.Repeat("a", 64)},
+			VerifierImage:        "example.invalid/verifier@sha256:" + strings.Repeat("b", 64),
+			VerifyDefaults:       VerifyDefaults{Vendor: "openai", Model: "fixture-check-model"},
+			EndpointAdmission:    &podjob.EndpointAdmission{Reader: mgr.GetAPIReader(), ExecutorCapacity: 4096, ReadyForDispatch: func() bool { return true }},
+		},
+	}
+	// The dependent of an unstarted prerequisite holds without the Lease.
+	direct := &TaskReconciler{Client: k8sClient, Scheme: tr.Scheme, StageWorkspaceRoot: tr.StageWorkspaceRoot, SharedPVCName: tr.SharedPVCName, StageTaskDispatchEnabled: true, Deps: tr.Deps}
+	direct.Deps.CompletionReader = k8sClient
+	version := projectLeaseVersion(ctx, GinkgoT(), k8sClient, project)
+	result, err := direct.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(dependent)})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(result.RequeueAfter).To(BeNumerically(">", time.Second))
+	Expect(projectLeaseVersion(ctx, GinkgoT(), k8sClient, project)).To(Equal(version), "the dependent claimed the Project Lease before its prerequisite was accepted")
+	Expect(tr.SetupWithManager(mgr)).To(Succeed())
+	mgrCtx, stop := context.WithCancel(ctx)
+	stopped := make(chan error, 1)
+	go func() { stopped <- mgr.Start(mgrCtx) }()
+	stopManager := sync.OnceFunc(func() {
+		stop()
+		Eventually(stopped).WithTimeout(time.Minute).Should(Receive(Not(HaveOccurred())))
+	})
+	defer stopManager()
+
+	// observe polls the API until the observation holds and returns when it did.
+	observe := func(what string, task *tidev1.Task, holds func(*tidev1.Task) bool) time.Time {
+		GinkgoHelper()
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+			g.Expect(holds(task)).To(BeTrue())
+		}).WithTimeout(2*time.Minute).WithPolling(5*time.Millisecond).Should(Succeed(), what)
+		return time.Now()
+	}
+	// activated returns the attempt's Job once it is created and activated.
+	activated := func(task *tidev1.Task, jobName func(*tidev1.Task) string) (*batchv1.Job, time.Time) {
+		GinkgoHelper()
+		job := &batchv1.Job{}
+		at := observe("activated Job of "+task.Name, task, func(task *tidev1.Task) bool {
+			name := jobName(task)
+			return name != "" && k8sClient.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: name}, job) == nil && job.Spec.Suspend != nil && !*job.Spec.Suspend
+		})
+		return job, at
+	}
+	executorJob := func(task *tidev1.Task) string {
+		if e := task.Status.StageExecution; e != nil && e.JobUID != "" {
+			return e.JobName
+		}
+		return ""
+	}
+	checkJob := func(task *tidev1.Task) string {
+		if e := task.Status.StageCheckExecution; e != nil && e.JobUID != "" {
+			return e.JobName
+		}
+		return ""
+	}
+	type hop struct {
+		name     string
+		from, to time.Time
+	}
+	var hops []hop
+
+	requested := observe("executor intent", work, func(task *tidev1.Task) bool { return task.Status.StageExecution != nil })
+	job, created := activated(work, executorJob)
+	hops = append(hops, hop{"executor requested -> Job activated", requested, created})
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	finishStageExecutorFixture(ctx, parent, project, work, job)
+	complete := time.Now()
+	requested = observe("check intent", work, func(task *tidev1.Task) bool { return task.Status.StageCheckExecution != nil })
+	job, created = activated(work, checkJob)
+	hops = append(hops, hop{"executor Job Complete -> check Job activated", complete, created}, hop{"check requested -> Job activated", requested, created})
+
+	repo, err := openStageRepository(parent.WorkspaceRoot, string(project.UID))
+	Expect(err).NotTo(HaveOccurred())
+	input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, work)
+	Expect(err).NotTo(HaveOccurred())
+	in, err := input.Envelope(work.Status.StageCheckExecution)
+	Expect(err).NotTo(HaveOccurred())
+	fixtureStageTaskCheckTerminalOutput(parent.WorkspaceRoot, work, job, *in.StageTaskCheck, input.CandidateCommit, dispatch.VerdictApproved)
+	complete = time.Now()
+	requested = observe("dependent intent", dependent, func(task *tidev1.Task) bool { return task.Status.StageExecution != nil })
+	next, created := activated(dependent, executorJob)
+	hops = append(hops, hop{"check Job Complete -> dependent Job activated", complete, created}, hop{"dependent requested -> Job activated", requested, created})
+
+	report := make([]string, 0, len(hops))
+	for _, h := range hops {
+		report = append(report, fmt.Sprintf("%s: %s", h.name, h.to.Sub(h.from).Round(time.Millisecond)))
+	}
+	AddReportEntry("Stage Job hop latency", strings.Join(report, "; "))
+	if value := os.Getenv("TIDE_STAGE_HOP_BOUND"); value != "" {
+		bound, err := time.ParseDuration(value)
+		Expect(err).NotTo(HaveOccurred())
+		for _, h := range hops {
+			Expect(h.to.Sub(h.from)).To(BeNumerically("<=", bound), "%s; all hops: %s", h.name, strings.Join(report, "; "))
+		}
+	}
+	stopManager()
+	for _, done := range []*batchv1.Job{job, next} {
+		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, done, client.PropagationPolicy(metav1.DeletePropagationBackground)))).To(Succeed())
+	}
+	for _, task := range []*tidev1.Task{work, dependent} {
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+		task.Finalizers = slices.DeleteFunc(task.Finalizers, func(value string) bool { return value == budget.StageTaskAccountingFinalizer })
+		Expect(k8sClient.Update(ctx, task)).To(Succeed())
+	}
 }

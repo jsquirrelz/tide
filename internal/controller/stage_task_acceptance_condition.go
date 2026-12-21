@@ -31,7 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const stageTaskAcceptedReason = "TaskAccepted"
+const stageTaskAcceptedReason = stageadmission.TaskAcceptedReason
 
 func (r *TaskReconciler) refreshAcceptedTaskCheck(ctx context.Context, repo *gogit.Repository, task *tidev1.Task) error {
 	if err := retryNativeObservation(ctx, func() error {

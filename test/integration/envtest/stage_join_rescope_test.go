@@ -116,7 +116,7 @@ var _ = Describe("Stage join revalidation", Label("envtest", "stage-join-rescope
 				Expect(task.Status.StageExecution).To(BeNil())
 				chain, err := stage.ReadTaskAncestry(ctx, k8sClient, &task)
 				Expect(err).NotTo(HaveOccurred())
-				return stage.CheckPendingStagePrerequisites(ctx, k8sClient, &task, chain)
+				return stage.CheckPendingPrerequisites(ctx, k8sClient, &task, chain)
 			}
 			return fmt.Errorf("join task missing")
 		}

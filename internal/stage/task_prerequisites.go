@@ -26,6 +26,9 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/owner"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -41,9 +44,9 @@ type TaskAcceptedPrerequisite struct {
 
 func taskExecutionDependencies(task *tidev1.Task, ancestry *Ancestry) []TaskAcceptedPrerequisite {
 	dependencies := []TaskAcceptedPrerequisite{}
-	owner := tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}
+	dependent := tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}
 	for _, p := range task.Spec.ExecutionDependencies {
-		dependencies = append(dependencies, TaskAcceptedPrerequisite{Scope: owner, Prerequisite: p})
+		dependencies = append(dependencies, TaskAcceptedPrerequisite{Scope: dependent, Prerequisite: p})
 	}
 	for _, scope := range ancestry.Stages {
 		for _, p := range scope.Spec.ExecutionDependencies {
@@ -54,21 +57,44 @@ func taskExecutionDependencies(task *tidev1.Task, ancestry *Ancestry) []TaskAcce
 	return dependencies
 }
 
-// CheckPendingStagePrerequisites keeps a new Task from acquiring the Project
-// lease while an exact prerequisite Stage still lacks an outcome attempt.
+// CheckPendingPrerequisites keeps a new Task from acquiring the Project lease
+// while an exact prerequisite Stage still lacks an outcome attempt, or an exact
+// prerequisite Task has not published its acceptance. Every scope of a
+// Project contends for the one Lease, so a dependent that took it only to learn
+// its prerequisite is still running would hold back the very work it waits
+// for. The prerequisite's acceptance publication wakes the dependent.
 // A nil result grants no authority. Task input construction repeats the entire
 // accepted-evidence check under the lease before an intent can be written.
-func CheckPendingStagePrerequisites(ctx context.Context, reader client.Reader, task *tidev1.Task, ancestry *Ancestry) error {
+func CheckPendingPrerequisites(ctx context.Context, reader client.Reader, task *tidev1.Task, ancestry *Ancestry) error {
 	dependencies := taskExecutionDependencies(task, ancestry)
 	if len(dependencies) > 160 {
 		return fmt.Errorf("task prerequisites exceed observation bound")
 	}
 	// A wait is provisional. A later pin may already require a new revision
 	// or a cull decision, regardless of the order of the sibling UIDs.
-	var pending error
+	var pending, taskPending error
+	undecided := false
 	for _, dependency := range dependencies {
 		p := dependency.Prerequisite
-		if p.Target.Kind != kindStage || p.Evidence != evidenceAccepted || p.Revision < 1 || !validBoundScope(p.Target) {
+		if p.Evidence != evidenceAccepted || p.Revision < 1 || !validBoundScope(p.Target) {
+			continue
+		}
+		if p.Target.Kind == kindTask {
+			state, err := observeTaskPrerequisite(ctx, reader, client.ObjectKey{Namespace: task.Namespace, Name: p.Target.Name}, projectScope(ancestry.Project), p)
+			if err != nil {
+				return err
+			}
+			switch state {
+			case taskPrerequisiteUndecided:
+				undecided = true
+			case taskPrerequisitePending:
+				if taskPending == nil {
+					taskPending = prerequisiteError(p, ErrTaskAcceptancePending)
+				}
+			}
+			continue
+		}
+		if p.Target.Kind != kindStage {
 			continue
 		}
 		key := client.ObjectKey{Namespace: task.Namespace, Name: p.Target.Name}
@@ -97,7 +123,58 @@ func CheckPendingStagePrerequisites(ctx context.Context, reader client.Reader, t
 			}
 		}
 	}
+	// A Task prerequisite this read cannot classify, such as a changed,
+	// superseded, culled or failed one, is left to the Lease-held check, which
+	// alone reports it.
+	if pending == nil && !undecided {
+		pending = taskPending
+	}
 	return pending
+}
+
+type taskPrerequisiteState int
+
+const (
+	taskPrerequisiteUndecided taskPrerequisiteState = iota
+	taskPrerequisitePending
+	taskPrerequisitePublished
+)
+
+// observeTaskPrerequisite classifies an exact prerequisite Task of the current
+// revision without the Lease. It is pending when the Task is live and unculled,
+// has not published its acceptance and has no failed executor, so the
+// Lease-held check could only wait for it too. A published acceptance is
+// still verified under the Lease. Any other shape is undecided.
+func observeTaskPrerequisite(ctx context.Context, reader client.Reader, key client.ObjectKey, project tidev1.ScopeRef, p tidev1.StagePrerequisite) (taskPrerequisiteState, error) {
+	if err := ctx.Err(); err != nil {
+		return taskPrerequisiteUndecided, err
+	}
+	task, err := readPrerequisiteTask(ctx, reader, key, project, p)
+	if err != nil || !task.DeletionTimestamp.IsZero() || task.Spec.Tidepool != nil || task.Labels[owner.LabelTidepoolRole] == tidepoolSiblingRole {
+		return taskPrerequisiteUndecided, nil
+	}
+	if TaskAcceptancePublished(task) {
+		return taskPrerequisitePublished, nil
+	}
+	if e := task.Status.StageExecution; e != nil && e.Settled && e.State != plannerCompleted {
+		return taskPrerequisiteUndecided, nil
+	}
+	parents, err := ReadTaskAncestry(ctx, reader, task)
+	if err != nil || checkCulledScopes(parents.Stages) != nil {
+		return taskPrerequisiteUndecided, nil
+	}
+	return taskPrerequisitePending, nil
+}
+
+// TaskAcceptedReason is the reason of the StageReady condition a Task
+// publishes once its acceptance receipt is retained.
+const TaskAcceptedReason = "TaskAccepted"
+
+// TaskAcceptancePublished reports that the Task's current generation carries
+// its accepted condition. It is an observation only and proves no acceptance.
+func TaskAcceptancePublished(task *tidev1.Task) bool {
+	accepted := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
+	return accepted != nil && accepted.Status == metav1.ConditionTrue && accepted.Reason == TaskAcceptedReason && accepted.ObservedGeneration == task.Generation
 }
 
 func prerequisiteError(p tidev1.StagePrerequisite, err error) error {

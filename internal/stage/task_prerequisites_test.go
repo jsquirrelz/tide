@@ -24,6 +24,7 @@ import (
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -69,9 +70,88 @@ func TestPendingSiblingCannotHideSupersededStage(t *testing.T) {
 				}
 			}
 			reader := outcomeSubjectClient(t, []client.Object{a, b})
-			err := CheckPendingStagePrerequisites(t.Context(), reader, task, chain)
+			err := CheckPendingPrerequisites(t.Context(), reader, task, chain)
 			if !errors.Is(err, want) {
 				t.Fatalf("got %v, want %v", err, want)
+			}
+		})
+	}
+}
+
+// A dependent whose prerequisite Task is still running or awaiting its check
+// holds without the Project Lease: under the Lease it could only wait too, and
+// taking it would delay the very work it waits for. Any prerequisite this read
+// cannot classify is left to the Lease-held check, so the hold never hides its
+// reason, and an accepted prerequisite never holds by itself.
+func TestPendingTaskPrerequisiteHoldsWithoutLease(t *testing.T) {
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "project", UID: "p"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
+	scope := projectScope(project)
+	parent := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "parent", UID: "s"}, Spec: tidev1.StageSpec{ProjectRef: scope, ParentRef: scope, Plan: &tidev1.StagePlanBinding{Revision: 1, ChildMode: childModeTasks, Digest: strings.Repeat("a", 64)}}}
+	prerequisite := func(name string) *tidev1.Task {
+		return &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: name, UID: types.UID(name + "-uid")}, Spec: tidev1.TaskSpec{ProjectRef: &scope, StageRef: &tidev1.TaskStageRef{Name: parent.Name, UID: string(parent.UID), Revision: 1, PlanDigest: parent.Spec.Plan.Digest, ChildKey: name}}}
+	}
+	pin := func(task *tidev1.Task) tidev1.StagePrerequisite {
+		return tidev1.StagePrerequisite{Target: tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, Revision: 1, Evidence: evidenceAccepted}
+	}
+	accepted := metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue, Reason: TaskAcceptedReason}
+	for _, tc := range []struct {
+		name string
+		edit func(first, second *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite
+		want error
+	}{
+		{"unstarted", nil, ErrTaskAcceptancePending},
+		{"executor running", func(first, _ *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			first.Status.StageExecution = &tidev1.StageTaskExecution{State: "Running"}
+			return deps
+		}, ErrTaskAcceptancePending},
+		{"awaiting check", func(first, _ *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			first.Status.StageExecution = &tidev1.StageTaskExecution{State: plannerCompleted, Settled: true}
+			first.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{State: "Running"}
+			return deps
+		}, ErrTaskAcceptancePending},
+		{"accepted", func(first, _ *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			first.Status.Conditions = []metav1.Condition{accepted}
+			return deps
+		}, nil},
+		{"accepted join waits on running sibling", func(first, second *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			first.Status.Conditions = []metav1.Condition{accepted}
+			return append(deps, pin(second))
+		}, ErrTaskAcceptancePending},
+		{"failed executor", func(first, _ *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			first.Status.StageExecution = &tidev1.StageTaskExecution{State: "Failed", Settled: true}
+			return deps
+		}, nil},
+		{"replaced UID", func(_, _ *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			deps[0].Target.UID = "replaced-uid"
+			return deps
+		}, nil},
+		{"changed revision cannot hide behind a running sibling", func(_, second *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			deps[0].Revision = 2
+			return append(deps, pin(second))
+		}, nil},
+		{"culled parent", func(first, _ *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			first.Spec.StageRef.Name, first.Spec.StageRef.UID = "culled", "culled-uid"
+			return deps
+		}, nil},
+		{"Tidepool reducer", func(first, _ *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			first.Spec.Tidepool = &tidev1.TidepoolSpec{}
+			return deps
+		}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first, second := prerequisite("first"), prerequisite("second")
+			culled := parent.DeepCopy()
+			culled.Name, culled.UID = "culled", "culled-uid"
+			culled.Spec.Cull = &tidev1.StageCull{Target: tidev1.StageRevisionKey{Revision: 1}}
+			deps := []tidev1.StagePrerequisite{pin(first)}
+			if tc.edit != nil {
+				deps = tc.edit(first, second, deps)
+			}
+			dependent := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "dependent", UID: "dependent-uid"}, Spec: tidev1.TaskSpec{ExecutionDependencies: deps}}
+			reader := outcomeSubjectClient(t, []client.Object{project, parent, culled, first, second})
+			err := CheckPendingPrerequisites(t.Context(), reader, dependent, &Ancestry{Project: project})
+			if tc.want == nil && err != nil || tc.want != nil && !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
 			}
 		})
 	}
