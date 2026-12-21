@@ -27,6 +27,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
@@ -48,12 +49,24 @@ import (
 // TIDE_BUDGET_TRACE=1 to print the call site of every request.
 type apiBudget struct {
 	client.Client
+	*tally
+	// cached marks reads the manager serves from its informer cache.
+	cached bool
+}
+
+type tally struct {
 	mu     sync.Mutex
 	counts map[string]int
 }
 
 func newAPIBudget(c client.Client) *apiBudget {
-	return &apiBudget{Client: c, counts: map[string]int{}}
+	return &apiBudget{Client: c, tally: &tally{counts: map[string]int{}}}
+}
+
+// cache returns a client over the same tally whose reads are cache reads,
+// as the manager's client is; its writes still reach the API.
+func (b *apiBudget) cache() *apiBudget {
+	return &apiBudget{Client: b.Client, tally: b.tally, cached: true}
 }
 
 func (b *apiBudget) add(verb string, obj runtime.Object) {
@@ -87,13 +100,20 @@ func (b *apiBudget) add(verb string, obj runtime.Object) {
 }
 
 func (b *apiBudget) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-	b.add("GET", obj)
+	b.add(b.read("GET"), obj)
 	return b.Client.Get(ctx, key, obj, opts...)
 }
 
 func (b *apiBudget) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
-	b.add("LIST", list)
+	b.add(b.read("LIST"), list)
 	return b.Client.List(ctx, list, opts...)
+}
+
+func (b *apiBudget) read(verb string) string {
+	if b.cached {
+		return "cached " + verb
+	}
+	return verb
 }
 
 func (b *apiBudget) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
@@ -178,7 +198,8 @@ func TestStageWaitingReconcileRequestBudget(t *testing.T) {
 		prepare func(t *testing.T) (*StageReconciler, *tidev1.Stage)
 		// tolerated names a Lease site this state still takes on every wake.
 		tolerated string
-		// budget bounds the requests of any one wake; a kind it omits is zero.
+		// budget bounds the API requests of any one wake; a kind it omits is
+		// zero. Cache reads are free.
 		budget map[string]int
 	}{
 		// The fixture parent's planner settled before cost receipts existed.
@@ -187,7 +208,7 @@ func TestStageWaitingReconcileRequestBudget(t *testing.T) {
 		// Stage status. Planners settled by this manager carry a receipt and
 		// take the Lease-free path.
 		{name: "outcome waits on a running child", tolerated: "planner-output-recovery", budget: map[string]int{
-			"GET Project": 16, "GET Stage": 15, "GET Task": 2, "GET Job": 2, "LIST Pod": 2, "LIST Stage": 3, "LIST Task": 3,
+			"GET Project": 9, "GET Stage": 11, "GET Task": 4, "GET Job": 2, "LIST Pod": 2, "LIST Stage": 3, "LIST Task": 3,
 			"GET Lease": 8, "CREATE Lease(planner-output-recovery)": 1, "PUT Lease(planner-output-recovery)": 2, "PUT Lease": 1,
 			"PATCH status Project": 1, "PATCH status Stage": 2, "PUT status Stage": 1,
 		}, prepare: func(t *testing.T) (*StageReconciler, *tidev1.Stage) {
@@ -216,7 +237,7 @@ func TestStageWaitingReconcileRequestBudget(t *testing.T) {
 			return r, s
 		}},
 		{name: "accepted", budget: map[string]int{
-			"GET Project": 8, "GET Stage": 10, "GET Task": 4, "GET Job": 4, "LIST Pod": 4, "LIST Project": 2, "LIST Stage": 2, "LIST Task": 2,
+			"GET Project": 8, "GET Stage": 8, "GET Task": 4, "GET Job": 2, "LIST Pod": 2, "LIST Project": 1, "LIST Stage": 2, "LIST Task": 2,
 		}, prepare: func(t *testing.T) (*StageReconciler, *tidev1.Stage) {
 			r, _, s, _ := syntheticStageVerdict(t, dispatch.VerdictApproved)
 			for range 3 {
@@ -230,7 +251,7 @@ func TestStageWaitingReconcileRequestBudget(t *testing.T) {
 		t.Run(state.name, func(t *testing.T) {
 			r, scope := state.prepare(t)
 			budget := newAPIBudget(r.Client)
-			r.Client, r.APIReader = budget, budget
+			r.Client, r.APIReader = budget.cache(), budget
 			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)}
 			total := map[string]int{}
 			for range wakes {
@@ -239,17 +260,23 @@ func TestStageWaitingReconcileRequestBudget(t *testing.T) {
 				if budget.leaseWrites(counts, state.tolerated) != 0 {
 					t.Errorf("a waiting reconcile wrote the Project Lease: %s (result=%+v err=%v)", formatBudget(counts, 1), result, err)
 				}
-				for key, n := range counts {
-					if n > state.budget[key] {
-						t.Errorf("one waiting reconcile made %d %s requests, budget %d: %s", n, key, state.budget[key], formatBudget(counts, 1))
-					}
-				}
+				checkRequestBudget(t, counts, state.budget)
 				for key, n := range counts {
 					total[key] += n
 				}
 			}
 			t.Logf("per reconcile: %s", formatBudget(total, wakes))
 		})
+	}
+}
+
+// checkRequestBudget fails each API request kind one reconcile exceeds.
+func checkRequestBudget(t *testing.T, counts, budget map[string]int) {
+	t.Helper()
+	for key, n := range counts {
+		if !strings.HasPrefix(key, "cached ") && n > budget[key] {
+			t.Errorf("one waiting reconcile made %d %s requests, budget %d: %s", n, key, budget[key], formatBudget(counts, 1))
+		}
 	}
 }
 
@@ -443,4 +470,35 @@ func TestStageWakeBudget(t *testing.T) {
 	if len(reads.counts) != 0 {
 		t.Errorf("wake mapping read past the informer cache: %s", formatBudget(reads.counts, 1))
 	}
+}
+
+// An accepted Stage Task revalidates its retained acceptance on every poll and
+// wake, so its reads multiply by the Tasks of the Project. Membership,
+// admission, approval and hold checks share one fenced observation of the
+// same objects, and the pre-Lease steps identify the Project once.
+func TestStageTaskWaitingReconcileRequestBudget(t *testing.T) {
+	const wakes = 5
+	budgetPerWake := map[string]int{"GET Project": 5, "GET Stage": 4, "GET Task": 8, "LIST Stage": 1, "LIST Task": 1, "PATCH status Task": 1}
+	r, _, parent, api := configuredSyntheticOutcomeDispatch(t)
+	var tasks tidev1.TaskList
+	if err := api.List(context.Background(), &tasks, client.InNamespace(parent.Namespace)); err != nil || len(tasks.Items) == 0 {
+		t.Fatal("missing fixture Tasks", err)
+	}
+	budget := newAPIBudget(api)
+	tr := &TaskReconciler{Client: budget.cache(), Scheme: r.Scheme, StageWorkspaceRoot: r.WorkspaceRoot, SharedPVCName: r.SharedPVCName, StageTaskDispatchEnabled: true,
+		Deps: TaskReconcilerDeps{CompletionReader: budget, Reservations: r.Deps.Reservations, ReserveEstimateCents: r.Deps.ReserveEstimateCents, EndpointAdmission: r.Deps.EndpointAdmission}}
+	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(&tasks.Items[0])}
+	total := map[string]int{}
+	for range wakes {
+		result, err := tr.Reconcile(context.Background(), request)
+		counts := budget.take()
+		if err != nil || result.RequeueAfter != 30*time.Second {
+			t.Fatalf("accepted Task left its poll: result=%+v err=%v", result, err)
+		}
+		checkRequestBudget(t, counts, budgetPerWake)
+		for key, n := range counts {
+			total[key] += n
+		}
+	}
+	t.Logf("per reconcile: %s", formatBudget(total, wakes))
 }

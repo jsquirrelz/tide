@@ -95,6 +95,33 @@ func (r *StageReconciler) checkStageOutcomeJobIdentity(ctx context.Context, scop
 	return nil
 }
 
+type stageStoppedProofsKey struct{}
+
+// A settled attempt's stopped proof is monotonic: its terminal Job never runs
+// again and gains no Pods. Completion proves it before acceptance revalidation
+// reads it in the same reconcile; withStageStoppedProofs records each success
+// by the exact Stage version, attempt and Job it covered.
+func withStageStoppedProofs(ctx context.Context) context.Context {
+	return context.WithValue(ctx, stageStoppedProofsKey{}, map[string]bool{})
+}
+
+func stageStoppedProofKey(scope *tidev1.Stage) (string, bool) {
+	e := scope.Status.VerificationExecution
+	if e == nil || !e.Settled || e.JobUID == "" || scope.UID == "" || scope.ResourceVersion == "" {
+		return "", false
+	}
+	return string(scope.UID) + "/" + scope.ResourceVersion + "/" + e.ID + "/" + e.JobUID, true
+}
+
+// stageStoppedProven reports a stopped proof this reconcile completed for the
+// exact observed version. Only a read-only observation may rely on it; work
+// under the Project Lease proves it afresh.
+func stageStoppedProven(ctx context.Context, scope *tidev1.Stage) bool {
+	proofs, _ := ctx.Value(stageStoppedProofsKey{}).(map[string]bool)
+	key, ok := stageStoppedProofKey(scope)
+	return ok && proofs[key]
+}
+
 // A terminal condition alone cannot release money while active Pods remain.
 // Missing Job storage still requires a bounded, fenced original Pod inventory.
 func (r *StageReconciler) checkStageOutcomeOutputStopped(ctx context.Context, expected *tidev1.Stage) error {
@@ -102,13 +129,25 @@ func (r *StageReconciler) checkStageOutcomeOutputStopped(ctx context.Context, ex
 	if err != nil {
 		return err
 	}
+	if err := r.proveStageOutcomeOutputStopped(ctx, current); err != nil {
+		return err
+	}
+	if proofs, _ := ctx.Value(stageStoppedProofsKey{}).(map[string]bool); proofs != nil {
+		if key, ok := stageStoppedProofKey(current); ok {
+			proofs[key] = true
+		}
+	}
+	return nil
+}
+
+func (r *StageReconciler) proveStageOutcomeOutputStopped(ctx context.Context, current *tidev1.Stage) error {
 	e := current.Status.VerificationExecution
 	if e.JobUID == "" || e.State == stageExecutionRequested {
 		return fmt.Errorf("outcome stopped proof requires bound original Job")
 	}
 	var job batchv1.Job
 	key := client.ObjectKey{Namespace: current.Namespace, Name: e.JobName}
-	err = r.APIReader.Get(ctx, key, &job)
+	err := r.APIReader.Get(ctx, key, &job)
 	missing := apierrors.IsNotFound(err)
 	if err != nil && !missing {
 		return err

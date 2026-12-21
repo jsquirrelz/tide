@@ -47,7 +47,7 @@ func (r *TaskReconciler) reconcileStageTaskCompletion(ctx context.Context, task 
 	if r.Deps.CompletionReader == nil || r.Deps.Reservations == nil {
 		return true, result, fmt.Errorf("task completion requires authoritative accounting dependencies")
 	}
-	project, err := r.stageTaskCompletionProject(ctx, task)
+	project, err := r.observedStageTaskProject(ctx, task)
 	if err != nil {
 		return true, result, err
 	}
@@ -135,6 +135,28 @@ func stageAttemptAwaitsJob(ctx context.Context, reader client.Reader, attemptOwn
 	}
 	owner := metav1.GetControllerOf(&job)
 	return string(job.UID) == jobUID && job.DeletionTimestamp.IsZero() && owner != nil && owner.APIVersion == tidev1.GroupVersion.String() && owner.Kind == ownerKind && owner.Name == attemptOwner.GetName() && owner.UID == attemptOwner.GetUID() && !neverActivated(&job) && !isJobSucceeded(&job) && !isJobFailed(&job)
+}
+
+type stageTaskProjectKey struct{}
+
+// The admission chain's pre-Lease completion, check-completion and acceptance
+// steps each identify the same Project, and a step that writes ends the
+// reconcile. Read it once per reconcile there. Lease-held checks still call
+// stageTaskCompletionProject and read it afresh.
+func withStageTaskProjectObservation(ctx context.Context) context.Context {
+	return context.WithValue(ctx, stageTaskProjectKey{}, new(*tidev1.Project))
+}
+
+func (r *TaskReconciler) observedStageTaskProject(ctx context.Context, task *tidev1.Task) (*tidev1.Project, error) {
+	memo, _ := ctx.Value(stageTaskProjectKey{}).(**tidev1.Project)
+	if memo != nil && *memo != nil && task.Spec.ProjectRef != nil && (*memo).Namespace == task.Namespace && string((*memo).UID) == task.Spec.ProjectRef.UID {
+		return (*memo).DeepCopy(), nil
+	}
+	project, err := r.stageTaskCompletionProject(ctx, task)
+	if err == nil && memo != nil {
+		*memo = project.DeepCopy()
+	}
+	return project, err
 }
 
 func (r *TaskReconciler) stageTaskCompletionProject(ctx context.Context, task *tidev1.Task) (*tidev1.Project, error) {

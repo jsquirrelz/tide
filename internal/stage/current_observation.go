@@ -36,6 +36,9 @@ type currentObservation struct {
 	objects   map[currentObjectKey]client.Object
 	inventory *ProjectInventory
 	active    bool
+	// freshInventory lists each inventory where it is read instead of sharing
+	// and relisting one; its Project reads are still shared and fenced.
+	freshInventory bool
 }
 
 type currentObjectKey struct {
@@ -47,6 +50,10 @@ type currentObjectKey struct {
 // callback must be synchronous and read-only. Nothing it read may authorize a
 // write, dispatch or later validation after the observation ends.
 func observeCurrentRead[T any](ctx context.Context, reader client.Reader, read func(client.Reader) (T, error)) (T, error) {
+	return observeCurrent(ctx, reader, false, read)
+}
+
+func observeCurrent[T any](ctx context.Context, reader client.Reader, freshInventory bool, read func(client.Reader) (T, error)) (T, error) {
 	var zero T
 	if reader == nil {
 		return read(reader)
@@ -54,7 +61,7 @@ func observeCurrentRead[T any](ctx context.Context, reader client.Reader, read f
 	if shared, ok := reader.(*currentObservation); ok && shared.active {
 		return read(reader)
 	}
-	o := &currentObservation{Reader: reader, objects: make(map[currentObjectKey]client.Object), active: true}
+	o := &currentObservation{Reader: reader, objects: make(map[currentObjectKey]client.Object), active: true, freshInventory: freshInventory}
 	defer func() {
 		o.active = false
 		o.objects = nil
@@ -68,6 +75,15 @@ func observeCurrentRead[T any](ctx context.Context, reader client.Reader, read f
 		return zero, err
 	}
 	return value, nil
+}
+
+// observeCurrentObjects shares Project, Stage and Task reads by key within one
+// synchronous read-only proof and repeats each once before success, as
+// observeCurrentRead does, but lists inventories where they are read. A proof
+// that lists once gains nothing from a shared inventory that must be listed
+// again to fence it; its repeated ancestry and identity reads still collapse.
+func observeCurrentObjects[T any](ctx context.Context, reader client.Reader, read func(client.Reader) (T, error)) (T, error) {
+	return observeCurrent(ctx, reader, true, read)
 }
 
 func (o *currentObservation) Get(ctx context.Context, key client.ObjectKey, out client.Object, opts ...client.GetOption) error {

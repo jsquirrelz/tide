@@ -33,6 +33,7 @@ import (
 )
 
 func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expected *tidev1.Task) (ctrl.Result, error) {
+	ctx = withStageTaskProjectObservation(ctx)
 	reader := r.Deps.CompletionReader
 	if reader == nil {
 		reader = r.Client

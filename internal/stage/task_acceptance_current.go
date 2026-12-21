@@ -124,24 +124,24 @@ func ObserveAcceptedTask(ctx context.Context, reader client.Reader, repo *gogit.
 	if reader == nil || expected == nil || expected.ResourceVersion == "" {
 		return nil, nil, fmt.Errorf("task acceptance observation requires authoritative identity")
 	}
-	fence := func() error {
-		var current tidev1.Task
-		if err := reader.Get(ctx, client.ObjectKeyFromObject(expected), &current); err != nil {
-			return err
+	// Membership, admission and approval checks each read the same ancestry.
+	// The shared observation repeats every read, the Task's included, after
+	// the last check, so it is the closing fence.
+	var ref *tidev1.StageArtifactRef
+	record, err := observeCurrentObjects(ctx, reader, func(current client.Reader) (*TaskAcceptance, error) {
+		var observed tidev1.Task
+		if err := current.Get(ctx, client.ObjectKeyFromObject(expected), &observed); err != nil {
+			return nil, err
 		}
-		if err := FenceVersion("task changed during acceptance observation", expected, &current, true); err != nil {
-			return err
+		if err := FenceVersion("task changed during acceptance observation", expected, &observed, true); err != nil {
+			return nil, err
 		}
-		return nil
-	}
-	if err := fence(); err != nil {
-		return nil, nil, err
-	}
-	ref, record, err := readCurrentTaskAcceptance(ctx, reader, repo, expected)
+		var record *TaskAcceptance
+		var err error
+		ref, record, err = readCurrentTaskAcceptance(ctx, current, repo, expected)
+		return record, err
+	})
 	if err != nil {
-		return nil, nil, err
-	}
-	if err := fence(); err != nil {
 		return nil, nil, err
 	}
 	return ref, record, nil

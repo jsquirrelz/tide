@@ -44,6 +44,7 @@ func (r *StageReconciler) reconcileStageOutcomeCompletion(ctx context.Context, s
 	if r.Client == nil || r.APIReader == nil || r.Deps.Reservations == nil {
 		return true, result, fmt.Errorf("outcome completion requires authoritative accounting dependencies")
 	}
+	ctx = withStageStoppedProofs(ctx)
 	// A reservation without creation intent still belongs to admission while
 	// its original loop is live. Once that immutable window expires, recover
 	// its charge before admission, even when the owner is not being deleted.

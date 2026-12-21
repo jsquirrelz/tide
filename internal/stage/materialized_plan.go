@@ -33,6 +33,21 @@ import (
 // seal, before or after admission. It never writes or reopens a revision. The
 // caller still owns capability checks, holds and exclusive admission ownership.
 func VerifyStageMaterialization(ctx context.Context, reader client.Reader, repo *gogit.Repository, parent *tidev1.Stage) (string, []VerifiedPendingChild, error) {
+	// Ancestry, containing admission and member checks read the same objects.
+	var seal string
+	children, err := observeCurrentObjects(ctx, reader, func(current client.Reader) ([]VerifiedPendingChild, error) {
+		var children []VerifiedPendingChild
+		var err error
+		seal, children, err = verifyStageMaterialization(ctx, current, repo, parent)
+		return children, err
+	})
+	if err != nil {
+		return "", nil, err
+	}
+	return seal, children, nil
+}
+
+func verifyStageMaterialization(ctx context.Context, reader client.Reader, repo *gogit.Repository, parent *tidev1.Stage) (string, []VerifiedPendingChild, error) {
 	ancestry, err := ReadAncestry(ctx, reader, parent)
 	if err != nil {
 		return "", nil, err

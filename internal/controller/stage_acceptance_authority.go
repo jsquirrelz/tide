@@ -31,7 +31,9 @@ import (
 // Observation validates current native acceptance and original stopped work.
 // It performs no Lease, status, reservation or native reference write. New
 // publication and restoration of a missing current condition remain leased.
-func (r *StageReconciler) observeStageAcceptedCondition(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) (*tidev1.Project, error) {
+// stopped names a stopped proof this reconcile completed for the exact
+// version; the closing identity read still fences that version.
+func (r *StageReconciler) observeStageAcceptedCondition(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, stopped bool) (*tidev1.Project, error) {
 	if _, _, err := stageadmission.VerifyAcceptedStage(ctx, r.APIReader, repo, scope); err != nil {
 		return nil, err
 	}
@@ -42,8 +44,10 @@ func (r *StageReconciler) observeStageAcceptedCondition(ctx context.Context, rep
 	if project.Status.Budget.PendingUsage != nil || !project.DeletionTimestamp.IsZero() {
 		return nil, fmt.Errorf("stage acceptance observation requires cleared original Project accounting")
 	}
-	if err := r.checkStageOutcomeOutputStopped(ctx, scope); err != nil {
-		return nil, err
+	if !stopped {
+		if err := r.checkStageOutcomeOutputStopped(ctx, scope); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := r.stageOutcomeObservedIdentity(ctx, scope); err != nil {
 		return nil, err

@@ -41,7 +41,7 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 	if r.Deps.CompletionReader == nil {
 		return true, result, fmt.Errorf("task acceptance requires authoritative reads")
 	}
-	project, err := r.stageTaskCompletionProject(ctx, task)
+	project, err := r.observedStageTaskProject(ctx, task)
 	if err != nil {
 		return true, result, err
 	}

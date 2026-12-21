@@ -33,6 +33,13 @@ import (
 // approval, budget, prerequisite, capability or dispatch authority. Admission
 // must repeat this check under the Project Lease immediately before writes.
 func VerifyTaskExecutionHolds(ctx context.Context, reader client.Reader, task *tidev1.Task) error {
+	_, err := observeCurrentObjects(ctx, reader, func(current client.Reader) (bool, error) {
+		return true, verifyTaskExecutionHolds(ctx, current, task)
+	})
+	return err
+}
+
+func verifyTaskExecutionHolds(ctx context.Context, reader client.Reader, task *tidev1.Task) error {
 	ancestry, err := ReadTaskAncestry(ctx, reader, task)
 	if err != nil {
 		return err

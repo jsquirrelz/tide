@@ -59,7 +59,7 @@ func (r *TaskReconciler) reconcileStageTaskCheckDispatch(ctx context.Context, ta
 	}
 	_, _, err := r.dispatchStageTaskCheck(ctx, task)
 	if err != nil && e != nil && e.DispatchStartedAt != nil {
-		_, _, cleanupErr := r.reconcileStageTaskCheckCompletion(ctx, task)
+		_, _, cleanupErr := r.reconcileStageTaskCheckCompletion(withStageTaskProjectObservation(ctx), task)
 		if cleanupErr != nil {
 			err = errors.Join(err, cleanupErr)
 		}

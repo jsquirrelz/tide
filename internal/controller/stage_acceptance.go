@@ -48,7 +48,7 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 		// An existing current observation grants no publication authority.
 		// Revalidate its original proof without taking a new writer's Lease.
 		err := retryNativeObservation(ctx, func() error {
-			_, err := r.observeStageAcceptedCondition(ctx, repo, scope)
+			_, err := r.observeStageAcceptedCondition(ctx, repo, scope, stageStoppedProven(ctx, scope))
 			return err
 		})
 		return true, result, err
@@ -139,7 +139,7 @@ func (r *StageReconciler) recordStageAcceptance(ctx context.Context, repo *gogit
 	if err != nil {
 		return err
 	}
-	project, err := r.observeStageAcceptedCondition(ctx, repo, current)
+	project, err := r.observeStageAcceptedCondition(ctx, repo, current, false)
 	if err != nil {
 		return err
 	}

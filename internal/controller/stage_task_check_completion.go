@@ -44,7 +44,7 @@ func (r *TaskReconciler) reconcileStageTaskCheckCompletion(ctx context.Context, 
 	if r.Deps.CompletionReader == nil || r.Deps.Reservations == nil {
 		return true, result, fmt.Errorf("task check completion requires authoritative accounting dependencies")
 	}
-	project, err := r.stageTaskCompletionProject(ctx, task)
+	project, err := r.observedStageTaskProject(ctx, task)
 	if err != nil {
 		return true, result, err
 	}

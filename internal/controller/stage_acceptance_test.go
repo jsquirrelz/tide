@@ -213,7 +213,7 @@ func TestStageAcceptanceControllerRetainsAcceptanceOnObservationRace(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.observeStageAcceptedCondition(ctx, repo, s); !errors.Is(err, stageadmission.ErrObservationChanged) {
+	if _, err := r.observeStageAcceptedCondition(ctx, repo, s, false); !errors.Is(err, stageadmission.ErrObservationChanged) {
 		t.Fatal("fixture must reproduce the accepted observation race", err)
 	}
 	result, err := r.Reconcile(ctx, request)

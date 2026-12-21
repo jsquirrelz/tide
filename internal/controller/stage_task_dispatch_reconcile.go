@@ -63,7 +63,7 @@ func (r *TaskReconciler) reconcileStageTaskDispatch(ctx context.Context, task *t
 	if err != nil && e != nil && e.DispatchStartedAt != nil {
 		// A new-admission hold cannot strand the accounting identity of a
 		// suspended Job whose creation response was lost.
-		_, _, cleanupErr := r.reconcileStageTaskCompletion(ctx, task)
+		_, _, cleanupErr := r.reconcileStageTaskCompletion(withStageTaskProjectObservation(ctx), task)
 		if cleanupErr != nil {
 			err = errors.Join(err, cleanupErr)
 		}
