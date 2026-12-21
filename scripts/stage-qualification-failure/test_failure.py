@@ -796,6 +796,17 @@ def frozen(name, **tasks_):
     return lambda q: snapshot([project(name)], tasks=[task(k, [], exe('e-' + k, 'j-' + k)) for k in tasks_ or ('x',)])
 
 
+def capacity_held(name, others_move):
+    """A Project whose only work waits on executor capacity that another Project's held executor occupies."""
+    def scene(q):
+        held = task('x', [cond('Waiting', 'True', 'ExecutorCapacityFull')])
+        occupant = job('j-other', 'uid-other', active=1)
+        if others_move:
+            occupant['status']['active'] = 1 + q.calls % 2
+        return snapshot([project(name)], tasks=[held], jobs=[occupant])
+    return scene
+
+
 def churning(name):
     """A Project whose work keeps changing but never reaches what the procedure waits for."""
     return lambda q: snapshot([project(name, [cond('Progress', 'True', 'Step' + str(q.calls))])])
@@ -815,6 +826,16 @@ class Budgets(unittest.TestCase):
                 elapsed, reason = self.stuck(procedure, frozen(failure.PROCEDURES[procedure][0]))
                 self.assertLessEqual(elapsed, failure.STALL_SECONDS + 4)
                 self.assertIn('stalled', reason)
+
+    def test_a_shared_capacity_hold_waits_on_the_whole_namespace(self):
+        # Live a07-merge stalled while its sibling waited on ExecutorCapacityFull behind other procedures' held executors.
+        budget = failure.budget('a07-merge', 'first sibling acceptance')
+        elapsed, reason = self.stuck('a07-merge', capacity_held('a07-merge', others_move=True))
+        self.assertGreaterEqual(elapsed, budget)
+        self.assertIn('timed out', reason)
+        elapsed, reason = self.stuck('a07-merge', capacity_held('a07-merge', others_move=False))
+        self.assertLessEqual(elapsed, failure.STALL_SECONDS + 4)
+        self.assertIn('stalled', reason)
 
     def test_moving_work_never_extends_the_wait_budget(self):
         for procedure, budget in (('a07-relay', failure.budget('a07-relay', 'relay retry')),

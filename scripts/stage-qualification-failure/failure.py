@@ -596,11 +596,21 @@ def parse_receipts(text):
     return receipts, refs
 
 
+# Declared holds that wait on capacity or a Lease shared with every other Project in the namespace.
+SHARED_HOLDS = ('ExecutorCapacityFull', 'StageExecutorCapacityFull', 'VerifierCapacityFull', 'EndpointCapacityExhausted', 'LeaseContended')
+
+
 def progress(snapshot, uid):
-    """What changes whenever a Project's work moves: its Jobs, their Pods, its executions and its conditions."""
+    """What changes whenever a Project's work moves: its Jobs, their Pods, its executions and its conditions.
+
+    While the Project declares a hold on shared capacity, every Job and Pod in the namespace counts too: the
+    occupants it waits on belong to other Projects, and a frozen namespace still stalls.
+    """
     owned = [p for p in snapshot['Project'] if p['metadata']['uid'] == uid] + members(snapshot, uid)
     owners = {v['metadata']['uid'] for v in owned}
-    jobs = [j for j in snapshot['Job'] if any(o['uid'] in owners for o in j['metadata'].get('ownerReferences', []))]
+    sharing = any(c.get('type') == 'Waiting' and c.get('status') == 'True' and c.get('reason') in SHARED_HOLDS
+                  for v in owned for c in v.get('status', {}).get('conditions', []))
+    jobs = [j for j in snapshot['Job'] if sharing or any(o['uid'] in owners for o in j['metadata'].get('ownerReferences', []))]
     job_uids = {j['metadata']['uid'] for j in jobs}
     return shared.sha(shared.raw(dict(
         jobs=sorted([j['metadata']['uid']] + [j.get('status', {}).get(k, 0) for k in ('active', 'succeeded', 'failed')] for j in jobs),
