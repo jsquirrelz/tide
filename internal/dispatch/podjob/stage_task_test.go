@@ -17,7 +17,9 @@ limitations under the License.
 package podjob
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -127,8 +129,10 @@ func TestStageTaskAttemptTransportRejectsMismatch(t *testing.T) {
 
 // Stage worker pods start the credential sidecar before the init chain and
 // without a kubelet startup gate: the worker waits for the bound listener
-// itself (TIDE_CREDPROXY_ADDR), so sidecar start overlaps envelope and
-// checkout instead of adding a serial probe step. Legacy pods keep the gate.
+// itself (TIDE_CREDPROXY_ADDR), so sidecar start overlaps the checkout instead
+// of adding a serial probe step. The worker writes its own envelope, so the
+// checkout is the only serial init step. Legacy pods keep the gate and the
+// envelope-writer.
 func TestStageTransportStartsCredproxyFirstWithoutStartupGate(t *testing.T) {
 	planner := buildPlannerTestOptions()
 	planner.Level, planner.ReadOnly, planner.EnvelopeSeatSuffix = "stage", true, "-attempt-one"
@@ -145,8 +149,16 @@ func TestStageTransportStartsCredproxyFirstWithoutStartupGate(t *testing.T) {
 				t.Fatal(err)
 			}
 			spec := job.Spec.Template.Spec
-			if len(spec.InitContainers) != 3 || spec.InitContainers[0].Name != ContainerNameCredproxy {
-				t.Fatalf("credproxy is not the first of three init containers: %v", initContainerNames(spec.InitContainers))
+			if names := initContainerNames(spec.InitContainers); !reflect.DeepEqual(names, []string{ContainerNameCredproxy, worktreeCheckoutMode}) {
+				t.Fatalf("init containers = %v, want the credproxy sidecar then the checkout", names)
+			}
+			carrier, err := EnvelopeCarrier(&spec)
+			if err != nil || carrier.Name != ContainerNameSubagent {
+				t.Fatalf("envelope carrier = %v, %v; want the worker", carrier, err)
+			}
+			raw, err := base64.StdEncoding.DecodeString(subagentEnvValue(spec, envelopeInBase64Env))
+			if err != nil || !json.Valid(raw) || !strings.HasSuffix(subagentEnvValue(spec, "TIDE_ENVELOPE_PATH"), "/in.json") {
+				t.Fatal("worker lacks its transported envelope or its write path")
 			}
 			credproxy := spec.InitContainers[0]
 			if credproxy.StartupProbe != nil || credproxy.RestartPolicy == nil || *credproxy.RestartPolicy != corev1.ContainerRestartPolicyAlways || credproxy.ReadinessProbe == nil {
@@ -160,6 +172,18 @@ func TestStageTransportStartsCredproxyFirstWithoutStartupGate(t *testing.T) {
 	legacy := BuildJobSpec(buildTestOptions()).Spec.Template.Spec
 	if legacy.InitContainers[len(legacy.InitContainers)-1].Name != ContainerNameCredproxy || legacy.InitContainers[len(legacy.InitContainers)-1].StartupProbe == nil || subagentEnvValue(legacy, credproxyReadyAddrEnv) != "" {
 		t.Fatal("legacy pods must keep the kubelet startup gate")
+	}
+	if carrier, err := EnvelopeCarrier(&legacy); err != nil || carrier.Name != ContainerNameEnvelopeWriter || subagentEnvValue(legacy, envelopeInBase64Env) != "" {
+		t.Fatalf("legacy envelope carrier = %v, %v; want only the envelope-writer", carrier, err)
+	}
+	both := legacy.DeepCopy()
+	both.Containers[0].Env = append(both.Containers[0].Env, corev1.EnvVar{Name: envelopeInBase64Env, Value: "e30="})
+	none := legacy.DeepCopy()
+	none.InitContainers = none.InitContainers[1:]
+	for name, spec := range map[string]*corev1.PodSpec{"several": both, "absent": none} {
+		if _, err := EnvelopeCarrier(spec); err == nil {
+			t.Fatalf("%s envelope carriers accepted", name)
+		}
 	}
 }
 

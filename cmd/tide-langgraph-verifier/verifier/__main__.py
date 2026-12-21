@@ -1125,6 +1125,14 @@ def main(
     # never reached a provider, so none of them pass usage= (defaults to
     # None). Do not "fix" this by threading a fabricated zero; see
     # [_assemble_usage]'s docstring and T-64-22.
+    # Stage Jobs transport the envelope in the worker's environment. It leaves
+    # the environment before any subprocess (Git, gate commands) can inherit it.
+    transported = os.environ.pop(envelope.ENVELOPE_IN_B64_ENV, None)
+    if transported is not None:
+        try:
+            envelope.write_envelope_in(resolved_in_path, transported)
+        except envelope.EnvelopeError as exc:
+            return _fail(resolved_in_path, stub_path, f"envelope-invalid: {exc}")
     try:
         env = envelope.read_envelope_in(resolved_in_path)
     except envelope.EnvelopeMissingError:

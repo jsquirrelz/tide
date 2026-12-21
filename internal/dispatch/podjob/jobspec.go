@@ -351,6 +351,7 @@ const otlpHeadersEnvVarName = "OTEL_EXPORTER_OTLP_HEADERS"
 //   - Job name: deterministic per Kind (executor: JobName, planner: PlannerJobName).
 //   - backoffLimit: 0 — retries are controller-side via attempt counter (Pitfall 9).
 //   - Two init containers: envelope-writer (standard), tide-credproxy (native sidecar).
+//     Stage pods drop the envelope-writer; their worker writes in.json itself.
 //   - Subagent container receives only the signed token, never the raw provider secret (D-C4).
 //   - PVC subPath: {project-uid}/workspace enforces per-Project isolation (Blocker #2/#3).
 //
@@ -784,6 +785,8 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// buildWorktreeCheckoutContainer's identical extraction rationale) to
 	// keep this function's own cyclomatic complexity down (gocyclo).
 	subagentEnv = append(subagentEnv, buildEgressProxyEnv(opts)...)
+	initContainers, envelopeEnv := envelopeTransport(envelopeWriter, stageTransport(opts, kind))
+	subagentEnv = append(subagentEnv, envelopeEnv...)
 	subagent := corev1.Container{
 		Name:         ContainerNameSubagent,
 		Image:        opts.SubagentImage,
@@ -816,7 +819,6 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// buildWorktreeCheckoutContainer's doc comment for the full rationale
 	// (extracted to its own function to keep BuildJobSpec's own cyclomatic
 	// complexity down; gocyclo).
-	initContainers := []corev1.Container{envelopeWriter}
 	if wc, ok := buildWorktreeCheckoutContainer(opts, kind, parentUID, subPath); ok {
 		initContainers = append(initContainers, wc)
 	}
@@ -1276,7 +1278,7 @@ func stageTransport(opts BuildOptions, kind JobKind) bool {
 // withCredproxy places the credential sidecar. Legacy pods append it last and
 // keep its kubelet startup gate, so their subagent starts only after the
 // listener is bound. Stage pods start it first and ungated: its start and
-// listener bind overlap the envelope and checkout init containers instead of
+// listener bind overlap the checkout init container instead of
 // adding a serial probe step (about three seconds per Job on the qualification
 // node), and the worker blocks on the same loopback listener before it
 // constructs a model, failing closed when the listener never binds. Kubelet
@@ -1287,6 +1289,49 @@ func withCredproxy(initContainers []corev1.Container, credproxy corev1.Container
 	}
 	credproxy.StartupProbe = nil
 	return append([]corev1.Container{credproxy}, initContainers...)
+}
+
+// envelopeTransport places the dispatch envelope. Legacy pods write in.json
+// from the envelope-writer init container before any runtime starts. A Stage
+// worker writes it itself from the same variable before reading it (its
+// envelope directory is writable in every Stage variant), so the pod does not
+// spend a serial init container step, each of which waits for kubelet to
+// observe the previous container's state change, on one file write.
+func envelopeTransport(writer corev1.Container, stage bool) ([]corev1.Container, []corev1.EnvVar) {
+	if !stage {
+		return []corev1.Container{writer}, nil
+	}
+	for _, env := range writer.Env {
+		if env.Name == envelopeInBase64Env {
+			return nil, []corev1.EnvVar{env}
+		}
+	}
+	return nil, nil
+}
+
+// EnvelopeCarrier returns the one container in spec carrying the dispatch
+// envelope: a legacy pod's envelope-writer or a Stage pod's worker. An
+// absent or repeated carrier is an error, never a guess.
+func EnvelopeCarrier(spec *corev1.PodSpec) (*corev1.Container, error) {
+	var found *corev1.Container
+	for _, containers := range [][]corev1.Container{spec.InitContainers, spec.Containers} {
+		for i := range containers {
+			for _, env := range containers[i].Env {
+				if env.Name != envelopeInBase64Env {
+					continue
+				}
+				if found != nil {
+					return nil, fmt.Errorf("dispatch envelope has several carriers")
+				}
+				found = &containers[i]
+				break
+			}
+		}
+	}
+	if found == nil {
+		return nil, fmt.Errorf("dispatch envelope carrier is absent")
+	}
+	return found, nil
 }
 
 // buildCredproxyReadyEnv names the loopback listener (credproxy's

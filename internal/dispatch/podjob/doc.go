@@ -38,6 +38,11 @@ limitations under the License.
 // /workspaces/{project-uid}/workspace/envelopes/{task-uid}/out.json; it never directly
 // writes to the PVC (the init container writes in.json on the subagent side).
 //
+// Stage pods carry the same variable on the worker container instead, and the worker
+// writes in.json before reading it: every init container is a serial step that waits
+// for kubelet to observe the previous one's exit, and one file write does not need it.
+// [EnvelopeCarrier] finds the carrying container in either layout.
+//
 // # Shared PVC + subPath architecture (Blocker #2/#3 resolution)
 //
 // All Task pods share a single chart-provisioned RWX PVC named "tide-projects".

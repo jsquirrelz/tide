@@ -53,18 +53,17 @@ import (
 func decodeEnvelopeInFromJob(t *testing.T, job *batchv1.Job) pkgdispatch.EnvelopeIn {
 	t.Helper()
 	var envInB64 string
-	for _, c := range job.Spec.Template.Spec.InitContainers {
-		if c.Name != podjob.ContainerNameEnvelopeWriter {
-			continue
-		}
-		for _, e := range c.Env {
-			if e.Name == "ENVELOPE_IN_B64" {
-				envInB64 = e.Value
-			}
+	carrier, err := podjob.EnvelopeCarrier(&job.Spec.Template.Spec)
+	if err != nil {
+		t.Fatalf("job %q: %v", job.Name, err)
+	}
+	for _, e := range carrier.Env {
+		if e.Name == "ENVELOPE_IN_B64" {
+			envInB64 = e.Value
 		}
 	}
 	if envInB64 == "" {
-		t.Fatalf("job %q: envelope-writer init container carries no ENVELOPE_IN_B64", job.Name)
+		t.Fatalf("job %q: envelope carrier has no ENVELOPE_IN_B64", job.Name)
 	}
 	raw, err := base64.StdEncoding.DecodeString(envInB64)
 	if err != nil {

@@ -1,6 +1,8 @@
 """Stage executor terminal output must be attributable without losing usage."""
 
+import base64
 import json
+import os
 from datetime import datetime
 
 import pytest
@@ -77,3 +79,43 @@ def test_legacy_executor_identity_shape_is_preserved(
     ) == 0
     out = json.loads(in_path.with_name("out.json").read_text())
     assert not {"taskUID", "attemptID", "completedAt", "loopRunID"}.intersection(out)
+
+
+def test_stage_worker_writes_transported_envelope_before_reading_it(
+    tmp_path, monkeypatch, fixture_worktree, envelope_in_dict,
+):
+    """A Stage Job carries the envelope in the worker's environment; the worker
+    writes in.json itself, and no subprocess inherits the variable."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    body = _executor_envelope(envelope_in_dict, attemptID="tide-stage-task-" + "a" * 40)
+    body["loopRunID"] = body["taskUID"]
+    document = json.dumps(body).encode()
+    monkeypatch.setenv("ENVELOPE_IN_B64", base64.b64encode(document).decode())
+    in_path = tmp_path / "envelopes" / "attempt" / "in.json"
+    seen = {}
+
+    def infer(model, prompt, **kwargs):
+        seen["inherited"] = "ENVELOPE_IN_B64" in os.environ
+        (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("fixture result")
+        return "completed"
+
+    assert entrypoint.main(
+        in_path=str(in_path), termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: object(), run_agent_fn=infer,
+    ) == 0
+    assert in_path.read_bytes() == document
+    assert seen == {"inherited": False}
+    assert json.loads(in_path.with_name("out.json").read_text())["attemptID"] == body["attemptID"]
+
+
+@pytest.mark.parametrize("transported", ["not base64!", base64.b64encode(b"{}").decode()])
+def test_stage_worker_fails_closed_on_an_unusable_transported_envelope(tmp_path, monkeypatch, transported):
+    monkeypatch.setenv("ENVELOPE_IN_B64", transported)
+    in_path = tmp_path / "envelopes" / "attempt" / "in.json"
+    stub_path = tmp_path / "termination-log"
+
+    def forbidden(env):
+        pytest.fail("model constructed from an unusable envelope")
+
+    assert entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path), build_model=forbidden) == 1
+    assert "envelope-invalid" in json.loads(stub_path.read_text())["reason"]

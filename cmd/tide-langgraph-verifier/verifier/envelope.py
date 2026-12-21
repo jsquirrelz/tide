@@ -130,6 +130,36 @@ class EnvelopeIn:
         return self.role == "executor" or (self.role == "planner" and bool(self.rung))
 
 
+# The variable a Stage Job's worker receives its envelope in. The worker writes
+# in.json itself, in place of a legacy pod's envelope-writer init container.
+ENVELOPE_IN_B64_ENV = "ENVELOPE_IN_B64"
+
+
+def write_envelope_in(path: str | os.PathLike[str], encoded: str) -> None:
+    """Write a transported (base64) EnvelopeIn document to path, replacing
+    any earlier copy whole. The bytes are written as received; validation
+    stays with read_envelope_in, exactly as for an init-container write.
+
+    Raises:
+        EnvelopeError: the value is not base64 or the file cannot be written.
+    """
+    import base64
+    import binascii
+
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise EnvelopeError(f"transported envelope is not base64: {exc}") from exc
+    target = Path(path)
+    partial = target.with_name(target.name + ".partial")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial.write_bytes(data)
+        os.replace(partial, target)
+    except OSError as exc:
+        raise EnvelopeError(f"write envelope {target!s}: {exc}") from exc
+
+
 def read_envelope_in(path: str | os.PathLike[str]) -> EnvelopeIn:
     """Read and strictly validate a TaskEnvelopeIn document at path.
 

@@ -593,22 +593,19 @@ func completeJobStatus(job *batchv1.Job) {
 	}
 }
 
-// decodeEnvelopeIn extracts and decodes the EnvelopeIn a Job's
-// envelope-writer init container was built to write (the base64-encoded
-// ENVELOPE_IN_B64 env var — BuildJobSpec's own wire format).
+// decodeEnvelopeIn extracts and decodes the EnvelopeIn a Job's envelope
+// carrier (the envelope-writer, or a Stage worker) was built to write (the
+// base64-encoded ENVELOPE_IN_B64 env var — BuildJobSpec's own wire format).
 func decodeEnvelopeIn(job *batchv1.Job) pkgdispatch.EnvelopeIn {
 	var envInB64 string
-	for _, c := range job.Spec.Template.Spec.InitContainers {
-		if c.Name != podjob.ContainerNameEnvelopeWriter {
-			continue
-		}
-		for _, e := range c.Env {
-			if e.Name == "ENVELOPE_IN_B64" {
-				envInB64 = e.Value
-			}
+	carrier, err := podjob.EnvelopeCarrier(&job.Spec.Template.Spec)
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+	for _, e := range carrier.Env {
+		if e.Name == "ENVELOPE_IN_B64" {
+			envInB64 = e.Value
 		}
 	}
-	ExpectWithOffset(1, envInB64).NotTo(BeEmpty(), "envelope-writer init container must carry ENVELOPE_IN_B64")
+	ExpectWithOffset(1, envInB64).NotTo(BeEmpty(), "the envelope carrier must carry ENVELOPE_IN_B64")
 	raw, err := base64.StdEncoding.DecodeString(envInB64)
 	ExpectWithOffset(1, err).NotTo(HaveOccurred())
 	var envIn pkgdispatch.EnvelopeIn

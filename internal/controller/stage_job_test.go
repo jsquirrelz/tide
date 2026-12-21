@@ -78,16 +78,17 @@ func assertStagePlannerJobContract(r *StageReconciler, scope *tidev1.Stage, proj
 	Expect(strings.TrimSpace(string(head))).To(Equal(input.BaseCommit))
 	path := "/workspace/envelopes/" + string(scope.UID) + "-" + scope.Status.PlannerExecution.ID
 	var envelope dispatch.EnvelopeIn
-	for _, c := range job.Spec.Template.Spec.InitContainers {
-		if c.Name == podjob.ContainerNameEnvelopeWriter {
-			for _, env := range c.Env {
-				if env.Name == "ENVELOPE_IN_B64" {
-					raw, decodeErr := base64.StdEncoding.DecodeString(env.Value)
-					Expect(decodeErr).NotTo(HaveOccurred())
-					Expect(json.Unmarshal(raw, &envelope)).To(Succeed())
-				}
-			}
+	carrier, carrierErr := podjob.EnvelopeCarrier(&job.Spec.Template.Spec)
+	Expect(carrierErr).NotTo(HaveOccurred())
+	Expect(carrier.Name).To(Equal(podjob.ContainerNameSubagent), "the Stage worker writes its own envelope")
+	for _, env := range carrier.Env {
+		if env.Name == "ENVELOPE_IN_B64" {
+			raw, decodeErr := base64.StdEncoding.DecodeString(env.Value)
+			Expect(decodeErr).NotTo(HaveOccurred())
+			Expect(json.Unmarshal(raw, &envelope)).To(Succeed())
 		}
+	}
+	for _, c := range job.Spec.Template.Spec.InitContainers {
 		if c.Name == "worktree-checkout" {
 			Expect(c.Args).To(ContainElement("--branch=" + input.BaseCommit))
 		}
@@ -137,7 +138,7 @@ func assertStagePlannerTokenRecovery(r *StageReconciler, scope *tidev1.Stage, in
 	Expect(bytes.Equal(after, before)).To(BeTrue(), "validation must not mutate the retained Job")
 	for _, scenario := range []string{"short validity", "wrong owner", "changed prompt", "changed deadline", "different fallback", "duplicate fallback", "indirect envelope", "duplicate writer", "unknown field", "trailing data", "oversized"} {
 		changed := job.DeepCopy()
-		writer, err := stageJobContainer(changed.Spec.Template.Spec.InitContainers, podjob.ContainerNameEnvelopeWriter)
+		writer, err := podjob.EnvelopeCarrier(&changed.Spec.Template.Spec)
 		Expect(err).NotTo(HaveOccurred())
 		envelope, err := stageJobEnvelope(changed)
 		Expect(err).NotTo(HaveOccurred())

@@ -261,11 +261,10 @@ func (a *EndpointAdmission) bindMCP(ctx context.Context, job *batchv1.Job, p *ti
 }
 
 func mcpEnvelope(job *batchv1.Job) (*corev1.Container, *corev1.Container, map[string]json.RawMessage, error) {
-	var writer, runtime *corev1.Container
-	for i := range job.Spec.Template.Spec.InitContainers {
-		if job.Spec.Template.Spec.InitContainers[i].Name == ContainerNameEnvelopeWriter {
-			writer = &job.Spec.Template.Spec.InitContainers[i]
-		}
+	var runtime *corev1.Container
+	writer, err := EnvelopeCarrier(&job.Spec.Template.Spec)
+	if err != nil {
+		return nil, nil, nil, errors.New("MCP requires the standard dispatch containers")
 	}
 	for i := range job.Spec.Template.Spec.Containers {
 		if job.Spec.Template.Spec.Containers[i].Name == ContainerNameSubagent {

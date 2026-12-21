@@ -81,7 +81,7 @@ func (r *StageReconciler) checkStagePlannerJobToken(scope *tidev1.Stage, input *
 }
 
 func stageJobEnvelope(job *batchv1.Job) (*dispatch.EnvelopeIn, error) {
-	writer, err := stageJobContainer(job.Spec.Template.Spec.InitContainers, podjob.ContainerNameEnvelopeWriter)
+	writer, err := podjob.EnvelopeCarrier(&job.Spec.Template.Spec)
 	if err != nil {
 		return nil, err
 	}
