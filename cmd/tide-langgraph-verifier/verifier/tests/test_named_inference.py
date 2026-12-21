@@ -231,7 +231,8 @@ print(json.dumps({"loaded": sorted(set(sys.modules) & set(%r)), "gc": gc.isenabl
 # The anthropic package imports its resources itself (lib.vertex), so only the
 # OpenAI SDK's resource imports are deferred.
 _UNUSED_SDK_MODULES = {
-    "openai": ("openai.resources.admin", "openai.resources.beta", "openai.resources.evals", "openai.resources.models"),
+    "openai": ("openai.resources.admin", "openai.resources.beta", "openai.resources.evals", "openai.resources.models",
+               "openai.types.batch", "openai.types.beta.assistant", "langchain_openai.llms", "langchain_openai.embeddings"),
     "anthropic": (),
 }
 
@@ -282,7 +283,7 @@ if vendor == "openai":
     resources = importlib.import_module("openai.resources")
     lazy = [getattr(resources, "Models").__name__, getattr(resources, "NoSuchResource", None), "openai.resources.models" in sys.modules]
 print(json.dumps({"content": content, "loaded": loaded, "scanned": scanned, "lazy": lazy}))
-""" % (vendor, str(source), [*_UNUSED_SDK_MODULES[vendor], "langgraph_sdk.client"])
+""" % (vendor, str(source), [*_UNUSED_SDK_MODULES[vendor], "langgraph_sdk.client", "langsmith._openapi_client.types.issue"])
     result = _fresh_interpreter(script, tmp_path, **{f"{vendor.upper()}_API_KEY": "fixture"})
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout.strip().splitlines()[-1])
@@ -350,6 +351,42 @@ def test_deferred_package_init_runs_once_on_first_attribute(tmp_path, monkeypatc
     with pytest.raises(AttributeError):
         pkg.MISSING
     assert pkg.sub.SUB == 2 and runs.read_text() == "x"
+
+
+def test_lazy_export_package_binds_each_name_on_first_read(tmp_path, monkeypatch):
+    """Re-export-only package inits import a submodule when one of its names
+    is first read; any other init, or one that binds a submodule's own name
+    to something else, still runs eagerly."""
+    def package(name, init, **modules):
+        root = tmp_path / name
+        root.mkdir(parents=True)
+        (root / "__init__.py").write_text(init)
+        for module, text in modules.items():
+            (root / (module + ".py")).write_text(text)
+
+    package("lazy_fixture_pkg", '"""Doc."""\nfrom __future__ import annotations\nfrom .a import A as A\nfrom . import b\n'
+            'from lazy_fixture_pkg.sub import S\n__all__ = ["A", "S"]\n', a="A = 'a'\n", b="B = 'b'\n")
+    package("lazy_fixture_pkg/sub", "from .c import S\n", c="S = 's'\n")
+    package("eager_fixture_pkg", "import os\nfrom .a import A\n", a="A = 1\n")
+    package("collide_fixture_pkg", "from .a import a\n", a="a = 'value'\n")
+    package("foreign_fixture_pkg", "from json import dumps\n")
+    names = ("lazy_fixture_pkg", "eager_fixture_pkg", "collide_fixture_pkg", "foreign_fixture_pkg")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(entrypoint, "_LAZY_EXPORT_PACKAGES", names)
+
+    import importlib
+    pkg = importlib.import_module("lazy_fixture_pkg")
+    assert not {"lazy_fixture_pkg.a", "lazy_fixture_pkg.b", "lazy_fixture_pkg.sub"} & set(sys.modules)
+    assert pkg.__all__ == ["A", "S"] and {"A", "a", "b", "S", "sub"} <= set(dir(pkg))
+    assert pkg.sub.c.S == "s"  # a submodule the eager init imported stays an attribute
+    assert (pkg.A, pkg.a.A, pkg.b.B, pkg.S) == ("a", "a", "b", "s")
+    assert "lazy_fixture_pkg.sub.c" in sys.modules
+    with pytest.raises(AttributeError):
+        pkg.MISSING
+
+    assert importlib.import_module("eager_fixture_pkg").A == 1 and "eager_fixture_pkg.a" in sys.modules
+    assert importlib.import_module("collide_fixture_pkg").a == "value" and "collide_fixture_pkg.a" in sys.modules
+    assert importlib.import_module("foreign_fixture_pkg").dumps.__module__ == "json"
 
 
 def test_collector_endpoint_still_registers_tracing(tmp_path, envelope_in_dict, monkeypatch):

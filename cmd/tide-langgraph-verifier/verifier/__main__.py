@@ -28,6 +28,7 @@ gc.disable()
 
 import importlib
 import importlib.machinery
+import importlib.util
 import json
 import os
 import posixpath
@@ -88,14 +89,117 @@ class _DeferredInitLoader:
         module.__getattr__ = __getattr__
 
 
+# Packages (with every subpackage) whose __init__ only re-exports names from
+# its own submodules. The OpenAI SDK's types tree is ~40 such packages over
+# ~700 modules, and LangSmith's generated API client carries a smaller copy;
+# a dispatch reads a few dozen of them, but importing either SDK ran every
+# __init__ and so imported them all. langchain_openai's __init__ likewise
+# imports its Azure, completion and embedding clients beside ChatOpenAI.
+# Each listed package instead resolves a re-exported name, or a submodule its
+# __init__ would have imported, on first access. A package whose __init__
+# does anything else runs it as usual.
+_LAZY_EXPORT_PACKAGES = ("openai.types", "langsmith._openapi_client.types", "langchain_openai")
+
+
+def _lazy_exports(spec: Any) -> dict[str, Any] | None:
+    """Map each name a package __init__ re-exports to (module, attribute), or
+    None when the __init__ does anything but import names from the package's
+    own submodules and declare a literal __all__, or binds a name that is also
+    a submodule (the eager import order would decide its value)."""
+    import ast
+
+    try:
+        with open(spec.origin, encoding="utf-8") as source:
+            tree = ast.parse(source.read())
+    except (OSError, SyntaxError, ValueError):
+        return None
+    exports: dict[str, Any] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            continue
+        if isinstance(node, ast.ImportFrom) and node.module == "__future__":
+            continue
+        if isinstance(node, ast.Assign) and [ast.unparse(t) for t in node.targets] == ["__all__"]:
+            try:
+                exports["__all__"] = list(ast.literal_eval(node.value))
+            except ValueError:
+                return None
+            continue
+        if not isinstance(node, ast.ImportFrom) or any(a.name == "*" for a in node.names):
+            return None
+        base = importlib.util.resolve_name("." * node.level + (node.module or ""), spec.name)
+        if not base.startswith(spec.name + ".") and not (node.level and base == spec.name):
+            return None
+        for alias in node.names:
+            bound = alias.asname or alias.name
+            exports[bound] = (base + "." + alias.name, None) if node.module is None else (base, alias.name)
+    for location in spec.submodule_search_locations:
+        try:
+            entries = os.listdir(location)
+        except OSError:
+            return None
+        for entry in entries:
+            submodule = entry[:-3] if entry.endswith(".py") else entry
+            target = exports.get(submodule)
+            if target is not None and target != (spec.name + "." + submodule, None):
+                return None
+    return exports
+
+
+class _LazyExportLoader:
+    """Wraps a re-export-only package loader so each exported name binds, by
+    importing its submodule, when first read instead of at package import."""
+
+    def __init__(self, loader: Any, exports: dict[str, Any]) -> None:
+        self._loader = loader
+        self._exports = exports
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._loader, name)
+
+    def create_module(self, spec: Any) -> Any:
+        return self._loader.create_module(spec)
+
+    def exec_module(self, module: Any) -> None:
+        exports = dict(self._exports)
+        if "__all__" in exports:
+            module.__all__ = exports.pop("__all__")
+        # The eager __init__ bound each submodule it imported as an attribute.
+        prefix = module.__name__ + "."
+        submodules = {t[0][len(prefix):].split(".")[0] for t in exports.values() if t[0].startswith(prefix)}
+
+        def __getattr__(name: str) -> Any:
+            target = exports.get(name)
+            if target is None and name in submodules:
+                return importlib.import_module(prefix + name)
+            if target is None:
+                raise AttributeError(f"module {module.__name__!r} has no attribute {name!r}")
+            value = importlib.import_module(target[0])
+            if target[1] is not None:
+                value = getattr(value, target[1])
+            module.__dict__[name] = value
+            return value
+
+        def __dir__() -> list[str]:
+            return sorted({*module.__dict__, *exports, *submodules})
+
+        module.__getattr__ = __getattr__
+        module.__dir__ = __dir__
+
+
 class _DeferredInitFinder:
     @staticmethod
     def find_spec(fullname: str, path: Any, target: Any = None) -> Any:
-        if fullname not in _DEFERRED_PACKAGE_INITS:
+        lazy = any(fullname == p or fullname.startswith(p + ".") for p in _LAZY_EXPORT_PACKAGES)
+        if not lazy and fullname not in _DEFERRED_PACKAGE_INITS:
             return None
         spec = importlib.machinery.PathFinder.find_spec(fullname, path)
-        if spec is not None and spec.loader is not None and spec.submodule_search_locations is not None:
+        if spec is None or spec.loader is None or spec.submodule_search_locations is None:
+            return spec
+        if not lazy:
             spec.loader = _DeferredInitLoader(spec.loader)
+        elif spec.origin and (exports := _lazy_exports(spec)) is not None:
+            spec.loader = _LazyExportLoader(spec.loader, exports)
         return spec
 
 
