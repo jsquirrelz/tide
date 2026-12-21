@@ -196,6 +196,9 @@ across the complete ancestor chain. A local override cannot disable these
 constraints or installation/Project total-spend limits. Preserve executor-only
 envelopes, all-role Project accounting, unknown settlement reservations,
 authoritative admission, durable dispatch identities and atomic settlement.
+A Stage outcome held on an absent acceptance receipt of one of its own checked
+child Tasks reports that hold, not the verifier limit, and never takes the
+Project Lease to measure verifier capacity first.
 
 Example: Project verification enabled; outer Stage sets false; inner omits it
 => disabled, source outer Stage. Inner sets true with a contract => enabled,

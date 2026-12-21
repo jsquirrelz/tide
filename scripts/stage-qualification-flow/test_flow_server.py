@@ -89,6 +89,26 @@ class Layer(unittest.TestCase):
                 self.assertTrue(self.serve(payload).endswith(b'200 OK'))
                 self.assertEqual((self.holds.names, self.sleeps), ([], [2]))
 
+    def plan(self, goal):
+        payload = body('Author the Stage proposal from this immutable planning input:\n' + json.dumps({'scope': {'goal': goal}}),
+                       tools('StagePlannerEmission'), rounds=1)
+        self.assertTrue(self.serve(payload).endswith(b'200 OK'))
+        _, data = request(self.reviewed, payload)
+        call = json.loads(data)['choices'][0]['message']['tool_calls'][0]['function']
+        return json.loads(call['arguments'])
+
+    def test_the_a09_verification_root_has_two_independent_branches_on_both_holds(self):
+        """A09 releases inspect and plain together: shallow's one Task waits on one, deep's leaf Task on the other."""
+        root = self.plan('PARALLEL_DEPTH_ROOT')['manifest']
+        self.assertEqual(root['childMode'], 'stages')
+        after = {c['childKey']: [d['childKey'] for d in c['spec'].get('executionDependencies', [])] for c in root['children']}
+        self.assertEqual(after, dict(deep=[], shallow=[], join=['deep', 'shallow']))
+        holds = {}
+        for goal in ('PARALLEL_DEPTH_FIRST', 'PARALLEL_DEPTH_THIRD'):
+            for prompt in self.plan(goal)['taskPrompts'].values():
+                holds[goal] = flow_server.hold_name(body(prompt))
+        self.assertEqual(holds, dict(PARALLEL_DEPTH_FIRST='inspect.executor', PARALLEL_DEPTH_THIRD='plain.executor'))
+
     def test_a_refused_request_is_never_held(self):
         self.assertTrue(self.serve(body(INSPECT), auth='Bearer wrong').startswith(b'HTTP/1.0 403'))
         self.assertEqual((self.holds.names, self.sleeps), ([], []))

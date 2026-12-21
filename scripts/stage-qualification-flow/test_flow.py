@@ -428,6 +428,44 @@ class A09Tests(unittest.TestCase):
             f.a09()
         self.assertEqual(order, [dict(plain=False), 'project'])
 
+    def test_the_verification_project_pairs_two_independent_branches(self):
+        """A stages-mode root with verifier=1: one branch's outcome becomes ready while the other branch verifies."""
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        order = []
+        f.gates = lambda **states: order.append(states)
+
+        def project(name, goal, files, limits):
+            order.append((name, goal, tuple(files), limits))
+            return name + '-uid'
+        f.limited_project = project
+        f.a09_lost_job = lambda name, uid: (dict(passed=True), dict(passed=True))
+        f.settled = lambda name, unknown, accepted=True: (True, dict(accepted=True))
+        f.a09_paired_executors = lambda uid: order.append(('paired', uid))
+        f.a09_held_check = lambda name, uid, state: order.append(('held', uid)) or dict(passed=True)
+        f.a09()
+        closed = dict(plain=False, inspect=False)
+        self.assertIn(closed, order)
+        self.assertEqual(order[order.index(closed):], [
+            closed, ('flow-a09-verify', 'PARALLEL_DEPTH_ROOT', ('first', 'third', 'second'), dict(verifier=1)),
+            ('paired', 'flow-a09-verify-uid'), ('held', 'flow-a09-verify-uid')])
+
+    def test_both_branch_executors_are_released_together_once_bound(self):
+        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        shallow = task('first', dict(stageExecution=receipt(id='s', jobUID='js')), stage_uid='shallow-uid')
+        leaf = task('third', dict(stageExecution=receipt(id='l', jobUID='')), stage_uid='leaf-uid')
+        bound = task('third', dict(stageExecution=receipt(id='l', jobUID='jl')), stage_uid='leaf-uid')
+        reads, gated = [snapshot([stage('root')], [shallow]), snapshot([stage('root')], [shallow, leaf]),
+                        snapshot([stage('root')], [shallow, bound])], []
+        seen = []
+
+        def read():
+            seen.append(len(reads))
+            return reads.pop(0) if len(reads) > 1 else reads[0]
+        f.snapshot = read
+        f.gates = lambda **states: gated.append((states, len(seen)))
+        f.a09_paired_executors('P')
+        self.assertEqual(gated, [(dict(plain=True, inspect=True), 3)], 'both holds open only after the second executor is bound')
+
     def test_a_holder_that_finished_before_deletion_is_not_a_lost_job(self):
         for always_unknown in (False, True):
             with self.subTest(always_unknown=always_unknown):
@@ -1157,6 +1195,18 @@ class JudgmentTests(unittest.TestCase):
         counts = flow.occupancy(snapshot([stage('root', dict(plannerExecution=receipt(state='Completed')))],
                                          [task('a', dict(stageExecution=receipt(state='Unknown')))]), 'P')
         self.assertEqual((counts['planner'], counts['executor']), ([], ['Task/a']))
+
+    def test_an_outcome_held_by_its_own_descendants_is_not_contention(self):
+        """A stages-mode parent's outcome reaches the verifier limit while its own child verifies; only a sibling contends."""
+        hold = [held('OutcomeIntentReady', 'OutcomeIntentHeld', flow.verifier_full('root'))]
+        branch = stage('deep', conditions=hold, parent='root', key='deep')
+        leaf = stage('leaf', dict(verificationExecution=receipt(state='Running')), parent='deep', key='leaf')
+        own = task('t', dict(stageCheckExecution=receipt(state='Running')), stage_uid='leaf-uid')
+        self.assertEqual(flow.contended(snapshot([stage('root'), branch, leaf]), 'P', 'root'), [])
+        self.assertEqual(flow.contended(snapshot([stage('root'), branch, stage('leaf', parent='deep', key='leaf')], [own]), 'P', 'root'), [])
+        sibling = task('a', dict(stageCheckExecution=receipt(state='Running')), stage_uid='shallow-uid')
+        found = flow.contended(snapshot([stage('root'), branch, leaf, stage('shallow', parent='root', key='shallow')], [sibling]), 'P', 'root')
+        self.assertEqual([(h['role'], h['owner'], h['occupiedBy']) for h in found], [('outcome', 'Stage/deep', ['Task/a'])])
 
     def exact(self, **change):
         rows = [stage('root', dict(plannerExecution=receipt(id='p', jobUID='p-job', state='Completed', settled=True, settledCostCents=1,

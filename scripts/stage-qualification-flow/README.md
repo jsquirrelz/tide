@@ -27,9 +27,9 @@ from those Jobs.
 
 | Hold | Serves | Held until |
 |---|---|---|
-| `inspect.executor` | the reviewed `PARALLEL_DEPTH_FIRST` executor | A08: Draining is observed. A10 outage: the manager is stopped after the bind-continuity window. Open for A10's reservation Project. |
+| `inspect.executor` | the reviewed `PARALLEL_DEPTH_FIRST` executor | A08: Draining is observed. A09 verification Project: both branch executors are bound. A10 outage: the manager is stopped after the bind-continuity window. Open for A10's reservation Project. |
 | `culled.executor` | A08 revision 2 (`FLOW_HOLD:culled` in its reviewed prompt) | never: the cull deletes its Job |
-| `plain.executor` | every other executor | A09 execution Project: the deleted holder settles, since its container can outlive its deleted Pod. Open elsewhere. |
+| `plain.executor` | every other executor | A09 execution Project: the deleted holder settles, since its container can outlive its deleted Pod. A09 verification Project: both branch executors are bound. Open elsewhere. |
 
 Each procedure sets the holds it depends on before its first Project, so a
 procedure run alone starts from a known state.
@@ -97,7 +97,7 @@ as `PASS` and cleanup removed everything. A check that was never observed is
 | A09 | planner-hold | `PlannerIntentReady=False/PlannerIntentHeld`, exact planner-limit message, another planner occupying |
 | A09 | executor-hold | `StageDispatchReady=False/StageDispatchHeld`, `ancestor Stage <root> executor concurrency is full`, another occupant |
 | A09 | taskcheck-hold | `StageCheckReady=False/StageCheckHeld`, verifier-limit message, another verifier occupant |
-| A09 | outcome-hold | `OutcomeIntentReady=False/OutcomeIntentHeld`, verifier-limit message, another verifier occupant |
+| A09 | outcome-hold | `OutcomeIntentReady=False/OutcomeIntentHeld`, verifier-limit message, another verifier occupant outside the held Stage's own subtree |
 | A09 | limits-invariant | in every snapshot, occupants ≤ limit for each limited role (controller counting rules) |
 | A09 | lost-job-unknown | manager stopped, holder's running Job deleted by UID; restarted manager settles it `Unknown` at its reservation; unknown = 1 |
 | A09 | restart-preserves-limits | after each restart, held work's `dispatchStartedAt` ≥ its holder's `finishedAt` |
@@ -134,9 +134,20 @@ not at the step bound; an intermittent or changing cause still waits it out.
   Job without moving the run branch. A candidate image without that Job (or
   with Stage admission disabled) refuses the rescope, and the check fails
   with the `StageProposalRetained` reason as evidence.
-- **A09 outcome-hold.** The deterministic fixture gives no reliable moment when
-  an outcome verifier contends with another verifier under one ancestor. It is
-  recorded only if observed.
+- **A09 outcome-hold rests on one handoff race.** An outcome held on its own
+  children's absent acceptance receipts never reaches the verifier limit, so a
+  tasks-mode root's outcome cannot contend with its own Task checks. The
+  verification Project is therefore a stages-mode `PARALLEL_DEPTH_ROOT` root
+  with `verifier=1` and two independent branches: `shallow` (one INSPECT
+  Task) and `deep` (three nested Stages over one Task), with `join` after both.
+  Both branch executors are released together once both are bound, so their
+  checks and the deep branch's three outcomes queue on the one slot. When a check
+  or outcome settles, the sibling waiter is woken at once while the settled
+  branch's next outcome must first see its acceptance receipt, so the waiter
+  usually takes the slot and the outcome holds against it. A run in which every
+  newly eligible outcome wins its handoff observes no contended outcome hold and
+  fails the check. Work below a held Stage never counts as its contention: a
+  stages-mode parent reaches the limit while its own last child verifies.
 - **A10 ttl-before-observation is a simulation.** Native Stage Jobs carry no
   `ttlSecondsAfterFinished` (`internal/dispatch/podjob/jobspec.go`), and manager
   startup strips any patched TTL. Expiry is reproduced by the same deletion the

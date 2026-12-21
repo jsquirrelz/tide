@@ -201,12 +201,33 @@ def holds(snapshot, project_uid, root):
     return found
 
 
+def descendants(snapshot, project_uid, owner):
+    """Owners below one held Stage: its descendant Stages and their Tasks. A Task owns nothing."""
+    kind, name = owner.split('/', 1)
+    stages = {s['metadata']['uid']: s for s in members(snapshot, project_uid, 'Stage')}
+    top = next((uid for uid, s in stages.items() if s['metadata']['name'] == name), None)
+    if kind != 'Stage' or top is None:
+        return set()
+    below, changed = {top}, True
+    while changed:
+        more = {uid for uid, s in stages.items() if s['spec']['parentRef'].get('uid') in below}
+        changed = not more <= below
+        below |= more
+    tasks = [t for t in members(snapshot, project_uid, 'Task') if (t['spec'].get('stageRef') or {}).get('uid') in below]
+    return {'Stage/' + stages[uid]['metadata']['name'] for uid in below - {top}} | {'Task/' + t['metadata']['name'] for t in tasks}
+
+
 def contended(snapshot, project_uid, root):
-    """Holds observed while another owner occupies the same limit in the same snapshot."""
+    """Holds observed while another owner occupies the same limit in the same snapshot.
+
+    Work below a held Stage is not contention: a stages-mode parent's outcome
+    reaches the verifier limit while its own last child still verifies.
+    """
     counts, result = occupancy(snapshot, project_uid), []
     for hold in holds(snapshot, project_uid, root):
         limit = 'verifier' if hold['role'] in ('taskcheck', 'outcome') else hold['role']
-        others = [o for o in counts[limit] if o != hold['owner']]
+        own = descendants(snapshot, project_uid, hold['owner'])
+        others = [o for o in counts[limit] if o != hold['owner'] and o not in own]
         if others:
             result.append(dict(hold, occupiedBy=others))
     return result
@@ -1197,9 +1218,14 @@ class Flow(qualify.Qualification):
             exact_first = self.settled('flow-a09-exec', unknown=1, accepted=False)
         finally:
             self.observers.clear()
+        # Two independent branches share the root's one verifier slot: deep's leaf and
+        # shallow each check one Task, then deep's three outcomes and shallow's one follow.
+        # Both executors wait until both are bound, so neither branch verifies alone.
+        self.gates(plain=False, inspect=False)
         try:
-            uid = self.limited_project('flow-a09-verify', 'PARALLEL_LEAF', ('first', 'third'), dict(verifier=1))
+            uid = self.limited_project('flow-a09-verify', 'PARALLEL_DEPTH_ROOT', ('first', 'third', 'second'), dict(verifier=1))
             self.observers.append(self.watch_limits(uid, dict(verifier=1), second))
+            self.a09_paired_executors(uid)
             restarts['verifier'] = self.a09_held_check('flow-a09-verify', uid, second)
             exact_second = self.settled('flow-a09-verify', unknown=0)
         finally:
@@ -1278,6 +1304,19 @@ class Flow(qualify.Qualification):
             and bool(follower.get('dispatchStartedAt')) and bool(unknown['finishedAt']) \
             and parse_time(follower['dispatchStartedAt']) >= parse_time(unknown['finishedAt'])
         return order, lost
+
+    def a09_paired_executors(self, uid):
+        """Release both branch executors together once each is bound.
+
+        The shallow executor is bound first and waits while the deep branch plans
+        three more levels; its eight INSPECT requests outlast that by far.
+        """
+        def bound():
+            rows = [r for r in receipts(self.snapshot(), uid) if r['role'] == 'executor' and r['jobUID']]
+            return rows if len(rows) >= 2 else None
+        rows = self.wait('both branch executors bound', bound)
+        self.gates(plain=True, inspect=True)
+        return rows
 
     def a09_held_check(self, name, uid, state):
         """Restart the manager while a Task check is held, then show the held check waited for its holder."""
