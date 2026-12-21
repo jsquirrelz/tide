@@ -65,6 +65,10 @@ python3 -B scripts/stage-qualification-flow/flow.py execute \
   --image push=… --image reporter=… --image import=… --image stub=… --image git-http=…
 ```
 
+Build and pin the `--image` set, and the `tide` binary, with
+`hack/qualification/ship-build.sh` and `ship-bind.sh` (see
+`hack/qualification/README.md`); each `pins/ROLE.pin` names one `--image`.
+
 `--procedure A08` (repeatable) narrows the run. `cleanup --root <dir>` with the
 same identity flags removes a retained run by UID. Go must be on `PATH`: plan
 digests for reviewed rescope replacements come from `./plandigest`, built once
