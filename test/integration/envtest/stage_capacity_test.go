@@ -149,7 +149,7 @@ func capacityRuntime(p *tidev1.Project) func() *controller.TaskReconciler {
 }
 
 var _ = DescribeTable("Stage ancestor executor contention", Label("envtest", "stage-capacity"),
-	func(name string, slots int32, envelope, capCents int64, hold string) {
+	func(name string, slots int32, envelope, capCents int64, hold error) {
 		p, tasks := capacityGrandchildren(name, slots, envelope, capCents)
 		start := capacityRuntime(p)
 		r := start()
@@ -163,7 +163,7 @@ var _ = DescribeTable("Stage ancestor executor contention", Label("envtest", "st
 				Expect(k8sClient.Delete(ctx, &job, client.Preconditions{UID: &job.UID}, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
 			}
 		})
-		drive := func(task *tidev1.Task) error {
+		reconcileUntil := func(task *tidev1.Task) (ctrl.Result, error) {
 			key := client.ObjectKeyFromObject(task)
 			uid, generation := task.UID, task.Generation
 			for range 10 {
@@ -175,21 +175,47 @@ var _ = DescribeTable("Stage ancestor executor contention", Label("envtest", "st
 				// acceptance holds the Lease. Follow only that short poll
 				// until a Job or a settlement is observable.
 				if err != nil || result.RequeueAfter != time.Second {
-					return err
+					return result, err
 				}
 				if e := task.Status.StageExecution; e != nil {
 					if e.Settled {
-						return nil
+						return result, nil
 					}
 					for _, job := range jobs() {
 						if string(job.UID) == e.JobUID {
-							return nil
+							return result, nil
 						}
 					}
 				}
 				time.Sleep(100 * time.Millisecond)
 			}
-			return fmt.Errorf("Task %s did not progress after ten requeues", task.Name)
+			return ctrl.Result{}, fmt.Errorf("Task %s did not progress after ten requeues", task.Name)
+		}
+		drive := func(task *tidev1.Task) error {
+			_, err := reconcileUntil(task)
+			return err
+		}
+		// A typed hold requeues after its declared delay with no error; any
+		// other refusal stays an error. Either way the Task reserves and
+		// dispatches nothing and records the hold as its dispatch condition.
+		expectHeld := func(task *tidev1.Task) {
+			GinkgoHelper()
+			result, err := reconcileUntil(task)
+			if o, ok := stage.OutcomeOf(hold); ok {
+				Expect(err).NotTo(HaveOccurred())
+				Expect(result.RequeueAfter).To(Equal(o.After))
+			} else {
+				Expect(err).To(MatchError(ContainSubstring(hold.Error())))
+			}
+			if e := task.Status.StageExecution; e != nil {
+				Expect(e.Reservation).To(BeNil())
+				Expect(e.DispatchStartedAt).To(BeNil())
+				Expect(e.JobUID).To(BeEmpty())
+			}
+			ready := meta.FindStatusCondition(task.Status.Conditions, "StageDispatchReady")
+			Expect(ready).NotTo(BeNil())
+			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
+			Expect(ready.Message).To(ContainSubstring(hold.Error()))
 		}
 		// Interleave another controller while the first holds the Project
 		// Lease after reservation and before its Job reaches the API.
@@ -225,7 +251,7 @@ var _ = DescribeTable("Stage ancestor executor contention", Label("envtest", "st
 		GinkgoWriter.Printf("capacity %s project=%s tasks=%s,%s first=%s job=%s reserved=%d\n",
 			name, p.UID, tasks[0].UID, tasks[1].UID, first.ID, first.JobUID, r.Deps.Reservations.TotalReservedForProject(p))
 
-		if hold == "" {
+		if hold == nil {
 			Expect(drive(&tasks[1])).To(Succeed())
 			both := jobs()
 			Expect(both).To(HaveLen(2))
@@ -241,7 +267,7 @@ var _ = DescribeTable("Stage ancestor executor contention", Label("envtest", "st
 			GinkgoWriter.Printf("capacity %s second=%s job=%s reserved=%d\n", name, second.ID, second.JobUID, r.Deps.Reservations.TotalReservedForProject(p))
 			return
 		}
-		Expect(drive(&tasks[1])).To(MatchError(ContainSubstring(hold)))
+		expectHeld(&tasks[1])
 		Expect(jobs()).To(HaveLen(1))
 		Expect(r.Deps.Reservations.TotalReservedForProject(p)).To(Equal(int64(250)))
 		// Lose the Job and the API response that committed Unknown, before
@@ -267,7 +293,7 @@ var _ = DescribeTable("Stage ancestor executor contention", Label("envtest", "st
 			Expect(store.TotalReservedForProject(p)).To(Equal(want))
 		}
 		restart(250)
-		Expect(drive(&tasks[1])).To(MatchError(ContainSubstring(hold)))
+		expectHeld(&tasks[1])
 		Expect(jobs()).To(BeEmpty())
 		Expect(drive(&tasks[0])).To(Succeed())
 		Expect(tasks[0].Status.StageExecution.Settled).To(BeTrue())
@@ -301,15 +327,15 @@ var _ = DescribeTable("Stage ancestor executor contention", Label("envtest", "st
 			Expect(replacement[0].Spec.Suspend).To(HaveValue(BeFalse()))
 			Expect(r.Deps.Reservations.TotalReservedForProject(p)).To(Equal(int64(250)))
 		} else {
-			Expect(drive(&tasks[1])).To(MatchError(ContainSubstring(hold)))
+			expectHeld(&tasks[1])
 			Expect(jobs()).To(BeEmpty())
 			Expect(r.Deps.Reservations.TotalReservedForProject(p)).To(BeZero())
 		}
 	},
-	Entry("limits concurrent executors across branches", "capacity-slot", int32(1), int64(500), int64(501), "executor concurrency is full"),
-	Entry("charges both branches to the ancestor", "capacity-stage", int32(2), int64(499), int64(501), "executor budget has insufficient headroom"),
-	Entry("enforces Project headroom independently", "capacity-project", int32(2), int64(500), int64(500), "insufficient Project headroom"),
-	Entry("admits both at the exact Stage envelope with Project headroom", "capacity-allow", int32(2), int64(500), int64(501), ""),
+	Entry("limits concurrent executors across branches", "capacity-slot", int32(1), int64(500), int64(501), stage.ErrStageExecutorCapacityFull),
+	Entry("charges both branches to the ancestor", "capacity-stage", int32(2), int64(499), int64(501), errors.New("executor budget has insufficient headroom")),
+	Entry("enforces Project headroom independently", "capacity-project", int32(2), int64(500), int64(500), errors.New("insufficient Project headroom")),
+	Entry("admits both at the exact Stage envelope with Project headroom", "capacity-allow", int32(2), int64(500), int64(501), nil),
 )
 
 type competeAtJobCreate struct {
