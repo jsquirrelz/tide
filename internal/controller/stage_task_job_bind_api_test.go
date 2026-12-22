@@ -103,10 +103,17 @@ var _ = Describe("Stage Task Job binding through the API", Label("envtest", "sta
 					},
 				}
 				// Churn inside the creation callback holds creation before the
-				// dispatch start is recorded, so the attempt stays unstarted.
+				// dispatch start is recorded, so the attempt stays unstarted. The
+				// session's observations share one snapshot, so continuous churn
+				// can repeat until the fence before the dispatch start's write.
 				_, _, err := binder.Ensure(ctx, task)
 				Expect(errors.Is(err, stageadmission.ErrNativeReferencesChanged)).To(BeTrue())
-				Expect(changes).To(Equal(1))
+				if continuous {
+					Expect(changes).To(BeNumerically(">=", 1))
+				} else {
+					Expect(changes).To(Equal(1))
+				}
+				churned := changes
 				Expect(callbacks).To(Equal(1))
 				Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 				Expect(task.Status.StageExecution.ID).To(Equal(original.ID))
@@ -123,7 +130,7 @@ var _ = Describe("Stage Task Job binding through the API", Label("envtest", "sta
 				Expect(callbacks).To(Equal(2))
 				if continuous {
 					Expect(errors.Is(err, stageadmission.ErrNativeReferencesChanged)).To(BeTrue())
-					Expect(changes).To(Equal(2))
+					Expect(changes).To(BeNumerically(">", churned))
 					Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
 					Expect(task.Status.StageExecution.DispatchStartedAt).To(BeNil())
 					Expect(k8sClient.List(ctx, &jobs, client.InNamespace(ns.Name))).To(Succeed())
