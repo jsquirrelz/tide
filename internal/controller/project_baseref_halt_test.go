@@ -84,9 +84,10 @@ var _ = Describe("BASE-02/BASE-03 baseRef classification + baseSHA stamp", Label
 	// makeProject creates a Project with the given baseRef and cleans it up.
 	makeProject := func(name, baseRef string) *tideprojectv1alpha3.Project {
 		proj := &tideprojectv1alpha3.Project{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}},
 			Spec: tideprojectv1alpha3.ProjectSpec{
 				SchemaRevision: "v1alpha3",
+				TopologyMode:   tideprojectv1alpha3.TopologyModeStages,
 				TargetRepo:     "https://github.com/example/test.git",
 				Git: &tideprojectv1alpha3.GitConfig{
 					RepoURL:        "https://github.com/example/test.git",

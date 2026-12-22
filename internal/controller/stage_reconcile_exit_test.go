@@ -80,7 +80,7 @@ func TestReconcilersRetryLeaseContentionWithoutErrorBackoff(t *testing.T) {
 	for hold, cause := range map[string]error{"contention": stageadmission.ErrAdmissionLeaseBusy, "observation race": stageadmission.ErrInventoryVersionChanged} {
 		base := fake.NewClientBuilder().WithScheme(fakeSchemeWithAll(t)).Build()
 		scheme := base.Scheme()
-		held := interceptor.NewClient(base.(client.WithWatch), interceptor.Funcs{
+		held := interceptor.NewClient(base, interceptor.Funcs{
 			Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
 				return fmt.Errorf("read: %w", cause)
 			},

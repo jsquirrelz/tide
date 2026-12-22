@@ -114,11 +114,6 @@ const (
 	initJobBusyboxImage = "busybox:1.36"
 	// initJobRequeueAfterNoPVC is the requeue interval when the shared PVC is absent (Pitfall 1).
 
-	// bypassPushLeaseAnnotation is the Project annotation that clears
-	// PhasePushLeaseFailed and triggers a retry push (Phase 3 D-B6, mirrors
-	// Phase 2 D-D4 budget-bypass annotation pattern).
-	bypassPushLeaseAnnotation = "tideproject.k8s/bypass-push-lease"
-
 	// maxBoundaryPushAttempts caps the controller-driven boundary-push
 	// auto-retry (debug defect #13b). Once Status.BoundaryPush.Attempts reaches
 	// this constant the controller STOPS dispatching push Jobs and sets

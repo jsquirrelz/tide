@@ -48,10 +48,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/stage"
 	webhookv1alpha3 "github.com/jsquirrelz/tide/internal/webhook/v1alpha3"
-	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -74,54 +72,6 @@ var (
 	// call MatchingFields on custom indexes (e.g., taskPlanRefIndexKey).
 	mgrClient client.Client
 )
-
-// Phase 2: shared test values for TaskReconciler field injection.
-var (
-	// testSigningKey is a 32-byte test signing key for HMAC token minting.
-	testSigningKey = []byte("tide-test-signing-key-32-bytes!!")
-
-	// testBudgetStore is the shared in-process Store used by dispatching tests.
-	testBudgetStore = budget.NewStore()
-
-	// testBudgetDefaults are the Helm-driven rate-limit defaults for tests.
-	testBudgetDefaults = budget.Limits{RequestsPerMinute: 120, BurstSize: 10}
-
-	// testSubagentImage and testCredproxyImage are placeholder images for tests.
-	testSubagentImage  = "tide-stub-subagent:test"
-	testCredproxyImage = "tide-credproxy:test"
-)
-
-// mapEnvReader is an in-memory EnvelopeReader implementation for tests.
-// It maps task UID → EnvelopeOut; tests pre-populate it before reconciling.
-type mapEnvReader struct {
-	byUID map[string]pkgdispatch.EnvelopeOut
-	errs  map[string]error
-}
-
-func newMapEnvReader() *mapEnvReader {
-	return &mapEnvReader{
-		byUID: make(map[string]pkgdispatch.EnvelopeOut),
-		errs:  make(map[string]error),
-	}
-}
-
-func (m *mapEnvReader) SetOut(taskUID string, out pkgdispatch.EnvelopeOut) {
-	m.byUID[taskUID] = out
-}
-
-func (m *mapEnvReader) SetErr(taskUID string, err error) {
-	m.errs[taskUID] = err
-}
-
-func (m *mapEnvReader) ReadOut(_ context.Context, _, taskUID string) (pkgdispatch.EnvelopeOut, error) {
-	if err, ok := m.errs[taskUID]; ok {
-		return pkgdispatch.EnvelopeOut{}, err
-	}
-	if out, ok := m.byUID[taskUID]; ok {
-		return out, nil
-	}
-	return pkgdispatch.EnvelopeOut{}, fmt.Errorf("no envelope out for task UID %q", taskUID)
-}
 
 func TestControllers(t *testing.T) {
 	RegisterFailHandler(Fail)

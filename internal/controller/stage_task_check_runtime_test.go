@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 func TestStageTaskCheckRuntimeResolution(t *testing.T) {
@@ -36,11 +37,18 @@ func TestStageTaskCheckRuntimeResolution(t *testing.T) {
 	if task.Spec.Caps.WallClockSeconds != 10000 {
 		t.Fatal("check resolution mutated authored executor caps")
 	}
-	r.Deps.VerifierImage = "check:latest"
-	if _, _, _, err := r.resolveStageTaskCheckRuntime(project, task); err == nil {
-		t.Fatal("mutable check image accepted")
+	for _, unpinned := range []string{"check:latest", ""} {
+		r.Deps.VerifierImage = unpinned
+		if _, _, _, err := r.resolveStageTaskCheckRuntime(project, task); err == nil {
+			t.Fatalf("unpinned check image %q accepted", unpinned)
+		}
 	}
 	r.Deps.VerifierImage = image
+	r.Deps.VerifyDefaults.Levels = map[string]dispatch.LevelVerifyDefault{"task": {Panel: &dispatch.VerifyPanel{K: 3, Reduce: dispatch.VerifyPanelReduce{Strategy: "dominance", MinSuccess: 1}}}}
+	if _, _, _, err := r.resolveStageTaskCheckRuntime(project, task); err == nil || !strings.Contains(err.Error(), "panels remain unqualified") {
+		t.Fatalf("multi-seat verifier panel accepted: %v", err)
+	}
+	r.Deps.VerifyDefaults.Levels = nil
 	r.Deps.VerifyDefaults.Vendor = "unsupported-provider"
 	if _, _, _, err := r.resolveStageTaskCheckRuntime(project, task); err == nil {
 		t.Fatal("unsupported independent verifier provider accepted")

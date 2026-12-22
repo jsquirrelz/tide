@@ -107,7 +107,7 @@ var _ = Describe("Stage verification recovery", Label("envtest", "stage-halt"), 
 		Expect(ok).To(BeTrue(), line)
 		args := strings.Fields(command)
 		Expect(args).To(Equal([]string{"resume", "stage/" + source.Name, "--namespace", p.Namespace, "--project-uid", string(p.UID), "--expected-uid", string(source.UID), "--stage-uid", string(source.UID), "--revision", "1", "--digest", plan.Digest, "--execution-id", e.ID}))
-		out, err := runStageCLI("resume", p.Name, "--retry-failed")
+		out, err := runStageCLI("resume", p.Name)
 		Expect(err).To(HaveOccurred())
 		Expect(string(out)).To(ContainSubstring("exact verification target"))
 		for _, index := range []int{5, 7, 9, 11, 13, 15} {

@@ -205,17 +205,27 @@ var _ = Describe("Stage artifact path validation", Label("envtest", "stage-schem
 })
 
 var _ = Describe("Project topology boundary", Label("envtest", "stage-schema"), func() {
-	It("keeps absent legacy mode immutable and permits explicit legacy spelling", func() {
+	It("refuses absent and explicit legacy spelling and keeps Stage spelling immutable", func() {
 		ctx := context.Background()
-		project := &tidev1alpha3.Project{ObjectMeta: metav1.ObjectMeta{GenerateName: "topology-", Namespace: "default"}, Spec: tidev1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://example.com/repo.git"}}
+		for _, mode := range []tidev1alpha3.ProjectTopologyMode{"", tidev1alpha3.TopologyModeLegacy} {
+			legacy := &tidev1alpha3.Project{ObjectMeta: metav1.ObjectMeta{GenerateName: "topology-", Namespace: filterAdmissionNamespace}, Spec: tidev1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://example.com/repo.git", TopologyMode: mode}}
+			err := k8sClient.Create(ctx, legacy)
+			if err == nil {
+				DeferCleanup(func() { Expect(k8sClient.Delete(ctx, legacy)).To(Succeed()) })
+			}
+			Expect(err).To(HaveOccurred(), "topology %q must be refused", mode)
+			Expect(err.Error()).To(ContainSubstring(`spec.topologyMode must be "stages"`))
+		}
+		project := &tidev1alpha3.Project{ObjectMeta: metav1.ObjectMeta{GenerateName: "topology-", Namespace: filterAdmissionNamespace}, Spec: tidev1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://example.com/repo.git", TopologyMode: tidev1alpha3.TopologyModeStages}}
 		Expect(k8sClient.Create(ctx, project)).To(Succeed())
 		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, project)).To(Succeed()) })
-		project.Spec.TopologyMode = tidev1alpha3.TopologyModeLegacy
-		Expect(k8sClient.Update(ctx, project)).To(Succeed())
-		project.Spec.TopologyMode = tidev1alpha3.TopologyModeStages
-		err := k8sClient.Update(ctx, project)
-		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("topology mode is immutable"))
+		for _, mode := range []tidev1alpha3.ProjectTopologyMode{tidev1alpha3.TopologyModeLegacy, ""} {
+			changed := project.DeepCopy()
+			changed.Spec.TopologyMode = mode
+			err := k8sClient.Update(ctx, changed)
+			Expect(err).To(HaveOccurred(), "topology change to %q must be refused", mode)
+			Expect(err.Error()).To(ContainSubstring("topology mode is immutable"))
+		}
 	})
 	It("rejects new Stage-mode Projects while admission is disabled", func() {
 		ctx := context.Background()
@@ -229,15 +239,18 @@ var _ = Describe("Project topology boundary", Label("envtest", "stage-schema"), 
 	})
 })
 
+// newStageTaskSchemaFixture is a Stage-owned Task for CRD validation only.
+func newStageTaskSchemaFixture() *tidev1alpha3.Task {
+	return &tidev1alpha3.Task{ObjectMeta: metav1.ObjectMeta{GenerateName: "stage-task-schema-", Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}}, Spec: tidev1alpha3.TaskSpec{
+		StageRef:   &tidev1alpha3.TaskStageRef{Name: "parent", UID: "parent-uid", Revision: 1, PlanDigest: strings.Repeat("a", 64), ChildKey: "task"},
+		ProjectRef: &tidev1alpha3.ScopeRef{Kind: "Project", Name: "project", UID: "project-uid"},
+		PromptPath: "envelopes/task.json", FilesTouched: []string{"src/main.go"}, DeclaredOutputPaths: []string{"artifacts/result.txt"},
+	}}
+}
+
 var _ = Describe("Stage-owned Task schema", Label("envtest", "stage-schema"), func() {
 	ctx := context.Background()
-	fixture := func() *tidev1alpha3.Task {
-		return &tidev1alpha3.Task{ObjectMeta: metav1.ObjectMeta{GenerateName: "stage-task-schema-", Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}}, Spec: tidev1alpha3.TaskSpec{
-			StageRef:   &tidev1alpha3.TaskStageRef{Name: "parent", UID: "parent-uid", Revision: 1, PlanDigest: strings.Repeat("a", 64), ChildKey: "task"},
-			ProjectRef: &tidev1alpha3.ScopeRef{Kind: "Project", Name: "project", UID: "project-uid"},
-			PromptPath: "envelopes/task.json", FilesTouched: []string{"src/main.go"}, DeclaredOutputPaths: []string{"artifacts/result.txt"},
-		}}
-	}
+	fixture := newStageTaskSchemaFixture
 	It("accepts Stage revision ownership and rejects later reparenting", func() {
 		task := fixture()
 		Expect(k8sClient.Create(ctx, task)).To(Succeed())

@@ -15,45 +15,10 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
-
-// reconcileWithRetry drives a Reconcile call N times, retrying on 409 Conflict.
-type reconcilerFunc func(context.Context, reconcile.Request) (ctrl.Result, error)
-
-func reconcileWithRetry(r reconcilerFunc, name types.NamespacedName, n int) error {
-	_, err := reconcileWithRetryResult(r, name, n)
-	return err
-}
-
-// reconcileWithRetryResult drives a Reconcile call N times, retrying on 409
-// Conflict, and returns the last ctrl.Result alongside the final error.
-func reconcileWithRetryResult(r reconcilerFunc, name types.NamespacedName, n int) (ctrl.Result, error) {
-	var result ctrl.Result
-	var err error
-	for range n {
-		for range 5 {
-			result, err = r(context.Background(), reconcile.Request{NamespacedName: name})
-			if err == nil {
-				break
-			}
-			if apierrors.IsConflict(err) {
-				err = nil
-				continue
-			}
-			return result, err
-		}
-		if err != nil {
-			return result, err
-		}
-	}
-	return result, err
-}
 
 // makeFakeJobTerminal patches a Job to a terminal state (Complete or Failed)
 // for envtest. envtest doesn't run real Jobs, so we set status conditions

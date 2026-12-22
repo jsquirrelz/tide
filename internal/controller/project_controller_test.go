@@ -111,6 +111,16 @@ func makeTestBoundPVC(ctx context.Context, name, ns string) {
 	Expect(k8sClient.Status().Update(ctx, pvcPatch)).To(Succeed())
 }
 
+// stampBudgetSpend patches project.Status.Budget.CostSpentCents to simulate
+// usage rolling up past a cap.
+func stampBudgetSpend(ctx context.Context, projectName string, spentCents int64) {
+	var proj tideprojectv1alpha3.Project
+	Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &proj)).To(Succeed())
+	sp := client.MergeFrom(proj.DeepCopy())
+	proj.Status.Budget.CostSpentCents = spentCents
+	Expect(k8sClient.Status().Patch(ctx, &proj, sp)).To(Succeed())
+}
+
 var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), func() {
 	ctx := context.Background()
 
@@ -130,9 +140,11 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-create-init-job",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
+					Git:        &tideprojectv1alpha3.GitConfig{RepoURL: "https://github.com/example/repo.git", CredsSecretRef: "test-creds"},
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
@@ -143,28 +155,26 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
 
-			// Reconcile 1: add the finalizer. Regression (debug medium-http-completion-wedge):
-			// the finalizer Update changes neither generation nor annotations, so the
-			// For()-level predicate.Or(GenerationChangedPredicate, AnnotationChangedPredicate)
-			// filters out the resulting Update event. The reconcile MUST self-requeue or the
-			// Project parks at empty Status.Phase forever (never reaching the init-Job seam).
+			// One reconcile adds the finalizer and continues into workspace
+			// bootstrap: a Stage Project never parks between the two.
 			res, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(res.Requeue).To(BeTrue(), //nolint:staticcheck // SA1019: asserting the controller sets the legacy Requeue field after finalizer add (the fix under test).
-				"finalizer-add reconcile must Requeue (predicate filters the finalizer Update event)")
-			// Reconcile 2: execute seam body — should create the init Job.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
+			Expect(res.RequeueAfter).To(Equal(30*time.Second), "pending initialization is polled")
 
 			// Re-fetch project to get the UID.
 			fetched := &tideprojectv1alpha3.Project{}
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
+			Expect(fetched.Finalizers).To(ContainElement(projectFinalizer))
+			ready := meta.FindStatusCondition(fetched.Status.Conditions, "WorkspaceReady")
+			Expect(ready).NotTo(BeNil())
+			Expect(ready.Reason).To(Equal("Initializing"))
 
 			expectedJobName := "tide-init-" + string(fetched.UID)
 			var job batchv1.Job
 			Eventually(func() error {
 				return k8sClient.Get(ctx, types.NamespacedName{Name: expectedJobName, Namespace: ns}, &job)
 			}, 10*time.Second, 250*time.Millisecond).Should(Succeed(), "init Job should be created")
+			Expect(metav1.IsControlledBy(&job, fetched)).To(BeTrue(), "init Job must be owned by its Project")
 
 			// Verify busybox mkdir command.
 			Expect(job.Spec.Template.Spec.Containers).To(HaveLen(1))
@@ -215,9 +225,11 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-init-idempotent",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
+					Git:        &tideprojectv1alpha3.GitConfig{RepoURL: "https://github.com/example/repo.git", CredsSecretRef: "test-creds"},
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
@@ -227,15 +239,11 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 			reconciler.SharedPVCName = pvcName
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
 
-			// Reconcile 1: add finalizer.
-			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
-			// Reconcile 2: creates init Job.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
-			// Reconcile 3: should be idempotent — AlreadyExists handled gracefully.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
+			// Every reconcile after the first observes the pending init Job.
+			for range 3 {
+				_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+				Expect(err).NotTo(HaveOccurred())
+			}
 
 			// Re-fetch project to get UID.
 			fetched := &tideprojectv1alpha3.Project{}
@@ -253,7 +261,7 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 			Expect(count).To(Equal(1), "exactly one init Job should exist after multiple reconciles")
 		})
 
-		It("TestProjectReconciler_OnInitJobSuccess_SetsPhaseInitialized", func() {
+		It("TestProjectReconciler_OnInitJobSuccess_StampsBranchAndDispatchesClone", func() {
 			ns := "default"
 			pvcName := "tide-projects-success"
 			makeTestBoundPVC(ctx, pvcName, ns)
@@ -268,158 +276,49 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-init-success",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
+					Git:        &tideprojectv1alpha3.GitConfig{RepoURL: "https://github.com/example/repo.git", CredsSecretRef: "test-creds"},
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
 			DeferCleanup(func() { _ = k8sClient.Delete(ctx, project) })
 
 			reconciler := newTestProjectReconciler()
+			reconciler.Deps.TidePushImage = "ghcr.io/jsquirrelz/tide-push:test"
 			reconciler.SharedPVCName = pvcName
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
 
-			// Reconcile 1: add finalizer.
+			// Reconcile 1: finalizer and init Job.
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
 
 			fetched := &tideprojectv1alpha3.Project{}
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
+			Expect(makeFakeJobTerminal(ctx, k8sClient, "tide-init-"+string(fetched.UID), ns, true)).To(Succeed())
 
-			// Pre-create a Succeeded init Job.
-			completedJob := buildSucceededInitJob(fetched, pvcName)
-			Expect(k8sClient.Create(ctx, completedJob)).To(Succeed())
-			// Patch Job status to Succeeded.
-			// K8s 1.36 requires: SuccessCriteriaMet=True before Complete=True,
-			// and startTime is required for finished jobs.
-			now := metav1.Now()
-			jobPatch := completedJob.DeepCopy()
-			jobPatch.Status = batchv1.JobStatus{
-				Succeeded:      1,
-				StartTime:      &now,
-				CompletionTime: &now,
-				Conditions: []batchv1.JobCondition{
-					{
-						Type:               batchv1.JobSuccessCriteriaMet,
-						Status:             corev1.ConditionTrue,
-						LastProbeTime:      now,
-						LastTransitionTime: now,
-						Reason:             "CompletionsReached",
-					},
-					{
-						Type:               batchv1.JobComplete,
-						Status:             corev1.ConditionTrue,
-						LastProbeTime:      now,
-						LastTransitionTime: now,
-					},
-				},
+			// Reconcile 2 stamps the run branch; reconcile 3 dispatches the clone.
+			for range 2 {
+				_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+				Expect(err).NotTo(HaveOccurred())
 			}
-			Expect(k8sClient.Status().Update(ctx, jobPatch)).To(Succeed())
-
-			// Reconcile 2: seam body sees Succeeded Job and sets Initialized.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
 
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-			Expect(fetched.Status.Phase).To(Equal("Initialized"),
-				"Phase should be Initialized after init Job success")
+			Expect(fetched.Status.Git.BranchName).To(HavePrefix("tide/run-test-init-success-"),
+				"init Job success must stamp the run branch")
+			Expect(fetched.Status.Phase).To(BeEmpty(), "a Stage Project never enters a legacy phase")
+			var clone batchv1.Job
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "tide-clone-" + string(fetched.UID), Namespace: ns}, &clone)).To(Succeed())
+			Expect(metav1.IsControlledBy(&clone, fetched)).To(BeTrue(), "clone Job must be owned by its Project")
+			ready := meta.FindStatusCondition(fetched.Status.Conditions, "WorkspaceReady")
+			Expect(ready).NotTo(BeNil())
+			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
+			Expect(ready.Reason).To(Equal("Cloning"))
 		})
 
-		It("TestProjectReconciler_OnInitJobSuccess_DoesNotRevertPhaseFromComplete", func() {
-			ns := "default"
-			pvcName := "tide-projects-no-revert"
-			makeTestBoundPVC(ctx, pvcName, ns)
-			DeferCleanup(func() {
-				pvc := &corev1.PersistentVolumeClaim{}
-				pvc.Name = pvcName
-				pvc.Namespace = ns
-				_ = k8sClient.Delete(ctx, pvc)
-			})
-
-			project := &tideprojectv1alpha3.Project{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-no-revert-from-complete",
-					Namespace: ns,
-				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-					TargetRepo: "https://github.com/example/repo.git",
-				},
-			}
-			Expect(k8sClient.Create(ctx, project)).To(Succeed())
-			DeferCleanup(func() { _ = k8sClient.Delete(ctx, project) })
-
-			reconciler := newTestProjectReconciler()
-			reconciler.SharedPVCName = pvcName
-			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
-
-			// Reconcile 1: add finalizer.
-			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
-
-			fetched := &tideprojectv1alpha3.Project{}
-			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-
-			// Pre-create a Succeeded init Job (mirror lines 243-271 of the canonical test).
-			completedJob := buildSucceededInitJob(fetched, pvcName)
-			Expect(k8sClient.Create(ctx, completedJob)).To(Succeed())
-			now := metav1.Now()
-			jobPatch := completedJob.DeepCopy()
-			jobPatch.Status = batchv1.JobStatus{
-				Succeeded:      1,
-				StartTime:      &now,
-				CompletionTime: &now,
-				Conditions: []batchv1.JobCondition{
-					{
-						Type:               batchv1.JobSuccessCriteriaMet,
-						Status:             corev1.ConditionTrue,
-						LastProbeTime:      now,
-						LastTransitionTime: now,
-						Reason:             "CompletionsReached",
-					},
-					{
-						Type:               batchv1.JobComplete,
-						Status:             corev1.ConditionTrue,
-						LastProbeTime:      now,
-						LastTransitionTime: now,
-					},
-				},
-			}
-			Expect(k8sClient.Status().Update(ctx, jobPatch)).To(Succeed())
-
-			// Reconcile 2: seam body observes Succeeded Job → Phase=Initialized.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
-
-			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-			Expect(fetched.Status.Phase).To(Equal("Initialized"),
-				"Phase should be Initialized after init Job success")
-
-			// Cascade 13 contract: manually advance Phase to Complete (simulating
-			// the push_lease_test's forcePushReady helper). The init Job is STILL
-			// Succeeded in the cluster — a subsequent Reconcile will re-enter
-			// handleInitJobCompletion's isJobSucceeded branch.
-			statusPatch := client.MergeFrom(fetched.DeepCopy())
-			fetched.Status.Phase = tideprojectv1alpha3.PhaseComplete
-			Expect(k8sClient.Status().Patch(ctx, fetched, statusPatch)).To(Succeed())
-
-			// Sanity check the patch landed.
-			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-			Expect(fetched.Status.Phase).To(Equal("Complete"),
-				"pre-flight: Phase should be Complete after manual patch")
-
-			// Reconcile 3: handleInitJobCompletion fires AGAIN (init Job still
-			// Succeeded). Without the cascade-13 guard, this would re-stomp
-			// Phase back to Initialized. With the guard, Phase stays at Complete.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
-
-			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-			Expect(fetched.Status.Phase).To(Equal("Complete"),
-				"Cascade 13: Phase MUST NOT revert from Complete to Initialized — handleInitJobCompletion must be idempotent against forward-progressed Phase states")
-		})
-
-		It("TestProjectReconciler_OnInitJobFailure_SetsPhaseInitFailed", func() {
+		It("TestProjectReconciler_OnInitJobFailure_SetsInitializationFailed", func() {
 			ns := "default"
 			pvcName := "tide-projects-initfail"
 			makeTestBoundPVC(ctx, pvcName, ns)
@@ -434,9 +333,11 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-init-fail",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
+					Git:        &tideprojectv1alpha3.GitConfig{RepoURL: "https://github.com/example/repo.git", CredsSecretRef: "test-creds"},
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
@@ -446,21 +347,19 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 			reconciler.SharedPVCName = pvcName
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
 
-			// Reconcile 1: add finalizer.
+			// Reconcile 1: finalizer and init Job.
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
 
 			fetched := &tideprojectv1alpha3.Project{}
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
 
-			// Pre-create a Failed init Job.
-			failedJob := buildFailedInitJob(fetched, pvcName)
-			Expect(k8sClient.Create(ctx, failedJob)).To(Succeed())
-			// Patch Job status to Failed.
+			// Fail the init Job.
 			// K8s 1.36 requires: FailureTarget=True before Failed=True, and startTime.
+			var failedJob batchv1.Job
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "tide-init-" + string(fetched.UID), Namespace: ns}, &failedJob)).To(Succeed())
 			failNow := metav1.Now()
-			failPatch := failedJob.DeepCopy()
-			failPatch.Status = batchv1.JobStatus{
+			failedJob.Status = batchv1.JobStatus{
 				Failed:    3,
 				StartTime: &failNow,
 				Conditions: []batchv1.JobCondition{
@@ -480,15 +379,19 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 					},
 				},
 			}
-			Expect(k8sClient.Status().Update(ctx, failPatch)).To(Succeed())
+			Expect(k8sClient.Status().Update(ctx, &failedJob)).To(Succeed())
 
-			// Reconcile 2: seam body sees Failed Job and sets InitFailed.
+			// Reconcile 2: the failed init Job is published, not retried.
 			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-			Expect(fetched.Status.Phase).To(Equal("InitFailed"),
-				"Phase should be InitFailed after init Job failure")
+			ready := meta.FindStatusCondition(fetched.Status.Conditions, "WorkspaceReady")
+			Expect(ready).NotTo(BeNil())
+			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
+			Expect(ready.Reason).To(Equal("InitializationFailed"),
+				"init Job failure must surface as InitializationFailed")
+			Expect(fetched.Status.Git.BranchName).To(BeEmpty(), "a failed init must not stamp the run branch")
 		})
 	})
 
@@ -508,8 +411,9 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-budget-exceeded",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents: 100,
@@ -557,11 +461,12 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-bypass-oneshot",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 					Annotations: map[string]string{
 						"tideproject.k8s/bypass-budget": "true",
 					},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents: 100,
@@ -625,11 +530,12 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-bypass-ttl",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 					Annotations: map[string]string{
 						"tideproject.k8s/bypass-budget-until": futureTime,
 					},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents: 100,
@@ -706,11 +612,12 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-bypass04-raise-abs",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 					Annotations: map[string]string{
 						"tideproject.k8s/bypass-budget": "true",
 					},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents:      100,
@@ -794,11 +701,12 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-bypass04-rolling",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 					Annotations: map[string]string{
 						"tideproject.k8s/bypass-budget": "true",
 					},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents:      500,
@@ -886,11 +794,12 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-cr01-window-reset",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 					Annotations: map[string]string{
 						"tideproject.k8s/bypass-budget": "true",
 					},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents:      5000,
@@ -982,9 +891,11 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-no-pvc",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
+					Git:        &tideprojectv1alpha3.GitConfig{RepoURL: "https://github.com/example/repo.git", CredsSecretRef: "test-creds"},
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
@@ -999,7 +910,7 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Reconcile 2: seam body — missing PVC should trigger RequeueAfter:30s.
+			// Reconcile 2: missing PVC should trigger RequeueAfter:30s.
 			result, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.RequeueAfter).To(Equal(30*time.Second),
@@ -1008,6 +919,9 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 			// No init Job should have been created.
 			fetched := &tideprojectv1alpha3.Project{}
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
+			ready := meta.FindStatusCondition(fetched.Status.Conditions, "WorkspaceReady")
+			Expect(ready).NotTo(BeNil())
+			Expect(ready.Reason).To(Equal("WaitingForPVC"))
 			var jobList batchv1.JobList
 			Expect(k8sClient.List(ctx, &jobList, client.InNamespace(ns))).To(Succeed())
 			for _, j := range jobList.Items {
@@ -1027,8 +941,9 @@ var _ = Describe("Project Controller", func() {
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "valid-project",
 					Namespace: "default",
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 				},
 			}
@@ -1043,8 +958,9 @@ var _ = Describe("Project Controller", func() {
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "invalid-project",
 					Namespace: "default",
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "not-a-valid-url",
 				},
 			}
@@ -1059,16 +975,18 @@ var _ = Describe("Project Controller", func() {
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "finalizer-set",
 					Namespace: "default",
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
 
 			reconciler := &ProjectReconciler{
-				Client: k8sClient,
-				Scheme: k8sClient.Scheme(),
+				Client:           k8sClient,
+				Scheme:           k8sClient.Scheme(),
+				SettlementReader: k8sClient,
 			}
 
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
@@ -1093,16 +1011,18 @@ var _ = Describe("Project Controller", func() {
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "finalizer-lifecycle",
 					Namespace: "default",
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
 
 			reconciler := &ProjectReconciler{
-				Client: k8sClient,
-				Scheme: k8sClient.Scheme(),
+				Client:           k8sClient,
+				Scheme:           k8sClient.Scheme(),
+				SettlementReader: k8sClient,
 			}
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
 
@@ -1133,63 +1053,6 @@ var _ = Describe("Project Controller", func() {
 		})
 	})
 })
-
-// buildSucceededInitJob builds a pre-created init Job for testing — Spec only,
-// caller patches Status separately since envtest requires separate status updates.
-func buildSucceededInitJob(project *tideprojectv1alpha3.Project, _ string) *batchv1.Job {
-	backoffLimit := int32(2)
-	ttl := int32(300)
-	return &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "tide-init-" + string(project.UID),
-			Namespace: project.Namespace,
-		},
-		Spec: batchv1.JobSpec{
-			BackoffLimit:            &backoffLimit,
-			TTLSecondsAfterFinished: &ttl,
-			Template: corev1.PodTemplateSpec{
-				Spec: corev1.PodSpec{
-					RestartPolicy: corev1.RestartPolicyNever,
-					Containers: []corev1.Container{
-						{
-							Name:    "init",
-							Image:   "busybox:1.36",
-							Command: []string{"sh", "-c", "mkdir -p /workspace/repo /workspace/artifacts /workspace/envelopes"},
-						},
-					},
-				},
-			},
-		},
-	}
-}
-
-// buildFailedInitJob builds a pre-created init Job for testing — Spec only.
-func buildFailedInitJob(project *tideprojectv1alpha3.Project, _ string) *batchv1.Job {
-	backoffLimit := int32(2)
-	ttl := int32(300)
-	return &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "tide-init-" + string(project.UID),
-			Namespace: project.Namespace,
-		},
-		Spec: batchv1.JobSpec{
-			BackoffLimit:            &backoffLimit,
-			TTLSecondsAfterFinished: &ttl,
-			Template: corev1.PodTemplateSpec{
-				Spec: corev1.PodSpec{
-					RestartPolicy: corev1.RestartPolicyNever,
-					Containers: []corev1.Container{
-						{
-							Name:    "init",
-							Image:   "busybox:1.36",
-							Command: []string{"sh", "-c", "exit 1"},
-						},
-					},
-				},
-			},
-		},
-	}
-}
 
 // ===== POST-IMPORTCOMPLETE ADOPTION GUARD TESTS (RESUME-PARTIAL-02) =====
 

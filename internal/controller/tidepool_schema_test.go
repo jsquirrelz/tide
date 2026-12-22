@@ -40,32 +40,23 @@ import (
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
 
-// newTidepoolTask builds a minimal, otherwise-admission-valid Task carrying
-// the given TidepoolSpec, honoring every required TaskSpec field (mirrors
-// newVerificationImmutabilityTask's required-field shape).
+// newTidepoolTask builds a minimal, otherwise-admission-valid Stage-owned Task
+// carrying the given TidepoolSpec.
 func newTidepoolTask(name string, tidepool *tideprojectv1alpha3.TidepoolSpec) *tideprojectv1alpha3.Task {
-	return &tideprojectv1alpha3.Task{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-		},
-		Spec: tideprojectv1alpha3.TaskSpec{
-			PlanRef:             "tidepool-schema-plan",
-			FilesTouched:        []string{"src/main.go"},
-			DeclaredOutputPaths: []string{"artifacts/out.txt"},
-			PromptPath:          "envelopes/test/children/" + name + ".json",
-			Tidepool:            tidepool,
-		},
-	}
+	task := newStageTaskSchemaFixture()
+	task.GenerateName, task.Name = "", name
+	task.Spec.Tidepool = tidepool
+	return task
 }
 
 // newFanoutProject builds a minimal, otherwise-admission-valid Project
 // carrying the given FanoutConfig.
 func newFanoutProject(name string, fanout *tideprojectv1alpha3.FanoutConfig) *tideprojectv1alpha3.Project {
 	return &tideprojectv1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}},
 		Spec: tideprojectv1alpha3.ProjectSpec{
 			SchemaRevision: "v1alpha3",
+			TopologyMode:   tideprojectv1alpha3.TopologyModeStages,
 			TargetRepo:     "https://github.com/example/tide.git",
 			Fanout:         fanout,
 		},

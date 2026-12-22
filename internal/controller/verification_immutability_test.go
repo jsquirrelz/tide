@@ -31,31 +31,18 @@ import (
 	. "github.com/onsi/gomega"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
 
-// newVerificationImmutabilityTask builds a minimal, admission-valid Task
-// carrying the given VerificationSpec, honoring every required TaskSpec field
-// (PlanRef/FilesTouched/DeclaredOutputPaths/PromptPath — mirrors makeTask's
-// required-field shape without sharing its labeling/cache-wait side effects,
-// which these CREATE/UPDATE-rejection specs don't need).
+// newVerificationImmutabilityTask builds a minimal, admission-valid
+// Stage-owned Task carrying the given VerificationSpec.
 func newVerificationImmutabilityTask(name string, v tideprojectv1alpha3.VerificationSpec) *tideprojectv1alpha3.Task {
-	return &tideprojectv1alpha3.Task{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-		},
-		Spec: tideprojectv1alpha3.TaskSpec{
-			PlanRef:             "verify-immut-plan",
-			FilesTouched:        []string{"src/main.go"},
-			DeclaredOutputPaths: []string{"artifacts/out.txt"},
-			PromptPath:          "envelopes/test/children/" + name + ".json",
-			Verification:        v,
-		},
-	}
+	task := newStageTaskSchemaFixture()
+	task.GenerateName, task.Name = "", name
+	task.Spec.Verification = v
+	return task
 }
 
 var _ = Describe("VerificationSpec — CEL transition-immutability (Plan 51-01 Task 3 / TASK-01)", Label("envtest", "phase51", "verification-immutability"), func() {

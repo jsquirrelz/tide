@@ -83,11 +83,6 @@ const (
 // Registered in SetupWithManager; used by listSiblingTasks.
 const taskPlanRefIndexKey = ".spec.planRef"
 
-// outputPathsViolation is the EnvelopeOut.Result sentinel emitted when an
-// executor wrote outside its DeclaredOutputPaths. Drives both the failure
-// classification and the budget/metric reason mapping.
-const outputPathsViolation = "output-paths-violation"
-
 // jobReasonDeadlineExceeded is the batchv1 JobFailed condition Reason set when
 // a Job's ActiveDeadlineSeconds wall-clock cap SIGKILLs the pod before it can
 // write out.json. It is the ONLY failure reason mapped to cap_exceeded in the
