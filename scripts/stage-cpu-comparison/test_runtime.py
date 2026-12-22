@@ -4,6 +4,11 @@ import run
 from phase_evidence import Store,Refusal
 from test_phase_evidence import archive,metadata
 
+# A real-process budget that keeps Processes.limits' full 0.5 s closure reserve, as production budgets do.
+# Spawning alone took up to 0.6 s and reaping a killed child up to 0.36 s on a loaded host, so a
+# sub-second budget leaves closure a few milliseconds and reports a correctly killed child UNKNOWN.
+CLOSURE_BUDGET=2
+
 class Fake:
  def __init__(self,fault=None):self.events=[];self.now=100.;self.cpu=2;self.fault=fault;self.admits=[]
  def clock(self):return self.now
@@ -83,7 +88,7 @@ class RuntimeTests(unittest.TestCase):
  def test_actual_stalled_pipe_terminated_and_waited(self):
   with tempfile.TemporaryDirectory() as d:
    process=run.Processes();store=Store(d)
-   with self.assertRaises(Refusal):process.archive([sys.executable,'-c','import time;time.sleep(10)'],store,metadata(),.05)
+   with self.assertRaises(Refusal):process.archive([sys.executable,'-c','import time;time.sleep(10)'],store,metadata(),CLOSURE_BUDGET)
    self.assertIsNotNone(process.receipts[-1]['actualWaitExit']);self.assertFalse(list(store.manifests.iterdir()))
  def test_actual_output_bound_and_nonzero_retained(self):
   process=run.Processes()
@@ -94,8 +99,8 @@ class RuntimeTests(unittest.TestCase):
 class AdditionalProcessControls(unittest.TestCase):
  def test_blocked_stdin_is_finite_and_waited(self):
   p=run.Processes();start=time.monotonic()
-  with self.assertRaises(run.Failure):p.call([sys.executable,'-c','import time;time.sleep(10)'],seconds=.08,input_bytes=b'x'*1048576)
-  self.assertLess(time.monotonic()-start,1);self.assertIsNotNone(p.receipts[-1]['actualWaitExit'])
+  with self.assertRaises(run.Failure):p.call([sys.executable,'-c','import time;time.sleep(10)'],seconds=CLOSURE_BUDGET,input_bytes=b'x'*1048576)
+  self.assertLess(time.monotonic()-start,CLOSURE_BUDGET+1);self.assertIsNotNone(p.receipts[-1]['actualWaitExit'])
  def test_guarded_spool_and_receiver_whole_byte_identity(self):
   with tempfile.TemporaryDirectory() as d:
    root=pathlib.Path(d);source=root/'source';source.write_bytes(archive());store=Store(root);p=run.Processes();out=root/'spool'
@@ -141,21 +146,21 @@ class ProducerOwnershipRegressions(unittest.TestCase):
    def guard(self,n):raise Refusal('synthetic initial refusal')
   p=run.Processes()
   with tempfile.TemporaryDirectory() as d:
-   with self.assertRaises(Refusal):p.spool([sys.executable,'-c','import time;time.sleep(10)'],Refusing(),pathlib.Path(d)/'out',seconds=.3)
+   with self.assertRaises(Refusal):p.spool([sys.executable,'-c','import time;time.sleep(10)'],Refusing(),pathlib.Path(d)/'out',seconds=CLOSURE_BUDGET)
   self.assertEqual(len(p.receipts),1);self.assertIsNotNone(p.receipts[0]['actualWaitExit'])
  def test_initial_guard_interrupt_retires_and_waits_producer(self):
   class Interrupting:
    def guard(self,n):raise KeyboardInterrupt()
   p=run.Processes()
   with tempfile.TemporaryDirectory() as d:
-   with self.assertRaises(KeyboardInterrupt):p.spool([sys.executable,'-c','import time;time.sleep(10)'],Interrupting(),pathlib.Path(d)/'out',seconds=.3)
+   with self.assertRaises(KeyboardInterrupt):p.spool([sys.executable,'-c','import time;time.sleep(10)'],Interrupting(),pathlib.Path(d)/'out',seconds=CLOSURE_BUDGET)
   self.assertEqual(len(p.receipts),1);self.assertIsNotNone(p.receipts[0]['actualWaitExit'])
  def test_absolute_deadline_is_shared_and_never_renewed(self):
   p=run.Processes();start=time.monotonic()
-  with p.scope(start+.6):
+  with p.scope(start+CLOSURE_BUDGET):
    p.call([sys.executable,'-c','import time;time.sleep(.08)'],seconds=30)
    with self.assertRaises(run.Failure):p.call([sys.executable,'-c','import time;time.sleep(10)'],seconds=30)
-  self.assertLess(time.monotonic()-start,.8);self.assertTrue(all(x['actualWaitExit'] is not None for x in p.receipts))
+  self.assertLess(time.monotonic()-start,CLOSURE_BUDGET+1);self.assertTrue(all(x['actualWaitExit'] is not None for x in p.receipts))
  def test_a_failure_names_the_bounded_tail_of_its_stderr(self):
   # sweep-4fb644c0 a07-merge kept only 'tide apply: direct process nonzero exit'; the cause was on stderr.
   p=run.Processes();noise='import sys;sys.stderr.write("w"*200000+"\\nError: failing closed: connect: connection refused\\n");sys.stderr.flush();'
@@ -356,9 +361,14 @@ class LiveProducerInterruptControl(unittest.TestCase):
   import signal,threading
   with tempfile.TemporaryDirectory() as d:
    process=run.Processes();store=Store(d);timer=threading.Timer(.15,lambda:os.kill(os.getpid(),signal.SIGINT))
-   timer.start()
+   # The interrupt is armed once the producer exists, so a slow spawn cannot absorb it.
+   check=store.check_time
+   def armed():
+    if not timer.is_alive():timer.start()
+    check()
+   store.check_time=armed
    try:
-    with self.assertRaises(KeyboardInterrupt):process.spool([sys.executable,'-c','import time;time.sleep(10)'],store,pathlib.Path(d)/'raw',seconds=.8)
+    with self.assertRaises(KeyboardInterrupt):process.spool([sys.executable,'-c','import time;time.sleep(10)'],store,pathlib.Path(d)/'raw',seconds=CLOSURE_BUDGET)
    finally:timer.cancel();timer.join(timeout=1)
    self.assertEqual(len(process.receipts),1);self.assertIsNotNone(process.receipts[0]['actualWaitExit']);self.assertEqual(process.receipts[0]['waitState'],'observed');self.assertFalse(list(store.manifests.iterdir()))
 
