@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"compress/zlib"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -181,6 +182,39 @@ func TestNativeObservationFencesChangesDuringRead(t *testing.T) {
 		})
 	}
 }
+
+// A07-merge: a sibling's settlement rewrote native objects while an accepted
+// Task's proof was observed, and the plain failure revoked its acceptance. A
+// change between a read and the observation's fence is a read race: the next
+// observation reads the current bytes and validates them, so callers poll
+// instead of concluding anything from it.
+func TestNativeObservationObjectChangeIsAReadRace(t *testing.T) {
+	repo, h, _, dir := observationFixture(t)
+	_, err := ObserveNativeRead(context.Background(), repo, func(view *gogit.Repository) (string, error) {
+		obj, err := view.Storer.EncodedObject(plumbing.BlobObject, h)
+		if err != nil {
+			return "", err
+		}
+		if _, err := readObservedObject(obj); err != nil {
+			return "", err
+		}
+		overwriteObservedBlob(t, dir, h)
+		return "validated", nil
+	})
+	if o, ok := OutcomeOf(err); !ok || o.Reason != "ObservationChanged" || !errors.Is(err, ErrObservationChanged) {
+		t.Fatalf("an object changed during observation is not a read race: %v", err)
+	}
+	resized := &plumbing.MemoryObject{}
+	resized.SetType(plumbing.BlobObject)
+	if _, err := resized.Write([]byte("short")); err != nil {
+		t.Fatal(err)
+	}
+	resized.SetSize(64)
+	if _, err := readObservedObject(resized); !errors.Is(err, ErrObservationChanged) {
+		t.Fatalf("an object resized during observation is not a read race: %v", err)
+	}
+}
+
 func TestNativeObservationDoesNotSurviveItsBoundary(t *testing.T) {
 	repo, h, name, dir := observationFixture(t)
 	ctx := context.Background()

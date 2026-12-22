@@ -346,7 +346,7 @@ func readObservedObject(object plumbing.EncodedObject) ([]byte, error) {
 		return nil, closeErr
 	}
 	if int64(len(raw)) != object.Size() {
-		return nil, fmt.Errorf("native Git object size changed during observation")
+		return nil, ObservationChanged("native Git object size changed during observation")
 	}
 	return raw, nil
 }
@@ -377,7 +377,7 @@ func recheckNativeObject(ctx context.Context, fresh storage.Storer, h plumbing.H
 		return err
 	}
 	if object.Type() != saved.kind || !bytes.Equal(raw, saved.bytes) {
-		return fmt.Errorf("native Git object changed during observation")
+		return ObservationChanged("native Git object changed during observation")
 	}
 	return nil
 }

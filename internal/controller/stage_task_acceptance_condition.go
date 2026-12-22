@@ -29,6 +29,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/log"
 )
 
 const stageTaskAcceptedReason = stageadmission.TaskAcceptedReason
@@ -100,10 +101,12 @@ func currentTaskAcceptedCondition(task *tidev1.Task) *metav1.Condition {
 // grants no admission or acceptance-publication authority; the caller's status
 // patch fences the original Task version with an optimistic lock.
 //
-// A read race alone is inconclusive: another writer moved an object the proof
-// reads, which neither confirms nor contradicts the retained acceptance. The
-// accepted condition stands and the race returns, so the caller's reconcile
-// polls the observation again instead of publishing a revocation.
+// A read race alone is inconclusive: another writer moved an object or a
+// native Git object the proof reads, which neither confirms nor contradicts
+// the retained acceptance. The accepted condition stands and the race
+// returns, so the caller's reconcile polls the observation again instead of
+// publishing a revocation. Any other failure publishes pending, fail closed,
+// and is logged.
 func (r *TaskReconciler) stageTaskReadyObservation(ctx context.Context, current *tidev1.Task, pending metav1.Condition) (metav1.Condition, error) {
 	if ready := blockedVerificationReadiness(current.Status.Conditions, pending); ready.Reason == stageadmission.VerificationBlocked {
 		return ready, nil
@@ -124,6 +127,7 @@ func (r *TaskReconciler) stageTaskReadyObservation(ctx context.Context, current 
 		return *accepted, err
 	}
 	if err != nil {
+		log.FromContext(ctx).Info("Retained Task acceptance no longer verifies; publishing it as pending", "task", current.Name, "reason", err.Error())
 		return pending, nil
 	}
 	return *accepted, nil
