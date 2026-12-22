@@ -43,6 +43,7 @@ func currentGraphFixture(t *testing.T) *ProjectInventory {
 }
 
 func TestCurrentGraphSelectsRevisionAndRetainsHistory(t *testing.T) {
+	t.Parallel()
 	inventory := currentGraphFixture(t)
 	old := inventory.Tasks[0].DeepCopy()
 	old.Name, old.UID = "historical", "historical-uid"
@@ -58,8 +59,10 @@ func TestCurrentGraphSelectsRevisionAndRetainsHistory(t *testing.T) {
 }
 
 func TestCurrentGraphRejectsCurrentMembershipCollisions(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{"digest", "future revision", "parent name", "owner UID", "duplicate key", "mode", "root conflict", "missing root binding"} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			inventory := currentGraphFixture(t)
 			switch mutation {
 			case "digest":
@@ -90,6 +93,7 @@ func TestCurrentGraphRejectsCurrentMembershipCollisions(t *testing.T) {
 }
 
 func TestCurrentGraphValidatesDependenciesAfterProjection(t *testing.T) {
+	t.Parallel()
 	inventory := currentGraphFixture(t)
 	old := inventory.Tasks[0].DeepCopy()
 	old.Name, old.UID = "old", "old-uid"
@@ -102,6 +106,7 @@ func TestCurrentGraphValidatesDependenciesAfterProjection(t *testing.T) {
 }
 
 func TestCurrentGraphSeparatesStageOwnRevision(t *testing.T) {
+	t.Parallel()
 	inventory := currentGraphFixture(t)
 	inventory.Stages[0].Spec.Plan = nil
 	inventory.Tasks = nil
@@ -115,6 +120,7 @@ func TestCurrentGraphSeparatesStageOwnRevision(t *testing.T) {
 }
 
 func TestCurrentGraphHonorsTighterProjectFanout(t *testing.T) {
+	t.Parallel()
 	inventory := currentGraphFixture(t)
 	inventory.Project.Spec.StageLimits = &tidev1alpha3.StageLimits{MaxChildren: new(int32(1))}
 	second := inventory.Tasks[0].DeepCopy()

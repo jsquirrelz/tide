@@ -27,6 +27,7 @@ import (
 )
 
 func TestTidepoolMaterialization(t *testing.T) {
+	t.Parallel()
 	project, parent, key := pendingObjectFixture(t, childModeTasks)
 	pool := &tidev1.TidepoolSpec{N: 2, Reduce: &tidev1.ReduceSpec{Strategy: "quorum", MinSuccess: 1}, SiblingOverrides: []tidev1.DispatchOverride{{Vendor: "openai", Model: "a"}, {Vendor: "anthropic", Model: "b"}}}
 	plan := &ChildManifest[TaskProposal]{ManifestVersion: 1, ChildMode: childModeTasks, Children: []ManifestChild[TaskProposal]{

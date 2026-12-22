@@ -31,6 +31,7 @@ func rootProposalProject() *tidev1.Project {
 }
 
 func TestDefaultRootManifestPreservesOutcomeAndInheritance(t *testing.T) {
+	t.Parallel()
 	project := rootProposalProject()
 	project.Spec.StageDefaults = &tidev1.StagePolicy{Approval: &tidev1.StageApprovalPolicy{Mode: new(approvalModeRequired)}}
 	before := project.DeepCopy()
@@ -61,8 +62,10 @@ func TestDefaultRootManifestPreservesOutcomeAndInheritance(t *testing.T) {
 }
 
 func TestDefaultRootManifestRejectsInvalidBootstrap(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"legacy", "empty", "whitespace", "oversize", "invalid UTF8", "explicit", "deleting", "byte limit"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			project := rootProposalProject()
 			switch failure {
 			case "legacy":
@@ -91,6 +94,7 @@ func TestDefaultRootManifestRejectsInvalidBootstrap(t *testing.T) {
 }
 
 func TestRootManifestDigestBindsBehavior(t *testing.T) {
+	t.Parallel()
 	project := rootProposalProject()
 	manifest, err := DefaultRootManifest(project)
 	if err != nil {

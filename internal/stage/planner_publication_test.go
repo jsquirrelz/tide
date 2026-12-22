@@ -47,8 +47,10 @@ func (c *lostPlannerPlanClient) Patch(ctx context.Context, obj client.Object, pa
 }
 
 func TestPlannerPublicationFromRetainedExecution(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"publish", "lost response", "changed goal", "missing output", "rejected proposal", "lost authority", "unselected candidate", "mixed verdict"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			intent, status, scope, input, _ := plannerInputFixture(t)
 			project := rootArtifactProject(input.BaseCommit)

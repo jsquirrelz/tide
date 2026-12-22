@@ -35,6 +35,7 @@ func graphProposals(t *testing.T) (*ProjectInventory, []PendingChildProposal) {
 }
 
 func TestProposedGraphCompletesPartialBatchWithoutMutatingInventory(t *testing.T) {
+	t.Parallel()
 	inventory, proposals := graphProposals(t)
 	before := inventory.Tasks[0].DeepCopy()
 	if err := inventory.ValidateProposedGraph(proposals); err != nil {
@@ -46,8 +47,10 @@ func TestProposedGraphCompletesPartialBatchWithoutMutatingInventory(t *testing.T
 }
 
 func TestProposedGraphRejectsInvalidWholeProjectBeforeWrites(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"ancestor accepted", "missing external", "project", "namespace", "old revision", "fanout", "collision", "invented UID", "duplicate name"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			inventory, proposals := graphProposals(t)
 			task := proposals[1].Pending.(*tidev1alpha3.Task)
 			root := inventory.Stages[0]
@@ -84,6 +87,7 @@ func TestProposedGraphRejectsInvalidWholeProjectBeforeWrites(t *testing.T) {
 }
 
 func TestProposedGraphPreservesObservedTargetsDuringRetry(t *testing.T) {
+	t.Parallel()
 	inventory, proposals := graphProposals(t)
 	first := inventory.Tasks[0]
 	proposals[1].Execution = []ProposalPrerequisite{{Target: &tidev1alpha3.ScopeRef{Kind: "Task", Name: first.Name, UID: string(first.UID)}, Revision: first.Spec.StageRef.Revision, Evidence: "accepted"}}
@@ -97,6 +101,7 @@ func TestProposedGraphPreservesObservedTargetsDuringRetry(t *testing.T) {
 }
 
 func TestProposedGraphCombinesPlanningAndExecutionBarriers(t *testing.T) {
+	t.Parallel()
 	inventory := currentGraphFixture(t)
 	inventory.Tasks = nil
 	root := &inventory.Stages[0]

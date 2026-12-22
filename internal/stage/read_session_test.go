@@ -86,6 +86,7 @@ func sessionRequest(t *testing.T, ctx context.Context, rt http.RoundTripper, met
 // Project-scoped object and list is read once, and every caller gets its own
 // copy of the response.
 func TestReadSessionReadsEachObjectOnce(t *testing.T) {
+	t.Parallel()
 	api, rt := newReadSessionAPI()
 	ctx := context.Background()
 	sessionRequest(t, ctx, rt, http.MethodGet, sessionStageA)
@@ -117,6 +118,7 @@ func TestReadSessionReadsEachObjectOnce(t *testing.T) {
 // Leases, Jobs and Pods change outside the Project Lease, and watches stream.
 // Those requests always reach the API.
 func TestReadSessionNeverCachesExternallyChangedKinds(t *testing.T) {
+	t.Parallel()
 	api, rt := newReadSessionAPI()
 	session := WithReadSession(context.Background())
 	paths := []string{
@@ -142,6 +144,7 @@ func TestReadSessionNeverCachesExternallyChangedKinds(t *testing.T) {
 // and list of that resource. Other resources stay cached. A write that fails
 // may still have been applied, so it drops them too.
 func TestReadSessionDropsWhatItsWritesTouch(t *testing.T) {
+	t.Parallel()
 	for name, write := range map[string]struct {
 		method, path string
 		err          error
@@ -153,6 +156,7 @@ func TestReadSessionDropsWhatItsWritesTouch(t *testing.T) {
 		"lost response": {http.MethodPut, sessionStageA + "/status", errors.New("connection reset")},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			api, rt := newReadSessionAPI()
 			session := WithReadSession(context.Background())
 			for _, path := range []string{sessionStageA, sessionStages, sessionTasks} {
@@ -183,6 +187,7 @@ func TestReadSessionDropsWhatItsWritesTouch(t *testing.T) {
 
 // Only successful reads are remembered.
 func TestReadSessionDoesNotCacheFailedReads(t *testing.T) {
+	t.Parallel()
 	api, rt := newReadSessionAPI()
 	session := WithReadSession(context.Background())
 	api.status = http.StatusNotFound
@@ -213,6 +218,7 @@ func (w *writeDuringRead) RoundTrip(req *http.Request) (*http.Response, error) {
 // A read answered before a concurrent write in the same session is not kept:
 // it may predate the write.
 func TestReadSessionDoesNotKeepReadsOverlappingAWrite(t *testing.T) {
+	t.Parallel()
 	api, _ := newReadSessionAPI()
 	racing := &writeDuringRead{readSessionAPI: api}
 	rt := ReadSessionTransport(racing)
@@ -232,6 +238,7 @@ func TestReadSessionDoesNotKeepReadsOverlappingAWrite(t *testing.T) {
 // client-go cancels a request and reports transport details through the
 // transports a wrapper names; an opaque wrapper hides them.
 func TestReadSessionTransportNamesTheTransportItWraps(t *testing.T) {
+	t.Parallel()
 	api, transport := newReadSessionAPI()
 	wrapper, ok := transport.(utilnet.RoundTripperWrapper)
 	if !ok {

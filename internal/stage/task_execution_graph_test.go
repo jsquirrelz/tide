@@ -43,6 +43,7 @@ func taskExecutionGraphFixture() (tidev1.ScopeRef, []ProjectGraphScope) {
 }
 
 func TestTaskExecutionGraphExpandsStageDependenciesAndPreservesParallelWork(t *testing.T) {
+	t.Parallel()
 	p, scopes := taskExecutionGraphFixture()
 	g, err := ReadTaskExecutionGraph(p, scopes, nil)
 	if err != nil {
@@ -54,6 +55,7 @@ func TestTaskExecutionGraphExpandsStageDependenciesAndPreservesParallelWork(t *t
 }
 
 func TestTaskExecutionGraphDoesNotTurnPlanReadinessIntoTaskCompletion(t *testing.T) {
+	t.Parallel()
 	p, scopes := taskExecutionGraphFixture()
 	scopes[2].Planning = scopes[2].Execution
 	scopes[2].Execution = nil
@@ -68,6 +70,7 @@ func TestTaskExecutionGraphDoesNotTurnPlanReadinessIntoTaskCompletion(t *testing
 }
 
 func TestTaskExecutionGraphRetainsEmptyScopeIdentity(t *testing.T) {
+	t.Parallel()
 	p, scopes := taskExecutionGraphFixture()
 	scopes = append(scopes[:4], scopes[5:]...)
 	g, err := ReadTaskExecutionGraph(p, scopes, nil)
@@ -80,8 +83,10 @@ func TestTaskExecutionGraphRetainsEmptyScopeIdentity(t *testing.T) {
 }
 
 func TestTaskExecutionGraphRejectsMismatchedRevisionAndExpandedLimits(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{"revision", "expanded edges"} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			p, scopes := taskExecutionGraphFixture()
 			var limits *tidev1.StageLimits
 			if mutation == "revision" {
@@ -100,6 +105,7 @@ func TestTaskExecutionGraphRejectsMismatchedRevisionAndExpandedLimits(t *testing
 }
 
 func TestSupersededDependencyCannotMoveToReplacementTasks(t *testing.T) {
+	t.Parallel()
 	project, scopes := taskExecutionGraphFixture()
 	scopes[1].Revision = 4
 	scopes[4].Revision = 4

@@ -208,6 +208,7 @@ func TestCurrentObservationFencesEverySharedRead(t *testing.T) {
 		{name: "inventory Stage added", read: readInventory, change: create("stage-added", "added-uid", "added")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			api, _, project, _ := copyNestedOutcome(t, original, project, scopes)
 			value, err := observeCurrentRead(ctx, api, func(reader client.Reader) (bool, error) {
 				if err := tc.read(reader, project); err != nil {

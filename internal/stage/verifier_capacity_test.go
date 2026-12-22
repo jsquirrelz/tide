@@ -41,8 +41,10 @@ func outcomeCapacityExecution(t *testing.T, scope *tidev1.Stage) *tidev1.StageOu
 }
 
 func TestOutcomeSharedVerifierAncestorCapacity(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"outer full", "own full", "Project full", "available", "existing candidate", "Task check sibling", "other root", "Unknown unsettled", "Unknown settled", "Completed unsettled", "Completed settled", "Failed unsettled", "deleting sibling", "superseded sibling", "missing original parent", "parent cycle", "excessive depth", "wrong Project", "invalid receipt", "settlement cost missing", "duplicate UID", "zero Project limit"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project"}}
 			root := projectScope(project)
 			outer := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer", Namespace: "test", UID: "outer"}, Spec: tidev1.StageSpec{ProjectRef: root, ParentRef: root, Concurrency: &tidev1.StageConcurrency{Verifier: new(int32(1))}}}
@@ -142,8 +144,10 @@ func scopeIdentity(scope *tidev1.Stage) tidev1.ScopeRef {
 }
 
 func TestOutcomeCapacityAuthoritativeReadFence(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"available", "existing candidate", "stale candidate", "Project changed", "Stage changed", "Task changed", "list failed", "missing list version", "cancelled", "deleting candidate"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			api, _, scope, tasks := outcomeSubjectObjects(t)
 			if name == "existing candidate" {

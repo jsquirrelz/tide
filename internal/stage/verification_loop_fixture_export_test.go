@@ -259,6 +259,7 @@ func cpuAcceptStage(t *testing.T, api client.Client, repo *gogit.Repository, sco
 
 // TestExportStageCPUFullFixture creates synthetic native acceptance and full role
 // history using production writers. No live authority, Pod or inference claim.
+// Serial: t.Setenv cannot run beside parallel tests.
 func TestExportStageCPUFullFixture(t *testing.T) {
 	dest := os.Getenv("TIDE_EXPORT_STAGE_CPU")
 	if dest == "" {

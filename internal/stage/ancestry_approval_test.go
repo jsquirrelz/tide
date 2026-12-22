@@ -29,6 +29,7 @@ import (
 )
 
 func TestTaskApprovalObservation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	c, task := taskAncestryFixture(t)
 	if err := VerifyTaskRequiredApprovals(ctx, c, task); err != nil {
@@ -94,8 +95,10 @@ func (r *approvalRaceReader) Get(ctx context.Context, key client.ObjectKey, obj 
 }
 
 func TestAncestryApprovalUsesEachStagesPolicy(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"approved", "missing ancestor", "stale ancestor", "changed policy", "automatic", "local required"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", UID: "project-uid"}}
 			project.Spec.StageDefaults = &tidev1.StagePolicy{Approval: &tidev1.StageApprovalPolicy{Mode: new("required")}}
 			parent, _ := boundStage()

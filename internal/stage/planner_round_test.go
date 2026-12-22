@@ -32,6 +32,7 @@ import (
 )
 
 func TestPlannerRoundInputIsBoundToAuthoringScope(t *testing.T) {
+	t.Parallel()
 	w, _, scope, input, _ := plannerInputFixture(t)
 	round := dispatch.StagePlanningRound{Strategy: "generateAndFilter", Candidates: 2}
 	if _, err := NewPlannerRoundStep(input, round, nil); err == nil {
@@ -97,10 +98,12 @@ func TestPlannerRoundInputIsBoundToAuthoringScope(t *testing.T) {
 }
 
 func TestPlannerRoundRequiresExactSettlementPrefix(t *testing.T) {
+	t.Parallel()
 	testPlannerReviewPrefix(t, true)
 }
 
 func TestPlannerRoundLastReviewRequiresExactSettlement(t *testing.T) {
+	t.Parallel()
 	testPlannerReviewPrefix(t, false)
 }
 
@@ -390,6 +393,7 @@ func assertPlannerDispatches(t *testing.T, w PlannerIntentWriter, last *tidev1.S
 }
 
 func TestPlannerRoundTournamentMergeBoundToPanel(t *testing.T) {
+	t.Parallel()
 	panel := &dispatch.VerifyPanel{K: 2, Seats: []dispatch.VerifyPanelSeat{{Lens: "scope"}, {Lens: "risk"}}, Reduce: dispatch.VerifyPanelReduce{Strategy: dispatch.ReducePanelStrategyDominance, MinSuccess: 2}}
 	step := &PlannerRoundStep{
 		Config: dispatch.StagePlanningRound{Strategy: "tournament", Candidates: 2, Panel: panel},

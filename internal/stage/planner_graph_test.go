@@ -24,8 +24,10 @@ import (
 )
 
 func TestPlannerProposalGraphPreview(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"tasks", "stages", "self dependency", "ancestor accepted", "missing target", "stale parent", "fanout", "depth", "unexpected child"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			inventory := currentGraphFixture(t)
 			inventory.Tasks = nil
 			inventory.Stages[0].Spec.Plan = nil

@@ -193,6 +193,7 @@ func (s *settlementInventoryRaceStore) Filesystem() billy.Filesystem {
 }
 
 func TestTaskSettlementCostIncompleteOrOverflow(t *testing.T) {
+	t.Parallel()
 	scope := tidev1.ScopeRef{Kind: kindStage, Name: "stage", UID: "stage-uid"}
 	record := TaskSettlement{Ancestry: []TaskInputAncestor{{Stage: scope}}, Execution: tidev1.StageTaskExecution{SettledCostCents: new(int64(math.MaxInt64))}}
 	inventory := &TaskSettlementInventory{references: map[plumbing.ReferenceName]plumbing.Hash{}, entries: []TaskSettlement{record, record}}

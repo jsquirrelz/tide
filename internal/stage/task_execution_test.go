@@ -45,6 +45,7 @@ func (w *taskExecutionStatusFault) Update(ctx context.Context, obj client.Object
 }
 
 func TestTaskExecutionStorage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "task", Namespace: "ns", UID: "task-uid"}, Spec: tidev1.TaskSpec{ProjectRef: &tidev1.ScopeRef{Kind: kindProject, Name: "project", UID: "project-uid"}, StageRef: &tidev1.TaskStageRef{Name: "parent", UID: "stage-uid", Revision: 1, PlanDigest: strings.Repeat("a", 64), ChildKey: "work"}}}
 	scheme := runtime.NewScheme()

@@ -44,6 +44,7 @@ func batchFixture(t *testing.T) (PendingChildStore, *pendingTestWriter, []Pendin
 }
 
 func TestVerifyPendingBatchRequiresFinalizedCompleteReadSet(t *testing.T) {
+	t.Parallel()
 	store, writer, intents := batchFixture(t)
 	if got, err := store.VerifyPendingBatch(context.Background(), intents); err == nil || got != nil {
 		t.Fatalf("unfinalized batch accepted: %+v %v", got, err)
@@ -72,8 +73,10 @@ func TestVerifyPendingBatchRequiresFinalizedCompleteReadSet(t *testing.T) {
 }
 
 func TestVerifyPendingBatchRejectsChangedIncarnations(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{"uid", "material", "owner"} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			store, writer, desired, uid := dependencyFixture(t)
 			var current tidev1alpha3.Task
 			if err := writer.Get(context.Background(), client.ObjectKeyFromObject(desired), &current); err != nil {
@@ -98,8 +101,10 @@ func TestVerifyPendingBatchRejectsChangedIncarnations(t *testing.T) {
 }
 
 func TestVerifyPendingBatchPreflightsIdentityAndCycles(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{"parent", "revision", "project", "namespace", "duplicate UID", "duplicate key", "cycle", "task planning", "empty", "limit"} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			store, _, intents := batchFixture(t)
 			second := intents[1].Pending.(*tidev1alpha3.Task)
 			switch mutation {
@@ -134,6 +139,7 @@ func TestVerifyPendingBatchPreflightsIdentityAndCycles(t *testing.T) {
 }
 
 func TestVerifyPendingBatchRechecksAdmissionAfterReads(t *testing.T) {
+	t.Parallel()
 	store, _, desired, uid := dependencyFixture(t)
 	changed := errors.New("admission lease changed")
 	calls := 0
@@ -151,6 +157,7 @@ func TestVerifyPendingBatchRechecksAdmissionAfterReads(t *testing.T) {
 }
 
 func TestPendingBatchStageTargetsOwnPlanRevision(t *testing.T) {
+	t.Parallel()
 	project, parent, key := pendingObjectFixture(t, "stages")
 	desired, err := BuildPendingStage(project, parent, key, ManifestChild[StageProposal]{ChildKey: "work", Spec: &StageProposal{Title: "Work", Goal: "Deliver"}})
 	if err != nil {

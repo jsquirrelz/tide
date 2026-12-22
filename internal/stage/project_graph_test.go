@@ -34,6 +34,7 @@ func graphRef(scope ProjectGraphScope, evidence string) tidev1alpha3.StagePrereq
 }
 
 func TestProjectDependenciesAcceptIndependentNestedWork(t *testing.T) {
+	t.Parallel()
 	root := graphScope("root", "Stage", graphProject())
 	left := graphScope("left", "Stage", root.Scope)
 	right := graphScope("right", "Stage", root.Scope)
@@ -46,8 +47,10 @@ func TestProjectDependenciesAcceptIndependentNestedWork(t *testing.T) {
 }
 
 func TestProjectDependenciesRejectCompletionAcrossAncestry(t *testing.T) {
+	t.Parallel()
 	for _, direction := range []string{"child awaits parent", "parent awaits child"} {
 		t.Run(direction, func(t *testing.T) {
+			t.Parallel()
 			root := graphScope("root", "Stage", graphProject())
 			child := graphScope("child", "Stage", root.Scope)
 			if direction == "child awaits parent" {
@@ -63,6 +66,7 @@ func TestProjectDependenciesRejectCompletionAcrossAncestry(t *testing.T) {
 }
 
 func TestProjectDependenciesDetectCrossGraphBarrierCycle(t *testing.T) {
+	t.Parallel()
 	a := graphScope("a", "Stage", graphProject())
 	b := graphScope("b", "Stage", graphProject())
 	// Each declaration graph alone is acyclic. Together, a cannot plan until b
@@ -75,6 +79,7 @@ func TestProjectDependenciesDetectCrossGraphBarrierCycle(t *testing.T) {
 }
 
 func TestProjectDependenciesDetectNestedCompletionBarrierCycle(t *testing.T) {
+	t.Parallel()
 	a := graphScope("a", "Stage", graphProject())
 	b := graphScope("b", "Stage", graphProject())
 	at := graphScope("at", "Task", a.Scope)
@@ -87,8 +92,10 @@ func TestProjectDependenciesDetectNestedCompletionBarrierCycle(t *testing.T) {
 }
 
 func TestProjectDependenciesRejectInvalidIdentity(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{"missing target", "target UID", "target name", "revision", "foreign parent", "duplicate", "Task revision", "Task planning", "Project UID collision"} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			a := graphScope("a", "Stage", graphProject())
 			b := graphScope("b", "Stage", graphProject())
 			task := graphScope("task", "Task", a.Scope)
@@ -123,6 +130,7 @@ func TestProjectDependenciesRejectInvalidIdentity(t *testing.T) {
 }
 
 func TestProjectDependenciesEnforceDepth(t *testing.T) {
+	t.Parallel()
 	scopes := make([]ProjectGraphScope, 0, 5)
 	parent := graphProject()
 	for i := range 4 {
@@ -155,6 +163,7 @@ func graphBranch(name string, count int) []ProjectGraphScope {
 }
 
 func TestProjectDependenciesBoundExpandedEdges(t *testing.T) {
+	t.Parallel()
 	for _, count := range []int{64, 65} {
 		a, b := graphBranch("a", count), graphBranch("b", count)
 		b[0].Execution = []tidev1alpha3.StagePrerequisite{graphRef(a[0], "accepted")}

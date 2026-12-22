@@ -33,6 +33,7 @@ import (
 // settlement. Count repeated object reads, excluding final uncached filesystem
 // authentication, and require independent calls to authenticate afresh.
 func TestTaskCheckInputLimitsRepeatedNativeInputReads(t *testing.T) {
+	t.Parallel()
 	_, repo, _, _, tasks := outcomeSubjectFixture(t)
 	task := tasks[0]
 	ref := task.Status.StageCheckExecution.Input
@@ -108,6 +109,7 @@ func (s *taskCheckInputChangeStorer) EncodedObject(kind plumbing.ObjectType, has
 }
 
 func TestTaskCheckInputFencesReferenceDuringExecutorValidation(t *testing.T) {
+	t.Parallel()
 	_, repo, _, _, tasks := outcomeSubjectFixture(t)
 	task := tasks[0]
 	ref := task.Status.StageCheckExecution.Input
@@ -130,6 +132,7 @@ func TestTaskCheckInputFencesReferenceDuringExecutorValidation(t *testing.T) {
 // Complete historical input reads in one synchronous observation should reuse
 // their authenticated subtree, while returning independent mutable values.
 func TestTaskCheckInputReusesProofWithinObservation(t *testing.T) {
+	t.Parallel()
 	_, repo, _, _, tasks := outcomeSubjectFixture(t)
 	task := tasks[0]
 	ref := task.Status.StageCheckExecution.Input
@@ -185,6 +188,7 @@ func TestTaskCheckInputReusesProofWithinObservation(t *testing.T) {
 // retain their observation across the entire historical proof, even when the
 // caller has not supplied an outer native observation.
 func TestTaskCheckSettlementLimitsRepeatedNativeInputReads(t *testing.T) {
+	t.Parallel()
 	_, repo, project, _, tasks := outcomeSubjectFixture(t)
 	task := tasks[0]
 	owner := tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}

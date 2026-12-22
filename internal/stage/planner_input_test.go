@@ -57,6 +57,7 @@ func plannerInputFixture(t *testing.T) (PlannerIntentWriter, *publicationTestWri
 }
 
 func TestPlannerInputPersistsBeforeIntentAndRecovers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w, status, scope, input, dir := plannerInputFixture(t)
 	head, err := w.Repository.Head()
@@ -126,8 +127,10 @@ func TestPlannerInputPersistsBeforeIntentAndRecovers(t *testing.T) {
 }
 
 func TestPlannerInputRejectsDriftAndAllowsTitleEdit(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"title", "goal", "provider", "policy", "base", "image", "caps"} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			w, status, scope, input, _ := plannerInputFixture(t)
 			current, err := w.Ensure(ctx, scope, input, 1, metav1.Now())
@@ -172,6 +175,7 @@ func TestPlannerInputRejectsDriftAndAllowsTitleEdit(t *testing.T) {
 }
 
 func TestPlannerInputTransportRejectsCredentialsAndBounds(t *testing.T) {
+	t.Parallel()
 	_, _, _, input, _ := plannerInputFixture(t)
 	raw, err := encodePlannerInput(input)
 	if err != nil {
@@ -196,8 +200,10 @@ func TestPlannerInputTransportRejectsCredentialsAndBounds(t *testing.T) {
 }
 
 func TestPlannerInputStopsBeforeStatusOnPersistenceOrFenceFailure(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"retention", "fence", "scope"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			w, status, scope, input, _ := plannerInputFixture(t)
 			switch fault {
@@ -227,6 +233,7 @@ func TestPlannerInputStopsBeforeStatusOnPersistenceOrFenceFailure(t *testing.T) 
 }
 
 func TestPlannerInputOwnsResolvedConfiguration(t *testing.T) {
+	t.Parallel()
 	_, _, _, input, _ := plannerInputFixture(t)
 	raw, err := json.Marshal(input)
 	if err != nil {
@@ -244,6 +251,7 @@ func TestPlannerInputOwnsResolvedConfiguration(t *testing.T) {
 }
 
 func TestPlannerInputRejectsForgedExecutionBinding(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w, status, scope, input, _ := plannerInputFixture(t)
 	current, err := w.Ensure(ctx, scope, input, 1, metav1.Now())
@@ -263,8 +271,10 @@ func TestPlannerInputRejectsForgedExecutionBinding(t *testing.T) {
 }
 
 func TestPlannerInputRecoveryChecksLineageAndCurrentVersion(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"lineage", "concurrent update"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			w, status, scope, input, _ := plannerInputFixture(t)
 			current, err := w.Ensure(ctx, scope, input, 1, metav1.Now())

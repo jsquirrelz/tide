@@ -29,6 +29,7 @@ import (
 )
 
 func TestPendingSiblingCannotHideSupersededStage(t *testing.T) {
+	t.Parallel()
 	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "project", UID: "p"}}
 	parent := projectScope(project)
 	branch := func(name string) *tidev1.Stage {
@@ -84,6 +85,7 @@ func TestPendingSiblingCannotHideSupersededStage(t *testing.T) {
 // cannot classify is left to the Lease-held check, so the hold never hides its
 // reason, and an accepted prerequisite never holds by itself.
 func TestPendingTaskPrerequisiteHoldsWithoutLease(t *testing.T) {
+	t.Parallel()
 	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "project", UID: "p"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
 	scope := projectScope(project)
 	parent := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "parent", UID: "s"}, Spec: tidev1.StageSpec{ProjectRef: scope, ParentRef: scope, Plan: &tidev1.StagePlanBinding{Revision: 1, ChildMode: childModeTasks, Digest: strings.Repeat("a", 64)}}}
@@ -222,8 +224,10 @@ func TestUnsealedParentHoldsChildWithoutLease(t *testing.T) {
 }
 
 func TestTaskExecutionBaseRequiresAcceptedPrerequisites(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"independent", "Task dependency", "parent dependency", "root dependency", "executor complete", "artifact produced", "Ready condition", "missing base", "invalid base", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			repo, project, stages := containingAdmissionFixture(t)
 			ancestry := &Ancestry{Project: project, Stages: stages}
 			task := &tidev1.Task{}

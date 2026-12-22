@@ -90,6 +90,7 @@ func TestStageAcceptanceHonorsOriginalLoopAndVerdict(t *testing.T) {
 	fixture := prepareOutcomeOutputs(t)
 	for _, fault := range []string{"deadline", "subsecond deadline", "budget", "unknown cost", "repairable", "blocked", "exact boundaries"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			_, repo, scope, writer := stageAcceptanceOutputFixture(t, fixture, func(out *dispatch.EnvelopeOut) {
 				switch fault {
 				case "deadline":
@@ -190,6 +191,7 @@ func TestStageAcceptanceLostPublicationResponse(t *testing.T) {
 }
 
 func TestStageAcceptanceFencesNativeInputAfterCallback(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, repo, scope, writer := stageAcceptanceFixture(t)
 	input := scope.Status.VerificationExecution.Input
@@ -212,6 +214,7 @@ func TestStageAcceptanceHoldsChangedAuthority(t *testing.T) {
 	seed, original, parent, base := stageAcceptanceFixture(t)
 	fixture := prepareOutcomeCopies(t, seed, original, parent)
 	t.Run("unchanged authority", func(t *testing.T) {
+		t.Parallel()
 		api, repo, scope := fixture(t)
 		writer := base
 		writer.Reader, writer.Repository = api, repo
@@ -225,6 +228,7 @@ func TestStageAcceptanceHoldsChangedAuthority(t *testing.T) {
 	})
 	for _, fault := range []string{"nil callback", "lost lease", "stale version", "changed policy", "missing settlement", "missing loop", "missing child", "branch rollback", "Stage hold", "unsettled", "failed"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			api, repo, scope := fixture(t)
 			writer := base
@@ -303,6 +307,7 @@ func TestStageAcceptanceHoldsChangedAuthority(t *testing.T) {
 }
 
 func TestStageAcceptanceStrictDecode(t *testing.T) {
+	t.Parallel()
 	_, _, scope, writer := stageAcceptanceFixture(t)
 	record, err := writer.record(context.Background(), scope)
 	if err != nil {

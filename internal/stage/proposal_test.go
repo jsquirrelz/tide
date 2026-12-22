@@ -24,6 +24,7 @@ import (
 )
 
 func TestDecodeAuthoredProposalsExcludeRuntimeFields(t *testing.T) {
+	t.Parallel()
 	stage := `{"manifestVersion":1,"childMode":"stages","children":[{"childKey":"stage","spec":{"title":"Ship","goal":"Verify the outcome"}}]}`
 	task := `{"manifestVersion":1,"childMode":"tasks","children":[{"childKey":"task","spec":{"promptPath":"envelopes/task.json","filesTouched":["src/main.go"],"declaredOutputPaths":["out/result.txt"]}}]}`
 	if _, err := DecodeStageProposals([]byte(stage), func(*StageProposal) error { return nil }); err != nil {
@@ -51,6 +52,7 @@ func TestDecodeAuthoredProposalsExcludeRuntimeFields(t *testing.T) {
 }
 
 func TestProposalPrerequisitesKeepSymbolicAndPinnedReferencesDistinct(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, raw        string
 		execution, valid bool
@@ -67,6 +69,7 @@ func TestProposalPrerequisitesKeepSymbolicAndPinnedReferencesDistinct(t *testing
 		{"execution plan", `{"childKey":"sibling","evidence":"plan"}`, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			var ref ProposalPrerequisite
 			if err := json.Unmarshal([]byte(tc.raw), &ref); err != nil {
 				t.Fatal(err)
@@ -87,6 +90,7 @@ func TestProposalPrerequisitesKeepSymbolicAndPinnedReferencesDistinct(t *testing
 }
 
 func TestProposalSemanticFailureReturnsNoBatch(t *testing.T) {
+	t.Parallel()
 	raw := []byte(`{"manifestVersion":1,"childMode":"stages","children":[{"childKey":"one","spec":{"title":"One","goal":"first"}},{"childKey":"two","spec":{"title":"Two","goal":"second"}}]}`)
 	cause := errors.New("capability unavailable")
 	calls := 0
@@ -109,6 +113,7 @@ func TestProposalSemanticFailureReturnsNoBatch(t *testing.T) {
 }
 
 func TestProposalTaskPathsRejectTraversal(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"", "/absolute", "../parent", "src/../parent", "src//file", "src/./file", "bad\x00file"} {
 		if validProposalPath(name) {
 			t.Errorf("accepted path %q", name)

@@ -28,8 +28,10 @@ import (
 )
 
 func TestProposalPolicyValidation(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"inherit", "explicit disables", "strategy", "candidates", "prompt", "approval", "gate", "commands", "empty command", "artifacts", "empty artifact", "repairs negative", "repairs high", "duration zero", "duration high", "budget", "exhaustion", "integration gate", "integration attempts", "failure", "concurrency low", "concurrency high"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			policy := ResolvePolicy().Policy
 			child := &StageProposal{Title: "Child", Goal: "Deliver", Policy: policy}
 			switch scenario {

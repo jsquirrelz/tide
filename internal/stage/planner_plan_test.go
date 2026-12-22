@@ -32,8 +32,10 @@ import (
 )
 
 func TestPlannerPlanPublication(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"publish", "lost response", "unsettled", "failed", "wrong producer", "wrong revision", "stale", "changed during validation", "validation rejected", "rewrite revision"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			artifacts, _ := plannerArtifactFixture(t)
 			binding, err := artifacts.Persist(ctx, plannerEnvelopeFixture(t))

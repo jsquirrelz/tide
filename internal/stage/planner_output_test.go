@@ -47,6 +47,7 @@ func plannerOutputFixture(t *testing.T) (PlannerOutputWriter, dispatch.EnvelopeO
 }
 
 func TestPlannerOutputRetainsOutcomeAndUsage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w, out, dir := plannerOutputFixture(t)
 	before, err := w.Repository.Head()
@@ -92,8 +93,10 @@ func TestPlannerOutputRetainsOutcomeAndUsage(t *testing.T) {
 }
 
 func TestPlannerOutputRejectsInvalidReceipts(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"owner", "attempt", "time", "negative usage", "oversized", "missing dispatch", "changed lineage", "changed digest", "changed source", "authority lost"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			w, out, _ := plannerOutputFixture(t)
 			ctx := context.Background()
 			ref, err := w.Persist(ctx, out)

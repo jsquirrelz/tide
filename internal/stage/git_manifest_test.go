@@ -68,6 +68,7 @@ func commitManifestFixture(t *testing.T, repo *gogit.Repository, dir string, raw
 }
 
 func TestReadGitManifestPinsCommitAcrossBranchAndWorktreeChanges(t *testing.T) {
+	t.Parallel()
 	repo, dir, ref, raw := gitManifestFixture(t)
 	commitManifestFixture(t, repo, dir, []byte("new committed content"))
 	if err := os.WriteFile(filepath.Join(dir, ref.Path), []byte("uncommitted content"), 0600); err != nil {
@@ -80,6 +81,7 @@ func TestReadGitManifestPinsCommitAcrossBranchAndWorktreeChanges(t *testing.T) {
 }
 
 func TestReadGitManifestRejectsInvalidReferencesAndBytes(t *testing.T) {
+	t.Parallel()
 	repo, _, ref, raw := gitManifestFixture(t)
 	for _, failure := range []string{"hash", "path", "commit", "short commit", "wrong format", "missing file", "source", "limit"} {
 		t.Run(failure, func(t *testing.T) {
@@ -115,6 +117,7 @@ func TestReadGitManifestRejectsInvalidReferencesAndBytes(t *testing.T) {
 }
 
 func TestReadGitManifestRejectsSymlinkAndCancellation(t *testing.T) {
+	t.Parallel()
 	repo, dir, ref, _ := gitManifestFixture(t)
 	if err := os.Symlink("children.json", filepath.Join(dir, "link.json")); err != nil {
 		t.Fatal(err)

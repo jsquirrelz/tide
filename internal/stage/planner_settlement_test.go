@@ -73,6 +73,7 @@ func plannerSettlementFixture(t *testing.T) (client.Client, *gogit.Repository, *
 }
 
 func TestPlannerSettlementRetainsChargeAcrossRescopeAndDeletion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, scope, input, writer := plannerSettlementFixture(t)
 	before := scope.DeepCopy()
@@ -122,8 +123,10 @@ func TestPlannerSettlementRetainsChargeAcrossRescopeAndDeletion(t *testing.T) {
 }
 
 func TestPlannerSettlementHoldsMissingOrConflictingAuthority(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"unsettled", "missing cost", "negative cost", "changed charge", "missing input", "missing output", "missing authority", "stale source", "lost Lease", "source changes"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			api, repo, scope, _, writer := plannerSettlementFixture(t)
 			e := scope.Status.PlannerExecution
@@ -175,6 +178,7 @@ func TestPlannerSettlementHoldsMissingOrConflictingAuthority(t *testing.T) {
 }
 
 func TestPlannerInputOriginalAncestryAndHistoricalCompatibility(t *testing.T) {
+	t.Parallel()
 	_, _, scope, input, _ := plannerInputFixture(t)
 	if input.Version != 2 || len(input.Ancestry) != 1 || input.Ancestry[0].Stage != input.Stage || input.Ancestry[0].Parent != scope.Spec.ProjectRef {
 		t.Fatal("new planner omitted original ownership chain")
@@ -247,8 +251,10 @@ func rewritePlannerArchive(t *testing.T, repo *gogit.Repository, scope *tidev1.S
 }
 
 func TestPlannerSettlementRejectsMalformedRetainedArchive(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"trailing object", "duplicate key", "unknown key", "wrong case", "missing cost", "null cost", "invalid UTF8", "byte bound", "symbolic file", "executable file", "wrong lineage", "changed ancestry", "foreign Project", "conflicting charge", "missing object", "missing ref", "wrong namespace", "wrong owner"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			_, repo, scope, input, writer := plannerSettlementFixture(t)
 			ref, err := writer.Persist(ctx, scope)

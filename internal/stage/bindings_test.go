@@ -41,6 +41,7 @@ func boundStage() (*tidev1alpha3.Stage, string) {
 }
 
 func TestApprovalBindingRejectsStaleIdentityAndContent(t *testing.T) {
+	t.Parallel()
 	changes := map[string]func(*tidev1alpha3.Stage){
 		"Project UID":       func(s *tidev1alpha3.Stage) { s.Spec.ProjectRef.UID = "new-project" },
 		"Stage UID":         func(s *tidev1alpha3.Stage) { s.UID = "new-stage" },
@@ -52,6 +53,7 @@ func TestApprovalBindingRejectsStaleIdentityAndContent(t *testing.T) {
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			stage, policy := boundStage()
 			change(stage)
 			before := stage.DeepCopy()
@@ -74,6 +76,7 @@ func TestApprovalBindingRejectsStaleIdentityAndContent(t *testing.T) {
 }
 
 func TestAdmissionBindingRequiresCurrentCompleteSeal(t *testing.T) {
+	t.Parallel()
 	changes := map[string]func(*tidev1alpha3.Stage){
 		"missing":           func(s *tidev1alpha3.Stage) { s.Status.AdmittedRevision = nil },
 		"unsealed":          func(s *tidev1alpha3.Stage) { s.Status.AdmittedRevision.Seal = "" },
@@ -86,6 +89,7 @@ func TestAdmissionBindingRequiresCurrentCompleteSeal(t *testing.T) {
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			stage, policy := boundStage()
 			change(stage)
 			if AdmissionMatches(stage, policy) {

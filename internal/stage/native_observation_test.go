@@ -51,6 +51,7 @@ func (s *catalogReadCounter) IterReferences() (storer.ReferenceIter, error) {
 }
 
 func TestNativeStageAcceptanceObservationBoundsCatalogScans(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, scope, writer := stageAcceptanceFixture(t)
 	if _, err := writer.Persist(ctx, scope); err != nil {
@@ -159,8 +160,10 @@ var nativeEvidenceChanges = []struct {
 }
 
 func TestNativeObservationFencesChangesDuringRead(t *testing.T) {
+	t.Parallel()
 	for _, test := range nativeEvidenceChanges {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			repo, h, name, dir := observationFixture(t)
 			result, err := ObserveNativeRead(context.Background(), repo, func(view *gogit.Repository) (string, error) {
 				obj, err := view.Storer.EncodedObject(plumbing.BlobObject, h)
@@ -216,6 +219,7 @@ func TestNativeObservationObjectChangeIsAReadRace(t *testing.T) {
 }
 
 func TestNativeObservationDoesNotSurviveItsBoundary(t *testing.T) {
+	t.Parallel()
 	repo, h, name, dir := observationFixture(t)
 	ctx := context.Background()
 	var escaped *gogit.Repository
@@ -235,6 +239,7 @@ func TestNativeObservationDoesNotSurviveItsBoundary(t *testing.T) {
 	}
 }
 func TestNativeObservationCancellationFencesResult(t *testing.T) {
+	t.Parallel()
 	repo, h, _, _ := observationFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	value, err := ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (string, error) {
@@ -339,6 +344,7 @@ func TestNativeObservationAcceptanceReuseLimitsTraversal(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{kindStage, kindTask} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			var repo *gogit.Repository
 			var read func(context.Context, *gogit.Repository) (*tidev1.StageArtifactRef, string, error)
 			var reference plumbing.ReferenceName
@@ -583,6 +589,7 @@ func TestNativeObservationAcceptanceReusePreservesValidationContext(t *testing.T
 }
 
 func TestNativeObservationAcceptanceReuseFallsBackAtBounds(t *testing.T) {
+	t.Parallel()
 	_, repo, _, scopes := nestedOutcomeFixture(t)
 	s := scopes[2]
 	owner := tidev1.ScopeRef{Kind: kindStage, Name: s.Name, UID: string(s.UID)}
@@ -621,6 +628,7 @@ func TestNativeObservationAcceptanceReuseFallsBackAtBounds(t *testing.T) {
 }
 
 func TestNativeObservationFallsBackWhenReferenceInventoryExceedsBound(t *testing.T) {
+	t.Parallel()
 	repo, err := gogit.Init(memory.NewStorage(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -656,6 +664,7 @@ func (s *observationReadCounter) EncodedObject(kind plumbing.ObjectType, hash pl
 	return s.Storer.EncodedObject(kind, hash)
 }
 func TestNativeObservationDoesNotRetainOversizedObjects(t *testing.T) {
+	t.Parallel()
 	repo, err := gogit.Init(memory.NewStorage(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -703,6 +712,7 @@ func TestNativeObservationDoesNotRetainOversizedObjects(t *testing.T) {
 // forwarding its cached references. Each authority read must also inspect the
 // underlying filesystem before returning a proof to that caller.
 func TestNativeObservationDoesNotInheritWrappedReferences(t *testing.T) {
+	t.Parallel()
 	repo, _, name, _ := observationFixture(t)
 	ctx := context.Background()
 	outerValue, outerErr := ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (bool, error) {
@@ -728,6 +738,7 @@ func TestNativeObservationDoesNotInheritWrappedReferences(t *testing.T) {
 // Immutable acceptance validation is shared by the historical receipt and the
 // current membership reader inside one proof. API membership remains fresh.
 func TestNativeObservationTaskProofReuse(t *testing.T) {
+	t.Parallel()
 	_, repo, project, _, tasks := outcomeSubjectFixture(t)
 	task := tasks[0]
 	ctx, _ := withAcceptanceReads(context.Background())
@@ -783,6 +794,7 @@ func TestNativeObservationTaskProofReuse(t *testing.T) {
 }
 
 func TestNativeObservationTaskProofStillChecksCurrentAPI(t *testing.T) {
+	t.Parallel()
 	api, repo, _, _, tasks := outcomeSubjectFixture(t)
 	ctx, _ := withAcceptanceReads(context.Background())
 	task := tasks[0]
@@ -805,8 +817,10 @@ func TestNativeObservationTaskProofStillChecksCurrentAPI(t *testing.T) {
 }
 
 func TestNativeObservationTaskProofRetainsBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, wrapped := range []bool{false, true} {
 		t.Run(fmt.Sprint(wrapped), func(t *testing.T) {
+			t.Parallel()
 			_, repo, project, _, tasks := outcomeSubjectFixture(t)
 			task := tasks[0]
 			ctx, _ := withAcceptanceReads(context.Background())
@@ -844,6 +858,7 @@ func TestNativeObservationTaskProofRetainsBoundaries(t *testing.T) {
 // The production current-membership caller does not receive the historical
 // reader's locally derived context. Both still belong to one native proof.
 func TestNativeObservationTaskProofSharesBackgroundInventory(t *testing.T) {
+	t.Parallel()
 	_, repo, project, _, tasks := outcomeSubjectFixture(t)
 	task := tasks[0]
 	ctx := context.Background()
@@ -873,6 +888,7 @@ func TestNativeObservationTaskProofSharesBackgroundInventory(t *testing.T) {
 }
 
 func TestNativeObservationTaskProofReplaysDefaultInventory(t *testing.T) {
+	t.Parallel()
 	_, repo, project, _, tasks := outcomeSubjectFixture(t)
 	task := tasks[0]
 	ctx := context.Background()
@@ -900,6 +916,7 @@ func TestNativeObservationTaskProofReplaysDefaultInventory(t *testing.T) {
 }
 
 func TestNativeObservationDefaultInventoryLifetime(t *testing.T) {
+	t.Parallel()
 	for _, finish := range []string{"success", "error", "panic"} {
 		t.Run(finish, func(t *testing.T) {
 			repo, _, _, _ := observationFixture(t)

@@ -24,8 +24,10 @@ import (
 )
 
 func TestTaskAcknowledgedCoverage(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"complete", "deleted", "missing attempt", "duplicate attempt", "missing charge", "extra charge", "missing ancestry", "no receipt", "settled", "future receipt"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			record := TaskSettlement{Task: tidev1.ScopeRef{Kind: "Task", Name: "task", UID: "uid"}, Ancestry: []TaskInputAncestor{{Stage: tidev1.ScopeRef{Kind: "Stage", Name: "stage", UID: "stage"}}}, Execution: tidev1.StageTaskExecution{Attempt: 1, SettledCostCents: new(int64(37))}}
 			task := tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "task", UID: "uid"}, Status: tidev1.TaskStatus{StageExecution: &tidev1.StageTaskExecution{Attempt: 2}}}
 			task.Status.LoopStatus.CostCents = 37
@@ -63,6 +65,7 @@ func TestTaskAcknowledgedCoverage(t *testing.T) {
 // A check acknowledgement must not disappear merely because executor receipts
 // happen to equal the live tally. Historical check evidence is mandatory.
 func TestTaskAcknowledgedCoverageRequiresCheckHistory(t *testing.T) {
+	t.Parallel()
 	record := TaskSettlement{Task: tidev1.ScopeRef{Kind: "Task", Name: "task", UID: "uid"}, Ancestry: []TaskInputAncestor{{Stage: tidev1.ScopeRef{Kind: "Stage", Name: "stage", UID: "stage"}}}, Execution: tidev1.StageTaskExecution{Attempt: 1, SettledCostCents: new(int64(37))}}
 	task := tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "task", UID: "uid"}, Status: tidev1.TaskStatus{StageExecution: &tidev1.StageTaskExecution{Attempt: 1, Settled: true}, StageCheckExecution: &tidev1.StageTaskCheckExecution{Attempt: 1, Settled: true, SettledCostCents: new(int64(13))}}}
 	task.Status.LoopStatus.CostCents = 37
@@ -73,8 +76,10 @@ func TestTaskAcknowledgedCoverageRequiresCheckHistory(t *testing.T) {
 }
 
 func TestTaskAcknowledgedCoverageSeparatesIndependentCharges(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"all-role", "zero check charge", "unsettled next check", "executor repair", "deleted", "missing check attempt", "duplicate check attempt", "missing check cost", "negative check cost", "overflow", "missing check ancestry", "missing live check", "unrecorded check", "different check owner", "wrong all-role tally"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			owner := tidev1.ScopeRef{Kind: "Task", Name: "task", UID: "uid"}
 			ancestry := []TaskInputAncestor{{Stage: tidev1.ScopeRef{Kind: "Stage", Name: "stage", UID: "stage"}}}
 			executor := TaskSettlement{Task: owner, Ancestry: ancestry, Execution: tidev1.StageTaskExecution{Attempt: 1, SettledCostCents: new(int64(37))}}

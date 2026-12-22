@@ -72,6 +72,7 @@ func (s *manifestJSONTextSlice) UnmarshalText(raw []byte) error {
 }
 
 func TestManifestJSONCompositionPreservesTextScalarStructuralRejection(t *testing.T) {
+	t.Parallel()
 	for _, typ := range []reflect.Type{reflect.TypeFor[manifestJSONTextStruct](), reflect.TypeFor[manifestJSONTextArray](), reflect.TypeFor[manifestJSONTextMap](), reflect.TypeFor[manifestJSONTextSlice](), reflect.TypeFor[manifestJSONTextBytes]()} {
 		old, oldErr := manifestJSONReference([]byte(`"text"`), typ, false)
 		got, gotErr := manifestJSONReference([]byte(`"text"`), typ, true)
@@ -124,6 +125,7 @@ func manifestJSONReference(raw []byte, typ reflect.Type, combined bool) (any, er
 }
 
 func TestManifestJSONCompositionPreservesStrictContracts(t *testing.T) {
+	t.Parallel()
 	valid := `{"exact":"x","values":{"PATH":{"exact":"a"},"path":{"exact":"b"}},"at":"2026-10-08T00:00:00Z","items":[{"exact":"v"}],"data":"YQ==","quoted":"3","scalar":{"authored":{"AnyCase":1}}}`
 	cases := map[string]string{
 		"valid embedded maps bytes quoted and custom scalar": valid,
@@ -153,6 +155,7 @@ func TestManifestJSONCompositionPreservesStrictContracts(t *testing.T) {
 	typ := reflect.TypeFor[manifestJSONPayload]()
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			old, oldErr := manifestJSONReference([]byte(raw), typ, false)
 			got, gotErr := manifestJSONReference([]byte(raw), typ, true)
 			if fmt.Sprint(oldErr) != fmt.Sprint(gotErr) || !reflect.DeepEqual(old, got) {
@@ -166,6 +169,7 @@ func TestManifestJSONCompositionPreservesStrictContracts(t *testing.T) {
 }
 
 func TestManifestJSONCompositionKeepsConcurrentPayloadsIndependent(t *testing.T) {
+	t.Parallel()
 	valid := []byte(`{"exact":"valid","values":{"PATH":{"exact":"one"},"path":{"exact":"two"}}}`)
 	alias := []byte(`{"Exact":"changed"}`)
 	duplicate := []byte(`{"exact":"first","\u0065xact":"second"}`)
@@ -193,6 +197,7 @@ func TestManifestJSONCompositionKeepsConcurrentPayloadsIndependent(t *testing.T)
 }
 
 func TestManifestJSONCompositionPreservesNumericAndUnicodeTokens(t *testing.T) {
+	t.Parallel()
 	type payload struct {
 		Number json.Number                `json:"number"`
 		Any    any                        `json:"any"`
@@ -218,6 +223,7 @@ func TestManifestJSONCompositionPreservesNumericAndUnicodeTokens(t *testing.T) {
 	typ := reflect.TypeFor[payload]()
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			oldFatal := dispatch.RejectDuplicateJSONKeys(raw)
 			_, gotFatal := inspectManifestJSON(raw, typ)
 			if fmt.Sprint(oldFatal) != fmt.Sprint(gotFatal) {

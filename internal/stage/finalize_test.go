@@ -70,6 +70,7 @@ func dependencyRef(name string) tidev1alpha3.StagePrerequisite {
 }
 
 func TestFinalizePendingDependenciesIsIdempotent(t *testing.T) {
+	t.Parallel()
 	store, writer, desired, uid := dependencyFixture(t)
 	refs := []tidev1alpha3.StagePrerequisite{dependencyRef("z"), dependencyRef("a")}
 	got, err := store.FinalizeDependencies(context.Background(), desired, uid, nil, refs)
@@ -89,6 +90,7 @@ func TestFinalizePendingDependenciesIsIdempotent(t *testing.T) {
 }
 
 func TestFinalizePendingDependenciesRecoversLostResponse(t *testing.T) {
+	t.Parallel()
 	store, writer, desired, uid := dependencyFixture(t)
 	lost := errors.New("update response lost")
 	writer.lostResponse = lost
@@ -107,6 +109,7 @@ func TestFinalizePendingDependenciesRecoversLostResponse(t *testing.T) {
 }
 
 func TestFinalizePendingDependenciesFencesConcurrentChanges(t *testing.T) {
+	t.Parallel()
 	store, writer, desired, uid := dependencyFixture(t)
 	writer.raceMetadata = true
 	refs := []tidev1alpha3.StagePrerequisite{dependencyRef("other")}
@@ -126,6 +129,7 @@ func TestFinalizePendingDependenciesFencesConcurrentChanges(t *testing.T) {
 }
 
 func TestFinalizePendingDependenciesRejectsReplacement(t *testing.T) {
+	t.Parallel()
 	store, writer, desired, uid := dependencyFixture(t)
 	var old tidev1alpha3.Task
 	if err := writer.Get(context.Background(), client.ObjectKeyFromObject(desired), &old); err != nil {
@@ -148,6 +152,7 @@ func TestFinalizePendingDependenciesRejectsReplacement(t *testing.T) {
 }
 
 func TestFinalizePendingDependenciesChecksAdmissionBeforeWrite(t *testing.T) {
+	t.Parallel()
 	store, writer, desired, uid := dependencyFixture(t)
 	changed := errors.New("pending revision changed")
 	checks := 0
@@ -167,8 +172,10 @@ func TestFinalizePendingDependenciesChecksAdmissionBeforeWrite(t *testing.T) {
 }
 
 func TestFinalizePendingDependenciesRejectsInvalidReferences(t *testing.T) {
+	t.Parallel()
 	for _, which := range []string{"self", "duplicate", "planning on Task", "plan execution", "missing observed UID"} {
 		t.Run(which, func(t *testing.T) {
+			t.Parallel()
 			store, writer, desired, uid := dependencyFixture(t)
 			refs := []tidev1alpha3.StagePrerequisite{dependencyRef("other")}
 			var planning []tidev1alpha3.StagePrerequisite
@@ -196,6 +203,7 @@ func TestFinalizePendingDependenciesRejectsInvalidReferences(t *testing.T) {
 }
 
 func TestFinalizeStageKeepsPlanningAndExecutionSeparate(t *testing.T) {
+	t.Parallel()
 	project, parent, key := pendingObjectFixture(t, "stages")
 	desired, err := BuildPendingStage(project, parent, key, ManifestChild[StageProposal]{ChildKey: "nested", Spec: &StageProposal{Title: "Outcome", Goal: "Verify result"}})
 	if err != nil {

@@ -27,6 +27,7 @@ import (
 )
 
 func TestRuntimeTaskOutputReader(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"valid", "wrong attempt", "missing usage", "null cost", "oversized", "symlink", "directory symlink", "traversal", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {
 			w, out, _ := taskOutputFixture(t)

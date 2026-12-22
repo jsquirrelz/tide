@@ -96,6 +96,7 @@ func inventoryFixture(t *testing.T) (*inventoryTestReader, *tidev1alpha3.Project
 }
 
 func TestReadProjectInventoryPaginatesAndRetainsHistory(t *testing.T) {
+	t.Parallel()
 	reader, project := inventoryFixture(t)
 	retained := *reader.stages[0].Items[0].DeepCopy()
 	retained.Name, retained.UID = "retained", "retained-uid"
@@ -116,8 +117,10 @@ func TestReadProjectInventoryPaginatesAndRetainsHistory(t *testing.T) {
 }
 
 func TestReadProjectInventoryRejectsInconsistentReads(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"list error", "Project changed", "stale Project", "missing list version", "changed page version", "repeated token", "duplicate member", "foreign namespace", "Project binding", "missing member UID", "record limit", "cross-kind duplicate UID"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			reader, project := inventoryFixture(t)
 			switch failure {
 			case "list error":
@@ -157,6 +160,7 @@ func TestReadProjectInventoryRejectsInconsistentReads(t *testing.T) {
 }
 
 func TestInventoryPaginationBoundsEmptyPages(t *testing.T) {
+	t.Parallel()
 	var pagination inventoryPagination
 	for i := range 4096 {
 		if err := pagination.next("1", fmt.Sprintf("next-%d", i), 0); err != nil {

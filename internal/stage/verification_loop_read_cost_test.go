@@ -41,6 +41,7 @@ func (s *loopReadCounter) EncodedObject(kind plumbing.ObjectType, hash plumbing.
 // Each independent observation must fetch originals again, while repeated
 // validation of a retained cohort must share bounded immutable object reads.
 func TestVerificationLoopReadBoundsRepeatedObjects(t *testing.T) {
+	t.Parallel()
 	f := retainedRepairCohortFixture(t)
 	counter := &loopReadCounter{Storer: f.repo.Storer, fs: f.repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()}
 	observed := *f.repo

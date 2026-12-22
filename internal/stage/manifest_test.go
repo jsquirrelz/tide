@@ -40,6 +40,7 @@ func validateManifestTestSpec(spec *manifestTestSpec) error {
 }
 
 func TestDecodeChildManifestValidatesWholeBatch(t *testing.T) {
+	t.Parallel()
 	raw := []byte(`{"manifestVersion":1,"childMode":"tasks","children":[{"childKey":"first","spec":{"goal":"ship"}},{"childKey":"second","spec":{"goal":"check"}}]}`)
 	got, err := DecodeChildManifest(raw, "tasks", validateManifestTestSpec)
 	if err != nil {
@@ -60,6 +61,7 @@ func bytesReplace(raw []byte, old, newValue string) []byte {
 }
 
 func TestDecodeChildManifestRejectsInvalidTransport(t *testing.T) {
+	t.Parallel()
 	valid := `{"manifestVersion":1,"childMode":"tasks","children":[{"childKey":"first","spec":{"goal":"ship"}}]}`
 	cases := map[string][]byte{
 		"case alias":             []byte(strings.Replace(valid, `"goal":"ship"`, `"goal":"ignored","Goal":"ship"`, 1)),
@@ -80,6 +82,7 @@ func TestDecodeChildManifestRejectsInvalidTransport(t *testing.T) {
 	}
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			got, err := DecodeChildManifest(raw, "tasks", validateManifestTestSpec)
 			if got != nil || err == nil {
 				t.Fatalf("accepted invalid transport: %+v", got)
@@ -89,8 +92,10 @@ func TestDecodeChildManifestRejectsInvalidTransport(t *testing.T) {
 }
 
 func TestDecodeChildManifestBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, count := range []int{0, 16, 17} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			t.Parallel()
 			manifest := ChildManifest[manifestTestSpec]{ManifestVersion: 1, ChildMode: "stages", Children: make([]ManifestChild[manifestTestSpec], count)}
 			for i := range manifest.Children {
 				manifest.Children[i] = ManifestChild[manifestTestSpec]{ChildKey: fmt.Sprint(i), Spec: &manifestTestSpec{Goal: "ship"}}
@@ -129,6 +134,7 @@ func TestDecodeChildManifestBoundaries(t *testing.T) {
 }
 
 func TestDecodeChildManifestPreservesMapKeysAndCustomScalars(t *testing.T) {
+	t.Parallel()
 	type proposal struct {
 		Variables map[string]string `json:"variables"`
 		At        time.Time         `json:"at"`
@@ -146,6 +152,7 @@ func TestDecodeChildManifestPreservesMapKeysAndCustomScalars(t *testing.T) {
 
 // A complete typed transport decode must cost less than the former pair of
 // wire-only scans; semantic validation and typed decoding still run as well.
+// Serial: AllocsPerRun counts process-wide allocations.
 func TestDecodeChildManifestAvoidsSecondWireTraversal(t *testing.T) {
 	type detail struct {
 		Goal   string            `json:"goal"`

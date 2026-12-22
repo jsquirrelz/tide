@@ -56,6 +56,7 @@ func admissionLeaseFixture(t *testing.T) (AdmissionLeaseStore, *pendingTestWrite
 }
 
 func TestAdmissionLeaseExcludesOtherWorkersAndRecoversSameClaim(t *testing.T) {
+	t.Parallel()
 	store, writer, project, _ := admissionLeaseFixture(t)
 	first, err := store.Acquire(context.Background(), project, "worker-a")
 	if err != nil {
@@ -74,6 +75,7 @@ func TestAdmissionLeaseExcludesOtherWorkersAndRecoversSameClaim(t *testing.T) {
 }
 
 func TestAdmissionLeaseRequiresOriginalProject(t *testing.T) {
+	t.Parallel()
 	store, _, project, now := admissionLeaseFixture(t)
 	ctx := context.Background()
 	lease, err := store.Acquire(ctx, project, "worker")
@@ -112,6 +114,7 @@ func TestAdmissionLeaseRequiresOriginalProject(t *testing.T) {
 }
 
 func TestAdmissionLeaseRejectsStaleGenerationAfterExpiry(t *testing.T) {
+	t.Parallel()
 	store, _, project, now := admissionLeaseFixture(t)
 	old, err := store.Acquire(context.Background(), project, "worker")
 	if err != nil {
@@ -140,6 +143,7 @@ func TestAdmissionLeaseRejectsStaleGenerationAfterExpiry(t *testing.T) {
 }
 
 func TestAdmissionLeaseRenewalAndRelease(t *testing.T) {
+	t.Parallel()
 	store, _, project, now := admissionLeaseFixture(t)
 	lease, err := store.Acquire(context.Background(), project, "worker-a")
 	if err != nil {
@@ -166,6 +170,7 @@ func TestAdmissionLeaseRenewalAndRelease(t *testing.T) {
 }
 
 func TestAdmissionLeaseRecoversLostCreateResponse(t *testing.T) {
+	t.Parallel()
 	store, writer, project, _ := admissionLeaseFixture(t)
 	lost := errors.New("lease create response lost")
 	writer.lostResponse = lost
@@ -179,8 +184,10 @@ func TestAdmissionLeaseRecoversLostCreateResponse(t *testing.T) {
 }
 
 func TestAdmissionLeaseRejectsOwnerAndIncarnationChanges(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"owner", "incarnation", "expiry"} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			store, writer, project, _ := admissionLeaseFixture(t)
 			lease, err := store.Acquire(context.Background(), project, "worker")
 			if err != nil {
@@ -209,6 +216,7 @@ func TestAdmissionLeaseRejectsOwnerAndIncarnationChanges(t *testing.T) {
 }
 
 func TestAdmissionLeaseRejectsInvalidConfiguration(t *testing.T) {
+	t.Parallel()
 	for _, duration := range []time.Duration{time.Second, 301 * time.Second, 5500 * time.Millisecond} {
 		store, _, project, _ := admissionLeaseFixture(t)
 		store.Duration = duration
@@ -219,6 +227,7 @@ func TestAdmissionLeaseRejectsInvalidConfiguration(t *testing.T) {
 }
 
 func TestAdmissionLeaseCheckHonorsCancellation(t *testing.T) {
+	t.Parallel()
 	store, _, project, _ := admissionLeaseFixture(t)
 	lease, err := store.Acquire(context.Background(), project, "worker")
 	if err != nil {
@@ -232,6 +241,7 @@ func TestAdmissionLeaseCheckHonorsCancellation(t *testing.T) {
 }
 
 func TestAdmissionLeaseRecoversLostTakeoverResponse(t *testing.T) {
+	t.Parallel()
 	store, creator, project, now := admissionLeaseFixture(t)
 	if _, err := store.Acquire(context.Background(), project, "worker-a"); err != nil {
 		t.Fatal(err)
@@ -252,6 +262,7 @@ func TestAdmissionLeaseRecoversLostTakeoverResponse(t *testing.T) {
 // A lost write race on the Lease means another writer holds it. It is
 // contention, never a reconcile error, and it is never retried in place.
 func TestAdmissionLeaseTakeoverConflictIsContentionWithoutRetry(t *testing.T) {
+	t.Parallel()
 	store, creator, project, now := admissionLeaseFixture(t)
 	old, err := store.Acquire(context.Background(), project, "worker-a")
 	if err != nil {
@@ -283,6 +294,7 @@ func (w *leaseCreateRaceWriter) Create(context.Context, client.Object, ...client
 }
 
 func TestAdmissionLeaseCreateRaceIsContentionWithoutRetry(t *testing.T) {
+	t.Parallel()
 	store, creator, project, _ := admissionLeaseFixture(t)
 	writer := &leaseCreateRaceWriter{Client: creator.Client}
 	store.Writer = writer
@@ -295,6 +307,7 @@ func TestAdmissionLeaseCreateRaceIsContentionWithoutRetry(t *testing.T) {
 }
 
 func TestAdmissionLeaseRejectsUninitializedAndCancelledAcquisition(t *testing.T) {
+	t.Parallel()
 	var lease AdmissionLease
 	if err := lease.Check(context.Background()); !errors.Is(err, ErrAdmissionLeaseLost) {
 		t.Fatalf("uninitialized claim accepted: %v", err)
@@ -308,6 +321,7 @@ func TestAdmissionLeaseRejectsUninitializedAndCancelledAcquisition(t *testing.T)
 }
 
 func TestCleanupLeaseSharesAdmissionExclusionDuringDeletion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, writer, project, _ := admissionLeaseFixture(t)
 	project.Finalizers = []string{"fixture-protection"}
@@ -345,6 +359,7 @@ func TestCleanupLeaseSharesAdmissionExclusionDuringDeletion(t *testing.T) {
 }
 
 func TestAdmissionContentionRequiresOriginalLease(t *testing.T) {
+	t.Parallel()
 	_, _, p, _ := admissionLeaseFixture(t)
 	name := admissionLeaseName(string(p.UID))
 	leases := coordinationv1.SchemeGroupVersion.WithResource("leases").GroupResource()
@@ -362,6 +377,7 @@ func TestAdmissionContentionRequiresOriginalLease(t *testing.T) {
 }
 
 func TestOperatorLeaseWaitHonorsCancellation(t *testing.T) {
+	t.Parallel()
 	store, _, p, _ := admissionLeaseFixture(t)
 	current, err := store.Acquire(context.Background(), p, "worker")
 	if err != nil {
@@ -386,6 +402,7 @@ func TestOperatorLeaseWaitHonorsCancellation(t *testing.T) {
 // Acquisitions are counted by site, so their rate attributes Lease writes. A
 // contended acquisition names both sides: the contending site in the metric
 // and log, and the holding site read from the Lease's holder identity.
+// Serial: it reads process-wide Lease acquisition and contention counters.
 func TestAdmissionLeaseContentionNamesHolderSite(t *testing.T) {
 	store, _, p, _ := admissionLeaseFixture(t)
 	holding := store
@@ -428,6 +445,7 @@ func TestAdmissionLeaseContentionNamesHolderSite(t *testing.T) {
 // renewing keeps it for one full duration. An operator outwaits a holder
 // longer than the former five-second budget, and a timeout names the holder.
 func TestOperatorLeaseOutwaitsHolderAndNamesItOnTimeout(t *testing.T) {
+	t.Parallel()
 	store, _, p, _ := admissionLeaseFixture(t)
 	worker := store
 	worker.Site = "task-completion"
@@ -494,6 +512,7 @@ func (r *leaseWakeRecorder) take() map[string]int {
 	return woken
 }
 
+// Serial: any parallel release of the shared fixture Project UID would wake its waiters.
 func TestAdmissionLeaseReleaseWakesContendedWaitersInTurn(t *testing.T) {
 	store, _, project, _ := admissionLeaseFixture(t)
 	resetAdmissionLeaseWakes(t, project.UID)
@@ -543,6 +562,7 @@ func TestAdmissionLeaseReleaseWakesContendedWaitersInTurn(t *testing.T) {
 // each sibling that held the Lease contends again on its next retry. Woken
 // together, the siblings always won and the Stage never sealed. Its turn must
 // come while the siblings keep contending.
+// Serial: resets the fixture Project UID's wake queue.
 func TestAdmissionLeaseWaiterIsNotStarvedByRepeatedWaiters(t *testing.T) {
 	store, _, project, _ := admissionLeaseFixture(t)
 	resetAdmissionLeaseWakes(t, project.UID)
@@ -595,6 +615,7 @@ func TestAdmissionLeaseWaiterIsNotStarvedByRepeatedWaiters(t *testing.T) {
 
 // A woken waiter whose reconcile no longer contends passes its turn on; the
 // waiters behind it never wait for LeaseContended's timer.
+// Serial: resets the fixture Project UID's wake queue.
 func TestAdmissionLeaseWakePassesAnUnusedTurn(t *testing.T) {
 	grace := admissionLeaseWakeGrace
 	admissionLeaseWakeGrace = 10 * time.Millisecond
@@ -627,6 +648,7 @@ func TestAdmissionLeaseWakePassesAnUnusedTurn(t *testing.T) {
 	}
 }
 
+// Serial: shares the fixture Project UID's wake queue with the tests above.
 func TestAdmissionLeaseWakesAWaiterThatMissedTheRelease(t *testing.T) {
 	uid := types.UID(t.Name())
 	woken := 0

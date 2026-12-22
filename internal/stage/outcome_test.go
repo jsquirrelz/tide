@@ -27,6 +27,7 @@ import (
 )
 
 func TestOutcomeOfReachesOnlyLoneOutcomes(t *testing.T) {
+	t.Parallel()
 	wait := Wait("ExecutorCapacityFull", 10*time.Second, errors.New("executor worker capacity is full"))
 	park := Park("VerificationLoopExhausted", errors.New("verification loop original budget is exhausted"))
 	failure := errors.New("status write failed")
@@ -56,6 +57,7 @@ func TestOutcomeOfReachesOnlyLoneOutcomes(t *testing.T) {
 		{"success", nil, "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			o, ok := OutcomeOf(tc.err)
 			if ok != (tc.reason != "") {
 				t.Fatalf("outcome %v for %v", ok, tc.err)
@@ -68,6 +70,7 @@ func TestOutcomeOfReachesOnlyLoneOutcomes(t *testing.T) {
 }
 
 func TestOutcomeKeepsItsCauseAndText(t *testing.T) {
+	t.Parallel()
 	cause := errors.New("inference endpoint capacity exhausted; dispatch held")
 	err := Wait("EndpointCapacityExhausted", 10*time.Second, cause)
 	if err.Error() != cause.Error() || !errors.Is(err, cause) {
@@ -89,6 +92,7 @@ func requireObservationRace(t *testing.T, err error, race bool) {
 }
 
 func TestFenceVersionSeparatesRacesFromFailures(t *testing.T) {
+	t.Parallel()
 	observed := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{UID: "stage-uid", ResourceVersion: "1"}}
 	deleting := metav1.Now()
 	for _, tc := range []struct {
@@ -106,6 +110,7 @@ func TestFenceVersionSeparatesRacesFromFailures(t *testing.T) {
 		{"inconsistent at the same version", func(*tidev1.Stage) {}, false, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			fresh := observed.DeepCopy()
 			tc.change(fresh)
 			err := FenceVersion("stage changed during fixture", observed, fresh, tc.consistent)

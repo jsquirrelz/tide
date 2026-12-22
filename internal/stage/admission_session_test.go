@@ -81,6 +81,7 @@ func receiveSession[T any](t *testing.T, ch <-chan T) T {
 }
 
 func TestAdmissionSessionRenewsAndReleasesAfterWork(t *testing.T) {
+	t.Parallel()
 	lease, writer := sessionFixture(t)
 	ticks := make(chan time.Time)
 	entered, finish := make(chan struct{}), make(chan struct{})
@@ -107,6 +108,7 @@ func TestAdmissionSessionRenewsAndReleasesAfterWork(t *testing.T) {
 
 // Work under the Lease runs in one read session.
 func TestAdmissionSessionWorkReadsThroughOneSession(t *testing.T) {
+	t.Parallel()
 	lease, _ := sessionFixture(t)
 	var work context.Context
 	if err := lease.Run(context.Background(), func(ctx context.Context) error { work = ctx; return nil }); err != nil {
@@ -123,6 +125,7 @@ func TestAdmissionSessionWorkReadsThroughOneSession(t *testing.T) {
 // Lease-held work shares one native pass, and evidence that changes while it
 // runs fails the work closed before the Lease is released.
 func TestAdmissionSessionFencesItsNativePass(t *testing.T) {
+	t.Parallel()
 	lease, writer := sessionFixture(t)
 	repo, h, name, _ := observationFixture(t)
 	err := lease.Run(context.Background(), func(ctx context.Context) error {
@@ -139,6 +142,7 @@ func TestAdmissionSessionFencesItsNativePass(t *testing.T) {
 }
 
 func TestAdmissionSessionCancelsOnRenewalFailureAndWaitsForWork(t *testing.T) {
+	t.Parallel()
 	lease, writer := sessionFixture(t)
 	failed := errors.New("renewal unavailable")
 	writer.renewalError = failed
@@ -166,6 +170,7 @@ func TestAdmissionSessionCancelsOnRenewalFailureAndWaitsForWork(t *testing.T) {
 }
 
 func TestAdmissionSessionBoundsRenewalRequests(t *testing.T) {
+	t.Parallel()
 	lease, writer := sessionFixture(t)
 	writer.blockRenewal = true
 	ticks := make(chan time.Time)
@@ -185,6 +190,7 @@ func TestAdmissionSessionBoundsRenewalRequests(t *testing.T) {
 }
 
 func TestAdmissionSessionCleansUpAfterCallerCancellation(t *testing.T) {
+	t.Parallel()
 	lease, writer := sessionFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	entered := make(chan struct{})
@@ -203,6 +209,7 @@ func TestAdmissionSessionCleansUpAfterCallerCancellation(t *testing.T) {
 }
 
 func TestAdmissionSessionPanicStopsRenewalAndReleases(t *testing.T) {
+	t.Parallel()
 	lease, writer := sessionFixture(t)
 	func() {
 		defer func() {
@@ -217,6 +224,7 @@ func TestAdmissionSessionPanicStopsRenewalAndReleases(t *testing.T) {
 	}
 }
 
+// Serial: it reads the process-wide Lease-held session histogram.
 func TestAdmissionSessionPublicRunAndMissingCallback(t *testing.T) {
 	lease, writer := sessionFixture(t)
 	if err := lease.Run(context.Background(), nil); err == nil {
@@ -238,6 +246,7 @@ func TestAdmissionSessionPublicRunAndMissingCallback(t *testing.T) {
 }
 
 func TestAdmissionSessionDoesNotReleaseSuccessor(t *testing.T) {
+	t.Parallel()
 	store, _, project, now := admissionLeaseFixture(t)
 	old, err := store.Acquire(context.Background(), project, "old-worker")
 	if err != nil {
@@ -265,6 +274,7 @@ func TestAdmissionSessionDoesNotReleaseSuccessor(t *testing.T) {
 }
 
 func TestAdmissionSessionRefreshesRecoveredClaimBeforeWork(t *testing.T) {
+	t.Parallel()
 	store, _, project, now := admissionLeaseFixture(t)
 	lease, err := store.Acquire(context.Background(), project, "worker")
 	if err != nil {

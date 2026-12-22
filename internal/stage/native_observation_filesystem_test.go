@@ -64,6 +64,7 @@ func (s *observationForwardingReferences) IterReferences() (storer.ReferenceIter
 }
 
 func TestNativeObservationFilesystemCatalogBoundary(t *testing.T) {
+	t.Parallel()
 	t.Run("fresh plain filesystem observations", func(t *testing.T) {
 		repo, hash, _, _ := observationFixture(t)
 		disk := repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()
@@ -171,6 +172,7 @@ func nativeFenceCounts(ctx context.Context) (context.Context, func() (int, int))
 
 // Every native observation of one pass shares one capture of the catalog and
 // one fence at its end, however many artifacts the pass reads.
+// Serial: it reads the process-wide native catalog read counter.
 func TestNativePassReadsTheCatalogOncePerPass(t *testing.T) {
 	repo, hash, _, _ := observationFixture(t)
 	ctx, counts := nativeFenceCounts(context.Background())
@@ -216,8 +218,10 @@ func TestNativePassReadsTheCatalogOncePerPass(t *testing.T) {
 // an observation still reading it fails with the fence, and a later one, such
 // as a caller's retry, captures the catalog again.
 func TestNativePassFencesChangesAtItsEnd(t *testing.T) {
+	t.Parallel()
 	for _, test := range nativeEvidenceChanges {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			repo, h, name, dir := observationFixture(t)
 			ctx, counts := nativeFenceCounts(context.Background())
 			pass, finish := withNativePass(ctx)
@@ -300,6 +304,7 @@ func TestNativePassFencesChangesAtItsEnd(t *testing.T) {
 // The pass fences everything it has read before each of its own Git writes,
 // and its later observations see the write.
 func TestNativePassFencesBeforeItsOwnWrite(t *testing.T) {
+	t.Parallel()
 	t.Run("own write", func(t *testing.T) {
 		repo, h, _, _ := observationFixture(t)
 		ctx, counts := nativeFenceCounts(context.Background())
@@ -346,6 +351,7 @@ func TestNativePassFencesBeforeItsOwnWrite(t *testing.T) {
 // of what the pass has read: changed evidence fails the guard, and a write
 // never reaches the API on evidence no fence has checked.
 func TestNativePassFencesGuardsAndAPIWrites(t *testing.T) {
+	t.Parallel()
 	t.Run("guard verification", func(t *testing.T) {
 		repo, h, name, _ := observationFixture(t)
 		pass, _ := withNativePass(WithReadSession(context.Background()))

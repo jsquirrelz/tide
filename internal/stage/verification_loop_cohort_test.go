@@ -339,6 +339,7 @@ func TestVerificationLoopRepairTaskMustMatchPlannerProposal(t *testing.T) {
 	t.Parallel()
 	for _, fault := range []string{"valid", "files", "outputs", "shared context", "prompt bytes", "child key"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			f, task := prepareRepairCohortTask(t)
 			input, err := NewTaskInput(ctx, f.api, f.repo, task, f.input.Provider, f.input.Image, f.input.Caps)
@@ -382,6 +383,7 @@ func TestVerificationLoopRepairCohortHoldsEachMissingCharge(t *testing.T) {
 	f := retainedRepairCohortFixture(t)
 	for index, role := range []string{"first outcome", "planner", "executor", "task-check", "second outcome"} {
 		t.Run(role, func(t *testing.T) {
+			t.Parallel()
 			repo := copyEvidenceRepo(t, f.repo)
 			loop, err := ReadVerificationLoop(context.Background(), repo, f.event.Namespace, f.event.Project, f.event.Stage, f.event.LoopID)
 			cohortCheck(t, err)
@@ -461,6 +463,7 @@ func TestVerificationLoopRejectsLateRepairMembership(t *testing.T) {
 	for index, role := range []string{"planner", "executor", "task-check", "outcome"} {
 		for _, evidence := range []string{"output", "archive"} {
 			t.Run(role+"/"+evidence, func(t *testing.T) {
+				t.Parallel()
 				ctx := context.Background()
 				f, loop := fixture(t)
 				event := loop.events[index+1]
@@ -555,6 +558,7 @@ func TestVerificationLoopRefencesNewMemberAfterAuthority(t *testing.T) {
 	fixture := prepareRepairMembership(t)
 	for _, boundary := range []int{1, 2} {
 		t.Run(fmt.Sprint(boundary), func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			f, loop := fixture(t)
 			event := loop.events[1]

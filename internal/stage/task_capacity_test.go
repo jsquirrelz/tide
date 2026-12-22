@@ -25,8 +25,10 @@ import (
 )
 
 func TestTaskExecutorAncestorCapacity(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"outer full", "local full", "available", "existing candidate", "unknown sibling", "settled sibling", "other root", "missing historical parent", "active settled", "cycle"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			root := tidev1.ScopeRef{Kind: kindProject, UID: "project"}
 			outer := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer", UID: "outer"}, Spec: tidev1.StageSpec{ParentRef: root, Concurrency: &tidev1.StageConcurrency{Executor: new(int32(1))}}}
 			local := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "local", UID: "local"}, Spec: tidev1.StageSpec{ParentRef: tidev1.ScopeRef{Kind: kindStage, UID: "outer"}, Concurrency: &tidev1.StageConcurrency{Executor: new(int32(2))}}}

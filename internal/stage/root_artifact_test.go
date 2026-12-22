@@ -40,6 +40,7 @@ func rootArtifactProject(base string) *tidev1.Project {
 }
 
 func TestRootArtifactSurvivesReopenWithoutChangingWorkspace(t *testing.T) {
+	t.Parallel()
 	repo, dir, base, _ := gitManifestFixture(t)
 	project := rootArtifactProject(base.Commit)
 	head, err := repo.Head()
@@ -133,12 +134,14 @@ func (s *rootReferenceFailure) SetReference(ref *plumbing.Reference) error {
 }
 
 func TestRootArtifactRecoversInterruptedRetention(t *testing.T) {
+	t.Parallel()
 	for _, after := range []bool{false, true} {
 		name := "before write"
 		if after {
 			name = "lost response"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			repo, dir, base, _ := gitManifestFixture(t)
 			project := rootArtifactProject(base.Commit)
 			faulty := &gogit.Repository{Storer: &rootReferenceFailure{Storer: repo.Storer, after: after}}
@@ -170,6 +173,7 @@ func TestRootArtifactRecoversInterruptedRetention(t *testing.T) {
 }
 
 func TestRootArtifactRejectsMissingWorkspaceAndCancellation(t *testing.T) {
+	t.Parallel()
 	repo, _, base, _ := gitManifestFixture(t)
 	for _, failure := range []string{"clone", "branch", "base", "short base", "author", "cancel", "explicit"} {
 		t.Run(failure, func(t *testing.T) {
@@ -203,6 +207,7 @@ func TestRootArtifactRejectsMissingWorkspaceAndCancellation(t *testing.T) {
 }
 
 func TestRootArtifactUsesBareRepositoryAndBindsProjectIdentity(t *testing.T) {
+	t.Parallel()
 	source, _, base, _ := gitManifestFixture(t)
 	dir := t.TempDir()
 	bare, err := gogit.PlainInit(dir, true)
@@ -244,6 +249,7 @@ func TestRootArtifactUsesBareRepositoryAndBindsProjectIdentity(t *testing.T) {
 }
 
 func TestRootArtifactPreservesSharedObjectDirectories(t *testing.T) {
+	t.Parallel()
 	repo, dir, base, _ := gitManifestFixture(t)
 	project := rootArtifactProject(base.Commit)
 	ref, err := PersistDefaultRootManifest(context.Background(), repo, project, "Fixture", "fixture@example.invalid")

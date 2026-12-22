@@ -26,6 +26,7 @@ import (
 )
 
 func TestResolvePolicyPreservesLeafPrecedence(t *testing.T) {
+	t.Parallel()
 	installation := PolicySource{Kind: "installation", Name: "manager"}
 	project := PolicySource{Kind: "Project", Name: "run", UID: "project-uid"}
 	outer := PolicySource{Kind: "Stage", Name: "outer", UID: "outer-uid"}
@@ -55,6 +56,7 @@ func TestResolvePolicyPreservesLeafPrecedence(t *testing.T) {
 }
 
 func TestResolvePolicyOwnsValuesAndReplacesArrays(t *testing.T) {
+	t.Parallel()
 	input := &tidev1alpha3.StagePolicy{Verification: &tidev1alpha3.StageVerificationPolicy{Commands: new([]string{"parent"}), RequiredArtifacts: new([]string{"result.txt"})}}
 	local := &tidev1alpha3.StagePolicy{Verification: &tidev1alpha3.StageVerificationPolicy{Commands: new([]string{"child"})}}
 	result := ResolvePolicy(PolicyLayer{Policy: input}, PolicyLayer{Policy: local})
@@ -73,6 +75,7 @@ func TestResolvePolicyOwnsValuesAndReplacesArrays(t *testing.T) {
 }
 
 func TestResolvePolicyDefaultsAndReenable(t *testing.T) {
+	t.Parallel()
 	defaults := ResolvePolicy()
 	if defaults.VerificationAttempts() != 1 || *defaults.Policy.Verification.MaxRepairAttempts != 0 || defaults.Policy.Verification.MaxDuration.Duration != time.Hour {
 		t.Fatal("initial evaluation and repair defaults changed")

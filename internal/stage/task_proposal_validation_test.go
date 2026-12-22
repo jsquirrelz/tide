@@ -24,8 +24,10 @@ import (
 )
 
 func TestTaskProposalSettingsValidation(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"defaults", "valid group", "wall clock", "iterations", "input tokens", "output tokens", "dev mode", "verification phase", "verification version", "verification attempts", "exhaustion", "provider", "width", "overrides", "sibling provider", "reduce strategy", "reduce zero", "reduce high"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			p := &TaskProposal{PromptPath: "work.md", FilesTouched: []string{"src/main.go"}, DeclaredOutputPaths: []string{"out.txt"}, Caps: &tidev1.Caps{}, Verification: tidev1.VerificationSpec{}}
 			pool := &tidev1.TidepoolSpec{N: 2, Rung: "task", Reduce: &tidev1.ReduceSpec{Strategy: "quorum", MinSuccess: 1}}
 			switch scenario {

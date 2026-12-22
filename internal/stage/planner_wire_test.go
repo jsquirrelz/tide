@@ -25,6 +25,7 @@ import (
 )
 
 func TestStagePlannerPythonWirePreservesTypedManifest(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../../pkg/dispatch/testdata/stage_planner_envelope.json")
 	if err != nil {
 		t.Fatal(err)

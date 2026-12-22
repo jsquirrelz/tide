@@ -29,8 +29,10 @@ import (
 )
 
 func TestStageRevisionIntent(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"record", "lost response", "race", "rejected", "unfinished intent", "stale"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			artifacts, _ := plannerArtifactFixture(t)
 			plan, err := artifacts.Persist(ctx, plannerEnvelopeFixture(t))

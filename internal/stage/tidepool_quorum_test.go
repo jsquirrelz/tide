@@ -25,6 +25,7 @@ import (
 )
 
 func TestStageQuorumDecision(t *testing.T) {
+	t.Parallel()
 	first := tidev1.ScopeRef{Kind: kindTask, Name: "z", UID: "first"}
 	second := tidev1.ScopeRef{Kind: kindTask, Name: "a", UID: "second"}
 	spec := &tidev1.TidepoolSpec{N: 2, Reduce: &tidev1.ReduceSpec{Strategy: "quorum", MinSuccess: 1}}
@@ -61,6 +62,7 @@ func TestStageQuorumDecision(t *testing.T) {
 		{"self check", func(v *TidepoolVote) { v.CheckJobUID = v.ExecutorJobUID }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			copy := ballot(second)
 			tc.change(&copy)
 			if _, err := quorumWinner(spec, members, []TidepoolVote{votes[0], copy}); err == nil {

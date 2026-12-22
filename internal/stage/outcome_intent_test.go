@@ -32,6 +32,7 @@ import (
 )
 
 func TestOutcomeIntentRetainsInputBeforeOwnReceipt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, scope, input, artifacts := outcomeStorageFixture(t)
 	before := scope.DeepCopy()
@@ -91,8 +92,10 @@ func (w *outcomeIntentCutWriter) Update(ctx context.Context, obj client.Object, 
 }
 
 func TestOutcomeIntentInterruptedRequestedWrite(t *testing.T) {
+	t.Parallel()
 	for _, after := range []bool{false, true} {
 		t.Run(fmt.Sprintf("persisted=%v", after), func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			api, repo, scope, input, artifacts := outcomeStorageFixture(t)
 			before := scope.Status.DeepCopy()
@@ -123,6 +126,7 @@ func TestOutcomeIntentInterruptedRequestedWrite(t *testing.T) {
 }
 
 func TestOutcomeIntentReplacementRequiresExactArchiveAndAuthority(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, scope, input, artifacts := outcomeStorageFixture(t)
 	scope.Finalizers = append(scope.Finalizers, "tideproject.k8s/stage-accounting")
@@ -185,8 +189,10 @@ func TestOutcomeIntentReplacementRequiresExactArchiveAndAuthority(t *testing.T) 
 }
 
 func TestOutcomeIntentRejectsChangedCurrentAuthority(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"missing check", "stale owner", "changed runtime retry", "wrong first counter", "cancelled", "lost Lease", "changed accepted child"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			api, repo, scope, input, artifacts := outcomeStorageFixture(t)
 			writer := OutcomeIntentWriter{Reader: api, Status: api.Status(), Repository: repo, AuthorName: artifacts.AuthorName, AuthorEmail: artifacts.AuthorEmail, Check: artifacts.Check}

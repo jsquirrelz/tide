@@ -30,6 +30,7 @@ func manifestDigestFixture() (*tidev1alpha3.Stage, *ChildManifest[StageProposal]
 }
 
 func TestManifestPlanDigestExcludesTitlesAndNormalizesDependencies(t *testing.T) {
+	t.Parallel()
 	parent, manifest := manifestDigestFixture()
 	before := append([]ProposalPrerequisite(nil), manifest.Children[0].Spec.ExecutionDependencies...)
 	first, err := ManifestPlanDigest(parent, manifest, ResolvePolicy())
@@ -56,6 +57,7 @@ func TestManifestPlanDigestExcludesTitlesAndNormalizesDependencies(t *testing.T)
 }
 
 func TestManifestPlanDigestTracksTaskAndPolicyBehavior(t *testing.T) {
+	t.Parallel()
 	parent, _ := manifestDigestFixture()
 	parent.Spec.Plan.ChildMode = "tasks"
 	manifest := &ChildManifest[TaskProposal]{ManifestVersion: 1, ChildMode: "tasks", Children: []ManifestChild[TaskProposal]{{ChildKey: "work", Spec: &TaskProposal{PromptPath: "work.json", FilesTouched: []string{"a.go", "b.go"}, DeclaredOutputPaths: []string{"out.txt"}}}}}
@@ -78,8 +80,10 @@ func TestManifestPlanDigestTracksTaskAndPolicyBehavior(t *testing.T) {
 }
 
 func TestManifestPlanDigestRejectsIncompleteOrMismatchedManifest(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"nil parent", "nil manifest", "nil children", "nil spec", "version", "mode", "duplicate key", "dependency"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			parent, manifest := manifestDigestFixture()
 			switch failure {
 			case "nil parent":

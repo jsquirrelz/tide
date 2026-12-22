@@ -25,6 +25,7 @@ import (
 
 type dispatchCommitKey struct{}
 
+// Serial: its 20 ms window fails under parallel load.
 func TestDispatchCommitContextOutlivesCancellationForGrace(t *testing.T) {
 	parent, cancel := context.WithCancel(context.WithValue(context.Background(), dispatchCommitKey{}, "kept"))
 	commit, done := dispatchCommitContext(parent, 50*time.Millisecond)
@@ -49,6 +50,7 @@ func TestDispatchCommitContextOutlivesCancellationForGrace(t *testing.T) {
 }
 
 func TestDispatchCommitContextReleasesWithItsRequest(t *testing.T) {
+	t.Parallel()
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	commit, done := dispatchCommitContext(parent, time.Hour)
@@ -63,6 +65,7 @@ func TestDispatchCommitContextReleasesWithItsRequest(t *testing.T) {
 // Create). After a cancellation it must finish while the Project admission
 // Lease, which renews every third of its duration, cannot yet be taken over.
 func TestDispatchCommitUnitFitsInsideAdmissionLeaseRemainder(t *testing.T) {
+	t.Parallel()
 	if remainder := defaultAdmissionLeaseDuration / 3; 2*DispatchCommitGrace >= remainder {
 		t.Fatalf("commit unit %s outlasts the admission Lease remainder %s", 2*DispatchCommitGrace, remainder)
 	}

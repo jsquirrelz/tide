@@ -33,6 +33,7 @@ func digestContent() PlanContent {
 }
 
 func TestCanonicalJSONSortsNestedStructsWithoutLosingIntegers(t *testing.T) {
+	t.Parallel()
 	value := struct {
 		Z bool `json:"z"`
 		A any  `json:"a"`
@@ -50,6 +51,7 @@ func TestCanonicalJSONSortsNestedStructsWithoutLosingIntegers(t *testing.T) {
 }
 
 func TestPlanDigestNormalizesSetsWithoutMutatingOrSortingOrderedContent(t *testing.T) {
+	t.Parallel()
 	input := digestContent()
 	first, err := PlanDigest(input)
 	if err != nil {
@@ -73,6 +75,7 @@ func TestPlanDigestNormalizesSetsWithoutMutatingOrSortingOrderedContent(t *testi
 }
 
 func TestPlanDigestTracksMaterialChanges(t *testing.T) {
+	t.Parallel()
 	baseline, _ := PlanDigest(digestContent())
 	changes := map[string]func(*PlanContent){
 		"goal":                  func(p *PlanContent) { p.Goal = "different outcome" },
@@ -83,6 +86,7 @@ func TestPlanDigestTracksMaterialChanges(t *testing.T) {
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			input := digestContent()
 			change(&input)
 			got, err := PlanDigest(input)
@@ -94,6 +98,7 @@ func TestPlanDigestTracksMaterialChanges(t *testing.T) {
 }
 
 func TestPlanDigestRejectsAmbiguousOrOversizedChildren(t *testing.T) {
+	t.Parallel()
 	input := digestContent()
 	input.Children[1].ChildKey = input.Children[0].ChildKey
 	if _, err := PlanDigest(input); err == nil {
@@ -117,6 +122,7 @@ func TestPlanDigestRejectsAmbiguousOrOversizedChildren(t *testing.T) {
 }
 
 func TestPolicyDigestExcludesProvenanceButIncludesBehavior(t *testing.T) {
+	t.Parallel()
 	first := ResolvePolicy()
 	a, err := PolicyDigest(first)
 	if err != nil {
@@ -136,6 +142,7 @@ func TestPolicyDigestExcludesProvenanceButIncludesBehavior(t *testing.T) {
 
 // Every guard re-encodes the same inputs. A repeated canonicalization is
 // answered from memory, as a private copy, and refusals are never remembered.
+// Serial: AllocsPerRun counts process-wide allocations and the memo is shared.
 func TestCanonicalJSONRemembersEncodingsOfIdenticalInput(t *testing.T) {
 	content := digestContent()
 	first, err := canonicalJSON(content)
@@ -173,6 +180,7 @@ func TestCanonicalJSONRemembersEncodingsOfIdenticalInput(t *testing.T) {
 }
 
 func TestCanonicalMemoStaysWithinItsBound(t *testing.T) {
+	t.Parallel()
 	memo := newCanonicalMemo(1000)
 	for i := range 20 {
 		memo.put([32]byte{byte(i)}, []byte(strings.Repeat("a", 100)))

@@ -54,6 +54,7 @@ func taskOutputFixture(t *testing.T) (TaskOutputWriter, dispatch.EnvelopeOut, st
 }
 
 func TestTaskOutputRetainsOutcomeAndUsage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w, out, dir := taskOutputFixture(t)
 	before, err := w.Repository.Head()
@@ -99,8 +100,10 @@ func TestTaskOutputRetainsOutcomeAndUsage(t *testing.T) {
 }
 
 func TestTaskOutputRejectsInvalidReceipts(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"owner", "attempt", "time", "negative usage", "oversized", "missing dispatch", "changed lineage", "changed digest", "changed source", "authority lost", "terminal reason"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			w, out, _ := taskOutputFixture(t)
 			ctx := context.Background()
 			ref, err := w.Persist(ctx, out)
@@ -149,6 +152,7 @@ func TestTaskOutputRejectsInvalidReceipts(t *testing.T) {
 }
 
 func TestTaskOutputRecoversLostPublicationResponse(t *testing.T) {
+	t.Parallel()
 	w, out, _ := taskOutputFixture(t)
 	ctx := context.Background()
 	lost := errors.New("lost post-retention response")

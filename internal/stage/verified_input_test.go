@@ -89,6 +89,7 @@ func (f *verifiedInputFixture) expectRuns(want int, step string) {
 // with the same caller objects and the same native reference catalog, answers
 // a later guard; anything else verifies again in full.
 func TestReuseVerifiedInputAnswersIdenticalGuardsOnce(t *testing.T) {
+	t.Parallel()
 	f := newVerifiedInputFixture(t)
 	for n := range 3 {
 		answer, err := f.verify("executor", nil)
@@ -108,6 +109,7 @@ func TestReuseVerifiedInputAnswersIdenticalGuardsOnce(t *testing.T) {
 }
 
 func TestReuseVerifiedInputVerifiesAgainAfterAnyChange(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		change func(*verifiedInputFixture)
@@ -135,6 +137,7 @@ func TestReuseVerifiedInputVerifiesAgainAfterAnyChange(t *testing.T) {
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			f := newVerifiedInputFixture(t)
 			if _, err := f.verify("executor", nil); err != nil {
 				t.Fatal(err)
@@ -149,6 +152,7 @@ func TestReuseVerifiedInputVerifiesAgainAfterAnyChange(t *testing.T) {
 }
 
 func TestReuseVerifiedInputNeverReusesFailureOrOutsideASession(t *testing.T) {
+	t.Parallel()
 	f := newVerifiedInputFixture(t)
 	failure := errors.New("hold")
 	for range 2 {
@@ -170,6 +174,7 @@ func TestReuseVerifiedInputNeverReusesFailureOrOutsideASession(t *testing.T) {
 
 // A write sent while the verification ran may have changed what it read.
 func TestReuseVerifiedInputDoesNotKeepAVerificationOverlappingAWrite(t *testing.T) {
+	t.Parallel()
 	f := newVerifiedInputFixture(t)
 	verify := func() (string, error) {
 		f.runs++
@@ -187,6 +192,7 @@ func TestReuseVerifiedInputDoesNotKeepAVerificationOverlappingAWrite(t *testing.
 // A reused answer is only as current as its API objects: a fence failure, such
 // as a changed resourceVersion, is the guard's answer.
 func TestReuseVerifiedInputFencesTheCallerObjects(t *testing.T) {
+	t.Parallel()
 	f := newVerifiedInputFixture(t)
 	if _, err := f.verify("executor", nil); err != nil {
 		t.Fatal(err)
@@ -204,6 +210,7 @@ func TestReuseVerifiedInputFencesTheCallerObjects(t *testing.T) {
 // A catalog that changed since the kept verification, including during the
 // API fence of a reuse, is verified again in full.
 func TestReuseVerifiedInputRevalidatesTheCatalogAfterItsFence(t *testing.T) {
+	t.Parallel()
 	f := newVerifiedInputFixture(t)
 	if _, err := f.verify("executor", nil); err != nil {
 		t.Fatal(err)
@@ -228,6 +235,7 @@ func TestReuseVerifiedInputRevalidatesTheCatalogAfterItsFence(t *testing.T) {
 
 // An answer whose encoding loses information is never reused.
 func TestReuseVerifiedInputKeepsOnlyExactAnswers(t *testing.T) {
+	t.Parallel()
 	type lossy struct {
 		Visible string
 		hidden  string

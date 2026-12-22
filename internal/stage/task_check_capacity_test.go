@@ -52,8 +52,10 @@ func taskCheckCapacityFixture(t *testing.T, uid string, parent *tidev1.TaskStage
 }
 
 func TestTaskCheckAncestorCapacity(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"outer full", "local full", "Project full", "available", "existing candidate", "unknown sibling", "settled sibling", "deleting sibling", "other root", "missing historical parent", "active settled", "changed executor", "cycle"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			root := tidev1.ScopeRef{Kind: kindProject, UID: "project"}
 			outer := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer", UID: "outer"}, Spec: tidev1.StageSpec{ParentRef: root, Concurrency: &tidev1.StageConcurrency{Verifier: new(int32(1))}}}
 			local := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "local", UID: "local"}, Spec: tidev1.StageSpec{ParentRef: tidev1.ScopeRef{Kind: kindStage, UID: "outer"}, Concurrency: &tidev1.StageConcurrency{Verifier: new(int32(2))}}}
@@ -116,6 +118,7 @@ func TestTaskCheckAncestorCapacity(t *testing.T) {
 }
 
 func TestTaskCheckCountsStageOutcomeOccupancy(t *testing.T) {
+	t.Parallel()
 	root := tidev1.ScopeRef{Kind: kindProject, Name: "project", UID: "project"}
 	outer := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer", Namespace: "test", UID: "outer"}, Spec: tidev1.StageSpec{ProjectRef: root, ParentRef: root, Concurrency: &tidev1.StageConcurrency{Verifier: new(int32(1))}}}
 	local := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "local", Namespace: "test", UID: "local"}, Spec: tidev1.StageSpec{ProjectRef: root, ParentRef: tidev1.ScopeRef{Kind: kindStage, Name: "outer", UID: "outer"}}}

@@ -26,6 +26,7 @@ import (
 )
 
 func TestSuppliedEvidenceBindsBothCommits(t *testing.T) {
+	t.Parallel()
 	repo, dir, proof, raw := gitManifestFixture(t)
 	changed := commitManifestFixture(t, repo, dir, []byte("different"))
 	restored := commitManifestFixture(t, repo, dir, raw)
@@ -53,6 +54,7 @@ func TestSuppliedEvidenceBindsBothCommits(t *testing.T) {
 }
 
 func TestSuppliedPlanLineage(t *testing.T) {
+	t.Parallel()
 	repo, dir, child, _ := gitManifestFixture(t)
 	parent := commitManifestFixture(t, repo, dir, []byte("containing manifest"))
 	base := commitManifestFixture(t, repo, dir, []byte("project base"))
@@ -82,6 +84,7 @@ func TestSuppliedPlanLineage(t *testing.T) {
 }
 
 func TestReadPendingPlanChildren(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"valid", "policy changed", "manifest hash", "plan digest", "approval", "unsealed binding", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())

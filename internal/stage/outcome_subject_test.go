@@ -183,6 +183,7 @@ func prepareOutcomeCopies(t *testing.T, api client.Client, repo *gogit.Repositor
 }
 
 func TestReadOutcomeSubjectRetainsAcceptedChildrenWithoutAcceptingStage(t *testing.T) {
+	t.Parallel()
 	api, repo, project, scope, _ := outcomeSubjectFixture(t)
 	before := scope.DeepCopy()
 	refs, err := repo.Storer.IterReferences()
@@ -231,8 +232,10 @@ func TestReadOutcomeSubjectRetainsAcceptedChildrenWithoutAcceptingStage(t *testi
 }
 
 func TestReadOutcomeSubjectHoldsMissingOrConflictingEvidence(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"executor completed only", "forged Ready condition", "missing child", "replaced child", "changed plan", "missing admission", "Project billing hold", "Stage rescope hold", "rolled back integration", "symbolic integration branch", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			api, repo, project, scope, tasks := outcomeSubjectFixture(t)
 			ctx := context.Background()
 			update := func(object client.Object, status bool) {
@@ -298,8 +301,10 @@ func TestReadOutcomeSubjectHoldsMissingOrConflictingEvidence(t *testing.T) {
 }
 
 func TestReadOutcomeSubjectExplicitNoWorkStillRequiresIndependentCheck(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"valid", "missing declaration", "empty evidence", "missing evidence", "foreign evidence source"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			api, repo, project, scope, _ := outcomeSubjectFixture(t)
 			evidence := scope.Spec.Plan.Artifact
 			switch scenario {
@@ -379,8 +384,10 @@ func TestReadOutcomeSubjectExplicitNoWorkStillRequiresIndependentCheck(t *testin
 // context. Admission authorizes that context, so the outcome must carry it
 // with verified bytes while acceptance evidence stays inside the subject.
 func TestReadOutcomeSubjectCarriesAdmittedForeignContext(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"admitted import context", "foreign acceptance evidence", "unretained context"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			api, repo, project, scope, _ := outcomeSubjectFixture(t)
 			proof := scope.Spec.Plan.Artifact
 			imported := scope.Spec.Plan.Artifact

@@ -28,9 +28,11 @@ import (
 )
 
 func TestTaskExecutionHoldsAcrossAncestry(t *testing.T) {
+	t.Parallel()
 	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionRescopeHold, tidev1.ConditionCulled} {
 		for _, level := range []int{-1, 0, 1, 2, 3, 4} {
 			t.Run(fmt.Sprintf("%s/level=%d", hold, level), func(t *testing.T) {
+				t.Parallel()
 				ctx := context.Background()
 				c, task := taskAncestryFixture(t)
 				ancestry, err := ReadTaskAncestry(ctx, c, task)
@@ -69,6 +71,7 @@ func TestTaskExecutionHoldsAcrossAncestry(t *testing.T) {
 }
 
 func TestTaskExecutionHoldsRejectsCallerStatusAndVerificationPhase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	c, task := taskAncestryFixture(t)
 	task.Status.Conditions = []metav1.Condition{{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionTrue}}
@@ -91,8 +94,10 @@ func TestTaskExecutionHoldsRejectsCallerStatusAndVerificationPhase(t *testing.T)
 }
 
 func TestTaskExecutionHoldsRejectsDeclaredCullBeforeStatus(t *testing.T) {
+	t.Parallel()
 	for _, status := range []metav1.ConditionStatus{"", metav1.ConditionFalse, metav1.ConditionTrue} {
 		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			c, task := taskAncestryFixture(t)
 			if err := VerifyTaskExecutionHolds(ctx, c, task); err != nil {

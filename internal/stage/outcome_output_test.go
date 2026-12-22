@@ -91,6 +91,7 @@ func outcomeOutputFixture(t *testing.T) (*gogit.Repository, *tidev1.Stage, *Outc
 }
 
 func TestOutcomeOutputRetainsAndRecoversExactIndependentEvidence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo, scope, input, out, writer := outcomeOutputFixture(t)
 	before := scope.DeepCopy()
@@ -162,6 +163,7 @@ func prepareOutcomeOutputs(t *testing.T) outcomeOutputFactory {
 }
 
 func TestOutcomeOutputRejectsChangedObligations(t *testing.T) {
+	t.Parallel()
 	fixture := prepareOutcomeOutputs(t)
 	cases := []struct {
 		name   string
@@ -203,6 +205,7 @@ func TestOutcomeOutputRejectsChangedObligations(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			repo, scope, _, out, writer := fixture(t)
 			c.change(&out)
 			if _, err := writer.Persist(context.Background(), out); err == nil {
@@ -216,9 +219,11 @@ func TestOutcomeOutputRejectsChangedObligations(t *testing.T) {
 }
 
 func TestOutcomeOutputKeepsNegativeVerdictsAndFailureUsage(t *testing.T) {
+	t.Parallel()
 	fixture := prepareOutcomeOutputs(t)
 	for _, mode := range []string{"repairable", "blocked", "tool failure", "canonical whitespace", "lost response", "deleting cleanup"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			repo, scope, _, out, writer := fixture(t)
 			switch mode {
@@ -276,9 +281,11 @@ func TestOutcomeOutputKeepsNegativeVerdictsAndFailureUsage(t *testing.T) {
 }
 
 func TestRuntimeOutcomeOutputRejectsOmittedAndNoncanonicalWire(t *testing.T) {
+	t.Parallel()
 	fixture := prepareOutcomeOutputs(t)
 	for _, mode := range []string{"valid", "missing exit code", "missing command exit", "null command exit", "spaced null command exit", "spaced null usage", "wrong casing", "duplicate field", "unknown field", "invalid UTF-8", "symlink", "missing output"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			repo, scope, _, out, _ := fixture(t)
 			workspace := t.TempDir()
 			dir := filepath.Join(workspace, scope.Spec.ProjectRef.UID, "workspace", "envelopes", scope.Status.VerificationExecution.ID)
@@ -336,9 +343,11 @@ func TestRuntimeOutcomeOutputRejectsOmittedAndNoncanonicalWire(t *testing.T) {
 }
 
 func TestOutcomeOutputAuthorityAndRetainedProvenance(t *testing.T) {
+	t.Parallel()
 	fixture := prepareOutcomeOutputs(t)
 	for _, mode := range []string{"missing authority", "lost Lease", "deleting without cleanup", "reused child executor", "reused child verifier", "missing child receipt", "hash", "commit", "source", "attempt", "path", "indirect reference", "conflicting retry"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			repo, scope, input, out, writer := fixture(t)
 			switch mode {
@@ -413,6 +422,7 @@ func TestOutcomeOutputAuthorityAndRetainedProvenance(t *testing.T) {
 }
 
 func TestOutcomeOutputNoWorkJudgment(t *testing.T) {
+	t.Parallel()
 	_, _, input, out, _ := outcomeOutputFixture(t)
 	// Judgment-shape qualification only. This synthetic subject is never passed
 	// through retention, sealed-manifest admission, accounting or acceptance.
@@ -440,6 +450,7 @@ func TestOutcomeOutputNoWorkJudgment(t *testing.T) {
 }
 
 func TestOutcomeOutputWorkerWireRoundTrip(t *testing.T) {
+	t.Parallel()
 	repo, scope, input, _, writer := outcomeOutputFixture(t)
 	if path := os.Getenv("TIDE_EXPORT_OUTCOME_ENVELOPE"); path != "" {
 		envelope, err := input.Envelope(scope.Status.VerificationExecution)
@@ -481,9 +492,11 @@ func TestOutcomeOutputWorkerWireRoundTrip(t *testing.T) {
 }
 
 func TestOutcomeOutputPublicationSurvivesLostResponseAndRescope(t *testing.T) {
+	t.Parallel()
 	fixture := prepareOutcomeOutputs(t)
 	for _, mode := range []string{"normal", "lost response", "rescope", "deleting cleanup", "missing authority", "lost Lease", "Unknown immutable"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			repo, scope, _, out, writer := fixture(t)
 			api, _, _, _ := outcomeSubjectObjects(t)

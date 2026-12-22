@@ -26,8 +26,10 @@ import (
 )
 
 func TestStageImportCommittedReview(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"candidateOutput", "context", "missing target", "unmapped", "wrong content", "duplicate", "stale commit", "unknown field", "source reuse", "foreign prerequisite"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			repo, dir, artifact, _ := gitManifestFixture(t)
 			target := rootArtifactProject(artifact.Commit)
 			proposal := `{"manifestVersion":1,"childMode":"stages","children":[{"childKey":"review","spec":{"title":"New outcome","goal":"Check the candidate"}}]}`

@@ -34,9 +34,11 @@ import (
 )
 
 func TestSuppliedOutcomePlanProvenance(t *testing.T) {
+	t.Parallel()
 	subject := outcomeCheckInputFixture(t).Subject
 	for _, fault := range []string{"valid", "foreign", "mixed", "execution", "missing replacement", "unexpected replacement"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			s := *subject
 			plan := subject.Scope.PriorPlan.DeepCopy()
 			s.Scope.PriorPlan = plan
@@ -68,6 +70,7 @@ func TestSuppliedOutcomePlanProvenance(t *testing.T) {
 }
 
 func TestOutcomeCheckInputCompositionPreservesFreshBytesAndCanonicalIdentity(t *testing.T) {
+	t.Parallel()
 	input := outcomeCheckInputFixture(t)
 	raw, err := encodeOutcomeCheckInput(input)
 	if err != nil {
@@ -123,6 +126,7 @@ func outcomeCheckInputFixture(t *testing.T) *OutcomeCheckInput {
 }
 
 func TestOutcomeCheckInputStrictSnapshot(t *testing.T) {
+	t.Parallel()
 	input := outcomeCheckInputFixture(t)
 	raw, err := encodeOutcomeCheckInput(input)
 	if err != nil {
@@ -138,6 +142,7 @@ func TestOutcomeCheckInputStrictSnapshot(t *testing.T) {
 	}
 	for _, scenario := range []string{"unknown field", "duplicate field", "trailing JSON", "invalid UTF-8", "oversized", "version", "unsealed revision", "policy change", "missing ancestry", "cyclic ancestry", "wrong child revision", "missing acceptance", "duplicate child", "empty implicit work", "unpinned image", "unbounded caps", "credential injection"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			current, err := DecodeOutcomeCheckInput(raw)
 			if err != nil {
 				t.Fatal(err)
@@ -193,6 +198,7 @@ func TestOutcomeCheckInputStrictSnapshot(t *testing.T) {
 }
 
 func TestOutcomeCheckEnvelopeBindsIndependentStageRuntime(t *testing.T) {
+	t.Parallel()
 	input := outcomeCheckInputFixture(t)
 	raw, err := encodeOutcomeCheckInput(input)
 	if err != nil {

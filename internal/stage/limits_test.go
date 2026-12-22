@@ -23,6 +23,7 @@ import (
 )
 
 func TestResolveLimitsPreservesDefaultsAndExplicitOverrides(t *testing.T) {
+	t.Parallel()
 	defaults, err := ResolveLimits(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +42,7 @@ func TestResolveLimitsPreservesDefaultsAndExplicitOverrides(t *testing.T) {
 }
 
 func TestResolveLimitsRejectsInvalidValues(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"depth", "children", "stages", "tasks", "dependencies", "edges", "bytes"} {
 		for _, value := range []int32{0, 262145} {
 			input := &tidev1alpha3.StageLimits{}
@@ -68,6 +70,7 @@ func TestResolveLimitsRejectsInvalidValues(t *testing.T) {
 }
 
 func TestProjectDependenciesHonorConfiguredStructuralLimits(t *testing.T) {
+	t.Parallel()
 	root := graphScope("root", "Stage", graphProject())
 	child := graphScope("child", "Stage", root.Scope)
 	// Shape bounds a proposal alone exceeds fail closed; only a Project-wide

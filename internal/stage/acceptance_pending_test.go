@@ -54,6 +54,7 @@ func (r pendingAcceptanceReader) Get(ctx context.Context, key client.ObjectKey, 
 }
 
 func TestAcceptancePendingPreservesAuthorityFailures(t *testing.T) {
+	t.Parallel()
 	scheme := runtime.NewScheme()
 	if err := tidev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)

@@ -23,6 +23,7 @@ import (
 )
 
 func TestManifestProjectByteLimitCountsRawUTF8AndWhitespace(t *testing.T) {
+	t.Parallel()
 	raw := []byte(` {"manifestVersion":1,"childMode":"stages","children":[{"childKey":"work","spec":{"title":"Livré","goal":"Ship"}}]} `)
 	for _, limit := range []int32{int32(len(raw) - 1), int32(len(raw))} {
 		calls := 0
@@ -38,6 +39,7 @@ func TestManifestProjectByteLimitCountsRawUTF8AndWhitespace(t *testing.T) {
 }
 
 func TestManifestProjectChildLimitPrecedesCallbacks(t *testing.T) {
+	t.Parallel()
 	raw := []byte(`{"manifestVersion":1,"childMode":"stages","children":[{"childKey":"a","spec":{"title":"A","goal":"Ship"}},{"childKey":"b","spec":{"title":"B","goal":"Check"}}]}`)
 	calls := 0
 	got, err := DecodeStageProposalsWithLimits(raw, &tidev1alpha3.StageLimits{MaxChildren: new(int32(1))}, func(*StageProposal) error { calls++; return nil })
@@ -50,6 +52,7 @@ func TestManifestProjectChildLimitPrecedesCallbacks(t *testing.T) {
 }
 
 func TestProposalProjectDependencyLimitsPrecedeSemantics(t *testing.T) {
+	t.Parallel()
 	stage := []byte(`{"manifestVersion":1,"childMode":"stages","children":[{"childKey":"a","spec":{"title":"A","goal":"Ship","planningPrerequisites":[{"childKey":"b","evidence":"plan"},{"childKey":"c","evidence":"plan"}]}}]}`)
 	task := []byte(`{"manifestVersion":1,"childMode":"tasks","children":[{"childKey":"a","spec":{"promptPath":"work.json","filesTouched":["src/main.go"],"declaredOutputPaths":["out/result.txt"],"executionDependencies":[{"childKey":"b","evidence":"accepted"},{"childKey":"c","evidence":"accepted"}]}}]}`)
 	limits := &tidev1alpha3.StageLimits{MaxDependencies: new(int32(1))}
@@ -76,6 +79,7 @@ func TestProposalProjectDependencyLimitsPrecedeSemantics(t *testing.T) {
 }
 
 func TestManifestLimitsDoNotBypassValidation(t *testing.T) {
+	t.Parallel()
 	raw := []byte(`{"manifestVersion":1,"childMode":"tasks","children":[]}`)
 	for _, limits := range []*tidev1alpha3.StageLimits{nil, {MaxManifestBytes: new(int32(262145))}} {
 		if got, err := DecodeTaskProposalsWithLimits(raw, limits, nil); got != nil || err == nil {

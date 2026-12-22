@@ -94,6 +94,7 @@ func stagePrerequisiteTaskFixture(t *testing.T, deeper ...bool) (client.Client, 
 }
 
 func TestTaskInputAcceptsNativeStagePrerequisite(t *testing.T) {
+	t.Parallel()
 	api, repo, _, stages, task := stagePrerequisiteTaskFixture(t)
 	ctx := context.Background()
 	runtime := syntheticNestedRuntime()
@@ -157,6 +158,7 @@ func (r *prerequisiteLateChangeReader) Get(ctx context.Context, key client.Objec
 }
 
 func TestTaskInputFencesStagePrerequisiteAfterBaseSelection(t *testing.T) {
+	t.Parallel()
 	api, repo, _, stages, task := stagePrerequisiteTaskFixture(t)
 	runtime := syntheticNestedRuntime()
 	r := &prerequisiteLateChangeReader{Client: api, changed: stages[1].DeepCopy(), owner: client.ObjectKeyFromObject(task)}
@@ -167,6 +169,7 @@ func TestTaskInputFencesStagePrerequisiteAfterBaseSelection(t *testing.T) {
 }
 
 func TestAcceptedStagePrerequisiteRejectsChangedEvidence(t *testing.T) {
+	t.Parallel()
 	api, repo, project, stages, task := stagePrerequisiteTaskFixture(t)
 	ctx := context.Background()
 	for _, fault := range []string{"valid", "UID", "Project", "namespace", "revision", "evidence kind", "target kind", "missing acceptance", "forged Ready", "missing charge", "missing output", "missing loop", "authored goal", "culled"} {
@@ -265,6 +268,7 @@ func TestAcceptedStagePrerequisiteRejectsChangedEvidence(t *testing.T) {
 }
 
 func TestTaskInputStagePrerequisiteSnapshots(t *testing.T) {
+	t.Parallel()
 	api, repo, _, _, task := stagePrerequisiteTaskFixture(t)
 	runtime := syntheticNestedRuntime()
 	input, err := NewTaskInput(context.Background(), api, repo, task, runtime.Provider, runtime.Image, runtime.Caps)

@@ -40,6 +40,7 @@ func plannerArtifactFixture(t *testing.T) (PlannerArtifactWriter, string) {
 }
 
 func TestPlannerArtifactsPersistCompleteProposalWithoutMovingBranch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	writer, dir := plannerArtifactFixture(t)
 	out := plannerEnvelopeFixture(t)
@@ -97,6 +98,7 @@ func TestPlannerArtifactsPersistCompleteProposalWithoutMovingBranch(t *testing.T
 }
 
 func TestPlannerPromptChangeChangesDigestAndCannotRewriteExecution(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	writer, _ := plannerArtifactFixture(t)
 	out := plannerEnvelopeFixture(t)
@@ -128,8 +130,10 @@ func TestPlannerPromptChangeChangesDigestAndCannotRewriteExecution(t *testing.T)
 }
 
 func TestPlannerArtifactsRecoverLostRetentionResponse(t *testing.T) {
+	t.Parallel()
 	for _, after := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before write", true: "lost response"}[after], func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			writer, dir := plannerArtifactFixture(t)
 			out := plannerEnvelopeFixture(t)
@@ -155,6 +159,7 @@ func TestPlannerArtifactsRecoverLostRetentionResponse(t *testing.T) {
 }
 
 func TestPlannerArtifactsStopWhenCurrentInputFenceFails(t *testing.T) {
+	t.Parallel()
 	writer, _ := plannerArtifactFixture(t)
 	out := plannerEnvelopeFixture(t)
 	calls := 0

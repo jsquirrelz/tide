@@ -50,6 +50,7 @@ func rootIntentFixture(t *testing.T) (RootIntentWriter, *publicationTestWriter, 
 }
 
 func TestRootIntentRecoversLostStatusResponse(t *testing.T) {
+	t.Parallel()
 	coordinator, writer, project := rootIntentFixture(t)
 	lost := errors.New("lost pending response")
 	writer.lost = lost
@@ -74,8 +75,10 @@ func TestRootIntentRecoversLostStatusResponse(t *testing.T) {
 }
 
 func TestRootIntentRejectsChangedPendingInputs(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"outcome", "policy", "base", "project UID"} {
 		t.Run(field, func(t *testing.T) {
+			t.Parallel()
 			coordinator, writer, project := rootIntentFixture(t)
 			current, err := coordinator.Ensure(context.Background(), project)
 			if err != nil {
@@ -112,8 +115,10 @@ func TestRootIntentRejectsChangedPendingInputs(t *testing.T) {
 }
 
 func TestRootIntentFencesPolicyOwnershipAndStatusConflicts(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"policy changes", "ownership lost", "API conflict"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			coordinator, writer, project := rootIntentFixture(t)
 			switch failure {
 			case "policy changes":
@@ -161,6 +166,7 @@ func TestRootIntentFencesPolicyOwnershipAndStatusConflicts(t *testing.T) {
 }
 
 func TestExplicitRootAdmission(t *testing.T) {
+	t.Parallel()
 	const manifest = `{"manifestVersion":1,"childMode":"stages","children":[
 		{"childKey":"left","spec":{"title":"Left","goal":"Produce left"}},
 		{"childKey":"right","spec":{"title":"Right","goal":"Produce right","executionDependencies":[{"childKey":"left","evidence":"accepted"}]}}
@@ -171,6 +177,7 @@ func TestExplicitRootAdmission(t *testing.T) {
 		"self dependency": "child cannot depend on itself", "cycle": "project dependency barrier cycle", "duplicate key": "invalid or duplicate manifest child key", "oversized": "exceeds configured byte limit"}
 	for _, scenario := range []string{"retry", "wrong digest", "wrong base", "missing dependency", "empty", "self dependency", "cycle", "duplicate key", "oversized"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			intent, writer, project := rootIntentFixture(t)
 			ctx := context.Background()
 			tree, err := intent.Repository.Worktree()

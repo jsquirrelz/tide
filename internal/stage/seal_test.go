@@ -33,6 +33,7 @@ func sealFixture() (tidev1alpha3.ScopeRef, tidev1alpha3.ScopeRef, tidev1alpha3.S
 }
 
 func TestMaterializationSealHasStableCanonicalIdentity(t *testing.T) {
+	t.Parallel()
 	project, parent, key, manifest, bindings := sealFixture()
 	got, err := MaterializationSeal(project, parent, key, manifest, bindings)
 	if err != nil {
@@ -51,6 +52,7 @@ func TestMaterializationSealHasStableCanonicalIdentity(t *testing.T) {
 }
 
 func TestMaterializationSealBindsMaterialAndIncarnations(t *testing.T) {
+	t.Parallel()
 	project, parent, key, manifest, bindings := sealFixture()
 	original, err := MaterializationSeal(project, parent, key, manifest, bindings)
 	if err != nil {
@@ -82,8 +84,10 @@ func TestMaterializationSealBindsMaterialAndIncarnations(t *testing.T) {
 }
 
 func TestMaterializationSealRequiresExactManifestMembership(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{"missing", "extra", "wrong key", "wrong kind", "duplicate UID", "duplicate key", "nil spec", "parent UID"} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			project, parent, key, manifest, bindings := sealFixture()
 			switch mutation {
 			case "missing":
@@ -111,6 +115,7 @@ func TestMaterializationSealRequiresExactManifestMembership(t *testing.T) {
 }
 
 func TestMaterializationSealKeepsNestedPlanRevisionSeparate(t *testing.T) {
+	t.Parallel()
 	project, parent, key, manifest, bindings := sealFixture()
 	manifest.ChildMode = "stages"
 	for n := range bindings {
@@ -129,6 +134,7 @@ func TestMaterializationSealKeepsNestedPlanRevisionSeparate(t *testing.T) {
 }
 
 func TestMaterializationSealHandlesRootAndEmptyManifestBindings(t *testing.T) {
+	t.Parallel()
 	project, _, key, manifest, bindings := sealFixture()
 	if got, err := MaterializationSeal(project, project, key, manifest, bindings); got != "" || err == nil {
 		t.Fatal("Project root accepted Task children")

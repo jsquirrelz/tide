@@ -86,6 +86,7 @@ func publicationFixture(t *testing.T) (AdmissionPublisher, *publicationTestWrite
 }
 
 func TestPublishAdmissionRecoversLostResponse(t *testing.T) {
+	t.Parallel()
 	p, writer, parent, children := publicationFixture(t)
 	seal := strings.Repeat("e", 64)
 	lost := errors.New("response lost after status commit")
@@ -114,6 +115,7 @@ func TestPublishAdmissionRecoversLostResponse(t *testing.T) {
 }
 
 func TestPublishAdmissionReturnsParentConflictWithoutRetry(t *testing.T) {
+	t.Parallel()
 	p, writer, parent, children := publicationFixture(t)
 	writer.race = true
 	if got, err := p.Publish(context.Background(), parent, strings.Repeat("e", 64), children); got != nil || !apierrors.IsConflict(err) || writer.updates != 1 {
@@ -129,6 +131,7 @@ func TestPublishAdmissionReturnsParentConflictWithoutRetry(t *testing.T) {
 }
 
 func TestPublishAdmissionRejectsChangedChildFence(t *testing.T) {
+	t.Parallel()
 	p, writer, parent, children := publicationFixture(t)
 	var task tidev1alpha3.Task
 	key := client.ObjectKey{Namespace: parent.Namespace, Name: children[0].Binding.Scope.Name}
@@ -145,6 +148,7 @@ func TestPublishAdmissionRejectsChangedChildFence(t *testing.T) {
 }
 
 func TestPublishAdmissionRechecksValidatorBeforeWrite(t *testing.T) {
+	t.Parallel()
 	p, writer, parent, children := publicationFixture(t)
 	changed := errors.New("Project admission ownership changed")
 	calls := 0
@@ -161,8 +165,10 @@ func TestPublishAdmissionRechecksValidatorBeforeWrite(t *testing.T) {
 }
 
 func TestPublishAdmissionRequiresValidatorAndCompleteIntent(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"validator", "version", "pending", "seal", "manifest"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			p, writer, parent, children := publicationFixture(t)
 			seal := strings.Repeat("e", 64)
 			switch failure {
@@ -185,6 +191,7 @@ func TestPublishAdmissionRequiresValidatorAndCompleteIntent(t *testing.T) {
 }
 
 func TestPublishProjectRootIsAtomicAndImmutable(t *testing.T) {
+	t.Parallel()
 	p, writer, stage, _ := publicationFixture(t)
 	var project tidev1alpha3.Project
 	projectKey := client.ObjectKey{Namespace: stage.Namespace, Name: stage.Spec.ProjectRef.Name}
@@ -221,6 +228,7 @@ func TestPublishProjectRootIsAtomicAndImmutable(t *testing.T) {
 }
 
 func TestPublicationRejectsMissingRequiredApproval(t *testing.T) {
+	t.Parallel()
 	publisher, writer, parent, children := publicationFixture(t)
 	parent.Spec.Policy = &tidev1alpha3.StagePolicy{Approval: &tidev1alpha3.StageApprovalPolicy{Mode: new(approvalModeRequired)}}
 	if err := writer.client.Update(context.Background(), parent); err != nil {
@@ -241,8 +249,10 @@ func TestPublicationRejectsMissingRequiredApproval(t *testing.T) {
 }
 
 func TestPublicationRequiresFreshCompletePolicy(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"missing resolver", "incomplete policy", "changed before write", "reader failure"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			publisher, writer, parent, children := publicationFixture(t)
 			calls := 0
 			publisher.Policy = func(context.Context, *tidev1alpha3.Stage) (ResolvedPolicy, error) {

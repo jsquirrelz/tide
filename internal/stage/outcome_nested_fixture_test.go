@@ -40,6 +40,7 @@ import (
 // This archive contains only the wholly synthetic nestedOutcomeFixture. It
 // carries no Kind objects, provider credentials or prior private runtime packet.
 func TestNestedOutcomeWireFixture(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, _, stages := nestedOutcomeFixture(t, true)
 	scope, runtime := stages[0], syntheticNestedRuntime()

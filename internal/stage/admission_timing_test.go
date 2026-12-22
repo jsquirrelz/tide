@@ -56,6 +56,7 @@ func (r *timingRecords) require(t *testing.T, operation, status string) {
 }
 
 func TestAdmissionTimingParityAndPrivacy(t *testing.T) {
+	t.Parallel()
 	sentinel := errors.New("TOKEN_SECRET_ARGS_ENV_SENTINEL")
 	for _, enabled := range []bool{false, true} {
 		for _, failure := range []error{nil, sentinel, context.Canceled, context.DeadlineExceeded, ErrAdmissionLeaseBusy} {
@@ -111,6 +112,7 @@ func TestAdmissionTimingParityAndPrivacy(t *testing.T) {
 }
 
 func TestAdmissionTimingPreservesPanic(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []bool{false, true} {
 		r := &timingRecords{}
 		ctx := WithAdmissionTiming(context.Background(), r.add)
@@ -132,6 +134,7 @@ func TestAdmissionTimingPreservesPanic(t *testing.T) {
 }
 
 func TestAdmissionTimingNativeRemainsIndependent(t *testing.T) {
+	t.Parallel()
 	repo, h, _, dir := observationFixture(t)
 	r := &timingRecords{}
 	ctx := WithAdmissionTiming(context.Background(), r.add)
@@ -178,6 +181,7 @@ func (w timingFailureWriter) Update(ctx context.Context, obj client.Object, opts
 	return w.Writer.Update(ctx, obj, opts...)
 }
 func TestAdmissionTimingSessionBoundaries(t *testing.T) {
+	t.Parallel()
 	t.Run("success", func(t *testing.T) {
 		lease, _ := sessionFixture(t)
 		r := &timingRecords{}
@@ -192,6 +196,7 @@ func TestAdmissionTimingSessionBoundaries(t *testing.T) {
 	})
 	for _, releaseOnly := range []bool{false, true} {
 		t.Run(map[bool]string{false: "refresh-error", true: "release-error"}[releaseOnly], func(t *testing.T) {
+			t.Parallel()
 			lease, _ := sessionFixture(t)
 			sentinel := errors.New("TOKEN_SECRET_ARGS_ENV_SENTINEL")
 			lease.store.Writer = timingFailureWriter{lease.store.Writer, sentinel, releaseOnly}
@@ -231,6 +236,7 @@ func TestAdmissionTimingSessionBoundaries(t *testing.T) {
 }
 
 func TestAdmissionTimingActualBusyAcquisition(t *testing.T) {
+	t.Parallel()
 	store, _, project, _ := admissionLeaseFixture(t)
 	if _, err := store.Acquire(context.Background(), project, "first"); err != nil {
 		t.Fatal(err)
@@ -246,6 +252,7 @@ func TestAdmissionTimingActualBusyAcquisition(t *testing.T) {
 }
 
 func TestAdmissionTimingInitialReadCancellation(t *testing.T) {
+	t.Parallel()
 	lease, _ := sessionFixture(t)
 	r := &timingRecords{}
 	ctx, cancel := context.WithCancel(WithAdmissionTiming(context.Background(), r.add))
@@ -260,6 +267,7 @@ func TestAdmissionTimingInitialReadCancellation(t *testing.T) {
 }
 
 func TestAdmissionTimingNativeCancellation(t *testing.T) {
+	t.Parallel()
 	repo, h, _, _ := observationFixture(t)
 	r := &timingRecords{}
 	ctx, cancel := context.WithCancel(WithAdmissionTiming(context.Background(), r.add))
@@ -280,6 +288,7 @@ func TestAdmissionTimingNativeCancellation(t *testing.T) {
 }
 
 func TestAdmissionTimingPreparationPhases(t *testing.T) {
+	t.Parallel()
 	for _, op := range []string{"preparation-input", "intent-persist", "loop-append", "task-proof-unbuffered", "task-proof-noncanonical", "task-proof-reuse", "task-proof-read"} {
 		records := &timingRecords{}
 		ctx := WithAdmissionTiming(context.Background(), records.add)

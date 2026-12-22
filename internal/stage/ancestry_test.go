@@ -60,6 +60,7 @@ func ancestryReader(t *testing.T, project *tidev1alpha3.Project, stages []*tidev
 }
 
 func TestReadAncestryResolvesOrderedPolicy(t *testing.T) {
+	t.Parallel()
 	project, stages := ancestryFixture(t, 4)
 	project.Spec.StageDefaults = &tidev1alpha3.StagePolicy{Approval: &tidev1alpha3.StageApprovalPolicy{Mode: new(approvalModeRequired)}}
 	stages[0].Spec.Policy = &tidev1alpha3.StagePolicy{Verification: &tidev1alpha3.StageVerificationPolicy{MaxRepairAttempts: new(int32(4))}}
@@ -87,6 +88,7 @@ func TestReadAncestryResolvesOrderedPolicy(t *testing.T) {
 }
 
 func TestReadAncestryRejectsInvalidMembership(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, want string
 		mutate     func(*tidev1alpha3.Project, []*tidev1alpha3.Stage, *tidev1alpha3.Stage)
@@ -134,6 +136,7 @@ func TestReadAncestryRejectsInvalidMembership(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			project, stages := ancestryFixture(t, 3)
 			proposed := stages[2].DeepCopy()
 			tc.mutate(project, stages, proposed)
@@ -148,8 +151,10 @@ func TestReadAncestryRejectsInvalidMembership(t *testing.T) {
 }
 
 func TestReadAncestryCreateAndHardDepthLimit(t *testing.T) {
+	t.Parallel()
 	for _, depth := range []int{1, 4, 5} {
 		t.Run(fmt.Sprint(depth), func(t *testing.T) {
+			t.Parallel()
 			project, stages := ancestryFixture(t, depth)
 			proposed := stages[depth-1].DeepCopy()
 			proposed.UID = ""

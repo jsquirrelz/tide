@@ -25,8 +25,10 @@ import (
 )
 
 func TestProposedCapacityIncludesPendingBatchOnce(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"at limit", "over limit", "history", "recovered batch", "lowered limit"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			inventory, proposals := graphProposals(t)
 			inventory.Project.Spec.StageLimits = &tidev1.StageLimits{MaxActiveTasks: new(int32(2)), MaxActiveStages: new(int32(1))}
 			if scenario == "over limit" || scenario == "lowered limit" {
@@ -67,6 +69,7 @@ func TestProposedCapacityIncludesPendingBatchOnce(t *testing.T) {
 }
 
 func TestPlannerStageCapacityIncludesParent(t *testing.T) {
+	t.Parallel()
 	inventory := currentGraphFixture(t)
 	inventory.Tasks = nil
 	inventory.Stages[0].Spec.Plan = nil

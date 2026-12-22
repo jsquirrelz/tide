@@ -36,6 +36,7 @@ func pendingObjectFixture(t *testing.T, mode string) (*tidev1alpha3.Project, *ti
 }
 
 func TestBuildPendingTaskDerivesMembershipAndOwnsValues(t *testing.T) {
+	t.Parallel()
 	project, parent, key := pendingObjectFixture(t, "tasks")
 	child := ManifestChild[TaskProposal]{ChildKey: "work", Spec: &TaskProposal{PromptPath: "envelopes/work.json", FilesTouched: []string{"src/main.go"}, DeclaredOutputPaths: []string{"out/result.txt"}, Gate: "approve", Caps: &tidev1alpha3.Caps{InputTokens: 900}, ExecutionDependencies: []ProposalPrerequisite{{ChildKey: "other", Evidence: "accepted"}}}}
 	got, err := BuildPendingTask(project, parent, key, child)
@@ -64,6 +65,7 @@ func TestBuildPendingTaskDerivesMembershipAndOwnsValues(t *testing.T) {
 }
 
 func TestBuildPendingStageSupportsRootAndNestedParents(t *testing.T) {
+	t.Parallel()
 	project, parent, key := pendingObjectFixture(t, "stages")
 	project.Status.StageRootPending = parent.Status.PendingRevision.DeepCopy()
 	child := ManifestChild[StageProposal]{ChildKey: "work", Spec: &StageProposal{Title: "Ship outcome", Goal: "Verify result", Policy: &tidev1alpha3.StagePolicy{Verification: &tidev1alpha3.StageVerificationPolicy{Enabled: new(false)}}, PlanningPrerequisites: []ProposalPrerequisite{{ChildKey: "other", Evidence: "plan"}}}}
@@ -99,6 +101,7 @@ func TestBuildPendingStageSupportsRootAndNestedParents(t *testing.T) {
 }
 
 func TestBuildPendingChildrenRequireCurrentUnsealedParent(t *testing.T) {
+	t.Parallel()
 	child := ManifestChild[TaskProposal]{ChildKey: "work", Spec: &TaskProposal{PromptPath: "envelopes/work.json"}}
 	cases := []struct {
 		name   string
@@ -130,6 +133,7 @@ func TestBuildPendingChildrenRequireCurrentUnsealedParent(t *testing.T) {
 }
 
 func TestPendingNameFencesIdentityAndRevision(t *testing.T) {
+	t.Parallel()
 	project, parent, key := pendingObjectFixture(t, "tasks")
 	child := ManifestChild[TaskProposal]{ChildKey: "work", Spec: &TaskProposal{PromptPath: "envelopes/work.json"}}
 	original, err := BuildPendingTask(project, parent, key, child)

@@ -46,6 +46,7 @@ func taskAncestryFixture(t *testing.T) (client.Client, *tidev1alpha3.Task) {
 }
 
 func TestReadTaskAncestryAllowsPendingMaterialization(t *testing.T) {
+	t.Parallel()
 	c, task := taskAncestryFixture(t)
 	got, err := ReadTaskAncestry(context.Background(), c, task)
 	if err != nil {
@@ -67,6 +68,7 @@ func TestReadTaskAncestryAllowsPendingMaterialization(t *testing.T) {
 }
 
 func TestReadTaskAncestryRejectsInvalidReferences(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, want string
 		change     func(*tidev1alpha3.Task)
@@ -83,6 +85,7 @@ func TestReadTaskAncestryRejectsInvalidReferences(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			c, task := taskAncestryFixture(t)
 			tc.change(task)
 			got, err := ReadTaskAncestry(context.Background(), c, task)
@@ -95,8 +98,10 @@ func TestReadTaskAncestryRejectsInvalidReferences(t *testing.T) {
 }
 
 func TestReadTaskAncestryRejectsChangedParent(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"revision", "digest", "mode", "project", "ancestor"} {
 		t.Run(field, func(t *testing.T) {
+			t.Parallel()
 			c, task := taskAncestryFixture(t)
 			var parent tidev1alpha3.Stage
 			name := task.Spec.StageRef.Name
@@ -138,6 +143,7 @@ func (r failedAncestryReader) Get(context.Context, client.ObjectKey, client.Obje
 }
 
 func TestReadTaskAncestryPropagatesReadFailure(t *testing.T) {
+	t.Parallel()
 	c, task := taskAncestryFixture(t)
 	cause := errors.New("API unavailable")
 	for _, existing := range []bool{true, false} {
@@ -157,8 +163,10 @@ func TestReadTaskAncestryPropagatesReadFailure(t *testing.T) {
 // instead of failing, so error backoff never silences the reconciler. A moved
 // revision without that sealed record still fails closed.
 func TestReadTaskAncestryParksSupersededRevision(t *testing.T) {
+	t.Parallel()
 	for _, record := range []string{"superseded", "unsealed", "other digest", "absent"} {
 		t.Run(record, func(t *testing.T) {
+			t.Parallel()
 			c, task := taskAncestryFixture(t)
 			var parent tidev1alpha3.Stage
 			if err := c.Get(context.Background(), client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.StageRef.Name}, &parent); err != nil {
@@ -204,6 +212,7 @@ func TestReadTaskAncestryParksSupersededRevision(t *testing.T) {
 // A dependent pinned to a retired Task sees a revision mismatch, the same
 // hold as a pin to a superseded Stage, never the Task's own parked outcome.
 func TestAcceptedTaskPrerequisiteReportsSupersededRevision(t *testing.T) {
+	t.Parallel()
 	c, task := taskAncestryFixture(t)
 	var parent tidev1alpha3.Stage
 	if err := c.Get(context.Background(), client.ObjectKey{Namespace: task.Namespace, Name: task.Spec.StageRef.Name}, &parent); err != nil {

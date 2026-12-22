@@ -41,6 +41,7 @@ func materializerFixture(t *testing.T) (PendingBatchMaterializer, *pendingTestWr
 }
 
 func TestMaterializeRecoversInterruptedCreateBatch(t *testing.T) {
+	t.Parallel()
 	m, writer, proposals := materializerFixture(t)
 	lost := errors.New("lost create response")
 	writer.lostResponse = lost
@@ -72,6 +73,7 @@ func TestMaterializeRecoversInterruptedCreateBatch(t *testing.T) {
 }
 
 func TestMaterializeRecoversInterruptedDependencyBatch(t *testing.T) {
+	t.Parallel()
 	m, creator, proposals := materializerFixture(t)
 	// Pre-create through the same protocol so the fault affects only updates.
 	for _, proposal := range proposals {
@@ -92,9 +94,11 @@ func TestMaterializeRecoversInterruptedDependencyBatch(t *testing.T) {
 }
 
 func TestMaterializeRejectsBeforeCreates(t *testing.T) {
+	t.Parallel()
 	// A manifest names its refusal, as the API does for the same graph.
 	for failure, want := range map[string]string{"missing validator": "", "proposal rejected": "Project limit exceeded", "unresolved key": "unresolved manifest child key", "cycle": "project dependency barrier cycle", "self edge": "child cannot depend on itself", "duplicate key": ""} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			m, writer, proposals := materializerFixture(t)
 			switch failure {
 			case "missing validator":
@@ -122,6 +126,7 @@ func TestMaterializeRejectsBeforeCreates(t *testing.T) {
 }
 
 func TestMaterializeValidatesResolvedBatchBeforeFinalization(t *testing.T) {
+	t.Parallel()
 	m, writer, proposals := materializerFixture(t)
 	rejected := errors.New("expanded Project graph cycle")
 	m.ValidateResolved = func(ctx context.Context, intents []PendingChildIntent) error {

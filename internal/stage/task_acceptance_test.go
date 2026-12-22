@@ -205,8 +205,10 @@ func assertTaskInputPrerequisiteBindings(t *testing.T, input *TaskInput) {
 }
 
 func TestTaskAcceptanceContract(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"Stage checks", "Task override", "disabled still requires checks", "missing checks", "superseded contract", "artifact traversal", "duplicate artifacts", "too many commands"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			input := &TaskInput{Spec: tidev1.TaskSpec{DeclaredOutputPaths: []string{"out.txt"}}, Policy: ResolvePolicy(PolicyLayer{Policy: &tidev1.StagePolicy{Verification: &tidev1.StageVerificationPolicy{GateCommand: new("stage-check"), Commands: new([]string{"stage-extra"}), RequiredArtifacts: new([]string{"evidence.txt"})}}})}
 			want := []string{"stage-check", "stage-extra"}
 			switch scenario {

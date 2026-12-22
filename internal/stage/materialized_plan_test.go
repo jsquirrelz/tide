@@ -28,8 +28,10 @@ import (
 )
 
 func TestMaterializedStagePlan(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"admitted", "pending", "child planning", "title", "changed goal", "missing", "replaced", "dependencies", "extra", "pending child planning", "race"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			repo, project, stages := containingAdmissionFixture(t)
 			parent := stages[0]
 			seal := parent.Status.AdmittedRevision.Seal
@@ -86,6 +88,7 @@ func TestMaterializedStagePlan(t *testing.T) {
 // replacement owns admission. A culled child or a completed rescope that cannot
 // be verified is a failure, never a hold.
 func TestReplacementMemberHoldsOnlyAProgressingRescope(t *testing.T) {
+	t.Parallel()
 	req := tidev1.StageRescope{RequestID: "drain", From: tidev1.StageRevisionKey{Revision: 1}, ToRevision: 2, Mode: "drain"}
 	progress := func(state string) *tidev1.StageRescopeStatus {
 		return &tidev1.StageRescopeStatus{RequestID: req.RequestID, From: req.From, ToRevision: req.ToRevision, State: state}
@@ -112,6 +115,7 @@ func TestReplacementMemberHoldsOnlyAProgressingRescope(t *testing.T) {
 		}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			child := &tidev1.Stage{Spec: tidev1.StageSpec{Rescope: req.DeepCopy()}}
 			tc.change(child)
 			got, err := verifiedReplacementMember(context.Background(), nil, nil, &tidev1.Stage{}, child)

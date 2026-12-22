@@ -41,6 +41,7 @@ func plannerEnvelopeFixture(t *testing.T) dispatch.EnvelopeOut {
 }
 
 func TestDecodePlannerEnvelopeValidatesWholeBatch(t *testing.T) {
+	t.Parallel()
 	out := plannerEnvelopeFixture(t)
 	calls := 0
 	got, err := DecodePlannerEnvelope(out, nil, func(p *PlannerProposal) error {
@@ -63,8 +64,10 @@ func TestDecodePlannerEnvelopeValidatesWholeBatch(t *testing.T) {
 }
 
 func TestDecodePlannerEnvelopeRejectsPartialAndMalformedProposals(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{"legacy", "failed", "wrong version", "missing prompt", "extra prompt", "empty manifest", "duplicate acceptance", "no acceptance", "field case", "duplicate JSON", "unicode bytes", "manifest limit", "bad evidence", "trailing JSON"} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			out := plannerEnvelopeFixture(t)
 			var wire plannerProposalWire
 			if err := json.Unmarshal(out.StageProposal, &wire); err != nil {
@@ -119,6 +122,7 @@ func TestDecodePlannerEnvelopeRejectsPartialAndMalformedProposals(t *testing.T) 
 }
 
 func TestDecodePlannerNoWorkStillRequiresEvidenceValidation(t *testing.T) {
+	t.Parallel()
 	out := plannerEnvelopeFixture(t)
 	var wire plannerProposalWire
 	if err := json.Unmarshal(out.StageProposal, &wire); err != nil {

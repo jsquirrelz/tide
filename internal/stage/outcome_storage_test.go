@@ -47,6 +47,7 @@ func outcomeStorageFixture(t *testing.T) (client.Client, *gogit.Repository, *tid
 }
 
 func TestOutcomeInputCheckFencesGitDuringAuthorityCallback(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, repo, scope, input, writer := outcomeStorageFixture(t)
 	child := input.Subject.Children[0]
@@ -60,6 +61,7 @@ func TestOutcomeInputCheckFencesGitDuringAuthorityCallback(t *testing.T) {
 }
 
 func TestOutcomeInputRetainsExactSnapshotAndHistoricalEvidence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, scope, input, writer := outcomeStorageFixture(t)
 	before := scope.DeepCopy()
@@ -171,6 +173,7 @@ func TestOutcomeInputRejectsChangedProvenanceAndPublicationCuts(t *testing.T) {
 }
 
 func TestOutcomeExecutionLostResponseLifecycleAndReplacementFence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, _, scope, input, inputWriter := outcomeStorageFixture(t)
 	ref, err := inputWriter.Persist(ctx, scope, input)
@@ -244,6 +247,7 @@ func TestOutcomeExecutionRejectsChangedReceiptAndAuthority(t *testing.T) {
 	t.Parallel()
 	for _, fault := range []string{"identity", "input", "revision", "early reservation", "early running", "early charge", "counter", "missing seal", "stale version", "changed owner", "cancelled", "changed charge"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			api, _, scope, input, inputWriter := outcomeStorageFixture(t)
 			ref, err := inputWriter.Persist(ctx, scope, input)
@@ -320,6 +324,7 @@ func TestOutcomeExecutionRejectsChangedReceiptAndAuthority(t *testing.T) {
 }
 
 func TestOutcomeExecutionRecoveryDuringRescopeAndDeletion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, scope, input, writer := outcomeStorageFixture(t)
 	ref, err := writer.Persist(ctx, scope, input)

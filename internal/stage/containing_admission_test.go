@@ -154,8 +154,10 @@ func containingAdmissionFixture(t *testing.T, defaults ...*tidev1.StagePolicy) (
 }
 
 func TestContainingAdmissionChecksCompleteSeals(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{"valid", "missing sibling", "replaced sibling", "root seal", "nested seal", "root policy", "parent plan", "stale read", "moved Project", "unsealed parent", "owner"} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			repo, project, stages := containingAdmissionFixture(t)
 			switch mutation {
 			case "missing sibling":

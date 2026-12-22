@@ -87,6 +87,7 @@ func assertTaskCheckRetention(t *testing.T, source client.Client, originalRepo *
 	fixture := prepareTaskCheckRetention(t, source, originalRepo, original, integration.BaseCommit)
 	for _, scenario := range []string{"approved", "repairable", "tool failure", "Unknown", "lost output response", "lost archive response", "conflicting charge", "missing charge", "stale owner", "missing authority", "changed owner", "deleting owner", "missing executor archive", "missing output", "symbolic archive", "inventory changed", "union bound", "unarchived acknowledged", "deleted owner", "replacement", "intent replacement", "lost replacement response", "executor replacement", "lost publication response", "fractional completion", "unstarted failure"} {
 		t.Run("check retention/"+scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			api, repo, task, checkInput := fixture(t)
 			input := checkInput.Subject

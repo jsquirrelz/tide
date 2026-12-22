@@ -206,6 +206,7 @@ func TestVerificationLoopHoldsMissingOrLateAuthority(t *testing.T) {
 	cases := []string{"unknown role", "foreign Stage", "foreign Project", "wrong input", "wrong owner", "wrong attempt", "wrong time", "gap", "reserved", "started", "bound Job", "settled", "missing callback", "lost Lease", "source changed", "retained output", "retained charge"}
 	for _, fault := range cases {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			f := loopFromOutput(t, fixture)
 			switch fault {
@@ -302,6 +303,7 @@ func TestVerificationLoopRejectsMalformedRetainedEvents(t *testing.T) {
 	cases := []string{"trailing object", "duplicate key", "unknown key", "wrong case", "null previous", "null repair", "null member", "null sequence", "foreign Project", "wrong member", "wrong input", "invalid UTF8", "byte bound", "symbolic file", "executable file", "extra file", "wrong lineage", "missing object", "indirect ref", "missing ref"}
 	for _, fault := range cases {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			f := loopFromOutput(t, fixture)
 			ref, err := f.writer.Append(ctx, f.scope, f.event)
@@ -419,6 +421,7 @@ func TestVerificationLoopRepairPlanRequiresExactNativeProposal(t *testing.T) {
 	t.Parallel()
 	for _, fault := range []string{"valid", "digest", "acceptance", "artifact bytes", "manifest bytes", "missing proposal", "indirect proposal", "proposal changed", "wrong lineage", "unsettled"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			w, status, scope, input, _ := plannerInputFixture(t)
 			config, err := w.Repository.Config()
@@ -513,6 +516,7 @@ func TestVerificationLoopTaskMembersRequireNativeExecutorInput(t *testing.T) {
 	for _, role := range []string{"executor", verificationLoopTaskCheck} {
 		for _, fault := range []string{"valid", "missing executor input ref", "indirect executor input ref"} {
 			t.Run(role+"/"+fault, func(t *testing.T) {
+				t.Parallel()
 				_, repo, _, scope, tasks := outcomeSubjectFixture(t)
 				task := tasks[0]
 				executor := task.Status.StageExecution
@@ -550,6 +554,7 @@ func TestVerificationLoopNativeTaskProposalKeepsAcceptedDependencies(t *testing.
 	t.Parallel()
 	for _, fault := range []string{"valid", "missing acceptance", "wrong integration", "wrong dependency revision"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			_, repo, _, _, tasks := outcomeSubjectFixture(t)
 			task := tasks[0]
 			input, err := readVerificationLoopTaskInput(context.Background(), repo, tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, task.Status.StageExecution.Input)

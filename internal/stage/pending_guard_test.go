@@ -44,6 +44,7 @@ func pendingGuardFixture(t *testing.T) (PendingAdmissionGuard, client.Client, *t
 }
 
 func TestPendingAdmissionGuardDrivesChildStore(t *testing.T) {
+	t.Parallel()
 	guard, c, desired := pendingGuardFixture(t)
 	writer := &pendingTestWriter{Client: c}
 	store := PendingChildStore{Reader: c, Writer: writer, CheckPending: guard.Check}
@@ -61,8 +62,10 @@ func TestPendingAdmissionGuardDrivesChildStore(t *testing.T) {
 }
 
 func TestPendingAdmissionGuardRejectsChangedParentState(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"Project UID", "parent UID", "proposal", "pending", "admitted", "ancestry"} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			guard, c, desired := pendingGuardFixture(t)
 			if change == "Project UID" {
 				var project tidev1alpha3.Project
@@ -102,6 +105,7 @@ func TestPendingAdmissionGuardRejectsChangedParentState(t *testing.T) {
 }
 
 func TestPendingAdmissionGuardRejectsWrongBatchBeforeReads(t *testing.T) {
+	t.Parallel()
 	guard, _, desired := pendingGuardFixture(t)
 	calls := 0
 	guard.CheckExclusive = func(context.Context) error { calls++; return nil }
@@ -112,6 +116,7 @@ func TestPendingAdmissionGuardRejectsWrongBatchBeforeReads(t *testing.T) {
 }
 
 func TestPendingAdmissionGuardRechecksExclusiveOwnership(t *testing.T) {
+	t.Parallel()
 	guard, _, desired := pendingGuardFixture(t)
 	lost := errors.New("Project admission ownership lost")
 	calls := 0
@@ -132,6 +137,7 @@ func TestPendingAdmissionGuardRechecksExclusiveOwnership(t *testing.T) {
 }
 
 func TestPendingAdmissionGuardSupportsProjectRoot(t *testing.T) {
+	t.Parallel()
 	guard, c, _ := pendingGuardFixture(t)
 	var project tidev1alpha3.Project
 	if err := c.Get(context.Background(), client.ObjectKey{Namespace: guard.Namespace, Name: guard.Project.Name}, &project); err != nil {

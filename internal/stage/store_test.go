@@ -78,6 +78,7 @@ func pendingStoreFixture(t *testing.T, existing ...client.Object) (PendingChildS
 }
 
 func TestPendingStoreRecoversLostCreateResponse(t *testing.T) {
+	t.Parallel()
 	store, writer, desired := pendingStoreFixture(t)
 	lost := errors.New("response lost after commit")
 	writer.lostResponse = lost
@@ -103,6 +104,7 @@ func TestPendingStoreRecoversLostCreateResponse(t *testing.T) {
 }
 
 func TestPendingStoreChecksAlreadyExistsRace(t *testing.T) {
+	t.Parallel()
 	_, _, desired := pendingStoreFixture(t)
 	existing := desired.DeepCopy()
 	existing.UID = "original-child"
@@ -118,6 +120,7 @@ func TestPendingStoreChecksAlreadyExistsRace(t *testing.T) {
 }
 
 func TestPendingStoreRejectsCollisionsWithoutWriting(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		change func(*tidev1alpha3.Task)
@@ -133,6 +136,7 @@ func TestPendingStoreRejectsCollisionsWithoutWriting(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			_, _, desired := pendingStoreFixture(t)
 			existing := desired.DeepCopy()
 			existing.UID = "existing-child"
@@ -149,6 +153,7 @@ func TestPendingStoreRejectsCollisionsWithoutWriting(t *testing.T) {
 }
 
 func TestPendingStoreRechecksAdmissionBeforeCreate(t *testing.T) {
+	t.Parallel()
 	store, writer, desired := pendingStoreFixture(t)
 	changed := errors.New("parent revision changed")
 	checks := 0
@@ -172,6 +177,7 @@ func TestPendingStoreRechecksAdmissionBeforeCreate(t *testing.T) {
 }
 
 func TestPendingStorePreservesResolvedDependencies(t *testing.T) {
+	t.Parallel()
 	_, _, desired := pendingStoreFixture(t)
 	existing := desired.DeepCopy()
 	existing.UID = "existing-child"
@@ -189,6 +195,7 @@ func TestPendingStorePreservesResolvedDependencies(t *testing.T) {
 }
 
 func TestPendingStorePreservesStageDisplayAndDependencyProgress(t *testing.T) {
+	t.Parallel()
 	project, parent, key := pendingObjectFixture(t, "stages")
 	desired, err := BuildPendingStage(project, parent, key, ManifestChild[StageProposal]{ChildKey: "nested", Spec: &StageProposal{Title: "Authored title", Goal: "Verify outcome"}})
 	if err != nil {
@@ -210,6 +217,7 @@ func TestPendingStorePreservesStageDisplayAndDependencyProgress(t *testing.T) {
 }
 
 func TestPendingStoreReadFailureDoesNotCreate(t *testing.T) {
+	t.Parallel()
 	store, writer, desired := pendingStoreFixture(t)
 	cause := errors.New("authoritative read unavailable")
 	store.Reader = failedAncestryReader{Reader: writer.Client, cause: cause}

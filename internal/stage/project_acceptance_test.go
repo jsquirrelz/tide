@@ -79,6 +79,7 @@ func TestProjectAcceptanceRejectsChangedRootMembership(t *testing.T) {
 	acceptSyntheticNestedStage(t, seed, original, scopes[0], syntheticNestedRuntime())
 	for _, fault := range []string{"missing root", "wrong root UID", "changed root key", "changed policy", "changed child", "pending accounting", "missing charge"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			api, repo, project, stages := copyNestedOutcome(t, original, owner, scopes)
 			root := stages[0]

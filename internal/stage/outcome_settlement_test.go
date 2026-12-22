@@ -71,6 +71,7 @@ func settlementFromOutput(t *testing.T, output outcomeOutputFactory) (client.Cli
 }
 
 func TestOutcomeSettlementRetainsOriginalChargeAndSurvivesDeletion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, scope, input, writer := outcomeSettlementFixture(t)
 	before := scope.DeepCopy()
@@ -121,6 +122,7 @@ func TestOutcomeSettlementRetainsOriginalChargeAndSurvivesDeletion(t *testing.T)
 }
 
 func TestOutcomeSettlementLostRetentionResponse(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, repo, scope, input, writer := outcomeSettlementFixture(t)
 	lost := errors.New("lost outcome archive response")
@@ -147,8 +149,10 @@ func TestOutcomeSettlementLostRetentionResponse(t *testing.T) {
 }
 
 func TestOutcomeSettlementUnknownAndUnstartedCharges(t *testing.T) {
+	t.Parallel()
 	for _, started := range []bool{false, true} {
 		t.Run(map[bool]string{false: "unstarted zero", true: "started conservative"}[started], func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			api, _, scope, _, writer := outcomeSettlementFixture(t)
 			e := scope.Status.VerificationExecution
@@ -175,6 +179,7 @@ func TestOutcomeSettlementRejectsUnprovenChargesOrAuthority(t *testing.T) {
 	fixture := prepareOutcomeOutputs(t)
 	for _, fault := range []string{"unsettled", "missing cost", "negative cost", "priced mismatch", "unreserved charge", "Unknown undercoverage", "missing input", "missing output", "missing authority", "missing protection", "stale version", "lost Lease", "source changed"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			api, repo, scope, _, writer := settlementFromOutput(t, fixture)
 			e := scope.Status.VerificationExecution
@@ -245,6 +250,7 @@ func TestOutcomeSettlementRejectsUnprovenChargesOrAuthority(t *testing.T) {
 }
 
 func TestOutcomeSettlementInventoryRetainsOriginalAttribution(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, scope, input, writer := outcomeSettlementFixture(t)
 	empty, err := ReadOutcomeSettlementInventory(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, 4)
@@ -386,6 +392,7 @@ func TestOutcomeSettlementRejectsMalformedRetainedArchive(t *testing.T) {
 	fixture := prepareOutcomeOutputs(t)
 	for _, fault := range []string{"trailing object", "duplicate key", "unknown key", "wrong case", "missing cost", "null cost", "invalid UTF8", "byte bound", "symbolic file", "executable file", "wrong lineage", "changed ancestry", "foreign Project", "conflicting charge", "missing object", "missing ref", "wrong namespace", "wrong owner"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			_, repo, scope, input, writer := settlementFromOutput(t, fixture)
 			ref, err := writer.Persist(ctx, scope)
@@ -472,6 +479,7 @@ func TestOutcomeSettlementRejectsMalformedRetainedArchive(t *testing.T) {
 }
 
 func TestOutcomeSettlementFencesReplacementAgainstExactArchive(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, scope, input, writer := outcomeSettlementFixture(t)
 	planner := scope.Status.PlannerExecution.DeepCopy()
@@ -524,6 +532,7 @@ func (s *outcomeUnconditionalWriteGuard) SetReference(ref *plumbing.Reference) e
 }
 
 func TestOutcomeSettlementRequiresAtomicReferencePublication(t *testing.T) {
+	t.Parallel()
 	_, repo, scope, _, writer := outcomeSettlementFixture(t)
 	copyRepo := *repo
 	fs := repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()
@@ -535,6 +544,7 @@ func TestOutcomeSettlementRequiresAtomicReferencePublication(t *testing.T) {
 }
 
 func TestOutcomeSettlementRecoversDeletingOwnerAndRejectsConflictingRetry(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, scope, _, writer := outcomeSettlementFixture(t)
 	if err := api.Delete(ctx, scope); err != nil {

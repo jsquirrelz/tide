@@ -59,6 +59,7 @@ func setReference(t *testing.T, repo *gogit.Repository, ref *plumbing.Reference)
 }
 
 func TestReadReplacementAcceptsRetainedProposalOffBranch(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	repo, project, proposal, plan := proposalLineageFixture(t)
 	if err := verifyReplacementLineage(ctx, repo, project, proposal.Commit, plan(&proposal)); err == nil || !strings.Contains(err.Error(), "does not contain") {
@@ -75,9 +76,11 @@ func TestReadReplacementAcceptsRetainedProposalOffBranch(t *testing.T) {
 }
 
 func TestReadReplacementRejectsUnauthenticatedRetainedProposal(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	for _, fault := range []string{"different hash", "symbolic", "other Project", "not descended from base", "plan outside commit", "integration tip"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			repo, project, proposal, plan := proposalLineageFixture(t)
 			commit, binding := proposal.Commit, plan(&proposal)
 			name := pkggit.RescopeProposalReference(string(project.UID), commit)

@@ -26,12 +26,14 @@ import (
 )
 
 func TestResolvePrerequisitesPinsTargetRevision(t *testing.T) {
+	t.Parallel()
 	owner := tidev1alpha3.ScopeRef{Kind: "Stage", Name: "owner", UID: "owner-uid"}
 	for _, tc := range []struct {
 		kind     string
 		revision int64
 	}{{"Stage", 3}, {"Task", 7}} {
 		t.Run(tc.kind, func(t *testing.T) {
+			t.Parallel()
 			binding := ChildBinding{ChildKey: "target", Scope: tidev1alpha3.ScopeRef{Kind: tc.kind, Name: "target", UID: "target-uid"}, Revision: tc.revision}
 			refs := []ProposalPrerequisite{{ChildKey: "target", Evidence: "accepted"}}
 			got, err := ResolvePrerequisites(owner, refs, []ChildBinding{binding}, true)
@@ -50,6 +52,7 @@ func TestResolvePrerequisitesPinsTargetRevision(t *testing.T) {
 }
 
 func TestResolvePrerequisitesRejectsAmbiguousBindings(t *testing.T) {
+	t.Parallel()
 	owner := tidev1alpha3.ScopeRef{Kind: "Task", Name: "owner", UID: "owner-uid"}
 	target := ChildBinding{ChildKey: "target", Scope: tidev1alpha3.ScopeRef{Kind: "Task", Name: "target", UID: "target-uid"}, Revision: 7}
 	for _, tc := range []struct {
@@ -67,6 +70,7 @@ func TestResolvePrerequisitesRejectsAmbiguousBindings(t *testing.T) {
 		{"missing UID", nil, []ChildBinding{{ChildKey: "target", Scope: tidev1alpha3.ScopeRef{Kind: "Task", Name: "target"}, Revision: 7}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := ResolvePrerequisites(owner, tc.refs, tc.bindings, false)
 			if got != nil || err == nil {
 				t.Fatalf("invalid resolution returned %+v, %v", got, err)
@@ -76,6 +80,7 @@ func TestResolvePrerequisitesRejectsAmbiguousBindings(t *testing.T) {
 }
 
 func TestValidateChildGraphRejectsLocalCycle(t *testing.T) {
+	t.Parallel()
 	bindings := []ChildBinding{
 		{ChildKey: "a", Scope: tidev1alpha3.ScopeRef{Kind: "Stage", Name: "a", UID: "a-uid"}, Revision: 1},
 		{ChildKey: "b", Scope: tidev1alpha3.ScopeRef{Kind: "Stage", Name: "b", UID: "b-uid"}, Revision: 2},

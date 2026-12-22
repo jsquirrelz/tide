@@ -31,8 +31,10 @@ import (
 )
 
 func TestTaskOutputPublication(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"success", "subsecond completion", "failure", "lost status response", "authority lost after storage", "missing receipt", "authority lost", "conflicting published receipt", "stale task"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			w, out, _ := taskOutputFixture(t)
 			if scenario == "subsecond completion" {

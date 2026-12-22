@@ -53,6 +53,7 @@ func plannerExecutionFixture(t *testing.T) (PlannerExecutionStore, *publicationT
 }
 
 func TestPlannerExecutionLostResponseAndLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, writer, scope, record := plannerExecutionFixture(t)
 	lost := errors.New("response lost")
@@ -103,8 +104,10 @@ func TestPlannerExecutionLostResponseAndLifecycle(t *testing.T) {
 }
 
 func TestPlannerExecutionRejectsUnsafeTransitions(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"input", "owner", "counter", "rewind", "job replacement", "early settlement", "missing output", "foreign output", "terminal rewrite", "unsettled replacement"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			store, writer, scope, record := plannerExecutionFixture(t)
 			current, err := store.Write(ctx, scope, record)
@@ -172,8 +175,10 @@ func TestPlannerExecutionRejectsUnsafeTransitions(t *testing.T) {
 }
 
 func TestPlannerExecutionFencesAndConflict(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"lease", "conflict", "stale caller"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			store, writer, scope, record := plannerExecutionFixture(t)
 			switch fault {
 			case "lease":
@@ -204,6 +209,7 @@ func TestPlannerExecutionFencesAndConflict(t *testing.T) {
 }
 
 func TestPlannerExecutionIdentityBindsInputs(t *testing.T) {
+	t.Parallel()
 	_, _, scope, first := plannerExecutionFixture(t)
 	same, err := NewPlannerExecution(scope, first.Input, 1, 1, first.RequestedAt)
 	if err != nil || !reflect.DeepEqual(first, same) {
@@ -218,6 +224,7 @@ func TestPlannerExecutionIdentityBindsInputs(t *testing.T) {
 }
 
 func TestPlannerReservationReceiptRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, writer, scope, record := plannerExecutionFixture(t)
 	current, err := store.Write(ctx, scope, record)
