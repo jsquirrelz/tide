@@ -196,7 +196,14 @@ var _ = Describe("Stage cull", Label("envtest", "stage-cull"), func() {
 		DeferCleanup(func() {
 			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, pod, client.Preconditions{UID: &pod.UID}, client.GracePeriodSeconds(0)))).To(Succeed())
 		})
-		Eventually(func() error { _, err := sr.Reconcile(ctx, ctrl.Request{NamespacedName: root}); return err }, "10s", "200ms").Should(MatchError(ContainSubstring("unbound Task Pod")))
+		// The orphan holds the cull as a polled wait, published on the root, not as a failure.
+		Eventually(func(g Gomega) {
+			result, err := sr.Reconcile(ctx, ctrl.Request{NamespacedName: root})
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(result.RequeueAfter).To(BeNumerically(">", 0))
+			g.Expect(k8sClient.Get(ctx, root, target)).To(Succeed())
+			g.Expect(meta.FindStatusCondition(target.Status.Conditions, "Waiting")).To(HaveField("Reason", "ExecutionActive"))
+		}, "10s", "200ms").Should(Succeed())
 		refresh()
 		Expect(task.Status.StageExecution.Settled).To(BeFalse())
 		Expect(store.ReservedFor(e.ID)).To(Equal(int64(250)))
