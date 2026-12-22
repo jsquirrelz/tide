@@ -16,8 +16,11 @@ LISTED = [MODULE + p for p in ("api/v1alpha3", "cmd/manager", "internal/budget",
                                "test/integration/envtest", "test/integration/kind")]
 
 
+UNITS = (["hot-package"], ["base-package"])
+
+
 def selected(fail_fast=False):
-    return fast.groups("timeout", "python", "npm", "ginkgo", Path("/logs"), ["unit-package"], fail_fast)
+    return fast.groups("timeout", "python", "npm", "ginkgo", Path("/logs"), UNITS, fail_fast)
 
 
 def steps():
@@ -29,14 +32,26 @@ def by_name(fail_fast=False):
 
 
 class Packages(unittest.TestCase):
+    DEPS = {MODULE + "cmd/manager": [MODULE + "internal/controller", MODULE + "api/v1alpha3"],
+            MODULE + "internal/budget": [MODULE + "internal/stage"],
+            MODULE + "pkg/gitfake": [MODULE + "internal/stagefake"],
+            MODULE + "api/v1alpha3": []}
+
     def test_unit_matches_test_only_and_leaves_owned_and_full_gate_packages_out(self):
-        unit = fast.go_packages(LISTED)
-        # The slowest unit packages start first.
-        self.assertEqual(unit, [MODULE + p for p in ("internal/budget", "api/v1alpha3", "cmd/manager", "pkg/gitfake")])
+        hot, base = fast.go_packages(LISTED, self.DEPS)
+        # The slowest unit packages start first; only tests importing a Stage
+        # or controller package wait for the shared compile.
+        self.assertEqual(hot, [MODULE + p for p in ("internal/budget", "cmd/manager")])
+        self.assertEqual(base, [MODULE + p for p in ("api/v1alpha3", "pkg/gitfake")])
 
     def test_a_missing_owned_package_fails_closed(self):
         with self.assertRaises(SystemExit):
-            fast.go_packages([p for p in LISTED if not p.endswith("internal/stage")])
+            fast.go_packages([p for p in LISTED if not p.endswith("internal/stage")], self.DEPS)
+
+    def test_test_imports_reads_each_test_binary(self):
+        deps = fast.test_imports([MODULE + "pkg/dag"])
+        self.assertIn(MODULE + "pkg/dag", deps)
+        self.assertNotIn(MODULE + "internal/stage", deps[MODULE + "pkg/dag"])
 
     def test_makefile_runs_the_loop(self):
         makefile = (fast.ROOT / "Makefile").read_text()
@@ -47,7 +62,7 @@ class Packages(unittest.TestCase):
 
 class Commands(unittest.TestCase):
     def test_every_argument_is_a_string_even_for_a_built_ginkgo_path(self):
-        built = fast.groups("timeout", "python", "npm", Path("/logs/ginkgo"), Path("/logs"), ["unit-package"])
+        built = fast.groups("timeout", "python", "npm", Path("/logs/ginkgo"), Path("/logs"), UNITS)
         for name, _, _, command in built:
             for arg in command:
                 self.assertIsInstance(arg, str, f"{name}: {arg!r}")
@@ -131,10 +146,10 @@ class Groups(unittest.TestCase):
 
     def test_only_go_and_ginkgo_groups_wait_for_the_build(self):
         built = {name for name, *_ in steps()}
-        for name, kind, _, _ in selected():
-            needs = set(fast.NEEDS.get(name, ()))
-            self.assertLessEqual(needs, built, name)
-            self.assertEqual(bool(needs), kind in ("go", "ginkgo") or name == "vet", name)
+        waiting = {name for name, *_ in selected() if fast.NEEDS.get(name)}
+        for name in waiting:
+            self.assertLessEqual(set(fast.NEEDS[name]), built, name)
+        self.assertEqual(waiting, {"unit", "stage", "controller-tests", "vet", "controller-specs", "envtest"})
         self.assertEqual(set(fast.NEEDS["controller-specs"]), {"ginkgo-cli", "controller-suite"})
         self.assertEqual(set(fast.NEEDS["envtest"]), {"ginkgo-cli", "envtest-suite"})
 
@@ -160,7 +175,8 @@ class Groups(unittest.TestCase):
             return [name for name, *_ in fast.with_steps(run_prelive.choose(selected(), only, "test-fast"), steps())]
         self.assertEqual(names(["worker"])[:1], ["worker-1"])
         self.assertEqual(names(["envtest"]), ["ginkgo-cli", "compile", "envtest-suite", "envtest"])
-        self.assertEqual(names(["git"]), ["compile", "git"])
+        self.assertEqual(names(["git"]), ["git"])
+        self.assertEqual(names(["unit"]), ["compile", "unit", "unit-base"])
         everything = names([])
         self.assertEqual(everything[:4], [name for name, *_ in steps()])
 

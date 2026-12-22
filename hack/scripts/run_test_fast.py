@@ -4,8 +4,9 @@ Build steps run beside the groups as groups of their own. The compile step
 compiles every Go package and test variant once, so the Go groups share its
 cache instead of compiling the same packages side by side; each Ginkgo suite
 links once it is done. A group waits only for the steps it needs: the Python
-workers and the dashboard tests start at once and overlap the compilation, and
-each Ginkgo suite starts as soon as its own binary is linked.
+workers, the dashboard tests and the Go tests that import no Stage or controller
+package (git, unit-base) start at once and overlap the compilation, and each
+Ginkgo suite starts as soon as its own binary is linked.
 Each group starts once the measured cores of the running groups leave
 room for its own, longest measured wall first, within a budget of twice the
 host's logical CPUs (TEST_FAST_CPUS overrides it). Every group prints its wall time, the loop
@@ -57,7 +58,11 @@ NICE = 10
 # matching make test-only's package filter.
 OWN_GROUP = re.compile(r"/internal/(controller|stage)(/|$)|/pkg/git(/|$)|/test/integration/envtest(/|$)")
 FULL_GATE_ONLY = re.compile(r"/e2e(/|$)|/test/integration/kind(/|$)")
-# The unit group's slowest packages, started first so none of them starts last.
+# Unit packages whose tests import one of these wait for the shared compile;
+# the rest start at once in unit-base, so a change to the Stage or controller
+# packages, the usual edit, rebuilds nothing they use.
+HOT = re.compile(r"/internal/(controller|stage)$")
+# The unit groups' slowest packages, started first so none of them starts last.
 UNIT_FIRST = ("/test/qualification/stagecpu/nativeaudit", "/internal/budget", "/cmd/tide-push",
               "/internal/dispatch/podjob")
 UNIT_PROCS = 6
@@ -75,12 +80,13 @@ MEASURED = {
     "git": (1.0, 147),
     "controller-specs": (4.2, 139),
     "unit": (2.0, 262),
+    "unit-base": (2.0, 200),
     "web": (2.4, 112),
     **{f"worker-{n}": (1.0, 45) for n in range(1, WORKER_SHARDS + 1)},
     "vet": (1.3, 12),
 }
 COSTS = {name: cores for name, (cores, _) in MEASURED.items()}
-GO_GROUPS = ("unit", "stage", "git", "controller-tests", "vet")
+GO_GROUPS = ("unit", "stage", "controller-tests", "vet")
 # The build steps each group waits for.
 NEEDS = {
     "controller-suite": ("compile",),
@@ -126,9 +132,10 @@ def skip(*names):
     return "^(" + "|".join(names) + ")$"
 
 
-def go_packages(listed):
-    """Split go list ./... output into the unit group's packages; fail closed on
-    a package no group would run."""
+def go_packages(listed, deps):
+    """Split go list ./... output into the unit groups' packages: those whose
+    test binary imports a HOT package, and the rest. deps maps a package to its
+    test binary's imports. Fail closed on a package no group would run."""
     unit, owned = [], set()
     listed = sorted(listed, key=lambda package: not package.endswith(UNIT_FIRST))
     for package in listed:
@@ -141,7 +148,20 @@ def go_packages(listed):
     missing = {"internal/controller", "internal/stage", "pkg/git", "test/integration/envtest"} - owned
     if missing or not unit:
         raise SystemExit(f"go list is missing test packages: {', '.join(sorted(missing)) or 'unit'}")
-    return unit
+    hot = [package for package in unit if any(HOT.search(dep) for dep in deps.get(package, ()))]
+    return hot, [package for package in unit if package not in hot]
+
+
+def test_imports(packages):
+    """Each package's test binary imports, from one go list."""
+    listed = subprocess.check_output(["go", "list", "-test", "-f", "{{.ImportPath}}{{range .Deps}} {{.}}{{end}}",
+                                      *packages], cwd=ROOT, text=True)
+    deps = {}
+    for line in listed.splitlines():
+        name, *imports = line.split()
+        if name.endswith(".test"):
+            deps[name.removesuffix(".test")] = imports
+    return deps
 
 
 def verifier_tests():
@@ -149,7 +169,7 @@ def verifier_tests():
                   for path in (ROOT / "cmd/tide-langgraph-verifier/verifier/tests").glob("test_*.py"))
 
 
-def groups(timeout, python, npm, ginkgo, directory, unit, fail_fast=False):
+def groups(timeout, python, npm, ginkgo, directory, units, fail_fast=False):
     # Groups yield the CPU to the build steps, whose links gate the Ginkgo suites.
     watchdog = ["nice", "-n", str(NICE), timeout, runner.WATCHDOG]
     go = [*watchdog, "go", "test", *GO_FLAGS, *(["-failfast"] if fail_fast else [])]
@@ -164,8 +184,12 @@ def groups(timeout, python, npm, ginkgo, directory, unit, fail_fast=False):
         ("controller-tests", "go", ROOT, [*go, "./internal/controller", "-skip",
                                           skip(GINKGO_TEST, *FULL_GATE_TESTS["controller-tests"])]),
         ("stage", "go", ROOT, [*go, "./internal/stage/...", "-skip", skip(*FULL_GATE_TESTS["stage"])]),
-        ("unit", "go", ROOT, [*go, f"-p={UNIT_PROCS}", "-short", "-skip", skip(*FULL_GATE_TESTS["unit"]), *unit]),
     ]
+    for name, packages in zip(("unit", "unit-base"), units):
+        if not packages:
+            continue
+        result.append((name, "go", ROOT, [*go, f"-p={UNIT_PROCS}", "-short", "-skip", skip(*FULL_GATE_TESTS["unit"]),
+                                          *packages]))
     for n, shard in enumerate(runner.shards(verifier_tests(), WORKER_SHARDS), 1):
         result.append((f"worker-{n}", "pytest", ROOT / "cmd/tide-langgraph-verifier",
                        [*watchdog, python, "-m", "pytest", "-q", "-p", "no:cacheprovider",
@@ -221,9 +245,9 @@ def main():
     env = {**os.environ, "GOFLAGS": os.environ.get("GOFLAGS", "-p=2")}
     fail_fast = "--fail-fast" in sys.argv[1:]
     listed = subprocess.check_output(["go", "list", "./..."], cwd=ROOT, text=True).split()
-    unit = go_packages(listed)
+    units = go_packages(listed, test_imports([p for p in listed if not FULL_GATE_ONLY.search(p)]))
     start = time.monotonic()
-    chosen = runner.choose(groups(timeout, python, npm, directory / "ginkgo", directory, unit, fail_fast),
+    chosen = runner.choose(groups(timeout, python, npm, directory / "ginkgo", directory, units, fail_fast),
                            [name for name in sys.argv[1:] if not name.startswith("-")], "test-fast")
     selected = with_steps(chosen, steps(timeout, directory, [p for p in listed if not FULL_GATE_ONLY.search(p)], cpus))
     print(f"CPU budget: {cpus} cores", flush=True)
