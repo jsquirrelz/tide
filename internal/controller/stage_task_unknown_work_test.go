@@ -46,8 +46,10 @@ func unknownTaskWorkFixture(t *testing.T) (client.WithWatch, *tidev1.Task, *batc
 }
 
 func TestStageTaskUnknownWorkIdentity(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"active", "absent", "terminal", "terminal active Pod", "terminal stopped Pod", "orphan Pod", "conflicting Pod", "wrong Job UID", "wrong owner", "wrong estimate", "wrong role", "wrong attempt", "wrong Project", "stale Task", "missing protection", "truncated", "Job changed during scan"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			c, task, job := unknownTaskWorkFixture(t)
 			switch scenario {
@@ -141,9 +143,11 @@ func TestStageTaskUnknownWorkIdentity(t *testing.T) {
 }
 
 func TestStageTaskUnknownWorkDeleteRecovery(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Job", "Pod"} {
 		for _, after := range []bool{false, true} {
 			t.Run(kind+map[bool]string{false: " before commit", true: " after commit"}[after], func(t *testing.T) {
+				t.Parallel()
 				ctx := context.Background()
 				c, task, job := unknownTaskWorkFixture(t)
 				original := task.Status.StageExecution.DeepCopy()
@@ -193,8 +197,10 @@ func TestStageTaskUnknownWorkDeleteRecovery(t *testing.T) {
 }
 
 func TestStageTaskUnknownWorkRequiresCleanupAuthority(t *testing.T) {
+	t.Parallel()
 	for _, absent := range []bool{false, true} {
 		t.Run(map[bool]string{false: "lost Lease", true: "missing authority"}[absent], func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			c, task, job := unknownTaskWorkFixture(t)
 			r := &TaskReconciler{Client: c, Deps: TaskReconcilerDeps{CompletionReader: c}}
@@ -213,6 +219,7 @@ func TestStageTaskUnknownWorkRequiresCleanupAuthority(t *testing.T) {
 }
 
 func TestStageTaskMissingExactChargeHoldsRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	c, task, _ := unknownTaskWorkFixture(t)
 	task.Status.StageExecution.SettledCostCents = nil
@@ -229,6 +236,7 @@ func TestStageTaskMissingExactChargeHoldsRecovery(t *testing.T) {
 }
 
 func TestStageTaskUnknownWorkDeletingOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	c, task, job := unknownTaskWorkFixture(t)
 	if err := c.Delete(ctx, task); err != nil {

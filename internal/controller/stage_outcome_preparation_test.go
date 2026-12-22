@@ -369,6 +369,7 @@ func TestStageOutcomePreparationHoldsChangedAuthority(t *testing.T) {
 	t.Parallel()
 	for _, scenario := range []string{"disabled", "recovery", "pending usage", "Stage protection", "Project protection", "lost Lease", "Project billing", "Stage verification halt", "planner unsettled", "changed accepted child", "loop budget zero", "loop estimate above cap", "workspace unbound", "signing identity", "memory"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			r, repo, project, scope, tasks := configuredOutcomePreparation(t)
 			ctx := context.Background()
 			lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "held-fixture")
@@ -466,8 +467,10 @@ func TestStageOutcomePreparationEstimateEquality(t *testing.T) {
 }
 
 func TestStageTaskNotificationTargetsOriginalContainingStage(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"current", "old revision still wakes original", "replaced parent", "foreign Project", "legacy", "no Project", "no Stage"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			r, _, _, scope, tasks := configuredOutcomePreparation(t)
 			task := tasks[0].DeepCopy()
 			switch scenario {
@@ -533,6 +536,7 @@ func TestStageOutcomeReconcileHoldsUnarchivedHistoricalPlanner(t *testing.T) {
 	t.Parallel()
 	for _, scenario := range []string{"different producer", "different digest", "different revision", "missing admission", "missing plan"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			r, _, _, scope, _ := configuredOutcomePreparation(t)
 			ctx := context.Background()
 			key := client.ObjectKeyFromObject(scope)

@@ -44,6 +44,7 @@ import (
 )
 
 func TestNativeTaskAcceptanceWakesDependents(t *testing.T) {
+	t.Parallel()
 	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
 	projectRef := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
 	root := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "root", Namespace: "test", UID: "root-uid"}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: projectRef}}
@@ -83,6 +84,7 @@ func TestNativeTaskAcceptanceWakesDependents(t *testing.T) {
 }
 
 func TestNativeStageAcceptanceWakesTaskDependents(t *testing.T) {
+	t.Parallel()
 	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
 	projectRef := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
 	root := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "root", Namespace: "test", UID: "root-uid"}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: projectRef}}
@@ -134,6 +136,7 @@ func TestNativeStageAcceptanceWakesTaskDependents(t *testing.T) {
 // acceptance or plan. A change to the awaited scope wakes exactly those Stages,
 // so a waiting Stage never sits out its polling interval.
 func TestNativeScopeEvidenceWakesStageDependents(t *testing.T) {
+	t.Parallel()
 	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
 	projectRef := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
 	stage := func(name string, parent tidev1.ScopeRef) *tidev1.Stage {
@@ -210,6 +213,7 @@ func (r nativeDependentListReader) List(ctx context.Context, list client.ObjectL
 }
 
 func TestNativeTaskEvidenceWatchPredicate(t *testing.T) {
+	t.Parallel()
 	old := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "first", Namespace: "test", UID: "first-uid"}, Spec: tidev1.TaskSpec{StageRef: &tidev1.TaskStageRef{UID: "parent-uid", Revision: 1}}, Status: tidev1.TaskStatus{Conditions: []metav1.Condition{{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending"}}}}
 	predicate := newStatusPhaseOrDepsChangedPredicate()
 	for _, test := range []struct {
@@ -242,6 +246,7 @@ func TestNativeTaskEvidenceWatchPredicate(t *testing.T) {
 }
 
 func TestNativeStageEvidenceWatchPredicate(t *testing.T) {
+	t.Parallel()
 	old := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "first", Namespace: "test", UID: "first-uid"}, Status: tidev1.StageStatus{Conditions: []metav1.Condition{{Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageAcceptancePending"}}}}
 	predicate := newNativeStageEvidenceChangedPredicate()
 	for _, test := range []struct {
@@ -304,8 +309,10 @@ func contendedNativeTask(t *testing.T) (*TaskReconciler, client.Client, *tidev1.
 }
 
 func TestNativeTaskWaitsForStagePrerequisiteBeforeLease(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"inherited", "direct", "replaced", "revised", "missing", "outcome started"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			r, c, parent, task := contendedNativeTask(t)
 			for _, obj := range []client.Object{parent, task} {
@@ -363,6 +370,7 @@ func TestNativeTaskWaitsForStagePrerequisiteBeforeLease(t *testing.T) {
 }
 
 func TestNativeTaskLeaseContentionIsARecordedHold(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, c, _, task := contendedNativeTask(t)
 	result, err := reconcileExit(r.reconcileStageTaskAdmission(ctx, task))

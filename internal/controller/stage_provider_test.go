@@ -31,6 +31,7 @@ import (
 )
 
 func TestStageProviderUsesDedicatedConfiguration(t *testing.T) {
+	t.Parallel()
 	var project tidev1.Project
 	if err := json.Unmarshal([]byte(`{"spec":{"subagent":{"model":"global-model","image":"global-image","levels":{"stage":{"model":"stage-model","image":"stage-image","vendor":"openai","params":{"temperature":"0"}},"plan":{"model":"legacy-model","image":"legacy-image"}}}}}`), &project); err != nil {
 		t.Fatal(err)
@@ -52,6 +53,7 @@ func TestStageProviderUsesDedicatedConfiguration(t *testing.T) {
 }
 
 func TestStageProviderEndpointAndFallback(t *testing.T) {
+	t.Parallel()
 	profile := pkgdispatch.InferenceEndpoint{Name: "stage-profile", Model: "profile-model", Protocol: "openai-chat", Revision: "v1"}
 	defaults := ProviderDefaults{Endpoints: map[string]pkgdispatch.InferenceEndpoint{"stage-profile": profile}, Models: map[string]string{"stage": "stage-default", "plan": "legacy-default"}, Image: "default-image"}
 	project := &tidev1.Project{}

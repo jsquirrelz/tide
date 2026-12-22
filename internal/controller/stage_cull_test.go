@@ -40,8 +40,13 @@ import (
 )
 
 func TestStageCullUnstartedOutcome(t *testing.T) {
-	t.Run("reserved", func(t *testing.T) { assertUnstartedOutcomeCull(t, true) })
-	t.Run("prepared", func(t *testing.T) { assertUnstartedOutcomeCull(t, false) })
+	t.Parallel()
+	for _, reserved := range []bool{true, false} {
+		t.Run(map[bool]string{true: "reserved", false: "prepared"}[reserved], func(t *testing.T) {
+			t.Parallel()
+			assertUnstartedOutcomeCull(t, reserved)
+		})
+	}
 }
 
 func assertUnstartedOutcomeCull(t *testing.T, reserved bool) {
@@ -93,8 +98,10 @@ func assertUnstartedOutcomeCull(t *testing.T, reserved bool) {
 }
 
 func TestStageCullUnstartedTaskCheck(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"unstarted", "unreserved"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			f := newStageTaskCheckCompletionFixture(t, false, mode)
 			ctx := context.Background()
 			original := f.task.Status.StageCheckExecution.DeepCopy()
@@ -139,8 +146,10 @@ func TestStageCullUnstartedTaskCheck(t *testing.T) {
 // Exercise the planner settlement boundary independently of subtree
 // selection. The CLI and API tests cover the selected membership.
 func TestStageCullUnstartedPlanner(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"reserved", "prepared", "changed request"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			r, p, s := missingPlannerArchiveFixture(t)
 			ctx := context.Background()
 			e := s.Status.PlannerExecution
@@ -256,6 +265,7 @@ func completedPlannerFixture(t *testing.T) (*StageReconciler, *tidev1.Project, *
 // Disabling admission holds the replacement, never the charge for work that
 // the original revision already started.
 func TestStageRescopeSettlesWhileAdmissionDisabled(t *testing.T) {
+	t.Parallel()
 	verifier := func(t *testing.T) (*StageReconciler, *tidev1.Project, *tidev1.Stage) {
 		r, p, s, _ := terminalSyntheticOutcome(t)
 		return r, p, s
@@ -271,6 +281,7 @@ func TestStageRescopeSettlesWhileAdmissionDisabled(t *testing.T) {
 	} {
 		for _, enabled := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s dispatch=%v", tc.name, enabled), func(t *testing.T) {
+				t.Parallel()
 				r, p, s := tc.setup(t)
 				ctx := context.Background()
 				spent := p.Status.Budget.CostSpentCents

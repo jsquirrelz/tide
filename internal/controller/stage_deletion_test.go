@@ -38,6 +38,7 @@ import (
 )
 
 func TestStageDeletionSettlesBeforeRemovingProtection(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"prepared", "unknown reservation", "unstarted"} {
 		t.Run(scenario, func(t *testing.T) {
 			reserved := scenario != "prepared"
@@ -103,6 +104,7 @@ func TestStageDeletionSettlesBeforeRemovingProtection(t *testing.T) {
 }
 
 func TestStageProjectDeletionWaitsForPlannerAndPods(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	scheme := runtime.NewScheme()
 	for _, add := range []func(*runtime.Scheme) error{tidev1.AddToScheme, batchv1.AddToScheme, corev1.AddToScheme, coordinationv1.AddToScheme} {
@@ -178,6 +180,7 @@ func (c *stageDeleteCountClient) Delete(ctx context.Context, obj client.Object, 
 }
 
 func TestStageDeletionWaitsForAlreadyDeletingJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, c, scope, job := stageStartFixture(t)
 	job.Finalizers = []string{"fixture-retention"}

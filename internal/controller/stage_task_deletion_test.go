@@ -37,6 +37,7 @@ import (
 )
 
 func TestStageProjectDeletionWaitsForTaskAndPods(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	scheme := runtime.NewScheme()
 	for _, add := range []func(*runtime.Scheme) error{tidev1.AddToScheme, batchv1.AddToScheme, corev1.AddToScheme, coordinationv1.AddToScheme} {
@@ -104,6 +105,7 @@ func TestStageProjectDeletionWaitsForTaskAndPods(t *testing.T) {
 	}
 }
 func TestStageTaskDeletionSettlesBeforeRemovingProtection(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"prepared", "unknown reservation", "unstarted"} {
 		t.Run(scenario, func(t *testing.T) {
 			reserved := scenario != "prepared"

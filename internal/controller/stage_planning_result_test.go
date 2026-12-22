@@ -26,6 +26,7 @@ import (
 )
 
 func TestStagePlannerIntentResultRetriesContentionPromptly(t *testing.T) {
+	t.Parallel()
 	failure := errors.New("read failed")
 	for _, tc := range []struct {
 		name   string
@@ -60,6 +61,7 @@ func TestStagePlannerIntentResultRetriesContentionPromptly(t *testing.T) {
 }
 
 func TestStageOutcomeIntentResultRetriesContentionPromptly(t *testing.T) {
+	t.Parallel()
 	hold := errors.New("capacity held")
 	joined := errors.Join(stageadmission.ErrAdmissionLeaseBusy, errors.New("release failed"))
 	for _, tc := range []struct {

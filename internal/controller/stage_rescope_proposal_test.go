@@ -135,6 +135,7 @@ func expectProposalCondition(t *testing.T, c *metav1.Condition, status metav1.Co
 }
 
 func TestStageRescopeProposalDispatchesOneFetchJob(t *testing.T) {
+	t.Parallel()
 	f := newProposalFixture(t, nil)
 	expectProposalCondition(t, f.reconcile(t), metav1.ConditionFalse, "Fetching", f.req.Commit)
 	job, err := f.job(t)
@@ -161,6 +162,7 @@ func TestStageRescopeProposalDispatchesOneFetchJob(t *testing.T) {
 }
 
 func TestStageRescopeProposalReportsFetchOutcome(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, envelope, jobReason, want string
 		succeeded                       bool
@@ -173,6 +175,7 @@ func TestStageRescopeProposalReportsFetchOutcome(t *testing.T) {
 		{name: "unverified success", envelope: pkggit.RescopeProposalRetained, succeeded: true, want: "RetentionUnverified"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			f := newProposalFixture(t, nil)
 			name := rescopeProposalJobName(f.project.UID, f.req)
 			condition := batchv1.JobCondition{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Reason: c.jobReason}
@@ -203,6 +206,7 @@ func TestStageRescopeProposalReportsFetchOutcome(t *testing.T) {
 }
 
 func TestStageRescopeProposalTrustsGitNotTheJob(t *testing.T) {
+	t.Parallel()
 	f := newProposalFixture(t, nil)
 	expectProposalCondition(t, f.reconcile(t), metav1.ConditionFalse, "Fetching", f.req.Commit)
 	if err := f.repo.Storer.SetReference(plumbing.NewHashReference(pkggit.RescopeProposalReference(string(f.project.UID), f.req.Commit), plumbing.NewHash(f.req.Commit))); err != nil {
@@ -216,6 +220,7 @@ func TestStageRescopeProposalTrustsGitNotTheJob(t *testing.T) {
 }
 
 func TestStageRescopeProposalRefusesWithoutAdmissionOrWorkspace(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, want string
 		mutate     func(*tidev1.Project)
@@ -232,6 +237,7 @@ func TestStageRescopeProposalRefusesWithoutAdmissionOrWorkspace(t *testing.T) {
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			f := newProposalFixture(t, c.mutate)
 			f.r.StageAdmissionEnabled = !c.disabled
 			if got := f.reconcile(t); got.Status != metav1.ConditionFalse || got.Reason != c.want {

@@ -28,6 +28,7 @@ import (
 )
 
 func TestStageTaskJobBindingRechecksStatusRace(t *testing.T) {
+	t.Parallel()
 	for _, lane := range []string{"executor", "check"} {
 		for _, fault := range []string{"suspension", "repeated", "held", "changed spec"} {
 			t.Run(lane+"/"+fault, func(t *testing.T) {
@@ -115,8 +116,10 @@ func TestStageTaskJobBindingRechecksStatusRace(t *testing.T) {
 }
 
 func TestStageJobBindingRechecksStatusRace(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"status", "repeated status", "held", "transport", "labels", "annotations", "ownership", "terminal", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			b, c, scope := stageBindFixture(t)

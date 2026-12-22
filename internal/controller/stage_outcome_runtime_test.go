@@ -24,6 +24,7 @@ import (
 )
 
 func TestStageOutcomeRuntimeResolution(t *testing.T) {
+	t.Parallel()
 	p := &tidev1.Project{}
 	s := &tidev1.Stage{}
 	s.Namespace = "test"

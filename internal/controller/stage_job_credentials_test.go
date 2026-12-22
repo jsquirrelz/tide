@@ -75,8 +75,10 @@ func stageCredentialFixture(t *testing.T) (*StageReconciler, client.WithWatch, *
 }
 
 func TestStageCredentialIdentityRecovery(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"unchanged", "rotation", "replacement", "missing", "signing rotation", "provider signing override", "missing receipt", "changed sources", "optional source", "changed during validation", "missing startup flag", "missing binding", "changed binding"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			r, c, p, job := stageCredentialFixture(t)
 			var provider corev1.Secret
@@ -152,6 +154,7 @@ func TestStageCredentialIdentityRecovery(t *testing.T) {
 }
 
 func TestStageEndpointCredentialBinding(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, c, p, job := stageCredentialFixture(t)
 	raw, err := os.ReadFile("../../pkg/dispatch/testdata/inference_endpoint_golden.json")

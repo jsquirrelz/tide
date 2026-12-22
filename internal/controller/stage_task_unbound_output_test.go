@@ -39,8 +39,10 @@ func (r stageUnboundTruncatedPods) List(ctx context.Context, list client.ObjectL
 }
 
 func TestStageTaskUnboundAbsence(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"absent", stageAccountingJobKind, "owner", "modern label", "legacy label", "attempt label", "Task label only", "terminal Pod", "unrelated", "truncated", "stale"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			_, c, task, job := stageTaskStartFixture(t)
 			task.Status.StageExecution.JobUID = ""

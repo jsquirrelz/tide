@@ -218,6 +218,7 @@ func executorAdmissionMeasurement(r *TaskReconciler) func(*tidev1.Task) func(err
 // clocks, credentials, native objects or refs are changed. An expiry error is
 // not HMAC authentication: VerifyFor checks expiry before the MAC.
 func TestStageTaskExecutorAdmissionCapturedDiagnostic(t *testing.T) {
+	t.Parallel()
 	path := os.Getenv("TIDE_EXECUTOR_CAPTURE_SNAPSHOT")
 	native := os.Getenv("TIDE_EXECUTOR_CAPTURE_NATIVE")
 	if path == "" || native == "" {

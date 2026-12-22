@@ -91,8 +91,10 @@ func missingPlannerArchiveFixture(t *testing.T) (*StageReconciler, *tidev1.Proje
 }
 
 func TestStageMissingJobRetainsOriginalSettlement(t *testing.T) {
+	t.Parallel()
 	for _, unavailable := range []bool{false, true} {
 		t.Run(fmt.Sprintf("archive unavailable=%v", unavailable), func(t *testing.T) {
+			t.Parallel()
 			r, project, scope := missingPlannerArchiveFixture(t)
 			ctx := context.Background()
 			spent := project.Status.Budget.CostSpentCents
@@ -156,9 +158,11 @@ func TestStageMissingJobRetainsOriginalSettlement(t *testing.T) {
 }
 
 func TestStageMissingJobWriteCuts(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []string{"terminal", "pending", "settlement", "clear", "release"} {
 		for _, after := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s after=%v", boundary, after), func(t *testing.T) {
+				t.Parallel()
 				r, project, scope := missingPlannerArchiveFixture(t)
 				ctx := context.Background()
 				fault := &outcomeCompletionFault{Client: r.Client, planner: true, boundary: boundary, after: after, failure: errors.New("lost missing planner recovery response")}
@@ -197,8 +201,10 @@ func TestStageMissingJobWriteCuts(t *testing.T) {
 }
 
 func TestStageMissingJobRecovery(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"missing unbound", "missing bound", "active Pod", "terminal Pod", "wrong Pod UID", "existing Job", "unstarted", "lost terminal response", "late terminal Job", "late active Job", "late replaced Job"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			r, _, scope := missingPlannerArchiveFixture(t)
 			c := r.Client
@@ -369,8 +375,10 @@ func TestStageMissingJobRecovery(t *testing.T) {
 // missing Job recovery takes the Project admission Lease to rediscover it: a
 // running planner must not starve a sibling's acceptance or an operator.
 func TestStagePlannerRecoveryWaitsOnRunningWorkWithoutLease(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"capture active Job", "Unknown active Job", "missing Job remaining Pod"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			r, _, scope := missingPlannerArchiveFixture(t)
 			c := r.Client

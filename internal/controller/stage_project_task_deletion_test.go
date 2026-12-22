@@ -45,6 +45,7 @@ func stageProjectTaskDeletionFixture(t *testing.T) (*runtime.Scheme, *tidev1.Pro
 }
 
 func TestStageProjectDeletionWaitsForTasksAfterParentRemoval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	scheme, project, task := stageProjectTaskDeletionFixture(t)
 	other := task.DeepCopy()
@@ -87,8 +88,10 @@ func TestStageProjectDeletionWaitsForTasksAfterParentRemoval(t *testing.T) {
 }
 
 func TestStageProjectTaskDeletionPreflight(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"read failure", "partial list", "oversized list", "wrong name", "wrong kind", "legacy ownership", "missing protection"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			scheme, project, task := stageProjectTaskDeletionFixture(t)
 			switch fault {
@@ -133,6 +136,7 @@ func TestStageProjectTaskDeletionPreflight(t *testing.T) {
 }
 
 func TestStageProjectTaskDeletionRecoversLostResponse(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	scheme, project, task := stageProjectTaskDeletionFixture(t)
 	lost := errors.New("lost Task delete response")

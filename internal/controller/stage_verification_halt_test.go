@@ -35,8 +35,10 @@ import (
 )
 
 func TestStageBlockedOutcomeProjectWriteInterruption(t *testing.T) {
+	t.Parallel()
 	for _, after := range []bool{false, true} {
 		t.Run(fmt.Sprintf("after=%v", after), func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			r, p, s, _ := syntheticStageVerdict(t, dispatch.VerdictBlocked)
 			spent := p.Status.Budget.CostSpentCents
@@ -152,6 +154,7 @@ func TestStageBlockedOutcomeProjectWriteInterruption(t *testing.T) {
 // Project Lease only to find it held, so the hold is read without the Lease and
 // the operator's resume is not starved by work that cannot start.
 func TestStageWorkWaitsOnPublishedVerificationHaltWithoutLease(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, p, s, _ := syntheticStageVerdict(t, dispatch.VerdictBlocked)
 	api := r.Client
@@ -176,8 +179,10 @@ func TestStageWorkWaitsOnPublishedVerificationHaltWithoutLease(t *testing.T) {
 // The manager writes owner and Project status outside the Project Lease, so a
 // resume write can lose an optimistic-lock race at every boundary.
 func TestStageVerificationResumeSurvivesConcurrentStatusWrites(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []string{"resume fence", "local resolution", "project resolution"} {
 		t.Run(boundary, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			r, p, s, _ := syntheticStageVerdict(t, dispatch.VerdictBlocked)
 			api := r.Client

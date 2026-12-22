@@ -61,6 +61,7 @@ func TestStageOutcomeUnstartedExpiryArchivesZeroCharge(t *testing.T) {
 	t.Parallel()
 	for _, offset := range []time.Duration{-time.Second, 0, time.Second} {
 		t.Run(offset.String(), func(t *testing.T) {
+			t.Parallel()
 			r, s, p, input := unstartedSyntheticOutcome(t)
 			ctx := context.Background()
 			original := s.DeepCopy()
@@ -115,6 +116,7 @@ func TestStageOutcomeUnstartedExpiryHoldsUncertainWork(t *testing.T) {
 	t.Parallel()
 	for _, scenario := range []string{"suspended Job", "terminal Pod", "appearing Pod", "clock becomes live"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			r, s, p, input := unstartedSyntheticOutcome(t)
 			ctx := context.Background()
 			original := s.DeepCopy()
@@ -169,6 +171,7 @@ func TestStageOutcomeUnstartedExpiryWriteCuts(t *testing.T) {
 	t.Parallel()
 	for _, boundary := range []string{"terminal", "pending", "settlement", "clear"} {
 		t.Run(boundary, func(t *testing.T) {
+			t.Parallel()
 			r, s, p, input := unstartedSyntheticOutcome(t)
 			ctx := context.Background()
 			original := s.DeepCopy()
@@ -266,6 +269,7 @@ func TestStageOutcomeUnstartedDeletionHoldsUncertainWork(t *testing.T) {
 	t.Parallel()
 	for _, scenario := range []string{"suspended Job", "terminal Job", "live Pod", "terminal Pod", "appearing Pod"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			r, s, p, input := unstartedSyntheticOutcome(t)
 			ctx := context.Background()
 			original := s.Status.VerificationExecution.DeepCopy()
@@ -322,6 +326,7 @@ func TestStageOutcomeUnstartedDeletionWriteCuts(t *testing.T) {
 	for _, boundary := range []string{"terminal", "pending", "settlement", "clear"} {
 		for _, after := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s after=%v", boundary, after), func(t *testing.T) {
+				t.Parallel()
 				r, s, p, _ := unstartedSyntheticOutcome(t)
 				ctx := context.Background()
 				spent := p.Status.Budget.CostSpentCents

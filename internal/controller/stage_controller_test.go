@@ -36,6 +36,7 @@ import (
 )
 
 func TestStageControllerReportsUnsealedParent(t *testing.T) {
+	t.Parallel()
 	scheme := runtime.NewScheme()
 	if err := tidev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
@@ -110,8 +111,10 @@ func (w heldConditionStatus) Patch(ctx context.Context, obj client.Object, patch
 }
 
 func TestStageHeldConditionChurn(t *testing.T) {
+	t.Parallel()
 	for _, recovery := range []bool{false, true} {
 		t.Run(map[bool]string{false: "public admission and outcome", true: "recovery first"}[recovery], func(t *testing.T) {
+			t.Parallel()
 			r, _, _, scope, _ := configuredOutcomePreparation(t)
 			ctx := context.Background()
 			// Remove the fixture planner receipt only in the no-recovery case.
@@ -162,6 +165,7 @@ func TestStageHeldConditionChurn(t *testing.T) {
 		})
 	}
 	t.Run("outcome substantive hold and contention", func(t *testing.T) {
+		t.Parallel()
 		r, _, project, scope, _ := configuredOutcomePreparation(t)
 		ctx := context.Background()
 		scope.Status.PlannerExecution = nil
@@ -208,6 +212,7 @@ func TestStageHeldConditionChurn(t *testing.T) {
 		}
 	})
 	t.Run("outcome joined contention failure", func(t *testing.T) {
+		t.Parallel()
 		r, _, _, scope, _ := configuredOutcomePreparation(t)
 		ctx := context.Background()
 		scope.Status.PlannerExecution = nil

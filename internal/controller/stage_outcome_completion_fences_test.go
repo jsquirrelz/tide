@@ -74,6 +74,7 @@ func TestStageOutcomeCompletionIgnoresUnrelatedPodVersionChange(t *testing.T) {
 	t.Parallel()
 	for _, proof := range []string{"stopped", "cleanup", "unbound absence", "accepted observation", "planner archive", "unstarted absence"} {
 		t.Run(proof, func(t *testing.T) {
+			t.Parallel()
 			r, p, s, job := stagePodInventoryFixture(t, proof)
 			ctx := context.Background()
 			if proof == "accepted observation" {
@@ -165,6 +166,7 @@ func TestStageOutcomeCompletionFencesPodInventoryMembership(t *testing.T) {
 	t.Parallel()
 	for _, proof := range []string{"stopped", "cleanup", "unbound absence", "planner archive"} {
 		t.Run(proof, func(t *testing.T) {
+			t.Parallel()
 			r, _, s, job := stagePodInventoryFixture(t, proof)
 			ctx := context.Background()
 			base := r.Client
@@ -218,6 +220,7 @@ func TestStageOutcomeCompletionFencesPodReclassification(t *testing.T) {
 				continue // An original Pod already forbids the initial absence proof.
 			}
 			t.Run(proof+"/"+change, func(t *testing.T) {
+				t.Parallel()
 				r, p, s, job := terminalSyntheticOutcome(t)
 				ctx := context.Background()
 				base := r.Client

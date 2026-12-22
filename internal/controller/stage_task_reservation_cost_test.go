@@ -45,8 +45,10 @@ func (r reservationCostReader) List(ctx context.Context, list client.ObjectList,
 }
 
 func TestStageTaskReservationAncestorCosts(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"durable", "duplicate", "larger memory", "deleting", "terminal", "unknown local", "other Project", "changed memory", "changed Task", "pending", "recovering", "missing input", "unprotected", "settled local", "nonexecutor local", "durable lane", "Job duplicate", "nested", "legacy ancestry"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "default", UID: "project-uid", ResourceVersion: "1", Finalizers: []string{budget.ProjectAccountingFinalizer}}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
 			task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "task", Namespace: "default", UID: "task-uid", ResourceVersion: "1", Finalizers: []string{budget.StageTaskAccountingFinalizer}}, Spec: tidev1.TaskSpec{StageRef: &tidev1.TaskStageRef{Name: "parent", UID: "parent-uid", Revision: 1, PlanDigest: strings.Repeat("b", 64), ChildKey: "work"}, ProjectRef: &tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}}}

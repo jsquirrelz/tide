@@ -28,8 +28,10 @@ import (
 )
 
 func TestStageTaskCheckOutputRequiresStoppedExecution(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"complete", "failed", "active Job", "terminal active count", "active Pod", "succeeded Pod", "failed Pod", "missing Job active Pod", "missing Job", "replacement Job", "wrong owner", "ambiguous Pod", "orphan Pod", "Job changed during scan", "truncated Pod scan", "stale Task"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			_, c, task, job := stageTaskCheckStartFixture(t)
 			job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}

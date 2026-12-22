@@ -32,8 +32,10 @@ import (
 )
 
 func TestStageOutcomePreparationRejectsLateWorkers(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"settled child late Job", "late Job missing Project label", "late Job missing role", "orphan active Pod", "orphan Pod missing labels", "terminal Job with active Pod", "deleting late Job"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			r, repo, p, s, tasks := configuredOutcomePreparation(t)
 			ctx := context.Background()
 			e := tasks[0].Status.StageCheckExecution
@@ -113,8 +115,10 @@ func (r nativeVerifierRaceReader) List(ctx context.Context, out client.ObjectLis
 }
 
 func TestNativeVerifierWorkerInventoryRechecksWorkerStatus(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"once", "twice", "late orphan", "pod", "pod labels"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			api, project, _, job := nativeVerifierWorkerInventoryFixture(t)
 			ctx := context.Background()
 			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{
@@ -163,8 +167,10 @@ func TestNativeVerifierWorkerInventoryRechecksWorkerStatus(t *testing.T) {
 }
 
 func TestNativeVerifierWorkerInventoryFencesAndStoppedHistory(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"current Job and Pod", "terminal inactive history", "Job changed after Pod list", "Project changed after Pod list", "cancelled after Pod list", "missing list version", "conflicting Pod UID label", "current Job disappeared", "terminal history deleted after Pod list", "terminal Pod deleted after Pod list"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			api, p, bound, job := nativeVerifierWorkerInventoryFixture(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()

@@ -33,6 +33,7 @@ import (
 )
 
 func TestStageTaskCheckOriginalWindowBounds(t *testing.T) {
+	t.Parallel()
 	started := time.Unix(1000, 0).UTC()
 	for _, tc := range []struct {
 		name          string
@@ -86,6 +87,7 @@ func TestStageTaskCheckOriginalWindowBounds(t *testing.T) {
 
 // The worker cap is derived from the original request, never an observation clock.
 func TestStageTaskCheckTwelveMinuteCaps(t *testing.T) {
+	t.Parallel()
 	start := time.Unix(1000, 0).UTC()
 	window := stageTaskCheckWindow{started: start, deadline: start.Add(720 * time.Second)}
 	for _, tc := range []struct {
@@ -108,6 +110,7 @@ func TestStageTaskCheckTwelveMinuteCaps(t *testing.T) {
 // lesser of the role default and the remainder at the pinned instant, less Job
 // grace and activation headroom. A window without room parks; it never renews.
 func TestStageRepairWindowWorkerCaps(t *testing.T) {
+	t.Parallel()
 	start := time.Unix(1000, 0).UTC()
 	deadline := start.Add(12 * time.Minute)
 	for _, tc := range []struct {
@@ -145,6 +148,7 @@ func TestStageRepairWindowWorkerCaps(t *testing.T) {
 // and no planner execution: it is not a repair, so its Task members keep their
 // caps. Only a plan a repair planner authored joins the original window.
 func TestStageRepairTaskWindowCapsKeepSuppliedRevisionCaps(t *testing.T) {
+	t.Parallel()
 	parent := &tidev1.Stage{
 		ObjectMeta: metav1.ObjectMeta{Name: "left", Namespace: "tide", UID: types.UID("left-uid")},
 		Spec:       tidev1.StageSpec{Plan: &tidev1.StagePlanBinding{Revision: 2, Artifact: tidev1.StageArtifactRef{SourceUID: "operator-source"}}},

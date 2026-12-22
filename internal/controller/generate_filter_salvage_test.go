@@ -796,6 +796,7 @@ func newTournamentSalvageMergeMember(reduceName string) *tideprojectv1alpha3.Tas
 // MergeProvenance block (winner/merge-member/graftedFrom) all land in the
 // staged SALVAGE.md's fenced JSON block.
 func TestStageAndPruneTournamentRound_RecordIncludesAllNCandidatesAndProvenance(t *testing.T) {
+	t.Parallel()
 	root := withWorkspacesRoot(t)
 	s := fakeSchemeWithAll(t)
 	project := salvageTestProject("tourn-record-proj")
@@ -856,6 +857,7 @@ func TestStageAndPruneTournamentRound_RecordIncludesAllNCandidatesAndProvenance(
 // artifact lives on the SEPARATE merge member's own branch, outside
 // siblings entirely.
 func TestStageAndPruneTournamentRound_PruneIncludesAllBracketBranches_IncludingWinner(t *testing.T) {
+	t.Parallel()
 	s := fakeSchemeWithAll(t)
 	project := salvageTestProject("tourn-prune-proj")
 	reduce := newFilterReduceFixture("tourn-prune-reduce", 2)
@@ -910,6 +912,7 @@ func TestStageAndPruneTournamentRound_PruneIncludesAllBracketBranches_IncludingW
 // ever created — mirroring the generate-and-filter precedent
 // (TestSalvageStageThenPrune_StageFailure_AbortsBeforePrune).
 func TestStageAndPruneTournamentRound_StageFailure_AbortsBeforePrune(t *testing.T) {
+	t.Parallel()
 	s := fakeSchemeWithAll(t)
 	project := salvageTestProject("tourn-stagefail-proj")
 	reduce := newFilterReduceFixture("tourn-stagefail-reduce", 2)
@@ -964,6 +967,7 @@ func TestStageAndPruneTournamentRound_StageFailure_AbortsBeforePrune(t *testing.
 // T-59-10-04 for the tournament shape: a re-reconcile after the once-only
 // marker is already set never re-stages or re-prunes.
 func TestStageAndPruneTournamentRound_OnceOnlyMarker_NoReStageNoRePrune(t *testing.T) {
+	t.Parallel()
 	s := fakeSchemeWithAll(t)
 	project := salvageTestProject("tourn-once-proj")
 	reduce := newFilterReduceFixture("tourn-once-reduce", 1)

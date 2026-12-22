@@ -25,6 +25,7 @@ import (
 )
 
 func TestStageTaskPrerequisiteHoldPreservesFailures(t *testing.T) {
+	t.Parallel()
 	readFailure := errors.New("failed authoritative prerequisite read")
 	cleanupFailure := errors.New("failed original Job cleanup")
 	for _, pending := range []error{stageadmission.ErrStageAcceptanceMissing,

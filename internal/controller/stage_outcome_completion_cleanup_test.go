@@ -36,6 +36,7 @@ func TestStageOutcomeCompletionStopsLateUnknownWork(t *testing.T) {
 	t.Parallel()
 	for _, unbound := range []bool{false, true} {
 		t.Run(map[bool]string{false: "bound", true: "unbound"}[unbound], func(t *testing.T) {
+			t.Parallel()
 			r, p, s, job := terminalSyntheticOutcome(t)
 			ctx := context.Background()
 			if err := r.Delete(ctx, job); err != nil {

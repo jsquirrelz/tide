@@ -32,6 +32,7 @@ import (
 // Opt-in diagnostic over the same native fixture/real clock as the unchanged
 // acceptance regression. It reports completed phases even when dispatch fails.
 func TestStageOutcomeAdmissionProfile(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("TIDE_OUTCOME_ADMISSION_PROFILE") != "1" {
 		t.Skip("opt-in admission phase diagnostic")
 	}

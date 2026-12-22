@@ -109,6 +109,7 @@ func syntheticStageVerdict(t *testing.T, verdict dispatch.Verdict) (*StageReconc
 }
 
 func TestStageBlockedOutcomeRetainsHaltAfterSettlement(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, project, scope, _ := syntheticStageVerdict(t, dispatch.VerdictBlocked)
 	spent := project.Status.Budget.CostSpentCents

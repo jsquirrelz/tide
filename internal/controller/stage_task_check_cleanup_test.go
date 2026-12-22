@@ -44,6 +44,7 @@ import (
 )
 
 func TestStageTaskCheckDeletionClearsArchivedStoppedReceipts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newStageTaskCheckDeletionFixture(t)
 	taskScope := tidev1.ScopeRef{Kind: "Task", Name: f.task.Name, UID: string(f.task.UID)}
@@ -66,8 +67,10 @@ func TestStageTaskCheckDeletionClearsArchivedStoppedReceipts(t *testing.T) {
 }
 
 func TestStageTaskCheckDeletionSettlesIndependentAttempt(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"unreserved", "unstarted", "running", "retained output", "published output", "runtime output", "unbound runtime output"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			f := newStageTaskCheckDeletionFixture(t, mode)
 			e := f.task.Status.StageCheckExecution.DeepCopy()
@@ -99,8 +102,10 @@ func TestStageTaskCheckDeletionSettlesIndependentAttempt(t *testing.T) {
 }
 
 func TestStageTaskCheckDeletionStopsLateWorkBeforeReleasingOwner(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"late Job", "late Pod", "deleting Job", "unstarted Job", "unstarted Pod", "wrong Job owner", "wrong attempt", "wrong estimate", "unrelated Pod"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			fixtureMode := "archived"
 			if mode == "unstarted Job" || mode == "unstarted Pod" {
@@ -175,8 +180,10 @@ func TestStageTaskCheckDeletionStopsLateWorkBeforeReleasingOwner(t *testing.T) {
 }
 
 func TestStageTaskCheckDeletionRecoversCommittedCharge(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"unstarted", "running", "retained output", "published output"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			f := newStageTaskCheckDeletionFixture(t, mode)
 			lost := errors.New("lost committed independent deletion charge")
@@ -214,6 +221,7 @@ func TestStageTaskCheckDeletionRecoversCommittedCharge(t *testing.T) {
 }
 
 func TestStageTaskCheckDeletionFencesTerminalWrite(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newStageTaskCheckDeletionFixture(t, "running")
 	observations := 0
@@ -253,8 +261,10 @@ func TestStageTaskCheckDeletionFencesTerminalWrite(t *testing.T) {
 }
 
 func TestStageTaskCheckDeletionOutputRetentionRequiresCleanupAuthority(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"normal output", "missing cleanup authority", "lost cleanup authority"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			f := newStageTaskCheckDeletionFixture(t, "runtime output")
 			out, err := stageadmission.ReadRuntimeTaskCheckOutput(ctx, f.r.StageWorkspaceRoot, f.repo, f.task)
@@ -284,6 +294,7 @@ func TestStageTaskCheckDeletionOutputRetentionRequiresCleanupAuthority(t *testin
 // An independent check receipt must survive until its own charge is retained.
 // There is no executor reservation here: cleanup must inspect both lanes.
 func TestStageTaskCheckDeletionRetainsAccounting(t *testing.T) {
+	t.Parallel()
 	for _, settled := range []bool{false, true} {
 		t.Run(map[bool]string{false: "unsettled", true: "unarchived settled"}[settled], func(t *testing.T) {
 			ctx := context.Background()
@@ -309,6 +320,7 @@ func TestStageTaskCheckDeletionRetainsAccounting(t *testing.T) {
 }
 
 func TestStageProjectDeletionHoldsUnprotectedCheck(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	scheme := runtime.NewScheme()
 	if err := tidev1.AddToScheme(scheme); err != nil {
@@ -326,6 +338,7 @@ func TestStageProjectDeletionHoldsUnprotectedCheck(t *testing.T) {
 // A settled Unknown remains cleanup-authoritative after the current receipt is
 // replaced. New admission is disabled and the original parent is absent here.
 func TestStageTaskCheckArchivedUnknownCleanupAfterReplacement(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newStageTaskCheckCompletionFixture(t, false, "archived")
 	original := f.task.DeepCopy()
@@ -395,6 +408,7 @@ func (seed *stageTaskCheckDeletionFixture) copyForArchivedCleanup(t *testing.T) 
 }
 
 func TestStageTaskCheckArchivedCleanupFences(t *testing.T) {
+	t.Parallel()
 	archived := newStageTaskCheckCompletionFixture(t, false, "archived")
 	replacement := archived.copyForArchivedCleanup(t)
 	ctx := context.Background()
@@ -413,6 +427,7 @@ func TestStageTaskCheckArchivedCleanupFences(t *testing.T) {
 	}
 	for _, mode := range []string{"late Pod", "deleting Job", "deleting Task", "wrong owner", "wrong attempt", "wrong estimate", "missing protection", "missing reader", "missing archive", "archive changed before delete", "owner changed before delete", "Lease lost before delete", "lost deletion response", "replaced executor", "replaced executor with check", "current check work"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			seed := replacement
 			if mode == "replaced executor" || mode == "replaced executor with check" {
 				seed = archived

@@ -87,6 +87,7 @@ func reconcileTaskExpiry(t *testing.T, r *TaskReconciler, api client.Client, tas
 }
 
 func TestStageTaskActivationExpirySettlesOriginalOnce(t *testing.T) {
+	t.Parallel()
 	r, api, task, project, job, repo := stageTaskExpiryFixture(t)
 	ctx := context.Background()
 	original := task.Status.StageExecution.DeepCopy()
@@ -114,6 +115,7 @@ func TestStageTaskActivationExpirySettlesOriginalOnce(t *testing.T) {
 }
 
 func TestStageTaskActivationExpiryRoutesBeforeNewAdmission(t *testing.T) {
+	t.Parallel()
 	r, api, task, _, _, _ := stageTaskExpiryFixture(t)
 	r.StageTaskDispatchEnabled = true
 	// Deliberately unavailable new-worker configuration must not consume cleanup.
@@ -131,8 +133,10 @@ func TestStageTaskActivationExpiryRoutesBeforeNewAdmission(t *testing.T) {
 }
 
 func TestStageTaskActivationExpiryPreservesOtherAuthority(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"current window", "activated", "resuspended activated", "controlling Pod", "retained output", "changed input", "changed parent", "start evidence", "active evidence", "terminal evidence", "wrong owner", "wrong estimate", "wrong UID", "ambiguous Pod"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			r, api, task, project, job, _ := stageTaskExpiryFixture(t)
 			ctx := context.Background()
 			switch mode {
@@ -215,6 +219,7 @@ func TestStageTaskActivationExpiryPreservesOtherAuthority(t *testing.T) {
 }
 
 func TestStageTaskActivationExpiryWaitsForStoppingAndLatePod(t *testing.T) {
+	t.Parallel()
 	r, api, task, project, job, _ := stageTaskExpiryFixture(t)
 	ctx := context.Background()
 	job.Finalizers = []string{"fixture/retain"}
@@ -255,8 +260,10 @@ func TestStageTaskActivationExpiryWaitsForStoppingAndLatePod(t *testing.T) {
 }
 
 func TestStageTaskActivationExpiryLostWrites(t *testing.T) {
+	t.Parallel()
 	for _, boundary := range []string{"unknown before", "unknown after", "delete", "charge", "acknowledgement"} {
 		t.Run(boundary, func(t *testing.T) {
+			t.Parallel()
 			r, api, task, project, job, _ := stageTaskExpiryFixture(t)
 			ctx := context.Background()
 			lost := errors.New("lost expiry response")
@@ -295,6 +302,7 @@ func TestStageTaskActivationExpiryLostWrites(t *testing.T) {
 }
 
 func TestStageTaskActivationExpiryBoundary(t *testing.T) {
+	t.Parallel()
 	stamp := metav1.NewTime(time.Unix(1000, 0))
 	e := &tidev1.StageTaskExecution{DispatchStartedAt: &stamp}
 	for _, tc := range []struct {
@@ -314,6 +322,7 @@ func TestStageTaskActivationExpiryBoundary(t *testing.T) {
 }
 
 func TestStageTaskActivationExpiryLateOutputCannotRevokeUnknown(t *testing.T) {
+	t.Parallel()
 	r, api, task, project, _, repo := stageTaskExpiryFixture(t)
 	ctx := context.Background()
 	reconcileTaskExpiry(t, r, api, task, 1)

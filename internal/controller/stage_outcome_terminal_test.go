@@ -66,6 +66,7 @@ func TestStageOutcomeTerminalObservationLostResponse(t *testing.T) {
 	t.Parallel()
 	for _, after := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before write", true: "after write"}[after], func(t *testing.T) {
+			t.Parallel()
 			r, p, s, _ := terminalSyntheticOutcome(t)
 			ctx := context.Background()
 			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
@@ -106,6 +107,7 @@ func TestStageOutcomeSettledAttemptDoesNotReadmit(t *testing.T) {
 	t.Parallel()
 	for _, unknown := range []bool{false, true} {
 		t.Run(map[bool]string{false: "failed", true: "unknown"}[unknown], func(t *testing.T) {
+			t.Parallel()
 			r, p, s, job := terminalSyntheticOutcome(t)
 			ctx := context.Background()
 			if unknown {

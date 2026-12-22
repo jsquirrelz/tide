@@ -1488,6 +1488,7 @@ var _ = Describe("ProjectReconciler post-ImportComplete adoption guard", Label("
 var _ ctrl.Result
 
 func TestStageProjectStaysOutsideLegacyLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	scheme := runtime.NewScheme()
 	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
@@ -1534,6 +1535,7 @@ func TestStageProjectStaysOutsideLegacyLifecycle(t *testing.T) {
 }
 
 func TestStageProjectGateObservations(t *testing.T) {
+	t.Parallel()
 	project := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Generation: 4}}
 	project.Status.Budget.CostSpentCents = 39
 	accepted := metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue,
@@ -1558,6 +1560,7 @@ func TestStageProjectGateObservations(t *testing.T) {
 // With dispatch off, settled executor work waits for the manager switch. The
 // reason must name it only when nothing else is pending.
 func TestStageTaskNamesDisabledDispatch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	scheme := runtime.NewScheme()
 	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
@@ -1614,6 +1617,7 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 }
 
 func TestStageTaskStaysOutsideLegacyLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	scheme := runtime.NewScheme()
 	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {

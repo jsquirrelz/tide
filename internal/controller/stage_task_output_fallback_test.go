@@ -34,8 +34,10 @@ import (
 )
 
 func TestStageTaskRuntimeCompletionOutput(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"valid", "missing", "malformed", "symlink", "active Job", "missing Job valid output", "missing Job missing output"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			_, c, task, job := stageTaskStartFixture(t)
 			if scenario != "active Job" {

@@ -41,6 +41,7 @@ import (
 // accounting archives, but its API, Job and original clocks are synthetic.
 // Unavailable containing admission must never renew an expired execution.
 func TestStageTaskCompleteAdmissionNativeWork(t *testing.T) {
+	t.Parallel()
 	for range 3 {
 		r, api, task, project, job, repo := stageTaskExpiryFixture(t)
 		r.Scheme = api.Scheme()
@@ -76,6 +77,7 @@ func TestStageTaskCompleteAdmissionNativeWork(t *testing.T) {
 // VerifyFor rejects expired validity before verifying the MAC; this test proves
 // rejection and does not authenticate the captured signature.
 func TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection(t *testing.T) {
+	t.Parallel()
 	path := os.Getenv("TIDE_COMPLETE_ORIGINAL_CAPTURES")
 	if path == "" {
 		t.Skip("genuine private capture replay is opt-in")
@@ -155,6 +157,7 @@ func TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection(t *testing.T) 
 }
 
 func TestStageTaskCheckCompleteAdmissionNativeWork(t *testing.T) {
+	t.Parallel()
 	for range 3 {
 		f := newStageTaskCheckCompletionFixture(t, false, "running")
 		f.r.Scheme = f.api.Scheme()

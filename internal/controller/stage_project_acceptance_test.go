@@ -29,6 +29,7 @@ import (
 )
 
 func TestStageRootAdmissionNotifications(t *testing.T) {
+	t.Parallel()
 	pending := &tidev1.Project{Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
 	sealed := pending.DeepCopy()
 	sealed.Status.StageRootAdmission = &tidev1.StageAdmissionRecord{Seal: "seal"}
@@ -51,6 +52,7 @@ func TestStageRootAdmissionNotifications(t *testing.T) {
 }
 
 func TestStageMembersNotifyExactProjectIncarnation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	scheme := runtime.NewScheme()
 	if err := tidev1.AddToScheme(scheme); err != nil {

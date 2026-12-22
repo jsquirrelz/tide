@@ -62,6 +62,7 @@ func stageWorkspaceFixture(t *testing.T, mutate func(*tidev1.Project)) (*Project
 }
 
 func TestStageProjectBootstrapsWorkspaceWithoutLegacyHierarchy(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, c, project := stageWorkspaceFixture(t, nil)
 	reconcile := func() {
@@ -147,8 +148,10 @@ func TestStageProjectBootstrapsWorkspaceWithoutLegacyHierarchy(t *testing.T) {
 }
 
 func TestStageWorkspaceHoldsPreventBootstrapJobs(t *testing.T) {
+	t.Parallel()
 	for _, condition := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionRescopeHold, "budget", "repository"} {
 		t.Run(condition, func(t *testing.T) {
+			t.Parallel()
 			r, c, project := stageWorkspaceFixture(t, func(p *tidev1.Project) {
 				switch condition {
 				case "budget":
@@ -177,8 +180,10 @@ func TestStageWorkspaceHoldsPreventBootstrapJobs(t *testing.T) {
 }
 
 func TestStageWorkspaceRefusesForeignBootstrapJobs(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"init", "clone"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			r, c, project := stageWorkspaceFixture(t, func(p *tidev1.Project) {
 				if kind == "clone" {
 					p.Status.Git.BranchName = "tide/run-existing"

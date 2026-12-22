@@ -32,6 +32,7 @@ import (
 )
 
 func TestStagePlannerRecoveryRetriesLeaseContention(t *testing.T) {
+	t.Parallel()
 	r, _, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "task-settlement")
@@ -80,6 +81,7 @@ func (r stageContentionReadFailure) Get(ctx context.Context, key client.ObjectKe
 }
 
 func TestStagePlannerRecoveryPreservesJoinedContentionFailure(t *testing.T) {
+	t.Parallel()
 	r, _, _, scope, _ := configuredOutcomePreparation(t)
 	failure := errors.New("retained cleanup read failed")
 	r.APIReader = stageContentionReadFailure{Reader: r.APIReader, cause: errors.Join(stageadmission.ErrAdmissionLeaseBusy, failure)}

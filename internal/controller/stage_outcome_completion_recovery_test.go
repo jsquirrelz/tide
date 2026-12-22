@@ -36,6 +36,7 @@ func TestStageOutcomeCompletionMissingAndUnbound(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"invalid transport", "missing transport", "missing Job", "unbound terminal", "unbound absent"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			r, p, s, job := terminalSyntheticOutcome(t)
 			ctx := context.Background()
 			r.OutcomeDispatchEnabled = false
@@ -103,6 +104,7 @@ func TestStageOutcomeCompletionWaitsForStoppedWork(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"active count", "live Pod", "ambiguous Pod", "conflicting Pod labels", "nonterminal Job"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			r, p, s, job := terminalSyntheticOutcome(t)
 			ctx := context.Background()
 			before := s.Status.VerificationExecution.DeepCopy()

@@ -41,8 +41,10 @@ func stageTaskStartFixture(t *testing.T) (stageTaskJobStarter, client.WithWatch,
 }
 
 func TestStageTaskJobStartRejectsUnboundAndStaleWork(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"unbound", "hold", "stale Stage", "stale Job", "deleting Stage", "missing Job", "wrong Project", "missing reservation", "unmarked active"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			starter, c, scope, job := stageTaskStartFixture(t)
 			switch scenario {
@@ -97,8 +99,10 @@ func TestStageTaskJobStartRejectsUnboundAndStaleWork(t *testing.T) {
 }
 
 func TestStageTaskJobStartLostResponseAndDeletionFence(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"before commit", "after commit", "deleted at patch", "replaced at patch"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			starter, c, scope, job := stageTaskStartFixture(t)
 			lost := errors.New("lost response")
@@ -154,6 +158,7 @@ func TestStageTaskJobStartLostResponseAndDeletionFence(t *testing.T) {
 }
 
 func TestStageTaskJobStartDoesNotResumeStartedJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	starter, c, scope, job := stageTaskStartFixture(t)
 	started, err := starter.Start(ctx, scope, job)
@@ -170,8 +175,10 @@ func TestStageTaskJobStartDoesNotResumeStartedJob(t *testing.T) {
 }
 
 func TestStageTaskJobStartOriginalActivationDeadline(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"expired", "crosses during Check", "valid"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			starter, c, task, job := stageTaskStartFixture(t)
 			checks := 0

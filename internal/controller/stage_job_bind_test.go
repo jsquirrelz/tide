@@ -90,6 +90,7 @@ func (w stageBindFaultStatus) Update(ctx context.Context, obj client.Object, opt
 }
 
 func TestStageJobBindLostResponses(t *testing.T) {
+	t.Parallel()
 	for _, step := range []string{"intent", "create", "binding"} {
 		for _, after := range []bool{false, true} {
 			name := step + " before commit"
@@ -97,6 +98,7 @@ func TestStageJobBindLostResponses(t *testing.T) {
 				name = step + " after commit"
 			}
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
 				ctx := context.Background()
 				b, c, scope := stageBindFixture(t)
 				lost := errors.New("lost response")
@@ -176,8 +178,10 @@ func TestStageJobBindLostResponses(t *testing.T) {
 }
 
 func TestStageJobBindRejectsUnsafeCreation(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"hold", "unsuspended", "wrong owner", "noncanonical attempt", "late deletion"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			b, c, scope := stageBindFixture(t)
 			create := b.Create
@@ -229,12 +233,14 @@ func TestStageJobBindRejectsUnsafeCreation(t *testing.T) {
 }
 
 func TestStageJobBindNeverReplacesBoundJob(t *testing.T) {
+	t.Parallel()
 	for _, replacement := range []bool{false, true} {
 		name := "missing"
 		if replacement {
 			name = "replacement"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			b, c, scope := stageBindFixture(t)
 			bound, job, err := b.Ensure(ctx, scope)
@@ -263,6 +269,7 @@ func TestStageJobBindNeverReplacesBoundJob(t *testing.T) {
 }
 
 func TestStageJobBindFencesObservedJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	b, c, scope := stageBindFixture(t)
 	create := b.Create
@@ -301,6 +308,7 @@ func TestStageJobBindFencesObservedJob(t *testing.T) {
 }
 
 func TestStageJobBindRecoversActivatedJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	b, c, scope := stageBindFixture(t)
 	bound, job, err := b.Ensure(ctx, scope)
@@ -326,6 +334,7 @@ func TestStageJobBindRecoversActivatedJob(t *testing.T) {
 }
 
 func TestStageJobBindMissingUnboundJobNeverRecreates(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	b, c, scope := stageBindFixture(t)
 	create := b.Create
@@ -422,6 +431,7 @@ func stageJobAdmissionFixture(t *testing.T, lane stageNativeJobLane, shutdown *s
 // without a Job is a lost attempt that completion settles as Unknown at the
 // full reservation, so the receipt is the commit point immediately before Create.
 func TestStageJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.T) {
+	t.Parallel()
 	for _, lane := range []stageNativeJobLane{stageNativePlannerJob, stageNativeOutcomeJob} {
 		fixture := func(t *testing.T) (stagePlannerJobBinder, *tidev1.Stage, *podjob.EndpointAdmission) {
 			return stageJobAdmissionFixture(t, lane, nil)
@@ -445,6 +455,7 @@ func TestStageJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.T) {
 			}
 		}
 		t.Run(lane.role()+"/recovery pending", func(t *testing.T) {
+			t.Parallel()
 			b, scope, admission := fixture(t)
 			ready := false
 			admission.ReadyForDispatch = func() bool { return ready }
@@ -651,6 +662,7 @@ func sweepStageJobBindShutdown(t *testing.T, prefix string, setup func(*testing.
 	t.Helper()
 	for _, scenario := range []string{"cancelled after commit", "cancelled during commit", "create failure after commit"} {
 		t.Run(prefix+"/"+scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			shutdown := &stageShutdown{cancel: cancel, inFlight: scenario == "cancelled during commit"}
@@ -697,6 +709,7 @@ func sweepStageJobBindShutdown(t *testing.T, prefix string, setup func(*testing.
 // The outcome lane shares the planner binder; both run through production
 // endpoint admission, and the planner also through the binder's Create seam.
 func TestStageJobBindCompletesCommittedCreateDespiteShutdown(t *testing.T) {
+	t.Parallel()
 	for _, lane := range []stageNativeJobLane{stageNativePlannerJob, stageNativeOutcomeJob} {
 		sweepStageJobBindShutdown(t, lane.role(), func(t *testing.T, shutdown *stageShutdown) stageShutdownLane {
 			b, scope, admission := stageJobAdmissionFixture(t, lane, shutdown)

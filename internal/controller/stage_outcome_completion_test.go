@@ -188,6 +188,7 @@ func (fixture *outcomeFixture) restore(t *testing.T, prepare func(*testing.T) (*
 // admission Lease nor polls it once a second: a running verifier must not
 // starve a sibling's acceptance or a parent's dispatch of that Lease.
 func TestStageOutcomeCompletionWaitsOnRunningJobWithoutLease(t *testing.T) {
+	t.Parallel()
 	r, p, s, job := terminalSyntheticOutcome(t)
 	ctx := context.Background()
 	out := filepath.Join(r.WorkspaceRoot, string(p.UID), "workspace", "envelopes", s.Status.VerificationExecution.ID, "out.json")
@@ -252,6 +253,7 @@ func TestStageOutcomeCompletionWaitsOnRunningJobWithoutLease(t *testing.T) {
 }
 
 func TestStageOutcomeCompletionWhileDispatchDisabled(t *testing.T) {
+	t.Parallel()
 	r, p, s, _ := terminalSyntheticOutcome(t)
 	ctx := context.Background()
 	planner := s.Status.PlannerExecution.DeepCopy()

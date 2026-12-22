@@ -31,6 +31,7 @@ import (
 )
 
 func TestStageTaskCheckExpiredSuspendedAttemptRecoversOriginalCharge(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newStageTaskCheckCompletionFixture(t, false, "running")
 	e := f.task.Status.StageCheckExecution
@@ -79,6 +80,7 @@ func TestStageTaskCheckExpiredSuspendedAttemptRecoversOriginalCharge(t *testing.
 }
 
 func TestStageTaskCheckStartRejectsExpiredActivationWindow(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	starter, c, task, job := stageTaskCheckStartFixture(t)
 	task.Status.StageCheckExecution.DispatchStartedAt = task.Status.StageCheckExecution.Reservation.ReservedAt.DeepCopy()
@@ -112,6 +114,7 @@ func (f *stageTaskCheckExpiryDeleteFault) Delete(ctx context.Context, obj client
 	return nil
 }
 func TestStageTaskCheckExpiredDeletionLostResponse(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newStageTaskCheckCompletionFixture(t, false, "running")
 	job := suspendedStageTaskCheckTestJob(f.task)
@@ -152,8 +155,10 @@ func TestStageTaskCheckExpiredDeletionLostResponse(t *testing.T) {
 }
 
 func TestStageTaskCheckExpiryPreservesConflictingOrActivatedWork(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"current window", "activated", "resuspended activated", "wrong owner", "wrong estimate", "replacement Job", "retained output"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			fixtureMode := "running"
 			if mode == "retained output" {
@@ -212,6 +217,7 @@ func TestStageTaskCheckExpiryPreservesConflictingOrActivatedWork(t *testing.T) {
 }
 
 func TestStageTaskCheckExpiryWaitsForDeletingWorkBeforeCharging(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newStageTaskCheckCompletionFixture(t, false, "running")
 	job := suspendedStageTaskCheckTestJob(f.task)
@@ -290,6 +296,7 @@ func (w *stageTaskCheckExpiryStatusWriter) Update(ctx context.Context, obj clien
 	return nil
 }
 func TestStageTaskCheckExpiryUnknownWriteLostResponse(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newStageTaskCheckCompletionFixture(t, false, "running")
 	job := suspendedStageTaskCheckTestJob(f.task)

@@ -99,6 +99,7 @@ func (s *outcomeDispatchObservationCounter) EncodedObject(kind plumbing.ObjectTy
 // read since the last fence, objects and catalog, through an independent
 // uncached storer before each of those mutations.
 func TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries(t *testing.T) {
+	t.Parallel()
 	r, project, scope, api := configuredSyntheticOutcomeDispatch(t)
 	repo, err := r.stageRepository(scope)
 	if err != nil {
@@ -209,6 +210,7 @@ func TestStageOutcomeDispatchObservationFencesGitChanges(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"changed catalog during input read", "branch removed after validation"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r, repo, project, scope, _ := configuredOutcomePreparation(t)
 			ctx := context.Background()
 			lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "dispatch-observation-fence")
@@ -405,6 +407,7 @@ func TestStageOutcomeExistingIntentPreparationFences(t *testing.T) {
 	t.Parallel()
 	for _, scenario := range []string{"API unavailable", "lost lease", "changed child", "changed owner", "changed input", "corrupt loop", "changed native catalog", "branch removed"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			r, repo, project, scope, tasks := configuredOutcomePreparation(t)
 			ctx := context.Background()
 			lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "existing-intent-fence")

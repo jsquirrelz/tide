@@ -73,6 +73,7 @@ func stageTaskBindFixture(t *testing.T) (stageTaskJobBinder, client.WithWatch, *
 }
 
 func TestStageTaskJobBindLostResponses(t *testing.T) {
+	t.Parallel()
 	for _, step := range []string{"intent", "create", "binding"} {
 		for _, after := range []bool{false, true} {
 			name := step + " before commit"
@@ -80,6 +81,7 @@ func TestStageTaskJobBindLostResponses(t *testing.T) {
 				name = step + " after commit"
 			}
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
 				ctx := context.Background()
 				b, c, scope := stageTaskBindFixture(t)
 				lost := errors.New("lost response")
@@ -165,8 +167,10 @@ func TestStageTaskJobBindLostResponses(t *testing.T) {
 }
 
 func TestStageTaskJobBindRejectsUnsafeCreation(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"hold", "unsuspended", "wrong owner", "noncanonical attempt", "parent receipt", "missing protection", "late deletion"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			b, c, scope := stageTaskBindFixture(t)
 			create := b.Create
@@ -228,12 +232,14 @@ func TestStageTaskJobBindRejectsUnsafeCreation(t *testing.T) {
 }
 
 func TestStageTaskJobBindNeverReplacesBoundJob(t *testing.T) {
+	t.Parallel()
 	for _, replacement := range []bool{false, true} {
 		name := "missing"
 		if replacement {
 			name = "replacement"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			b, c, scope := stageTaskBindFixture(t)
 			bound, job, err := b.Ensure(ctx, scope)
@@ -262,6 +268,7 @@ func TestStageTaskJobBindNeverReplacesBoundJob(t *testing.T) {
 }
 
 func TestStageTaskJobBindFencesObservedJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	b, c, scope := stageTaskBindFixture(t)
 	create := b.Create
@@ -300,6 +307,7 @@ func TestStageTaskJobBindFencesObservedJob(t *testing.T) {
 }
 
 func TestStageTaskJobBindMissingUnboundJobNeverRecreates(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	b, c, scope := stageTaskBindFixture(t)
 	create := b.Create
@@ -343,6 +351,7 @@ func TestStageTaskJobBindMissingUnboundJobNeverRecreates(t *testing.T) {
 }
 
 func TestStageTaskJobBindRecoversActivatedJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	b, c, scope := stageTaskBindFixture(t)
 	bound, job, err := b.Ensure(ctx, scope)
@@ -372,6 +381,7 @@ func TestStageTaskJobBindRecoversActivatedJob(t *testing.T) {
 // dispatch start is recorded, so a failure leaves the attempt unstarted and the
 // next reconciliation creates the one Job; the receipt never precedes a check.
 func TestStageTaskJobBindFailedCheckLeavesAttemptUnstarted(t *testing.T) {
+	t.Parallel()
 	retry := func(t *testing.T, b stageTaskJobBinder, c client.Client, task *tidev1.Task, failure error) {
 		t.Helper()
 		ctx := context.Background()
@@ -391,6 +401,7 @@ func TestStageTaskJobBindFailedCheckLeavesAttemptUnstarted(t *testing.T) {
 		}
 	}
 	t.Run("native reference change", func(t *testing.T) {
+		t.Parallel()
 		ctx := context.Background()
 		b, c, scope := stageTaskBindFixture(t)
 		repo, err := gogit.PlainInit(t.TempDir(), true)
@@ -448,6 +459,7 @@ func TestStageTaskJobBindFailedCheckLeavesAttemptUnstarted(t *testing.T) {
 
 // The executor lane runs through production endpoint admission.
 func TestStageTaskJobBindCompletesCommittedCreateDespiteShutdown(t *testing.T) {
+	t.Parallel()
 	sweepStageJobBindShutdown(t, "executor", func(t *testing.T, shutdown *stageShutdown) stageShutdownLane {
 		b, c, task := stageTaskBindFixture(t)
 		b.Reader, b.Client = shutdown.reader(c), shutdown.client(c)

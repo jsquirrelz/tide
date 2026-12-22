@@ -24,6 +24,7 @@ import (
 )
 
 func TestStageTaskRuntimeResolution(t *testing.T) {
+	t.Parallel()
 	project := &tidev1.Project{}
 	task := &tidev1.Task{}
 	task.Namespace = "test"
@@ -64,6 +65,7 @@ func TestStageTaskRuntimeResolution(t *testing.T) {
 }
 
 func TestStageTaskDispatchOverride(t *testing.T) {
+	t.Parallel()
 	defaults := ProviderDefaults{Image: "example.invalid/executor@sha256:" + strings.Repeat("a", 64), Models: map[string]string{"task": "gpt-5.4-mini"}, PerLevelVendors: map[string]string{"task": "openai"}}
 	overrideImage := "example.invalid/alternate@sha256:" + strings.Repeat("b", 64)
 	for _, tc := range []struct {

@@ -26,6 +26,7 @@ import (
 )
 
 func TestStageTaskProposalConfiguration(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"inherited", "override", "missing model", "unknown vendor", "over shape", "raised shape", "level shape", "sibling vendor", "sibling override"} {
 		t.Run(scenario, func(t *testing.T) {
 			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "default"}, Spec: tidev1.ProjectSpec{Subagent: tidev1.SubagentConfig{Vendor: "anthropic", Model: "fixture"}}}

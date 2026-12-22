@@ -36,6 +36,7 @@ import (
 )
 
 func TestStageOutcomeCompletionExpiredSuspendedAttemptRecoversOriginalCharge(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, p, scope, job := expiredSyntheticOutcome(t)
 	original := scope.Status.VerificationExecution.DeepCopy()
@@ -106,6 +107,7 @@ func TestStageOutcomeCompletionExpiryWriteCuts(t *testing.T) {
 	t.Parallel()
 	for _, boundary := range []string{"decision before", "decision after", "deletion after"} {
 		t.Run(boundary, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			r, p, scope, job := expiredSyntheticOutcome(t)
 			original := scope.Status.VerificationExecution.DeepCopy()
@@ -177,6 +179,7 @@ func TestStageOutcomeCompletionExpiryPreservesCurrentOrConflictingWork(t *testin
 	t.Parallel()
 	for _, mode := range []string{"current window", "activated", "resuspended started", "wrong owner", "replacement Job", "wrong estimate", "active Pod", "appearing Pod"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			r, p, scope, job := expiredSyntheticOutcome(t)
 			api := r.Client
@@ -291,6 +294,7 @@ func TestStageOutcomeCompletionExpiryPreservesOriginalOutputCost(t *testing.T) {
 	t.Parallel()
 	for _, retained := range []bool{false, true} {
 		t.Run(map[bool]string{false: "runtime output", true: "native output"}[retained], func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			r, p, scope, job := terminalSyntheticOutcome(t)
 			repo, err := r.stageRepository(scope)

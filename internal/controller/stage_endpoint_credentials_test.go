@@ -65,8 +65,10 @@ var _ = Describe("Stage endpoint Job defaulting", func() {
 })
 
 func TestStageNamedEndpointCredentialTransport(t *testing.T) {
+	t.Parallel()
 	for _, role := range []podjob.JobKind{podjob.JobKindPlanner, podjob.JobKindExecutor, podjob.JobKindVerifier} {
 		t.Run(string(role), func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			r, c, project, _ := stageCredentialFixture(t)
 			// Named endpoints select their own credential; unrelated Project

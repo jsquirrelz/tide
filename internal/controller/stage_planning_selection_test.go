@@ -24,6 +24,7 @@ import (
 )
 
 func TestStagePlanningSelection(t *testing.T) {
+	t.Parallel()
 	a := pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved}
 	b := pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictBlocked}
 	c := pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictRepairable}

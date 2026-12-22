@@ -24,6 +24,7 @@ import (
 )
 
 func TestStageTaskCheckRuntimeResolution(t *testing.T) {
+	t.Parallel()
 	project, task := &tidev1.Project{}, &tidev1.Task{}
 	task.Namespace = "test"
 	task.Spec.Caps = &tidev1.Caps{WallClockSeconds: 10000, Iterations: 1000}

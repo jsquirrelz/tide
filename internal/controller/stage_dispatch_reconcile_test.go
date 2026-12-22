@@ -34,9 +34,11 @@ import (
 )
 
 func TestStageDispatchObservesActivatedPlannerWithoutAdmission(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, scenario := range []string{"running", "bad receipt", "missing obligation", "stale reservation"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			binder, c, scope := stageBindFixture(t)
 			bound, job, err := binder.Ensure(ctx, scope)
 			if err != nil {
@@ -78,6 +80,7 @@ func TestStageDispatchObservesActivatedPlannerWithoutAdmission(t *testing.T) {
 }
 
 func TestStageDispatchRetriesOnlyPlainLeaseContention(t *testing.T) {
+	t.Parallel()
 	_, c, scope := stageBindFixture(t)
 	scope.Spec.ParentRef = scope.Spec.ProjectRef
 	if err := c.Update(context.Background(), scope); err != nil {
@@ -102,8 +105,10 @@ func TestStageDispatchRetriesOnlyPlainLeaseContention(t *testing.T) {
 }
 
 func TestStageDispatchRoutingPreservesRecovery(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"disabled", "missing", "completed", "failed", "unknown", "captured", "successful Job", "failed Job", "live Job"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			_, c, scope := stageBindFixture(t)
 			e := scope.Status.PlannerExecution
 			e.DispatchStartedAt = &e.Reservation.ReservedAt

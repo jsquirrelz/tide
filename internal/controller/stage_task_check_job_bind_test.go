@@ -64,6 +64,7 @@ func suspendedStageTaskCheckTestJob(task *tidev1.Task) *batchv1.Job {
 }
 
 func TestStageTaskCheckJobBindingKeepsExecutor(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, task := stageTaskCheckBindTaskFixture(t)
 	executor := task.Status.StageExecution.DeepCopy()
@@ -104,6 +105,7 @@ func stageTaskCheckBindFixture(t *testing.T) (stageTaskCheckJobBinder, client.Wi
 	}, api, task
 }
 func TestStageTaskCheckJobBindLostResponses(t *testing.T) {
+	t.Parallel()
 	for _, step := range []string{"intent", "create", "binding"} {
 		for _, after := range []bool{false, true} {
 			name := step + " before commit"
@@ -111,6 +113,7 @@ func TestStageTaskCheckJobBindLostResponses(t *testing.T) {
 				name = step + " after commit"
 			}
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
 				ctx := context.Background()
 				b, c, scope := stageTaskCheckBindFixture(t)
 				lost := errors.New("lost response")
@@ -190,8 +193,10 @@ func TestStageTaskCheckJobBindLostResponses(t *testing.T) {
 }
 
 func TestStageTaskCheckJobBindRejectsUnsafeCreation(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"hold", "unsuspended", "wrong owner", "noncanonical attempt", "parent receipt", "missing protection", "late deletion"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			b, c, scope := stageTaskCheckBindFixture(t)
 			create := b.Create
@@ -253,12 +258,14 @@ func TestStageTaskCheckJobBindRejectsUnsafeCreation(t *testing.T) {
 }
 
 func TestStageTaskCheckJobBindNeverReplacesBoundJob(t *testing.T) {
+	t.Parallel()
 	for _, replacement := range []bool{false, true} {
 		name := "missing"
 		if replacement {
 			name = "replacement"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			b, c, scope := stageTaskCheckBindFixture(t)
 			bound, job, err := b.Ensure(ctx, scope)
@@ -287,6 +294,7 @@ func TestStageTaskCheckJobBindNeverReplacesBoundJob(t *testing.T) {
 }
 
 func TestStageTaskCheckJobBindFencesObservedJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	b, c, scope := stageTaskCheckBindFixture(t)
 	create := b.Create
@@ -325,6 +333,7 @@ func TestStageTaskCheckJobBindFencesObservedJob(t *testing.T) {
 }
 
 func TestStageTaskCheckJobBindMissingUnboundJobNeverRecreates(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	b, c, scope := stageTaskCheckBindFixture(t)
 	create := b.Create
@@ -368,6 +377,7 @@ func TestStageTaskCheckJobBindMissingUnboundJobNeverRecreates(t *testing.T) {
 }
 
 func TestStageTaskCheckJobBindRecoversActivatedJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	b, c, scope := stageTaskCheckBindFixture(t)
 	bound, job, err := b.Ensure(ctx, scope)
@@ -395,6 +405,7 @@ func TestStageTaskCheckJobBindRecoversActivatedJob(t *testing.T) {
 // A refused admission must leave the check attempt unstarted, as it does the
 // executor's: a durable receipt without a Job is settled Unknown at full cost.
 func TestStageTaskCheckJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.T) {
+	t.Parallel()
 	fixture := func(t *testing.T) (stageTaskCheckJobBinder, client.WithWatch, *tidev1.Task, *podjob.EndpointAdmission) {
 		b, c, task := stageTaskCheckBindFixture(t)
 		admission := &podjob.EndpointAdmission{Reader: c}
@@ -424,6 +435,7 @@ func TestStageTaskCheckJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.
 		}
 	}
 	t.Run("recovery pending", func(t *testing.T) {
+		t.Parallel()
 		b, c, task, admission := fixture(t)
 		ready := false
 		admission.ReadyForDispatch = func() bool { return ready }
@@ -461,6 +473,7 @@ func TestStageTaskCheckJobBindRefusedAdmissionLeavesAttemptUnstarted(t *testing.
 
 // The check lane runs through production endpoint admission.
 func TestStageTaskCheckJobBindCompletesCommittedCreateDespiteShutdown(t *testing.T) {
+	t.Parallel()
 	sweepStageJobBindShutdown(t, "check", func(t *testing.T, shutdown *stageShutdown) stageShutdownLane {
 		b, c, task := stageTaskCheckBindFixture(t)
 		b.Reader, b.Client = shutdown.reader(c), shutdown.client(c)

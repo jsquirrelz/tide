@@ -23,6 +23,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -87,6 +88,9 @@ func configuredSyntheticOutcomeDispatch(t *testing.T) (*StageReconciler, *tidev1
 	t.Helper()
 	r, _, p, s, _ := configuredOutcomePreparation(t)
 	configureSyntheticOutcomeTransport(t, r, p)
+	// The fixture's original loop is two minutes. A lost response and its
+	// recovery must fit it however long a loaded or racing host takes.
+	r.OutcomeNow = steppedOutcomeClock()
 	api := &outcomeDispatchAPI{Client: r.Client}
 	r.Client = api
 	r.APIReader = api
@@ -95,6 +99,7 @@ func configuredSyntheticOutcomeDispatch(t *testing.T) (*StageReconciler, *tidev1
 }
 
 func TestStageOutcomePendingChildAvoidsLease(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, project, parent, api := configuredSyntheticOutcomeDispatch(t)
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: api, Writer: api}).Acquire(ctx, project, "other-eligible-worker")
@@ -138,6 +143,7 @@ func TestStageOutcomeNamesStoppedChild(t *testing.T) {
 	ctx := context.Background()
 	for _, state := range []string{stageExecutionFailed, stageExecutionUnknown} {
 		t.Run(state, func(t *testing.T) {
+			t.Parallel()
 			r, project, parent, api := configuredSyntheticOutcomeDispatch(t)
 			var tasks tidev1.TaskList
 			if err := api.List(ctx, &tasks, client.InNamespace(parent.Namespace)); err != nil || len(tasks.Items) < 2 {
@@ -170,9 +176,9 @@ func TestStageOutcomeNamesStoppedChild(t *testing.T) {
 	}
 }
 
-// Full admissions exercise the real worker and Job deadlines. Keep them
-// outside the general parallel pool, including when running under -race.
+// Full admissions exercise the real worker and Job deadlines.
 func TestStageOutcomeDispatchComposesOriginalAuthority(t *testing.T) {
+	t.Parallel()
 	r, p, s, api := configuredSyntheticOutcomeDispatch(t)
 	ctx := context.Background()
 	planner := s.Status.PlannerExecution.DeepCopy()
@@ -222,6 +228,7 @@ func TestStageOutcomeDispatchComposesOriginalAuthority(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchRecoversRetainedLoopBeforeReservation(t *testing.T) {
+	t.Parallel()
 	r, p, s, api := configuredSyntheticOutcomeDispatch(t)
 	ctx := context.Background()
 	repo, err := r.stageRepository(s)
@@ -343,11 +350,19 @@ func (a *outcomeDispatchFaultAPI) Patch(ctx context.Context, obj client.Object, 
 	return a.failure
 }
 
+// steppedOutcomeClock starts at the current time and advances one millisecond
+// per read, so host load cannot spend a fixture's two-minute original loop.
+func steppedOutcomeClock() func() time.Time {
+	start := time.Now()
+	var reads atomic.Int64
+	return func() time.Time { return start.Add(time.Duration(reads.Add(1)) * time.Millisecond) }
+}
+
 func TestStageOutcomeDispatchLostResponses(t *testing.T) {
-	// A lost response and its recovery must both fit the same original
-	// activation window. Do not race the clock against unrelated fixtures.
+	t.Parallel()
 	for _, step := range []string{"requested", "reservation", "creation intent", "create", "binding", "activation", "bypass claim"} {
 		t.Run(step, func(t *testing.T) {
+			t.Parallel()
 			for _, after := range []bool{false, true} {
 				t.Run(fmt.Sprintf("after=%v", after), func(t *testing.T) {
 					t.Parallel()
@@ -404,6 +419,7 @@ func TestStageOutcomeDispatchLostResponses(t *testing.T) {
 }
 
 func TestStageOutcomeReconcileStartsOwnJob(t *testing.T) {
+	t.Parallel()
 	r, _, s, api := configuredSyntheticOutcomeDispatch(t)
 	ctx := context.Background()
 	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}); err != nil {
@@ -453,6 +469,7 @@ func (a *outcomeReconcileLeaseAPI) Update(ctx context.Context, obj client.Object
 }
 
 func TestStageOutcomeReconcileUsesOneProjectLease(t *testing.T) {
+	t.Parallel()
 	r, p, s, original := configuredSyntheticOutcomeDispatch(t)
 	ctx := context.Background()
 	api := &outcomeReconcileLeaseAPI{Client: original, holders: make(map[string]struct{})}
@@ -496,6 +513,7 @@ func runTimedOutcomeCases(t *testing.T, names []string, run func(*testing.T, str
 }
 
 func TestStageOutcomeReconcileSingleLease(t *testing.T) {
+	t.Parallel()
 	runTimedOutcomeCases(t, []string{"preparation only", "requested", "reservation", "creation intent", "create", "activation"}, func(t *testing.T, step string) {
 		r, p, s, original := configuredSyntheticOutcomeDispatch(t)
 		ctx := context.Background()
@@ -570,6 +588,7 @@ func TestStageOutcomeReconcileSingleLease(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchFinancialAndWorkerGates(t *testing.T) {
+	t.Parallel()
 	runTimedOutcomeCases(t, []string{"one cent below Project cap", "strict Project boundary", "own Project bypass", "bypass with Stage halt", "global endpoint full"}, func(t *testing.T, scenario string) {
 		r, p, s, api := configuredSyntheticOutcomeDispatch(t)
 		ctx := context.Background()
@@ -617,6 +636,7 @@ func TestStageOutcomeDispatchFinancialAndWorkerGates(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchHoldsOriginalLoopDeadline(t *testing.T) {
+	t.Parallel()
 	runTimedOutcomeCases(t, []string{"before reservation", "after reservation", "after creation intent", "after binding"}, func(t *testing.T, boundary string) {
 		r, p, s, api := configuredSyntheticOutcomeDispatch(t)
 		ctx := context.Background()
@@ -673,6 +693,7 @@ func TestStageOutcomeDispatchHoldsOriginalLoopDeadline(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchComposesOriginalLoopCoverage(t *testing.T) {
+	t.Parallel()
 	runTimedOutcomeCases(t, []string{"equality", "over loop budget", "bypass over loop budget", "insufficient remaining", "other member reserve"}, func(t *testing.T, scenario string) {
 		r, p, s, api := configuredSyntheticOutcomeDispatch(t)
 		ctx := context.Background()
@@ -731,6 +752,7 @@ func TestStageOutcomeDispatchComposesOriginalLoopCoverage(t *testing.T) {
 }
 
 func TestStageOutcomeDispatchRechecksSuspensionStatus(t *testing.T) {
+	t.Parallel()
 	runTimedOutcomeCases(t, []string{"status", "held", "deadline"}, func(t *testing.T, scenario string) {
 		r, p, s, api := configuredSyntheticOutcomeDispatch(t)
 		ctx := context.Background()

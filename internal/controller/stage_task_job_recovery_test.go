@@ -26,8 +26,10 @@ import (
 )
 
 func TestStageTaskJobRecoveryIdentity(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"valid", "suspended condition", "owner", "Project", "estimate", "attempt", "active", "activation receipt", "wrong activation receipt", "started", "terminal", "deleting", "stale Task"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			_, c, task, job := stageTaskStartFixture(t)
 			task.Status.StageExecution.JobUID = ""

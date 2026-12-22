@@ -67,8 +67,10 @@ func stageStartFixture(t *testing.T) (stagePlannerJobStarter, client.WithWatch, 
 }
 
 func TestStageJobStartRejectsUnboundAndStaleWork(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"unbound", "hold", "stale Stage", "stale Job", "deleting Stage", "missing Job", "wrong Project", "missing reservation", "unmarked active"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			starter, c, scope, job := stageStartFixture(t)
 			switch scenario {
@@ -146,8 +148,10 @@ func (w *stageStartFaultWriter) Patch(ctx context.Context, obj client.Object, pa
 }
 
 func TestStageJobStartLostResponseAndDeletionFence(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"before commit", "after commit", "deleted at patch", "replaced at patch"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			starter, c, scope, job := stageStartFixture(t)
 			lost := errors.New("lost response")
@@ -265,6 +269,7 @@ func assertStageJobStartAPI(ctx context.Context, scope *tidev1.Stage, project *t
 }
 
 func TestStageJobStartDoesNotResumeStartedJob(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	starter, c, scope, job := stageStartFixture(t)
 	started, err := starter.Start(ctx, scope, job)

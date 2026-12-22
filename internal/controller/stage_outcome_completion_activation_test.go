@@ -26,8 +26,10 @@ import (
 )
 
 func TestStageOutcomeCompletionPreservesPendingActivation(t *testing.T) {
+	t.Parallel()
 	for _, enabled := range []bool{true, false} {
 		t.Run(map[bool]string{true: "enabled", false: "disabled"}[enabled], func(t *testing.T) {
+			t.Parallel()
 			// Reactivation needs a newly dispatched Job inside its original grace period.
 			r, _, s, job := dispatchTerminalSyntheticOutcome(t)
 			ctx := context.Background()

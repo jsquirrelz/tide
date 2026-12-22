@@ -38,9 +38,11 @@ import (
 // may turn cooperative Lease contention into exponential failure backoff, or
 // hide a separate authoritative read/cleanup failure.
 func TestStageTaskAdmissionRetriesSuspendedLeaseContention(t *testing.T) {
+	t.Parallel()
 	for _, lane := range []string{"executor", "verifier"} {
 		for _, joined := range []bool{false, true} {
 			t.Run(lane+"/"+map[bool]string{false: "busy", true: "joined failure"}[joined], func(t *testing.T) {
+				t.Parallel()
 				ctx := context.Background()
 				s, _, project, _, tasks := configuredOutcomePreparation(t)
 				task := tasks[0].DeepCopy()
@@ -106,8 +108,10 @@ func TestStageTaskAdmissionRetriesSuspendedLeaseContention(t *testing.T) {
 }
 
 func TestStageTaskHeldConditionChurn(t *testing.T) {
+	t.Parallel()
 	for _, lane := range []string{"executor", "independent check"} {
 		t.Run(lane, func(t *testing.T) {
+			t.Parallel()
 			s, _, project, _, tasks := configuredOutcomePreparation(t)
 			ctx := context.Background()
 			task := tasks[0].DeepCopy()

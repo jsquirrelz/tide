@@ -38,6 +38,7 @@ import (
 )
 
 func TestStagePlanningRequiresContainingApproval(t *testing.T) {
+	t.Parallel()
 	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", UID: "project-uid"}}
 	project.Spec.StageDefaults = &tidev1.StagePolicy{Approval: &tidev1.StageApprovalPolicy{Mode: new("required")}}
 	outer := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer"}}
@@ -56,6 +57,7 @@ func TestStagePlanningRequiresContainingApproval(t *testing.T) {
 }
 
 func TestStagePlanningAncestorHoldsAndBudgetHeadroom(t *testing.T) {
+	t.Parallel()
 	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionBudgetBlocked, tidev1.ConditionRescopeHold, tidev1.ConditionCulled, "budget headroom"} {
 		t.Run(hold, func(t *testing.T) {
 			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "ns", UID: "project-uid"}}
@@ -80,6 +82,7 @@ func TestStagePlanningAncestorHoldsAndBudgetHeadroom(t *testing.T) {
 }
 
 func TestStagePlanningUnknownHolds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt,
 		tidev1.ConditionRescopeHold, tidev1.ConditionCulled, tidev1.ConditionBudgetBlocked} {
@@ -113,6 +116,7 @@ func TestStagePlanningUnknownHolds(t *testing.T) {
 }
 
 func TestStagePlannerCapacityUsesCurrentSubtreeAndDurableAttempts(t *testing.T) {
+	t.Parallel()
 	outer := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer", UID: "outer"}, Spec: tidev1.StageSpec{Concurrency: &tidev1.StageConcurrency{Planner: new(int32(1))}}}
 	local := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "local", UID: "local"}}
 	sibling := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "sibling", UID: "sibling"}, Status: tidev1.StageStatus{PlannerExecution: &tidev1.StagePlannerExecution{State: "Requested"}}}
@@ -148,6 +152,7 @@ func TestStagePlannerCapacityUsesCurrentSubtreeAndDurableAttempts(t *testing.T) 
 }
 
 func TestStagePlanningCapabilityRequestsDoNotDisappear(t *testing.T) {
+	t.Parallel()
 	for _, capability := range []string{"MCP", "memory"} {
 		t.Run(capability, func(t *testing.T) {
 			p := &tidev1.Project{}
@@ -220,6 +225,7 @@ var _ = Describe("Stage planning context provenance", Label("stage-planning"), f
 })
 
 func TestStagePlanningBudgetBypass(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"one-shot", "timed", "expired", "recovery", "billing", "stage hold"} {
 		t.Run(scenario, func(t *testing.T) {
 			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", UID: "project-uid", Annotations: map[string]string{"tideproject.k8s/bypass-budget": "true"}}}
@@ -269,6 +275,7 @@ func TestStagePlanningBudgetBypass(t *testing.T) {
 }
 
 func TestStagePlanningDoesNotReserveCurrentAttemptTwice(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, c, scope := stageBindFixture(t)
 	project := &tidev1.Project{}
@@ -293,6 +300,7 @@ func TestStagePlanningDoesNotReserveCurrentAttemptTwice(t *testing.T) {
 }
 
 func TestStagePlanningRetainsClaimedAttemptBypass(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, c, scope := stageBindFixture(t)
 	var project tidev1.Project
@@ -311,6 +319,7 @@ func TestStagePlanningRetainsClaimedAttemptBypass(t *testing.T) {
 }
 
 func TestStagePlanningCapabilityInheritance(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"default", "generateAndFilter", "tournament", "disabled", "explicit single"} {
 		t.Run(scenario, func(t *testing.T) {
 			strategy := "tournament"
@@ -347,6 +356,7 @@ func TestStagePlanningCapabilityInheritance(t *testing.T) {
 }
 
 func TestStagePlanningRoundAdmission(t *testing.T) {
+	t.Parallel()
 	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{UID: "stage-round"}}
 	project.Spec.Budget.AbsoluteCapCents = 1501
 	policy := stageadmission.ResolvePolicy(stageadmission.PolicyLayer{
@@ -381,6 +391,7 @@ func TestStagePlanningRoundAdmission(t *testing.T) {
 }
 
 func TestStagePlanningRequiresExactAcceptedTask(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, project, _, tasks, _ := stageOutcomePreparationFixture(t)
 	inventory, err := stageadmission.ReadProjectInventory(ctx, api, project)
@@ -427,6 +438,7 @@ func TestStagePlanningRequiresExactAcceptedTask(t *testing.T) {
 }
 
 func TestStagePlanningPublishedRevisionWaitsForApproval(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	scope.Spec.Policy = &tidev1.StagePolicy{Approval: &tidev1.StageApprovalPolicy{Mode: new("required")}}
@@ -476,6 +488,7 @@ func TestStagePlanningPublishedRevisionWaitsForApproval(t *testing.T) {
 }
 
 func TestStagePlanningReportsProjectHaltAfterApproval(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	r, _, project, scope, _ := configuredOutcomePreparation(t)
 	r.StageAdmissionEnabled = true
@@ -511,6 +524,7 @@ func TestStagePlanningReportsProjectHaltAfterApproval(t *testing.T) {
 }
 
 func TestStageAdmissionRollbackRetainsSettledPlanner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, c, scope := stageBindFixture(t)
 	scope.Status.PlannerExecution.State = stageExecutionCompleted
@@ -533,6 +547,7 @@ func TestStageAdmissionRollbackRetainsSettledPlanner(t *testing.T) {
 }
 
 func TestStagePlanningBlocksCulledPrerequisites(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, project, parent, tasks, _ := stageOutcomePreparationFixture(t)
 	task := tasks[0]

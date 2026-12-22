@@ -56,6 +56,7 @@ func TestStageAcceptanceObservationRetryBoundary(t *testing.T) {
 		{"cancelled", drift, nil, true, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			calls := 0
@@ -377,6 +378,7 @@ func TestStageAcceptanceControllerHoldsNewPublication(t *testing.T) {
 	t.Parallel()
 	for _, fault := range []string{"billing", "verify hold", "runtime", "failed Job"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			r, p, s, job := approvedSyntheticStageOutcome(t)
 			ctx := context.Background()
 			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
@@ -445,6 +447,7 @@ func TestStageAcceptanceControllerRecoversAcceptedConditionResponse(t *testing.T
 	t.Parallel()
 	for _, after := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before write", true: "after write"}[after], func(t *testing.T) {
+			t.Parallel()
 			r, p, s, _ := approvedSyntheticStageOutcome(t)
 			ctx := context.Background()
 			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
@@ -608,6 +611,7 @@ func TestStageProjectAcceptanceRecoversConditionWriteCuts(t *testing.T) {
 	t.Parallel()
 	for _, after := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before write", true: "after write"}[after], func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			r, p, root, _ := approvedSyntheticStageOutcome(t)
 			for range 2 {

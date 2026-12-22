@@ -199,6 +199,7 @@ func formatBudget(counts map[string]int, reconciles int) string {
 // admission Lease, and its reads multiply by the wake rate. The log line per
 // state is the per-reconcile request budget; run with -v to read it.
 func TestStageWaitingReconcileRequestBudget(t *testing.T) {
+	t.Parallel()
 	const wakes = 5
 	for _, state := range []struct {
 		name    string
@@ -270,6 +271,7 @@ func TestStageWaitingReconcileRequestBudget(t *testing.T) {
 		}},
 	} {
 		t.Run(state.name, func(t *testing.T) {
+			t.Parallel()
 			r, scope := state.prepare(t)
 			budget := newAPIBudget(r.Client)
 			r.Client, r.APIReader = budget.cache(), budget
@@ -425,6 +427,7 @@ func watchWakes(ctx context.Context, watches []stageWatch, old, next client.Obje
 // it: its ancestors' policy, approval, admission and holds, and the Project's
 // membership anywhere, which every containing seal and the current graph read.
 func TestStageWakeBudget(t *testing.T) {
+	t.Parallel()
 	const wakeBudget = 30
 	scheme := runtime.NewScheme()
 	if err := tidev1.AddToScheme(scheme); err != nil {
@@ -572,6 +575,7 @@ func TestStageWakeBudget(t *testing.T) {
 // A member leaving or a raised Project limit can free the bound, so each wakes
 // it; a Stage parked for another reason and a hold published elsewhere do not.
 func TestStageProjectBoundParkWakes(t *testing.T) {
+	t.Parallel()
 	scheme := runtime.NewScheme()
 	if err := tidev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
@@ -629,6 +633,7 @@ func TestStageProjectBoundParkWakes(t *testing.T) {
 // holds wake no Task: its contained Tasks read only its membership view, and
 // its dependents read only its accepted evidence.
 func TestStageTaskWakeBudget(t *testing.T) {
+	t.Parallel()
 	const wakeBudget = 39
 	f := newStageTaskWakeFixture(t)
 	project, root, inner, upstream := f.project, f.root, f.inner, f.upstream
@@ -745,6 +750,7 @@ func TestStageTaskWakeBudget(t *testing.T) {
 // and an awaited Stage's accepted evidence wakes its dependents, both direct
 // and through a containing Stage's declaration. Every other field wakes none.
 func TestStageTaskWakeFields(t *testing.T) {
+	t.Parallel()
 	f := newStageTaskWakeFixture(t)
 	contained := []string{"done", "running", "dependent", "awaiting", "pool-a", "pool-b", "downstream"}
 	dependents := []string{"downstream", "inherited"}
@@ -938,6 +944,7 @@ func settledOutcome(e *tidev1.StageOutcomeExecution, settled bool) *tidev1.Stage
 // admission, approval and hold checks share one fenced observation of the
 // same objects, and the pre-Lease steps identify the Project once.
 func TestStageTaskWaitingReconcileRequestBudget(t *testing.T) {
+	t.Parallel()
 	const wakes = 5
 	budgetPerWake := map[string]int{"GET Project": 5, "GET Stage": 4, "GET Task": 8, "LIST Stage": 1, "LIST Task": 1, "PATCH status Task": 1}
 	r, _, parent, api := configuredSyntheticOutcomeDispatch(t)
