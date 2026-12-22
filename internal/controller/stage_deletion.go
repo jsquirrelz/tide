@@ -34,7 +34,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-const stageAccountingKind = "Stage"
+// stageKind is the API kind of a Stage in owner and scope references.
+const stageKind = "Stage"
 const stageAccountingJobKind = "Job"
 const stageExecutionRequested = "Requested"
 const stageExecutionCompleted = "Completed"
@@ -136,7 +137,7 @@ func (r *StageReconciler) stageOwnedJobs(ctx context.Context, scope *tidev1.Stag
 	var result []batchv1.Job
 	for _, job := range list.Items {
 		owner := metav1.GetControllerOf(&job)
-		if owner != nil && owner.UID == scope.UID && owner.Kind == stageAccountingKind {
+		if owner != nil && owner.UID == scope.UID && owner.Kind == stageKind {
 			result = append(result, job)
 		}
 	}

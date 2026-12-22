@@ -237,7 +237,7 @@ func stagePlannerStopped(scope *tidev1.Stage) string {
 		return ""
 	}
 	recovery := "Review the retained evidence. A root Stage has no containing Stage revision to replace"
-	if parent := scope.Spec.ParentRef; parent.Kind == stageAccountingKind {
+	if parent := scope.Spec.ParentRef; parent.Kind == stageKind {
 		recovery = stageTaskReplacement(tidev1.TaskStageRef{Name: parent.Name, UID: parent.UID, Revision: scope.Spec.ParentAdmission.Revision})
 	}
 	return fmt.Sprintf("Planner %s attempt %d stopped without a result and keeps its reserved charge. %s", e.ID, e.Attempt, recovery)

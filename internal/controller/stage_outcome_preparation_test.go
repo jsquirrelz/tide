@@ -133,7 +133,7 @@ func stageOutcomePreparationFixtureFrom(t testing.TB, fixture string) (client.Cl
 		case "Project":
 			project = &tidev1.Project{}
 			object = project
-		case stageAccountingKind:
+		case stageKind:
 			object = &tidev1.Stage{}
 		case "Task":
 			task := &tidev1.Task{}

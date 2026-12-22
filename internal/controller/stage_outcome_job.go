@@ -105,7 +105,7 @@ func (r *StageReconciler) checkStageOutcomeJobInputs(scope *tidev1.Stage, projec
 
 func checkStageOutcomeJobSnapshot(scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.OutcomeCheckInput) error {
 	e := scope.Status.VerificationExecution
-	if e == nil || e.Reservation == nil || e.Reservation.Cents < 1 || e.State != stageExecutionRequested || e.Settled || e.JobUID != "" || input.Subject.Stage != (tidev1.ScopeRef{Kind: "Stage", Name: scope.Name, UID: string(scope.UID)}) || input.Subject.Namespace != scope.Namespace {
+	if e == nil || e.Reservation == nil || e.Reservation.Cents < 1 || e.State != stageExecutionRequested || e.Settled || e.JobUID != "" || input.Subject.Stage != (tidev1.ScopeRef{Kind: stageKind, Name: scope.Name, UID: string(scope.UID)}) || input.Subject.Namespace != scope.Namespace {
 		return fmt.Errorf("stage outcome Job does not match a reserved prepared input")
 	}
 	spec := scope.DeepCopy().Spec

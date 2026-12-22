@@ -304,7 +304,7 @@ func (r *StageReconciler) bindPlanningSlot(ctx context.Context, repo *gogit.Repo
 func stagePlannerInputAncestry(ancestry *stageadmission.Ancestry) []stageadmission.TaskInputAncestor {
 	result := make([]stageadmission.TaskInputAncestor, 0, len(ancestry.Stages))
 	for _, ancestor := range ancestry.Stages {
-		result = append(result, stageadmission.TaskInputAncestor{Stage: tidev1.ScopeRef{Kind: stageAccountingKind, Name: ancestor.Name, UID: string(ancestor.UID)}, Parent: ancestor.Spec.ParentRef})
+		result = append(result, stageadmission.TaskInputAncestor{Stage: tidev1.ScopeRef{Kind: stageKind, Name: ancestor.Name, UID: string(ancestor.UID)}, Parent: ancestor.Spec.ParentRef})
 	}
 	return result
 }

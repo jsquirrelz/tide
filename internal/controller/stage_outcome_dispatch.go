@@ -125,7 +125,7 @@ func (r *StageReconciler) checkPendingOutcomeChildren(ctx context.Context, proje
 		}
 		return pending
 	case "stages":
-		target := tidev1.ScopeRef{Kind: stageAccountingKind, Name: parent.Name, UID: string(parent.UID)}
+		target := tidev1.ScopeRef{Kind: stageKind, Name: parent.Name, UID: string(parent.UID)}
 		for i := range inventory.Stages {
 			child := &inventory.Stages[i]
 			ref := child.Spec.ParentAdmission

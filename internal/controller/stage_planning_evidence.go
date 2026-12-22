@@ -103,7 +103,7 @@ func (r *StageReconciler) checkStagePlannerEvidence(ctx context.Context, repo *g
 			continue
 		}
 		target := members[dependency.Target.UID]
-		if dependency.Evidence != "plan" || dependency.Target.Kind != "Stage" {
+		if dependency.Evidence != "plan" || dependency.Target.Kind != stageKind {
 			return fmt.Errorf("%w: planning requires accepted work or an admitted Stage plan", errStagePlanningHeld)
 		}
 		if target == nil || target.Name != dependency.Target.Name || target.Spec.Plan == nil || target.Spec.Plan.Revision != dependency.Revision {

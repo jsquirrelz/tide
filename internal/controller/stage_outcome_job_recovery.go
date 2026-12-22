@@ -35,7 +35,7 @@ import (
 func checkStageOutcomeAccountingJob(scope *tidev1.Stage, job *batchv1.Job) error {
 	e := scope.Status.VerificationExecution
 	owner := metav1.GetControllerOf(job)
-	if job.UID == "" || job.ResourceVersion == "" || job.Namespace != scope.Namespace || job.Name != e.JobName || e.JobUID != "" && e.JobUID != string(job.UID) || owner == nil || owner.APIVersion != tidev1.GroupVersion.String() || owner.Kind != stageAccountingKind || owner.Name != scope.Name || owner.UID != scope.UID {
+	if job.UID == "" || job.ResourceVersion == "" || job.Namespace != scope.Namespace || job.Name != e.JobName || e.JobUID != "" && e.JobUID != string(job.UID) || owner == nil || owner.APIVersion != tidev1.GroupVersion.String() || owner.Kind != stageKind || owner.Name != scope.Name || owner.UID != scope.UID {
 		return fmt.Errorf("outcome accounting Job ownership changed")
 	}
 	labels := job.Labels

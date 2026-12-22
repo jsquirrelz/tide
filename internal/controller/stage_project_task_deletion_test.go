@@ -98,7 +98,7 @@ func TestStageProjectTaskDeletionPreflight(t *testing.T) {
 			case "wrong name":
 				task.Spec.ProjectRef.Name = "other"
 			case "wrong kind":
-				task.Spec.ProjectRef.Kind = stageAccountingKind
+				task.Spec.ProjectRef.Kind = stageKind
 			case "legacy ownership":
 				task.Spec.PlanRef = "legacy"
 			case "missing protection":

@@ -79,7 +79,7 @@ func (r *StageReconciler) materializeStageChildren(ctx context.Context, repo *go
 		return err
 	}
 	record := parent.Status.PendingRevision
-	guard := stageadmission.PendingAdmissionGuard{Reader: r.APIReader, Namespace: parent.Namespace, Project: parent.Spec.ProjectRef, Parent: tidev1.ScopeRef{Kind: "Stage", Name: parent.Name, UID: string(parent.UID)}, Key: record.Key, ChildMode: record.ChildMode, CheckExclusive: validate}
+	guard := stageadmission.PendingAdmissionGuard{Reader: r.APIReader, Namespace: parent.Namespace, Project: parent.Spec.ProjectRef, Parent: tidev1.ScopeRef{Kind: stageKind, Name: parent.Name, UID: string(parent.UID)}, Key: record.Key, ChildMode: record.ChildMode, CheckExclusive: validate}
 	materializer := stageadmission.PendingBatchMaterializer{
 		Store:            stageadmission.PendingChildStore{Reader: r.APIReader, Writer: r.Client, CheckPending: guard.Check},
 		ValidateProposal: func(ctx context.Context, _ []stageadmission.PendingChildProposal) error { return validate(ctx) },

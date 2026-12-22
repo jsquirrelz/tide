@@ -82,7 +82,7 @@ func (r *StageReconciler) reconcileStageOutcomeCompletion(ctx context.Context, s
 	if err != nil {
 		return true, result, err
 	}
-	if needed && stageAttemptAwaitsJob(ctx, r.APIReader, scope, stageAccountingKind, project, e.State, e.Settled, e.Output != nil || e.FinishedAt != nil, e.JobName, e.JobUID, stageOutcomeNeverActivated) {
+	if needed && stageAttemptAwaitsJob(ctx, r.APIReader, scope, stageKind, project, e.State, e.Settled, e.Output != nil || e.FinishedAt != nil, e.JobName, e.JobUID, stageOutcomeNeverActivated) {
 		return true, ctrl.Result{RequeueAfter: stageBoundJobBackstop}, nil
 	}
 	if !needed {

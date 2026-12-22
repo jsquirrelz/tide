@@ -46,7 +46,7 @@ func (r *TaskReconciler) stageContainedTasks(ctx context.Context, object client.
 	if !ok {
 		return nil
 	}
-	return r.nativeScopeTasks(ctx, scope.Namespace, scope.Spec.ProjectRef, tidev1.ScopeRef{Kind: stageAccountingKind, Name: scope.Name, UID: string(scope.UID)}, nativeTaskContainedBy)
+	return r.nativeScopeTasks(ctx, scope.Namespace, scope.Spec.ProjectRef, tidev1.ScopeRef{Kind: stageKind, Name: scope.Name, UID: string(scope.UID)}, nativeTaskContainedBy)
 }
 
 // stageDependentTasks wakes the Tasks awaiting a changed Stage's acceptance,
@@ -56,7 +56,7 @@ func (r *TaskReconciler) stageDependentTasks(ctx context.Context, object client.
 	if !ok {
 		return nil
 	}
-	return r.nativeScopeTasks(ctx, scope.Namespace, scope.Spec.ProjectRef, tidev1.ScopeRef{Kind: stageAccountingKind, Name: scope.Name, UID: string(scope.UID)}, nativeTaskAwaits)
+	return r.nativeScopeTasks(ctx, scope.Namespace, scope.Spec.ProjectRef, tidev1.ScopeRef{Kind: stageKind, Name: scope.Name, UID: string(scope.UID)}, nativeTaskAwaits)
 }
 
 // stageEvidenceView is what a dependent's accepted prerequisite proof reads of
@@ -138,9 +138,9 @@ func nativeTaskContainingStages(task *tidev1.Task, stage func(tidev1.ScopeRef) *
 	if task.Spec.StageRef == nil {
 		return false
 	}
-	ref := tidev1.ScopeRef{Kind: stageAccountingKind, Name: task.Spec.StageRef.Name, UID: task.Spec.StageRef.UID}
+	ref := tidev1.ScopeRef{Kind: stageKind, Name: task.Spec.StageRef.Name, UID: task.Spec.StageRef.UID}
 	seen := make(map[string]bool)
-	for ref.Kind == stageAccountingKind {
+	for ref.Kind == stageKind {
 		scope := stage(ref)
 		if scope != nil && scope.Name != ref.Name {
 			scope = nil
@@ -180,8 +180,8 @@ func (r *StageReconciler) stageEvidenceDependents(ctx context.Context, object cl
 	var parent *tidev1.ScopeRef
 	switch scope := object.(type) {
 	case *tidev1.Stage:
-		projectRef, changed = scope.Spec.ProjectRef, tidev1.ScopeRef{Kind: stageAccountingKind, Name: scope.Name, UID: string(scope.UID)}
-		if scope.Spec.ParentRef.Kind == stageAccountingKind {
+		projectRef, changed = scope.Spec.ProjectRef, tidev1.ScopeRef{Kind: stageKind, Name: scope.Name, UID: string(scope.UID)}
+		if scope.Spec.ParentRef.Kind == stageKind {
 			parent = &scope.Spec.ParentRef
 		}
 	case *tidev1.Task:

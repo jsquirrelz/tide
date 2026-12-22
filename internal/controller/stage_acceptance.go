@@ -64,7 +64,7 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 	if out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictApproved {
 		return false, ctrl.Result{}, nil
 	}
-	owner := tidev1.ScopeRef{Kind: "Stage", Name: scope.Name, UID: string(scope.UID)}
+	owner := tidev1.ScopeRef{Kind: stageKind, Name: scope.Name, UID: string(scope.UID)}
 	_, _, err = stageadmission.ReadStageAcceptance(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, owner, e.ID)
 	missing := errors.Is(err, stageadmission.ErrStageAcceptanceMissing)
 	if err != nil && !missing {

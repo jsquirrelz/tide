@@ -294,7 +294,7 @@ func (r *StageReconciler) checkStageOutcomeEndpointCapacity(ctx context.Context,
 		}
 		if err == nil {
 			owner := metav1.GetControllerOf(&job)
-			if owner == nil || owner.APIVersion != tidev1.GroupVersion.String() || owner.Kind != stageAccountingKind || owner.Name != scope.Name || owner.UID != scope.UID || e.JobUID != "" && e.JobUID != string(job.UID) {
+			if owner == nil || owner.APIVersion != tidev1.GroupVersion.String() || owner.Kind != stageKind || owner.Name != scope.Name || owner.UID != scope.UID || e.JobUID != "" && e.JobUID != string(job.UID) {
 				return fmt.Errorf("stage outcome endpoint preflight Job identity changed")
 			}
 			// A repair keeps the previous receipt until the replacement intent is

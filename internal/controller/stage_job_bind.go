@@ -140,7 +140,7 @@ func (b stagePlannerJobBinder) readScope(ctx context.Context, expected *tidev1.S
 func (b stagePlannerJobBinder) check(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, job *batchv1.Job) error {
 	e := b.lane.execution(scope)
 	owner := metav1.GetControllerOf(job)
-	if owner == nil || owner.APIVersion != tidev1.GroupVersion.String() || owner.Kind != stageAccountingKind || owner.Name != scope.Name || owner.UID != scope.UID || job.Namespace != scope.Namespace || job.Name != e.ID || job.Name != e.JobName {
+	if owner == nil || owner.APIVersion != tidev1.GroupVersion.String() || owner.Kind != stageKind || owner.Name != scope.Name || owner.UID != scope.UID || job.Namespace != scope.Namespace || job.Name != e.ID || job.Name != e.JobName {
 		return fmt.Errorf("stage Job binding identity mismatch")
 	}
 	if job.Labels["tideproject.k8s/project-uid"] != string(project.UID) || job.Labels["tideproject.k8s/task-uid"] != string(scope.UID) || job.Labels["tideproject.k8s/role"] != b.lane.role() || job.Labels["tideproject.k8s/attempt"] != strconv.FormatInt(int64(e.Attempt), 10) || job.Labels["tideproject.k8s/estimated-cost"] != strconv.FormatInt(e.Reservation.Cents, 10) {

@@ -182,7 +182,7 @@ func (r *StageReconciler) checkStageOutputStopped(ctx context.Context, scope *ti
 	}
 	if err == nil {
 		owner := metav1.GetControllerOf(&job)
-		if string(job.UID) != e.JobUID || owner == nil || owner.APIVersion != tidev1.GroupVersion.String() || owner.Kind != stageAccountingKind || owner.Name != scope.Name || owner.UID != scope.UID {
+		if string(job.UID) != e.JobUID || owner == nil || owner.APIVersion != tidev1.GroupVersion.String() || owner.Kind != stageKind || owner.Name != scope.Name || owner.UID != scope.UID {
 			return fmt.Errorf("stage output Job identity changed")
 		}
 		terminal := false

@@ -439,7 +439,7 @@ func TestStageWakeBudget(t *testing.T) {
 		return &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "test", UID: types.UID(name + "-uid"), Generation: 1}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: parent}}
 	}
 	ref := func(scope *tidev1.Stage) tidev1.ScopeRef {
-		return tidev1.ScopeRef{Kind: stageAccountingKind, Name: scope.Name, UID: string(scope.UID)}
+		return tidev1.ScopeRef{Kind: stageKind, Name: scope.Name, UID: string(scope.UID)}
 	}
 	accepted := metav1.Condition{Type: "Ready", Status: metav1.ConditionTrue, Reason: stageAcceptedReason, ObservedGeneration: 1}
 	root := stage("root", projectRef)
@@ -879,7 +879,7 @@ func newStageTaskWakeFixture(t *testing.T) *stageTaskWakeFixture {
 		return &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "test", UID: types.UID(name + "-uid"), Generation: 1}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: parent}}
 	}
 	ref := func(scope *tidev1.Stage) tidev1.ScopeRef {
-		return tidev1.ScopeRef{Kind: stageAccountingKind, Name: scope.Name, UID: string(scope.UID)}
+		return tidev1.ScopeRef{Kind: stageKind, Name: scope.Name, UID: string(scope.UID)}
 	}
 	f.root = stage("root", projectRef)
 	f.inner, f.upstream, f.awaiting = stage("inner", ref(f.root)), stage("upstream", ref(f.root)), stage("awaiting-upstream", ref(f.root))
