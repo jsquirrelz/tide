@@ -35,7 +35,7 @@ import (
 
 func TestTaskContainingAdmission(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"missing acceptance contract", "missing sibling", "replaced sibling", "changed sibling", "dependencies", "unsealed", "seal", "stale Task", "changed observation", "ancestor race", "pool valid", "pool missing sibling", "pool altered override", "pool altered reducer", "pool spoofed label", "pool forged observation"} {
+	for _, scenario := range []string{"missing acceptance contract", "missing sibling", "replaced sibling", "changed sibling", "dependencies", "unsealed", "seal", "stale Task", "changed observation", "ancestor race", "parent moved before list", "Task moved before list", "pool valid", "pool missing sibling", "pool altered override", "pool altered reducer", "pool spoofed label", "pool forged observation"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			testTaskContainingAdmission(t, scenario)
@@ -182,12 +182,18 @@ func testTaskContainingAdmission(t *testing.T, scenario string) {
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&tidev1.Task{}).WithObjects(objects...).Build()
 	reader := &containingFixtureReader{Client: c, changeAfterList: scenario == "ancestor race"}
+	switch scenario {
+	case "parent moved before list":
+		reader.moveBeforeList = kindStage
+	case "Task moved before list":
+		reader.moveBeforeList = kindTask
+	}
 	err = VerifyTaskContainingAdmission(ctx, reader, repo, expected)
 	if (scenario == "valid" || scenario == "pool valid" || scenario == "missing acceptance contract") != (err == nil) {
 		t.Fatalf("task admission %s: %v", scenario, err)
 	}
 	if err != nil {
-		requireObservationRace(t, err, scenario == "ancestor race" || scenario == "stale Task")
+		requireObservationRace(t, err, scenario == "ancestor race" || scenario == "stale Task" || strings.HasSuffix(scenario, " moved before list"))
 	}
 	reader.lists = 0
 	provider := dispatch.ProviderSpec{Vendor: "openai", Model: "fixture", Params: map[string]string{"temperature": "0"}}

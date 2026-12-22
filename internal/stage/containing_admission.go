@@ -106,8 +106,8 @@ func verifyContainingAdmissionSnapshot(ctx context.Context, repo *gogit.Reposito
 	layers := ancestry.PolicyLayers()
 	record := project.Status.StageRootAdmission
 	expected := ancestry.Stages[len(ancestry.Stages)-1]
-	if graph.ResourceVersions[string(expected.UID)] != expected.ResourceVersion || expected.UID == "" || expected.ResourceVersion == "" {
-		return fmt.Errorf("stage is not in the current containing revision")
+	if err := graph.currentMember(string(expected.UID), expected.ResourceVersion, "stage is not in the current containing revision"); err != nil {
+		return err
 	}
 	if err := verifyContainingSeal(inventory, projectScope(project), record, manifest); err != nil {
 		return err

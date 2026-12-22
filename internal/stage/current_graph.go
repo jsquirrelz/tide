@@ -17,6 +17,7 @@ limitations under the License.
 package stage
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 
@@ -81,6 +82,21 @@ func (i *ProjectInventory) CurrentGraph() (*CurrentProjectGraph, error) {
 	}
 	sort.Slice(out.Scopes, func(a, b int) bool { return out.Scopes[a].Scope.UID < out.Scopes[b].Scope.UID })
 	return out, nil
+}
+
+// currentMember checks an earlier read of one object against the graph's
+// listed member. A member listed at another resourceVersion moved between the
+// read and the list: a race a fresh read resolves. An object the current graph
+// does not hold, or a read without identity or version, fails under text.
+func (g *CurrentProjectGraph) currentMember(uid, resourceVersion, text string) error {
+	listed, ok := g.ResourceVersions[uid]
+	switch {
+	case uid == "" || resourceVersion == "" || !ok:
+		return errors.New(text)
+	case listed != resourceVersion:
+		return ObservationChanged(text)
+	}
+	return nil
 }
 
 func currentRootParent(project *tidev1alpha3.Project) (currentGraphParent, error) {

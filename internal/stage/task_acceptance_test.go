@@ -145,6 +145,13 @@ func assertTaskAcceptancePipeline(t *testing.T, api client.Client, repo *gogit.R
 		if err != nil || !reflect.DeepEqual(actualRef, receipt) || record.Integration.IntegratedCommit != candidate || *record.Execution.SettledCostCents != 37 {
 			t.Fatal("accepted receipt lost original provenance", err)
 		}
+		// A07-merge: a status write to the parent Stage between the ancestry
+		// read and the inventory list is a read race, not lost membership.
+		if _, _, err := ObserveAcceptedTask(ctx, &containingFixtureReader{Client: api, moveBeforeList: kindStage}, repo, task); err == nil {
+			t.Fatal("accepted Task observed through a moved parent Stage")
+		} else {
+			requireObservationRace(t, err, true)
+		}
 		// The pre-change path rejects this fully retained accepted prerequisite.
 		fresh, err := NewTaskInput(ctx, api, repo, dependent, input.Provider, input.Image, input.Caps)
 		if err != nil || fresh.BaseCommit != candidate {

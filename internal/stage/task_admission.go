@@ -98,8 +98,8 @@ func verifyTaskAdmissionWithAncestry(ctx context.Context, reader client.Reader, 
 			return ObservationChanged("task ancestor changed during verification")
 		}
 	}
-	if graph.ResourceVersions[string(expected.UID)] != expected.ResourceVersion {
-		return fmt.Errorf("task is not in the current admitted revision")
+	if err := graph.currentMember(string(expected.UID), expected.ResourceVersion, "task is not in the current admitted revision"); err != nil {
+		return err
 	}
 	members, err := verifyTaskManifestMembers(inventory, parent, manifest, expected)
 	if err != nil {
