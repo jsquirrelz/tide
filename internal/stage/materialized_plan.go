@@ -89,8 +89,8 @@ func verifyStageMaterialization(ctx context.Context, reader client.Reader, repo 
 		return "", nil, err
 	}
 	for _, scope := range ancestry.Stages {
-		if graph.ResourceVersions[string(scope.UID)] != scope.ResourceVersion {
-			return "", nil, fmt.Errorf("materialization ancestor changed")
+		if err := graph.currentMember(string(scope.UID), scope.ResourceVersion, "materialization ancestor changed"); err != nil {
+			return "", nil, err
 		}
 	}
 	if err := inventory.checkPlannerGraphBatch(parent, proposals); err != nil {
@@ -261,7 +261,10 @@ func verifyMaterializedParent(inventory *ProjectInventory, parent *tidev1.Stage)
 		if err != nil {
 			return err
 		}
-		if current.ResourceVersion != parent.ResourceVersion || !bytes.Equal(expected, actual) {
+		switch {
+		case parent.ResourceVersion != "" && current.ResourceVersion != parent.ResourceVersion:
+			return ObservationChanged("materialized parent differs from current observation")
+		case current.ResourceVersion != parent.ResourceVersion || !bytes.Equal(expected, actual):
 			return fmt.Errorf("materialized parent differs from current observation")
 		}
 		return nil

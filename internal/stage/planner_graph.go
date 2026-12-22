@@ -39,8 +39,8 @@ func (i *ProjectInventory) ValidatePlannerProposalGraph(expected *tidev1.Stage, 
 	if err != nil {
 		return err
 	}
-	if expected.UID == "" || expected.ResourceVersion == "" || graph.ResourceVersions[string(expected.UID)] != expected.ResourceVersion {
-		return fmt.Errorf("planner graph Stage is not current")
+	if err := graph.currentMember(string(expected.UID), expected.ResourceVersion, "planner graph Stage is not current"); err != nil {
+		return err
 	}
 	raw, _, mode, err := plannerArtifactManifest(proposal)
 	if err != nil {

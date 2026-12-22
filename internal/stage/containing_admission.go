@@ -113,8 +113,8 @@ func verifyContainingAdmissionSnapshot(ctx context.Context, repo *gogit.Reposito
 		return err
 	}
 	for n, parent := range ancestry.Stages[:len(ancestry.Stages)-1] {
-		if graph.ResourceVersions[string(parent.UID)] != parent.ResourceVersion {
-			return ObservationChanged("ancestor changed during containing admission read")
+		if err := graph.currentMember(string(parent.UID), parent.ResourceVersion, "ancestor changed during containing admission read"); err != nil {
+			return err
 		}
 		resolved := ResolvePolicy(layers[:n+2]...)
 		policyDigest, err := PolicyDigest(resolved)

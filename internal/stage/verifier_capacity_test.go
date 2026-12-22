@@ -145,7 +145,7 @@ func scopeIdentity(scope *tidev1.Stage) tidev1.ScopeRef {
 
 func TestOutcomeCapacityAuthoritativeReadFence(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"available", "existing candidate", "stale candidate", "Project changed", "Stage changed", "Task changed", "list failed", "missing list version", "cancelled", "deleting candidate"} {
+	for _, name := range []string{"available", "existing candidate", "stale candidate", "Project changed", "Stage changed", "Task changed", "Task moved", "Project moved while fencing", "Stage moved before list", "list failed", "missing list version", "cancelled", "deleting candidate"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			ctx := context.Background()
@@ -173,7 +173,7 @@ func TestOutcomeCapacityAuthoritativeReadFence(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			listed := false
+			listed, fencing := false, false
 			reader := interceptor.NewClient(api.(*containingFixtureReader).Client.(client.WithWatch), interceptor.Funcs{
 				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
 					if name == "list failed" {
@@ -183,6 +183,11 @@ func TestOutcomeCapacityAuthoritativeReadFence(t *testing.T) {
 						return err
 					}
 					listed = true
+					if v, ok := list.(*tidev1.StageList); ok && name == "Stage moved before list" {
+						for n := range v.Items {
+							v.Items[n].ResourceVersion = "moved"
+						}
+					}
 					if name == "missing list version" {
 						switch v := list.(type) {
 						case *tidev1.StageList:
@@ -200,7 +205,7 @@ func TestOutcomeCapacityAuthoritativeReadFence(t *testing.T) {
 					if listed {
 						switch obj.(type) {
 						case *tidev1.Project:
-							if name == "Project changed" {
+							if name == "Project changed" || name == "Project moved while fencing" && fencing {
 								obj.SetResourceVersion("changed")
 							}
 						case *tidev1.Stage:
@@ -208,8 +213,13 @@ func TestOutcomeCapacityAuthoritativeReadFence(t *testing.T) {
 								obj.SetResourceVersion("changed")
 							}
 						case *tidev1.Task:
+							// Only the capacity fence reads Tasks after the inventory list.
+							fencing = true
 							if name == "Task changed" && obj.GetUID() == tasks[0].UID {
 								obj.SetUID(types.UID("replacement"))
+							}
+							if name == "Task moved" {
+								obj.SetResourceVersion("changed")
 							}
 						}
 					}
@@ -220,6 +230,9 @@ func TestOutcomeCapacityAuthoritativeReadFence(t *testing.T) {
 			wantError := name != "available" && name != "existing candidate"
 			if (err != nil) != wantError {
 				t.Fatal("authoritative outcome capacity differs", name, err)
+			}
+			if wantError && name != "cancelled" {
+				requireObservationRace(t, err, name == "stale candidate" || name == "Project changed" || name == "Stage changed" || name == "Task moved" || name == "Project moved while fencing" || name == "Stage moved before list")
 			}
 		})
 	}

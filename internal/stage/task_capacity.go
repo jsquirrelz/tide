@@ -46,12 +46,12 @@ func verifyTaskCapacity(ctx context.Context, reader client.Reader, task *tidev1.
 	if err != nil {
 		return err
 	}
-	if graph.ResourceVersions[string(task.UID)] != task.ResourceVersion || task.ResourceVersion == "" {
-		return fmt.Errorf("executor capacity requires current Task membership")
+	if err := graph.currentMember(string(task.UID), task.ResourceVersion, "executor capacity requires current Task membership"); err != nil {
+		return err
 	}
 	for _, scope := range ancestry.Stages {
-		if graph.ResourceVersions[string(scope.UID)] != scope.ResourceVersion {
-			return fmt.Errorf("executor capacity ancestry changed")
+		if err := graph.currentMember(string(scope.UID), scope.ResourceVersion, "executor capacity ancestry changed"); err != nil {
+			return err
 		}
 	}
 	if err := check(task, ancestry, inventory); err != nil {

@@ -50,8 +50,8 @@ func VerifyOutcomeCapacity(ctx context.Context, reader client.Reader, scope *tid
 		return err
 	}
 	for _, member := range ancestry.Stages {
-		if graph.ResourceVersions[string(member.UID)] != member.ResourceVersion {
-			return fmt.Errorf("outcome capacity requires current Stage ancestry membership")
+		if err := graph.currentMember(string(member.UID), member.ResourceVersion, "outcome capacity requires current Stage ancestry membership"); err != nil {
+			return err
 		}
 	}
 	if err := checkOutcomeVerifierCapacity(scope, ancestry, inventory, projectLimit); err != nil {
@@ -65,8 +65,8 @@ func VerifyOutcomeCapacity(ctx context.Context, reader client.Reader, scope *tid
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(member), &fresh); err != nil {
 			return err
 		}
-		if fresh.UID != member.UID || fresh.ResourceVersion != member.ResourceVersion || !fresh.DeletionTimestamp.IsZero() {
-			return fmt.Errorf("outcome capacity ancestry changed")
+		if err := FenceVersion("outcome capacity ancestry changed", member, &fresh, fresh.DeletionTimestamp.IsZero()); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -220,8 +220,8 @@ func fenceCapacityInventory(ctx context.Context, reader client.Reader, inventory
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(&scope), &fresh); err != nil {
 			return err
 		}
-		if fresh.UID != scope.UID || fresh.ResourceVersion != scope.ResourceVersion || fresh.DeletionTimestamp.IsZero() != scope.DeletionTimestamp.IsZero() {
-			return fmt.Errorf("executor capacity Stage changed")
+		if err := FenceVersion("executor capacity Stage changed", &scope, &fresh, fresh.DeletionTimestamp.IsZero() == scope.DeletionTimestamp.IsZero()); err != nil {
+			return err
 		}
 	}
 	for _, member := range inventory.Tasks {
@@ -232,8 +232,8 @@ func fenceCapacityInventory(ctx context.Context, reader client.Reader, inventory
 		if err := reader.Get(ctx, client.ObjectKeyFromObject(&member), &fresh); err != nil {
 			return err
 		}
-		if fresh.UID != member.UID || fresh.ResourceVersion != member.ResourceVersion || fresh.DeletionTimestamp.IsZero() != member.DeletionTimestamp.IsZero() {
-			return fmt.Errorf("executor capacity Task changed")
+		if err := FenceVersion("executor capacity Task changed", &member, &fresh, fresh.DeletionTimestamp.IsZero() == member.DeletionTimestamp.IsZero()); err != nil {
+			return err
 		}
 	}
 	var project tidev1.Project
@@ -243,8 +243,8 @@ func fenceCapacityInventory(ctx context.Context, reader client.Reader, inventory
 	if err := reader.Get(ctx, client.ObjectKeyFromObject(inventory.Project), &project); err != nil {
 		return err
 	}
-	if project.UID != inventory.Project.UID || project.ResourceVersion != inventory.Project.ResourceVersion || !project.DeletionTimestamp.IsZero() {
-		return fmt.Errorf("capacity Project changed")
+	if err := FenceVersion("capacity Project changed", inventory.Project, &project, project.DeletionTimestamp.IsZero()); err != nil {
+		return err
 	}
 	return ctx.Err()
 }

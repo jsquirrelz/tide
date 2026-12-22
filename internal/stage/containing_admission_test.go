@@ -39,6 +39,9 @@ type containingFixtureReader struct {
 	// newer version than an earlier Get returned: a status write landed between
 	// the ancestry read and the inventory list.
 	moveBeforeList string
+	// moveAfterLists leaves the first lists unmoved, so the move lands after
+	// an earlier inventory read completed.
+	moveAfterLists int
 	// changeProjectWhileFencing moves the Project once the Stage fences begin.
 	changeProjectWhileFencing bool
 	lists, fences             int
@@ -50,6 +53,9 @@ func (r *containingFixtureReader) List(ctx context.Context, out client.ObjectLis
 	}
 	out.SetResourceVersion("fixture-list")
 	r.lists++
+	if r.lists <= r.moveAfterLists {
+		return nil
+	}
 	switch list := out.(type) {
 	case *tidev1.StageList:
 		for n := range list.Items {

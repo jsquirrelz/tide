@@ -98,8 +98,8 @@ func (i *ProjectInventory) checkVerificationResume(owner client.Object, t Verifi
 	if err != nil {
 		return err
 	}
-	if graph.ResourceVersions[t.UID] == "" || graph.ResourceVersions[t.UID] != owner.GetResourceVersion() {
-		return fmt.Errorf("verification owner is not current")
+	if err := graph.currentMember(t.UID, owner.GetResourceVersion(), "verification owner is not current"); err != nil {
+		return err
 	}
 	settled := false
 	switch o := owner.(type) {

@@ -195,6 +195,9 @@ func testTaskContainingAdmission(t *testing.T, scenario string) {
 	if err != nil {
 		requireObservationRace(t, err, scenario == "ancestor race" || scenario == "stale Task" || strings.HasSuffix(scenario, " moved before list"))
 	}
+	if strings.HasSuffix(scenario, " moved before list") {
+		requireObservationRace(t, VerifyTaskExecutorCapacity(ctx, reader, expected), true)
+	}
 	reader.lists = 0
 	provider := dispatch.ProviderSpec{Vendor: "openai", Model: "fixture", Params: map[string]string{"temperature": "0"}}
 	input, inputErr := NewTaskInput(ctx, reader, repo, expected, provider, "example.invalid/executor@sha256:"+strings.Repeat("a", 64), dispatch.Caps{WallClockSeconds: 300, Iterations: 10, InputTokens: 1000, OutputTokens: 1000})

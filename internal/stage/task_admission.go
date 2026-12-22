@@ -94,8 +94,8 @@ func verifyTaskAdmissionWithAncestry(ctx context.Context, reader client.Reader, 
 		return err
 	}
 	for _, scope := range ancestry.Stages {
-		if graph.ResourceVersions[string(scope.UID)] != scope.ResourceVersion {
-			return ObservationChanged("task ancestor changed during verification")
+		if err := graph.currentMember(string(scope.UID), scope.ResourceVersion, "task ancestor changed during verification"); err != nil {
+			return err
 		}
 	}
 	if err := graph.currentMember(string(expected.UID), expected.ResourceVersion, "task is not in the current admitted revision"); err != nil {

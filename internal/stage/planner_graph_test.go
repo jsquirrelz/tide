@@ -25,7 +25,7 @@ import (
 
 func TestPlannerProposalGraphPreview(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"tasks", "stages", "self dependency", "ancestor accepted", "missing target", "stale parent", "fanout", "depth", "unexpected child"} {
+	for _, scenario := range []string{"tasks", "stages", "self dependency", "ancestor accepted", "missing target", "stale parent", "missing parent", "fanout", "depth", "unexpected child"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			inventory := currentGraphFixture(t)
@@ -53,6 +53,8 @@ func TestPlannerProposalGraphPreview(t *testing.T) {
 				proposal.Tasks.Children[0].Spec.ExecutionDependencies = []ProposalPrerequisite{{Target: &tidev1.ScopeRef{Kind: "Task", Name: "absent", UID: "absent"}, Revision: 1, Evidence: "accepted"}}
 			case "stale parent":
 				parent.ResourceVersion = "outdated"
+			case "missing parent":
+				parent.UID = "absent-uid"
 			case "fanout":
 				inventory.Project.Spec.StageLimits = &tidev1.StageLimits{MaxChildren: new(int32(1))}
 				second := proposal.Tasks.Children[0]
@@ -88,6 +90,9 @@ func TestPlannerProposalGraphPreview(t *testing.T) {
 			success := scenario == "tasks" || scenario == "stages"
 			if success != (err == nil) {
 				t.Fatalf("graph preview: %v", err)
+			}
+			if !success {
+				requireObservationRace(t, err, scenario == "stale parent")
 			}
 			if !reflect.DeepEqual(before, inventory) || parent.Spec.Plan != nil {
 				t.Fatal("preview mutated authoritative inputs")

@@ -18,6 +18,7 @@ package stage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -57,8 +58,11 @@ func revisionTargets(ctx context.Context, reader client.Reader, scope *tidev1.St
 	if err != nil {
 		return nil, nil, err
 	}
-	if scope.ResourceVersion == "" || graph.ResourceVersions[string(scope.UID)] != scope.ResourceVersion {
-		return nil, nil, fmt.Errorf("selected Stage is stale or outside the current graph")
+	if err := graph.currentMember(string(scope.UID), scope.ResourceVersion, "selected Stage is outside the current graph"); err != nil {
+		if errors.Is(err, ErrObservationChanged) {
+			return nil, nil, ObservationChanged("selected Stage changed while its branch was read; retry")
+		}
+		return nil, nil, err
 	}
 	// Follow ownership only. A prerequisite edge never makes its consumer
 	// a member of the selected branch.

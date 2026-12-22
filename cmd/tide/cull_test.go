@@ -170,6 +170,7 @@ func TestStageCullFencesInspectionNotResourceVersion(t *testing.T) {
 	}{
 		{name: "status moved after inspection and during the patch", during: "patch", times: 2},
 		{name: "status write races the target reads", during: "get", times: 2},
+		{name: "status write races every target read", during: "get", times: 100, want: "selected Stage changed while its branch was read; retry"},
 		{name: "Project status write races the inventory read", during: "project", times: 3},
 		{name: "Project replaced during the inventory read", during: "project-replaced", times: 2, want: "project changed during inventory read"},
 		{name: "spec write races the spec patch", during: "spec", times: 2, want: "spec changed since inspection"},

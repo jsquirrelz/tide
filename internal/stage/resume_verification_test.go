@@ -115,8 +115,13 @@ func TestResumeVerificationRereadsAfterProjectStatusWrite(t *testing.T) {
 		name, want string
 		writes     int
 		write      func(context.Context, client.Client, client.ObjectKey, int) error
+		// owner writes to the held Stage instead of its Project.
+		owner bool
 	}{
 		{name: "no concurrent write"},
+		{name: "Stage status write races the owner read", writes: 1, write: stageStatusWrite, owner: true},
+		{name: "Stage status write races every owner read", writes: 100, write: stageStatusWrite, owner: true,
+			want: "verification owner is not current"},
 		{name: "Project status write races the inventory read", writes: 1, write: projectStatusWrite},
 		{name: "Project status write races every inventory read", writes: 100, write: projectStatusWrite,
 			want: ErrInventoryVersionChanged.Error()},
@@ -145,10 +150,13 @@ func TestResumeVerificationRereadsAfterProjectStatusWrite(t *testing.T) {
 				return c.write(ctx, api, key, writes)
 			})
 			key = projectKey(scope)
+			if c.owner {
+				key = client.ObjectKeyFromObject(scope)
+			}
 			owner := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: scope.Namespace, Name: scope.Name}}
 			err := ResumeVerification(t.Context(), api, owner, target)
 			var project tidev1.Project
-			if getErr := api.Get(t.Context(), key, &project); getErr != nil {
+			if getErr := api.Get(t.Context(), projectKey(scope), &project); getErr != nil {
 				t.Fatal(getErr)
 			}
 			released := project.Annotations[verificationResolution] == target.ExecutionID
@@ -160,6 +168,18 @@ func TestResumeVerificationRereadsAfterProjectStatusWrite(t *testing.T) {
 			}
 		})
 	}
+}
+
+// stageStatusWrite is a Stage controller status write that leaves the
+// verification hold in place.
+func stageStatusWrite(ctx context.Context, c client.Client, key client.ObjectKey, n int) error {
+	var current tidev1.Stage
+	if err := c.Get(ctx, key, &current); err != nil {
+		return err
+	}
+	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "Progress", Status: metav1.ConditionTrue,
+		Reason: "Running", Message: fmt.Sprintf("observation %d", n)})
+	return c.Status().Update(ctx, &current)
 }
 
 // projectStatusWrite is the Project controller's status-only write.

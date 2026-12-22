@@ -29,7 +29,7 @@ import (
 
 func TestMaterializedStagePlan(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"admitted", "pending", "child planning", "title", "changed goal", "missing", "replaced", "dependencies", "extra", "pending child planning", "race"} {
+	for _, scenario := range []string{"admitted", "pending", "child planning", "title", "changed goal", "missing", "replaced", "dependencies", "extra", "pending child planning", "race", "moved before list"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			repo, project, stages := containingAdmissionFixture(t)
@@ -67,12 +67,21 @@ func TestMaterializedStagePlan(t *testing.T) {
 			before := parent.DeepCopy()
 			c := ancestryReader(t, project, stages).(client.Client)
 			reader := &containingFixtureReader{Client: c, changeAfterList: scenario == "race"}
+			if scenario == "moved before list" {
+				// A status write to the parent lands after containing admission
+				// read the inventory and before materialization lists it again.
+				probe := &containingFixtureReader{Client: c}
+				if err := VerifyContainingAdmission(context.Background(), probe, repo, parent); err != nil {
+					t.Fatal(err)
+				}
+				reader.moveBeforeList, reader.moveAfterLists = kindStage, probe.lists
+			}
 			actual, children, err := VerifyStageMaterialization(context.Background(), reader, repo, parent)
 			if valid != (err == nil) {
 				t.Fatalf("materialization %s: %v", scenario, err)
 			}
 			if !valid {
-				requireObservationRace(t, err, scenario == "race")
+				requireObservationRace(t, err, scenario == "race" || scenario == "moved before list")
 			}
 			if valid && (actual != seal || len(children) != 2) {
 				t.Fatal("incomplete materialization seal or read set")
