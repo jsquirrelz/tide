@@ -24,10 +24,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -213,7 +215,7 @@ var _ = BeforeSuite(func() {
 	Expect(webhookv1alpha3.SetupStageWebhookWithWorkspace(mgr, filterAdmissionNamespace, filterAdmissionWorkspace)).To(Succeed())
 
 	// mgrClient is the manager's cached client; supports custom field indexers.
-	mgrClient = mgr.GetClient()
+	mgrClient = syncedClient{Client: mgr.GetClient()}
 
 	// Phase 2: Register .spec.planRef field indexer.
 	// This is shared by TaskReconciler (listSiblingTasks) and WaveReconciler
@@ -301,5 +303,32 @@ func excludeSchemaFixturesFromReferentialAdmission(ctx context.Context, c client
 		if changed {
 			Expect(c.Update(ctx, config)).To(Succeed())
 		}
+	}
+}
+
+// syncedClient is the manager's cached client, except that a Get first waits
+// until the cache holds the API server's current revision of the object.
+// Specs write with the direct k8sClient and then call a reconciler directly; on
+// a loaded host the informer lags those writes, and a reconcile that read the
+// stale copy loses its next update to a conflict that a running manager would
+// requeue but a single direct call reports as a failure.
+type syncedClient struct{ client.Client }
+
+func (c syncedClient) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	current, ok := obj.DeepCopyObject().(client.Object)
+	if !ok || k8sClient.Get(ctx, key, current) != nil {
+		return c.Client.Get(ctx, key, obj, opts...)
+	}
+	want, _ := strconv.ParseUint(current.GetResourceVersion(), 10, 64)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		err := c.Client.Get(ctx, key, obj, opts...)
+		if err != nil && !apierrors.IsNotFound(err) || time.Now().After(deadline) {
+			return err
+		}
+		if got, _ := strconv.ParseUint(obj.GetResourceVersion(), 10, 64); err == nil && got >= want {
+			return nil
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
