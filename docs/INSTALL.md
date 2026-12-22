@@ -118,7 +118,7 @@ kubectl -n cert-manager rollout status deployment/cert-manager-cainjector --time
 kubectl -n cert-manager rollout status deployment/cert-manager-webhook --timeout=120s
 ```
 
-`v1.20.2` is the project's tested default — it's the same version pinned in `test/integration/kind/suite_test.go` (the Layer B integration harness) and `hack/scripts/acceptance-v1.sh` (the maintainer acceptance ritual), and it's compatible with the K8s 1.33 `kindest/node` pin used across both. Maintainers running the acceptance ritual can override via the `TIDE_CERT_MANAGER_VERSION` environment variable; the integration harness honors the same name, so the two recipes stay in lockstep.
+`v1.20.2` is the project's tested default — it's the same version pinned in `test/integration/kind/suite_test.go` (the Layer B integration harness), and it's compatible with the K8s 1.33 `kindest/node` pin used across both. The integration harness honors a `TIDE_CERT_MANAGER_VERSION` override.
 
 cert-manager's broader role in the cluster — beyond the chart's own Certificate resources — is also touched on by [docs/observability.md](./observability.md) (metrics-server cert wiring) and [docs/rbac.md](./rbac.md) (RBAC for cert-manager's own service accounts). Refer to those docs for the full operational picture; this prerequisite section is scoped specifically to "what `helm install tide` needs to succeed."
 
@@ -527,13 +527,10 @@ Build and install matching local images and charts in a dedicated Kind cluster.
 Use the [small sample bootstrap](../examples/projects/small/README.md) for a
 zero-LLM-cost dispatch smoke test and the release checks in [releasing.md](releasing.md).
 
-`make acceptance-v1-smoke` derives its image tag from the chart and builds all
-nine release images from the checkout. The runner uses a dedicated Kind
-cluster and private temporary kubeconfig. Run
-`bash hack/scripts/acceptance-v1.sh --check` for an offline configuration check;
-the revised zero-cost wrapper passed a fresh local run with all ten Jobs
-succeeded. This smoke proof does not establish real-model conformance or
-validate the paid workload.
+The former `make acceptance-v1` and `acceptance-v1-smoke` runners waited for
+the removed hierarchy's `status.phase=Complete` and were deleted with it; no
+Stage acceptance runner replaces them yet. The Stage qualification drivers in
+`scripts/stage-qualification-*` are the current live proof.
 
 ### GHCR visibility (Pitfall 3 — act on first push)
 

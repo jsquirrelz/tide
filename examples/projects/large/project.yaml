@@ -48,7 +48,7 @@ spec:
     Build and test using the installed Go toolchain; no Docker daemon is needed.
 
   # Phase 2 D-C1..C4: credproxy reads ANTHROPIC_API_KEY from this Secret.
-  # The Secret is created by `make acceptance-v1` (plan 05-15) before this
+  # Create the Secret before this
   # CRD is applied — never inline raw credentials in the sample (T-05-11-01).
   providerSecretRef: anthropic-creds
 

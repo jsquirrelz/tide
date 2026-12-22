@@ -131,7 +131,7 @@ spec:
   # until a Pod is scheduled against it, while the ProjectReconciler's
   # PVC-Bound gate blocks dispatch until it binds — a deadlock with no
   # consumer. This throwaway pod schedules, triggers binding, and exits;
-  # the PVC stays Bound. Mirrors acceptance-v1.sh / kind suite prewarm.
+  # the PVC stays Bound. Mirrors the kind suite prewarm.
   restartPolicy: Never
   containers:
     - name: warmup

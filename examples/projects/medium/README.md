@@ -134,7 +134,7 @@ kubectl apply -f examples/projects/medium/per-namespace-resources.yaml
 #     controller never reaches the PVC-Bound gate. accessModes are immutable,
 #     so delete and recreate rather than patch (safe here: nothing has
 #     mounted the claim yet). RWO is correct on a single node — same-node
-#     pods share the mount (mirrors hack/scripts/acceptance-v1.sh's small-sample override).
+#     pods share the mount.
 kubectl delete pvc tide-projects -n tide-sample-medium
 kubectl apply -f - <<EOF
 apiVersion: v1

@@ -24,7 +24,7 @@ remote, then to **large** for the full v1 acceptance ritual on this TIDE repo.
 | ----------------- | ----- | ------------------------- | --------------------------------------------------- | ------------------------------------------------------- |
 | [small](small/)   | $0    | stub-subagent (canned)    | non-routable `https://git.example.internal` sentinel (ignored by stub) | `kubectl apply -f examples/projects/small/`             |
 | [medium](medium/) | ~$5   | Claude (cheap model)      | in-cluster `http://` git remote (git-http-server Service)              | apply namespace + PVCs + init Job + git-http-server + project.yaml (see medium/README) |
-| [large](large/)   | ~$25  | Claude (real model)       | THIS TIDE repo (`github.com/jsquirrelz/tide.git`)   | `make acceptance-v1` (maintainer ritual; plan 05-15)    |
+| [large](large/)   | ~$25  | Claude (real model)       | THIS TIDE repo (`github.com/jsquirrelz/tide.git`)   | no runner yet (see large/README)                         |
 
 **small** is the `make dry-run-v1` target (DIST-05) — $0, stub-subagent canned
 envelopes, repeatable without burning API quota. The stub-subagent ignores
@@ -43,9 +43,9 @@ Zero external dependencies.
 
 **large** asks the LangGraph runtime to author a standalone Go task-summary
 command with validation and tests. It targets this TIDE repository, uses a
-single bounded scope and a $25 cap without bypass. Run via `make acceptance-v1`
-so the runner provisions the cluster, namespace, credentials and workspace.
-The revised workload still awaits paid end-to-end acceptance; see its README.
+single bounded scope and a $25 cap without bypass. Its former runner
+(`make acceptance-v1`) targeted the removed hierarchy and was deleted; the
+workload awaits a Stage acceptance runner and a paid end-to-end run.
 
 ## Prerequisites by sample
 

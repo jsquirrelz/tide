@@ -101,8 +101,6 @@ samples. The constrained-VM recipe from CLAUDE.md applies:
 - Pre-warm: provisioner Ready + `kind load busybox:1.36`.
 - Never run two heavy runs (or an acceptance run alongside a dogfood run) at
   the same time on a 7.65 GiB VM — two single-node clusters OOM the node.
-- The `make acceptance-v1` target spins its own `tide-acceptance-<ts>` cluster;
-  never leave a `tide-test` cluster up while running it.
 
 See CLAUDE.md "Constrained-VM full-suite recipe" for the full procedure.
 
