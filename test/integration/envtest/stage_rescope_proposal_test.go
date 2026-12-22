@@ -39,7 +39,7 @@ import (
 // The operator authors the replacement on a branch of the Project remote.
 // The manager retains it by reference and never moves the integration branch.
 var _ = Describe("Stage rescope proposal retention", Label("envtest", "stage-rescope-proposal"), func() {
-	It("replaces a revision from a retained remote branch without moving the integration branch", func() {
+	It("replaces a revision from a retained remote branch without moving the integration branch", Label("heavy"), func() {
 		p := topologyProject("retained-proposal", nil)
 		repo, save := stageHistory(stageRepositoryPath(p), p)
 		goal := "Prepare left"

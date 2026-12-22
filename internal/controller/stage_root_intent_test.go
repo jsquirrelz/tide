@@ -300,6 +300,24 @@ func (w *stageIntentLostResponse) Update(ctx context.Context, obj client.Object,
 	return nil
 }
 
+// Each of these drives the whole Project-to-Task pipeline for a minute or more
+// of envtest CPU. The full gate (make test-controller-api) runs every scenario;
+// the fast loop keeps the cheaper scenarios of each family.
+var heavyRootAdmissionScenarios = map[string]bool{
+	rootLostSealResponse: true, "missing Task output": true, "recover unbound Task Job": true, "recover started Task Job": true,
+	"recover terminal Task Job": true, "recover deleting Task Job": true, "Task hop latency": true, "Task verifier blocked": true,
+	"Task acceptance": true, "Task infrastructure recovery": true, "Task infrastructure exhaustion": true, "Task integration recheck": true,
+	"Task recheck expiry": true, "Task suspended recheck expiry": true, "Stage quality filter": true, "Stage quality tournament": true,
+	"Stage quality repair": true, "Stage quality task": true, "Stage quality bounded": true,
+}
+
+func rootAdmissionLabels(scenario string) Labels {
+	if heavyRootAdmissionScenarios[scenario] {
+		return Label("heavy")
+	}
+	return Label()
+}
+
 var _ = Describe("Default root materialization and seal", Label("envtest", "stage-root-admission"), func() {
 	for _, scenario := range []string{rootLostChildResponse, rootLostSealResponse, rootUnexpectedWork, "changed child", "changed policy", "terminal missing output", "terminal invalid output", "missing Task output", "unbound Task output", "recover unbound Task Job", "recover started Task Job", "recover terminal Task Job", "recover deleting Task Job", "Task dispatch", "Task hop latency", "Task executor failed", "Task verifier blocked", "Task acceptance", "Task infrastructure recovery", "Task infrastructure exhaustion", "Task integration failure", "Task integration recheck", "Task recheck expiry", "Task suspended recheck expiry", "nested stages", "unsupported planning", "filter planning", "tournament planning", "Stage quality filter", "Stage quality tournament", "Stage quality repair", "Stage quality late repair", "Stage quality task", "Stage quality bounded", "Stage quality exhaustion", "Stage quality approval", "no work", "invalid no-work evidence", "missing Task acceptance contract"} {
 		failure := scenario
@@ -307,7 +325,7 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 		if scenario == "Task dispatch" || scenario == "Task hop latency" || scenario == "Task executor failed" || scenario == "Task integration failure" || scenario == "Task verifier blocked" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) || scenario == "recover unbound Task Job" || scenario == "recover started Task Job" || scenario == "recover terminal Task Job" || scenario == "recover deleting Task Job" || scenario == "unbound Task output" || scenario == "missing Task output" || scenario == "terminal missing output" || scenario == "terminal invalid output" || scenario == "nested stages" || scenario == "unsupported planning" || round || stageRepairScenario(scenario) || scenario == "no work" || scenario == "invalid no-work evidence" || scenario == "missing Task acceptance contract" {
 			failure = rootLostSealResponse
 		}
-		It("handles "+scenario+" through Project reconciliation", func() {
+		It("handles "+scenario+" through Project reconciliation", rootAdmissionLabels(scenario), func() {
 			ctx := context.Background()
 			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{GenerateName: "root-admission-", Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}}, Spec: tidev1.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tidev1.TopologyModeStages, TargetRepo: "https://example.invalid/repo.git", OutcomePrompt: "Deliver the requested outcome", Git: &tidev1.GitConfig{RepoURL: "https://example.invalid/repo.git"}}}
 			project.Spec.Subagent.Levels.Stage = &tidev1.LevelConfig{Vendor: "openai", Model: "fixture-stage", Image: "example.invalid/planner@sha256:" + strings.Repeat("a", 64)}

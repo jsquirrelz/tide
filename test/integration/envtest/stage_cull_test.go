@@ -43,7 +43,7 @@ func requestStageCull(p *tidev1.Project, target *tidev1.Stage, digest string, fl
 }
 
 var _ = Describe("Stage cull", Label("envtest", "stage-cull"), func() {
-	It("stops only the selected revision and retains its charge and sibling", func() {
+	It("stops only the selected revision and retains its charge and sibling", Label("heavy"), func() {
 		p, tasks := capacityGrandchildren("branch-cull", 2, 500, 501)
 		start := capacityRuntime(p)
 		r := start()

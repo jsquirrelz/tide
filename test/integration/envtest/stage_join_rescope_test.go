@@ -31,7 +31,7 @@ import (
 // The Project base exists before the API assigns sibling UIDs. A later
 // reviewed join proposal must name those exact UIDs and their revisions.
 var _ = Describe("Stage join revalidation", Label("envtest", "stage-join-rescope"), func() {
-	It("requires a reviewed change to the join before adopting a replacement branch", func() {
+	It("requires a reviewed change to the join before adopting a replacement branch", Label("heavy"), func() {
 		p := topologyProject("join-revalidation", nil)
 		repo, save := stageHistory(stageRepositoryPath(p), p)
 		stages := map[string]*tidev1.Stage{}

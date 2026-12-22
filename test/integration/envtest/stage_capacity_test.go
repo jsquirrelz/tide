@@ -333,8 +333,8 @@ var _ = DescribeTable("Stage ancestor executor contention", Label("envtest", "st
 		}
 	},
 	Entry("limits concurrent executors across branches", "capacity-slot", int32(1), int64(500), int64(501), stage.ErrStageExecutorCapacityFull),
-	Entry("charges both branches to the ancestor", "capacity-stage", int32(2), int64(499), int64(501), errors.New("executor budget has insufficient headroom")),
-	Entry("enforces Project headroom independently", "capacity-project", int32(2), int64(500), int64(500), errors.New("insufficient Project headroom")),
+	Entry("charges both branches to the ancestor", Label("heavy"), "capacity-stage", int32(2), int64(499), int64(501), errors.New("executor budget has insufficient headroom")),
+	Entry("enforces Project headroom independently", Label("heavy"), "capacity-project", int32(2), int64(500), int64(500), errors.New("insufficient Project headroom")),
 	Entry("admits both at the exact Stage envelope with Project headroom", "capacity-allow", int32(2), int64(500), int64(501), nil),
 )
 

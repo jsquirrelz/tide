@@ -281,5 +281,5 @@ var _ = Describe("Stage rescope", Label("envtest", "stage-rescope"), func() {
 				}
 			}
 		}
-	}, Entry("culls the selected Job", "cull"), Entry("waits for the admitted Job to finish or disappear", "drain"))
+	}, Entry("culls the selected Job", "cull"), Entry("waits for the admitted Job to finish or disappear", Label("heavy"), "drain"))
 })
