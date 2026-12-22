@@ -47,6 +47,11 @@ func scanSettlementReferences(ctx context.Context, repo *gogit.Repository, limit
 // Owner scans visit only the selected loose-reference directory. Packed refs
 // retain the same byte/line bounds, but other owners do not consume receipt slots.
 func scanSettlementOwnerReferences(ctx context.Context, repo *gogit.Repository, limit int, prefix, owner string) (map[plumbing.ReferenceName]plumbing.Hash, error) {
+	return scanSettlementOwnerReferencesWithin(ctx, repo, limit, prefix, owner, taskSettlementReferenceScanMax)
+}
+
+// entryMax bounds the loose directory entries one scan visits.
+func scanSettlementOwnerReferencesWithin(ctx context.Context, repo *gogit.Repository, limit int, prefix, owner string, entryMax int) (map[plumbing.ReferenceName]plumbing.Hash, error) {
 	if limit < 1 || limit > taskSettlementInventoryMax || !supportedSettlementScanPrefix(prefix) || owner != "" && !validDigest(owner) {
 		return nil, fmt.Errorf("invalid settlement scan namespace or bound")
 	}
@@ -58,7 +63,7 @@ func scanSettlementOwnerReferences(ctx context.Context, repo *gogit.Repository, 
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	scan := settlementReferenceScan{ctx: ctx, root: root, limit: limit, prefix: prefix, owner: owner, refs: make(map[plumbing.ReferenceName]plumbing.Hash)}
+	scan := settlementReferenceScan{ctx: ctx, root: root, limit: limit, entryMax: entryMax, prefix: prefix, owner: owner, refs: make(map[plumbing.ReferenceName]plumbing.Hash)}
 	if err := scan.packed(); err != nil {
 		return nil, err
 	}
@@ -130,13 +135,14 @@ func taskSettlementReferenceRoot(repo *gogit.Repository) (*os.Root, error) {
 }
 
 type settlementReferenceScan struct {
-	ctx     context.Context
-	root    *os.Root
-	limit   int
-	entries int
-	prefix  string
-	owner   string
-	refs    map[plumbing.ReferenceName]plumbing.Hash
+	ctx      context.Context
+	root     *os.Root
+	limit    int
+	entryMax int
+	entries  int
+	prefix   string
+	owner    string
+	refs     map[plumbing.ReferenceName]plumbing.Hash
 }
 
 func (s *settlementReferenceScan) loose(directory string, depth int) error {
@@ -169,7 +175,7 @@ func (s *settlementReferenceScan) loose(directory string, depth int) error {
 		}
 		for _, entry := range entries {
 			s.entries++
-			if s.entries > taskSettlementReferenceScanMax {
+			if s.entries > s.entryMax {
 				return fmt.Errorf("task settlement directory scan exceeds bound")
 			}
 			if depth == 0 && !validDigest(entry.Name()) || depth == 1 && !s.validSlot(entry.Name()) {

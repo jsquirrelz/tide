@@ -45,6 +45,7 @@ func (s *settlementNoPrefetchStore) IterReferences() (storer.ReferenceIter, erro
 }
 
 func TestTaskSettlementReferenceScanAvoidsPrefetch(t *testing.T) {
+	t.Parallel()
 	repo, err := gogit.PlainInit(t.TempDir(), true)
 	if err != nil {
 		t.Fatal(err)
@@ -58,16 +59,20 @@ func TestTaskSettlementReferenceScanAvoidsPrefetch(t *testing.T) {
 }
 
 func TestTaskSettlementNativeReferenceScan(t *testing.T) {
+	t.Parallel()
 	testTaskSettlementNativeReferenceScan(t, taskSettlementReferencePrefix)
 }
 
 func TestTaskCheckSettlementNativeReferenceScan(t *testing.T) {
+	t.Parallel()
 	testTaskSettlementNativeReferenceScan(t, taskCheckSettlementReferencePrefix)
 }
 
 func TestTaskCheckSettlementOwnerNativeReferenceScan(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"loose", "packed", "loose overrides packed", "owner bound", "missing loose owner", "unrelated symlink", "owner symlink", "receipt symlink", "invalid slot", "invalid owner", "cancelled"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			repo, err := gogit.PlainInit(dir, true)
 			if err != nil {
@@ -158,6 +163,7 @@ func TestTaskCheckSettlementOwnerNativeReferenceScan(t *testing.T) {
 }
 
 func TestVerificationLoopTaskInputNativeReferenceScan(t *testing.T) {
+	t.Parallel()
 	testTaskSettlementNativeReferenceScan(t, verificationLoopTaskInputPrefix)
 }
 
@@ -278,12 +284,21 @@ func TestTaskSettlementNativeDirectoryBound(t *testing.T) {
 	if err := os.MkdirAll(parent, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for n := 0; n <= taskSettlementReferenceScanMax; n++ {
+	// A small bound proves the same boundary as taskSettlementReferenceScanMax
+	// without creating its sixteen thousand directories.
+	const bound = 64
+	for n := range bound {
 		if err := os.Mkdir(filepath.Join(parent, fmt.Sprintf("%064x", n)), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if refs, err := scanTaskSettlementReferences(context.Background(), repo, 4); err == nil || !strings.Contains(err.Error(), "directory scan exceeds bound") || refs != nil {
+	if refs, err := scanSettlementOwnerReferencesWithin(context.Background(), repo, 4, taskSettlementReferencePrefix, "", bound); err != nil || len(refs) != 0 {
+		t.Fatal("directory scan rejected an inventory at its bound", refs, err)
+	}
+	if err := os.Mkdir(filepath.Join(parent, fmt.Sprintf("%064x", bound)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if refs, err := scanSettlementOwnerReferencesWithin(context.Background(), repo, 4, taskSettlementReferencePrefix, "", bound); err == nil || !strings.Contains(err.Error(), "directory scan exceeds bound") || refs != nil {
 		t.Fatal("directory scan did not reject the oversized inventory at its bound", err)
 	}
 }
