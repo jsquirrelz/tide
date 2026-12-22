@@ -160,6 +160,10 @@ func TestTemporalRequiresSealedDepthAndExactBranchReceipts(t *testing.T) {
 	}
 }
 
+// auditDeadline bounds one audit of the full fixture, which the parallel
+// fault cases run side by side on a loaded host.
+const auditDeadline = 2 * time.Minute
+
 func fixture(t *testing.T) (*gogit.Repository, Snapshot) {
 	t.Helper()
 	return fixtureRepo(t), fixtureSnapshot(t)
@@ -288,10 +292,11 @@ func (f *auditFilesystem) ReadDir(path string) ([]os.FileInfo, error) {
 }
 
 func TestFullNativeAcceptedPositive(t *testing.T) {
+	t.Parallel()
 	repo, s := fixture(t)
 	fs := &auditFilesystem{Filesystem: repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()}
 	repo.Storer = filesystem.NewStorage(fs, cache.NewObjectLRU(0))
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), auditDeadline)
 	defer cancel()
 	r := Audit(ctx, repo, s)
 	t.Logf("complete reference catalog walks: %d", fs.catalogs)
@@ -308,6 +313,7 @@ func TestFullNativeAcceptedPositive(t *testing.T) {
 }
 
 func TestTerminalDispositionDoesNotRequireAcceptancePass(t *testing.T) {
+	t.Parallel()
 	repo, s := fixture(t)
 	rootUID := ""
 	for _, v := range s.Stages {
@@ -361,13 +367,15 @@ func TestTerminalDispositionRejectsAdmissionGaps(t *testing.T) {
 	}
 }
 func TestFullNativeMaterialNegatives(t *testing.T) {
-	readonly := fixtureRepo(t)
+	t.Parallel()
 	for _, fault := range []string{"deleted historical role", "forged accepted condition", "wrong loop", "wrong charge", "wrong count", "missing Pod", "zero overlap", "early join", "missing intent", "pending accounting", "missing acceptance", "changed acceptance", "stale acceptance identity", "changed integrated commit", "orphan output", "missing output", "unknown accounting", "wrong source contract"} {
 		t.Run(fault, func(t *testing.T) {
-			repo, s := readonly, fixtureSnapshot(t)
+			// Each fault audits its own copy of the fixture repository, so
+			// the faults run in parallel and none sees another's edits.
+			t.Parallel()
+			repo, s := fixture(t)
 			switch fault {
 			case "deleted historical role", "missing intent":
-				repo = fixtureRepo(t)
 				prefix := "refs/tide/task-settlements/"
 				if fault == "missing intent" {
 					prefix = "refs/tide/task-inputs/"
@@ -382,7 +390,6 @@ func TestFullNativeMaterialNegatives(t *testing.T) {
 					}
 				}
 			case "forged accepted condition":
-				repo = fixtureRepo(t)
 				for name := range s.Catalog {
 					if strings.HasPrefix(name, "refs/tide/stage-acceptances/") {
 						if err := repo.Storer.RemoveReference(plumbing.ReferenceName(name)); err != nil {
@@ -418,7 +425,6 @@ func TestFullNativeMaterialNegatives(t *testing.T) {
 			case "unknown accounting":
 				s.Project.Status.Budget.UnknownCostDispatches = 1
 			case "orphan output", "missing output":
-				repo = fixtureRepo(t)
 				for name, hash := range s.Catalog {
 					if strings.HasPrefix(name, "refs/tide/task-outputs/") {
 						if fault == "missing output" {
@@ -456,7 +462,7 @@ func TestFullNativeMaterialNegatives(t *testing.T) {
 			case "pending accounting":
 				s.Project.Status.Budget.PendingUsage = &tide.PendingUsageSettlement{}
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), auditDeadline)
 			defer cancel()
 			r := Audit(ctx, repo, s)
 			if ctx.Err() != nil {
@@ -572,10 +578,11 @@ func TestCapturePinsActualServerCutAndProjectsCredentials(t *testing.T) {
 }
 
 func TestFinancialJobsCannotEscapeNativeAndObligationAudit(t *testing.T) {
-	repo := fixtureRepo(t)
+	t.Parallel()
 	for _, fault := range []string{"active missing source", "terminal unacknowledged", "active existing source", "invalid source kind", "wrong estimate", "missing estimate", "wrong role", "missing labels", "wrong acknowledgement", "terminal acknowledged without archive", "outstanding source without Job"} {
 		t.Run(fault, func(t *testing.T) {
-			s := fixtureSnapshot(t)
+			t.Parallel()
+			repo, s := fixture(t)
 			job := batch.Job{ObjectMeta: metav1.ObjectMeta{Name: "tide-project-" + string(s.Project.UID) + "-1", Namespace: s.Project.Namespace, UID: "orphan-job", Labels: map[string]string{"tideproject.k8s/project-uid": string(s.Project.UID), "tideproject.k8s/task-uid": string(s.Project.UID), "tideproject.k8s/attempt": "1", "tideproject.k8s/role": "planner", "tideproject.k8s/estimated-cost": "10"}, OwnerReferences: []metav1.OwnerReference{{APIVersion: tide.GroupVersion.String(), Kind: "Project", Name: "missing-original", UID: s.Project.UID, Controller: new(true)}}}}
 			switch fault {
 			case "outstanding source without Job":
@@ -868,6 +875,7 @@ func canonicalRetainedOrphanJob(t *testing.T, s Snapshot) batch.Job {
 	return job
 }
 func TestNativeHistoryFinancePreservesDeletedOwner(t *testing.T) {
+	t.Parallel()
 	repo, s := fixture(t)
 	s.Stages = s.Stages[1:]
 	r := Audit(context.Background(), repo, s)
@@ -876,6 +884,7 @@ func TestNativeHistoryFinancePreservesDeletedOwner(t *testing.T) {
 	}
 }
 func TestFullNativeRetainedPlannerSlotHistory(t *testing.T) {
+	t.Parallel()
 	repo, s := fixture(t)
 	for i := range s.Stages {
 		s.Stages[i].Status.PlannerExecution = nil
@@ -887,6 +896,7 @@ func TestFullNativeRetainedPlannerSlotHistory(t *testing.T) {
 }
 
 func TestFullNativeAllowsUnpricedCloneReporterJobs(t *testing.T) {
+	t.Parallel()
 	repo, s := fixture(t)
 	for _, role := range []string{"clone", "reporter"} {
 		labels := map[string]string{}
