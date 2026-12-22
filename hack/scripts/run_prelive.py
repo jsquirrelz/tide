@@ -182,21 +182,31 @@ class Processes:
     order given; a group costing more than the whole budget runs alone.
     """
 
-    def __init__(self, budget=None, order=()):
+    def __init__(self, budget=None, order=(), needs=None):
         self.lock = threading.Condition()
         self.running = {}
         self.costs = {}
         self.used = 0
         self.budget = budget
         self.stopped = False
+        # A group with needs starts only after each named group has passed,
+        # and never once one of them has failed.
+        self.needs = needs or {}
+        self.done = {}
         # (name, cost) of every group in start order, whether or not its
         # thread has asked to start yet: the first unstarted one that fits goes next.
         self.order = [(name, min(cost, budget)) for name, cost in order] if budget is not None else []
         self.started = set()
 
+    def ready(self, name):
+        return all(need in self.done for need in self.needs.get(name, ()))
+
+    def blocked(self, name):
+        return not all(self.done.get(need, True) for need in self.needs.get(name, ()))
+
     def first_fitting(self):
         for name, cost in self.order:
-            if name not in self.started and self.used + cost <= self.budget:
+            if name not in self.started and self.ready(name) and self.used + cost <= self.budget:
                 return name
         return None
 
@@ -205,10 +215,14 @@ class Processes:
             if self.budget is not None:
                 cost = min(cost, self.budget)
                 ordered = any(name == listed for listed, _ in self.order)
-                self.lock.wait_for(lambda: self.stopped or (self.first_fitting() == name if ordered
-                                                            else self.used + cost <= self.budget))
+                self.lock.wait_for(lambda: self.stopped or self.blocked(name) or (
+                    self.first_fitting() == name if ordered else self.ready(name) and self.used + cost <= self.budget))
                 self.started.add(name)
-            if self.stopped:
+            else:
+                self.lock.wait_for(lambda: self.stopped or self.blocked(name) or self.ready(name))
+            if self.stopped or self.blocked(name):
+                self.done[name] = False
+                self.lock.notify_all()
                 return None
             process = subprocess.Popen(command, start_new_session=True, **kwargs)
             self.running[name] = process
@@ -217,10 +231,11 @@ class Processes:
             self.lock.notify_all()
             return process
 
-    def finish(self, name):
+    def finish(self, name, ok=True):
         with self.lock:
             self.running.pop(name, None)
             self.used -= self.costs.pop(name, 0)
+            self.done[name] = ok
             self.lock.notify_all()
 
     def stop(self):
@@ -249,28 +264,32 @@ def execute(processes, directory, name, kind, cwd, command, env, cost=1):
         # wait4 also reports the CPU the group and every child it reaped used.
         _, status, usage = os.wait4(process.pid, 0)
         process.returncode = code = os.waitstatus_to_exitcode(status)
-        processes.finish(name)
+    elapsed = time.monotonic() - start
     cpu = usage.ru_utime + usage.ru_stime
-    if kind == "go":
-        ok, details = summarize(log, stderr, code)
-        details = details.replace("(1500s watchdog)", f"({WATCHDOG} watchdog)")
-        # A test that recovers its own panic prints it and passes; only a
-        # failed test or a non-zero exit fails the group.
-        if not ok and code == 0 and details.startswith("FAIL exit=0 ") and " failures=0 " in details:
-            ok, details = True, "PASS" + details[len("FAIL"):].replace("first error:", "recovered panic output:")
-    else:
-        ok, details = summarize_tool(kind, log, code)
-    return name, ok, details, time.monotonic() - start, start - queued, cpu
+    ok = False
+    try:
+        if kind == "go":
+            ok, details = summarize(log, stderr, code)
+            details = details.replace("(1500s watchdog)", f"({WATCHDOG} watchdog)")
+            # A test that recovers its own panic prints it and passes; only a
+            # failed test or a non-zero exit fails the group.
+            if not ok and code == 0 and details.startswith("FAIL exit=0 ") and " failures=0 " in details:
+                ok, details = True, "PASS" + details[len("FAIL"):].replace("first error:", "recovered panic output:")
+        else:
+            ok, details = summarize_tool(kind, log, code)
+    finally:
+        processes.finish(name, ok)
+    return name, ok, details, elapsed, start - queued, cpu
 
 
-def run(title, selected, directory, env, fail_fast=False, budget=None, costs=None):
+def run(title, selected, directory, env, fail_fast=False, budget=None, costs=None, needs=None):
     """Run every group concurrently within the CPU budget; print each group's
     wall time and the overall total, and return the gate's exit status."""
     costs = costs or {}
     start = time.monotonic()
     success = True
     timings, cpus = {}, {}
-    processes = Processes(budget, [(name, costs.get(name, 1)) for name, *_ in selected])
+    processes = Processes(budget, [(name, costs.get(name, 1)) for name, *_ in selected], needs)
     with concurrent.futures.ThreadPoolExecutor(len(selected)) as pool:
         futures = [pool.submit(execute, processes, directory, name, kind, cwd, command, env, costs.get(name, 1))
                    for name, kind, cwd, command in selected]

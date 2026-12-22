@@ -20,6 +20,10 @@ def selected(fail_fast=False):
     return fast.groups("timeout", "python", "npm", "ginkgo", Path("/logs"), ["unit-package"], fail_fast)
 
 
+def steps():
+    return fast.steps("timeout", Path("/logs"), ["unit-package"], 4)
+
+
 def by_name(fail_fast=False):
     return {name: command for name, _, _, command in selected(fail_fast)}
 
@@ -116,7 +120,7 @@ class Controller(unittest.TestCase):
 
 class Groups(unittest.TestCase):
     def test_every_group_has_a_measured_cost_within_a_six_core_host(self):
-        names = [name for name, *_ in selected()]
+        names = [name for name, *_ in selected()] + [name for name, *_ in steps()]
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual(set(names), set(fast.MEASURED))
         self.assertTrue(all(1 <= fast.COSTS[name] <= 6 for name in names))
@@ -124,6 +128,41 @@ class Groups(unittest.TestCase):
     def test_groups_start_longest_measured_wall_first(self):
         walls = [fast.MEASURED[name][1] for name, *_ in selected()]
         self.assertEqual(walls, sorted(walls, reverse=True))
+
+    def test_only_go_and_ginkgo_groups_wait_for_the_build(self):
+        built = {name for name, *_ in steps()}
+        for name, kind, _, _ in selected():
+            needs = set(fast.NEEDS.get(name, ()))
+            self.assertLessEqual(needs, built, name)
+            self.assertEqual(bool(needs), kind in ("go", "ginkgo") or name == "vet", name)
+        self.assertEqual(set(fast.NEEDS["controller-specs"]), {"ginkgo-cli", "controller-suite"})
+        self.assertEqual(set(fast.NEEDS["envtest"]), {"ginkgo-cli", "envtest-suite"})
+
+    def test_groups_yield_to_the_build_steps(self):
+        for name, _, _, command in selected():
+            self.assertEqual(command[:3], ["nice", "-n", str(fast.NICE)], name)
+        for name, _, _, command in steps():
+            self.assertNotIn("nice", command, name)
+
+    def test_suites_link_where_ginkgo_runs_them(self):
+        commands = {name: command for name, _, _, command in steps()}
+        self.assertIn(fast.CONTROLLER_BINARY, commands["controller-suite"])
+        self.assertIn(fast.ENVTEST_BINARY, commands["envtest-suite"])
+        self.assertIn("./internal/controller", commands["controller-suite"])
+        for name in ("controller-suite", "envtest-suite"):
+            self.assertIn("-ldflags=-w", commands[name], name)
+        for name, kind, _, command in selected():
+            if kind == "go":
+                self.assertIn("-ldflags=-w", command, name)
+
+    def test_a_chosen_group_brings_only_the_steps_it_needs(self):
+        def names(only):
+            return [name for name, *_ in fast.with_steps(run_prelive.choose(selected(), only, "test-fast"), steps())]
+        self.assertEqual(names(["worker"])[:1], ["worker-1"])
+        self.assertEqual(names(["envtest"]), ["ginkgo-cli", "compile", "envtest-suite", "envtest"])
+        self.assertEqual(names(["git"]), ["compile", "git"])
+        everything = names([])
+        self.assertEqual(everything[:4], [name for name, *_ in steps()])
 
     def test_workers_shard_the_whole_verifier_suite(self):
         shards = [command for name, command in by_name().items() if name.startswith("worker-")]

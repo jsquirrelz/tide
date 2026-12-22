@@ -1,9 +1,12 @@
 """Run the default developer test loop: every per-push test group, concurrently.
 
-One build compiles every package and test variant first with the whole CPU
-budget, so the groups share its cache instead of compiling the same packages
-side by side, and links the two Ginkgo suites.
-Then each group starts once the measured cores of the running groups leave
+Build steps run beside the groups as groups of their own. The compile step
+compiles every Go package and test variant once, so the Go groups share its
+cache instead of compiling the same packages side by side; each Ginkgo suite
+links once it is done. A group waits only for the steps it needs: the Python
+workers and the dashboard tests start at once and overlap the compilation, and
+each Ginkgo suite starts as soon as its own binary is linked.
+Each group starts once the measured cores of the running groups leave
 room for its own, longest measured wall first, within a budget of twice the
 host's logical CPUs (TEST_FAST_CPUS overrides it). Every group prints its wall time, the loop
 prints the overall total, and the exit status is the gate.
@@ -34,16 +37,22 @@ else:
     import run_prelive as runner
 
 ROOT = runner.ROOT
-GO_FLAGS = ["-count=1", "-json", "-timeout=12m"]
+# The vet group runs every analyzer go test would run on its own. Test
+# binaries link without DWARF: on macOS a cgo link otherwise runs dsymutil,
+# which takes over a gigabyte and tens of seconds for each large test binary.
+LINK_FLAGS = ["-ldflags=-w"]
+GO_FLAGS = ["-count=1", "-json", "-timeout=12m", "-vet=off", *LINK_FLAGS]
 # The plain controller tests leave the Ginkgo suite to its own group.
 GINKGO_TEST = "TestControllers"
 CONTROLLER_PROCS = 4
-# Built before the groups start, so the suite timeout measures specs, not compilation.
+# Linked by their own steps, so the suite timeout measures specs, not compilation.
 CONTROLLER_BINARY = "./internal/controller/controller.test"
 ENVTEST_BINARY = "./test/integration/envtest/envtest.test"
 ENVTEST_PROCS = 3
 LABEL_FILTER = "!heavy"
 WORKER_SHARDS = 6
+# The scheduling priority the test groups run at, below the build steps'.
+NICE = 10
 # Packages the unit group leaves to their own groups or to the full gate,
 # matching make test-only's package filter.
 OWN_GROUP = re.compile(r"/internal/(controller|stage)(/|$)|/pkg/git(/|$)|/test/integration/envtest(/|$)")
@@ -56,6 +65,10 @@ UNIT_PROCS = 6
 # seconds, the cores it keeps busy; wall seconds). Groups start longest first,
 # each once the running groups' cores leave room for its own.
 MEASURED = {
+    "compile": (4.7, 112),
+    "ginkgo-cli": (2.4, 12),
+    "controller-suite": (1.0, 40),
+    "envtest-suite": (1.0, 30),
     "envtest": (3.7, 197),
     "controller-tests": (4.0, 181),
     "stage": (4.2, 176),
@@ -67,6 +80,15 @@ MEASURED = {
     "vet": (1.3, 12),
 }
 COSTS = {name: cores for name, (cores, _) in MEASURED.items()}
+GO_GROUPS = ("unit", "stage", "git", "controller-tests", "vet")
+# The build steps each group waits for.
+NEEDS = {
+    "controller-suite": ("compile",),
+    "envtest-suite": ("compile",),
+    "controller-specs": ("ginkgo-cli", "controller-suite"),
+    "envtest": ("ginkgo-cli", "envtest-suite"),
+    **{name: ("compile",) for name in GO_GROUPS},
+}
 # Under load every group also waits on API servers, child processes and
 # timers, so the measured cores of the running groups may reach twice the
 # host's logical CPUs. Measured on that host: a budget of 12 queued the Stage
@@ -128,7 +150,8 @@ def verifier_tests():
 
 
 def groups(timeout, python, npm, ginkgo, directory, unit, fail_fast=False):
-    watchdog = [timeout, runner.WATCHDOG]
+    # Groups yield the CPU to the build steps, whose links gate the Ginkgo suites.
+    watchdog = ["nice", "-n", str(NICE), timeout, runner.WATCHDOG]
     go = [*watchdog, "go", "test", *GO_FLAGS, *(["-failfast"] if fail_fast else [])]
     result = [
         ("controller-specs", "ginkgo", ROOT, [
@@ -160,26 +183,33 @@ def groups(timeout, python, npm, ginkgo, directory, unit, fail_fast=False):
     return sorted(result, key=lambda group: -MEASURED[group[0]][1])
 
 
-def build(timeout, directory, packages, cpus, env):
-    """Compile every test package and the ginkgo CLI once and link the
-    controller suite; run no test."""
-    start = time.monotonic()
-    ginkgo = directory / "ginkgo"
-    log = directory / "build.log"
-    with log.open("w") as out:
-        for command in ([timeout, runner.WATCHDOG, "go", "build", "-o", str(ginkgo), "github.com/onsi/ginkgo/v2/ginkgo"],
-                        # Compiles every package and test variant without linking: each
-                        # group links its own binary once.
-                        [timeout, runner.WATCHDOG, "go", "list", f"-p={cpus}", "-export", "-deps", "-test",
-                         "-f", "{{with .Error}}{{.}}{{end}}", *packages],
-                        [timeout, runner.WATCHDOG, str(ginkgo), "build", str(Path(CONTROLLER_BINARY).parent),
-             str(Path(ENVTEST_BINARY).parent)]):
-            if subprocess.run(command, cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT).returncode:
-                tail = log.read_text(errors="replace").strip().splitlines()[-20:]
-                print("build: FAIL\n  " + "\n  ".join(tail), flush=True)
-                return None
-    print(f"build: PASS\n  elapsed: {time.monotonic() - start:.1f}s", flush=True)
-    return ginkgo
+def steps(timeout, directory, packages, cpus):
+    """The build steps: the ginkgo CLI, every package and test variant compiled
+    without linking (each Go group links its own binaries), and the two Ginkgo
+    suites linked."""
+    watchdog = [timeout, runner.WATCHDOG]
+    return [
+        ("ginkgo-cli", "command", ROOT, [*watchdog, "go", "build", "-o", str(directory / "ginkgo"),
+                                         "github.com/onsi/ginkgo/v2/ginkgo"]),
+        ("compile", "command", ROOT, [*watchdog, "go", "list", f"-p={cpus}", "-export", "-deps", "-test",
+                                      "-f", "{{with .Error}}{{.}}{{end}}", *packages]),
+        ("controller-suite", "command", ROOT, [*watchdog, "go", "test", "-c", *LINK_FLAGS, "-o", CONTROLLER_BINARY,
+                                               "./" + str(Path(CONTROLLER_BINARY).parent)]),
+        ("envtest-suite", "command", ROOT, [*watchdog, "go", "test", "-c", *LINK_FLAGS, "-o", ENVTEST_BINARY,
+                                            "./" + str(Path(ENVTEST_BINARY).parent)]),
+    ]
+
+
+def with_steps(chosen, built):
+    """The chosen groups and every build step they need, steps first."""
+    needed = set()
+    pending = [name for name, *_ in chosen]
+    while pending:
+        for need in NEEDS.get(pending.pop(), ()):
+            if need not in needed:
+                needed.add(need)
+                pending.append(need)
+    return [step for step in built if step[0] in needed] + chosen
 
 
 def main():
@@ -193,14 +223,13 @@ def main():
     listed = subprocess.check_output(["go", "list", "./..."], cwd=ROOT, text=True).split()
     unit = go_packages(listed)
     start = time.monotonic()
-    ginkgo = build(timeout, directory, [p for p in listed if not FULL_GATE_ONLY.search(p)], cpus, env)
-    if ginkgo is None:
-        return 1
-    selected = runner.choose(groups(timeout, python, npm, ginkgo, directory, unit, fail_fast),
-                             [name for name in sys.argv[1:] if not name.startswith("-")], "test-fast")
+    chosen = runner.choose(groups(timeout, python, npm, directory / "ginkgo", directory, unit, fail_fast),
+                           [name for name in sys.argv[1:] if not name.startswith("-")], "test-fast")
+    selected = with_steps(chosen, steps(timeout, directory, [p for p in listed if not FULL_GATE_ONLY.search(p)], cpus))
     print(f"CPU budget: {cpus} cores", flush=True)
     runner.announce(selected)
-    code = runner.run("test-fast groups", selected, directory, env, fail_fast, budget=cpus, costs=COSTS)
+    code = runner.run("test-fast groups", selected, directory, env, fail_fast, budget=cpus, costs=COSTS,
+                      needs=NEEDS)
     print(f"test-fast: {'PASS' if code == 0 else 'FAIL'} total={time.monotonic() - start:.1f}s", flush=True)
     return code
 

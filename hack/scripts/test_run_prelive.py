@@ -123,15 +123,16 @@ class ToolSummary(unittest.TestCase):
 class Runner(unittest.TestCase):
     """The concurrent runner, driven by short local commands."""
 
-    def run_groups(self, groups, budget, costs):
+    def run_groups(self, groups, budget, costs, needs=None):
         script = ("import sys, time; print(time.time(), flush=True); time.sleep(0.3); "
                   "print(time.time(), flush=True); sys.exit(int(sys.argv[1]))")
         selected = [(name, "command", Path.cwd(), [sys.executable, "-c", script, str(code)])
                     for name, code in groups]
         with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()) as out:
-            code = run_prelive.run("gate", selected, Path(directory), dict(os.environ), budget=budget, costs=costs)
+            code = run_prelive.run("gate", selected, Path(directory), dict(os.environ), budget=budget, costs=costs,
+                                   needs=needs)
             spans = {name: tuple(map(float, (Path(directory) / f"{name}.log").read_text().split()))
-                     for name, _ in groups}
+                     for name, _ in groups if (Path(directory) / f"{name}.log").read_text()}
             summary = json.loads((Path(directory) / "summary.json").read_text())
         return code, spans, summary, out.getvalue()
 
@@ -163,6 +164,22 @@ class Runner(unittest.TestCase):
         self.assertEqual(code, 0)
         (big_start, big_end), (small_start, small_end) = spans["big"], spans["small"]
         self.assertTrue(small_start >= big_end or big_start >= small_end)
+
+    def test_a_group_waits_for_its_needs_while_others_start(self):
+        # "free" needs nothing and is listed after the waiting group, yet starts at once.
+        needs = {"test": ("build",)}
+        code, spans, _, _ = self.run_groups([("build", 0), ("test", 0), ("free", 0)], 8, {}, needs)
+        self.assertEqual(code, 0)
+        self.assertGreaterEqual(spans["test"][0], spans["build"][1])
+        self.assertLess(spans["free"][0], spans["build"][1])
+
+    def test_a_failed_need_fails_the_gate_and_never_starts_its_dependants(self):
+        needs = {"test": ("build",)}
+        code, spans, summary, out = self.run_groups([("build", 1), ("test", 0)], None, {}, needs)
+        self.assertEqual(code, 1)
+        self.assertFalse(summary["pass"])
+        self.assertNotIn("test", spans)
+        self.assertIn("build: FAIL exit=1", out)
 
     def test_stop_tolerates_a_group_that_refuses_signals_after_exit(self):
         processes = run_prelive.Processes()
