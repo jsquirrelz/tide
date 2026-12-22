@@ -7,7 +7,7 @@
  * router file that defines it. test/contract.test.mjs keeps this list honest.
  */
 export const SOURCE_CONTRACT = [
-  { use: "workbench route", file: "dashboard/web/src/main.tsx", token: 'window.location.pathname === "/workbench"' },
+  { use: "workbench route (every path)", file: "dashboard/web/src/main.tsx", token: "<Workbench />" },
   { use: "Scope selection status", file: "dashboard/web/src/workbench/Workbench.tsx", token: 'aria-label="Scope selection"' },
   { use: "absent selection text", file: "dashboard/web/src/workbench/Workbench.tsx", token: '"Resource absent from this snapshot"' },
   { use: "Project selector", file: "dashboard/web/src/workbench/Workbench.tsx", token: 'aria-label="Project and namespace"' },
@@ -67,21 +67,6 @@ export const SOURCE_CONTRACT = [
   { use: "missing Pod error", file: "cmd/dashboard/api/dispatch_logs.go", token: '"pod identity unavailable or changed"' },
   { use: "inventory conflict 409", file: "cmd/dashboard/api/dispatches.go", token: "writeError(w, http.StatusConflict, errDispatchMembershipChanged.Error())" },
   { use: "inventory unavailable 503", file: "cmd/dashboard/api/dispatches.go", token: '"dispatch inventory recheck unavailable"' },
-  { use: "legacy plan link", file: "dashboard/web/src/App.tsx", token: "window.location.hash.match(/^#\\/plan\\/([^/]+)/)" },
-  { use: "legacy graph node", file: "dashboard/web/src/components/TideNodeShell.tsx", token: "data-testid={`tide-node-${kind}`}" },
-  { use: "legacy node label", file: "dashboard/web/src/components/TideNodeShell.tsx", token: "const base = `${KIND_LABEL[kind]} ${name}, status ${status}`;" },
-  { use: "legacy node clickable", file: "dashboard/web/src/components/TideNodeShell.tsx", token: 'data-clickable={clickable ? "true" : "false"}' },
-  { use: "legacy planning view", file: "dashboard/web/src/components/PlanningDAGView.tsx", token: 'data-testid="planning-dag-view"' },
-  { use: "legacy execution view", file: "dashboard/web/src/components/ExecutionDAGView.tsx", token: 'data-testid="execution-dag-view"' },
-  { use: "legacy node panel", file: "dashboard/web/src/components/NodeDetailPanel.tsx", token: 'data-testid="node-detail-panel"' },
-  { use: "legacy panel heading", file: "dashboard/web/src/components/NodeDetailPanel.tsx", token: "{kind}/{name}" },
-  { use: "legacy artifact error state", file: "dashboard/web/src/components/ArtifactViewer.tsx", token: 'testId="artifact-state-error"' },
-  { use: "Project picker", file: "dashboard/web/src/components/ProjectPicker.tsx", token: 'data-testid="project-picker-trigger"' },
-  { use: "Project picker option", file: "dashboard/web/src/components/ProjectPicker.tsx", token: "const id = `${p.namespace}/${p.name}`;" },
-  { use: "legacy disclosure", file: "dashboard/web/src/workbench/legacy.ts", token: '"Legacy project: execution retains Milestone → Phase → Plan hierarchy"' },
-  { use: "explorer disclosure", file: "dashboard/web/src/workbench/Workbench.tsx", token: '<p className="tide-muted">{model.disclosure}</p>' },
-  { use: "projects list API", file: "cmd/dashboard/router.go", token: 'r.Get("/projects", ph.List)' },
-  { use: "plans API", file: "cmd/dashboard/router.go", token: 'r.Get("/plans/{name}", plansHandler.Get)' },
 ];
 
 export function readSelection() {
@@ -265,36 +250,4 @@ export function scrollLogTo(top) {
   pre.scrollTop = top;
   pre.dispatchEvent(new Event("scroll"));
   return pre.scrollTop;
-}
-
-/** Legacy dashboard (App.tsx): graph nodes by kind and name, the open node panel and the picker. */
-export function readLegacy() {
-  const nodes = [...document.querySelectorAll('[data-testid^="tide-node-"]')].map(n => {
-    const match = /^(project|milestone|phase|plan|task) (.+?), status /.exec(n.getAttribute("aria-label") ?? "");
-    return { kind: n.getAttribute("data-kind"), name: match ? match[2] : null, view: n.closest('[data-testid$="-dag-view"]')?.getAttribute("data-testid") ?? null };
-  });
-  const panel = document.querySelector('[data-testid="node-detail-panel"]');
-  return {
-    hash: location.hash,
-    nodes,
-    picker: document.querySelector('[data-testid="project-picker-trigger"]')?.textContent?.trim() ?? null,
-    panel: panel ? { heading: panel.querySelector("h2")?.textContent?.trim() ?? null, artifact: panel.querySelector('[data-testid^="artifact-state-"]')?.getAttribute("data-testid") ?? null } : null,
-    explorerNote: document.querySelector('section.tide-panel[aria-label="explorer"] p.tide-muted')?.textContent ?? null,
-  };
-}
-
-/** Opens the legacy Project picker and chooses one namespace/name entry; returns the matches clicked. */
-export async function chooseLegacyProject(id) {
-  document.querySelector('[data-testid="project-picker-trigger"]')?.click();
-  await new Promise(resolve => setTimeout(resolve, 300));
-  const options = [...document.querySelectorAll('[role="option"]')].filter(o => o.getAttribute("aria-label") === id);
-  if (options.length === 1) options[0].click();
-  return options.length;
-}
-
-/** Clicks the one clickable legacy graph node of this kind and name. */
-export function clickLegacyNode(kind, name) {
-  const nodes = [...document.querySelectorAll('[data-testid="tide-node-' + kind + '"][data-clickable="true"]')].filter(n => (n.getAttribute("aria-label") ?? "").startsWith(kind + " " + name + ", status "));
-  if (nodes.length === 1) nodes[0].click();
-  return nodes.length;
 }

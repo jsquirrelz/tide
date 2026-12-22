@@ -38,9 +38,9 @@ FIXTURE_README = b'# CPU fixture\n'
 QUOTA = 'admission-task-quota'
 PLANNER_PREFIX = 'tide-stage-plan-'
 STAGE_JOBS = (PLANNER_PREFIX, 'tide-stage-task-', 'tide-stage-check-', 'tide-stage-outcome-')
-# The foreign object carries the legacy Task finalizer from creation, so the
-# legacy controller has nothing to add and its metadata stays comparable.
-LEGACY_TASK_FINALIZER = 'tideproject.k8s/task-cleanup'
+# The foreign object carries the Stage Task accounting finalizer from creation,
+# so the Task controller has nothing to add and its metadata stays comparable.
+FOREIGN_TASK_FINALIZER = 'tideproject.k8s/stage-task-accounting'
 
 # Run order. Each procedure retires its own Projects, so any subset runs alone.
 PROCEDURES = ('A04', 'A03', 'A05')
@@ -600,10 +600,13 @@ class Admission(base.Qualification):
         # Recorded before creation: a lost create response must not strand its finalizer.
         self.ledger['foreign'] = dict(name=name, uid=None)
         self.save_ledger()
+        # Stage-shaped and naming the pending revision, but owned by nothing: only the controller's own child is adopted.
         foreign = self.create(dict(apiVersion=base.TIDE_API, kind='Task', metadata=dict(
-            name=name, namespace=ns, labels={base.RUN_LABEL: self.ledger['run']}, finalizers=[LEGACY_TASK_FINALIZER]), spec=dict(
-            planRef='admission-foreign-plan', promptPath='children/foreign.json',
-            filesTouched=['foreign.txt'], declaredOutputPaths=['foreign.txt'])))
+            name=name, namespace=ns, labels={base.RUN_LABEL: self.ledger['run']}, finalizers=[FOREIGN_TASK_FINALIZER]), spec=dict(
+            projectRef=dict(kind='Project', name='a04', uid=puid),
+            stageRef=dict(name=stage['metadata']['name'], uid=stage['metadata']['uid'], revision=view['plan']['revision'],
+                          planDigest=view['plan']['digest'], childKey='solo'),
+            promptPath='children/foreign.json', filesTouched=['foreign.txt'], declaredOutputPaths=['foreign.txt'])))
         self.ledger['foreign']['uid'] = foreign['metadata']['uid']
         self.save_ledger()
         before = material(foreign)
@@ -615,7 +618,8 @@ class Admission(base.Qualification):
             s = self.snapshot()
             current = next((t for t in s['Task'] if t['metadata']['name'] == name), None)
             v = stage_view(s, roots_of(s, self.project('a04', s))['foreign'])
-            return dict(seal=v['seal'], admitted=v['admitted'], children=v['children'],
+            # The foreign Task names the Stage itself, so it is left out of the Stage's own children.
+            return dict(seal=v['seal'], admitted=v['admitted'], children=[c for c in v['children'] if c[1] != foreign['metadata']['uid']],
                         foreign=current and material(current), foreignJobs=current and owned_jobs(s, current['metadata']['uid']))
         after = self.quiet('foreign collision', observe)
         self.check('A04.foreign-child-refused', 'an unrelated same-name Task is never adopted, changed or dispatched, and the batch stays unsealed',
@@ -648,10 +652,10 @@ class Admission(base.Qualification):
             if not value or value['metadata']['uid'] != record['uid']:
                 return True
             finalizers = value['metadata'].get('finalizers', [])
-            if LEGACY_TASK_FINALIZER in finalizers:
-                index = finalizers.index(LEGACY_TASK_FINALIZER)
+            if FOREIGN_TASK_FINALIZER in finalizers:
+                index = finalizers.index(FOREIGN_TASK_FINALIZER)
                 patch = [dict(op='test', path='/metadata/uid', value=record['uid']),
-                         dict(op='test', path=f'/metadata/finalizers/{index}', value=LEGACY_TASK_FINALIZER),
+                         dict(op='test', path=f'/metadata/finalizers/{index}', value=FOREIGN_TASK_FINALIZER),
                          dict(op='remove', path=f'/metadata/finalizers/{index}')]
                 try:
                     self.kubectl('patch', 'task', name, '-n', ns, '--type=json', '-p', json.dumps(patch))

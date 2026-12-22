@@ -567,8 +567,9 @@ class Cluster(base.Runner):
     def create(self, args, value):
         dry = '--dry-run=server' in args
         if dry and value['kind'] == 'Project':
-            refused = value['spec'].get('topologyMode') == 'stages' and not self.flags[0]
-            return (1, b'denied: stage admission is disabled') if refused else (0, b'project.tideproject.k8s/x created (server dry run)')
+            if value['spec'].get('topologyMode') != 'stages':
+                return self.refuse('vproject-v1alpha3.kb.io', 'spec.topologyMode must be "stages": the Milestone/Phase/Plan/Wave hierarchy was removed')
+            return (1, b'denied: stage admission is disabled') if not self.flags[0] else (0, b'project.tideproject.k8s/x created (server dry run)')
         if value['kind'] == 'Stage':
             project = self.objects.get(('Project', value['spec']['projectRef']['name']))
             if not project or project['metadata']['uid'] != value['spec']['projectRef']['uid']:
@@ -653,7 +654,8 @@ class Cluster(base.Runner):
         if value['kind'] == 'Pod':
             self.start_manager(restarted=True)
         if value['kind'] == 'Project':
-            for member in self.members(value['metadata']['uid']):
+            # The garbage collector follows ownerReferences, so an unowned Task naming the Project stays.
+            for member in [m for m in self.members(value['metadata']['uid']) if m['metadata'].get('ownerReferences')]:
                 for job in [j for j in self.items('Job') if j['metadata']['ownerReferences'][0]['uid'] == member['metadata']['uid']]:
                     del self.objects['Job', job['metadata']['name']]
                 del self.objects[member['kind'], member['metadata']['name']]
@@ -873,7 +875,7 @@ class ProtocolTests(Fixture):
         self.assertEqual(observed, [rules])
 
     def foreign_task(self, cluster):
-        return next((v for v in cluster.items('Task') if admission.LEGACY_TASK_FINALIZER in v['metadata'].get('finalizers', [])), None)
+        return next((v for v in cluster.items('Task') if admission.FOREIGN_TASK_FINALIZER in v['metadata'].get('finalizers', [])), None)
 
     def test_cleanup_retires_the_foreign_task_after_a_later_procedure_fails(self):
         q, cluster = self.qualification('stale-approval-admits', procedures=('A04', 'A05'))
@@ -891,7 +893,7 @@ class ProtocolTests(Fixture):
         # The only finalizer edit is the driver's own, bound to the UID it created.
         self.assertEqual([body for _, _, body in cluster.patched][0][:2], [
             dict(op='test', path='/metadata/uid', value=uids[0]),
-            dict(op='test', path='/metadata/finalizers/0', value=admission.LEGACY_TASK_FINALIZER)])
+            dict(op='test', path='/metadata/finalizers/0', value=admission.FOREIGN_TASK_FINALIZER)])
         self.assertEqual(len(cluster.patched), 1)
 
     def test_resumed_cleanup_retires_the_foreign_task_from_the_ledger(self):
@@ -915,7 +917,7 @@ class ProtocolTests(Fixture):
         with self.assertRaisesRegex(base.Failure, 'namespace removal'):
             resumed.cleanup()
         self.assertEqual(cluster.patched, [])
-        self.assertEqual(foreign['metadata']['finalizers'], [admission.LEGACY_TASK_FINALIZER])
+        self.assertEqual(foreign['metadata']['finalizers'], [admission.FOREIGN_TASK_FINALIZER])
 
     def test_a_refused_cli_command_records_its_exit_and_output_tail(self):
         q, cluster = self.qualification('apply-unreachable', procedures=('A05',))

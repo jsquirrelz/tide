@@ -1,4 +1,4 @@
-"""Offline acceptance-runner regressions. No cluster, credentials or model calls."""
+"""Offline image-loader regressions. No cluster, credentials or model calls."""
 import os
 from pathlib import Path
 import re
@@ -8,7 +8,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 LOADER = ROOT / "hack/scripts/load-images-if-needed.sh"
-RUNNER = ROOT / "hack/scripts/acceptance-v1.sh"
 
 
 class AcceptanceTools(unittest.TestCase):
@@ -42,16 +41,6 @@ class AcceptanceTools(unittest.TestCase):
                     self.assertIn(f"-f {ROOT}/", line)
                 else:
                     self.assertIn("--name tide-test-only", line)
-
-    def test_offline_check_and_invalid_mode_never_access_cluster(self):
-        env = {**os.environ, "ACCEPTANCE_SAMPLE": "small"}
-        result = subprocess.run(["bash", str(RUNNER), "--check"], env=env, capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        version = re.search(r'^appVersion:\s*["\']?([^"\'\s]+)', (ROOT / "charts/tide/Chart.yaml").read_text(), re.M)[1]
-        self.assertIn(f"tag={version}", result.stdout)
-        result = subprocess.run(["bash", str(RUNNER), "--check"], env={**env, "ACCEPTANCE_SAMPLE": "typo"}, capture_output=True, text=True)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("small or large", result.stderr)
 
 
 if __name__ == "__main__":

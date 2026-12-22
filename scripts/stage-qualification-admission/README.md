@@ -64,7 +64,7 @@ Project `a04` has two root Stages: `replay` (automatic approval, two Tasks) and 
 | `restart-before-seal` | Manager Pod deleted again | The observation is unchanged for the quiet window |
 | `sealed-after-restore` | Rules restored | Rules equal the originals, the admitted key equals the pending key, the same two child UIDs |
 | `restart-after-seal` | Manager Pod deleted a third time | Seal, `admittedAt`, children and planner unchanged; one planner Job; at most one Job per child |
-| `foreign-child-refused` | A legacy-shaped Task pre-created at the name the controller derives for `foreign/solo` | The exact approval records; the log shows `pending child identity or ownership collision`; the foreign Task keeps its UID, generation, spec, owners, labels, annotations and finalizers; the batch stays unsealed with no children and no Jobs |
+| `foreign-child-refused` | An unowned Stage-shaped Task, naming the pending revision and child key `solo`, pre-created at the name the controller derives for `foreign/solo` | The exact approval records; the log shows `pending child identity or ownership collision`; the foreign Task keeps its UID, generation, spec, owners, labels, annotations and finalizers; the batch stays unsealed with no children but the foreign Task and no Jobs |
 
 ### A03 — admission negatives and limits
 
@@ -116,5 +116,5 @@ scripts/stage-qualification-admission/admission.py cleanup ...same arguments...
 
 - **Rescope to r2.** A05 produces r2 through the controller's repair path, the other route that changes a Stage revision. `tide rescope --replacement-ref` can now place a replacement in the manager's Stage repository (the manager retains it from a remote branch through a tide-push `fetch-proposal` Job), but this driver does not exercise it.
 - **Invalid planner-authored child graphs.** The self, cycle and unknown-key negatives are root intents. Root admission and planner child graphs both call `ProjectInventory.ValidateProposedGraph` (`internal/stage/root_admission.go`, `planner_graph.go`), but this driver does not make the fixture planner emit an invalid child graph. That path is shared code, not something observed live here.
-- **The foreign Task's resourceVersion.** It is not compared, because the legacy Task controller may write the foreign Task's status. Every field the Stage controller could take over is compared.
+- **The foreign Task's resourceVersion.** It is not compared, because the Task controller may write the foreign Task's status. Every field the Stage controller could take over is compared.
 - **Model judgment.** Every verdict comes from the deterministic fixture.

@@ -21,8 +21,8 @@ import time
 
 TIDE = 'tideproject.k8s'
 API = TIDE + '/v1alpha3'
-SNAPSHOT = ','.join(f'{kind}.{TIDE}' for kind in ('projects', 'stages', 'tasks', 'milestones', 'phases', 'plans')) + ',jobs.batch,pods'
-KINDS = ('Project', 'Stage', 'Task', 'Milestone', 'Phase', 'Plan', 'Job', 'Pod')
+SNAPSHOT = ','.join(f'{kind}.{TIDE}' for kind in ('projects', 'stages', 'tasks')) + ',jobs.batch,pods'
+KINDS = ('Project', 'Stage', 'Task', 'Job', 'Pod')
 # The dispatch inventory lists only these Job roles (cmd/dashboard/api/dispatches.go).
 ROLES = ('planner', 'executor', 'verifier', 'reporter', 'reducer')
 AGENT = 'subagent'
@@ -146,16 +146,15 @@ def lineage(value, project_uid, kind, name, uid):
     return True
 
 
-def topology(project):
-    return 'stages' if project['spec'].get('topologyMode') == 'stages' else 'legacy'
-
-
 def find_project(snapshot, name):
     found = [p for p in snapshot['Project'] if meta(p).get('name') == name]
     if len(found) != 1 or not uid_of(found[0]):
         raise Failure(f'Project {name} is absent or lacks a UID')
     if meta(found[0]).get('deletionTimestamp'):
         raise Failure(f'Project {name} is terminating')
+    # The controller refuses a Project without Stage topology and the dashboard resolves no scopes for it.
+    if found[0]['spec'].get('topologyMode') != 'stages':
+        raise Failure(f'Project {name} lacks Stage topology')
     return found[0]
 
 
@@ -169,61 +168,30 @@ def members(snapshot, project):
     """Scope membership exactly as the dashboard resolves it (dispatches.go, stage_scopes.go)."""
     uid, name, namespace = uid_of(project), meta(project)['name'], meta(project)['namespace']
     result = {uid: dict(kind='Project', name=name, uid=uid, parent='', value=project, activity='', rung='')}
-    if topology(project) == 'stages':
-        children = {}
+    children = {}
 
-        def add(value, kind, root, parent):
-            if not root or (root.get('kind'), root.get('name'), root.get('uid')) != ('Project', name, uid) \
-                    or not uid_of(value) or meta(value).get('namespace') != namespace:
-                return
-            r = controller(value)
-            if not r or (r.get('kind'), r.get('name'), r.get('uid')) != (parent.get('kind'), parent.get('name'), parent.get('uid')) \
-                    or not lineage(value, uid, parent.get('kind'), parent.get('name'), parent.get('uid')):
-                return
-            children.setdefault(parent.get('uid'), []).append((kind, value, parent))
-        for value in snapshot['Stage']:
-            parent = value['spec'].get('parentRef') or {}
-            if parent.get('kind') in ('Project', 'Stage'):
-                add(value, 'Stage', value['spec'].get('projectRef'), parent)
-        for value in snapshot['Task']:
-            stage = value['spec'].get('stageRef')
-            if stage and value['spec'].get('projectRef'):
-                add(value, 'Task', value['spec']['projectRef'], dict(kind='Stage', name=stage.get('name'), uid=stage.get('uid')))
-        queue = [uid]
-        for key in queue:
-            parent = result[key]
-            for kind, value, declared in children.get(parent['uid'], []):
-                if uid_of(value) in result or declared.get('kind') != parent['kind'] or declared.get('name') != parent['name']:
-                    continue
-                result[uid_of(value)] = member(kind, value, parent['uid'])
-                queue.append(uid_of(value))
-        return result
-    objects, parents = [], {name: uid}
-    for kind, parent_kind, field in (('Milestone', 'Project', 'projectRef'), ('Phase', 'Milestone', 'milestoneRef'),
-                                     ('Plan', 'Phase', 'phaseRef'), ('Task', 'Plan', 'planRef')):
-        following = {}
-        for value in snapshot[kind]:
-            if kind == 'Task' and value['spec'].get('stageRef'):
-                continue
-            objects.append((kind, value))
-            parent_name = value['spec'].get(field)
-            parent_uid = parents.get(parent_name)
-            if parent_uid is None or not uid_of(value) or not lineage(value, uid, parent_kind, parent_name, parent_uid):
-                continue
-            result[uid_of(value)] = member(kind, value, parent_uid)
-            following[meta(value)['name']] = uid_of(value)
-        parents = following
-    # Controller links add strategy hosts and seed or candidate Tasks.
-    owned = {}
-    for kind, value in objects:
+    def add(value, kind, root, parent):
+        if not root or (root.get('kind'), root.get('name'), root.get('uid')) != ('Project', name, uid) \
+                or not uid_of(value) or meta(value).get('namespace') != namespace:
+            return
         r = controller(value)
-        if r and uid_of(value):
-            owned.setdefault(r.get('uid'), []).append((kind, value))
-    queue = list(result)
+        if not r or (r.get('kind'), r.get('name'), r.get('uid')) != (parent.get('kind'), parent.get('name'), parent.get('uid')) \
+                or not lineage(value, uid, parent.get('kind'), parent.get('name'), parent.get('uid')):
+            return
+        children.setdefault(parent.get('uid'), []).append((kind, value, parent))
+    for value in snapshot['Stage']:
+        parent = value['spec'].get('parentRef') or {}
+        if parent.get('kind') in ('Project', 'Stage'):
+            add(value, 'Stage', value['spec'].get('projectRef'), parent)
+    for value in snapshot['Task']:
+        stage = value['spec'].get('stageRef')
+        if stage and value['spec'].get('projectRef'):
+            add(value, 'Task', value['spec']['projectRef'], dict(kind='Stage', name=stage.get('name'), uid=stage.get('uid')))
+    queue = [uid]
     for key in queue:
         parent = result[key]
-        for kind, value in owned.get(parent['uid'], []):
-            if uid_of(value) in result or not lineage(value, uid, parent['kind'], parent['name'], parent['uid']):
+        for kind, value, declared in children.get(parent['uid'], []):
+            if uid_of(value) in result or declared.get('kind') != parent['kind'] or declared.get('name') != parent['name']:
                 continue
             result[uid_of(value)] = member(kind, value, parent['uid'])
             queue.append(uid_of(value))
@@ -638,7 +606,7 @@ def a15(kube, args, clock=time.time):
     busy = [meta(p)['name'] for row in rows for p in row['pods'] if p.get('status', {}).get('phase') not in TERMINAL]
     if busy:
         raise Failure('logged Pods have not exited: ' + ', '.join(busy[:5]))
-    executions = settled_stage(kube, args, snapshot, project, scope) if topology(project) == 'stages' else []
+    executions = settled_stage(kube, args, snapshot, project, scope)
     by_job = {e['jobUID']: e for e in executions if e['jobUID']}
     present = {uid_of(j) for j in snapshot['Job']}
     listed = {uid_of(row['job']) for row in rows}
@@ -840,8 +808,6 @@ def ancestors(scope, m):
 def a16(kube, args):
     snapshot = kube.snapshot()
     project = find_project(snapshot, args.project)
-    if topology(project) != 'stages':
-        raise Failure('role attribution and envelopes exist only for Stage Projects')
     scope = members(snapshot, project)
     executions = settled_stage(kube, args, snapshot, project, scope)
     settled_jobs = {e['jobUID'] for e in executions}
@@ -890,28 +856,6 @@ def a16(kube, args):
     return capture(kube, 'a16', project, dict(actor=args.actor, projectStatus=status, receipts=receipts, scopes=scopes))
 
 
-def a18(kube, args):
-    snapshot = kube.snapshot()
-    legacy, stages = [], []
-    for name in args.legacy:
-        project = find_project(snapshot, name)
-        if topology(project) != 'legacy':
-            raise Failure(f'{name} is not a legacy Project')
-        scope = members(snapshot, project)
-        found = sorted((ref(m) for m in scope.values() if m['kind'] != 'Project'), key=lambda r: (r['kind'], r['name']))
-        plans = [dict(name=m['name'], uid=m['uid'], tasks=sorted(t['name'] for t in scope.values() if t['kind'] == 'Task' and t['parent'] == m['uid']))
-                 for m in stage_members(scope, 'Plan')]
-        if not any(r['kind'] == 'Task' for r in found) or not plans:
-            raise Failure(f'{name} has no legacy Plan and Task to open')
-        legacy.append(dict(name=name, namespace=kube.namespace, uid=uid_of(project), scopes=found, plans=plans))
-    for name in args.stage:
-        project = find_project(snapshot, name)
-        if topology(project) != 'stages':
-            raise Failure(f'{name} is not a Stage Project')
-        stages.append(dict(name=name, namespace=kube.namespace, uid=uid_of(project)))
-    return capture(kube, 'a18', find_project(snapshot, args.legacy[0]), dict(legacyProjects=legacy, stageProjects=stages))
-
-
 # ------------------------------------------------------------------ command
 
 def parser():
@@ -953,13 +897,10 @@ def parser():
     p = command('a16', 'accounting, receipts by role, envelopes, artifacts and handoffs')
     p.add_argument('--project', required=True)
     p.add_argument('--actor', default='qualification-observer')
-    p = command('a18', 'legacy hierarchies and Stage Projects of one release', state=False)
-    p.add_argument('--legacy', action='append', required=True)
-    p.add_argument('--stage', action='append', required=True)
     return root
 
 
-CAPTURES = {'a13': a13, 'a14': a14, 'a15': a15, 'a16': a16, 'a18': a18}
+CAPTURES = {'a13': a13, 'a14': a14, 'a15': a15, 'a16': a16}
 
 
 def main(argv=None, runner=run):

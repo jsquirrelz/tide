@@ -196,26 +196,6 @@ export function streamMatches(href, project, source) {
   return Object.entries(want).every(([k, v]) => url.searchParams.getAll(k).length === 1 && url.searchParams.get(k) === v);
 }
 
-/**
- * The SPA's bound on same-origin event streams a page holds at once
- * (MAX_SSE_CONNECTIONS in dashboard/web/src/lib/sse.ts). Chrome allows six
- * HTTP/1.1 connections per origin; past it, navigations and fetches stall.
- */
-export const MAX_EVENT_STREAMS = 4;
-
-/**
- * EventSource requests of the given document that neither finished nor
- * failed: each holds one same-origin connection.
- */
-export function openEventStreams(requests, doc) {
-  return requests.filter(r => r.type === "EventSource" && r.doc === doc && !r.finished && !r.failed).map(r => new URL(r.url).pathname + new URL(r.url).search);
-}
-
-/** Within the bound, and never two connections for one stream URL. */
-export function eventStreamBudget(open, max = MAX_EVENT_STREAMS) {
-  return open.length <= max && new Set(open).size === open.length;
-}
-
 export function sha256Hex(text) {
   return createHash("sha256").update(text).digest("hex");
 }
@@ -315,7 +295,6 @@ const required = {
   a14: ["a14.otherProject.name", "a14.otherProject.namespace", "a14.otherProject.uid", "a14.liveDispatch.jobUid", "a14.liveDispatch.podUid", "a14.missingPod.podUid"],
   a15: ["a15.dispatches"],
   a16: ["a16.projectStatus.costSpentCents", "a16.receipts", "a16.scopes"],
-  a18: ["a18.legacyProjects", "a18.stageProjects"],
 };
 
 /** Names every observation field a procedure needs that the run did not record. */
@@ -324,8 +303,6 @@ export function missingObservations(obs, procedure) {
   const missing = [...required.common, ...required[procedure]].filter(path => get(path) === undefined || get(path) === null);
   if (procedure === "a13" && Array.isArray(obs?.a13?.targets) && !obs.a13.targets.some(t => t.kind === "Task")) missing.push("a13.targets[kind=Task]");
   if (procedure === "a13" && Array.isArray(obs?.a13?.targets) && !obs.a13.targets.some(t => t.kind === "Stage")) missing.push("a13.targets[kind=Stage]");
-  if (procedure === "a18" && Array.isArray(obs?.a18?.legacyProjects) && !obs.a18.legacyProjects.some(p => p.plans?.length && p.scopes?.some(s => s.kind === "Task"))) missing.push("a18.legacyProjects[plans,Task]");
-  if (procedure === "a18" && Array.isArray(obs?.a18?.stageProjects) && !obs.a18.stageProjects.length) missing.push("a18.stageProjects[0]");
   // A replaced Project is the run itself under its current UID; anything else is a different run.
   const replaced = obs?.a13?.replaced;
   if (procedure === "a13" && replaced?.kind === "Project" && (replaced.name !== obs.project?.name || replaced.newUid !== obs.project?.uid || replaced.oldUid === replaced.newUid)) missing.push("a13.replaced[kind=Project]=project");

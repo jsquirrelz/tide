@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Live A18/A19 qualification through the shipping chart and the `tide` CLI.
+"""Live qualification of reviewed Stage import and the Stage pause switches through the shipping chart and the `tide` CLI.
 
 Import and the default command are inert. `execute` needs an explicit cluster
 identity and refuses to run when it does not match. No model is called: Stage
 work uses the reviewed deterministic endpoint from ../stage-cpu-comparison,
-served through the flow hold layer, and legacy work uses the shipping
-stub-subagent image. See README.md.
+served through the flow hold layer. See README.md.
 """
 import argparse
 import base64
@@ -91,8 +90,9 @@ ROLES = ('manager', 'dashboard', 'worker', 'credproxy', 'push', 'reporter', 'imp
 # The first configuration carries the import. Each one interrupts a fresh
 # executor, since a settled one proves nothing about recovery.
 CONFIGURATIONS = (('admission-off', False, True), ('dispatch-off', True, False), ('both-off', False, False))
-SOURCE, RUNNING, IMPORTED = 'legacy-source', 'legacy-running', 'stage-imported'
-HOLDS = tuple(f'legacy-hold-{n}' for n in range(1, len(CONFIGURATIONS) + 2))
+SOURCE, IMPORTED = 'stage-source', 'stage-imported'
+# The webhook's refusal of a Project without Stage topology, in every configuration.
+REMOVED_TOPOLOGY = 'the Milestone/Phase/Plan/Wave hierarchy was removed'
 SLOTS = ('plannerExecution', 'verificationExecution', 'stageExecution', 'stageCheckExecution')
 TOTAL_SECONDS = 5400
 STEP_SECONDS = 600
@@ -122,12 +122,8 @@ CLEANUP_READ_ATTEMPTS = 3
 STALL_SECONDS = 150
 # Declared holds that wait on capacity or a Lease shared with every other Project in the namespace.
 SHARED_HOLDS = ('ExecutorCapacityFull', 'StageExecutorCapacityFull', 'VerifierCapacityFull', 'EndpointCapacityExhausted', 'LeaseContended')
-# A held legacy executor's wall-clock cap.
-HOLD_WALL_SECONDS = 3600
-# The opt-in workbench hold, and the part of the held executor's cap it leaves
-# for the rest of the run: it ends early rather than outlive that executor.
+# The opt-in workbench hold.
 HOLD_SECONDS = 2400
-HOLD_MARGIN_SECONDS = 600
 EVIDENCE_LIMIT = 512 * 1024
 # Bytes of combined output a refused command keeps in the evidence.
 COMMAND_TAIL = 2000
@@ -197,7 +193,7 @@ def chart_values(target, admission, dispatch, dashboard=True):
         images=dict(credProxy=image['credproxy'], tidePush=image['push'], tideReporter=image['reporter'],
                     tideImport=image['import'], stubSubagent=image['stub'],
                     tideLanggraph=image['worker'], tideLanggraphVerifier=image['worker']),
-        # Legacy verification would call a paid provider. Stage verification
+        # Chart-level verification would call a paid provider. Stage verification
         # follows each Project's own policy instead of these levels.
         subagent=dict(defaults=dict(image=target.images['stub']),
                       verify=dict(posture='disabled')),
@@ -328,32 +324,12 @@ def stage_project(target, name, review=None):
     return tide_object('Project', name, target.namespace, spec)
 
 
-def legacy_source(target):
-    """A pre-Stage manifest: no topologyMode, completed by the stub cascade."""
-    url = repository_url(target.namespace)
-    return tide_object('Project', SOURCE, target.namespace, dict(
-        schemaRevision='v1alpha3', targetRepo=url, git=dict(repoURL=url, credsSecretRef='git-fixture', baseRef='main'),
-        budget=dict(absoluteCapCents=500), subagent=dict(image=target.images['stub'], model='stub'),
-        gates=dict(milestone='auto', phase='auto', plan='auto', task='auto', pauseBetweenWaves=False)))
-
-
-def legacy_running(target):
-    """A legacy hierarchy whose executors each wait for their own release file."""
-    ns = target.namespace
-    project = legacy_source(target)
-    project['metadata']['name'] = RUNNING
-    del project['spec']['git']
-    result = [project,
-              tide_object('Milestone', RUNNING, ns, dict(projectRef=RUNNING)),
-              tide_object('Phase', RUNNING, ns, dict(milestoneRef=RUNNING)),
-              tide_object('Plan', RUNNING, ns, dict(phaseRef=RUNNING), project=RUNNING)]
-    for index, name in enumerate(HOLDS):
-        result.append(tide_object('Task', name, ns, dict(
-            planRef=RUNNING, promptPath=f'children/{name}.json', dependsOn=list(HOLDS[index - 1:index]) if index else [],
-            filesTouched=[name + '.txt'], declaredOutputPaths=[name + '.txt'],
-            dev=dict(testMode='wait-for-signal'), caps=dict(wallClockSeconds=HOLD_WALL_SECONDS)),
-            project=RUNNING, wave_index=str(index)))
-    return result
+def removed_topology(target):
+    """A Project manifest without topologyMode or Stage inputs. The webhook refuses it in every configuration."""
+    value = stage_project(target, 'probe-removed-topology')
+    for key in ('topologyMode', 'stageDefaults', 'stageLimits', 'stageRootManifest'):
+        value['spec'].pop(key, None)
+    return value
 
 
 # ------------------------------------------------------------- observations
@@ -487,6 +463,12 @@ def progress(snapshot, uid):
                           for v in owned for c in v.get('status', {}).get('conditions', [])))))
 
 
+def source_view(value):
+    """What a settled import source keeps for the rest of the run. Its switch conditions follow every rollout, so they are left out."""
+    view = project_view(value)
+    return {k: view[k] for k in ('uid', 'topologyMode', 'specSHA256', 'costSpentCents', 'tokensSpent', 'baseSHA')}
+
+
 def project_view(value):
     status = value.get('status', {})
     spend, git = status.get('budget', {}), status.get('git', {})
@@ -510,14 +492,6 @@ def live_pod(snapshot, job_uid):
             if container['name'] == 'subagent' and started:
                 return dict(podUID=pod['metadata']['uid'], containerID=container.get('containerID', ''), startedAt=started)
     return None
-
-
-def legacy_job(snapshot, task_name):
-    task = next((t for t in snapshot['Task'] if t['metadata']['name'] == task_name), None)
-    if task is None:
-        return None
-    return next((j for j in snapshot['Job'] if j['metadata'].get('labels', {}).get('tideproject.k8s/role') == 'executor'
-                 and any(o['uid'] == task['metadata']['uid'] for o in j['metadata'].get('ownerReferences', []))), None)
 
 
 def settlement(snapshot, project):
@@ -627,7 +601,6 @@ class Qualification:
         self.target, self.root, self.processes, self.sleep = target, pathlib.Path(root), processes or Runner(), sleep
         self.pause = pause and pathlib.Path(pause)
         self.secrets, self.events, self.ca = [], [], ''
-        self.held_since = None
         self.switches = None
         self.quiet_seconds = QUIET_SECONDS
         # A live run follows its namespace's changes and announces its teardown; offline controls do neither.
@@ -1014,7 +987,7 @@ class Qualification:
 
         A Ready manager Pod does not mean its webhook serves: the API server can still
         refuse every write with `connection refused` (sweep-4fb644c0 a07-merge), so the
-        rollout ends only once the webhook answers both topologies (see probe).
+        rollout ends only once the webhook answers both manifests (see probe).
         """
         self.verify_identity()
         previous = None
@@ -1060,24 +1033,25 @@ class Qualification:
         return value
 
     def probe(self, admission):
-        """Ask the live webhook about both topologies without persisting either Project."""
+        """Ask the live webhook about a Stage Project and a removed-topology Project without persisting either.
+
+        The Stage Project follows the admission switch; the removed topology is refused in every configuration.
+        """
         result = {}
-        legacy = legacy_source(self.target)
-        for topology, value in (('stages', stage_project(self.target, 'probe')), ('legacy', legacy)):
-            value['metadata']['name'] = 'probe-' + topology
+        for topology, value in (('stages', stage_project(self.target, 'probe-stages')), ('removed', removed_topology(self.target))):
             result[topology] = self.wait('admission webhook', lambda value=value: self.answer(value), 60)
         same('webhook differs from the admission switch',
-             dict(legacy='allowed', stages='allowed' if admission else 'stage admission is disabled'), result)
+             dict(removed=REMOVED_TOPOLOGY, stages='allowed' if admission else 'stage admission is disabled'), result)
         return result
 
     def answer(self, value):
-        """Permission or the exact hold. A webhook that is still starting gives neither."""
+        """Permission or the exact refusal. A webhook that is still starting gives neither."""
         output = self.processes.call(
             ['sh', '-c', 'exec "$@" 2>&1', 'sh', *self.kubectl_args('create', '--dry-run=server', '-f', '-')],
             input_bytes=shared.raw(value), allow_nonzero=True, limit=65536).decode()
         if ' created (server dry run)' in output:
             return 'allowed'
-        return 'stage admission is disabled' if 'stage admission is disabled' in output else None
+        return next((m for m in (REMOVED_TOPOLOGY, 'stage admission is disabled') if m in output), None)
 
     def watch(self, name, admission, dispatch):
         def matching():
@@ -1098,58 +1072,36 @@ class Qualification:
              {name: listed.get(name, {}).get('topologyMode') for name in names})
         return {name: dict(uid=listed[name]['uid'], topologyMode=topology) for name, topology in names.items()}
 
-    # -- legacy work
+    # -- import source
 
-    def release(self, name):
-        """Let one executor finish. Its own container owns the envelope directory, the manager does not."""
-        snapshot = self.snapshot()
-        task = next(t for t in snapshot['Task'] if t['metadata']['name'] == name)
-        job = legacy_job(snapshot, name)
-        pod = next(p for p in snapshot['Pod'] if any(
-            o['uid'] == job['metadata']['uid'] for o in p['metadata'].get('ownerReferences', [])))
-        self.kubectl('exec', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'subagent', '--',
-                     'sh', '-c', ': > "/workspace/envelopes/$1/release"', 'sh', task['metadata']['uid'])
-
-    def hold(self, name):
-        def running():
-            snapshot = self.snapshot()
-            job = legacy_job(snapshot, name)
-            pod = job and live_pod(snapshot, job['metadata']['uid'])
-            return pod and dict(pod, jobUID=job['metadata']['uid'])
-        return self.wait('legacy executor ' + name, running)
-
-    def legacy_settled(self, name, before):
-        """The released legacy Task succeeds and its Project alone takes the charge."""
+    def accepted(self, name):
+        """The Project's StageReady reason is StageProjectAccepted and every settled receipt sums to its charge."""
         def done():
-            snapshot = self.snapshot()
-            task = next(t for t in snapshot['Task'] if t['metadata']['name'] == name)
-            view = project_view(self.project(RUNNING, snapshot))
-            if task.get('status', {}).get('phase') == 'Failed':
-                raise Failure('legacy executor failed: ' + name)
-            return view if task.get('status', {}).get('phase') == 'Succeeded' \
-                and view['costSpentCents'] > before['costSpentCents'] else None
-        return self.wait('legacy settlement ' + name, done)
+            s = self.snapshot()
+            value = self.project(name, s)
+            c = condition(value, 'StageReady')
+            if (c.get('status'), c.get('reason')) != ('True', 'StageProjectAccepted'):
+                return None
+            final = settlement(s, value)
+            return final and all(e['settled'] for e in final['executions'].values()) and (value, final)
+        return self.wait('Stage acceptance ' + name, done)
 
-    def start_legacy(self):
-        manifest = self.write('legacy-source.json', shared.raw(legacy_source(self.target)))
+    def start_source(self):
+        """Run the import source to acceptance with both switches on. Its view must stay fixed for the rest of the run."""
+        self.gates(inspect=True)
+        manifest = self.write(SOURCE + '.json', shared.raw(stage_project(self.target, SOURCE)))
         self.command('tide apply', self.tide_args('apply', '-f', str(manifest)))
-
-        # Complete is the legacy succession roll-up. The boundary push starts after it and
-        # records lastPushedSHA, so the source is final only once that push has landed.
-        def complete():
-            view = project_view(self.project(SOURCE))
-            pushed = view['conditions']['BoundaryPushed']['status'] == 'True' and view['lastPushedSHA']
-            return view if view['phase'] == 'Complete' and view['baseSHA'] and view['costSpentCents'] and pushed else None
-        source = self.wait('legacy source completion', complete)
-        for value in legacy_running(self.target):
-            self.create(value)
-        self.event('legacy', source=source, hold=self.hold(HOLDS[0]))
+        value, final = self.accepted(SOURCE)
+        source = source_view(value)
+        if not source['baseSHA'] or not source['costSpentCents']:
+            raise Failure('import source settled without its base commit or charge')
+        self.event('source', source=source, settlement=final)
         return source
 
     # -- import
 
     def import_project(self, source):
-        """Commit a review of the legacy result, inspect it through the CLI, then create exactly it."""
+        """Commit a review of the source result, inspect it through the CLI, then create exactly it."""
         ns, repository = self.target.namespace, self.root / 'review'
         repo = 'deployment/repo'
 
@@ -1161,7 +1113,7 @@ class Qualification:
                               '-', 'main', limit=1024**2)
         self.write('seed.bundle', bundle)
         self.call('git clone', ['git', 'clone', '-q', '-b', 'main', str(self.root / 'seed.bundle'), str(repository)])
-        same('legacy source does not name the fixture commit', source['baseSHA'], git('rev-parse', 'HEAD'))
+        same('import source does not name the fixture commit', source['baseSHA'], git('rev-parse', 'HEAD'))
 
         def artifact(path, commit):
             content = self.call('git', ['git', '-C', str(repository), 'show', commit + ':' + path])
@@ -1206,8 +1158,8 @@ class Qualification:
     # -- one configuration
 
     def executor(self, name):
-        """Wait for the Stage executor and the held legacy executor in one observation."""
-        def overlap():
+        """Wait for the Project's running Stage executor."""
+        def running():
             snapshot = self.snapshot()
             uid = self.project(name, snapshot)['metadata']['uid']
             for identity, e in executions(snapshot, uid).items():
@@ -1215,22 +1167,16 @@ class Qualification:
                 if pod:
                     return snapshot, dict(pod, id=identity, jobUID=e['jobUID'])
             return None
-        return self.wait('Stage executor ' + name, overlap)
+        return self.wait('Stage executor ' + name, running)
 
-    def configuration(self, label, admission, dispatch, hold, following):
+    def configuration(self, label, admission, dispatch):
         name = IMPORTED if label == CONFIGURATIONS[0][0] else 'stage-' + label
         # The inspecting executor waits on the driver from before its Project exists until this configuration is observed.
         self.gates(inspect=False)
         if name != IMPORTED:
             manifest = self.write(name + '.json', shared.raw(stage_project(self.target, name)))
             self.command('tide apply', self.tide_args('apply', '-f', str(manifest)))
-        legacy = self.hold(hold)
         snapshot, work = self.executor(name)
-        both = live_pod(snapshot, legacy['jobUID'])
-        if not both:
-            raise Failure('legacy and Stage executors did not overlap')
-        overlap = dict(legacy=legacy, stage=work)
-        before = project_view(self.project(RUNNING, snapshot))
         stage_before = project_view(self.project(name, snapshot))
         rollout = self.switch(admission, dispatch)
         after = self.snapshot()
@@ -1240,12 +1186,6 @@ class Qualification:
             self.project(name, s), admission, dispatch) else None)(self.snapshot()), 120)
         capability = project_view(self.project(name, held))['conditions']
         surfaces = dict(webhook=self.probe(admission), watch=self.watch(name, admission, dispatch))
-
-        # Legacy work both finishes and starts while this configuration holds.
-        self.release(hold)
-        legacy_after = self.legacy_settled(hold, before)
-        next_hold = self.hold(following)
-        self.held_since = self.processes.clock()
         self.gates(inspect=True)
 
         def settled():
@@ -1260,20 +1200,10 @@ class Qualification:
         reason = None
         if not dispatch:
             reason = self.hold_dispatch(name)
-        self.event('configuration', name=label, project=name, overlap=overlap, rollout=rollout, conditions=capability,
-                   surfaces=surfaces, stageBefore=stage_before, settlement=charge, taskHold=reason,
-                   legacy=dict(before=before, after=legacy_after, next=next_hold))
+        self.event('configuration', name=label, project=name, executor=work, rollout=rollout, conditions=capability,
+                   surfaces=surfaces, stageBefore=stage_before, settlement=charge, taskHold=reason)
         restored = self.switch(True, True)
-
-        def accepted():
-            s = self.snapshot()
-            value = self.project(name, s)
-            c = condition(value, 'StageReady')
-            if (c.get('status'), c.get('reason')) != ('True', 'StageProjectAccepted'):
-                return None
-            final = settlement(s, value)
-            return final and all(e['settled'] for e in final['executions'].values()) and (value, final)
-        value, final = self.wait('Stage acceptance ' + name, accepted)
+        value, final = self.accepted(name)
         same('restored dispatch changed the settled execution', charge['executions'][work['id']], final['executions'][work['id']])
         self.event('restored', name=label, rollout=restored, project=project_view(value), settlement=final)
 
@@ -1312,30 +1242,31 @@ class Qualification:
                        fixtureSHA256={name: shared.sha(text.encode()) for name, text in hold_fixture_files().items()})
             # Only the inspecting executor waits on the driver; any other executor answers at once.
             self.gates(plain=True)
-            source = self.start_legacy()
             self.event('enabled', rollout=self.switch(True, True))
+            source = self.start_source()
             retained = self.import_project(source)
-            for index, (label, admission, dispatch) in enumerate(CONFIGURATIONS):
-                self.configuration(label, admission, dispatch, HOLDS[index], HOLDS[index + 1])
+            for label, admission, dispatch in CONFIGURATIONS:
+                self.configuration(label, admission, dispatch)
             self.finish(source, retained)
 
     def workbench_hold(self):
-        """Opt-in pause for the workbench browser procedures, before the last legacy release.
+        """Opt-in pause for the workbench browser procedures, after the last configuration.
 
-        The last legacy executor is held and every Stage Project has settled. The
-        hold ends when the operator creates `resume` in the hold directory, after
-        HOLD_SECONDS, or HOLD_MARGIN_SECONDS before the held executor's cap. It
-        never decides the verdict, but the held executor must outlive it.
+        Every Stage Project has settled and both switches are on. The inspect.executor
+        hold stays closed for the pause, so an inspecting executor that starts during it
+        keeps running until the pause ends or the fixture bounds each request. The pause
+        ends when the operator creates `resume` in the hold directory, or after
+        HOLD_SECONDS. It never decides the verdict.
         """
         if self.pause is None:
             return
-        held = self.hold(HOLDS[-1])
+        self.gates(inspect=False)
         projects = {p['metadata']['name']: p['metadata']['uid'] for p in self.snapshot()['Project']}
         started, result = self.processes.clock(), 'expired'
-        until = min(started + HOLD_SECONDS, self.held_since + HOLD_WALL_SECONDS - HOLD_MARGIN_SECONDS)
+        until = started + HOLD_SECONDS
         temporary = self.pause / 'holding.json.tmp'
-        temporary.write_bytes(shared.raw(dict(namespace=self.target.namespace, projects=projects, seconds=round(until - started),
-                                              heldExecutor=dict(held, task=HOLDS[-1]), resume=str(self.pause / 'resume'))))
+        temporary.write_bytes(shared.raw(dict(namespace=self.target.namespace, projects=projects, seconds=HOLD_SECONDS,
+                                              resume=str(self.pause / 'resume'))))
         temporary.replace(self.pause / 'holding.json')
         while self.processes.clock() < until:
             self.processes.check()
@@ -1343,26 +1274,21 @@ class Qualification:
                 result = 'resumed'
                 break
             self.sleep(5)
-        self.event('workbench-hold', seconds=round(self.processes.clock() - started, 1), result=result, projects=projects, heldExecutor=held)
-        same('held legacy executor did not span the workbench hold', {k: held[k] for k in ('podUID', 'containerID', 'startedAt')},
-             live_pod(self.snapshot(), held['jobUID']))
+        self.gates(inspect=True)
+        self.event('workbench-hold', seconds=round(self.processes.clock() - started, 1), result=result, projects=projects)
 
     def finish(self, source, retained):
         self.workbench_hold()
-        before = project_view(self.project(RUNNING))
-        self.release(HOLDS[-1])
-        running = self.legacy_settled(HOLDS[-1], before)
         snapshot = self.snapshot()
-        same('qualification changed the legacy source Project', source, project_view(self.project(SOURCE, snapshot)))
+        same('qualification changed the import source Project', source, source_view(self.project(SOURCE, snapshot)))
         uid = self.project(IMPORTED, snapshot)['metadata']['uid']
         root = next(s for s in snapshot['Stage'] if s['spec']['projectRef']['uid'] == uid and s['spec']['parentRef']['kind'] == 'Project')
         same('imported root lost its retained provenance', [retained], root['spec'].get('contextRefs'))
         identities = [i for p in snapshot['Project'] for i in executions(snapshot, p['metadata']['uid'])]
         if len(identities) != len(set(identities)):
             raise Failure('Projects share an execution identity')
-        names = {SOURCE: 'legacy', RUNNING: 'legacy', IMPORTED: 'stages'}
-        self.event('finished', legacyRunning=running, legacySource=source, stageExecutions=len(identities),
-                   dashboard=self.dashboard(names))
+        names = {SOURCE: 'stages', IMPORTED: 'stages'}
+        self.event('finished', source=source, stageExecutions=len(identities), dashboard=self.dashboard(names))
 
     def manager_log(self, pod, *args):
         return self.kubectl('logs', '-n', self.target.namespace, pod['metadata']['name'], '-c', 'manager', '--tail=-1', *args,
@@ -1506,7 +1432,7 @@ class Qualification:
 def plan():
     return dict(mode='INERT', liveActions='NOT RUN', roles=list(ROLES), totalSeconds=TOTAL_SECONDS, workbenchHoldSeconds=HOLD_SECONDS,
                 configurations=[dict(name=n, admission=a, dispatch=d) for n, a, d in CONFIGURATIONS],
-                legacyHolds=list(HOLDS), sourceSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest())
+                sourceSHA256=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest())
 
 
 def add_quiet_argument(parser, default=QUIET_SECONDS):
@@ -1531,7 +1457,7 @@ def main(argv=None):
     parser.add_argument('--image', action='append', default=[], metavar='ROLE=REF@sha256:DIGEST')
     parser.add_argument('--tide', help='absolute path of the tide CLI built from this checkout')
     parser.add_argument('--root', help='fresh evidence directory, or the retained one for cleanup')
-    parser.add_argument('--workbench-hold', metavar='DIR', help='existing absolute directory: pause before the last legacy release until DIR/resume exists')
+    parser.add_argument('--workbench-hold', metavar='DIR', help='existing absolute directory: pause after the last configuration until DIR/resume exists')
     add_quiet_argument(parser)
     args = parser.parse_args(argv)
     if args.mode == 'post-render':

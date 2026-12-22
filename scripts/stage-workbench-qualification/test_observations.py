@@ -60,11 +60,12 @@ def ref(path, uid, commit='c' * 40):
 
 
 PROJECT_REF = dict(kind='Project', name='stage-imported', uid='sp-1')
+HELD_REF = dict(kind='Project', name='stage-held', uid='hp-1')
 PLAN = dict(revision=1, digest=DIGEST['plan'], childMode='tasks', artifact=ref('plan.json', 'st-1'), childrenManifest=ref('children.json', 'st-1'))
 
 
 def world():
-    """One namespace late in a rollback run: a legacy hold, a settled Stage Project and its history."""
+    """One namespace late in a rollback run: a held Stage executor, a settled Stage Project and its history."""
     stage = tide('Stage', 'stage-a', 'st-1', dict(projectRef=PROJECT_REF, parentRef=PROJECT_REF, title='Imported outcome',
                                                   budget=dict(allocatedCents=100), plan=copy.deepcopy(PLAN)),
                  dict(admittedRevision=dict(key=dict(revision=1, planDigest=DIGEST['plan']), artifact=PLAN['artifact'],
@@ -85,22 +86,20 @@ def world():
     project = tide('Project', 'stage-imported', 'sp-1', dict(topologyMode='stages', budget=dict(absoluteCapCents=200),
                                                              stageDefaults=dict(planning=dict(strategy='single'))),
                    dict(budget=dict(costSpentCents=14, tokensSpent=420)))
-    legacy = tide('Project', 'legacy-running', 'lp-1', dict(budget=dict(absoluteCapCents=500)), dict(phase='Running'))
-    hierarchy = [tide('Milestone', 'legacy-running', 'lm-1', dict(projectRef='legacy-running')),
-                 tide('Phase', 'legacy-running', 'lph-1', dict(milestoneRef='legacy-running')),
-                 tide('Plan', 'legacy-running', 'lpl-1', dict(phaseRef='legacy-running')),
-                 tide('Task', 'legacy-hold-1', 'lt-1', dict(planRef='legacy-running')),
-                 tide('Task', 'legacy-hold-2', 'lt-2', dict(planRef='legacy-running'))]
+    held = tide('Project', 'stage-held', 'hp-1', dict(topologyMode='stages', budget=dict(absoluteCapCents=500)))
+    held_scopes = [tide('Stage', 'stage-h', 'hs-1', dict(projectRef=HELD_REF, parentRef=HELD_REF), refs=[owner('Project', 'stage-held', 'hp-1')]),
+                   tide('Task', 'task-h', 'ht-1', dict(projectRef=HELD_REF, stageRef=dict(name='stage-h', uid='hs-1')),
+                        refs=[owner('Stage', 'stage-h', 'hs-1')])]
     jobs = [job('tide-stage-plan-a', 'job-plan', 'planner', owner('Stage', 'stage-a', 'st-1')),
             job('tide-stage-outcome-a', 'job-outcome', 'verifier', owner('Stage', 'stage-a', 'st-1')),
             job('tide-stage-task-a-2', 'job-exec-2', 'executor', owner('Task', 'task-a', 'ta-1'), attempt=2),
             job('tide-stage-check-a', 'job-check', 'verifier', owner('Task', 'task-a', 'ta-1')),
             job('tide-push-a', 'job-push', 'git-writer', owner('Stage', 'stage-a', 'st-1')),
-            job('legacy-hold-2-executor', 'job-hold-2', 'executor', owner('Task', 'legacy-hold-2', 'lt-2'), done=None)]
+            job('tide-stage-task-h-2', 'job-hold-2', 'executor', owner('Task', 'task-h', 'ht-1'), attempt=2, done=None)]
     pods = [pod('plan-pod', 'pod-plan', 'tide-stage-plan-a', 'job-plan'), pod('outcome-pod', 'pod-outcome', 'tide-stage-outcome-a', 'job-outcome'),
             pod('exec-pod', 'pod-exec-2', 'tide-stage-task-a-2', 'job-exec-2'), pod('check-pod', 'pod-check', 'tide-stage-check-a', 'job-check'),
-            pod('hold-2-pod', 'pod-hold-2', 'legacy-hold-2-executor', 'job-hold-2', 'Running')]
-    return [project, legacy, stage, task, *hierarchy, *jobs, *pods]
+            pod('hold-2-pod', 'pod-hold-2', 'tide-stage-task-h-2', 'job-hold-2', 'Running')]
+    return [project, held, stage, task, *held_scopes, *jobs, *pods]
 
 
 def dispatched(project):
@@ -115,14 +114,14 @@ def dispatched(project):
 
 
 def early(objects):
-    """The same namespace earlier: the first executor attempt and the first legacy hold still exist."""
+    """The same namespace earlier: the first executor attempt of each Project still exists."""
     objects = copy.deepcopy(objects)
     task = next(v for v in objects if v['metadata']['uid'] == 'ta-1')
     task['status']['stageExecution'] = execution('exec-1', 'ta-1', 'tide-stage-task-a-1', 'job-exec-1', 1)
     objects += [job('tide-stage-task-a-1', 'job-exec-1', 'executor', owner('Task', 'task-a', 'ta-1')),
                 pod('exec-1-pod', 'pod-exec-1', 'tide-stage-task-a-1', 'job-exec-1'),
-                job('legacy-hold-1-executor', 'job-hold-1', 'executor', owner('Task', 'legacy-hold-1', 'lt-1')),
-                pod('hold-1-pod', 'pod-hold-1', 'legacy-hold-1-executor', 'job-hold-1')]
+                job('tide-stage-task-h-1', 'job-hold-1', 'executor', owner('Task', 'task-h', 'ht-1')),
+                pod('hold-1-pod', 'pod-hold-1', 'tide-stage-task-h-1', 'job-hold-1')]
     return [v for v in objects if v['metadata'].get('uid') not in ('job-exec-2', 'pod-exec-2')]
 
 
@@ -214,8 +213,7 @@ class Producer(unittest.TestCase):
 
     def capture(self, procedure, *argv):
         target = self.dir / (procedure + '.json')
-        state = () if procedure == 'a18' else ('--state', str(self.state))
-        code, result = self.run_main(procedure, *state, '--out', str(target), *argv)
+        code, result = self.run_main(procedure, '--state', str(self.state), '--out', str(target), *argv)
         self.assertEqual(code, 0, result)
         return json.loads(target.read_text())
 
@@ -227,12 +225,17 @@ class Producer(unittest.TestCase):
 
 
 class MembershipTests(Producer):
-    def test_stage_and_legacy_membership_follow_the_dashboard(self):
+    def test_stage_membership_follows_the_dashboard(self):
         snapshot = self.kube.snapshot()
         stage = obs.members(snapshot, obs.find_project(snapshot, 'stage-imported'))
         self.assertEqual(sorted((m['kind'], m['name']) for m in stage.values()), [('Project', 'stage-imported'), ('Stage', 'stage-a'), ('Task', 'task-a')])
-        legacy = obs.members(snapshot, obs.find_project(snapshot, 'legacy-running'))
-        self.assertEqual(sorted(m['kind'] for m in legacy.values()), ['Milestone', 'Phase', 'Plan', 'Project', 'Task', 'Task'])
+        held = obs.members(snapshot, obs.find_project(snapshot, 'stage-held'))
+        self.assertEqual(sorted((m['kind'], m['name']) for m in held.values()), [('Project', 'stage-held'), ('Stage', 'stage-h'), ('Task', 'task-h')])
+
+    def test_a_project_without_stage_topology_is_refused(self):
+        self.objects.append(tide('Project', 'removed-topology', 'rp-1', dict(budget=dict(absoluteCapCents=500))))
+        with self.assertRaisesRegex(obs.Failure, 'lacks Stage topology'):
+            obs.find_project(self.kube.snapshot(), 'removed-topology')
 
     def test_a_contradicting_anchor_or_controller_leaves_the_scope(self):
         task = next(v for v in self.objects if v['metadata']['uid'] == 'ta-1')
@@ -349,22 +352,22 @@ class A16Tests(Producer):
 class A14Tests(Producer):
     def test_running_and_collected_pods(self):
         self.history()
-        value = self.capture('a14', '--project', 'legacy-running', '--other-project', 'stage-imported')['a14']
+        value = self.capture('a14', '--project', 'stage-held', '--other-project', 'stage-imported')['a14']
         self.assertEqual(value['otherProject'], dict(name='stage-imported', namespace=NS, uid='sp-1'))
-        self.assertEqual(value['liveDispatch'], dict(owner=dict(kind='Task', name='legacy-hold-2', uid='lt-2'), job='legacy-hold-2-executor',
+        self.assertEqual(value['liveDispatch'], dict(owner=dict(kind='Task', name='task-h', uid='ht-1'), job='tide-stage-task-h-2',
                                                      jobUid='job-hold-2', pod='hold-2-pod', podUid='pod-hold-2', container='subagent'))
-        self.assertEqual(value['missingPod'], dict(owner=dict(kind='Task', name='legacy-hold-1', uid='lt-1'), job='legacy-hold-1-executor',
+        self.assertEqual(value['missingPod'], dict(owner=dict(kind='Task', name='task-h', uid='ht-1'), job='tide-stage-task-h-1',
                                                    jobUid='job-hold-1', pod='hold-1-pod', podUid='pod-hold-1', container='subagent'))
 
     def test_no_or_several_running_pods_and_no_collected_pod_refuse(self):
         self.track((0, self.objects))
-        self.assertIn('no garbage-collected', self.refused('a14', '--project', 'legacy-running', '--other-project', 'stage-imported'))
-        self.objects.append(pod('hold-2-pod-b', 'pod-hold-2b', 'legacy-hold-2-executor', 'job-hold-2', 'Running'))
-        self.assertIn('needs exactly one', self.refused('a14', '--project', 'legacy-running', '--other-project', 'stage-imported'))
-        self.assertIn('two different', self.refused('a14', '--project', 'legacy-running', '--other-project', 'legacy-running'))
+        self.assertIn('no garbage-collected', self.refused('a14', '--project', 'stage-held', '--other-project', 'stage-imported'))
+        self.objects.append(pod('hold-2-pod-b', 'pod-hold-2b', 'tide-stage-task-h-2', 'job-hold-2', 'Running'))
+        self.assertIn('needs exactly one', self.refused('a14', '--project', 'stage-held', '--other-project', 'stage-imported'))
+        self.assertIn('two different', self.refused('a14', '--project', 'stage-held', '--other-project', 'stage-held'))
 
     def test_the_replaced_projects_first_instance_may_supply_the_collected_pod(self):
-        self.assertIn('replace --collect', self.refused('a14', '--project', 'legacy-running', '--other-project', 'stage-imported', '--missing-replaced'))
+        self.assertIn('replace --collect', self.refused('a14', '--project', 'stage-held', '--other-project', 'stage-imported', '--missing-replaced'))
         self.cluster.dispatching = True
         code, result = self.run_main('replace', '--state', str(self.state), '--name', 'workbench-replaced', '--manifest', ReplaceTests.manifest(self), '--collect')
         self.assertEqual(code, 0, result)
@@ -372,7 +375,7 @@ class A14Tests(Producer):
                          jobUid='created-1-job', pod='workbench-replaced-pod', podUid='created-1-pod', container='subagent')
         self.assertEqual(result['collected'], collected)
         self.assertFalse([v for v in self.objects if v['metadata']['uid'].startswith('created-1')])
-        value = self.capture('a14', '--project', 'legacy-running', '--other-project', 'stage-imported', '--missing-replaced')
+        value = self.capture('a14', '--project', 'stage-held', '--other-project', 'stage-imported', '--missing-replaced')
         self.assertEqual(value['a14']['missingPod'], collected)
         self.assertEqual(value['capture']['missingPodSource'], 'replaced Project, first instance')
 
@@ -429,22 +432,6 @@ class ReplaceTests(Producer):
         self.assertIn('already holds', result['error'])
 
 
-class A18Tests(Producer):
-    def test_legacy_hierarchy_and_stage_projects(self):
-        value = self.capture('a18', '--legacy', 'legacy-running', '--stage', 'stage-imported')
-        legacy = value['a18']['legacyProjects'][0]
-        self.assertEqual([(s['kind'], s['name']) for s in legacy['scopes']],
-                         [('Milestone', 'legacy-running'), ('Phase', 'legacy-running'), ('Plan', 'legacy-running'), ('Task', 'legacy-hold-1'), ('Task', 'legacy-hold-2')])
-        self.assertEqual(legacy['plans'], [dict(name='legacy-running', uid='lpl-1', tasks=['legacy-hold-1', 'legacy-hold-2'])])
-        self.assertEqual(value['a18']['stageProjects'], [dict(name='stage-imported', namespace=NS, uid='sp-1')])
-        self.assertEqual(value['project']['uid'], 'lp-1')
-
-    def test_wrong_topology_refuses(self):
-        code, result = self.run_main('a18', '--out', str(self.dir / 'x.json'), '--legacy', 'stage-imported', '--stage', 'stage-imported')
-        self.assertEqual(code, 1)
-        self.assertIn('not a legacy Project', result['error'])
-
-
 class TrackerTests(Producer):
     def test_waits_for_the_namespace_then_samples_until_stopped(self):
         self.cluster.namespace = None
@@ -491,8 +478,8 @@ class DriverInputTests(Producer):
                          tide('Task', 'task-r', 'tr-1', dict(projectRef=ref_, stageRef=dict(name='stage-r', uid='sr-1')), refs=[owner('Stage', 'stage-r', 'sr-1')])]
         files = {'a13': self.capture('a13')}
         files |= {p: self.capture(p, *a) for p, a in {
-            'a14': ('--project', 'legacy-running', '--other-project', 'stage-imported'), 'a15': ('--project', 'stage-imported'),
-            'a16': ('--project', 'stage-imported'), 'a18': ('--legacy', 'legacy-running', '--stage', 'stage-imported')}.items()}
+            'a14': ('--project', 'stage-held', '--other-project', 'stage-imported'), 'a15': ('--project', 'stage-imported'),
+            'a16': ('--project', 'stage-imported')}.items()}
         script = ('import { missingObservations } from ' + json.dumps((HERE / 'lib/checks.mjs').as_uri()) + ';'
                   'const files = JSON.parse(process.argv[1]);'
                   'console.log(JSON.stringify(Object.fromEntries(Object.entries(files).map(([p, o]) => [p, missingObservations(o, p)]))));')

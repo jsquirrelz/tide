@@ -14,8 +14,6 @@ import qualify
 
 NODE = '11111111-2222-3333-4444-555555555555'
 NS = 'tide-offline'
-# Seconds between a legacy Project reaching Complete and its boundary push landing.
-PUSH_SECONDS = 60
 
 
 def target(**changes):
@@ -31,7 +29,7 @@ class Cluster(qualify.Runner):
         super().__init__()
         self.real, self.now, self.fault, self.commands = qualify.Runner(), 0., fault, []
         self.count, self.objects, self.born, self.flags = 0, {}, {}, None
-        self.node, self.released, self.repository = NODE, set(), None
+        self.node, self.repository = NODE, None
         self.docs, self.deleted = [], []
         # Inference fixture holds: hold name -> the time it was released; absent while closed.
         self.opened, self.gate_log = {}, []
@@ -85,40 +83,23 @@ class Cluster(qualify.Runner):
         if done and not current.get('settled'):
             current.update(state='Completed', settled=True, settledCostCents=cents)
             project = next(p for (k, _), p in self.objects.items() if k == 'Project' and p['metadata']['uid'] == owner['spec']['projectRef']['uid'])
-            project['status']['budget']['costSpentCents'] += 250 if self.fault == 'wrong-cost' and slot == 'stageExecution' else cents
+            wrong = self.fault == 'wrong-cost' and slot == 'stageExecution' and project['metadata']['name'] != qualify.SOURCE
+            project['status']['budget']['costSpentCents'] += 250 if wrong else cents
         return done
 
     def advance(self):
         for (kind, name), value in list(self.objects.items()):
             if kind == 'Project':
-                (self.stage if value['spec'].get('topologyMode') == 'stages' else self.legacy)(name, value)
-
-    def legacy(self, name, project):
-        status = project['status']
-        status.setdefault('budget', dict(costSpentCents=0))
-        if name == qualify.SOURCE and self.now > self.born[project['metadata']['uid']] + 30:
-            # The boundary push starts only once the Project is Complete, and lands later.
-            pushed = self.now > self.born[project['metadata']['uid']] + 30 + PUSH_SECONDS
-            status.update(phase='Complete', git=dict(baseSHA=self.base, cloneComplete=True, lastPushedSHA='run-head' if pushed else ''))
-            status['conditions'] = [dict(type='BoundaryPushed', status='True', reason='Pushed')] if pushed else []
-            status['budget']['costSpentCents'] = 5 if self.fault == 'source-changed' and self.flags == (True, True) and len(self.released) > 2 else 4
-        if name != qualify.RUNNING:
-            return
-        previous = True
-        for hold in qualify.HOLDS:
-            task = self.objects.get(('Task', hold))
-            if not task or not previous:
-                return
-            done = hold in self.released
-            if done and task['status'].get('phase') != 'Succeeded':
-                task['status']['phase'] = 'Succeeded'
-                status['budget']['costSpentCents'] += 1
-            self.job(hold, task, 'executor', not done)
-            previous = done
+                self.stage(name, value)
 
     def stage(self, name, project):
         status, uid = project['status'], project['metadata']['uid']
         status.setdefault('budget', dict(costSpentCents=0))
+        status.setdefault('git', dict(baseSHA=self.base, cloneComplete=True))
+        if name == qualify.SOURCE and self.fault == 'source-changed' and ('Project', 'stage-both-off') in self.objects \
+                and not status.get('changed'):
+            status['changed'] = True
+            status['budget']['costSpentCents'] += 1
         status['conditions'] = [dict(type=t, status=str(on), observedGeneration=1, message='',
                                      reason='EnabledByManager' if on else 'DisabledByManager')
                                 for t, on in zip(('StageAdmissionEnabled', 'StageDispatchEnabled'), self.flags)]
@@ -177,8 +158,9 @@ class Cluster(qualify.Runner):
                     b'failing closed: connect: connection refused')
         if args[0] == 'sh':
             value = json.loads(input_bytes)
-            refused = value['spec'].get('topologyMode') == 'stages' and not self.flags[0]
-            return b'denied: stage admission is disabled' if refused else b'project/x created (server dry run)'
+            if value['spec'].get('topologyMode') != 'stages':
+                return b'denied: spec.topologyMode must be "stages": the Milestone/Phase/Plan/Wave hierarchy was removed'
+            return b'denied: stage admission is disabled' if not self.flags[0] else b'project/x created (server dry run)'
         if args[0].endswith('/tide'):
             return self.tide(args[args.index('--namespace') + 2:], allow_nonzero)
         assert args[:5] == ['kubectl', '--kubeconfig', '/fixture/kubeconfig', '--context', 'fixture']
@@ -281,17 +263,12 @@ class Cluster(qualify.Runner):
             return b''
         if 'bundle' in command:
             return self.real.call(['git', '-C', self.repository, 'bundle', 'create', '-', 'main'])
-        if command[0] == 'sh' and 'review.bundle' in command[2]:
-            assert input_bytes
-            return b''
-        task = next(v for (k, _), v in self.objects.items() if k == 'Task' and v['metadata']['uid'] == command[-1])
-        assert args[3] == task['metadata']['name'] + '-pod'
-        self.released.add(task['metadata']['name'])
+        assert command[0] == 'sh' and 'review.bundle' in command[2] and input_bytes, command
         return b''
 
     def read(self, args):
         if args[0] == '--raw':
-            return json.dumps([dict(name=n, uid=v['metadata']['uid'], topologyMode=v['spec'].get('topologyMode', 'legacy'))
+            return json.dumps([dict(name=n, uid=v['metadata']['uid'], topologyMode=v['spec'].get('topologyMode', ''))
                                for (k, n), v in self.objects.items() if k == 'Project']).encode()
         kind, name = args[0], args[1] if not args[1].startswith('-') else None
         if kind == 'nodes':
@@ -348,15 +325,17 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual([e['name'] for e in steps], [c[0] for c in qualify.CONFIGURATIONS])
         for event in steps:
             with self.subTest(configuration=event['name']):
-                work = event['overlap']['stage']
+                work = event['executor']
                 settled = event['settlement']['executions'][work['id']]
                 self.assertEqual((settled['jobUID'], settled['cents'], settled['state']), (work['jobUID'], 9, 'Completed'))
                 self.assertNotEqual(event['rollout']['managerPodUID'], event['rollout']['previousManagerPodUID'])
-                self.assertEqual(event['legacy']['after']['costSpentCents'], event['legacy']['before']['costSpentCents'] + 1)
-                self.assertNotEqual(event['legacy']['next']['jobUID'], event['overlap']['legacy']['jobUID'])
                 self.assertEqual(event['taskHold'] is None, event['rollout']['dispatch'])
+                self.assertEqual(event['surfaces']['webhook']['removed'], qualify.REMOVED_TOPOLOGY)
+        source = next(e for e in evidence['events'] if e['step'] == 'source')['source']
+        self.assertEqual((source['topologyMode'], source['baseSHA']), ('stages', self.base))
         imported = next(e for e in evidence['events'] if e['step'] == 'import')
         self.assertEqual((imported['target']['costSpentCents'], imported['target']['tokensSpent']), (0, 0))
+        self.assertEqual(imported['source'], source['uid'])
         self.assertNotEqual(imported['target']['uid'], imported['source'])
         self.assertEqual(evidence['cleanup']['state'], 'removed')
         self.assertNotIn('workbench-hold', [e['step'] for e in evidence['events']])
@@ -373,8 +352,9 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(state, 'PASS', evidence.get('error'))
         self.assertEqual(cluster.gate_log[0][1:3], ('plain.executor', True), 'only inspecting executors wait on the driver')
         inspect = [(at, released, flags) for at, hold, released, flags in cluster.gate_log if hold == 'inspect.executor']
-        self.assertEqual([released for _, released, _ in inspect], [False, True] * len(qualify.CONFIGURATIONS))
-        for (label, admission, dispatch), (_, _, closed_flags), (_, _, released_flags) in zip(qualify.CONFIGURATIONS, inspect[::2], inspect[1::2]):
+        # The import source runs released; each configuration then closes the hold and opens it again.
+        self.assertEqual([released for _, released, _ in inspect], [True] + [False, True] * len(qualify.CONFIGURATIONS))
+        for (label, admission, dispatch), (_, _, closed_flags), (_, _, released_flags) in zip(qualify.CONFIGURATIONS, inspect[1::2], inspect[2::2]):
             with self.subTest(configuration=label):
                 self.assertEqual(closed_flags, (True, True), 'the hold closes before the configuration is applied')
                 self.assertEqual(released_flags, (admission, dispatch), 'the hold opens only once the configuration holds')
@@ -384,7 +364,7 @@ class ProtocolTests(unittest.TestCase):
             with self.subTest(configuration=label):
                 start = [i for i, name in enumerate(order) if name.startswith('Stage executor ')][index]
                 settle = [i for i, name in enumerate(order) if name == 'exact Stage settlement'][index]
-                gates = [i for i, name in enumerate(order) if name == 'inspect.executor']
+                gates = [i for i, name in enumerate(order) if name == 'inspect.executor'][1:]
                 self.assertLess(gates[2 * index], start)
                 self.assertTrue(start < gates[2 * index + 1] < settle)
                 self.assertIn('manager rollout', order[start:gates[2 * index + 1]])
@@ -401,7 +381,7 @@ class ProtocolTests(unittest.TestCase):
         def sleep(seconds):
             cluster.sleep(seconds)
             if (hold / 'holding.json').exists() and not seen:
-                seen.update(at=cluster.now, released=set(cluster.released), holding=json.loads((hold / 'holding.json').read_text()))
+                seen.update(at=cluster.now, inspect='inspect.executor' in cluster.opened, holding=json.loads((hold / 'holding.json').read_text()))
             if seen and resume_after is not None and cluster.now >= seen['at'] + resume_after:
                 (hold / 'resume').touch()
         q.sleep = sleep
@@ -410,12 +390,12 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(state, 'PASS', evidence.get('error'))
         return evidence, seen
 
-    def test_workbench_hold_keeps_the_last_executor_until_resumed(self):
+    def test_workbench_hold_keeps_inspecting_executors_held_until_resumed(self):
         evidence, seen = self.held(60)
-        self.assertNotIn(qualify.HOLDS[-1], seen['released'])
-        self.assertEqual(seen['holding']['heldExecutor']['task'], qualify.HOLDS[-1])
-        self.assertLessEqual({qualify.SOURCE, qualify.RUNNING, qualify.IMPORTED}, set(seen['holding']['projects']))
+        self.assertFalse(seen['inspect'], 'an inspecting executor started during the hold stays running')
         steps = [e['step'] for e in evidence['events']]
+        self.assertLess(len(steps) - 1 - steps[::-1].index('restored'), steps.index('workbench-hold'), 'both switches are on again')
+        self.assertLessEqual({qualify.SOURCE, qualify.IMPORTED}, set(seen['holding']['projects']))
         self.assertLess(steps.index('workbench-hold'), steps.index('finished'))
         hold = next(e for e in evidence['events'] if e['step'] == 'workbench-hold')
         self.assertEqual(hold['result'], 'resumed')
@@ -426,12 +406,12 @@ class ProtocolTests(unittest.TestCase):
         hold = next(e for e in evidence['events'] if e['step'] == 'workbench-hold')
         self.assertEqual(hold['result'], 'expired')
         self.assertGreaterEqual(hold['seconds'], seen['holding']['seconds'])
-        self.assertLessEqual(seen['holding']['seconds'], qualify.HOLD_SECONDS)
+        self.assertEqual(seen['holding']['seconds'], qualify.HOLD_SECONDS)
 
     def test_each_defect_fails_and_still_cleans_up(self):
         for fault, message in {
                 'worker-restart': 'did not span the manager restart', 'leaked-job': 'started while dispatch was disabled',
-                'wrong-cost': 'timed out: exact Stage settlement', 'source-changed': 'changed the legacy source'}.items():
+                'wrong-cost': 'timed out: exact Stage settlement', 'source-changed': 'changed the import source'}.items():
             with self.subTest(fault=fault):
                 q, cluster = self.qualification(fault, fault)
                 self.assertEqual(q.run(), 'FAIL')
@@ -455,8 +435,9 @@ class ProtocolTests(unittest.TestCase):
         q, _ = self.qualification('source-changed')
         self.assertEqual(q.run(), 'FAIL')
         mismatch = self.evidence(q)['mismatch']
-        self.assertEqual((mismatch['before']['costSpentCents'], mismatch['after']['costSpentCents']), (4, 5))
-        self.assertEqual(mismatch['differences'], [dict(path='costSpentCents', before=4, after=5)])
+        before = mismatch['before']['costSpentCents']
+        self.assertEqual(mismatch['after']['costSpentCents'], before + 1)
+        self.assertEqual(mismatch['differences'], [dict(path='costSpentCents', before=before, after=before + 1)])
 
     def test_overdue_accounting_keeps_every_resource(self):
         q, cluster = self.qualification('stuck-finalizer')
@@ -531,7 +512,8 @@ class ProtocolTests(unittest.TestCase):
             with self.subTest(admission=admission):
                 rollout = q.switch(admission, dispatch)
                 self.assertGreaterEqual(cluster.now, cluster.serving_at)
-                self.assertEqual(rollout['webhook'], dict(legacy='allowed', stages='allowed' if admission else 'stage admission is disabled'))
+                self.assertEqual(rollout['webhook'], dict(removed=qualify.REMOVED_TOPOLOGY,
+                                                          stages='allowed' if admission else 'stage admission is disabled'))
         manifest = q.write('probe.json', qualify.shared.raw(qualify.stage_project(target(), 'after-rollout')))
         q.command('tide apply', q.tide_args('apply', '-f', str(manifest)))
 
@@ -686,16 +668,12 @@ class ChartTests(unittest.TestCase):
         for pin in qualify.shared.PINS.values():
             self.assertNotIn(pin, text)
 
-    def test_held_legacy_executors_write_the_stub_held_log(self):
-        # The workbench A14 log-viewport check scrolls a held executor's log; the stub image
-        # writes its heldLogLines-line log only in wait-for-signal (contract.test.mjs bounds it).
-        values = qualify.legacy_running(target())
-        project = next(v for v in values if v['kind'] == 'Project')
-        self.assertEqual(project['spec']['subagent']['image'], target().images['stub'])
-        tasks = [v for v in values if v['kind'] == 'Task']
-        self.assertEqual([t['metadata']['name'] for t in tasks], list(qualify.HOLDS))
-        self.assertTrue(all(t['spec']['dev'] == {'testMode': 'wait-for-signal'} for t in tasks))
-
+    def test_the_removed_topology_probe_differs_from_a_stage_project_only_in_topology(self):
+        # Stage inputs without Stage topology fail CEL validation before the webhook could answer.
+        probe, stage = qualify.removed_topology(target()), qualify.stage_project(target(), 'probe-removed-topology')
+        self.assertFalse({'topologyMode', 'stageDefaults', 'stageLimits', 'stageRootManifest'} & set(probe['spec']))
+        self.assertEqual(probe['spec'], {k: v for k, v in stage['spec'].items() if k in probe['spec']})
+        self.assertEqual(set(stage['spec']) - set(probe['spec']), {'topologyMode', 'stageDefaults'})
 
     def test_a_fixture_layer_adds_files_and_changes_only_the_entry_point(self):
         layered, reviewed = qualify.fixture_layer(target(), {'layer.py': 'print(1)\n'}, 'layer.py'), qualify.support_resources(target())

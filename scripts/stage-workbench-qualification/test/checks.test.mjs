@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  activityOrdered, compareLineSequence, createRecorder, createRequestGate, diffInventory, dollarsToCents, duplicateCount, eventStreamBudget, expectedHandoffText, fakeUid,
-  MAX_EVENT_STREAMS, openEventStreams,
+  activityOrdered, compareLineSequence, createRecorder, createRequestGate, diffInventory, dollarsToCents, duplicateCount, expectedHandoffText, fakeUid,
   isMutatingMethod, missingObservations, parseArgs, projectLinkURL, requestTargetsProject, roleFromLabel, sha256Hex, streamMatches,
   logSourceCandidates, selectionSettled, snapshotLoaded, sumByRole, timestampsOrdered, workbenchURL,
 } from "../lib/checks.mjs";
@@ -140,7 +139,7 @@ test("sumByRole and expectedHandoffText", () => {
 });
 
 test("the example observations satisfy every procedure; gaps are named", () => {
-  for (const p of ["a13", "a14", "a15", "a16", "a18"]) assert.deepEqual(missingObservations(example, p), [], p);
+  for (const p of ["a13", "a14", "a15", "a16"]) assert.deepEqual(missingObservations(example, p), [], p);
   const partial = structuredClone(example);
   delete partial.a13.replaced;
   partial.a13.targets = partial.a13.targets.filter(t => t.kind !== "Task");
@@ -148,10 +147,6 @@ test("the example observations satisfy every procedure; gaps are named", () => {
   assert.deepEqual(missingObservations(partial, "a13"), ["a13.replaced.kind", "a13.replaced.name", "a13.replaced.oldUid", "a13.replaced.newUid", "a13.targets[kind=Task]"]);
   assert.deepEqual(missingObservations(partial, "a14"), ["a14.missingPod.podUid"]);
   assert.deepEqual(missingObservations({}, "a16").slice(0, 3), ["project.name", "project.namespace", "project.uid"]);
-  const legacyless = structuredClone(example);
-  legacyless.a18.legacyProjects[0].plans = [];
-  legacyless.a18.stageProjects = [];
-  assert.deepEqual(missingObservations(legacyless, "a18"), ["a18.legacyProjects[plans,Task]", "a18.stageProjects[0]"]);
 });
 
 test("a replaced Project must be the observed run under its current UID", () => {
@@ -200,40 +195,16 @@ test("createRequestGate scopes every hold and failure to the step that set it", 
 test("logSourceCandidates puts the live source first and names each Pod's log container once", () => {
   const live = { owner: { kind: "Task", name: "t4", uid: "u4" }, job: "j4", jobUid: "ju4", pod: "p4", podUid: "pu4", container: "subagent" };
   const dispatches = [
-    { name: "j1", uid: "ju1", owner: { kind: "Plan", name: "pl", uid: "u1" }, pods: [{ name: "p1", uid: "pu1", containers: ["tide-credproxy", "subagent"] }] },
+    { name: "j1", uid: "ju1", owner: { kind: "Stage", name: "st", uid: "u1" }, pods: [{ name: "p1", uid: "pu1", containers: ["tide-credproxy", "subagent"] }] },
     { name: "j4", uid: "ju4", owner: live.owner, pods: [{ name: "p4", uid: "pu4", containers: ["subagent"] }] },
     { name: "j2", uid: "ju2", owner: { kind: "Task", name: "t2", uid: "u2" }, archived: true, pods: [] },
     { name: "j3", uid: "ju3", owner: { kind: "Task", name: "t3", uid: "u3" }, pods: [{ name: "p3", uid: "pu3", containers: ["reporter", "sidecar"] }, { name: "p5", uid: "pu5", containers: ["a", "b"] }] },
   ];
   assert.deepEqual(logSourceCandidates({ dispatches }, live), [
     live,
-    { owner: { kind: "Plan", name: "pl", uid: "u1" }, job: "j1", jobUid: "ju1", pod: "p1", podUid: "pu1", container: "subagent" },
+    { owner: { kind: "Stage", name: "st", uid: "u1" }, job: "j1", jobUid: "ju1", pod: "p1", podUid: "pu1", container: "subagent" },
     { owner: { kind: "Task", name: "t3", uid: "u3" }, job: "j3", jobUid: "ju3", pod: "p3", podUid: "pu3", container: "reporter" },
   ]);
   assert.equal(logSourceCandidates({ dispatches }, live, 2).length, 2);
   assert.deepEqual(logSourceCandidates(undefined, live), [live]);
-});
-
-test("openEventStreams counts only the current document's unfinished EventSource requests", () => {
-  const o = "http://127.0.0.1:49775";
-  const req = (url, extra = {}) => ({ type: "EventSource", url: o + url, doc: 2, finished: false, failed: null, ...extra });
-  const requests = [
-    req("/api/v1/projects/p/events"),
-    req("/api/v1/projects/p/events", { doc: 1 }),
-    req("/api/v1/tasks/t/log?namespace=ns"),
-    req("/api/v1/tasks/u/log", { finished: true }),
-    req("/api/v1/tasks/v/log", { failed: "canceled" }),
-    req("/api/v1/projects/p", { type: "Fetch" }),
-  ];
-  assert.deepEqual(openEventStreams(requests, 2), ["/api/v1/projects/p/events", "/api/v1/tasks/t/log?namespace=ns"]);
-  assert.deepEqual(openEventStreams(requests, 3), []);
-});
-
-test("eventStreamBudget allows one connection per stream URL within the bound", () => {
-  assert.equal(MAX_EVENT_STREAMS, 4);
-  assert.equal(eventStreamBudget([]), true);
-  assert.equal(eventStreamBudget(["/a", "/b", "/c", "/d"]), true);
-  assert.equal(eventStreamBudget(["/a", "/b", "/c", "/d", "/e"]), false);
-  // The A18 defect: planning graph, plan view and task detail each on /events.
-  assert.equal(eventStreamBudget(["/events", "/events", "/events"]), false);
 });

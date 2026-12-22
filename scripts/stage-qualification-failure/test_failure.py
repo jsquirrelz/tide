@@ -1302,11 +1302,11 @@ class Functions(unittest.TestCase):
             q.manager = lambda: dict(metadata=dict(uid='m'), spec=dict(containers=[container]))
             q.get = lambda *args: dict(metadata=dict(uid='i'), status=dict(availableReplicas=1))
             q.role = lambda: dict(metadata=dict(uid='r'), rules=[])
-            q.probe = lambda admission: order.append(('probe', admission)) or dict(legacy='allowed', stages='allowed')
+            q.probe = lambda admission: order.append(('probe', admission)) or dict(removed=failure.base.REMOVED_TOPOLOGY, stages='allowed')
             q.install()
             self.assertEqual(order, ['helm', ('probe', True)])
             installed = next(e for e in q.events if e['step'] == 'installed')
-            self.assertEqual(installed['webhook'], dict(legacy='allowed', stages='allowed'))
+            self.assertEqual(installed['webhook'], dict(removed=failure.base.REMOVED_TOPOLOGY, stages='allowed'))
 
     def test_projects(self):
         for procedure, (name, goal, attempts, _) in failure.PROCEDURES.items():
