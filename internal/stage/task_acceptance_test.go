@@ -255,6 +255,11 @@ func isolateTaskAcceptanceFixture(t *testing.T, api client.Client, repo *gogit.R
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Copy through the underlying client: the fixture reader's read counters
+	// belong to the inventory being copied, and parallel copies must not share them.
+	if reader, ok := api.(*containingFixtureReader); ok {
+		api = reader.Client
+	}
 	ctx := context.Background()
 	var project tidev1.Project
 	var stages tidev1.StageList
