@@ -4,7 +4,7 @@
 
 This follows the [three-way review](mcp-enforcement-review.md). Reproducible local runners are in [the component probe](../hack/probe-mcp-enforcement/README.md). They add evidence to the proposal, not an installation surface.
 
-The [combined manager runner](../hack/probe-mcp-combined/README.md) passed its
+The combined manager runner (`hack/probe-mcp-combined`, since removed) passed its
 local deterministic path under Cilium: ten shipped TIDE Jobs, one MCP debit and
 forward, and an independent exact committed-result receipt. Combined negative,
 recovery and actual third-party qualification remain open; see the follow-up
@@ -365,8 +365,7 @@ Two product behaviors were characterized on the way: Project/Task cleanup
 finalizers require the running manager for cascade removal, and a Project
 created under a live manager is initialized and planned immediately — its
 workspace/repository input must exist before the manager can observe it,
-which the [combined runner](../hack/probe-mcp-combined/README.md) now
-reproduces and deployment documentation must preserve. Adapter-level old-JWT
+which deployment documentation must preserve. Adapter-level old-JWT
 and old gateway-client certificate denials remain component drill evidence;
 physical etcd restore remains a deployment gate. Remaining: the approved
 public third-party server, memory M2, M3/live evidence. **Production remains

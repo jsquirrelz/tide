@@ -196,7 +196,6 @@ jobs:
         run: |
           python3 hack/probe-mcp-enforcement/test_configuration.py
           python3 hack/probe-mcp-enforcement/test_resources.py
-          python3 -m unittest discover -s hack/probe-mcp-combined -p 'test_*.py'
 
       - name: Regenerate charts via helmify
         run: make helm

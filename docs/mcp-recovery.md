@@ -54,7 +54,7 @@ the drain interval, and remote completion needs an upstream contract.
 
 ## Physical restore drill (2026-09-12)
 
-The combined runner's `--etcd-recovery` drill executed steps 1–5 against a
+The since-removed combined runner's `--etcd-recovery` drill executed steps 1–5 against a
 real etcd snapshot restore on an owned kind control-plane (27 records,
 260912-mq2): restored spent capacity demonstrated, the in-snapshot fence
 undone by the restore exactly as documented (requiring the external
