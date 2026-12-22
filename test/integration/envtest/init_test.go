@@ -18,6 +18,7 @@ package envtest_integration
 
 import (
 	"context"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -129,7 +130,7 @@ var _ = Describe("Project init Job lifecycle", Label("envtest"), func() {
 				_ = k8sClient.List(ctx, jobs, client.InNamespace(initNamespace))
 				count := 0
 				for _, j := range jobs.Items {
-					if len(j.Name) >= 9 && j.Name[:9] == "tide-init" {
+					if ownedInitJob(&j, project) {
 						count++
 					}
 				}
@@ -141,7 +142,7 @@ var _ = Describe("Project init Job lifecycle", Label("envtest"), func() {
 			jobs := &batchv1.JobList{}
 			Expect(k8sClient.List(ctx, jobs, client.InNamespace(initNamespace))).To(Succeed())
 			for _, j := range jobs.Items {
-				if len(j.Name) >= 9 && j.Name[:9] == "tide-init" {
+				if ownedInitJob(&j, project) {
 					initialCount++
 				}
 			}
@@ -166,7 +167,7 @@ var _ = Describe("Project init Job lifecycle", Label("envtest"), func() {
 				_ = k8sClient.List(ctx, jl, client.InNamespace(initNamespace))
 				count := 0
 				for _, j := range jl.Items {
-					if len(j.Name) >= 9 && j.Name[:9] == "tide-init" {
+					if ownedInitJob(&j, project) {
 						count++
 					}
 				}
@@ -280,6 +281,21 @@ func containsOwnerRef(refs []metav1.OwnerReference, ownerName string) bool {
 func hasLabelWithPrefix(labels map[string]string, prefix string) bool {
 	for k := range labels {
 		if len(k) >= len(prefix) && k[:len(prefix)] == prefix {
+			return true
+		}
+	}
+	return false
+}
+
+// ownedInitJob reports an init Job the Project owns. Other specs' Projects in
+// the namespace keep reconciling, so a namespace-wide count would include
+// their Jobs.
+func ownedInitJob(job *batchv1.Job, project *tideprojectv1alpha3.Project) bool {
+	if !strings.HasPrefix(job.Name, "tide-init") {
+		return false
+	}
+	for _, owner := range job.OwnerReferences {
+		if owner.UID == project.UID {
 			return true
 		}
 	}
