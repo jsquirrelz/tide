@@ -120,14 +120,14 @@ Docs:       https://github.com/jsquirrelz/tide/blob/main/docs/INSTALL.md
 
 WARNING: run telemetry beyond the budget tally is unavailable —
 prometheus.enabled is false.
-Token spend over time, dispatch counts, and per-level durations will be dark.
+Token spend over time, dispatch counts, and Stage and Task durations will be dark.
 Enable: see the "Enable telemetry" step in docs/INSTALL.md.
 {{- end }}
 
 {{- if not .Values.otel.exporter.endpoint }}
 
 WARNING: tracing is dark — otel.exporter.endpoint is empty.
-Run trace trees (five levels, plus redacted LLM message spans) are not
+Run trace trees (Stages, Tasks and redacted LLM message spans) are not
 exported anywhere, and the dashboard's Phoenix deep links stay hidden.
 Enable: see the "Enable tracing" step in docs/INSTALL.md.
 {{- end }}
@@ -157,12 +157,6 @@ cp "${HACK_DIR}/serviceaccount-subagent.yaml" "${CHART_DIR}/templates/serviceacc
 #     distinct from tide-subagent, scoped to `secrets get` only in the controller
 #     namespace. Documents cross-namespace caveat in its own comment block.
 cp "${HACK_DIR}/push-rbac.yaml" "${CHART_DIR}/templates/push-rbac.yaml"
-
-# 6b. reporter-rbac.yaml — NEW template for the tide-reporter ServiceAccount + Role +
-#     RoleBinding (Phase 9 plan 09-04 / T-09-07 mitigation). Dedicated SA for the
-#     in-namespace reader Job (Option C). Least-privilege: create+get on 5 TIDE CRD
-#     Kinds only. Per-namespace fan-out via .Values.projectNamespaces range.
-cp "${HACK_DIR}/reporter-rbac.yaml" "${CHART_DIR}/templates/reporter-rbac.yaml"
 
 # 7. projects-pvc.yaml — Single shared tide-projects ReadWriteMany PVC (Blocker #2/#3
 #    fix — single-shared-PVC + subPath architecture, RESEARCH.md OQ#2 RESOLVED).
@@ -238,9 +232,6 @@ PHASE2_ARGS_REPLACEMENT = """args:
           {{- toYaml .Values.controllerManager.manager.args | nindent 10 }}
           {{- if or (not (kindIs "bool" .Values.stageAdmissionEnabled)) (not (kindIs "bool" .Values.stageDispatchEnabled)) }}
           {{- fail "stageAdmissionEnabled and stageDispatchEnabled must be booleans" }}
-          {{- end }}
-          {{- if and (or .Values.stageAdmissionEnabled .Values.stageDispatchEnabled) (empty .Values.controllerManager.manager.env.watchNamespace) }}
-          {{- fail "Stage runtime requires controllerManager.manager.env.watchNamespace" }}
           {{- end }}
           - --stage-admission-enabled={{ .Values.stageAdmissionEnabled }}
           - --stage-dispatch-enabled={{ .Values.stageDispatchEnabled }}
@@ -501,34 +492,16 @@ if ENV3_MARKER not in content:
         count=1,
     )
 
-# ── 8e2: Phase 09 plan 09-06 — TIDE_REPORTER_IMAGE env injection ─────────────
-# Adds TIDE_REPORTER_IMAGE env var on the manager container. Read by
-# cmd/manager/main.go via envOrDefault (TIDE_REPORTER_IMAGE) and threaded into
-# all four planner reconcilers' ReporterImage field (REQ-09-01 — Option C
-# in-namespace reporter Job architecture).
-ENV9_MARKER = "# phase9-reporter-env-injected"
-ENV9_BLOCK = """        - name: TIDE_REPORTER_IMAGE
-          value: "{{ .Values.images.tideReporter.repository }}:{{ .Values.images.tideReporter.tag | default .Chart.AppVersion }}"
-        # phase9-reporter-env-injected
-"""
-if ENV9_MARKER not in content:
-    # Insert immediately after the Phase 4 OTel block (after phase4-env-injected marker).
-    # If phase4 marker is not present (chart has not yet been augmented), insert after
-    # the phase3 marker instead.
-    if "# phase4-env-injected" in content:
-        content = re.sub(
-            r'(        # phase4-env-injected\n)',
-            r'\1' + ENV9_BLOCK,
-            content,
-            count=1,
-        )
-    else:
-        content = re.sub(
-            r'(        # phase3-env-injected\n)',
-            r'\1' + ENV9_BLOCK,
-            content,
-            count=1,
-        )
+# ── 8e2: watch namespace ─────────────────────────────────────────────────
+# The Stage runtime runs in exactly one namespace, so an empty
+# controllerManager.manager.env.watchNamespace resolves to the release
+# namespace rather than helmify's empty (all-namespaces) value.
+WATCH_NS_HELMIFY = "value: {{ quote .Values.controllerManager.manager.env.watchNamespace }}"
+WATCH_NS_RESOLVED = "value: {{ quote (.Values.controllerManager.manager.env.watchNamespace | default .Release.Namespace) }}"
+if WATCH_NS_HELMIFY in content:
+    content = content.replace(WATCH_NS_HELMIFY, WATCH_NS_RESOLVED, 1)
+elif WATCH_NS_RESOLVED not in content:
+    sys.exit("augment-tide-chart: WATCH_NAMESPACE env value not found in deployment.yaml")
 
 # ── 8e4: Phase 36 (SIGN-01 / D-03, D-04) — agent identity env injection ──────
 # Adds TIDE_AGENT_NAME / TIDE_AGENT_EMAIL env vars on the manager container.
@@ -537,7 +510,7 @@ if ENV9_MARKER not in content:
 # chain: Project.spec.git.agentName/agentEmail → these values → compiled default
 # `TIDE Agent <tide-agent@tideproject.k8s>`). Empty values fall through to the
 # compiled default (envOrDefault treats empty as unset). Anchored after the
-# phase9 reporter block so the env ordering matches the committed chart.
+# phase3 env block.
 ENV36_MARKER = "# phase36-agent-env-injected"
 ENV36_BLOCK = """        - name: TIDE_AGENT_NAME
           value: "{{ .Values.agent.name }}"
@@ -547,7 +520,7 @@ ENV36_BLOCK = """        - name: TIDE_AGENT_NAME
 """
 if ENV36_MARKER not in content:
     content = re.sub(
-        r'(        # phase9-reporter-env-injected\n)',
+        r'(        # phase3-env-injected\n)',
         r'\1' + ENV36_BLOCK,
         content,
         count=1,
@@ -590,7 +563,7 @@ if ENV4_MARKER not in content:
 # IFF otel.exporter.headersSecretRef.name is non-empty (self-hosted Phoenix
 # with auth enabled). Mirrors the dashboard container's hand-edited twin in
 # templates/dashboard-deployment.yaml. Anchored immediately after the Phase 4
-# OTel block (same anchor idiom as the phase9 reporter-env section).
+# OTel block (same anchor idiom as the phase36 agent-env section).
 ENV47_MARKER = "# phase47-otlp-headers-env-injected"
 ENV47_BLOCK = """        {{- if .Values.otel.exporter.headersSecretRef.name }}
         # Phase 47 PHX-02/D-08: OTLP auth header for auth-enabled collectors
@@ -613,7 +586,7 @@ if ENV47_MARKER not in content:
 
 # ── 8f3: Phase 53 (CFG-01) — TIDE_VERIFIER_IMAGE env injection ──────────────
 # Adds TIDE_VERIFIER_IMAGE env var on the manager container, mirroring the
-# Phase-9 reporter/Phase-28 import envs. Read by cmd/manager/main.go via
+# push image env. Read by cmd/manager/main.go via
 # envOrDefault (TIDE_VERIFIER_IMAGE) and threaded into TaskReconciler's
 # VerifierImage field (Phase 51 the Task loop). Empty → dispatchVerifier
 # benign-skips (task_controller.go's VerifierImage == "" guard). Anchored

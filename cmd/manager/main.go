@@ -254,7 +254,7 @@ func main() {
 	// The read-only tide-langgraph-verifier Job runs the planner-authored gate command(s)
 	// against the ReadOnly worktree and writes a gate_decision verdict. When empty,
 	// dispatchVerifier logs and leaves the Task benignly parked in Verifying rather than
-	// creating an unschedulable Job (LO-01 — mirrors the TIDE_REPORTER_IMAGE/TIDE_PUSH_IMAGE
+	// creating an unschedulable Job (LO-01 — mirrors the TIDE_PUSH_IMAGE
 	// skip). Injected by the chart images.tideLanggraphVerifier block. PROD_OVERRIDE_REQUIRED.
 	verifierImage := envOrDefault("TIDE_VERIFIER_IMAGE", "ghcr.io/jsquirrelz/tide-langgraph-verifier:v0.1.0-dev")
 
@@ -276,19 +276,19 @@ func main() {
 	// backend renders this as a full proxy URL (scheme + host + port,
 	// plan 57-09's Service name + subagent.egress.proxy.port); empty means
 	// egress proxying is off — mirrors the established "empty = skip"
-	// posture TIDE_VERIFIER_IMAGE/TIDE_REPORTER_IMAGE already use, never a
+	// posture TIDE_VERIFIER_IMAGE already uses, never a
 	// hardcoded fallback endpoint that could point dispatch pods at a
 	// Service that may not exist. Injected by the chart's
 	// phase57-egress-proxy-endpoint-injected block. PROD_OVERRIDE_REQUIRED.
 	egressProxyEndpoint := envOrDefault("TIDE_EGRESS_PROXY_ENDPOINT", "")
 
-	// Single source for the cluster-wide workspace PVC name, read by both the
-	// ProjectReconciler and the ImportReconciler so they cannot skew. The chart
-	// exposes this as workspaces.pvc.name; the import Job mounts this PVC, so a
-	// rename that reaches only one reconciler would leave the Job mounting a
-	// non-existent claim and the pod stuck Pending (WR-03).
+	// Single source for the cluster-wide workspace PVC name, read by every
+	// reconciler that mounts the workspace so they cannot skew. The chart
+	// exposes this as workspaces.pvc.name; a rename that reaches only one
+	// reconciler would leave its Jobs mounting a non-existent claim and their
+	// pods stuck Pending (WR-03).
 	// TODO: wire TIDE_WORKSPACES_PVC_NAME through the chart from
-	// workspaces.pvc.name so an operator override propagates to both reconcilers.
+	// workspaces.pvc.name so an operator override propagates to every reconciler.
 	sharedPVCName := envOrDefault("TIDE_WORKSPACES_PVC_NAME", "tide-projects")
 
 	// PROD_OVERRIDE_REQUIRED: dev default; production deployments must override
@@ -434,20 +434,20 @@ func main() {
 	// remains visible if a future caller wants to thread it explicitly.
 
 	// Phase 44 TRACE-03/D-06: capture the SAME env var otelinit just read
-	// above so the reporter Job's own TracerProvider resolves the identical
+	// above so each dispatch Job's own TracerProvider resolves the identical
 	// collector (forwarded via PlannerReconcilerDeps.OTLPEndpoint below).
-	// Empty = tracing dark; the reporter env block is omitted entirely.
+	// Empty = tracing dark; the Job's OTLP env block is omitted entirely.
 	// Phase 47 PHX-02/D-08: the manager reads OTEL_EXPORTER_OTLP_HEADERS only
 	// to learn WHETHER headers are configured — the decoded value never
-	// leaves the manager process. When set, reporter Jobs are threaded the
-	// FIXED headers-Secret NAME (controller.ReporterOTLPHeadersSecretName)
+	// leaves the manager process. When set, dispatch Jobs are threaded the
+	// FIXED headers-Secret NAME (controller.OTLPHeadersSecretName)
 	// instead, and resolve the value themselves at runtime from the Secret
 	// mirrored into their own project namespace via secretKeyRef (forwarded
 	// via PlannerReconcilerDeps.OTLPHeadersSecret below).
 	otlpEndpoint := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
 	otlpHeadersSecret := ""
 	if os.Getenv("OTEL_EXPORTER_OTLP_HEADERS") != "" {
-		otlpHeadersSecret = controller.ReporterOTLPHeadersSecretName
+		otlpHeadersSecret = controller.OTLPHeadersSecretName
 	}
 	defer func() {
 		// Bounded shutdown — the batch processor flushes outstanding
@@ -710,7 +710,7 @@ func main() {
 		WatchNamespace:          watchNamespace,
 		Deps:                    plannerDeps,
 		// SharedPVCName reads the same sharedPVCName source as the other
-		// reconcilers (mirrors ImportReconciler's WR-03 wiring). Previously
+		// reconcilers (WR-03). Previously
 		// unwired here despite the field existing on ProjectReconciler — its
 		// own sharedPVCName() accessor always fell back to
 		// defaultSharedPVCName regardless of --workspaces-pvc-name.
@@ -732,7 +732,7 @@ func main() {
 		WatchNamespace:           watchNamespace,
 		// SharedPVCName reads the same sharedPVCName source as ProjectReconciler
 		// so the executor dispatch Job mounts the PVC the rest of the controller
-		// writes to (mirrors ImportReconciler's WR-03 wiring).
+		// writes to (WR-03).
 		SharedPVCName: sharedPVCName,
 		// Phase 04.1 P3.2 — dispatch-tier deps consolidated into a carrier struct.
 		// Mirrors HelmProviderDefaults precedent on Milestone/Phase/Plan reconcilers.
@@ -754,8 +754,7 @@ func main() {
 			ReserveEstimateCents: budgetReservePerDispatchCents,
 			// Phase 14 D-02: pricing overrides forwarded opaquely to executor Jobs.
 			PricingOverridesJSON: pricingOverridesJSON,
-			// Phase 44 MSG-01/TRACE-03/D-06: trace-only reporter spawn deps —
-			// mirrors plannerDeps' ReporterImage/OTLPEndpoint above.
+			// Phase 44 MSG-01/TRACE-03/D-06: mirrors plannerDeps' OTLPEndpoint above.
 			MemoryIngestImage: os.Getenv("TIDE_MEMORY_INGEST_IMAGE"),
 			OTLPEndpoint:      otlpEndpoint,
 			OTLPHeadersSecret: otlpHeadersSecret,

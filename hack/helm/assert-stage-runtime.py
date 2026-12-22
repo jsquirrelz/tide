@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the shipping Stage switches and the manager permissions used during rollback."""
+"""Check the shipping Stage switches, the watched namespace and the manager permissions."""
 from itertools import product
 from pathlib import Path
 import json
@@ -50,18 +50,16 @@ def check_manager(objects, admit, dispatch, namespace, planning=None):
     args = manager["args"]
     for strategy, flag in (("generateFilter", "--generate-filter-levels-json="),
                            ("tournament", "--tournament-levels-json=")):
-        levels, = [json.loads(arg[len(flag):]) for arg in args if arg.startswith(flag)]
-        if levels.get("stage") != (planning or {}).get(strategy):
+        rendered = [json.loads(arg[len(flag):]) for arg in args if arg.startswith(flag)]
+        expected = (planning or {}).get(strategy)
+        if rendered != ([{"stage": expected}] if expected else []):
             sys.exit(f"Unexpected Stage planning configuration for {strategy}")
-        if any(levels[name]["enabled"] for name in ("plan", "phase", "milestone", "project")):
-            sys.exit(f"Stage settings enabled a legacy {strategy} level")
     switches = [arg for arg in args if arg.startswith(("--stage-admission-", "--stage-dispatch-"))]
     if sorted(switches) != [f"--stage-admission-enabled={admit}", f"--stage-dispatch-enabled={dispatch}"]:
         sys.exit("Expected exactly one explicit manager flag per Stage switch")
-    if namespace:
-        watched = [v.get("value") for v in manager["env"] if v["name"] == "WATCH_NAMESPACE"]
-        if watched != [namespace] or "--watch-namespace=$(WATCH_NAMESPACE)" not in args:
-            sys.exit("Stage switches require the configured watch namespace")
+    watched = [v.get("value") for v in manager["env"] if v["name"] == "WATCH_NAMESPACE"]
+    if watched != [namespace] or "--watch-namespace=$(WATCH_NAMESPACE)" not in args:
+        sys.exit(f"Manager must watch exactly {namespace!r}")
 
     # Check the manager's bound ClusterRoles. The leader-election Role in
     # tide-system cannot grant Lease access in the watched namespace.
@@ -85,13 +83,22 @@ def check_manager(objects, admit, dispatch, namespace, planning=None):
 
 
 if __name__ == "__main__":
-    check_manager(render([]), "false", "false", None)
+    # Stages are the only model: a default install runs them in the release namespace.
+    check_manager(render([]), "true", "true", "tide-system")
     for admission, dispatch in product(("false", "true"), repeat=2):
         flags = ["--set", f"stageAdmissionEnabled={admission},stageDispatchEnabled={dispatch}"]
-        if "true" in (admission, dispatch):
-            render(flags, "Stage runtime requires controllerManager.manager.env.watchNamespace")
+        check_manager(render(flags), admission, dispatch, "tide-system")
         scoped = flags + ["--set", f"controllerManager.manager.env.watchNamespace={NAMESPACE}"]
         check_manager(render(scoped), admission, dispatch, NAMESPACE)
+    for removed in ("plan", "phase", "milestone", "project"):
+        settings = ["--set-json", f'subagent.generateFilter.levels.{removed}={{"enabled":false,"n":3}}']
+        objects = render(settings)
+        (manager,), = [[c for c in obj["spec"]["template"]["spec"]["containers"] if c["name"] == "manager"]
+                       for obj in objects if obj["kind"] == "Deployment"
+                       and any(c["name"] == "manager" for c in obj["spec"]["template"]["spec"]["containers"])]
+        if not any(arg.startswith("--generate-filter-levels-json=") and removed in arg for arg in manager["args"]):
+            sys.exit(f"Removed level {removed} must reach the manager, which refuses it at startup")
+    render(["--set", "stageAdmissionEnabled=yes"], "stageAdmissionEnabled and stageDispatchEnabled must be booleans")
     planning = {
         "generateFilter": {"enabled": True, "n": 3},
         "tournament": {"enabled": True, "n": 2, "panel": {
@@ -102,5 +109,5 @@ if __name__ == "__main__":
     settings = []
     for strategy, config in planning.items():
         settings.extend(["--set-json", f"subagent.{strategy}.levels.stage={json.dumps(config)}"])
-    check_manager(render(settings), "false", "false", None, planning)
-    print("Stage defaults, four scoped switch combinations, namespace refusals, planner settings and manager RBAC passed")
+    check_manager(render(settings), "true", "true", "tide-system", planning)
+    print("Stage defaults, eight switch and namespace combinations, removed-level passthrough, planner settings and manager RBAC passed")

@@ -165,7 +165,7 @@ The migration path is explicit: `tide stage-import` reviews a manifest of the so
 
 ### Operator pause
 
-Two manager switches, `stageAdmissionEnabled` and `stageDispatchEnabled`, pause Stage work. Disabling admission blocks new Projects and new revision seals; disabling dispatch blocks new billable Jobs. Neither stops reconciliation, settlement, observation, cancellation or required recovery of admitted work, and re-enabling them resumes it. They are a pause, not a rollback: no other execution model exists to roll back to. Do not uninstall Stage CRDs or replace the manager with a binary that cannot read live Stage objects.
+Two manager switches, `stageAdmissionEnabled` and `stageDispatchEnabled`, pause Stage work. The chart enables both by default and runs Projects in one watched namespace, the release namespace unless `controllerManager.manager.env.watchNamespace` names another; [legacy-hierarchy-removal.md](legacy-hierarchy-removal.md#configuration) records the alternatives rejected for that default. Disabling admission blocks new Projects and new revision seals; disabling dispatch blocks new billable Jobs. Neither stops reconciliation, settlement, observation, cancellation or required recovery of admitted work, and re-enabling them resumes it. They are a pause, not a rollback: no other execution model exists to roll back to. Do not uninstall Stage CRDs or replace the manager with a binary that cannot read live Stage objects.
 
 Rejected alternatives:
 

@@ -14,8 +14,6 @@ Dockerfile.cross
 /tide
 /tide-demo-init
 /tide-push
-/tide-reporter
-/tide-import
 /stub-subagent
 /claude-subagent
 

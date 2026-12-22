@@ -42,11 +42,11 @@ namespace bootstrap see [docs/INSTALL.md](INSTALL.md).
 
 ## Cluster sizing
 
-A real run is not just the controller — each Stage dispatches Jobs (planner → reporter →
+A real run is not just the controller — each Stage dispatches Jobs (planner →
 clone → subagent executors → push), and independent Tasks run **concurrently**. Plan for:
 
 - **Controller + dashboard + cert-manager** steady-state (small).
-- **Per-run Job pods**: a planner and reporter per Stage revision, a clone Job, one executor
+- **Per-run Job pods**: a planner per Stage revision, a clone Job, one executor
   pod per ready Task, verifier Jobs, and a push Job — each pod carries the subagent + a
   credproxy sidecar. Peak pod count tracks the number of Tasks ready at once.
 - **A `ReadWriteMany` workspace PVC** — concurrent Stage Tasks + clone/push mount it at once.

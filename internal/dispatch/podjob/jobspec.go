@@ -252,23 +252,17 @@ type BuildOptions struct {
 	// OTLPEndpoint is the manager's own OTEL collector endpoint (D-11,
 	// Plan 54-04), forwarded onto the subagent container unchanged so its
 	// TracerProvider resolves the SAME collector value the manager's own
-	// otelinit reads. Mirrors reporter_jobspec.go's ReporterOptions.OTLPEndpoint
-	// exactly, but this is genuinely NEW plumbing for this Job type — the
-	// long-running verifier/subagent Job never had OTLP env before this plan
-	// (the reporter Job is a separate, short-lived Job type that already had
-	// it). Empty → tracing-dark no-op: none of the three OTLP env vars are
-	// stamped (otelinit precedent).
+	// otelinit reads. Empty → tracing-dark no-op: none of the three OTLP env
+	// vars are stamped (otelinit precedent).
 	OTLPEndpoint string
 
 	// OTLPHeadersSecret is the per-namespace Secret NAME (never a decoded
 	// value) whose OTEL_EXPORTER_OTLP_HEADERS key is mounted via secretKeyRef
 	// with Optional:true — a missing mirror degrades to unauthenticated
 	// export rather than blocking dispatch. Only consulted when OTLPEndpoint
-	// is also non-empty. Mirrors the controller package's reporter_jobspec.go
-	// ReporterOTLPHeadersSecretName/ReporterOTLPHeadersSecretKey contract;
-	// podjob cannot import that package (dispatch import firewall), so the
-	// key name is a local constant (otlpHeadersEnvVarName) naming that
-	// contract instead.
+	// is also non-empty. The controller package's OTLPHeadersSecretName
+	// names the Secret; podjob cannot import that package (dispatch import
+	// firewall), so the key name is a local constant (otlpHeadersEnvVarName).
 	OTLPHeadersSecret string
 
 	// EgressProxyEndpoint is the full proxy URL (scheme + host + port)
@@ -336,10 +330,8 @@ type BuildOptions struct {
 }
 
 // otlpHeadersEnvVarName is the OTEL_EXPORTER_OTLP_HEADERS env var / secret
-// data key name. Mirrors the controller package's reporter_jobspec.go
-// ReporterOTLPHeadersSecretKey constant — podjob cannot import that package
-// (dispatch import firewall enforced by `make lint`'s verify-dispatch-imports
-// target), so the literal is duplicated here rather than shared.
+// data key name: the key the tide-system tide-otlp-headers Secret already
+// uses, mirrored unchanged into each Project namespace.
 const otlpHeadersEnvVarName = "OTEL_EXPORTER_OTLP_HEADERS"
 
 // BuildJobSpec returns a complete *batchv1.Job for executor or planner dispatch

@@ -245,7 +245,7 @@ test-controller-task-protocol: ## Run all native Stage Task controller protocols
 test-controller-api: ## Run the complete controller Ginkgo suite, including heavy and leader-election specs (prepare first).
 	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestControllers$$' -ginkgo.v
 
-test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + tide-reporter + tide-import Docker images and load them into the tide-test kind cluster. Also builds bin/tide for the kind E2E (D-10, 29-04).
+test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push Docker images and load them into the tide-test kind cluster. Also builds bin/tide for the kind E2E (D-10, 29-04).
 	# Phase 29 plan 29-04 (D-10): build the tide CLI binary so the kind E2E can
 	# exec it via TIDE_BINARY or PATH. The binary is a stateless host binary;
 	# no image loading is needed.
@@ -253,12 +253,6 @@ test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + t
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-stub-subagent:test -f images/stub-subagent/Dockerfile .
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-credproxy:test -f images/credproxy/Dockerfile .
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-push:test -f images/tide-push/Dockerfile .
-	# Phase 9 plan 09-05: build tide-reporter (Option-C in-namespace reader Job image).
-	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-reporter:test -f images/tide-reporter/Dockerfile .
-	# Phase 28 (IMPORT-01) / Phase 29 (29-05 Tier a): build tide-import — the in-namespace
-	# UID-rewrite import Job image the ImportController dispatches. Without this the import
-	# Job pod ImagePullBackoffs and the imported run never stages envelopes at new-UID paths.
-	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-import:test -f images/tide-import/Dockerfile .
 	$(CONTAINER_TOOL) build -t controller:test -f Dockerfile .
 	# Phase 51 (ESC-04/TASK-04): build the read-only tide-langgraph-verifier image
 	# the TaskReconciler's dispatchVerifier creates the gate-command evaluator Job
@@ -288,11 +282,6 @@ test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + t
 	# still reference the image; preload avoids ImagePullBackoff stalls).
 	# Equivalent literal command at make-time: kind load docker-image ghcr.io/jsquirrelz/tide-push:test --name tide-test
 	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-push:test --name tide-test
-	# Phase 9 plan 09-05: preload tide-reporter so reporter Job specs resolve without ImagePullBackoff.
-	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-reporter:test --name tide-test
-	# Phase 28/29: preload tide-import so the ImportController's import Job pod runs
-	# (helm sets TIDE_IMPORT_IMAGE=...tide-import:test via images.tideImport.tag override).
-	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-import:test --name tide-test
 	$(KIND) load docker-image controller:test --name tide-test
 	# Phase 51: preload the verifier image so dispatchVerifier's Jobs run (paired
 	# with the harness post-install TIDE_VERIFIER_IMAGE=...:test env patch).
@@ -459,8 +448,8 @@ docker-buildx: ## Build and push docker image for the manager for cross-platform
 	rm Dockerfile.cross
 
 .PHONY: docker-buildx-snapshot
-docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of all 8 component images (no push; IMAGE_TAG=$(IMAGE_TAG)).
-	@echo "Building all 8 component images for linux/amd64,linux/arm64 (no push; tag=$(IMAGE_TAG))..."
+docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of all 7 component images (no push; IMAGE_TAG=$(IMAGE_TAG)).
+	@echo "Building all 7 component images for linux/amd64,linux/arm64 (no push; tag=$(IMAGE_TAG))..."
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-controller:$(IMAGE_TAG) -f ./Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
@@ -471,8 +460,6 @@ docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of
 		-t ghcr.io/jsquirrelz/tide-credproxy:$(IMAGE_TAG) -f images/credproxy/Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-push:$(IMAGE_TAG) -f images/tide-push/Dockerfile .
-	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
-		-t ghcr.io/jsquirrelz/tide-reporter:$(IMAGE_TAG) -f images/tide-reporter/Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-langgraph-verifier:$(IMAGE_TAG) -f cmd/tide-langgraph-verifier/Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \

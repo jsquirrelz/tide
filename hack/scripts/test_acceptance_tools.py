@@ -33,8 +33,8 @@ class AcceptanceTools(unittest.TestCase):
             env = {**os.environ, "PATH": str(temporary) + os.pathsep + os.environ["PATH"], "TIDE_IMAGE_SOURCE": "local", "TIDE_TEST_CALLS": str(log)}
             subprocess.run(["bash", str(LOADER), "tide-test-only", "fixture"], cwd=directory, env=env, check=True, capture_output=True)
             calls = log.read_text().splitlines()
-            self.assertEqual(sum("docker build " in line for line in calls), 9)
-            self.assertEqual(sum("kind load docker-image " in line for line in calls), 9)
+            self.assertEqual(sum("docker build " in line for line in calls), 7)
+            self.assertEqual(sum("kind load docker-image " in line for line in calls), 7)
             self.assertFalse(any("manifest inspect" in line for line in calls))
             for line in calls:
                 if "docker build " in line:

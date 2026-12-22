@@ -38,9 +38,6 @@ spec:
           {{- if or (not (kindIs "bool" .Values.stageAdmissionEnabled)) (not (kindIs "bool" .Values.stageDispatchEnabled)) }}
           {{- fail "stageAdmissionEnabled and stageDispatchEnabled must be booleans" }}
           {{- end }}
-          {{- if and (or .Values.stageAdmissionEnabled .Values.stageDispatchEnabled) (empty .Values.controllerManager.manager.env.watchNamespace) }}
-          {{- fail "Stage runtime requires controllerManager.manager.env.watchNamespace" }}
-          {{- end }}
           - --stage-admission-enabled={{ .Values.stageAdmissionEnabled }}
           - --stage-dispatch-enabled={{ .Values.stageDispatchEnabled }}
           - --credproxy-image={{ .Values.images.credProxy.repository }}:{{ .Values.images.credProxy.tag | default .Chart.AppVersion }}
@@ -113,7 +110,7 @@ spec:
         - /manager
         env:
         - name: WATCH_NAMESPACE
-          value: {{ quote .Values.controllerManager.manager.env.watchNamespace }}
+          value: {{ quote (.Values.controllerManager.manager.env.watchNamespace | default .Release.Namespace) }}
         - name: KUBERNETES_CLUSTER_DOMAIN
           value: {{ quote .Values.kubernetesClusterDomain }}
         - name: TIDE_PUSH_IMAGE
@@ -205,9 +202,6 @@ spec:
         - name: TIDE_FANOUT_AGGREGATE_CAP
           value: "{{ .Values.fanout.defaults.aggregateCap | default 10 }}"
         # phase56-fanout-env-injected
-        - name: TIDE_REPORTER_IMAGE
-          value: "{{ .Values.images.tideReporter.repository }}:{{ .Values.images.tideReporter.tag | default .Chart.AppVersion }}"
-        # phase9-reporter-env-injected
         - name: TIDE_AGENT_NAME
           value: "{{ .Values.agent.name }}"
         - name: TIDE_AGENT_EMAIL

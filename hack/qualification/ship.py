@@ -22,8 +22,6 @@ ROLES = [
     ('manager', 'Dockerfile', './cmd/manager', ()),
     ('credproxy', 'images/credproxy/Dockerfile', './cmd/credproxy', ()),
     ('push', 'images/tide-push/Dockerfile', './cmd/tide-push', ()),
-    ('reporter', 'images/tide-reporter/Dockerfile', './cmd/tide-reporter', ()),
-    ('import', 'images/tide-import/Dockerfile', './cmd/tide-import', ()),
     ('stub', 'images/stub-subagent/Dockerfile', './cmd/stub-subagent', ()),
     ('git-http', 'images/tide-git-http-server/Dockerfile', None, ('images/tide-git-http-server',)),
     ('dashboard', 'Dockerfile.dashboard', './cmd/dashboard', ('dashboard/web',)),

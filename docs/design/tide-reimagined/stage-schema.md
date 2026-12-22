@@ -346,8 +346,8 @@ new acceptance verifies reused candidate outputs and bills only new execution.
 Malformed, ambiguous or inaccessible source provenance fails before creation.
 
 The operator pause has two independent manager configuration gates:
-`stageAdmissionEnabled` and `stageDispatchEnabled`, false in the chart until
-enabled. They pause Stage work; they are not a rollback, because no other
+`stageAdmissionEnabled` and `stageDispatchEnabled`, true in the chart. Set
+false, they pause Stage work; they are not a rollback, because no other
 execution model exists. Disabling admission blocks new Projects and new
 revision seals; disabling dispatch blocks new billable Jobs. Neither disables
 reconciliation, settlement, observation, cancellation or required recovery of

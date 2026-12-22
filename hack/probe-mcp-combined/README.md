@@ -2,7 +2,7 @@
 
 Status: local combined path passed; remaining qualification in progress;
 **production remains BLOCKED**. This runner
-exercises the shipped manager, reporter, LangGraph runtime, credential sidecar,
+exercises the shipped manager, LangGraph runtime, credential sidecar,
 agentgateway and policy adapter in one owned Cilium/Kind cluster. It uses local
 deterministic HTTPS inference and two anonymous TLS MCP fixtures. It does not
 call a model provider, access a cloud account or create cloud resources.
@@ -14,7 +14,6 @@ locked Python environment used by the component qualification:
 docker build -t tide-mcp-combined-manager:local -f Dockerfile .
 docker build -t tide-mcp-qualified-client:local -f cmd/tide-langgraph-verifier/Dockerfile .
 docker build -t tide-mcp-combined-credproxy:local -f images/credproxy/Dockerfile .
-docker build -t tide-mcp-combined-reporter:local -f images/tide-reporter/Dockerfile .
 docker build -t tide-mcp-policy:local -f images/mcp-policy/Dockerfile .
 docker build -t tide-mcp-spike-egress:local -f images/tide-egress-proxy/Dockerfile .
 python3 -m unittest discover -s hack/probe-mcp-combined -p 'test_*.py'

@@ -4,7 +4,7 @@
 # `make helm-controller` target generates charts/tide/ via helmify, then copies
 # THIS file over the helmify-emitted charts/tide/values.yaml. Helmify cannot
 # infer (a) ghcr.io/jsquirrelz/* image registry, (b) the Phase 1 tunables
-# (plannerConcurrency, executorConcurrency, maxConcurrentReconciles), or (c)
+# (executorConcurrency, maxConcurrentReconciles), or (c)
 # leaderElection block — those are project-level decisions that live here,
 # version-controlled separately from helmify's regenerated output.
 #
@@ -13,11 +13,14 @@
 # controllerManager.* keys plus hand-augmented top-level Phase 1 tunables — is the
 # Phase 5-compatible foundation.
 
-# Stage rollout is explicit and scoped to controllerManager.manager.env.watchNamespace.
-# Admission controls new Projects and revisions. Dispatch controls new billable Jobs.
-# Leave the manager running to observe and settle previously started work.
-stageAdmissionEnabled: false
-stageDispatchEnabled: false
+# Stage runtime switches. Stages are the only model, so both default ON and a
+# fresh install starts work for Projects in the watched namespace
+# (controllerManager.manager.env.watchNamespace, the release namespace when
+# empty). They are operator pause controls: admission gates new Projects and
+# revisions, dispatch gates new billable Jobs. With either off, the manager
+# keeps running to observe and settle previously started work.
+stageAdmissionEnabled: true
+stageDispatchEnabled: true
 
 # Image refs (D-A2: ghcr.io/jsquirrelz/* registry).
 controllerManager:
@@ -35,10 +38,11 @@ controllerManager:
         - ALL
       readOnlyRootFilesystem: true
     env:
-      # watchNamespace = "" means watch ALL namespaces (cluster-scoped install posture,
-      # AUTH-02). Set this to a specific namespace for per-namespace install — the
-      # cmd/manager/main.go --watch-namespace flag wires it through to the Manager's
-      # cache.ByObject namespace filter.
+      # The one namespace whose Projects the manager runs. Empty means the release
+      # namespace. The Stage runtime is confined to a single namespace (the
+      # manager refuses to enable it without one), so there is no all-namespaces
+      # setting. cmd/manager/main.go's --watch-namespace flag wires it through
+      # to the Manager's cache namespace filter and the admission webhooks.
       watchNamespace: ""
     image:
       repository: ghcr.io/jsquirrelz/tide-controller
@@ -84,33 +88,14 @@ webhookService:
 # Phase 1 runtime tunables (D-E1) — rendered into the tide-config ConfigMap which is
 # mounted at /etc/tide/config.yaml and parsed by internal/config.Load (CTRL-04 / Plan 04).
 #
-# Two distinct parallelism budgets per Pitfall 6: planning fans out wide (Milestone/
-# Phase/Plan reconciles), execution fans out narrow (Wave/Task reconciles). The
-# crosspool analyzer (cmd/tide-lint) prevents the two budgets from being unified at
-# compile time; this values surface keeps them separately tunable at deploy time.
-#
-# plannerConcurrency caps concurrent in-flight planner Jobs globally across all planner
-# levels (project/milestone/phase/plan). The D3 gate counts non-terminal planner Jobs
-# via a cached client.List and parks new dispatches with RequeueAfter(10s) when the
-# count meets or exceeds this cap. Default 4 is single-node-safe: each planner pod
-# (subagent + credproxy sidecar) consumes ~300-500 MiB; 4 pods leave headroom for the
-# executor pool + system pods on a 7.65 GiB single-node kind cluster (RQ-2). The
-# single-node default intentionally trades throughput for safety: sizing the cap below
-# a milestone's widest planning wave serialises that wave's dispatch (degraded
-# throughput, not a deadlock — single-shot planner Jobs drain and the next dispatches).
-# Tune upward for multi-node clusters where memory constraints are relaxed.
-plannerConcurrency: 4
+# executorConcurrency bounds simultaneously running dispatch pods (memory).
 executorConcurrency: 4
 
-# Per-Kind controller-runtime MaxConcurrentReconciles. Values match the Plan 04
-# defaults — see internal/config/defaults.go. Project/Milestone are singletons-per-
-# parent in the common case (1 is enough); Wave/Task fan out wider.
+# Per-Kind controller-runtime MaxConcurrentReconciles — see
+# internal/config/defaults.go. Projects are few; Stages and Tasks fan out wider.
 maxConcurrentReconciles:
   project: 1
-  milestone: 1
-  phase: 2
-  plan: 4
-  wave: 8
+  stage: 8
   task: 16
 
 # CTRL-03 leader election. Enabled by default; the controller's
@@ -128,13 +113,6 @@ leaderElection:
   retryPeriodSeconds: 2
 
 # Phase 2 additions (Plan 12 wiring — D-C3, D-D1, D-D3, Blocker #1/#2/#3 fixes).
-
-# Plan admission file-touch validation mode (D-E3 / Plan 11 PlanCustomValidator).
-# "warn" is the safe Helm default — operators opt into "strict" via Project.Spec or
-# --set planAdmission.fileTouchMode=strict. Passed to the controller via
-# --default-file-touch-mode flag in the Deployment args.
-planAdmission:
-  fileTouchMode: warn
 
 # Default rate-limit parameters for provider credential Secrets (D-D3).
 # Applied when no Secret annotation or Project.Spec.Providers entry overrides them.
@@ -218,23 +196,6 @@ images:
   # than the deliberate removal. subagent.defaults.image (below) is the
   # chart's sole subagent-image default now — the LangGraph authoring/executor
   # image, ghcr.io/jsquirrelz/tide-langgraph-verifier.
-  # Phase 09 plan 09-06 (REQ-09-01): in-namespace reporter image. The reader Job
-  # runs in the project namespace as tide-reporter SA, reads out.json from the PVC,
-  # and materializes child CRDs via the K8s API (Option C architecture).
-  # Wired to controller via TIDE_REPORTER_IMAGE env var on the manager Deployment.
-  # When empty, the spawn site skips Job creation (same as TIDE_PUSH_IMAGE skip in
-  # boundary_push.go). In production, prefer pinning by @sha256 digest.
-  tideReporter:
-    repository: ghcr.io/jsquirrelz/tide-reporter
-    tag: ""
-    pullPolicy: IfNotPresent
-  # Phase 28 (IMPORT-01): in-namespace UID-rewrite import Job image.
-  # Wired to ImportController via TIDE_IMPORT_IMAGE env var on the manager Deployment.
-  # When empty, ImportController skips Job creation (mirrors tideReporter empty-skip).
-  tideImport:
-    repository: ghcr.io/jsquirrelz/tide-import
-    tag: ""
-    pullPolicy: IfNotPresent
   # Phase 51 (the Task loop) / Phase 53 (CFG-01) / Phase 57 (D-09): ONE
   # role-gated LangGraph image now serves BOTH the read-only verifier role
   # and the write-capable planner/authoring role — the envelope's `Role`
@@ -244,8 +205,7 @@ images:
   # back-compat alias (never remove a FIXED-contract key) and both default
   # to the same repository/tag. Wired to the manager via TIDE_VERIFIER_IMAGE
   # (verify-role dispatch, unchanged this phase). When empty, dispatchVerifier
-  # logs and leaves the Task benignly parked in Verifying (mirrors
-  # tideReporter empty-skip). A future plan may add a TIDE_PLANNER_LANGGRAPH_
+  # logs and leaves the Task benignly parked in Verifying. A future plan may add a TIDE_PLANNER_LANGGRAPH_
   # IMAGE-style env for planner-role dispatch — not added here (Task 1
   # deliberately adds no new manager env var; nothing on the Go side
   # consumes one yet, and an unconsumed env var is this project's own
@@ -261,29 +221,19 @@ images:
     tag: ""
     pullPolicy: IfNotPresent
 
-# Phase 3 plan 03-09 (D-C4): per-level subagent defaults. Resolution chain at
-# dispatch time (in MilestoneReconciler / PhaseReconciler / PlanReconciler before
-# calling Dispatcher.Run):
+# Subagent defaults. Resolution chain at dispatch time:
 #
-#   Levels.<level>.Image (project.Spec.subagent.levels.<level>.image) ← per-level override
-#   → Spec.Subagent.Image (project.Spec.subagent.image)               ← per-Project default
-#   → subagent.defaults.image (this value → CLAUDE_SUBAGENT_IMAGE env) ← Helm chart default
+#   project.Spec.subagent.image                 ← per-Project image
+#   subagent.defaults.image (→ CLAUDE_SUBAGENT_IMAGE env) ← Helm chart default
 #
-#   project.Spec.subagent.levels.<level>.model  ← per-level model override
 #   project.Spec.subagent.model                 ← per-Project model default
+#   subagent.levels.task.model (→ TIDE_DEFAULT_MODEL_TASK) ← Helm executor default
 #   subagent.defaults.model                     ← Helm chart default (this block)
-#   subagent.levels.<level>.model               ← Helm per-level default (this block)
 #
-#   project.Spec.subagent.levels.<level>.vendor ← per-level vendor override (Phase 54 D-02)
 #   project.Spec.subagent.vendor                ← per-Project vendor default
+#   subagent.levels.task.vendor (→ TIDE_DEFAULT_VENDOR_TASK) ← Helm executor default
 #   subagent.defaults.vendor                    ← Helm chart default (this block)
-#   subagent.levels.<level>.vendor              ← Helm per-level default (unset here — D-02's
-#                                                  FLAT fallback: unlike model, no level differs
-#                                                  from the chart default out of the box; set via
-#                                                  --set subagent.levels.<level>.vendor=<value> to
-#                                                  override just one level)
-#   → compiled "anthropic"                      ← byte-identical fallback (existing Projects
-#                                                  resolve exactly as before this axis existed)
+#   → compiled "anthropic"
 #
 # Phase 63 plan 11 (MIG-06) image posture: production default is the LangGraph
 # authoring/executor image (ghcr.io/jsquirrelz/tide-langgraph-verifier — same
@@ -303,16 +253,7 @@ images:
 # Digest pinning is recommended for production reproducibility:
 #   --set subagent.defaults.image=ghcr.io/jsquirrelz/tide-langgraph-verifier@sha256:<digest>
 #
-# Per-level model defaults (D-C4) match the phase-brief lock-in:
-#   milestone → claude-opus-4-8    (heavy planning, lowest fan-out)
-#   phase     → claude-sonnet-4-6
-#   plan      → claude-sonnet-4-6
-#   task      → claude-haiku-4-5   (highest fan-out, cost-bounded)
-#
-# Per-level models flow through the manager Deployment env block as
-# TIDE_DEFAULT_MODEL_{MILESTONE,PHASE,PLAN,TASK}; the parallel per-level
-# vendor axis (Phase 54 MIG-03) flows as TIDE_DEFAULT_VENDOR_{MILESTONE,PHASE,
-# PLAN,TASK}. Vendor = LLM provider entity ONLY (anthropic, openai, amazon,
+# Vendor = LLM provider entity ONLY (anthropic, openai, amazon,
 # google, xai, …) — NOT a framework; the subagent/verifier IMAGE is the
 # framework selector (resolveImage, D-03), never this field. "Recognized"
 # (CRD CEL enum + chart-startup validation, broad) is distinct from "enabled"
@@ -328,63 +269,42 @@ subagent:
     model: claude-sonnet-4-6
     vendor: anthropic
   levels:
-    milestone:
-      model: claude-opus-4-8
-    phase:
-      model: claude-sonnet-4-6
-    plan:
-      model: claude-sonnet-4-6
     task:
       model: claude-haiku-4-5
     # Phase 63 D-06 example (commented -- no baked OpenAI model default: a
     # baked default would go stale and decouple the model id from the
-    # pricing table). Selecting a non-default vendor at a level requires a
-    # model TIDE can attribute to that vendor: an explicit model id at that
-    # SAME level (as below), the project default, or -- WR-03, Phase 63 code
+    # pricing table). Selecting a non-default vendor requires a
+    # model TIDE can attribute to that vendor: an explicit model id at the
+    # same level (as below), the project default, or -- WR-03, Phase 63 code
     # review -- a chart-level model that is one of TIDE's compiled models
     # for that vendor (internal/pricing price-table membership; dated
     # -YYYYMMDD aliases resolve, prefix guessing never does). Omitting the
     # model, or pairing the vendor with an unknown model id, parks the
     # dispatching CR rather than silently dispatching a Claude model id
     # against an OpenAI-vendor dispatch (checkVendorOverrideRequiresModel).
-    # NOTE: setting ONLY defaults.vendor: openai parks every level -- the
-    # per-level model defaults above stay Claude; pair vendor+model per
-    # level, as this example does.
+    # NOTE: setting ONLY defaults.vendor: openai parks dispatch -- the
+    # model defaults above stay Claude; pair vendor and model, as this
+    # example does.
     # task:
     #   vendor: openai
     #   model: gpt-5.4-mini
-  # Phase 53 (CFG-01/CFG-02/D-01/D-02/D-04/D-05): verify-tier (the Task loop's
-  # independent-evaluator dispatch) chart config. Resolution chains (D-02/D-04,
-  # applied at the shared verificationEnabledForLevel/resolveImage-style
-  # helpers in internal/controller/dispatch_helpers.go, never per-dispatch-site):
-  #   Evaluator image/model: authored Project.Spec.Verification.<level>.Evaluator
-  #     (reserved name-ref, unconsumed today — Phase 53 D-02 scope amendment)
-  #     > subagent.verify.model (this value, via TIDE_VERIFIER_MODEL env)
+  # Phase 53 (CFG-01/D-05): verify-tier (the Stage Task check's
+  # independent-evaluator dispatch) chart config.
+  #   Evaluator model: subagent.verify.model (via TIDE_VERIFIER_MODEL env)
   #     > compiled default (borrows the task-level executor model).
-  #   Per-level enabled/maxIterations/onExhaustion: authored
-  #     Project.Spec.Verification.<level> (explicit CR config always wins)
-  #     > subagent.verify.levels.<level> (this block, via --verify-levels-json)
-  #     > off.
-  #   Posture tri-state (subagent.verify.posture, D-05) — governs the
-  #     CHART-DEFAULT tier only (whether --verify-levels-json is emitted),
-  #     never authored Project CRs: a level whose
-  #     Project.Spec.Verification.<level> entry is authored is explicitly ON
-  #     regardless of posture (the D-04 precedence above — operator intent on
-  #     the CR outranks the install default; remove the CR entry to stop
-  #     those dispatches). "enabled" forces the chart-default tier ON
-  #     regardless of install/upgrade; "disabled" disables the chart-default
-  #     tier (per-Project authored config still wins — this is NOT a
-  #     cluster-wide kill-switch); "auto" (default) follows the sticky
-  #     install-time posture marker
+  #   levels.task.panel: the chart-default judge panel for Stage Task checks,
+  #     passed via --verify-levels-json. task is the only valid level key; a
+  #     removed-hierarchy level fails manager startup.
+  #   Posture tri-state (subagent.verify.posture, D-05) — governs whether
+  #     --verify-levels-json is emitted at all. "enabled" forces it ON
+  #     regardless of install/upgrade; "disabled" omits it; "auto" (default)
+  #     follows the sticky install-time posture marker
   #     (ConfigMap tide-verify-posture — see verify-posture-configmap.yaml) —
   #     ON on a fresh install (recorded + kept across every later upgrade),
   #     OFF for a pre-existing install upgrading in place (CFG-02's
   #     least-surprise contract). ALWAYS a string enum, never a boolean —
   #     Sprig's `default` silently coerces boolean false to empty; any value
   #     outside the enum render-fails (fail-closed).
-  #   phase/milestone/project deliberately omit maxIterations: ResolveLoopPolicy
-  #     clamps them to 0 regardless (D-07 Phase 52) — listing a value here
-  #     would imply a configurability that does not exist.
   #   Vendor (Phase 54 D-08): subagent.verify.vendor is the verify tier's OWN
   #     knob, independent of the authoring-tier vendor axis above —
   #     verification can deliberately run on a different provider than
@@ -399,15 +319,10 @@ subagent:
     posture: auto
     levels:
       task:
-        enabled: true
-        maxIterations: 3
-        onExhaustion: requireApproval
         # Phase 58 FAN-03: Task-level adversarial-verification judge panel —
         # K independent verifier seats whose GateDecisions fold into ONE via
         # a deterministic (in-controller, non-billable) reduce. k=1 (or this
-        # whole panel block absent) is today's single-verifier behavior,
-        # byte-identical (Assumption A3) — purely additive on top of the
-        # enabled/maxIterations/onExhaustion keys above. k must be in
+        # whole panel block absent) is the single-verifier behavior. k must be in
         # [1, 7] (the maxVerifyPanelSeats DoS/OOM ceiling, mirroring
         # fanout.defaults.maxShape's discipline); k>1 requires seats be
         # index-aligned length k, with at least one of vendor/model/lens
@@ -418,27 +333,14 @@ subagent:
         # fanout's reduce picks a winning sibling BRANCH among
         # product-diverging siblings — a structurally different mechanism).
         # reduce.minSuccess must be in [1, k]. Parsed + validated fail-closed
-        # by pkg/dispatch.ParseVerifyLevelDefaults via the EXISTING
-        # --verify-levels-json path (deployment.yaml:66, unmodified) — never
-        # a silently-ignored key (Pitfall 5).
+        # by pkg/dispatch.ParseVerifyLevelDefaults — never a silently-ignored
+        # key (Pitfall 5).
         panel:
           k: 1
           seats: []
           reduce:
             strategy: dominance
             minSuccess: 1
-      plan:
-        enabled: false
-        maxIterations: 1
-        onExhaustion: requireApproval
-      phase:
-        enabled: false
-      milestone:
-        enabled: true
-        onExhaustion: requireApproval
-      project:
-        enabled: true
-        onExhaustion: requireApproval
 
   # Phase 59 D-02/D-14/D-15: generate-and-filter chart config surface — N
   # candidate PLANNERS generated in parallel at a planner seam, judged by a
@@ -449,10 +351,9 @@ subagent:
   # planner dispatches instead of 1), not a safety default, so there is NO
   # verify-style sticky install-ON tri-state (no posture key, no
   # tide-verify-posture-equivalent marker ConfigMap) — an operator opts a
-  # level in explicitly. Valid keys are plan, phase, milestone, project
-  # and stage. Omit stage for compatibility with older managers. Its
-  # candidate settings apply at every depth and do not enable dispatch.
-  # n:3 is the D-14 default
+  # level in explicitly. stage is the only valid key; its candidate
+  # settings apply at every Stage depth and do not enable dispatch. An empty
+  # map (the default) omits the manager flag. n:3 is the D-14 default
   # candidate count; the CEL floor is 2 (ParseGenerateFilterLevelDefaults
   # rejects n<2), the ceiling is the fanout.levels maxShape rail (resolved
   # downstream, plan 59-06/59-07) — never trusted from this chart value
@@ -465,20 +366,9 @@ subagent:
   # YAML keys are quoted "n" to avoid the YAML 1.1 bareword-boolean
   # ("Norway problem") coercing an unquoted `n:` key to `false` before
   # toJson serializes the map for the manager flag.
+  # To opt in: --set-json 'subagent.generateFilter.levels.stage={"enabled":true,"n":3}'
   generateFilter:
-    levels:
-      plan:
-        enabled: false
-        "n": 3
-      phase:
-        enabled: false
-        "n": 3
-      milestone:
-        enabled: false
-        "n": 3
-      project:
-        enabled: false
-        "n": 3
+    levels: {}
 
   # Phase 61 D-03/D-11: tournament-selection chart config surface — N
   # candidate PLANNERS bracket at a planner seam, each judged by an
@@ -491,52 +381,23 @@ subagent:
   # Deliberately OFF on every fresh install, with NO
   # verify-style sticky install-ON tri-state (no posture key, no marker
   # ConfigMap) — mirrors generateFilter.levels' own posture above, not
-  # subagent.verify.levels'. Valid keys are plan, phase, milestone,
-  # project and stage. The stage panel is operator configuration for
-  # every depth. Omit stage when rolling back to an older manager.
+  # subagent.verify.levels'. stage is the only valid key; its panel is
+  # operator configuration for every Stage depth. An empty map (the
+  # default) omits the manager flag.
   #
-  # panel is deliberately OMITTED (nil) below, not shipped as a k:2/seats:[]
-  # placeholder: pkg/dispatch.ParseTournamentLevelDefaults' reused
-  # validateVerifyPanel enforces "a k>1 panel declares exactly k non-identical
-  # seats" for ANY present panel regardless of enabled (mirrors how a
-  # disabled level's n is still validated — Pitfall 2/typo-catching
-  # doctrine), so a k:2/seats:[] stub would fail-closed at MANAGER STARTUP
-  # even while enabled: false — the opposite of "ships safe." Mirrors
-  # subagent.verify.levels.{plan,phase,milestone,project} above, which
-  # likewise omit panel entirely and only the ENABLED task level declares
-  # one. To enable a level, an operator sets enabled: true AND adds a panel
-  # block ({k, seats: [k non-identical entries], reduce}) — omitting the
-  # panel on an enabled level is rejected by the same D-03 "enabled tournament
-  # MUST declare its K-panel" check with a mechanical, level-named error.
+  # A panel is validated whenever present, even on a disabled level, so a
+  # k:2/seats:[] placeholder would fail manager startup. To enable stage, an
+  # operator sets enabled: true AND adds a panel block ({k, seats: [k
+  # non-identical entries], reduce}) — omitting the panel on an enabled level
+  # is rejected with a mechanical, level-named error (D-03).
   #
   # Parsed + validated fail-closed by pkg/dispatch.ParseTournamentLevelDefaults
   # via the --tournament-levels-json manager flag (deployment.yaml) — an
   # unrecognized level, a below-floor n, an enabled level with no panel, or a
-  # malformed panel render-fails at manager startup (os.Exit(1)) rather than
+  # malformed panel fails manager startup (os.Exit(1)) rather than
   # starting with a silently-broken tournament posture (T-61-06).
-  #
-  # YAML keys are quoted "n" to avoid the YAML 1.1 bareword-boolean
-  # ("Norway problem") coercing an unquoted `n:` key to `false` before
-  # toJson serializes the map for the manager flag (same discipline as
-  # generateFilter.levels above).
   tournament:
-    levels:
-      plan:
-        enabled: false
-        "n": 3
-        panel: null
-      phase:
-        enabled: false
-        "n": 3
-        panel: null
-      milestone:
-        enabled: false
-        "n": 3
-        panel: null
-      project:
-        enabled: false
-        "n": 3
-        panel: null
+    levels: {}
 
   # Phase 57 D-10: declarative egress control for the write-capable
   # authoring image's bash/gate-command SUBPROCESS network path — NOT the
@@ -807,7 +668,7 @@ otel:
     # only — name empty means no OTEL_EXPORTER_OTLP_HEADERS env is rendered
     # at all; setting it wires valueFrom.secretKeyRef on the manager and
     # dashboard containers, and the manager forwards the same header pair
-    # onto reporter Jobs. Never a literal value in the chart.
+    # onto dispatch Jobs. Never a literal value in the chart.
     headersSecretRef:
       name: ""
       key: "OTEL_EXPORTER_OTLP_HEADERS"

@@ -23,8 +23,7 @@ scripts/stage-qualification-failure/failure.py execute \
   --namespace tide-fq-1 --tide "$PWD/bin/tide" --root /absolute/fresh/evidence-directory \
   --image manager=REF@sha256:DIGEST --image dashboard=REF@sha256:DIGEST \
   --image worker=REF@sha256:DIGEST --image credproxy=REF@sha256:DIGEST \
-  --image push=REF@sha256:DIGEST --image reporter=REF@sha256:DIGEST \
-  --image import=REF@sha256:DIGEST --image stub=REF@sha256:DIGEST \
+  --image push=REF@sha256:DIGEST --image stub=REF@sha256:DIGEST \
   --image git-http=REF@sha256:DIGEST --relay-option A
 ```
 

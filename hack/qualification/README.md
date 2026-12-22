@@ -1,8 +1,7 @@
 # Qualification shipping images
 
-`ship-build.sh` builds the nine images a live qualification pass installs
-(manager, credproxy, push, reporter, import, stub, git-http, dashboard,
-worker) from a `git archive` of the commit under test and pins each to its
+`ship-build.sh` builds the seven images a live qualification pass installs
+(manager, credproxy, push, stub, git-http, dashboard, worker) from a `git archive` of the commit under test and pins each to its
 linux/amd64 manifest digest. `ship-bind.sh` then builds the `tide` CLI and the
 audit reader bound to that commit and the pinned manager digest.
 

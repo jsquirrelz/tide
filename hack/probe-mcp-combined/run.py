@@ -57,7 +57,7 @@ NODE = "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e
 CILIUM_SHA = "06210eef7c23d15f7699c79e2fe3a1ec9c389024c5c5c006ea04022d322449a2"
 IMAGES = {"manager": "tide-mcp-combined-manager:local", "runtime": "tide-mcp-qualified-client:local",
           "proxy": "tide-mcp-combined-credproxy:local", "policy": "tide-mcp-policy:local",
-          "reporter": "tide-mcp-combined-reporter:local", "egress": "tide-mcp-spike-egress:local"}
+          "egress": "tide-mcp-spike-egress:local"}
 
 
 def command(args, timeout=90, check=True):
@@ -88,7 +88,7 @@ def deployment(name, image, namespace=NS, *, command_line=None, args=None, secre
         container["env"] = [{"name": n, "value": str(v)} for n, v in env.items()]
     if port:
         container["readinessProbe"] = {"tcpSocket": {"port": port}, "periodSeconds": 1}
-    spec = {"serviceAccountName": account, "automountServiceAccountToken": account in ("manager", "tide-reporter", "policy"),
+    spec = {"serviceAccountName": account, "automountServiceAccountToken": account in ("manager", "policy"),
             "securityContext": {"runAsUser": 1000, "runAsGroup": 1000, "fsGroup": 1000, "runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}},
             "containers": [container], "volumes": [{"name": n, "secret": {"secretName": n}} for n in secrets], "terminationGracePeriodSeconds": 5}
     return obj("Deployment", name, namespace, spec={"replicas": 1, "strategy": {"type": "Recreate"},
@@ -132,7 +132,6 @@ def network_policies():
     rule(UPSTREAM, "gateway-in", {}, [(LEDGER, {"app": "gateway-" + s}, 9443) for s in ("a", "b")], True)
     # Service translation and host identity are enforced by Cilium's API entity.
     for ns, name, selector in [(NS, "manager", {"matchLabels": {"app": "manager"}}),
-                               (NS, "reporter", {"matchLabels": {"tideproject.k8s/role": "reporter"}}),
                                (LEDGER, "policy", {"matchLabels": {"role": "policy"}})]:
         result.append({"apiVersion": "cilium.io/v2", "kind": "CiliumNetworkPolicy", "metadata": {"name": name + "-api", "namespace": ns},
                        "spec": {"endpointSelector": selector, "egress": [{"toEntities": ["kube-apiserver"]}],
@@ -315,7 +314,7 @@ def main():
         endpoint = {"name": "fixture", "namespaces": [NS], "protocol": "openai-chat", "baseURL": f"https://inference.{NS}.svc.cluster.local/api/v1",
                     "model": "fixture-coder", "revision": "fixture-r1", "secretName": "inference-key", "secretKey": "api-key", "caSecretName": "inference-tls",
                     "maxConcurrent": 3, "reserveCents": 10, "usageMode": "fixed", "inputCentsPerMillion": 20, "outputCentsPerMillion": 40}
-        setup = [obj("ServiceAccount", a) for a in ("manager", "tide-subagent", "tide-reporter")]
+        setup = [obj("ServiceAccount", a) for a in ("manager", "tide-subagent")]
         setup += [obj("PersistentVolumeClaim", "tide-projects", spec={"accessModes": ["ReadWriteOnce"], "resources": {"requests": {"storage": "1Gi"}}}),
                   obj("Secret", "tide-signing-key", stringData={"TIDE_SIGNING_KEY": "fixture-only-signing-key-at-least-32-bytes"}),
                   obj("Secret", "inference-key", stringData={"api-key": "fixture-only-key"}),
@@ -325,10 +324,7 @@ def main():
         leader_role = yaml.safe_load((ROOT / "config/rbac/leader_election_role.yaml").read_text())
         leader_role["metadata"] = {"name": "leader", "namespace": NS}
         setup += [manager_role, leader_role, binding("combined-manager", "combined-manager", "manager", cluster=True), binding("leader", "leader", "manager"),
-                  binding("registrar", "mcp-registrar", "manager", LEDGER, NS),
-                  obj("Role", "reporter", rules=[{"apiGroups": ["tideproject.k8s"], "resources": ["milestones", "phases", "plans", "tasks", "waves"], "verbs": ["create", "get", "list"]},
-                                                    {"apiGroups": ["tideproject.k8s"], "resources": ["projects"], "verbs": ["get"]}]),
-                  binding("reporter", "reporter", "tide-reporter")]
+                  binding("registrar", "mcp-registrar", "manager", LEDGER, NS)]
         workload_fixture = next((f for f in WORKLOAD_FIXTURES if f["id"] == args.workload), None)
         workload_mapping = None
         def make_project(name):
@@ -498,7 +494,7 @@ except Exception as e:
         env = {"TIDE_SIGNING_KEY": "fixture-only-signing-key-at-least-32-bytes", "TIDE_INFERENCE_ENDPOINTS": json.dumps([endpoint]),
                "TIDE_MCP_CATALOG_FILE": "/config/catalog.json", "TIDE_MCP_SIGNING_KEY_FILE": "/config/signing.pem", "TIDE_MCP_ISSUER": "https://issuer.invalid",
                "TIDE_MCP_KEY_ID": "fixture", "TIDE_MCP_LEDGER_NAMESPACE": LEDGER, "CLAUDE_SUBAGENT_IMAGE": runtime_ref,
-               "TIDE_VERIFIER_IMAGE": runtime_ref, "TIDE_REPORTER_IMAGE": IMAGES["reporter"], "TIDE_EGRESS_PROXY_ENDPOINT": f"http://egress.{NS}.svc:3128",
+               "TIDE_VERIFIER_IMAGE": runtime_ref, "TIDE_EGRESS_PROXY_ENDPOINT": f"http://egress.{NS}.svc:3128",
                "TIDE_AGENT_NAME": "Fixture", "TIDE_AGENT_EMAIL": "fixture@example.invalid", "POD_NAMESPACE": NS}
         if args.memory:
             env.update({"TIDE_MEMORY_SIGNING_KEY_FILE": "/config/memory-signing.pem", "TIDE_MEMORY_ISSUER": MEMORY_ISSUER,

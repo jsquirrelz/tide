@@ -287,3 +287,47 @@ func TestHelmDeploymentTemplateMarkerDerefIsNilSafe(t *testing.T) {
 		t.Fatal("deployment template must NOT deref $verifyMarker.data.posture directly — a marker ConfigMap without a data map nil-pointers the render and bricks every subsequent helm upgrade (WR-03)")
 	}
 }
+
+// TestHelmDeploymentTemplateDefaultsRunStages pins the Stage-only chart
+// defaults: a plain install enables Stage admission and dispatch and scopes
+// the manager to the release namespace, the only namespace in which the
+// manager can run Stages, and ships no planner-strategy level maps.
+func TestHelmDeploymentTemplateDefaultsRunStages(t *testing.T) {
+	chartDir := filepath.Join("..", "..", "..", "charts", "tide")
+	render := func(t *testing.T, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("helm", append([]string{"template", "tide", chartDir, "-n", "tide-release"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("helm template failed: %v\n%s", err, out)
+		}
+		return string(out)
+	}
+
+	defaults := render(t)
+	for _, want := range []string{
+		"--stage-admission-enabled=true",
+		"--stage-dispatch-enabled=true",
+		"- name: WATCH_NAMESPACE\n          value: \"tide-release\"",
+	} {
+		if !strings.Contains(defaults, want) {
+			t.Fatalf("default render must contain %q; regenerate via `make helm` if the augment block was dropped", want)
+		}
+	}
+	for _, absent := range []string{"--generate-filter-levels-json", "--tournament-levels-json"} {
+		if strings.Contains(defaults, absent) {
+			t.Fatalf("default render must not pass %s: the chart ships no planner-strategy levels", absent)
+		}
+	}
+
+	paused := render(t, "--set", "stageAdmissionEnabled=false,stageDispatchEnabled=false",
+		"--set", "controllerManager.manager.env.watchNamespace=tide-work")
+	for _, want := range []string{
+		"--stage-admission-enabled=false",
+		"--stage-dispatch-enabled=false",
+		"- name: WATCH_NAMESPACE\n          value: \"tide-work\"",
+	} {
+		if !strings.Contains(paused, want) {
+			t.Fatalf("paused render with an explicit namespace must contain %q", want)
+		}
+	}
+}

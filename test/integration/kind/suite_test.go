@@ -526,14 +526,6 @@ func helmControllerArgs(chartDir string, rolloutNonce string) []string {
 		"--set", "subagent.defaults.image=ghcr.io/jsquirrelz/tide-stub-subagent:test",
 		"--set", "images.credProxy.tag=test",
 		"--set", "images.credProxy.pullPolicy=IfNotPresent",
-		"--set", "images.tideReporter.tag=test",
-		"--set", "images.tideReporter.pullPolicy=IfNotPresent",
-		// Phase 28/29: point the manager's TIDE_IMPORT_IMAGE at the kind-loaded
-		// tide-import:test so the ImportController's import Job pod runs (the chart
-		// default tag is Chart.AppVersion, which is never built/loaded in kind ->
-		// ImagePullBackoff -> imported envelopes never staged at new-UID paths).
-		"--set", "images.tideImport.tag=test",
-		"--set", "images.tideImport.pullPolicy=IfNotPresent",
 		// Phase 53 (CFG-01): point TIDE_VERIFIER_IMAGE at the kind-loaded
 		// tide-langgraph-verifier:test so dispatchVerifier's Job Create resolves
 		// a schedulable image instead of the unbuilt v0.1.0-dev binary default.

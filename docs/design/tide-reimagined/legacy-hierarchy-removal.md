@@ -103,16 +103,44 @@ Rejected alternatives:
 - `Rung`, `PromotionTarget.Level` and `ShadowPairRef.Rung` now accept only
   `task`. Planner-rung shadow pairs are removed with the planners they measured.
 - Creating a Project now requires Stage admission for its namespace
-  (`stageAdmissionEnabled`). Without it, a Stage Project waits at
-  `StageReady=False` with reason `StageRuntimeUnavailable`. In a manager where
-  admission is off, no new work can start.
+  (`stageAdmissionEnabled`, on by default in the chart, for the watched
+  namespace). With admission paused, no new work can start and a Stage Project
+  waits at `StageReady=False` with reason `StageRuntimeUnavailable`.
 
 ## Configuration
 
 Manager config ignores `maxConcurrentReconciles.{milestone,phase,plan,wave}` and
 `plannerConcurrency`, because `config.Load` reads YAML non-strictly. The chart
 augment script no longer renders the
-`--default-file-touch-mode`, `TIDE_IMPORT_IMAGE` and
-`TIDE_DEFAULT_{MODEL,VENDOR}_{MILESTONE,PHASE,PLAN}` wiring. `values.yaml` is a
-fixed contract and is not edited here, so its keys for these settings remain
-until that contract changes.
+`--default-file-touch-mode`, `TIDE_IMPORT_IMAGE`, `TIDE_REPORTER_IMAGE` and
+`TIDE_DEFAULT_{MODEL,VENDOR}_{MILESTONE,PHASE,PLAN}` wiring.
+
+On 2026-12-22 the user authorized the `values.yaml` contract change that
+follows from the removal:
+
+- Removed keys: `plannerConcurrency`,
+  `maxConcurrentReconciles.{milestone,phase,plan,wave}` (`stage: 8` is now
+  explicit), `planAdmission.fileTouchMode`, `images.tideReporter`,
+  `images.tideImport`, `subagent.levels.{milestone,phase,plan}`,
+  `subagent.verify.levels.{plan,phase,milestone,project}`,
+  `subagent.verify.levels.task.{enabled,maxIterations,onExhaustion}` (only the
+  Task check panel is read) and every
+  `subagent.{generateFilter,tournament}.levels` entry, which now default to
+  `{}`. The manager rejects a removed level key in those three maps at startup
+  rather than ignoring it. The reporter and import binaries, images and RBAC
+  are deleted: nothing dispatches them.
+- `stageAdmissionEnabled` and `stageDispatchEnabled` default to true, and an
+  empty `controllerManager.manager.env.watchNamespace` resolves to the release
+  namespace, so a default install starts work. The switches remain an operator
+  pause.
+
+Rejected alternatives for the default:
+
+- **Keep both switches off.** A default install would accept no work, which
+  only made sense while legacy mode ran by default.
+- **Run the Stage runtime across all namespaces when `watchNamespace` is
+  empty.** The manager and admission webhooks confine Stage work to one exact
+  namespace, which is how every qualification ran; a cluster-wide runtime is
+  unqualified and would change admission scoping, not just a default.
+- **Fail the render until an operator sets `watchNamespace`.** Correct but
+  leaves the default install unable to start work, the problem being solved.

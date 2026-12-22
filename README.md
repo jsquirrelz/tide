@@ -32,9 +32,11 @@ checks and retained evidence determine whether a Task or Stage can be accepted.
 The read-only workbench can show the selected
 revision and the operator command needed to approve it.
 
-Stage admission and dispatch are opt-in during qualification. Both Helm values
-(`stageAdmissionEnabled`, `stageDispatchEnabled`) default to false. Admission
-rejects a Project without `topologyMode: stages`. The earlier
+Stages are the only model. The chart enables Stage admission and dispatch by
+default (`stageAdmissionEnabled`, `stageDispatchEnabled`; set either false to
+pause new work) and runs Projects in one namespace,
+`controllerManager.manager.env.watchNamespace` (the release namespace when
+empty). Admission rejects a Project without `topologyMode: stages`. The earlier
 Milestone/Phase/Plan/Wave hierarchy was removed; see
 [legacy-hierarchy-removal.md](docs/design/tide-reimagined/legacy-hierarchy-removal.md).
 
@@ -60,8 +62,10 @@ kubectl -n cert-manager rollout status deployment/cert-manager-webhook --timeout
 # Install CRDs first, then the controller/dashboard chart.
 helm install tide-crds oci://ghcr.io/jsquirrelz/tide-charts/tide-crds \
   --version "${VERSION}" -n tide-system --create-namespace
+# The manager runs Projects in one namespace; point it at the sample's.
 helm install tide oci://ghcr.io/jsquirrelz/tide-charts/tide \
-  --version "${VERSION}" -n tide-system
+  --version "${VERSION}" -n tide-system \
+  --set controllerManager.manager.env.watchNamespace=tide-sample-small
 
 kubectl rollout status deployment/tide-controller-manager -n tide-system --timeout=5m
 kubectl rollout status deployment/tide-dashboard -n tide-system --timeout=5m
@@ -79,10 +83,10 @@ type: Opaque
 data: { TIDE_SIGNING_KEY: ${SIGNING_KEY} }
 EOF
 
-# With the default chart, Stage admission is off: the Project is admitted and
-# reports why it is held.
-kubectl wait --for=jsonpath='{.status.conditions[?(@.type=="StageReady")].reason}'=StageRuntimeUnavailable \
-  project/small-project -n tide-sample-small --timeout=5m
+# The stub subagent answers every dispatch; the Project reports StageReady
+# once every root Stage is accepted.
+kubectl wait --for=condition=StageReady project/small-project \
+  -n tide-sample-small --timeout=10m
 ```
 
 To inspect the run visually:

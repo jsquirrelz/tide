@@ -23,11 +23,12 @@ canned envelopes regardless of the request shape.
 - Zero LLM API calls. Zero network traffic outside the cluster.
 - Zero cost. Repeatable. Safe to run on any TIDE-equipped cluster.
 
-With the default chart (`stageAdmissionEnabled: false`), the controller admits
-the Project and reports `StageReady=False` with reason
-`StageRuntimeUnavailable`. That confirms CRD admission, the validating webhook
-and controller wiring without paying for an LLM round-trip. It's the first
-step a new operator takes after `helm install`.
+Install the chart with
+`--set controllerManager.manager.env.watchNamespace=tide-sample-small` so the
+manager runs this namespace. The stub answers every dispatch, so the Project
+reaches `StageReady=True` without paying for an LLM round-trip. That confirms
+CRD admission, the validating webhook, controller wiring and dispatch. It's the
+first step a new operator takes after `helm install`.
 
 ## On the sentinel targetRepo
 
@@ -58,8 +59,8 @@ See [docs/INSTALL.md](../../../docs/INSTALL.md) for the full install recipe.
 ## Apply
 
 The sample is a single multi-doc YAML file: Namespace + the Phase 8/9
-per-namespace dependencies (`tide-projects` PVC, `tide-subagent` and
-`tide-reporter` ServiceAccounts + reporter RBAC, a throwaway PVC-warmup pod
+per-namespace dependencies (`tide-projects` PVC, the `tide-subagent`
+ServiceAccount, a throwaway PVC-warmup pod
 for WaitForFirstConsumer storage classes) + the Project itself.
 
 ```bash
@@ -87,11 +88,11 @@ EOF
 tide watch small-project -n tide-sample-small
 ```
 
-Or wait for the held condition explicitly:
+Or wait for acceptance explicitly:
 
 ```bash
-kubectl wait --for=jsonpath='{.status.conditions[?(@.type=="StageReady")].reason}'=StageRuntimeUnavailable \
-  project/small-project -n tide-sample-small --timeout=5m
+kubectl wait --for=condition=StageReady project/small-project \
+  -n tide-sample-small --timeout=10m
 ```
 
 If the condition never appears, see Troubleshooting below.

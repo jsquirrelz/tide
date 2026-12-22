@@ -68,56 +68,6 @@ metadata:
   # this Project declares no spec.git block, so clone/push Jobs never dispatch.
 ---
 apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: tide-reporter
-  namespace: tide-sample-small
-  labels:
-    app.kubernetes.io/name: tide
-    app.kubernetes.io/managed-by: tide-sample
-    tideproject.k8s/sample: small
-  # Identity for the in-namespace reader Job (cmd/tide-reporter, plan 09-04)
-  # that materializes child CRs from the planner's out.json.
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: tide-reporter
-  namespace: tide-sample-small
-  labels:
-    app.kubernetes.io/name: tide
-    app.kubernetes.io/managed-by: tide-sample
-    tideproject.k8s/sample: small
-rules:
-  # Least-privilege mirror of the chart's tide-reporter Role in tide-system
-  # (list backs the materializer idempotency guard; get projects resolves the
-  # parent UID). No watch/update/delete/patch, no secrets, no core resources.
-  - apiGroups: ["tideproject.k8s"]
-    resources: ["milestones", "phases", "plans", "tasks", "waves"]
-    verbs: ["create", "get", "list"]
-  - apiGroups: ["tideproject.k8s"]
-    resources: ["projects"]
-    verbs: ["get"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: tide-reporter
-  namespace: tide-sample-small
-  labels:
-    app.kubernetes.io/name: tide
-    app.kubernetes.io/managed-by: tide-sample
-    tideproject.k8s/sample: small
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: tide-reporter
-subjects:
-  - kind: ServiceAccount
-    name: tide-reporter
-    namespace: tide-sample-small
----
-apiVersion: v1
 kind: Pod
 metadata:
   name: tide-pvc-warmup

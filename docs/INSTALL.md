@@ -129,7 +129,8 @@ kind create cluster --name tide
 helm install tide-crds oci://ghcr.io/jsquirrelz/tide-charts/tide-crds \
     --version 0.0.11 -n tide-system --create-namespace
 helm install tide oci://ghcr.io/jsquirrelz/tide-charts/tide \
-    --version 0.0.11 -n tide-system
+    --version 0.0.11 -n tide-system \
+    --set controllerManager.manager.env.watchNamespace=tide-sample-small
 kubectl wait --for=condition=Available deploy/tide-controller-manager \
     -n tide-system --timeout=5m
 ```
@@ -148,12 +149,20 @@ For contributors or air-gapped environments that have already cloned this repo:
 git clone https://github.com/jsquirrelz/tide && cd tide
 kind create cluster --name tide
 helm install tide-crds ./charts/tide-crds -n tide-system --create-namespace
-helm install tide ./charts/tide -n tide-system
+helm install tide ./charts/tide -n tide-system \
+    --set controllerManager.manager.env.watchNamespace=tide-sample-small
 kubectl wait --for=condition=Available deploy/tide-controller-manager \
     -n tide-system --timeout=5m
 ```
 
 Both paths ship identical chart bundles at the same `--version 0.0.11`; the OCI path is preferred for fresh installs because it avoids cloning the entire repo just to get the charts.
+
+The manager runs Projects in exactly one namespace,
+`controllerManager.manager.env.watchNamespace`, which is the release namespace
+when empty; the commands above point it at the small sample's namespace. Stage
+admission and dispatch are on by default. Setting `stageAdmissionEnabled` or
+`stageDispatchEnabled` to false pauses new Projects and revisions or new
+billable Jobs; admitted work still settles.
 
 ### Verifying the install
 
@@ -252,7 +261,7 @@ kubectl create secret generic tide-otlp-headers -n tide-system \
     --from-literal=OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer ${PHOENIX_API_KEY}"
 ```
 
-Reporter Jobs — which export the Task-level LLM spans (message-array
+Dispatch Jobs — which export the Task-level LLM spans (message-array
 content, per-call attributes) — run in each **Project's namespace**, not
 `tide-system`. So the same Secret must also exist there, under the same
 name, mirroring the [signing-key mirror](#provider-secret-anthropic_api_key)
@@ -265,10 +274,10 @@ kubectl create secret generic tide-otlp-headers --namespace tide-sample-medium \
     --from-literal=OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer ${PHOENIX_API_KEY}"
 ```
 
-Omitting this mirror doesn't break anything structurally — the reporter's
+Omitting this mirror doesn't break anything structurally — the Job's
 `secretKeyRef` is Optional — but its spans go out unauthenticated and an
 auth-ON Phoenix silently drops them (dark traces, visible only in the
-reporter pod's own logs; see [docs/observability.md](observability.md#tracing)
+Job pod's own logs; see [docs/observability.md](observability.md#tracing)
 for the full exposure-posture and degrade-behavior writeup).
 
 Wire TIDE at Phoenix's OTLP gRPC endpoint and the headers Secret:
@@ -376,8 +385,8 @@ spec:
 ```
 
 Before applying a real Project, the Project's namespace must be bootstrapped with the
-per-namespace resources (subagent ServiceAccount, RWX workspace PVC, signing key, push/
-reporter RBAC) — see **[Bootstrapping a Project namespace](#bootstrapping-a-project-namespace)**
+per-namespace resources (subagent ServiceAccount, RWX workspace PVC, signing key, push
+RBAC) — see **[Bootstrapping a Project namespace](#bootstrapping-a-project-namespace)**
 below. And read the **[Production checklist](production.md)** before pointing TIDE at a
 repo that matters.
 
@@ -385,19 +394,17 @@ repo that matters.
 
 ## Bootstrapping a Project namespace
 
-The Helm chart provisions the workspace PVC, the subagent/push/reporter ServiceAccounts,
+The Helm chart provisions the workspace PVC, the subagent/push ServiceAccounts,
 and their RBAC **in `tide-system`**. A Project that runs in a *different* namespace (the
 recommended pattern — one namespace per Project/tenant) needs those same resources
-**mirrored into the Project's namespace**, or the clone/subagent/push/reporter Jobs fail
-to schedule (e.g. `serviceaccount "tide-push" not found`, or the reporter can't create
-child CRDs). The required set per namespace:
+**mirrored into the Project's namespace**, or the clone/subagent/push Jobs fail
+to schedule (e.g. `serviceaccount "tide-push" not found`). The required set per namespace:
 
 | Resource | Purpose |
 |----------|---------|
 | `tide-projects` PVC | Shared workspace for clone/subagent/push Jobs. **Production: `ReadWriteMany`** (multiple Jobs mount it concurrently) — needs an RWX StorageClass (see [docs/rwx-drivers.md](rwx-drivers.md)). On kind/minikube (RWO only) use `ReadWriteOnce` and run a single Task at a time. |
 | `tide-subagent` SA | Identity the authoring/executor subagent pods run as. |
 | `tide-push` SA + Role + RoleBinding | Identity for clone/push Jobs; Role grants `get` on Secrets (to read the git-creds Secret). |
-| `tide-reporter` SA + Role + RoleBinding | Identity for the in-namespace reader Job; Role grants `create/get/list` on the 5 child CRD kinds + `get` on projects. |
 | `tide-signing-key` Secret | Cluster-unique signing key — **copied from `tide-system`** (not generated per namespace). |
 
 The bundled `examples/projects/medium/per-namespace-resources.yaml` is the canonical
@@ -446,7 +453,7 @@ kubectl wait --for=condition=StageReady project/small-project \
 ```
 
 The sample's multi-doc YAML carries the rest of the per-namespace bootstrap
-(`tide-projects` PVC, `tide-subagent`/`tide-reporter` ServiceAccounts + RBAC,
+(`tide-projects` PVC, the `tide-subagent` ServiceAccount,
 and a throwaway PVC-warmup pod for WaitForFirstConsumer storage classes) —
 only the signing-key copy above is dynamic.
 
@@ -457,9 +464,9 @@ project.tideproject.k8s/small-project condition met
 ```
 
 `StageReady=True` with reason `StageProjectAccepted` means every root Stage was
-accepted. A release installed with `stageAdmissionEnabled=false` (the chart
-default) starts no new work: the Project waits at `StageReady=False`, reason
-`StageRuntimeUnavailable`.
+accepted. A release with `stageAdmissionEnabled=false` or
+`stageDispatchEnabled=false` (an operator pause) starts no new work: the Project
+waits at `StageReady=False`, reason `StageRuntimeUnavailable`.
 
 This is also the timer-stop signal for the `make dry-run-v1` CI gate (see [docs/live-e2e.md](live-e2e.md) for the gate posture). If it completes on your install, the dispatch path is wired correctly end-to-end.
 
@@ -489,7 +496,7 @@ This section is for maintainers who are cutting releases or verifying the pre-pu
 
 ### What publishes
 
-The 9 TIDE component images are published to `ghcr.io/jsquirrelz/` as multi-arch (`linux/amd64` + `linux/arm64`) OCI images:
+The 7 TIDE component images are published to `ghcr.io/jsquirrelz/` as multi-arch (`linux/amd64` + `linux/arm64`) OCI images:
 
 | Image name | Source Dockerfile |
 |------------|-------------------|
@@ -498,8 +505,6 @@ The 9 TIDE component images are published to `ghcr.io/jsquirrelz/` as multi-arch
 | `ghcr.io/jsquirrelz/tide-stub-subagent` | `images/stub-subagent/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-credproxy` | `images/credproxy/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-push` | `images/tide-push/Dockerfile` |
-| `ghcr.io/jsquirrelz/tide-reporter` | `images/tide-reporter/Dockerfile` |
-| `ghcr.io/jsquirrelz/tide-import` | `images/tide-import/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-langgraph-verifier` | `cmd/tide-langgraph-verifier/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-egress-proxy` | `images/tide-egress-proxy/Dockerfile` |
 
@@ -511,13 +516,13 @@ Run order for a full release tag (e.g. `v0.0.11`):
 
 ```
 helmify-verify
-    ├── build-images   (parallel with pre-flight — builds + pushes all 9 images)
+    ├── build-images   (parallel with pre-flight — builds + pushes all 7 images)
     └── pre-flight
             └── release
                     └── chart-publish   (after both build-images and release succeed)
 ```
 
-The chart is only published after all 9 `build-images` matrix legs succeed — images are always pushed before the chart (D-04).
+The chart is only published after all 7 `build-images` matrix legs succeed — images are always pushed before the chart (D-04).
 
 **Image tag convention:** The `build-images` job strips the `v` prefix from the git tag via `${GITHUB_REF_NAME#v}`, so `v0.0.11` produces image tag `0.0.11`. This matches the Helm chart `appVersion` exactly — the chart's `| default .Chart.AppVersion` fallback and the published image tags resolve to the same string without any manual alignment.
 

@@ -81,7 +81,7 @@ python3 -B scripts/stage-qualification-flow/flow.py execute \
   --kubeconfig /abs/kubeconfig --context kind-qualify --node-uid <node metadata.uid> \
   --namespace tide-flow --tide /abs/bin/tide --root /abs/evidence/flow-<date> \
   --image manager=REF@sha256:… --image dashboard=… --image worker=… --image credproxy=… \
-  --image push=… --image reporter=… --image import=… --image stub=… --image git-http=…
+  --image push=… --image stub=… --image git-http=…
 ```
 
 Build and pin the `--image` set, and the `tide` binary, with

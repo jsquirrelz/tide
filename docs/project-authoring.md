@@ -50,12 +50,12 @@ A supplied plan must match the binding in its sealed parent, including
 the plan digest and committed children. Review the current revision with
 [`tide approve`](cli.md) when approval is required.
 
-The chart defaults to `stageAdmissionEnabled: false` and
-`stageDispatchEnabled: false`. Enabling either requires a single namespace in
-`controllerManager.manager.env.watchNamespace`. Admission controls new Stage
-Projects and revision seals. Dispatch controls new execution. Existing
-obligations still require settlement after either switch is disabled.
-Full runtime qualification and the rollout decision are pending.
+The chart defaults to `stageAdmissionEnabled: true` and
+`stageDispatchEnabled: true` and runs Projects in one namespace,
+`controllerManager.manager.env.watchNamespace` (the release namespace when
+empty). Admission controls new Stage Projects and revision seals. Dispatch
+controls new execution. Either switch set to false is an operator pause:
+existing obligations still settle, and re-enabling resumes new work.
 
 ### Existing Projects
 

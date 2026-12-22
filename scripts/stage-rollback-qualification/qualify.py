@@ -86,7 +86,7 @@ def same(message, before, after):
         raise Mismatch(message, before, after)
 
 
-ROLES = ('manager', 'dashboard', 'worker', 'credproxy', 'push', 'reporter', 'import', 'stub', 'git-http')
+ROLES = ('manager', 'dashboard', 'worker', 'credproxy', 'push', 'stub', 'git-http')
 # The first configuration carries the import. Each one interrupts a fresh
 # executor, since a settled one proves nothing about recovery.
 CONFIGURATIONS = (('admission-off', False, True), ('dispatch-off', True, False), ('both-off', False, False))
@@ -190,8 +190,7 @@ def chart_values(target, admission, dispatch, dashboard=True):
         stageAdmissionEnabled=admission, stageDispatchEnabled=dispatch,
         controllerManager=dict(manager=dict(image=image['manager'], env=dict(watchNamespace=target.namespace))),
         dashboard=dict(enabled=dashboard, image=image['dashboard']),
-        images=dict(credProxy=image['credproxy'], tidePush=image['push'], tideReporter=image['reporter'],
-                    tideImport=image['import'], stubSubagent=image['stub'],
+        images=dict(credProxy=image['credproxy'], tidePush=image['push'], stubSubagent=image['stub'],
                     tideLanggraph=image['worker'], tideLanggraphVerifier=image['worker']),
         # Chart-level verification would call a paid provider. Stage verification
         # follows each Project's own policy instead of these levels.

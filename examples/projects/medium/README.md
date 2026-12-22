@@ -18,9 +18,9 @@ bounded outcome as a Stage (add `FormattedNow() string` alongside the existing
 (`claude-haiku-4-5`), and push the artifacts back on a per-run branch.
 
 It is a Stage Project (`topologyMode: stages`). The controller must run with
-`stageAdmissionEnabled` and `stageDispatchEnabled` set and
-`controllerManager.manager.env.watchNamespace: tide-sample-medium`; otherwise
-the Project holds at `StageReady=False/StageRuntimeUnavailable`.
+`controllerManager.manager.env.watchNamespace: tide-sample-medium` and neither
+Stage switch paused; a paused manager holds the Project at
+`StageReady=False/StageRuntimeUnavailable`.
 
 Unlike the small ($0 stub) sample, this sample uses real LLM calls and a
 real git round-trip — but the entire git transport stays inside the cluster.

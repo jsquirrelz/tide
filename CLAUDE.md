@@ -18,7 +18,7 @@ Always confirm or refuse first:
 - `git push` of any kind, `git push --force`, history rewrites, `git reset --hard` outside a worktree's own correction.
 - `kind delete cluster` outside an explicit clean-rerun sequence.
 - `rm -rf` on `.git/`, `.planning/`, `.claude/` or anything holding uncommitted work.
-- Runtime enablement (`stageAdmissionEnabled`, `stageDispatchEnabled`) and production deployment are separate, explicit decisions. The switches pause Stage work; they never roll back to the removed hierarchy, which has no runtime to return to.
+- Production deployment is a separate, explicit decision. The chart enables `stageAdmissionEnabled` and `stageDispatchEnabled` by default; setting either false pauses Stage work and never rolls back to the removed hierarchy, which has no runtime to return to.
 - `kubectl delete crd` of the retained Milestone, Phase, Plan or Wave CRDs: it deletes every stored object of those kinds, irreversibly.
 
 ## Conventions
@@ -70,6 +70,6 @@ The subagent runtime is the unified LangGraph image (`cmd/tide-langgraph-verifie
 - `internal/credproxy/` + `cmd/credproxy/` — provider-credential relay inside each dispatch pod.
 - `pkg/dispatch/` — the EnvelopeIn/EnvelopeOut wire contract shared by Go and Python; `pkg/git/` — integration and retained refs.
 - `cmd/tide/` — the CLI (`resume`, `rescope`, `cull`, `watch`, …; see `docs/cli.md`); `cmd/manager/`; `cmd/dashboard/` serves the read-only workbench (embedded build; never hand-edit `embed/dist`).
-- `cmd/tide-push/`, `cmd/tide-reporter/` — in-namespace helper Jobs. `cmd/tide-import/` has no dispatcher since the hierarchy removal; it and its image remain only while `values.yaml` names `images.tideImport`.
+- `cmd/tide-push/` — the in-namespace helper Job (clone and push); Stages create child objects in the controller.
 
 Voice in docs is tight and declarative. When a doc argues a design choice, record the rejected alternatives, not just the winner.

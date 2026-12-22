@@ -3,8 +3,10 @@
 **Audience:** Operators trying TIDE end-to-end against three cost tiers.
 
 **Status:** Three cost-spectrum samples (D-B1), all Stage Projects
-(`topologyMode: stages`). Stage admission and dispatch must be enabled in the
-chart for a sample to run past `StageReady=False/StageRuntimeUnavailable`; see
+(`topologyMode: stages`). The manager must watch the sample's namespace
+(`controllerManager.manager.env.watchNamespace`); a paused manager
+(`stageAdmissionEnabled` or `stageDispatchEnabled` false) holds the sample at
+`StageReady=False/StageRuntimeUnavailable`; see
 [docs/project-authoring.md](../../docs/project-authoring.md#new-stage-projects).
 
 **Scope of this doc:**

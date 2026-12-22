@@ -1317,8 +1317,7 @@ func TestBuildJobSpec_OTLPEndpointEnvPresentWhenSet(t *testing.T) {
 // TestBuildJobSpec_OTLPHeadersSecretEnvPresentWhenSet verifies that
 // OTLPEndpoint + OTLPHeadersSecret together stamp OTEL_EXPORTER_OTLP_HEADERS
 // sourced via secretKeyRef {name: OTLPHeadersSecret, key:
-// OTEL_EXPORTER_OTLP_HEADERS, Optional: true} — mirrors
-// reporter_jobspec.go's ReporterOTLPHeadersSecretKey contract; degrades to
+// OTEL_EXPORTER_OTLP_HEADERS, Optional: true}; degrades to
 // unauthenticated export rather than blocking dispatch when the secret is
 // absent at runtime.
 func TestBuildJobSpec_OTLPHeadersSecretEnvPresentWhenSet(t *testing.T) {
