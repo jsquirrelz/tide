@@ -162,6 +162,9 @@ def summarize_tool(kind, log, code):
         ran = re.findall(r"^Ran (\d+) of \d+ Specs", text, re.M)
         ok = code == 0 and "SUCCESS!" in text and bool(ran) and int(ran[-1]) > 0
         tail = [next((line for line in reversed(text.splitlines()) if line.startswith("Ran ")), tail[0])]
+    elif kind == "command":
+        failed = []
+        ok = code == 0
     else:
         failed = re.findall(r"^\s*(?:FAIL|×) (.+)$", text, re.M)
         ok = code == 0 and re.search(r"Tests\s+\d+ passed", text) is not None
@@ -172,24 +175,39 @@ def summarize_tool(kind, log, code):
 
 
 class Processes:
-    """The running groups, so a fail-fast run can stop the rest."""
+    """The running groups, so a fail-fast run can stop the rest.
 
-    def __init__(self):
-        self.lock = threading.Lock()
+    With a CPU budget, a group starts only while the declared costs of the
+    running groups leave room for its own; a group costing more than the
+    whole budget runs alone.
+    """
+
+    def __init__(self, budget=None):
+        self.lock = threading.Condition()
         self.running = {}
+        self.costs = {}
+        self.used = 0
+        self.budget = budget
         self.stopped = False
 
-    def start(self, name, command, **kwargs):
+    def start(self, name, command, cost=1, **kwargs):
         with self.lock:
+            if self.budget is not None:
+                cost = min(cost, self.budget)
+                self.lock.wait_for(lambda: self.stopped or self.used + cost <= self.budget)
             if self.stopped:
                 return None
             process = subprocess.Popen(command, start_new_session=True, **kwargs)
             self.running[name] = process
+            self.costs[name] = cost
+            self.used += cost
             return process
 
     def finish(self, name):
         with self.lock:
             self.running.pop(name, None)
+            self.used -= self.costs.pop(name, 0)
+            self.lock.notify_all()
 
     def stop(self):
         with self.lock:
@@ -199,17 +217,19 @@ class Processes:
                     os.killpg(process.pid, signal.SIGTERM)
                 except ProcessLookupError:
                     pass
+            self.lock.notify_all()
 
 
-def execute(processes, directory, name, kind, cwd, command, env):
+def execute(processes, directory, name, kind, cwd, command, env, cost=1):
     log = directory / f"{name}.{'jsonl' if kind == 'go' else 'log'}"
     stderr = directory / f"{name}.stderr"
-    start = time.monotonic()
+    queued = time.monotonic()
     with log.open("w") as out, stderr.open("w") as err:
-        process = processes.start(name, command, cwd=cwd, env=env, stdout=out,
+        process = processes.start(name, command, cost, cwd=cwd, env=env, stdout=out,
                                   stderr=err if kind == "go" else subprocess.STDOUT)
+        start = time.monotonic()
         if process is None:
-            return name, None, "NOT RUN (an earlier group failed)", 0.0
+            return name, None, "NOT RUN (an earlier group failed)", 0.0, start - queued
         code = process.wait()
         processes.finish(name)
     if kind == "go":
@@ -221,7 +241,41 @@ def execute(processes, directory, name, kind, cwd, command, env):
             ok, details = True, "PASS" + details[len("FAIL"):].replace("first error:", "recovered panic output:")
     else:
         ok, details = summarize_tool(kind, log, code)
-    return name, ok, details, time.monotonic() - start
+    return name, ok, details, time.monotonic() - start, start - queued
+
+
+def run(title, selected, directory, env, fail_fast=False, budget=None, costs=None):
+    """Run every group concurrently within the CPU budget; print each group's
+    wall time and the overall total, and return the gate's exit status."""
+    costs = costs or {}
+    start = time.monotonic()
+    success = True
+    timings = {}
+    processes = Processes(budget)
+    with concurrent.futures.ThreadPoolExecutor(len(selected)) as pool:
+        futures = [pool.submit(execute, processes, directory, name, kind, cwd, command, env, costs.get(name, 1))
+                   for name, kind, cwd, command in selected]
+        try:
+            for future in concurrent.futures.as_completed(futures):
+                name, ok, details, elapsed, queued = future.result()
+                if ok is None or (fail_fast and processes.stopped and not success):
+                    print(f"{name}: stopped after an earlier failure", flush=True)
+                    continue
+                waited = f" (queued {queued:.1f}s)" if queued >= 1 else ""
+                print(f"{name}: {details}\n  elapsed: {elapsed:.1f}s{waited}", flush=True)
+                timings[name] = round(elapsed, 1)
+                success &= ok
+                if not ok and fail_fast:
+                    processes.stop()
+        except KeyboardInterrupt:
+            # Groups run in their own sessions and miss the terminal's interrupt.
+            processes.stop()
+            raise
+    wall = time.monotonic() - start
+    print(f"{title}: {'PASS' if success else 'FAIL'} wall={wall:.1f}s", flush=True)
+    (directory / "summary.json").write_text(json.dumps(
+        {"pass": success, "wallSeconds": round(wall, 1), "groupSeconds": timings}) + "\n")
+    return 0 if success else 1
 
 
 def main():
@@ -257,32 +311,7 @@ def main():
                     for name, kind, cwd, command in selected]
     for name, _, cwd, command in selected:
         print(f"{name}: (cd {cwd.relative_to(ROOT) or '.'}) {shlex.join(command)[:400]}", flush=True)
-    start = time.monotonic()
-    success = True
-    processes = Processes()
-    with concurrent.futures.ThreadPoolExecutor(len(selected)) as pool:
-        futures = [pool.submit(execute, processes, directory, name, kind, cwd, command, env)
-                   for name, kind, cwd, command in selected]
-        try:
-            for future in concurrent.futures.as_completed(futures):
-                name, ok, details, elapsed = future.result()
-                if ok is None or (fail_fast and processes.stopped and not success):
-                    print(f"{name}: stopped after an earlier failure", flush=True)
-                    continue
-                print(f"{name}: {details}\n  elapsed: {elapsed:.1f}s", flush=True)
-                success &= ok
-                if not ok and fail_fast:
-                    processes.stop()
-        except KeyboardInterrupt:
-            # Groups run in their own sessions and miss the terminal's interrupt.
-            processes.stop()
-            raise
-    wall = time.monotonic() - start
-    summary = f"pre-live gate: {'PASS' if success else 'FAIL'} wall={wall:.1f}s"
-    print(summary, flush=True)
-    (directory / "summary.json").write_text(json.dumps({"pass": success, "wallSeconds": round(wall, 1)}) + "\n")
-    return 0 if success else 1
-
+    return run("pre-live gate", selected, directory, env, fail_fast)
 
 if __name__ == "__main__":
     sys.exit(main())

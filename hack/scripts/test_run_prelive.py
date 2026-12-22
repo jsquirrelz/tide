@@ -1,7 +1,12 @@
 """Offline checks for the pre-live gate's selection and summaries."""
 
+import contextlib
+import io
+import json
+import os
 from pathlib import Path
 import re
+import sys
 import tempfile
 import unittest
 
@@ -105,10 +110,57 @@ class ToolSummary(unittest.TestCase):
         self.assertIn("Ran 50 of 484 Specs", details)
         self.assertFalse(self.summary("ginkgo", "Ran 0 of 484 Specs\nSUCCESS!\n", 0)[0])
 
+    def test_command(self):
+        self.assertTrue(self.summary("command", "", 0)[0])
+        self.assertFalse(self.summary("command", "vet: x.go:1: bad\n", 1)[0])
+
     def test_watchdog(self):
         ok, details = self.summary("vitest", "", 124)
         self.assertFalse(ok)
         self.assertIn("TIMEOUT", details)
+
+
+class Runner(unittest.TestCase):
+    """The concurrent runner, driven by short local commands."""
+
+    def run_groups(self, groups, budget, costs):
+        script = ("import sys, time; print(time.time(), flush=True); time.sleep(0.3); "
+                  "print(time.time(), flush=True); sys.exit(int(sys.argv[1]))")
+        selected = [(name, "command", Path.cwd(), [sys.executable, "-c", script, str(code)])
+                    for name, code in groups]
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()) as out:
+            code = run_prelive.run("gate", selected, Path(directory), dict(os.environ), budget=budget, costs=costs)
+            spans = {name: tuple(map(float, (Path(directory) / f"{name}.log").read_text().split()))
+                     for name, _ in groups}
+            summary = json.loads((Path(directory) / "summary.json").read_text())
+        return code, spans, summary, out.getvalue()
+
+    def peak(self, spans, costs):
+        return max(sum(costs.get(other, 1) for other, (start, end) in spans.items() if start <= at < end)
+                   for at, _ in spans.values())
+
+    def test_budget_bounds_concurrent_cost(self):
+        costs = {"a": 2, "b": 1, "c": 1, "d": 2}
+        code, spans, summary, out = self.run_groups([(n, 0) for n in "abcd"], 3, costs)
+        self.assertEqual(code, 0)
+        self.assertLessEqual(self.peak(spans, costs), 3)
+        self.assertEqual(set(summary["groupSeconds"]), set("abcd"))
+        self.assertTrue(summary["pass"])
+        self.assertRegex(out, r"gate: PASS wall=\d+\.\ds")
+        self.assertRegex(out, r"(?m)^  elapsed: \d+\.\ds")
+
+    def test_group_over_budget_runs_alone(self):
+        costs = {"big": 8}
+        code, spans, _, _ = self.run_groups([("big", 0), ("small", 0)], 2, costs)
+        self.assertEqual(code, 0)
+        (big_start, big_end), (small_start, small_end) = spans["big"], spans["small"]
+        self.assertTrue(small_start >= big_end or big_start >= small_end)
+
+    def test_any_failed_group_fails_the_gate(self):
+        code, _, summary, out = self.run_groups([("good", 0), ("bad", 1)], None, {})
+        self.assertEqual(code, 1)
+        self.assertFalse(summary["pass"])
+        self.assertIn("bad: FAIL exit=1", out)
 
 
 if __name__ == "__main__":
