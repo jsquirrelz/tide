@@ -83,30 +83,29 @@ func makeRekeyTable(t *testing.T, entries []rekeyEntry) []byte {
 	return data
 }
 
-// planSpecRaw returns a JSON RawMessage for a PlanSpec with phaseRef.
-func planSpecRaw(t *testing.T, phaseRef string) json.RawMessage {
+// taskSpecRaw returns a JSON RawMessage for a TaskSpec with planRef.
+func taskSpecRaw(t *testing.T, planRef string) json.RawMessage {
 	t.Helper()
 	raw, err := json.Marshal(map[string]any{
-		"phaseRef": phaseRef,
+		"planRef": planRef,
 	})
 	if err != nil {
-		t.Fatalf("Marshal planSpec: %v", err)
+		t.Fatalf("Marshal taskSpec: %v", err)
 	}
 	return json.RawMessage(raw)
 }
 
-// planSpecRawWithExtras returns a JSON RawMessage for a PlanSpec with extra fields
-// (objective, wave, filesTouched) that should be stripped by schema conversion.
-func planSpecRawWithExtras(t *testing.T, phaseRef string) json.RawMessage {
+// taskSpecRawWithExtras returns a JSON RawMessage for a TaskSpec with extra
+// fields (objective, wave) that schema conversion strips.
+func taskSpecRawWithExtras(t *testing.T, planRef string) json.RawMessage {
 	t.Helper()
 	raw, err := json.Marshal(map[string]any{
-		"phaseRef":     phaseRef,
-		"objective":    "some planning objective",
-		"wave":         2,
-		"filesTouched": []string{"cmd/foo/main.go"},
+		"planRef":   planRef,
+		"objective": "some planning objective",
+		"wave":      2,
 	})
 	if err != nil {
-		t.Fatalf("Marshal planSpec with extras: %v", err)
+		t.Fatalf("Marshal taskSpec with extras: %v", err)
 	}
 	return json.RawMessage(raw)
 }
@@ -126,12 +125,12 @@ func TestRunHappyCopy(t *testing.T) {
 		ExitCode:   0,
 		ChildCount: 1,
 		ChildCRDs: []pkgdispatch.ChildCRDSpec{
-			{Kind: "Plan", Name: "plan-01", Spec: runtime.RawExtension{Raw: planSpecRaw(t, "phase-01")}},
+			{Kind: "Task", Name: "task-01", Spec: runtime.RawExtension{Raw: taskSpecRaw(t, "plan-01")}},
 		},
 	}
 	writeEnvelopeOut(t, oldWS, oldUID, env)
 	writeInJSON(t, oldWS, oldUID)
-	writeChildJSON(t, oldWS, oldUID, "plan-01.json", []byte(`{"kind":"Plan","name":"plan-01","spec":{"phaseRef":"phase-01"}}`))
+	writeChildJSON(t, oldWS, oldUID, "task-01.json", []byte(`{"kind":"Task","name":"task-01","spec":{"planRef":"plan-01"}}`))
 
 	table := makeRekeyTable(t, []rekeyEntry{{FQName: "milestone-01/plan-01", OldUID: oldUID, NewUID: newUID}})
 
@@ -162,8 +161,8 @@ func TestRunHappyCopy(t *testing.T) {
 	}
 
 	// Verify child was copied.
-	if _, err := os.Stat(filepath.Join(newWS, "envelopes", newUID, "children", "plan-01.json")); err != nil {
-		t.Errorf("child plan-01.json not copied: %v", err)
+	if _, err := os.Stat(filepath.Join(newWS, "envelopes", newUID, "children", "task-01.json")); err != nil {
+		t.Errorf("child task-01.json not copied: %v", err)
 	}
 
 	// Verify report JSON on stdout contains copied > 0.
@@ -413,15 +412,15 @@ func TestFQNameNoAliasing(t *testing.T) {
 	}
 }
 
-// TestConversionNoOp verifies (f): a Plan child with extra objective/wave/filesTouched
-// round-trips to clean v1alpha3 PlanSpec (only phaseRef/dependsOn survive).
+// TestConversionNoOp verifies (f): a Task child with extra objective/wave
+// round-trips to clean v1alpha3 TaskSpec (only its own fields survive).
 func TestConversionNoOp(t *testing.T) {
 	oldWS := t.TempDir()
 	newWS := t.TempDir()
 	oldUID := "uid-old-conv"
 	newUID := "uid-new-conv"
 
-	rawWithExtras := planSpecRawWithExtras(t, "phase-02")
+	rawWithExtras := taskSpecRawWithExtras(t, "plan-02")
 	env := pkgdispatch.EnvelopeOut{
 		APIVersion: pkgdispatch.APIVersionV1Alpha1,
 		Kind:       pkgdispatch.KindTaskEnvelopeOut,
@@ -429,7 +428,7 @@ func TestConversionNoOp(t *testing.T) {
 		ExitCode:   0,
 		ChildCount: 1,
 		ChildCRDs: []pkgdispatch.ChildCRDSpec{
-			{Kind: "Plan", Name: "plan-conv", Spec: runtime.RawExtension{Raw: rawWithExtras}},
+			{Kind: "Task", Name: "task-conv", Spec: runtime.RawExtension{Raw: rawWithExtras}},
 		},
 	}
 	writeEnvelopeOut(t, oldWS, oldUID, env)
@@ -457,17 +456,14 @@ func TestConversionNoOp(t *testing.T) {
 	// The converted spec should not contain objective/wave/filesTouched.
 	childSpec := got.ChildCRDs[0].Spec.Raw
 	if strings.Contains(string(childSpec), "objective") {
-		t.Errorf("converted Plan spec still contains 'objective': %s", string(childSpec))
+		t.Errorf("converted Task spec still contains 'objective': %s", string(childSpec))
 	}
 	if strings.Contains(string(childSpec), `"wave"`) {
-		t.Errorf("converted Plan spec still contains 'wave': %s", string(childSpec))
+		t.Errorf("converted Task spec still contains 'wave': %s", string(childSpec))
 	}
-	if strings.Contains(string(childSpec), "filesTouched") {
-		t.Errorf("converted Plan spec still contains 'filesTouched': %s", string(childSpec))
-	}
-	// phaseRef must survive.
-	if !strings.Contains(string(childSpec), "phase-02") {
-		t.Errorf("converted Plan spec lost phaseRef value 'phase-02': %s", string(childSpec))
+	// planRef must survive.
+	if !strings.Contains(string(childSpec), "plan-02") {
+		t.Errorf("converted Task spec lost planRef value 'plan-02': %s", string(childSpec))
 	}
 }
 
@@ -480,6 +476,7 @@ func TestKindAllowlistReject(t *testing.T) {
 	}{
 		{"Secret", "Secret"},
 		{"Wave", "Wave"},
+		{"Plan", "Plan"},
 		{"Pod", "Pod"},
 	}
 	for _, tc := range cases {
@@ -570,8 +567,8 @@ func TestCompletenessRejectChildCountMismatch(t *testing.T) {
 		ExitCode:   0,
 		ChildCount: 3, // declared 3
 		ChildCRDs: []pkgdispatch.ChildCRDSpec{
-			{Kind: "Plan", Name: "plan-a", Spec: runtime.RawExtension{Raw: planSpecRaw(t, "phase-01")}},
-			{Kind: "Plan", Name: "plan-b", Spec: runtime.RawExtension{Raw: planSpecRaw(t, "phase-01")}},
+			{Kind: "Task", Name: "task-a", Spec: runtime.RawExtension{Raw: taskSpecRaw(t, "plan-01")}},
+			{Kind: "Task", Name: "task-b", Spec: runtime.RawExtension{Raw: taskSpecRaw(t, "plan-01")}},
 			// only 2 present, declared 3 → mismatch
 		},
 	}

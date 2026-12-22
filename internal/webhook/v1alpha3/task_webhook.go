@@ -29,8 +29,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
-// SetupTaskWebhookWithManager preserves legacy Task admission and uses direct
-// API reads for Stage references. Stage creation remains disabled by default.
+// SetupTaskWebhookWithManager admits only Stage Tasks and uses direct API reads
+// for Stage references. Stage creation remains disabled by default.
 func SetupTaskWebhookWithManager(mgr ctrl.Manager, stageAdmissionNamespace string) error {
 	return ctrl.NewWebhookManagedBy(mgr, &tideprojectv1alpha3.Task{}).
 		WithValidator(&TaskCustomValidator{Reader: mgr.GetAPIReader(), StageAdmissionEnabled: stageAdmissionNamespace != "", StageAdmissionNamespace: stageAdmissionNamespace}).
