@@ -70,6 +70,9 @@ func (r *StageReconciler) admitSuppliedStagePlan(ctx context.Context, scope *tid
 	if err != nil {
 		return err
 	}
+	if err := stageadmission.CheckStageParentSealed(scope, chain); err != nil {
+		return err
+	}
 	project := chain.Project
 	policy := stageadmission.ResolvePolicy(chain.PolicyLayers()...)
 	repo, err := r.stageRepository(scope)

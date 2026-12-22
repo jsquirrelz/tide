@@ -131,6 +131,57 @@ var ErrTaskRevisionSuperseded = Park("TaskRevisionSuperseded", errors.New("TaskR
 // that can still become ready without rescoping.
 var ErrBlockedByCulledScope = Wait("BlockedByCulledScope", 30*time.Second, errors.New("BlockedByCulledScope"))
 
+// ErrParentRevisionUnsealed holds a child whose parent Stage has not yet
+// published the seal of the revision that created it.
+var ErrParentRevisionUnsealed = Wait("ParentRevisionUnsealed", 30*time.Second, errors.New("ParentRevisionUnsealed"))
+
+// CheckTaskParentSealed keeps a Task from acquiring the Project Lease while
+// its parent Stage has not sealed the revision that created it. See
+// checkParentSealed.
+func CheckTaskParentSealed(task *tidev1.Task, ancestry *Ancestry) error {
+	ref := task.Spec.StageRef
+	if ref == nil || ancestry == nil {
+		return nil
+	}
+	return checkParentSealed(ancestry, len(ancestry.Stages)-1, tidev1.StageRevisionKey{Revision: ref.Revision, PlanDigest: ref.PlanDigest})
+}
+
+// CheckStageParentSealed keeps a child Stage from acquiring the Project Lease
+// while its parent Stage has not sealed the revision that created it. A Stage
+// is the last member of its own ancestry. See checkParentSealed.
+func CheckStageParentSealed(scope *tidev1.Stage, ancestry *Ancestry) error {
+	if scope.Spec.ParentRef.Kind != kindStage || ancestry == nil {
+		return nil
+	}
+	ref := scope.Spec.ParentAdmission
+	return checkParentSealed(ancestry, len(ancestry.Stages)-2, tidev1.StageRevisionKey{Revision: ref.Revision, PlanDigest: ref.PlanDigest})
+}
+
+// checkParentSealed holds a child of the Stage at index parent of ancestry
+// while that Stage's current plan is key and no seal of key is recorded.
+// Materialization creates every child and finalizes its dependencies before
+// the parent publishes the seal under the Project Lease; a child that took the
+// Lease to learn it is unsealed only competed with the seal it waits for, and
+// a few such sibling Tasks starved the seal for minutes. The seal wakes the
+// child through its parent's watch. Any other shape (a child of another
+// revision, a rescoping or culled ancestor, a recorded seal that no longer
+// matches) is left to the Lease-held admission check, which alone reports it.
+// A nil result grants no authority: that check repeats the seal verification.
+func checkParentSealed(ancestry *Ancestry, parent int, key tidev1.StageRevisionKey) error {
+	if parent < 0 || parent >= len(ancestry.Stages) || checkCulledScopes(ancestry.Stages) != nil {
+		return nil
+	}
+	scope := ancestry.Stages[parent]
+	plan := scope.Spec.Plan
+	if plan == nil || plan.Revision != key.Revision || plan.Digest != key.PlanDigest {
+		return nil
+	}
+	if admitted := scope.Status.AdmittedRevision; admitted != nil && admitted.Key == key {
+		return nil
+	}
+	return fmt.Errorf("%w: Stage %s revision %d is not sealed yet", ErrParentRevisionUnsealed, scope.Name, plan.Revision)
+}
+
 func checkCulledScopes(scopes []*tidev1.Stage) error {
 	for _, scope := range scopes {
 		if scope == nil {

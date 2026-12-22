@@ -157,6 +157,70 @@ func TestPendingTaskPrerequisiteHoldsWithoutLease(t *testing.T) {
 	}
 }
 
+// A child created for its parent's current revision before the parent sealed
+// it holds without the Project Lease: under the Lease it could only learn the
+// same, and sibling Tasks that took the Lease to learn it starved the seal.
+// Every other shape is left to the Lease-held admission check, which alone
+// reports it.
+func TestUnsealedParentHoldsChildWithoutLease(t *testing.T) {
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "project", UID: "p"}}
+	scope := projectScope(project)
+	digest := strings.Repeat("a", 64)
+	sealed := func(revision int64, planDigest string) *tidev1.StageAdmissionRecord {
+		return &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: revision, PlanDigest: planDigest}, Seal: strings.Repeat("c", 64)}
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(parent *tidev1.Stage, task *tidev1.Task)
+		hold bool
+	}{
+		{"unsealed", nil, true},
+		{"earlier revision sealed", func(parent *tidev1.Stage, task *tidev1.Task) {
+			parent.Status.AdmittedRevision = sealed(1, strings.Repeat("b", 64))
+			parent.Spec.Plan.Revision, task.Spec.StageRef.Revision = 2, 2
+		}, true},
+		{"sealed", func(parent *tidev1.Stage, _ *tidev1.Task) { parent.Status.AdmittedRevision = sealed(1, digest) }, false},
+		{"Task of an earlier revision", func(parent *tidev1.Stage, _ *tidev1.Task) { parent.Spec.Plan.Revision = 2 }, false},
+		{"Task of another plan", func(_ *tidev1.Stage, task *tidev1.Task) { task.Spec.StageRef.PlanDigest = strings.Repeat("b", 64) }, false},
+		{"no plan", func(parent *tidev1.Stage, _ *tidev1.Task) { parent.Spec.Plan = nil }, false},
+		{"culled parent", func(parent *tidev1.Stage, _ *tidev1.Task) {
+			parent.Spec.Cull = &tidev1.StageCull{Target: tidev1.StageRevisionKey{Revision: 1}}
+		}, false},
+		{"not a Stage Task", func(_ *tidev1.Stage, task *tidev1.Task) { task.Spec.StageRef = nil }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parent := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "parent", UID: "s"}, Spec: tidev1.StageSpec{ProjectRef: scope, ParentRef: scope, Plan: &tidev1.StagePlanBinding{Revision: 1, ChildMode: childModeTasks, Digest: digest}}}
+			task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "task", UID: "t"}, Spec: tidev1.TaskSpec{ProjectRef: &scope, StageRef: &tidev1.TaskStageRef{Name: parent.Name, UID: string(parent.UID), Revision: 1, PlanDigest: digest, ChildKey: "task"}}}
+			if tc.edit != nil {
+				tc.edit(parent, task)
+			}
+			// A child Stage of the same revision, as one with a supplied plan.
+			child := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "child", UID: "c"}, Spec: tidev1.StageSpec{ProjectRef: scope, ParentRef: tidev1.ScopeRef{Kind: kindStage, Name: parent.Name, UID: string(parent.UID)}}}
+			if ref := task.Spec.StageRef; ref != nil {
+				child.Spec.ParentAdmission = tidev1.StageParentAdmission{Revision: ref.Revision, PlanDigest: ref.PlanDigest, ChildKey: "child"}
+			}
+			for name, err := range map[string]error{
+				"Task":  CheckTaskParentSealed(task, &Ancestry{Project: project, Stages: []*tidev1.Stage{parent}}),
+				"Stage": CheckStageParentSealed(child, &Ancestry{Project: project, Stages: []*tidev1.Stage{parent, child}}),
+			} {
+				if !tc.hold {
+					if err != nil {
+						t.Fatalf("%s: held a shape the Lease-held check must report: %v", name, err)
+					}
+					continue
+				}
+				if o, ok := OutcomeOf(err); !ok || o.Reason != "ParentRevisionUnsealed" || !errors.Is(err, ErrParentRevisionUnsealed) {
+					t.Fatalf("%s: got %v, want a ParentRevisionUnsealed hold", name, err)
+				}
+			}
+		})
+	}
+	root := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "root", UID: "r"}, Spec: tidev1.StageSpec{ProjectRef: scope, ParentRef: scope}}
+	if err := CheckStageParentSealed(root, &Ancestry{Project: project, Stages: []*tidev1.Stage{root}}); err != nil {
+		t.Fatalf("a root Stage has no parent Stage seal to wait for: %v", err)
+	}
+}
+
 func TestTaskExecutionBaseRequiresAcceptedPrerequisites(t *testing.T) {
 	for _, scenario := range []string{"independent", "Task dependency", "parent dependency", "root dependency", "executor complete", "artifact produced", "Ready condition", "missing base", "invalid base", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {

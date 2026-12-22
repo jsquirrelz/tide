@@ -188,8 +188,20 @@ var _ = Describe("Stage and Task held condition stability", Label("envtest", "st
 			observed := &heldConditionClient{Client: k8sClient}
 			r := &TaskReconciler{Client: observed, StageWorkspaceRoot: root, StageTaskDispatchEnabled: true, Deps: TaskReconcilerDeps{CompletionReader: k8sClient, Reservations: budget.NewReservationStore(), ReserveEstimateCents: 10, EndpointAdmission: &podjob.EndpointAdmission{ExecutorCapacity: 2, ReadyForDispatch: func() bool { return true }}}}
 			req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)}
-			_, err := r.Reconcile(ctx, req)
-			Expect(err).To(HaveOccurred(), "unsealed native admission must hold")
+			// A new executor of an unsealed parent revision holds before the
+			// Lease; the check lane learns its substantive hold under it.
+			preLease := lane == "executor"
+			wantRequeue := time.Second
+			result, err := r.Reconcile(ctx, req)
+			if preLease {
+				wantRequeue = 30 * time.Second
+				Expect(err).NotTo(HaveOccurred(), "an unsealed parent must hold without an error retry")
+				Expect(result.RequeueAfter).To(Equal(wantRequeue))
+				Expect(k8sClient.Get(ctx, req.NamespacedName, task)).To(Succeed())
+				Expect(meta.FindStatusCondition(task.Status.Conditions, stageWaitingCondition)).To(HaveField("Reason", "ParentRevisionUnsealed"))
+			} else {
+				Expect(err).To(HaveOccurred(), "unsealed native admission must hold")
+			}
 			Expect(k8sClient.Get(ctx, req.NamespacedName, task)).To(Succeed())
 			condition := "StageDispatchReady"
 			if lane != "executor" {
@@ -213,7 +225,7 @@ var _ = Describe("Stage and Task held condition stability", Label("envtest", "st
 			for range 3 {
 				result, err := r.Reconcile(ctx, req)
 				Expect(err).NotTo(HaveOccurred())
-				Expect(result.RequeueAfter).To(Equal(time.Second))
+				Expect(result.RequeueAfter).To(Equal(wantRequeue))
 				Expect(k8sClient.Get(ctx, req.NamespacedName, task)).To(Succeed())
 				GinkgoWriter.Printf("Task %s held through Busy UID=%s generation=%d RV=%s statusCalls=%d\n", lane, task.UID, task.Generation, task.ResourceVersion, len(observed.writes))
 				Expect(task.ResourceVersion).To(Equal(before.ResourceVersion), "unchanged held Task API resourceVersion churned during LeaseBusy")
@@ -222,7 +234,11 @@ var _ = Describe("Stage and Task held condition stability", Label("envtest", "st
 			Expect(lease.Release(ctx)).To(Succeed())
 			released = true
 			_, err = r.Reconcile(ctx, req)
-			Expect(err).To(HaveOccurred())
+			if preLease {
+				Expect(err).NotTo(HaveOccurred())
+			} else {
+				Expect(err).To(HaveOccurred())
+			}
 			Expect(k8sClient.Get(ctx, req.NamespacedName, task)).To(Succeed())
 			GinkgoWriter.Printf("Task %s substantive hold after release UID=%s generation=%d RV=%s statusCalls=%d\n", lane, task.UID, task.Generation, task.ResourceVersion, len(observed.writes))
 			Expect(task.ResourceVersion).To(Equal(before.ResourceVersion))

@@ -37,6 +37,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -678,6 +679,20 @@ func assertStageTaskApprovalTransitions(ctx context.Context, parent *tidev1.Stag
 
 func assertStageTasksPending(ctx context.Context, r *StageReconciler, parent *tidev1.Stage) {
 	tr := &TaskReconciler{Client: k8sClient, StageWorkspaceRoot: r.WorkspaceRoot, Deps: TaskReconcilerDeps{CompletionReader: k8sClient}}
+	// Dispatch of a Task whose parent has not sealed its revision holds without
+	// the Project Lease. Siblings that took it to learn this re-took it on every
+	// release and starved the parent's seal publication for minutes.
+	dispatching := &TaskReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), StageWorkspaceRoot: r.WorkspaceRoot, SharedPVCName: r.SharedPVCName, StageTaskDispatchEnabled: true,
+		Deps: TaskReconcilerDeps{CompletionReader: k8sClient, Reservations: budget.NewReservationStore(), ReserveEstimateCents: 250, SigningKey: []byte(strings.Repeat("k", 32)), CredproxyImage: "proxy:fixture", TidePushImage: "push:fixture",
+			HelmProviderDefaults: ProviderDefaults{Image: "example.invalid/executor@sha256:" + strings.Repeat("a", 64)},
+			EndpointAdmission:    &podjob.EndpointAdmission{Reader: k8sClient, ExecutorCapacity: 4096, ReadyForDispatch: func() bool { return true }},
+		},
+	}
+	var project tidev1.Project
+	Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: parent.Namespace, Name: parent.Spec.ProjectRef.Name}, &project)).To(Succeed())
+	leaseVersion := projectLeaseVersion(ctx, GinkgoT(), k8sClient, &project)
+	acquisitions := stageadmission.AdmissionLeaseAcquisitionsTotal.WithLabelValues("task-dispatch")
+	acquired := testutil.ToFloat64(acquisitions)
 	var tasks tidev1.TaskList
 	Expect(k8sClient.List(ctx, &tasks, client.InNamespace(parent.Namespace))).To(Succeed())
 	matched := 0
@@ -694,8 +709,18 @@ func assertStageTasksPending(ctx context.Context, r *StageReconciler, parent *ti
 		Expect(meta.IsStatusConditionFalse(task.Status.Conditions, "ContainingAdmissionReady")).To(BeTrue())
 		Expect(meta.IsStatusConditionFalse(task.Status.Conditions, "StageReady")).To(BeTrue())
 		Expect(task.Status.Phase).To(BeEmpty())
+		result, err := dispatching.Reconcile(ctx, request)
+		Expect(err).NotTo(HaveOccurred(), "an unsealed parent must hold dispatch without an error retry")
+		Expect(result.RequeueAfter).To(Equal(30 * time.Second))
+		Expect(k8sClient.Get(ctx, request.NamespacedName, task)).To(Succeed())
+		waiting := meta.FindStatusCondition(task.Status.Conditions, stageWaitingCondition)
+		Expect(waiting).NotTo(BeNil(), "an unsealed parent hold must be visible on the Task")
+		Expect(waiting.Reason).To(Equal("ParentRevisionUnsealed"))
+		Expect(task.Status.StageExecution).To(BeNil())
 	}
 	Expect(matched).To(Equal(2))
+	Expect(projectLeaseVersion(ctx, GinkgoT(), k8sClient, &project)).To(Equal(leaseVersion), "a Task of an unsealed parent claimed the Project Lease")
+	Expect(testutil.ToFloat64(acquisitions)).To(Equal(acquired), "a Task of an unsealed parent acquired the Project Lease")
 }
 
 func assertStageNoWorkPublication(ctx context.Context, r *StageReconciler, parent *tidev1.Stage, project *tidev1.Project, fault *stageDispatchLostCreate, valid bool) {

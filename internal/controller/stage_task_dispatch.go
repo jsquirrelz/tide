@@ -49,6 +49,9 @@ func (r *TaskReconciler) dispatchStageTask(ctx context.Context, expected *tidev1
 		return nil, nil, err
 	}
 	if current.Status.StageExecution == nil {
+		if err := stageadmission.CheckTaskParentSealed(&current, ancestry); err != nil {
+			return nil, nil, err
+		}
 		if err := stageadmission.CheckPendingPrerequisites(ctx, r.Deps.CompletionReader, &current, ancestry); err != nil {
 			return nil, nil, err
 		}

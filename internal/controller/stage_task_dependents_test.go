@@ -284,7 +284,10 @@ func contendedNativeTask(t *testing.T) (*TaskReconciler, client.Client, *tidev1.
 	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project-uid"}, Spec: tidev1.ProjectSpec{TopologyMode: tidev1.TopologyModeStages}}
 	projectRef := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
 	digest := strings.Repeat("a", 64)
-	parent := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "root", Namespace: "test", UID: "root-uid"}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: projectRef, Plan: &tidev1.StagePlanBinding{Revision: 1, Digest: digest, ChildMode: "tasks"}}}
+	// The parent has sealed revision 1, so admission proceeds past the
+	// unsealed-parent hold to the prerequisite and Lease checks.
+	sealed := &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: 1, PlanDigest: digest}, ChildMode: "tasks", Seal: strings.Repeat("c", 64), AdmittedAt: new(metav1.Now())}
+	parent := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "root", Namespace: "test", UID: "root-uid"}, Spec: tidev1.StageSpec{ProjectRef: projectRef, ParentRef: projectRef, Plan: &tidev1.StagePlanBinding{Revision: 1, Digest: digest, ChildMode: "tasks"}}, Status: tidev1.StageStatus{AdmittedRevision: sealed}}
 	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "second", Namespace: "test", UID: "second-uid"}, Spec: tidev1.TaskSpec{ProjectRef: &projectRef, StageRef: &tidev1.TaskStageRef{Name: parent.Name, UID: string(parent.UID), Revision: 1, PlanDigest: digest, ChildKey: "second"}}}
 	hash := sha256.Sum256([]byte(project.UID))
 	stamp := metav1.NewMicroTime(time.Now())
@@ -313,6 +316,7 @@ func TestNativeTaskWaitsForStagePrerequisiteBeforeLease(t *testing.T) {
 			target := parent.DeepCopy()
 			target.ResourceVersion = ""
 			target.Name, target.UID = "branch", "branch-uid"
+			target.Status.AdmittedRevision = nil
 			deps := []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: "Stage", Name: target.Name, UID: string(target.UID)}, Revision: 1, Evidence: "accepted"}}
 			switch scenario {
 			case "replaced":
@@ -554,6 +558,7 @@ func TestSupersededNativeTaskParksWithoutBackoff(t *testing.T) {
 				}
 			}
 			from := tidev1.StageRevisionKey{Revision: task.Spec.StageRef.Revision, PlanDigest: task.Spec.StageRef.PlanDigest}
+			parent.Status.AdmittedRevision = nil
 			parent.Status.Superseded = []tidev1.SupersededStageRevision{{
 				Request:   tidev1.StageRescope{RequestID: "drain", From: from, ToRevision: from.Revision + 1, Mode: "drain", Reason: "replace", RequestedAt: metav1.Now()},
 				Admission: tidev1.StageAdmissionRecord{Key: from, ChildMode: "tasks", Seal: strings.Repeat("c", 64), AdmittedAt: new(metav1.Now())},
