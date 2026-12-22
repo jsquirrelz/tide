@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import ApprovalHandoff, { type ApprovalCommand } from "./ApprovalHandoff";
 import NativeScopeInspection, { type NativeInspection } from "./NativeScopeInspection";
-import type { WorkbenchScope } from "./legacy";
+import type { WorkbenchScope } from "./readModel";
 
-type Inspection = { topologyMode?: "legacy" | "stages"; stage?: NativeInspection; approvalHandoff?: ApprovalCommand; projectUid: string; namespace: string; scope: { uid: string; name: string; kind: string }; generation: number; resourceVersion: string; state: string; conditions: { type: string; status: string; reason: string; message: string; observedGeneration?: number }[]; approvalRequested: boolean; boundaryPolicy?: string; boundaryPolicySource?: string; verificationSource: string; verification: { phase?: string; version?: number; gateCommand?: string; commands?: string[]; requiredArtifacts?: string[]; maxIterations: number; onExhaustion?: string } };
+type Inspection = { topologyMode: "stages"; stage?: NativeInspection; approvalHandoff?: ApprovalCommand; projectUid: string; namespace: string; scope: { uid: string; name: string; kind: string }; generation: number; resourceVersion: string; state: string; conditions: { type: string; status: string; reason: string; message: string; observedGeneration?: number }[]; approvalRequested: boolean; boundaryPolicy?: string; boundaryPolicySource?: string; verificationSource: string };
 export default function ScopeInspector({selected}:{selected:WorkbenchScope}){
  const project=selected.key.project,identity=JSON.stringify([project.namespace,project.uid,selected.key.uid]);
  const [snapshot,setSnapshot]=useState<{identity:string;data?:Inspection;error?:string}>();
@@ -26,20 +26,10 @@ export default function ScopeInspector({selected}:{selected:WorkbenchScope}){
   {!current&&<p>Loading scope inspection…</p>}{current?.error&&<p role="status">{current.error}</p>}
   {data&&<>
    <dl className="tide-budget-totals"><dt>Native state</dt><dd>{data.state||"Unknown"}</dd><dt>Spec generation</dt><dd>{data.generation}</dd><dt>Configured gate policy</dt><dd>{data.boundaryPolicy??"No level gate"}</dd></dl>
-   {data.boundaryPolicySource&&<p className="tide-muted">Policy source: {data.boundaryPolicySource}. Rescope, wave pauses and other holds can impose additional gates.</p>}
-   {data.topologyMode !== "stages" && <>
-    <p>Approval signal: {data.approvalRequested?"present; awaiting controller consumption":"not present"}</p>
-    <p className="tide-muted">Legacy approval is a one-shot annotation, not bound to a plan revision. Generation identifies spec changes; it is not an artifact revision or proof of acceptance.</p>
-   </>}
+   {data.boundaryPolicySource&&<p className="tide-muted">Policy source: {data.boundaryPolicySource}. Budget and other holds can impose additional gates.</p>}
    <ApprovalHandoff key={`${identity}:${data.resourceVersion}:${data.approvalHandoff?.command ?? ""}`} handoff={data.approvalHandoff} />
    <details open={data.conditions.some(c=>c.status==="True")}><summary>{data.conditions.length} native conditions</summary><ul className="tide-workflow-list">{data.conditions.map(c=><li key={c.type}><strong>{c.type} · {c.status}</strong><small>{c.reason}{c.observedGeneration!==undefined&&c.observedGeneration<data.generation?" · from an older spec generation":""}</small><p>{c.message}</p></li>)}</ul></details>
-   {data.stage ? <NativeScopeInspection data={data.stage} kind={data.scope.kind} /> : <>
-   <h4>Resolved authored verification contract</h4><p className="tide-muted">Source: {data.verificationSource}</p>
-   <dl className="tide-budget-totals"><dt>Contract state / version</dt><dd>{data.verification.phase||"Not set"} / {data.verification.version??"Not set"}</dd><dt>Authored max iterations</dt><dd>{data.verification.maxIterations}</dd></dl>
-   {data.verification.gateCommand?<pre>{data.verification.gateCommand}</pre>:<p>No primary check command in the resolved authored contract.</p>}
-   {!!data.verification.commands?.length&&<ul>{data.verification.commands.map((command,i)=><li key={i}><code>{command}</code></li>)}</ul>}
-   {!!data.verification.requiredArtifacts?.length&&<><h4>Required artifacts</h4><ul>{data.verification.requiredArtifacts.map(path=><li key={path}>{path}</li>)}</ul></>}
-   <p className="tide-muted">Commands and required paths define checks; they do not prove a successful result. Installation verification settings may change enablement and repeat limits.</p></>}
+   {data.stage ? <NativeScopeInspection data={data.stage} kind={data.scope.kind} /> : <p role="status">Stage policy evidence is unavailable for this scope.</p>}
    <details><summary>Immutable identity</summary><pre>{`${project.namespace}/${data.scope.kind}/${data.scope.name}\nUID ${data.scope.uid}\nResource version ${data.resourceVersion}`}</pre></details>
   </>}
  </section>;

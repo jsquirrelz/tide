@@ -28,6 +28,18 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+// scopeBudgetEnvelope is one Stage executor envelope on the selected scope's
+// ancestor chain. Envelopes overlap: each Stage counts every descendant
+// executor, so callers must never add these rows to the Project total.
+type scopeBudgetEnvelope struct {
+	Scope          dispatchOwner      `json:"scope"`
+	AllocatedCents int64              `json:"allocatedCents"`
+	SettledCents   int64              `json:"settledCents"`
+	ReservedCents  int64              `json:"reservedCents"`
+	HeadroomCents  int64              `json:"headroomCents"`
+	Conditions     []metav1.Condition `json:"conditions"`
+}
+
 // Attribution partitions recorded spend. It never changes Project headroom.
 type stageAttribution struct {
 	Roles        map[string]int64 `json:"roles"`

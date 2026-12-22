@@ -14,6 +14,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -93,6 +94,9 @@ func (h *DispatchLogsHandler) resolve(ctx context.Context, r *http.Request) (*co
 		return nil, fmt.Errorf("project identity unavailable or changed")
 	}
 	members, err := h.Inventory.members(ctx, &project)
+	if errors.Is(err, errLegacyTopologyUnsupported) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("source ownership unavailable")
 	}

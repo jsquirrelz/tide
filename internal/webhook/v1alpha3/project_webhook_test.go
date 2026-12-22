@@ -22,15 +22,33 @@ import (
 	"testing"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // TestProjectWebhook is the top-level test group for the v1alpha3 ProjectCustomValidator.
 
+// stageAdmittingValidator admits Stage Projects in "default", so create-path
+// tests reach the provider-route validation.
+func stageAdmittingValidator() *ProjectCustomValidator {
+	return &ProjectCustomValidator{StageAdmissionEnabled: true, StageAdmissionNamespace: "default"}
+}
+
+func TestProjectWebhook_RejectsLegacyTopologyOnCreate(t *testing.T) {
+	for _, mode := range []tideprojectv1alpha3.ProjectTopologyMode{"", tideprojectv1alpha3.TopologyModeLegacy} {
+		p := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "default"}, Spec: tideprojectv1alpha3.ProjectSpec{TopologyMode: mode}}
+		if _, err := stageAdmittingValidator().ValidateCreate(context.Background(), p); err == nil || !strings.Contains(err.Error(), "hierarchy was removed") {
+			t.Errorf("topologyMode %q: expected legacy refusal; got %v", mode, err)
+		}
+	}
+}
+
 func TestProjectWebhook_RejectsAdminPath(t *testing.T) {
-	v := &ProjectCustomValidator{}
+	v := stageAdmittingValidator()
 	p := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default"},
 		Spec: tideprojectv1alpha3.ProjectSpec{
-			TargetRepo: "https://github.com/example/repo",
+			TopologyMode: tideprojectv1alpha3.TopologyModeStages,
+			TargetRepo:   "https://github.com/example/repo",
 			Providers: []tideprojectv1alpha3.ProviderConfig{
 				{Name: "anthropic", AllowedRoutes: []tideprojectv1alpha3.RouteSpec{
 					{Method: "POST", PathPrefix: "/v1/admin/users"},
@@ -45,10 +63,12 @@ func TestProjectWebhook_RejectsAdminPath(t *testing.T) {
 }
 
 func TestProjectWebhook_RejectsBillingPath(t *testing.T) {
-	v := &ProjectCustomValidator{}
+	v := stageAdmittingValidator()
 	p := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default"},
 		Spec: tideprojectv1alpha3.ProjectSpec{
-			TargetRepo: "https://github.com/example/repo",
+			TopologyMode: tideprojectv1alpha3.TopologyModeStages,
+			TargetRepo:   "https://github.com/example/repo",
 			Providers: []tideprojectv1alpha3.ProviderConfig{
 				{Name: "anthropic", AllowedRoutes: []tideprojectv1alpha3.RouteSpec{
 					{Method: "GET", PathPrefix: "/v1/billing"},
@@ -63,10 +83,12 @@ func TestProjectWebhook_RejectsBillingPath(t *testing.T) {
 }
 
 func TestProjectWebhook_RejectsBillingSubpath(t *testing.T) {
-	v := &ProjectCustomValidator{}
+	v := stageAdmittingValidator()
 	p := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default"},
 		Spec: tideprojectv1alpha3.ProjectSpec{
-			TargetRepo: "https://github.com/example/repo",
+			TopologyMode: tideprojectv1alpha3.TopologyModeStages,
+			TargetRepo:   "https://github.com/example/repo",
 			Providers: []tideprojectv1alpha3.ProviderConfig{
 				{Name: "anthropic", AllowedRoutes: []tideprojectv1alpha3.RouteSpec{
 					{Method: "POST", PathPrefix: "/v1/billing/invoices"},
@@ -81,10 +103,12 @@ func TestProjectWebhook_RejectsBillingSubpath(t *testing.T) {
 }
 
 func TestProjectWebhook_AcceptsValidRoute(t *testing.T) {
-	v := &ProjectCustomValidator{}
+	v := stageAdmittingValidator()
 	p := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default"},
 		Spec: tideprojectv1alpha3.ProjectSpec{
-			TargetRepo: "https://github.com/example/repo",
+			TopologyMode: tideprojectv1alpha3.TopologyModeStages,
+			TargetRepo:   "https://github.com/example/repo",
 			Providers: []tideprojectv1alpha3.ProviderConfig{
 				{Name: "anthropic", AllowedRoutes: []tideprojectv1alpha3.RouteSpec{
 					{Method: "POST", PathPrefix: "/v1/files"},
@@ -99,10 +123,12 @@ func TestProjectWebhook_AcceptsValidRoute(t *testing.T) {
 }
 
 func TestProjectWebhook_AcceptsEmptyAllowedRoutes(t *testing.T) {
-	v := &ProjectCustomValidator{}
+	v := stageAdmittingValidator()
 	p := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default"},
 		Spec: tideprojectv1alpha3.ProjectSpec{
-			TargetRepo: "https://github.com/example/repo",
+			TopologyMode: tideprojectv1alpha3.TopologyModeStages,
+			TargetRepo:   "https://github.com/example/repo",
 		},
 	}
 	_, err := v.ValidateCreate(context.Background(), p)

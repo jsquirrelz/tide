@@ -29,7 +29,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"github.com/jsquirrelz/tide/cmd/dashboard/gitfetch"
 )
 
 // newTestRouter builds a Dependencies with a fake client (zero objects)
@@ -241,20 +240,27 @@ func TestGracefulShutdown(t *testing.T) {
 	}
 }
 
-// TestRouteTableContainsExpectedGETs asserts the plan's `must_haves`
-// route inventory: /healthz, /readyz, /api/v1/projects, /api/v1/projects/{name},
-// and the SPA `/*` fallback. The two SSE routes (events, log) are deferred
-// to plan 04-11 and NOT in this plan's table.
+// TestRouteTableContainsExpectedGETs asserts the Stage workbench route
+// inventory and that no legacy-hierarchy read route is registered.
 func TestRouteTableContainsExpectedGETs(t *testing.T) {
 	r := newTestRouter(t)
 
 	want := map[string]bool{
-		"GET /healthz":                true,
-		"GET /readyz":                 true,
-		"GET /api/v1/projects":        true,
-		"GET /api/v1/projects/{name}": true,
-		"GET /api/v1/plans/{name}":    true,
-		"GET /api/v1/tasks/{name}":    true,
+		"GET /healthz":                           true,
+		"GET /readyz":                            true,
+		"GET /api/v1/projects":                   true,
+		"GET /api/v1/projects/{name}":            true,
+		"GET /api/v1/projects/{name}/dispatches": true,
+		"GET /api/v1/projects/{name}/scopes":     true,
+		"GET /api/v1/projects/{name}/activity":   true,
+		"GET /api/v1/projects/{name}/budget":     true,
+		"GET /api/v1/projects/{name}/workflow":   true,
+		"GET /api/v1/projects/{name}/inspector":  true,
+	}
+	legacy := []string{
+		"GET /api/v1/plans/{name}",
+		"GET /api/v1/tasks/{name}",
+		"GET /api/v1/projects/{name}/execution-dag",
 	}
 	got := make(map[string]bool)
 	err := chi.Walk(r, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
@@ -269,32 +275,31 @@ func TestRouteTableContainsExpectedGETs(t *testing.T) {
 			t.Errorf("missing expected route %q", r)
 		}
 	}
+	for _, r := range legacy {
+		if got[r] {
+			t.Errorf("legacy route %q is still registered", r)
+		}
+	}
 }
 
 // TestArtifactsAndSettingsRoutesAreGET asserts the plan 37-07 routes register
-// as GET when their deps are present: the settings route needs only Client; the
-// artifacts route needs Client + Clientset + Store. Both must be seen by the
+// as GET when their deps are present: both need only Client. Both must be seen by the
 // chi walker as GET (DASH-05 zero-mutation invariant).
 func TestArtifactsAndSettingsRoutesAreGET(t *testing.T) {
 	scheme := runtime.NewScheme()
 	if err := tidev1alpha3.AddToScheme(scheme); err != nil {
 		t.Fatalf("add scheme: %v", err)
 	}
-	store, err := gitfetch.NewStore(&gitfetch.GoGitFetcher{}, 4)
-	if err != nil {
-		t.Fatalf("NewStore: %v", err)
-	}
 	spa := fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("<html></html>")}}
 	r := RegisterRoutes(Dependencies{
 		Client:    fake.NewClientBuilder().WithScheme(scheme).Build(),
 		Clientset: fakeclientset.NewSimpleClientset(),
-		Store:     store,
 		Log:       testr.New(t),
 		SPAFS:     spa,
 	})
 
 	methods := make(map[string]string)
-	err = chi.Walk(r, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+	err := chi.Walk(r, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		methods[route] = method
 		return nil
 	})

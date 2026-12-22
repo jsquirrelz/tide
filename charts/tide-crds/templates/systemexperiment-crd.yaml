@@ -97,22 +97,11 @@ spec:
                 properties:
                   rung:
                     description: |-
-                      Rung is the DISPATCH level under judgment — the envelope Level value
-                      a rung-marked sibling actually dispatched as (TidepoolSpec.Rung),
-                      NOT a PromotionTarget.Level config key. For the four planner rungs
-                      the two intentionally differ: internal/controller/dispatch_helpers.go's
-                      levelOverrideKey maps a "project" rung's dispatch to the
-                      Levels.Milestone config tier (level keys name the artifact each
-                      dispatch PRODUCES: project authors MILESTONE.md, so
-                      levelOverrideKey("project") == "milestone"), while this field always
-                      names the DISPATCH level itself. The "task" rung (Phase 60) has no
-                      such divergence — it resolves through Levels.Task like an ordinary
-                      executor dispatch.
+                      Rung is the dispatch level under judgment — the envelope Level value
+                      a rung-marked sibling actually dispatched as (TidepoolSpec.Rung). Only
+                      the "task" rung remains; it resolves through Levels.Task like an
+                      ordinary executor dispatch.
                     enum:
-                    - project
-                    - milestone
-                    - phase
-                    - plan
                     - task
                     minLength: 1
                     type: string
@@ -185,9 +174,6 @@ spec:
                     description: Level names which Levels.<level> tier a promoted candidate
                       patches.
                     enum:
-                    - milestone
-                    - phase
-                    - plan
                     - task
                     type: string
                   value:

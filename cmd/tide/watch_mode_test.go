@@ -52,5 +52,5 @@ func TestWatchStageProjectConditions(t *testing.T) {
 	project.Status.Conditions[2].Status = metav1.ConditionFalse
 	check("default/example uid=two topology=stages ready=False(StageRuntimeUnavailable) admission=Unknown dispatch=Unknown")
 	project.Spec.TopologyMode = ""
-	check("default/example phase=Running active_milestones=0")
+	check("default/example uid=two topology=legacy unsupported(LegacyTopologyUnsupported) — recreate with spec.topologyMode: stages")
 }

@@ -30,6 +30,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -903,96 +904,6 @@ var _ = Describe("TaskReconciler dispatch", Label("envtest", "phase2"), func() {
 			cleanupProject(projectName)
 		})
 
-		It("accumulates LoopStatus.CostCents across two terminal envelopes and never double-counts on re-reconcile", func() {
-			envReader := newMapEnvReader()
-			r := newTaskReconciler(envReader)
-			name := types.NamespacedName{Name: taskA, Namespace: "default"}
-
-			// Drive through dispatch to get the task UID + a resolvable project.
-			_ = reconcileWithRetry(r.Reconcile, name, 4)
-
-			var task tideprojectv1alpha3.Task
-			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
-			var project tideprojectv1alpha3.Project
-			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &project)).To(Succeed())
-
-			statusPatch := client.MergeFrom(task.DeepCopy())
-			now := metav1.Now()
-			task.Status.StartedAt = &now
-			Expect(k8sClient.Status().Patch(ctx, &task, statusPatch)).To(Succeed())
-
-			// Completion must observe the original terminal Job in the API,
-			// including the manager cache used by settlement acknowledgement.
-			job := &batchv1.Job{}
-			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: podjob.JobName(task.UID, task.Status.Attempt)}, job)).To(Succeed())
-			jobPatch := client.MergeFrom(job.DeepCopy())
-			job.Status = batchv1.JobStatus{
-				StartTime:      new(metav1.NewTime(time.Now().Add(-time.Second))),
-				CompletionTime: new(metav1.Now()), Succeeded: 1,
-				Conditions: []batchv1.JobCondition{
-					{Type: batchv1.JobSuccessCriteriaMet, Status: corev1.ConditionTrue},
-					{Type: batchv1.JobComplete, Status: corev1.ConditionTrue},
-				},
-			}
-			Expect(k8sClient.Status().Patch(ctx, job, jobPatch)).To(Succeed())
-			waitForChildRollupVersion(ctx, job)
-
-			// First terminal envelope.
-			envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
-				TaskUID:     string(task.UID),
-				ExitCode:    0,
-				Result:      "success",
-				CompletedAt: time.Now(),
-				Usage: pkgdispatch.Usage{
-					InputTokens:        100,
-					OutputTokens:       50,
-					EstimatedCostCents: 10,
-				},
-			})
-			_, err := r.handleJobCompletion(ctx, &task, &project, job)
-			Expect(err).NotTo(HaveOccurred())
-
-			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
-			Expect(task.Status.Phase).To(Equal("Succeeded"))
-			Expect(task.Status.LoopStatus.CostCents).To(Equal(int64(10)),
-				"first terminal envelope must set LoopStatus.CostCents")
-
-			// A repair is a distinct persisted attempt, never a second envelope
-			// charged against the same completed dispatch identity.
-			attemptPatch := client.MergeFrom(task.DeepCopy())
-			task.Status.Attempt++
-			task.Status.Phase = tideprojectv1alpha3.LevelPhaseRunning
-			Expect(k8sClient.Status().Patch(ctx, &task, attemptPatch)).To(Succeed())
-			waitForChildRollupVersion(ctx, &task)
-			job.Name = podjob.JobName(task.UID, task.Status.Attempt)
-			envReader.SetOut(string(task.UID), pkgdispatch.EnvelopeOut{
-				TaskUID:     string(task.UID),
-				ExitCode:    0,
-				Result:      "success",
-				CompletedAt: time.Now(),
-				Usage: pkgdispatch.Usage{
-					InputTokens:        40,
-					OutputTokens:       20,
-					EstimatedCostCents: 7,
-				},
-			})
-			_, err = r.handleJobCompletion(ctx, &task, &project, job)
-			Expect(err).NotTo(HaveOccurred())
-
-			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
-			Expect(task.Status.LoopStatus.CostCents).To(Equal(int64(17)),
-				"a second terminal envelope must ACCUMULATE onto LoopStatus.CostCents, not overwrite it")
-
-			// Re-reconciling an already-terminal Task through the real
-			// Reconcile entrypoint short-circuits at the Phase==Succeeded
-			// terminal gate (gateChecks Step 1) before ever reading an
-			// envelope — must not add a second time.
-			_, err = r.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(k8sClient.Get(ctx, name, &task)).To(Succeed())
-			Expect(task.Status.LoopStatus.CostCents).To(Equal(int64(17)),
-				"re-reconciling an already-terminal Task must not add a second time")
-		})
 	})
 
 	Describe("TestTaskReconciler_RejectsRuntimeOutputPathsViolation", func() {
@@ -1085,120 +996,18 @@ func TestTaskReconciler_RateLimitStormAbsorbed(t *testing.T) {
 	t.Log("TestTaskReconciler_RateLimitStormAbsorbed: see Ginkgo suite")
 }
 
-// TestBuildEnvelopeInExecutorIgnoresSharedContext asserts the CACHE-02 lock:
-// buildEnvelopeIn (executor path) produces an EnvelopeIn with SharedContext==""
-// regardless of what is set on the task spec. The field is absent by
-// construction in buildEnvelopeIn — this test proves that invariant.
-func TestBuildEnvelopeInExecutorIgnoresSharedContext(t *testing.T) {
-	// Minimal TaskReconciler — only Deps.HelmProviderDefaults is needed by buildEnvelopeIn.
-	r := &TaskReconciler{
-		Deps: TaskReconcilerDeps{
-			HelmProviderDefaults: ProviderDefaults{},
-		},
+// fakeSchemeWithAll returns a runtime.Scheme with TIDE types + k8s batch/core registered.
+func fakeSchemeWithAll(t *testing.T) *runtime.Scheme {
+	t.Helper()
+	s := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(s); err != nil {
+		t.Fatalf("AddToScheme: %v", err)
 	}
-
-	task := &tideprojectv1alpha3.Task{
-		ObjectMeta: metav1.ObjectMeta{
-			UID:  types.UID("task-uid-executor-sc-test"),
-			Name: "task-sc-test",
-		},
-		Spec: tideprojectv1alpha3.TaskSpec{
-			PromptPath:    "children/task-01.json",
-			SharedContext: "this blob must not appear in the executor envelope (CACHE-02)",
-		},
+	if err := batchv1.AddToScheme(s); err != nil {
+		t.Fatalf("AddToScheme batchv1: %v", err)
 	}
-	project := &tideprojectv1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "default"},
-		Status: tideprojectv1alpha3.ProjectStatus{
-			Git: tideprojectv1alpha3.GitStatus{BranchName: "worktree-agent-001"},
-		},
+	if err := corev1.AddToScheme(s); err != nil {
+		t.Fatalf("AddToScheme corev1: %v", err)
 	}
-
-	envIn, envBytes, err := r.buildEnvelopeIn(context.Background(), task, project, 1, "signed-token", "")
-	if err != nil {
-		t.Fatalf("buildEnvelopeIn: %v", err)
-	}
-
-	// CACHE-02 lock: executor EnvelopeIn must never carry SharedContext.
-	if envIn.SharedContext != "" {
-		t.Errorf("executor EnvelopeIn.SharedContext = %q, want empty (CACHE-02 lock violated)", envIn.SharedContext)
-	}
-
-	// Also verify via the marshaled bytes — SharedContext must be absent (omitempty).
-	if containsBytes(envBytes, `"sharedContext"`) {
-		t.Errorf("executor envelope JSON contains \"sharedContext\" key (CACHE-02 lock violated): %s", envBytes)
-	}
-}
-
-// TestBuildReduceEnvelopeInNonEmptyPrompt reproduces plan 63-11's live-proof
-// incident: a tidepool reduce judge dispatched against the REAL LangGraph
-// image failed every attempt with the provider's own 400
-// "messages.0: user messages must have non-empty content" (confirmed live,
-// RESULT.md). buildReduceEnvelopeIn never set EnvelopeIn.Prompt (no
-// omitempty on that field, pkg/dispatch/envelope.go), so agent.run_agent's
-// unconditional `{"messages": [{"role": "user", "content": prompt}]}` sent
-// an empty user turn for EVERY reduce dispatch — the entire judging
-// contract lives in the reduce role's SYSTEM prompt
-// (reduce_prompt.render_reduce_system_prompt), which is correct and
-// unaffected, but the model still requires a non-empty user-turn kickoff
-// message to begin the turn at all. This test would have caught the defect
-// before it ever reached a live model call.
-func TestBuildReduceEnvelopeInNonEmptyPrompt(t *testing.T) {
-	r := &TaskReconciler{
-		Deps: TaskReconcilerDeps{
-			HelmProviderDefaults: ProviderDefaults{},
-		},
-	}
-
-	task := &tideprojectv1alpha3.Task{
-		ObjectMeta: metav1.ObjectMeta{
-			UID:  types.UID("reduce-task-uid"),
-			Name: "reduce-fixture-reduce",
-		},
-		Spec: tideprojectv1alpha3.TaskSpec{
-			Tidepool: &tideprojectv1alpha3.TidepoolSpec{
-				N: 2,
-				Reduce: &tideprojectv1alpha3.ReduceSpec{
-					Strategy:   "judge",
-					MinSuccess: 2,
-				},
-			},
-		},
-	}
-	siblings := []tideprojectv1alpha3.Task{
-		{
-			ObjectMeta: metav1.ObjectMeta{UID: types.UID("s0-uid"), Name: "reduce-fixture-reduce-s0"},
-			Status:     tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
-		},
-		{
-			ObjectMeta: metav1.ObjectMeta{UID: types.UID("s1-uid"), Name: "reduce-fixture-reduce-s1"},
-			Status:     tideprojectv1alpha3.TaskStatus{Phase: tideprojectv1alpha3.LevelPhaseSucceeded},
-		},
-	}
-	project := &tideprojectv1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "default"},
-	}
-
-	envIn, envBytes, err := r.buildReduceEnvelopeIn(task, siblings, project, 1, "signed-token")
-	if err != nil {
-		t.Fatalf("buildReduceEnvelopeIn: %v", err)
-	}
-
-	if envIn.Prompt == "" {
-		t.Error("buildReduceEnvelopeIn: EnvelopeIn.Prompt is empty — the LangGraph reduce role's user-turn kickoff message would be empty, which the provider's API rejects (plan 63-11 live-proof incident)")
-	}
-	if !containsBytes(envBytes, `"prompt":`) {
-		t.Errorf("reduce envelope JSON missing \"prompt\" key entirely: %s", envBytes)
-	}
-}
-
-// containsBytes reports whether b contains the UTF-8 encoding of sub.
-func containsBytes(b []byte, sub string) bool {
-	s := string(b)
-	for i := 0; i <= len(s)-len(sub); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
+	return s
 }

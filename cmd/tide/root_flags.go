@@ -40,14 +40,14 @@ import (
 var configFlags = genericclioptions.NewConfigFlags(true)
 
 // outputFormat is the value of --output|-o. Subcommands that render structured
-// output (inspect-wave, describe-budget) consult outputFormat in their RunE.
+// output (describe-budget) consult outputFormat in their RunE.
 //
 // D-C4 limits the format set to {human, json}. YAML is intentionally omitted —
 // kubectl already does YAML output of K8s objects.
 var outputFormat = "human"
 
 // scheme is the shared client.Object scheme registered with both client-go
-// builtins and api/v1alpha3 (Project, Milestone, Phase, Plan, Task, Wave).
+// builtins and api/v1alpha3 (Project, Stage, Task, SystemExperiment, ...).
 // Lazily constructed on first K8sClient() call to avoid init-order coupling.
 var scheme = newScheme()
 

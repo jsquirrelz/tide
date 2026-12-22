@@ -58,7 +58,6 @@ const PROJECT_P1: ProjectSummary = {
   name: "p1",
   namespace: "default",
   phase: "Running",
-  activeMilestoneCount: 1,
   budget: { capCents: 10000, currentSpend: 500, withinBudget: true },
 };
 
@@ -66,7 +65,6 @@ const PROJECT_ZERO_CAP: ProjectSummary = {
   name: "p2",
   namespace: "default",
   phase: "Running",
-  activeMilestoneCount: 0,
   budget: { capCents: 0, currentSpend: 0, withinBudget: true },
 };
 

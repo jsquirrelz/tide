@@ -18,7 +18,6 @@ package controller
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -51,10 +50,6 @@ func stageWorkspaceFixture(t *testing.T, mutate func(*tidev1.Project)) (*Project
 	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: "tide-projects", Namespace: project.Namespace}, Status: corev1.PersistentVolumeClaimStatus{Phase: corev1.ClaimBound}}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(project, &batchv1.Job{}, &corev1.Pod{}).WithObjects(project, pvc).
 		WithInterceptorFuncs(interceptor.Funcs{List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			switch list.(type) {
-			case *tidev1.MilestoneList, *tidev1.PhaseList, *tidev1.PlanList, *tidev1.WaveList:
-				return fmt.Errorf("Stage bootstrap queried legacy hierarchy")
-			}
 			return c.List(ctx, list, opts...)
 		}}).Build()
 	r := &ProjectReconciler{Client: c, Scheme: scheme, Deps: PlannerReconcilerDeps{Dispatcher: &stubDispatcher{}, TidePushImage: "example/tide-push:test"}}

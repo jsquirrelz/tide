@@ -33,7 +33,7 @@ import (
 
 func TestWaitingConditionNamesLastingOutcomes(t *testing.T) {
 	ctx := context.Background()
-	base := newFakeClientForController(t)
+	base := fake.NewClientBuilder().WithScheme(fakeSchemeWithAll(t)).Build()
 	scope := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "waiting"}}
 	c := fake.NewClientBuilder().WithScheme(base.Scheme()).WithStatusSubresource(scope).WithObjects(scope).Build()
 	key := client.ObjectKeyFromObject(scope)

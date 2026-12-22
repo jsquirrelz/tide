@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { resourceID, sameProject, selectDispatch, type ProjectScope, type ResourceKind, type WorkbenchSelection } from "./identity";
-import type { WorkbenchScope } from "./legacy";
+import type { WorkbenchScope } from "./readModel";
 
 type Dispatch = {
   uid: string; name: string; namespace: string; role: string; activity: string;

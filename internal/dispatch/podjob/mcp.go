@@ -31,7 +31,6 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -197,7 +196,7 @@ func (a *EndpointAdmission) bindMCP(ctx context.Context, job *batchv1.Job, p *ti
 	if json.Unmarshal(encodedInput, &in) != nil {
 		return nil, errors.New("invalid MCP dispatch envelope")
 	}
-	role, err := a.mcpRuntimeRole(ctx, job, p, in)
+	role, err := a.mcpRuntimeRole(job, in)
 	if err != nil {
 		return nil, err
 	}
@@ -306,36 +305,12 @@ func mcpEnvelope(job *batchv1.Job) (*corev1.Container, *corev1.Container, map[st
 	return writer, runtime, raw, nil
 }
 
-// Planner-rung Tasks use executor Jobs for lifecycle and receipt accounting.
-// Their MCP authority follows the actual runtime role, validated against the
-// current owning Task; the executor accounting label must never grant tools to
-// a planner. Other dispatches retain the exact role match requirement.
-func (a *EndpointAdmission) mcpRuntimeRole(ctx context.Context, job *batchv1.Job, project *tidev1.Project, in dispatch.EnvelopeIn) (string, error) {
+// mcpRuntimeRole grants MCP authority only for the exact runtime role the Job
+// was labeled with; an executor Job grants tools only to the task rung.
+func (a *EndpointAdmission) mcpRuntimeRole(job *batchv1.Job, in dispatch.EnvelopeIn) (string, error) {
 	jobRole := job.Labels["tideproject.k8s/role"]
 	if jobRole == in.Role && (jobRole != "executor" || in.Rung == "" || in.Rung == "task") {
 		return in.Role, nil
 	}
-	fail := func() (string, error) { return "", errors.New("MCP envelope identity mismatch") }
-	if jobRole != "executor" || in.Role != "planner" || in.Level != in.Rung || in.Dispatch == nil || in.Reduce != nil {
-		return fail()
-	}
-	switch in.Rung {
-	case "plan", "phase", "milestone", "project":
-	default:
-		return fail()
-	}
-	ref := metav1.GetControllerOf(job)
-	if ref == nil || ref.APIVersion != tidev1.GroupVersion.String() || ref.Kind != "Task" || string(ref.UID) != in.TaskUID || ref.Name != in.Dispatch.ParentName ||
-		job.Labels["tideproject.k8s/attempt"] == "" || in.AttemptID != in.TaskUID+"-"+job.Labels["tideproject.k8s/attempt"] {
-		return fail()
-	}
-	var task tidev1.Task
-	if err := a.Reader.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: ref.Name}, &task); err != nil {
-		return "", errors.New("MCP planner-rung source lookup failed")
-	}
-	if task.UID != ref.UID || !task.DeletionTimestamp.IsZero() || task.Spec.Rung != in.Rung ||
-		task.Labels["tideproject.k8s/project"] != project.Name || (task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil) {
-		return fail()
-	}
-	return in.Role, nil
+	return "", errors.New("MCP envelope identity mismatch")
 }

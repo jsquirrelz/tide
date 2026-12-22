@@ -146,20 +146,3 @@ func StampProjectLabel(obj metav1.Object, projectName string) {
 	labels[LabelProject] = projectName
 	obj.SetLabels(labels)
 }
-
-// StampProjectUIDLabel stamps the LabelProjectUID identity anchor. Same
-// semantics as StampProjectLabel: no-op on empty (fail-open at creation
-// windows where the UID is not in hand), lazily initialises, and overwrites
-// any pre-existing value — the authoritative parent identity wins over an
-// LLM-authored label (T-15-01 doctrine).
-func StampProjectUIDLabel(obj metav1.Object, projectUID string) {
-	if projectUID == "" {
-		return
-	}
-	labels := obj.GetLabels()
-	if labels == nil {
-		labels = make(map[string]string)
-	}
-	labels[LabelProjectUID] = projectUID
-	obj.SetLabels(labels)
-}

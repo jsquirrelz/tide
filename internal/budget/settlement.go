@@ -74,14 +74,6 @@ func ReduceDispatchID(task *tidev1alpha3.Task) string {
 	return fmt.Sprintf("tide-reduce-%s-%d", task.UID, task.Status.Attempt)
 }
 
-// RollUpReduceUsage settles aggregate filter/tournament usage before routing.
-func RollUpReduceUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, task *tidev1alpha3.Task, usage pkgdispatch.Usage) error {
-	if task == nil {
-		return fmt.Errorf("budget: reduce settlement requires a Task")
-	}
-	return rollUpSourceUsage(ctx, c, project, task, usage, ReduceDispatchID(task), reduceLane)
-}
-
 func legacyReduceOutcome(source client.Object, lane, marker, dispatchID string) bool {
 	if marker == dispatchID {
 		return false
@@ -352,12 +344,6 @@ func newSettlementSource(kind string) (client.Object, error) {
 		return &tidev1alpha3.Stage{}, nil
 	case "Task":
 		return &tidev1alpha3.Task{}, nil
-	case "Milestone":
-		return &tidev1alpha3.Milestone{}, nil
-	case "Phase":
-		return &tidev1alpha3.Phase{}, nil
-	case "Plan":
-		return &tidev1alpha3.Plan{}, nil
 	default:
 		return nil, fmt.Errorf("budget: unsupported settlement source kind %q", kind)
 	}
@@ -366,16 +352,6 @@ func newSettlementSource(kind string) (client.Object, error) {
 func settlementSource(source client.Object, lane string) (kind string, marker *string, dispatchID string, err error) {
 	if scope, ok := source.(*tidev1alpha3.Stage); ok {
 		return stageSettlementSource(scope, lane)
-	}
-	if lane == "verifier" {
-		switch v := source.(type) {
-		case *tidev1alpha3.Plan:
-			return "Plan", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-plan-%s-%d", v.UID, int64(v.Status.LoopStatus.Iteration)+1), nil
-		case *tidev1alpha3.Phase:
-			return "Phase", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-phase-%s-1", v.UID), nil
-		case *tidev1alpha3.Milestone:
-			return "Milestone", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-milestone-%s-1", v.UID), nil
-		}
 	}
 	if v, ok := source.(*tidev1alpha3.Task); ok {
 		if isStageTaskSettlement(v) {
@@ -393,16 +369,7 @@ func settlementSource(source client.Object, lane string) (kind string, marker *s
 	if lane != "" {
 		return "", nil, "", fmt.Errorf("budget: unsupported settlement lane %q for %T", lane, source)
 	}
-	switch v := source.(type) {
-	case *tidev1alpha3.Milestone:
-		return "Milestone", &v.Status.MilestoneRolledUpUID, fmt.Sprintf("tide-milestone-%s-1", v.UID), nil
-	case *tidev1alpha3.Phase:
-		return "Phase", &v.Status.PhaseRolledUpUID, fmt.Sprintf("tide-phase-%s-1", v.UID), nil
-	case *tidev1alpha3.Plan:
-		return "Plan", &v.Status.PlanRolledUpUID, fmt.Sprintf("tide-plan-%s-%d", v.UID, int64(v.Status.LoopStatus.Iteration)+1), nil
-	default:
-		return "", nil, "", fmt.Errorf("budget: unsupported settlement source %T", source)
-	}
+	return "", nil, "", fmt.Errorf("budget: unsupported settlement source %T", source)
 }
 
 func copySettlementSource(from, to client.Object) {
@@ -411,12 +378,6 @@ func copySettlementSource(from, to client.Object) {
 		v.DeepCopyInto(to.(*tidev1alpha3.Stage))
 	case *tidev1alpha3.Task:
 		v.DeepCopyInto(to.(*tidev1alpha3.Task))
-	case *tidev1alpha3.Milestone:
-		v.DeepCopyInto(to.(*tidev1alpha3.Milestone))
-	case *tidev1alpha3.Phase:
-		v.DeepCopyInto(to.(*tidev1alpha3.Phase))
-	case *tidev1alpha3.Plan:
-		v.DeepCopyInto(to.(*tidev1alpha3.Plan))
 	}
 }
 
@@ -436,12 +397,6 @@ func settlementSpec(source client.Object) any {
 				CheckExecution *tidev1alpha3.StageTaskCheckExecution
 			}{v.Spec, v.Status.StageExecution, v.Status.StageCheckExecution}
 		}
-		return v.Spec
-	case *tidev1alpha3.Milestone:
-		return v.Spec
-	case *tidev1alpha3.Phase:
-		return v.Spec
-	case *tidev1alpha3.Plan:
 		return v.Spec
 	default:
 		return nil

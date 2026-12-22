@@ -35,46 +35,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
-func TestWorkflowExpandedEdgesCarryImmutableTaskIdentity(t *testing.T) {
-	scheme := runtime.NewScheme()
-	_ = tidev1.AddToScheme(scheme)
-	p := newProject("root", "ns", "Running")
-	p.UID = "root-uid"
-	ms := newMilestone("m", "ns", "root", "Running")
-	ms.UID = "m-uid"
-	ph := &tidev1.Phase{ObjectMeta: metav1.ObjectMeta{Name: "ph", Namespace: "ns", UID: "ph-uid"}, Spec: tidev1.PhaseSpec{MilestoneRef: "m"}}
-	plan := newPlan("plan", "ns", "ph", "Running")
-	plan.UID = "plan-uid"
-	a := newTaskCRD("a", "ns", "plan", "Succeeded", nil, 1)
-	a.UID = "a-uid"
-	b := newTaskCRD("b", "ns", "plan", "Pending", []string{"a"}, 1)
-	b.UID = "b-uid"
-	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(p, ms, ph, plan, a, b).Build()
-	h := DispatchesHandler{Client: c, JobsReader: c}
-	router := chi.NewRouter()
-	router.Get("/projects/{name}/workflow", h.GetWorkflow)
-	for _, uid := range []string{"root-uid", "old-project"} {
-		w := httptest.NewRecorder()
-		router.ServeHTTP(w, httptest.NewRequest("GET", "/projects/root/workflow?namespace=ns&projectUid="+uid, nil))
-		if uid == "old-project" {
-			if w.Code != 409 {
-				t.Fatalf("replacement status=%d", w.Code)
-			}
-			continue
-		}
-		if w.Code != 200 {
-			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
-		}
-		var graph workflowSnapshot
-		if err := json.Unmarshal(w.Body.Bytes(), &graph); err != nil {
-			t.Fatal(err)
-		}
-		if graph.ProjectUID != uid || len(graph.Edges) != 1 || graph.Edges[0].FromUID != "a-uid" || graph.Edges[0].ToUID != "b-uid" || len(graph.Waves) != 2 || graph.Waves[1][0] != "b-uid" {
-			t.Fatalf("invalid UID topology: %+v", graph)
-		}
-	}
-}
-
 func nativeWorkflowFixture(t *testing.T) (*tidev1.Project, *tidev1.Stage, *tidev1.Task, *tidev1.Task) {
 	t.Helper()
 	p := newProject("root", "ns", "")

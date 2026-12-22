@@ -2,13 +2,13 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import ScopeExplorer, { scopeTree } from "./ScopeExplorer";
 import { resourceID } from "./identity";
-import type { WorkbenchScope } from "./legacy";
+import type { WorkbenchScope } from "./readModel";
 const project = { name: "p", namespace: "ns", uid: "p-uid" };
-const root: WorkbenchScope = { key: { project, kind: "Project", name: "p", uid: "p-uid" }, title: "p", state: "Running", nativeKind: "Project", source: { kind: "Project", name: "p", uid: "p-uid", state: "Running", conditions: [], dependsOn: [] } };
-const child: WorkbenchScope = { ...root, key: { project, kind: "Plan", name: "plan", uid: "plan-uid" }, title: "plan", parentID: resourceID(root.key), nativeKind: "Plan" };
+const root: WorkbenchScope = { key: { project, kind: "Project", name: "p", uid: "p-uid" }, title: "p", state: "Running", nativeKind: "Project", source: { kind: "Project", name: "p", uid: "p-uid", state: "Running", conditions: [] } };
+const child: WorkbenchScope = { ...root, key: { project, kind: "Stage", name: "stage", uid: "stage-uid" }, title: "stage", parentID: resourceID(root.key), nativeKind: "Stage" };
 const task: WorkbenchScope = { ...child, key: { project, kind: "Task", name: "task", uid: "task-uid" }, title: "task", parentID: resourceID(child.key), nativeKind: "Task" };
 it("derives containment order and descendant counts independently of source order", () => {
- expect(scopeTree([task, root, child]).map(row => [row.scope.title, row.depth, row.descendants])).toEqual([["p",1,2],["plan",2,1],["task",3,0]]);
+ expect(scopeTree([task, root, child]).map(row => [row.scope.title, row.depth, row.descendants])).toEqual([["p",1,2],["stage",2,1],["task",3,0]]);
 });
 it("supports roving focus, parent navigation, collapse and a flat active view", () => {
  render(<ScopeExplorer scopes={[task,root,child]} selection={{resource:root.key}} search="" onSelect={vi.fn()} />);

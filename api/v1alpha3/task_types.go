@@ -197,32 +197,17 @@ type TidepoolSpec struct {
 	// +optional
 	Reduce *ReduceSpec `json:"reduce,omitempty"`
 
-	// Rung makes EVERY sibling in this group dispatch at the named rung
-	// (Phase 57 D-01 operator-approved extension, widened by Phase 60
-	// D-02) — but the resulting Role is rung-TYPED, not uniformly
-	// planner: the four planner rungs (project/milestone/phase/plan)
-	// dispatch Role="planner", Level=<rung>, planner caps, so a
-	// shadow-pair sibling exercises the SHIPPED planner path rather than
-	// an executor look-alike; the "task" rung dispatches Role="executor",
-	// Level="task" instead, so a task-rung shadow-pair sibling exercises
-	// the SHIPPED executor path (the "wired but never ran the shipped
-	// path" defect class this milestone exists to stop repeating).
+	// Rung makes EVERY sibling in this group dispatch at the named rung.
+	// Only the "task" rung remains: siblings dispatch Role="executor",
+	// Level="task" and resolve through Levels.Task, so a shadow-pair
+	// sibling exercises the shipped executor path.
 	//
 	// This field sits on the GROUP, deliberately, never on
 	// DispatchOverride: a shadow pair compares two runtimes at ONE rung, so
 	// a cross-rung pair is structurally unrepresentable here rather than
-	// expressible-then-rejected — which is why there is deliberately NO CEL
-	// uniformity rule, and adding one later would be a regression in the
-	// wrong direction.
-	//
-	// Rung names the DISPATCH level, not the config key: a "plan" rung
-	// resolves through Levels.Plan, and a "project" rung through
-	// Levels.Milestone, per levelOverrideKey (internal/controller/
-	// dispatch_helpers.go) — adding a Levels.Project key is the tell that
-	// this convention was misread. The "task" rung resolves through
-	// Levels.Task like an ordinary executor dispatch — no new config key.
+	// expressible-then-rejected.
 	// +optional
-	// +kubebuilder:validation:Enum=project;milestone;phase;plan;task
+	// +kubebuilder:validation:Enum=task
 	Rung string `json:"rung,omitempty"`
 
 	// SiblingOverrides is an optional, index-aligned per-sibling dispatch
@@ -525,7 +510,7 @@ type TaskSpec struct {
 	// "tidy" it into the override struct and silently make cross-rung pairs
 	// expressible again.
 	// +optional
-	// +kubebuilder:validation:Enum=project;milestone;phase;plan;task
+	// +kubebuilder:validation:Enum=task
 	Rung string `json:"rung,omitempty"`
 
 	// --- Oversight command surface (Phase 62 OVR-01) ---

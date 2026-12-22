@@ -33,7 +33,7 @@ import (
 func TestStageProviderUsesDedicatedConfiguration(t *testing.T) {
 	t.Parallel()
 	var project tidev1.Project
-	if err := json.Unmarshal([]byte(`{"spec":{"subagent":{"model":"global-model","image":"global-image","levels":{"stage":{"model":"stage-model","image":"stage-image","vendor":"openai","params":{"temperature":"0"}},"plan":{"model":"legacy-model","image":"legacy-image"}}}}}`), &project); err != nil {
+	if err := json.Unmarshal([]byte(`{"spec":{"subagent":{"model":"global-model","image":"global-image","levels":{"stage":{"model":"stage-model","image":"stage-image","vendor":"openai","params":{"temperature":"0"}},"task":{"model":"task-model","image":"task-image"}}}}}`), &project); err != nil {
 		t.Fatal(err)
 	}
 	provider := ResolveProvider(&project, "stage", ProviderDefaults{})
@@ -47,17 +47,17 @@ func TestStageProviderUsesDedicatedConfiguration(t *testing.T) {
 	if !vendorOverrideModelSatisfied(&project, "stage", "openai", ProviderDefaults{}) {
 		t.Fatal("explicit Stage model not recognized by vendor gate")
 	}
-	if legacy := ResolveProvider(&project, "plan", ProviderDefaults{}); legacy.Model != "legacy-model" {
-		t.Fatalf("legacy resolution changed: %+v", legacy)
+	if task := ResolveProvider(&project, "task", ProviderDefaults{}); task.Model != "task-model" {
+		t.Fatalf("task resolution changed: %+v", task)
 	}
 }
 
 func TestStageProviderEndpointAndFallback(t *testing.T) {
 	t.Parallel()
 	profile := pkgdispatch.InferenceEndpoint{Name: "stage-profile", Model: "profile-model", Protocol: "openai-chat", Revision: "v1"}
-	defaults := ProviderDefaults{Endpoints: map[string]pkgdispatch.InferenceEndpoint{"stage-profile": profile}, Models: map[string]string{"stage": "stage-default", "plan": "legacy-default"}, Image: "default-image"}
+	defaults := ProviderDefaults{Endpoints: map[string]pkgdispatch.InferenceEndpoint{"stage-profile": profile}, Models: map[string]string{"stage": "stage-default", "task": "task-default"}, Image: "default-image"}
 	project := &tidev1.Project{}
-	project.Spec.Subagent.Levels.Plan = &tidev1.LevelConfig{Model: "legacy-model", Image: "legacy-image", Endpoint: "legacy-profile"}
+	project.Spec.Subagent.Levels.Task = &tidev1.LevelConfig{Model: "task-model", Image: "task-image", Endpoint: "task-profile"}
 	project.Spec.Subagent.Levels.Stage = &tidev1.LevelConfig{Endpoint: "stage-profile"}
 	resolved := ResolveProvider(project, "stage", defaults)
 	if resolved.EndpointRef != "stage-profile" || resolved.Endpoint == nil || resolved.Model != "profile-model" || resolved.Vendor != "openai" {
@@ -70,7 +70,7 @@ func TestStageProviderEndpointAndFallback(t *testing.T) {
 	project.Spec.Subagent.Levels.Stage = nil
 	resolved = ResolveProvider(project, "stage", defaults)
 	if resolved.Model != "stage-default" || resolved.EndpointRef != "" || resolveImage(project, "stage", defaults) != "default-image" {
-		t.Fatalf("Stage inherited legacy settings: %+v", resolved)
+		t.Fatalf("Stage inherited task settings: %+v", resolved)
 	}
 	project.Spec.Subagent.Endpoint = "missing-profile"
 	resolved = ResolveProvider(project, "stage", defaults)
@@ -89,7 +89,7 @@ var _ = Describe("Stage provider configuration storage", Label("envtest", "stage
 		var stored tidev1.Project
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &stored)).To(Succeed())
 		Expect(stored.Spec.Subagent.Levels.Stage).To(Equal(project.Spec.Subagent.Levels.Stage))
-		Expect(stored.Spec.Subagent.Levels.Plan).To(BeNil())
+		Expect(stored.Spec.Subagent.Levels.Task).To(BeNil())
 		for _, mutation := range []string{"vendor", "endpoint"} {
 			bad := stored.DeepCopy()
 			if mutation == "vendor" {

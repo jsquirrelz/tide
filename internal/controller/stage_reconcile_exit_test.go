@@ -29,6 +29,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
@@ -77,7 +78,7 @@ func TestReconcileExitPollsDeclaredOutcomesWithoutError(t *testing.T) {
 func TestReconcilersRetryLeaseContentionWithoutErrorBackoff(t *testing.T) {
 	// Contention and an optimistic read race both reach the exit as one cause.
 	for hold, cause := range map[string]error{"contention": stageadmission.ErrAdmissionLeaseBusy, "observation race": stageadmission.ErrInventoryVersionChanged} {
-		base := newFakeClientForController(t)
+		base := fake.NewClientBuilder().WithScheme(fakeSchemeWithAll(t)).Build()
 		scheme := base.Scheme()
 		held := interceptor.NewClient(base.(client.WithWatch), interceptor.Funcs{
 			Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {

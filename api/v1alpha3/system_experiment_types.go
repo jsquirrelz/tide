@@ -87,19 +87,12 @@ type ShadowPairRef struct {
 	// +kubebuilder:validation:MinLength=1
 	TidepoolGroup string `json:"tidepoolGroup"`
 
-	// Rung is the DISPATCH level under judgment — the envelope Level value
-	// a rung-marked sibling actually dispatched as (TidepoolSpec.Rung),
-	// NOT a PromotionTarget.Level config key. For the four planner rungs
-	// the two intentionally differ: internal/controller/dispatch_helpers.go's
-	// levelOverrideKey maps a "project" rung's dispatch to the
-	// Levels.Milestone config tier (level keys name the artifact each
-	// dispatch PRODUCES: project authors MILESTONE.md, so
-	// levelOverrideKey("project") == "milestone"), while this field always
-	// names the DISPATCH level itself. The "task" rung (Phase 60) has no
-	// such divergence — it resolves through Levels.Task like an ordinary
-	// executor dispatch.
+	// Rung is the dispatch level under judgment — the envelope Level value
+	// a rung-marked sibling actually dispatched as (TidepoolSpec.Rung). Only
+	// the "task" rung remains; it resolves through Levels.Task like an
+	// ordinary executor dispatch.
 	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:Enum=project;milestone;phase;plan;task
+	// +kubebuilder:validation:Enum=task
 	Rung string `json:"rung"`
 }
 

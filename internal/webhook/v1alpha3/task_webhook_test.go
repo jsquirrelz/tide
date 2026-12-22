@@ -38,12 +38,10 @@ var _ = Describe("Task admission compatibility and Stage boundary", func() {
 		obj.Spec.StageRef = &tideprojectv1alpha3.TaskStageRef{Name: "stage", UID: "stage-uid", Revision: 2, PlanDigest: strings.Repeat("a", 64), ChildKey: "task"}
 		return obj
 	}
-	It("preserves legacy create and material updates through installed webhooks", func() {
-		obj := fixture()
-		Expect(k8sClient.Create(ctx, obj)).To(Succeed())
-		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, obj)).To(Succeed()) })
-		obj.Spec.PromptPath = "envelopes/updated.json"
-		Expect(k8sClient.Update(ctx, obj)).To(Succeed())
+	It("refuses a Task outside a Stage through installed webhooks", func() {
+		err := k8sClient.Create(ctx, fixture())
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("spec.stageRef is required"))
 	})
 	It("rejects Stage-owned Task creation through installed webhooks", func() {
 		err := k8sClient.Create(ctx, stageOwned())

@@ -157,7 +157,7 @@ func TestStageRepairTaskWindowCapsKeepSuppliedRevisionCaps(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "first", Namespace: "tide"},
 		Spec:       tidev1.TaskSpec{StageRef: &tidev1.TaskStageRef{Name: "left", UID: "left-uid", Revision: 2}},
 	}
-	r := &TaskReconciler{Deps: TaskReconcilerDeps{CompletionReader: fake.NewClientBuilder().WithScheme(ancestryScheme(t)).WithObjects(parent).Build()}}
+	r := &TaskReconciler{Deps: TaskReconcilerDeps{CompletionReader: fake.NewClientBuilder().WithScheme(schemeForTest(t)).WithObjects(parent).Build()}}
 	caps := dispatch.Caps{WallClockSeconds: 1200}
 	for _, role := range []string{"Task executor", "Task check"} {
 		got, err := r.stageRepairTaskWindowCaps(context.Background(), nil, task, caps, time.Unix(1000, 0), role)

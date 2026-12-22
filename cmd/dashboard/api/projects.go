@@ -21,7 +21,6 @@ limitations under the License.
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,17 +34,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/owner"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
-
-// defaultSpendIndexTimeout bounds buildDetail's per-request
-// budget.SubtreeSpendIndex build when ProjectsHandler.SpendIndexTimeout is
-// unset (Phase 62-17). 5s sits comfortably above a healthy cache-backed
-// List of four namespaced kinds, in the same order as the manager-port
-// readiness probe's 2s cache-sync bound in cmd/dashboard/main.go.
-const defaultSpendIndexTimeout = 5 * time.Second
 
 // ProjectsHandler serves GET /api/v1/projects + GET /api/v1/projects/{name}.
 // Per D-D2 the Client is the dashboard's read-only controller-runtime
@@ -55,32 +46,6 @@ const defaultSpendIndexTimeout = 5 * time.Second
 type ProjectsHandler struct {
 	Client client.Client
 	Log    logr.Logger
-
-	// JobsReader carries the spend-index Jobs List when non-nil (Phase 62
-	// WR-01); nil falls back to Client. Production wiring (main.go) passes
-	// the manager's direct APIReader: a cache-backed Jobs List would lazily
-	// start a Jobs informer, and under an RBAC regression that informer can
-	// never sync — flipping the cache-sync-gated liveness/readiness probes
-	// on :8081 and crash-restarting the whole dashboard. The direct read
-	// keeps Jobs off the informer path entirely, so an RBAC regression
-	// costs the budget figures, never the surface.
-	JobsReader client.Reader
-
-	// SpendIndexTimeout bounds the per-request budget.SubtreeSpendIndex
-	// build buildDetail runs (Phase 62-17, T-62-17-02). Zero selects
-	// defaultSpendIndexTimeout — production wiring in main.go needs no
-	// explicit value, and a caller can never accidentally pass an
-	// already-expired context by leaving this unset.
-	SpendIndexTimeout time.Duration
-}
-
-// spendIndexTimeout resolves h.SpendIndexTimeout, defaulting to
-// defaultSpendIndexTimeout when unset.
-func (h *ProjectsHandler) spendIndexTimeout() time.Duration {
-	if h.SpendIndexTimeout <= 0 {
-		return defaultSpendIndexTimeout
-	}
-	return h.SpendIndexTimeout
 }
 
 // projectCondition is the JSON shape of a single entry in the
@@ -101,15 +66,17 @@ type projectCondition struct {
 // entry per Project. Stripped down from the full CRD to bound response
 // size and avoid surfacing transient fields (managedFields, etc.) the
 // dashboard never needs.
+//
+// TopologyMode is listed for every Project so the workbench can label a
+// legacy-topology Project as unsupported instead of hiding it.
 type projectSummary struct {
-	TopologyMode         tidev1alpha3.ProjectTopologyMode `json:"topologyMode"`
-	UID                  string                           `json:"uid"`
-	Name                 string                           `json:"name"`
-	Namespace            string                           `json:"namespace"`
-	Phase                string                           `json:"phase"`
-	ActiveMilestoneCount int                              `json:"activeMilestoneCount"`
-	Budget               budgetSummary                    `json:"budget"`
-	BlockingConditions   []projectCondition               `json:"blockingConditions"`
+	TopologyMode       tidev1alpha3.ProjectTopologyMode `json:"topologyMode"`
+	UID                string                           `json:"uid"`
+	Name               string                           `json:"name"`
+	Namespace          string                           `json:"namespace"`
+	Phase              string                           `json:"phase"`
+	Budget             budgetSummary                    `json:"budget"`
+	BlockingConditions []projectCondition               `json:"blockingConditions"`
 }
 
 // budgetSummary captures the three Budget fields the dashboard's status
@@ -122,63 +89,18 @@ type budgetSummary struct {
 	WithinBudget bool  `json:"withinBudget"`
 }
 
-// projectDetail extends projectSummary with the planning-DAG children.
-// The dashboard's PlanningDAGView (D-UI-SPEC §3) renders ProjectNode →
-// MilestoneNode → PhaseNode → PlanNode from this single payload — one
-// API round-trip per Project navigation event.
+// projectDetail extends projectSummary with the run's deep-link trace
+// identity. Stage membership is served separately by the scopes endpoint.
 //
-// TraceID/TraceSpanID (Phase 46 OBS-04 / D-11) carry the run's deep-link
-// trace identity: TraceID is deterministically derived from the Project's
-// UID via otelai.TraceIDFromUID (same UID always yields the same hex);
-// TraceSpanID mirrors Status.ProjectTraceSpanID directly. Both omitempty —
-// a derive error or a not-yet-synthesized span leaves the field absent,
-// never fabricated (T-46-02).
+// TraceID/TraceSpanID (Phase 46 OBS-04 / D-11): TraceID is deterministically
+// derived from the Project's UID via otelai.TraceIDFromUID (same UID always
+// yields the same hex); TraceSpanID mirrors Status.ProjectTraceSpanID
+// directly. Both omitempty — a derive error or a not-yet-synthesized span
+// leaves the field absent, never fabricated (T-46-02).
 type projectDetail struct {
 	projectSummary
-	TraceID     string     `json:"traceId,omitempty"`
-	TraceSpanID string     `json:"traceSpanId,omitempty"`
-	Milestones  []childRef `json:"milestones"`
-	Phases      []childRef `json:"phases"`
-	Plans       []childRef `json:"plans"`
-}
-
-// childRef is the minimal subset of a child CRD the Planning DAG needs:
-// the name, status.phase for the status badge, and the parent ref so
-// the dagre layout can wire up the edges client-side.
-//
-// TraceSpanID (Phase 46 OBS-04 / D-11) mirrors the child CR's own
-// {Level}TraceSpanID status field — the run-wide TraceID is carried once
-// on projectDetail, not repeated per child.
-//
-// BlockingConditions and Envelope (Phase 62 OVR-01/02/03, D-13's "the
-// dashboard SHOWS oversight state" posture) are additive and both
-// omitempty: BlockingConditions is populated for Milestone/Phase/Plan
-// children from the node-level condition whitelist (D-62-11b:
-// RescopeHold, BudgetExhausted); Envelope is populated for Milestone/Phase
-// children only when Spec.Budget is set (D-62-11c — absence renders no
-// object, never a zeroed one). Neither field changes shape for a project
-// with no oversight state (both stay absent).
-type childRef struct {
-	UID                string             `json:"uid"`
-	ParentUID          string             `json:"parentUid"`
-	Name               string             `json:"name"`
-	Namespace          string             `json:"namespace"`
-	Phase              string             `json:"phase"`
-	Parent             string             `json:"parent"`
-	TraceSpanID        string             `json:"traceSpanId,omitempty"`
-	BlockingConditions []projectCondition `json:"blockingConditions,omitempty"`
-	Envelope           *envelopeSummary   `json:"envelope,omitempty"`
-}
-
-// envelopeSummary is the JSON shape of a Milestone/Phase's budget envelope
-// (OVR-03) — the exact three figures the dashboard's gauge component
-// renders (62-UI-SPEC Component Contract 2). Cents internally; USD display
-// is a client-side concern (the `dollars()` convention). Never present for
-// a node with no Spec.Budget set (D-62-11c).
-type envelopeSummary struct {
-	AllocatedCents int64 `json:"allocatedCents"`
-	SettledCents   int64 `json:"settledCents"`
-	ReservedCents  int64 `json:"reservedCents"`
+	TraceID     string `json:"traceId,omitempty"`
+	TraceSpanID string `json:"traceSpanId,omitempty"`
 }
 
 // errorBody is the JSON shape returned on every non-2xx response.
@@ -189,13 +111,6 @@ type errorBody struct {
 // List implements GET /api/v1/projects[?namespace=foo]. Returns a JSON
 // array of projectSummary; empty array (NOT 404) when no projects exist.
 // Optional `namespace` query param filters; absent = all namespaces.
-//
-// WR-10 fix: hoists a single MilestoneList outside the projects loop and
-// groups by (namespace, ProjectRef) once, replacing the previous
-// O(Projects × Milestones) per-request behavior with O(Projects + Milestones).
-// Same namespace filter as the ProjectList so the milestone query stays
-// scoped identically. If the milestone List fails, every project still
-// returns with activeMilestoneCount=0 (partial-result contract preserved).
 func (h *ProjectsHandler) List(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	namespace := r.URL.Query().Get("namespace")
@@ -212,67 +127,21 @@ func (h *ProjectsHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Single milestone List (scoped to the same namespace filter as the
-	// projects List). On error the map stays empty and every project
-	// reports activeMilestoneCount=0 — same partial-result semantics as
-	// the per-project path used to have.
-	activeByProject := h.activeMilestoneCountsByProject(ctx, opts, projects.Items)
-
 	// Pre-allocate so an empty result still serializes as `[]`, not
 	// `null` — D-UI-SPEC empty-state contract relies on the empty-array
 	// distinction client-side.
 	summaries := make([]projectSummary, 0, len(projects.Items))
 	for i := range projects.Items {
-		p := &projects.Items[i]
-		count := activeByProject[projectKey(p.Namespace, p.Name)]
-		summaries = append(summaries, summarize(p, count))
+		summaries = append(summaries, summarize(&projects.Items[i]))
 	}
 
 	writeJSON(w, http.StatusOK, summaries)
 }
 
-// projectKey is the composite (namespace, name) key used by the
-// activeMilestoneCountsByProject lookup. Distinct namespaces can host
-// projects with colliding names without their milestone counts merging.
-func projectKey(namespace, name string) string {
-	return namespace + "/" + name
-}
-
-// activeMilestoneCountsByProject performs a single MilestoneList scoped
-// to the given ListOptions and returns a (namespace+"/"+ProjectRef) →
-// activeCount map. Active = Status.Phase is neither "Succeeded" nor
-// "Failed". On List error: logs and returns an empty map (consistent
-// with the previous per-project countActiveMilestones partial-result
-// behavior — never 500s the parent List request).
-func (h *ProjectsHandler) activeMilestoneCountsByProject(ctx context.Context, opts []client.ListOption, projects []tidev1alpha3.Project) map[string]int {
-	projectUIDs := make(map[string]string, len(projects))
-	for _, p := range projects {
-		projectUIDs[projectKey(p.Namespace, p.Name)] = string(p.UID)
-	}
-	var ms tidev1alpha3.MilestoneList
-	if err := h.Client.List(ctx, &ms, opts...); err != nil {
-		h.Log.Error(err, "list milestones for active-count failed (returning empty map)")
-		return map[string]int{}
-	}
-	out := make(map[string]int, len(ms.Items))
-	for i := range ms.Items {
-		m := &ms.Items[i]
-		if m.Status.Phase == tidev1alpha3.LevelPhaseSucceeded || m.Status.Phase == tidev1alpha3.LevelPhaseFailed {
-			continue
-		}
-		key := projectKey(m.Namespace, m.Spec.ProjectRef)
-		uid, exists := projectUIDs[key]
-		if exists && matchesReadLineage(m, uid, "Project", m.Spec.ProjectRef, uid) {
-			out[key]++
-		}
-	}
-	return out
-}
-
 // Get implements GET /api/v1/projects/{name}[?namespace=foo]. Returns a
-// projectDetail with embedded Milestone/Phase/Plan children for the
-// PlanningDAGView render. 404 with JSON body when the project doesn't
-// exist; 500 with JSON body on apiserver errors.
+// projectDetail for a Stage Project. 404 with JSON body when the project
+// doesn't exist; 422 for a legacy-topology Project; 500 with JSON body on
+// apiserver errors.
 //
 // SC-7 fix: when ?namespace= is absent, performs a cross-namespace List and
 // returns the first project whose Name matches. This mirrors the all-namespace
@@ -295,7 +164,7 @@ func (h *ProjectsHandler) Get(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, fmt.Sprintf("failed to get project: %s", err.Error()))
 			return
 		}
-		writeJSON(w, http.StatusOK, h.buildDetail(ctx, &p))
+		h.writeDetail(w, &p)
 		return
 	}
 
@@ -310,44 +179,21 @@ func (h *ProjectsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range projects.Items {
 		if projects.Items[i].Name == name {
-			writeJSON(w, http.StatusOK, h.buildDetail(ctx, &projects.Items[i]))
+			h.writeDetail(w, &projects.Items[i])
 			return
 		}
 	}
 	writeError(w, http.StatusNotFound, fmt.Sprintf("project %s not found", name))
 }
 
-// buildDetail builds the projectDetail response for a known Project p.
-// All child List calls use client.InNamespace(p.Namespace) — never any outer
-// namespace variable — so the result is always scoped to the project's
-// actual namespace. (RESEARCH Pitfall 4: child lists must use p.Namespace.)
-//
-// Builds exactly one budget spend index per request (D-62-11a) — a
-// single bounded batch of Lists answers every Milestone's and Phase's
-// envelope figures, never one derivation per node (the O(P×M) pattern
-// WR-10 already fixed above). On a List error the index build logs and
-// spendIdx stays nil; every Milestone/Phase then simply carries no
-// Envelope for this response (partial-result contract, same posture as
-// the milestone/phase/plan List calls below).
-//
-// The spend-index Jobs List rides h.JobsReader (production: the manager's
-// direct APIReader — WR-01) so an RBAC regression on batch/jobs surfaces as
-// a fast Forbidden error here, degrading THIS response to envelopes-omitted
-// while the rest of the dashboard (list view, SSE, logs, probes) stays up.
-// The spendIndexTimeout bound (Phase 62-17, T-62-17-02) remains as the
-// second line of defense: any read against an informer that cannot sync
-// (e.g. a nil JobsReader falling back to the cache-backed h.Client) blocks
-// on cache sync rather than returning an error, and an unbounded call would
-// turn a missing read permission into a dead endpoint instead of triggering
-// the error branch above. This is exactly the Phase 62 UAT finding: the
-// shipped chart's dashboard ClusterRole had no batch/jobs rule, so
-// GET /api/v1/projects/{name} hung forever instead of answering with
-// envelopes omitted.
-func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Project) projectDetail {
-	count, _ := h.countActiveMilestones(ctx, p)
-
+// writeDetail answers with the projectDetail for a Stage Project and fails
+// closed for a legacy-topology Project.
+func (h *ProjectsHandler) writeDetail(w http.ResponseWriter, p *tidev1alpha3.Project) {
+	if rejectLegacyTopology(w, p) {
+		return
+	}
 	detail := projectDetail{
-		projectSummary: summarize(p, count),
+		projectSummary: summarize(p),
 		TraceSpanID:    p.Status.ProjectTraceSpanID,
 	}
 	// TraceID (D-11): deterministic derivation from the Project's own UID.
@@ -356,158 +202,7 @@ func (h *ProjectsHandler) buildDetail(ctx context.Context, p *tidev1alpha3.Proje
 	if traceID, err := otelai.TraceIDFromUID(string(p.UID)); err == nil {
 		detail.TraceID = traceID.String()
 	}
-
-	spendIdxCtx, cancel := context.WithTimeout(ctx, h.spendIndexTimeout())
-	defer cancel()
-	spendIdx, err := budget.ExecutorSubtreeSpendIndex(spendIdxCtx, h.Client, h.JobsReader, p.Namespace)
-	if err != nil {
-		h.Log.Error(err, "build subtree spend index failed; envelopes omitted", "project", p.Name)
-		spendIdx = nil
-	}
-	now := time.Now()
-
-	// Milestones — filtered by Spec.ProjectRef == p.Name.
-	var ms tidev1alpha3.MilestoneList
-	if err := h.Client.List(ctx, &ms, client.InNamespace(p.Namespace)); err != nil {
-		h.Log.Error(err, "list milestones failed", "project", p.Name)
-	}
-	detail.Milestones = make([]childRef, 0, len(ms.Items))
-	milestoneNames := make(map[string]string, len(ms.Items))
-	for i := range ms.Items {
-		m := &ms.Items[i]
-		if m.Spec.ProjectRef != p.Name || !matchesReadLineage(m, string(p.UID), "Project", p.Name, string(p.UID)) {
-			continue
-		}
-		milestoneNames[m.Name] = string(m.UID)
-		ref := childRef{
-			UID:                string(m.UID),
-			ParentUID:          string(p.UID),
-			Name:               m.Name,
-			Namespace:          m.Namespace,
-			Phase:              m.Status.Phase,
-			Parent:             p.Name,
-			TraceSpanID:        m.Status.MilestoneTraceSpanID,
-			BlockingConditions: nodeBlockingConditions(m.Status.Conditions, now),
-		}
-		if spendIdx != nil && m.Spec.Budget != nil {
-			settled, reserved := spendIdx.For("milestone", m.Name)
-			ref.Envelope = &envelopeSummary{
-				AllocatedCents: m.Spec.Budget.AllocatedCents,
-				SettledCents:   settled,
-				ReservedCents:  reserved,
-			}
-		}
-		detail.Milestones = append(detail.Milestones, ref)
-	}
-
-	// Phases — owned by Milestones via Spec.MilestoneRef.
-	var phs tidev1alpha3.PhaseList
-	if err := h.Client.List(ctx, &phs, client.InNamespace(p.Namespace)); err != nil {
-		h.Log.Error(err, "list phases failed", "project", p.Name)
-	}
-	detail.Phases = make([]childRef, 0, len(phs.Items))
-	phaseNames := make(map[string]string, len(phs.Items))
-	for i := range phs.Items {
-		ph := &phs.Items[i]
-		if parentUID, ok := milestoneNames[ph.Spec.MilestoneRef]; !ok || !matchesReadLineage(ph, string(p.UID), "Milestone", ph.Spec.MilestoneRef, parentUID) {
-			continue
-		}
-		phaseNames[ph.Name] = string(ph.UID)
-		ref := childRef{
-			UID:                string(ph.UID),
-			ParentUID:          milestoneNames[ph.Spec.MilestoneRef],
-			Name:               ph.Name,
-			Namespace:          ph.Namespace,
-			Phase:              ph.Status.Phase,
-			Parent:             ph.Spec.MilestoneRef,
-			TraceSpanID:        ph.Status.PhaseTraceSpanID,
-			BlockingConditions: nodeBlockingConditions(ph.Status.Conditions, now),
-		}
-		if spendIdx != nil && ph.Spec.Budget != nil {
-			settled, reserved := spendIdx.For("phase", ph.Name)
-			ref.Envelope = &envelopeSummary{
-				AllocatedCents: ph.Spec.Budget.AllocatedCents,
-				SettledCents:   settled,
-				ReservedCents:  reserved,
-			}
-		}
-		detail.Phases = append(detail.Phases, ref)
-	}
-
-	// Plans — owned by Phases via Spec.PhaseRef. Plans never carry an
-	// Envelope (OVR-03: envelopes are Milestone/Phase only).
-	var pls tidev1alpha3.PlanList
-	if err := h.Client.List(ctx, &pls, client.InNamespace(p.Namespace)); err != nil {
-		h.Log.Error(err, "list plans failed", "project", p.Name)
-	}
-	detail.Plans = make([]childRef, 0, len(pls.Items))
-	for i := range pls.Items {
-		pl := &pls.Items[i]
-		if parentUID, ok := phaseNames[pl.Spec.PhaseRef]; !ok || !matchesReadLineage(pl, string(p.UID), "Phase", pl.Spec.PhaseRef, parentUID) {
-			continue
-		}
-		detail.Plans = append(detail.Plans, childRef{
-			UID:                string(pl.UID),
-			ParentUID:          phaseNames[pl.Spec.PhaseRef],
-			Name:               pl.Name,
-			Namespace:          pl.Namespace,
-			Phase:              pl.Status.Phase,
-			Parent:             pl.Spec.PhaseRef,
-			TraceSpanID:        pl.Status.PlanTraceSpanID,
-			BlockingConditions: nodeBlockingConditions(pl.Status.Conditions, now),
-		})
-	}
-
-	return detail
-}
-
-// nodeBlockingConditions filters a Milestone/Phase/Plan's Status.Conditions
-// through the node-level whitelist (D-62-11b: ConditionRescopeHold and
-// ConditionBudgetExhausted only — Culled is NOT a condition here, it rides
-// the existing `phase` field) and converts True entries to the SAME
-// projectCondition shape (verbatim message, formatAge) the project-level
-// blockingConditions array uses — one converter, not two. Returns an empty
-// (non-nil) slice when nothing matches; the caller's childRef field is
-// omitempty so a zero-length result serializes as an absent key, not `[]`.
-func nodeBlockingConditions(conditions []metav1.Condition, now time.Time) []projectCondition {
-	out := make([]projectCondition, 0, 2)
-	for _, c := range conditions {
-		if c.Status != metav1.ConditionTrue {
-			continue
-		}
-		if c.Type != tidev1alpha3.ConditionRescopeHold && c.Type != tidev1alpha3.ConditionBudgetExhausted {
-			continue
-		}
-		out = append(out, projectCondition{
-			Type:    c.Type,
-			Reason:  c.Reason,
-			Message: c.Message,
-			Age:     formatAge(now.Sub(c.LastTransitionTime.Time)),
-		})
-	}
-	return out
-}
-
-// countActiveMilestones counts milestones owned by `p` whose Status.Phase
-// is neither "Succeeded" nor "Failed" — the dashboard's "active count"
-// metric. Surfaces apiserver List errors so the caller can decide
-// whether to 500 the request or partial-result with count=0.
-func (h *ProjectsHandler) countActiveMilestones(ctx context.Context, p *tidev1alpha3.Project) (int, error) {
-	var ms tidev1alpha3.MilestoneList
-	if err := h.Client.List(ctx, &ms, client.InNamespace(p.Namespace)); err != nil {
-		return 0, err
-	}
-	count := 0
-	for i := range ms.Items {
-		m := &ms.Items[i]
-		if m.Spec.ProjectRef != p.Name || !matchesReadLineage(m, string(p.UID), "Project", p.Name, string(p.UID)) {
-			continue
-		}
-		if m.Status.Phase != tidev1alpha3.LevelPhaseSucceeded && m.Status.Phase != tidev1alpha3.LevelPhaseFailed {
-			count++
-		}
-	}
-	return count, nil
+	writeJSON(w, http.StatusOK, detail)
 }
 
 // summarize collapses a Project CRD into the projectSummary JSON shape.
@@ -524,7 +219,7 @@ func (h *ProjectsHandler) countActiveMilestones(ctx context.Context, p *tidev1al
 // limits exposure to exactly these 3 types per T-14-06-01/02/03 + T-53-09 —
 // the analogous failure-halt condition is a deliberately deferred gap (not
 // OBS-04 scope), not folded in here.
-func summarize(p *tidev1alpha3.Project, activeMilestoneCount int) projectSummary {
+func summarize(p *tidev1alpha3.Project) projectSummary {
 	cap := p.Spec.Budget.AbsoluteCapCents
 	spent := p.Status.Budget.CostSpentCents
 	within := true
@@ -555,12 +250,11 @@ func summarize(p *tidev1alpha3.Project, activeMilestoneCount int) projectSummary
 	}
 
 	return projectSummary{
-		TopologyMode:         p.Spec.TopologyMode.Effective(),
-		UID:                  string(p.UID),
-		Name:                 p.Name,
-		Namespace:            p.Namespace,
-		Phase:                p.Status.Phase,
-		ActiveMilestoneCount: activeMilestoneCount,
+		TopologyMode: p.Spec.TopologyMode.Effective(),
+		UID:          string(p.UID),
+		Name:         p.Name,
+		Namespace:    p.Namespace,
+		Phase:        p.Status.Phase,
 		Budget: budgetSummary{
 			CapCents:     cap,
 			CurrentSpend: spent,
@@ -601,9 +295,8 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 // today's handlers tolerate any string and let the apiserver reject.
 var ErrInvalidNamespace = errors.New("invalid namespace query parameter")
 
-// matchesReadLineage preserves name-only historical compatibility while refusing
-// explicit identity anchors that contradict the currently resolved Project or
-// parent. A retained child of a deleted object must not enter its replacement's
+// matchesReadLineage refuses explicit identity anchors that contradict the
+// currently resolved Project or parent. A retained child of a deleted object must not enter its replacement's
 // tree, totals or selection merely because names were reused.
 func matchesReadLineage(obj metav1.Object, projectUID, parentKind, parentName, parentUID string) bool {
 	if anchor := obj.GetLabels()[owner.LabelProjectUID]; projectUID != "" && anchor != "" && anchor != projectUID {
@@ -617,4 +310,31 @@ func matchesReadLineage(obj metav1.Object, projectUID, parentKind, parentName, p
 		}
 	}
 	return true
+}
+
+// humanizeDuration formats a duration as "Xh Ym" / "Xm Ys" / "Xs"
+// depending on magnitude. Always rounds to whole seconds (no
+// sub-second precision — operators don't need millisecond noise).
+func humanizeDuration(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	totalSeconds := int(d.Round(time.Second).Seconds())
+	hours := totalSeconds / 3600
+	minutes := (totalSeconds % 3600) / 60
+	seconds := totalSeconds % 60
+	switch {
+	case hours > 0:
+		return fmt.Sprintf("%dh %dm", hours, minutes)
+	case minutes > 0:
+		return fmt.Sprintf("%dm %ds", minutes, seconds)
+	default:
+		return fmt.Sprintf("%ds", seconds)
+	}
+}
+
+// formatAge is the relative-time helper for Condition.LastTransitionTime.
+// Same humanizeDuration shape, just clamped to >=0.
+func formatAge(d time.Duration) string {
+	return humanizeDuration(d)
 }

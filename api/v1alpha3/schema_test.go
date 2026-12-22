@@ -69,35 +69,31 @@ func TestProjectSpecV1alpha3(t *testing.T) {
 	}
 }
 
-// TestLevelOverridesShape asserts D-02: LevelOverrides retains the Go field
-// names Milestone/Phase/Plan/Task and their JSON tags. D-02 is a semantic
-// rename of what each key MEANS, not a struct/field rename — this test proves
-// the shape survived the reshape.
+// TestLevelOverridesShape pins LevelOverrides to the Stage and Task slots
+// with their JSON tags; no slot for a removed hierarchy level survives.
 func TestLevelOverridesShape(t *testing.T) {
 	overrides := tidev1alpha3.LevelOverrides{
-		Milestone: &tidev1alpha3.LevelConfig{Model: "claude-fable-5"},
-		Phase:     &tidev1alpha3.LevelConfig{Model: "claude-opus-4-8"},
-		Plan:      &tidev1alpha3.LevelConfig{Model: "claude-sonnet-5"},
-		Task:      &tidev1alpha3.LevelConfig{Model: "claude-haiku-4-5"},
+		Stage: &tidev1alpha3.LevelConfig{Model: "claude-opus-4-8"},
+		Task:  &tidev1alpha3.LevelConfig{Model: "claude-haiku-4-5"},
 	}
 
-	if overrides.Milestone.Model != "claude-fable-5" {
-		t.Errorf("Milestone.Model = %q, want %q", overrides.Milestone.Model, "claude-fable-5")
+	if overrides.Stage.Model != "claude-opus-4-8" {
+		t.Errorf("Stage.Model = %q, want %q", overrides.Stage.Model, "claude-opus-4-8")
 	}
 
 	levelOverridesType := reflect.TypeFor[tidev1alpha3.LevelOverrides]()
+	if got := levelOverridesType.NumField(); got != 2 {
+		t.Errorf("LevelOverrides has %d fields, want 2 (Stage, Task)", got)
+	}
 
-	// Assert json tags are unchanged from the prior schema revision (lowercase, singular).
 	wantTags := map[string]string{
-		"Milestone": "milestone,omitempty",
-		"Phase":     "phase,omitempty",
-		"Plan":      "plan,omitempty",
-		"Task":      "task,omitempty",
+		"Stage": "stage,omitempty",
+		"Task":  "task,omitempty",
 	}
 	for field, wantTag := range wantTags {
 		f, ok := levelOverridesType.FieldByName(field)
 		if !ok {
-			t.Errorf("LevelOverrides missing field %s — D-02 is a semantic rename, not a struct rename", field)
+			t.Errorf("LevelOverrides missing field %s", field)
 			continue
 		}
 		if got := f.Tag.Get("json"); got != wantTag {

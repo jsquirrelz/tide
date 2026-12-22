@@ -223,7 +223,7 @@ func TestStageApprovalCandidatesSurviveProjectStatusChurn(t *testing.T) {
 			}
 			return cl.List(ctx, list, opts...)
 		}}).Build()
-	err := approveLevel(context.Background(), c, "default", project.Name)
+	err := approveProject(context.Background(), c, "default", project.Name)
 	if err == nil || !strings.Contains(err.Error(), "stage/selected revision 2") {
 		t.Fatalf("Project status write hid the pending candidates: %v", err)
 	}
@@ -233,7 +233,7 @@ func TestApproveStageProjectRequiresExplicitRevisionTarget(t *testing.T) {
 	project, stage, _ := stageApprovalFixture()
 	project.Status.Phase = tidev1.LevelPhaseAwaitingApproval
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(project, stage).Build()
-	if err := approveLevel(context.Background(), c, "default", project.Name); err == nil {
+	if err := approveProject(context.Background(), c, "default", project.Name); err == nil {
 		t.Fatal("Stage Project fell through to legacy approval discovery")
 	} else if !strings.Contains(err.Error(), "stage/selected") || !strings.Contains(err.Error(), "revision 2") {
 		t.Fatalf("missing explicit revision candidate: %v", err)
@@ -274,7 +274,7 @@ func TestStageApprovalCandidatesFilterAndBound(t *testing.T) {
 				}
 			}
 			c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(objects...).Build()
-			err := approveLevel(context.Background(), c, "default", project.Name)
+			err := approveProject(context.Background(), c, "default", project.Name)
 			if err == nil {
 				t.Fatal("discovery approved a candidate")
 			}
@@ -310,7 +310,7 @@ func TestStageApprovalCandidatesBoundPaginationFailures(t *testing.T) {
 					}
 					return nil
 				}}).Build()
-			err := approveLevel(context.Background(), c, "default", project.Name)
+			err := approveProject(context.Background(), c, "default", project.Name)
 			expected := 32
 			if repeated {
 				expected = 2

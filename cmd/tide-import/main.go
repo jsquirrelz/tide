@@ -59,15 +59,10 @@ const (
 	exitInvariant = 2
 )
 
-// childKindAllowlist is the local re-declaration of the T-308 Kind allowlist.
-// Wave is intentionally excluded (D-09: Wave CRs are always re-derived, never
-// imported). Mirrors internal/reporter.ChildKindAllowlist values without
-// importing internal/reporter (provider firewall constraint).
+// childKindAllowlist is the T-308 Kind allowlist. Only Task survives the
+// removal of the Milestone/Phase/Plan/Wave hierarchy.
 var childKindAllowlist = map[string]bool{
-	"Milestone": true,
-	"Phase":     true,
-	"Plan":      true,
-	"Task":      true,
+	"Task": true,
 }
 
 // importConfig is the parsed CLI configuration passed by value into run().
@@ -320,24 +315,6 @@ func containedJoin(base, elem string) (string, error) {
 // and returns an error (fail-closed, D-05). Wave is excluded (D-09).
 func convertSpecRaw(kind string, rawBytes []byte) ([]byte, error) {
 	switch kind {
-	case "Milestone":
-		var spec tidev1alpha3.MilestoneSpec
-		if err := json.Unmarshal(rawBytes, &spec); err != nil {
-			return nil, fmt.Errorf("unmarshal MilestoneSpec: %w", err)
-		}
-		return json.Marshal(spec)
-	case "Phase":
-		var spec tidev1alpha3.PhaseSpec
-		if err := json.Unmarshal(rawBytes, &spec); err != nil {
-			return nil, fmt.Errorf("unmarshal PhaseSpec: %w", err)
-		}
-		return json.Marshal(spec)
-	case "Plan":
-		var spec tidev1alpha3.PlanSpec
-		if err := json.Unmarshal(rawBytes, &spec); err != nil {
-			return nil, fmt.Errorf("unmarshal PlanSpec: %w", err)
-		}
-		return json.Marshal(spec)
 	case "Task":
 		var spec tidev1alpha3.TaskSpec
 		if err := json.Unmarshal(rawBytes, &spec); err != nil {

@@ -110,8 +110,8 @@ func TestStageDevelopmentWebhookNamespaceBoundary(t *testing.T) {
 			t.Fatal("foreign Task material update admitted")
 		}
 		legacy := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: "outside"}, Spec: tidev1.TaskSpec{PlanRef: "legacy-plan"}}
-		if _, err := tv.ValidateCreate(ctx, legacy); err != nil {
-			t.Fatalf("development scope held legacy admission: %v", err)
+		if _, err := tv.ValidateCreate(ctx, legacy); err == nil {
+			t.Fatal("development scope admitted a Task outside a Stage")
 		}
 	})
 }

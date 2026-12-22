@@ -1,5 +1,5 @@
-# tide_v1alpha3_project.yaml — root of the α…θ worked-example hierarchy.
-# Project → Milestone → Phase → Plan → 8 Tasks (alpha…theta).
+# tide_v1alpha3_project.yaml — a Stage-mode Project.
+# Stage admission is a manager opt-in; apply only where it is enabled.
 apiVersion: tideproject.k8s/v1alpha3
 kind: Project
 metadata:
@@ -11,4 +11,5 @@ metadata:
     tideproject.k8s/sample: "true"
 spec:
   schemaRevision: v1alpha3
+  topologyMode: stages
   targetRepo: https://github.com/jsquirrelz/tide.git

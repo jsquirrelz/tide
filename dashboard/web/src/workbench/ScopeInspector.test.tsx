@@ -1,11 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import ScopeInspector from "./ScopeInspector";
-import { adaptLegacyProject } from "./legacy";
-import fixture from "./__fixtures__/legacy.json";
+import { adaptProject } from "./readModel";
+import fixture from "./__fixtures__/project.json";
 import NativeScopeInspection from "./NativeScopeInspection";
-const selected=adaptLegacyProject(fixture).root;
-const inspection={projectUid:selected.key.project.uid,namespace:selected.key.project.namespace,scope:{uid:selected.key.uid,name:selected.key.name,kind:selected.key.kind},generation:5,resourceVersion:"8",state:"AwaitingApproval",approvalRequested:true,boundaryPolicy:"approve",boundaryPolicySource:"Project.spec.gates.task",verificationSource:"Project.spec.verification.task",verification:{phase:"Locked",version:2,gateCommand:"go test ./...",maxIterations:0,requiredArtifacts:["REPORT.md"]},conditions:[{type:"VerifyHalt",status:"True",reason:"Exhausted",message:"review required",observedGeneration:4}]};
+import type { ProjectDetail } from "../lib/api";
+const selected=adaptProject(fixture as ProjectDetail).root;
+const inspection={projectUid:selected.key.project.uid,namespace:selected.key.project.namespace,scope:{uid:selected.key.uid,name:selected.key.name,kind:selected.key.kind},generation:5,resourceVersion:"8",state:"AwaitingApproval",approvalRequested:true,boundaryPolicy:"approve",boundaryPolicySource:"Project.spec.gates.task",topologyMode:"stages",verificationSource:"Stage policy",stage:{scope:{kind:"Stage",name:"outcome",uid:"stage-uid"},policy:{policy:{},sources:{}},policyDigest:"policy",approvalMatches:false,admissionMatches:false,commands:["go test ./..."],requiredArtifacts:["REPORT.md"]},conditions:[{type:"VerifyHalt",status:"True",reason:"Exhausted",message:"review required",observedGeneration:4}]};
 afterEach(()=>{vi.unstubAllGlobals();});
 it("shows the independent Stage outcome receipt, charge and provenance alongside the planner",()=>{
  const data={scope:{kind:"Stage",name:"outcome",uid:"stage-uid"},policy:{policy:{},sources:{}},policyDigest:"policy",approvalMatches:false,admissionMatches:false,commands:[],requiredArtifacts:[],outcome:{id:"own-outcome",state:"Completed",attempt:1,jobUID:"own-outcome-job",settled:true,settledCostCents:1,input:{commit:"input-commit",path:"stage-outcome-input.json",sha256:"input-hash"},output:{commit:"output-commit",path:"out.json",sha256:"output-hash"}}};
@@ -17,14 +18,13 @@ it("shows the independent Stage outcome receipt, charge and provenance alongside
  expect(screen.getByText(/stage-outcome-input.json/)).toHaveTextContent("input-commit");
  expect(screen.getByText(/out.json/)).toHaveTextContent("output-commit");
 });
-it("separates native approval signals and authored checks from successful evidence",async()=>{
+it("lists resolved Stage checks and flags conditions from an older spec generation",async()=>{
  vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>inspection}));
  render(<ScopeInspector selected={selected}/>);
  await screen.findByText("go test ./...");
- expect(screen.getByText(/awaiting controller consumption/)).toBeInTheDocument();
  expect(screen.getByText(/from an older spec generation/)).toBeInTheDocument();
- expect(screen.getByText(/not bound to a plan revision/)).toBeInTheDocument();
  expect(screen.getByText("REPORT.md")).toBeInTheDocument();
+ expect(screen.queryByText(/Approval signal|not bound to a plan revision/)).not.toBeInTheDocument();
 });
 it("revokes prior inspection when scope identity changes",async()=>{
  vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce({ok:true,json:async()=>inspection}).mockReturnValueOnce(new Promise(()=>{})));

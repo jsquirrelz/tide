@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { MarkerType, Position, type Edge, type Node } from "@xyflow/react";
 import GraphCanvas from "./GraphCanvas";
-import type { WorkbenchScope } from "./legacy";
+import type { WorkbenchScope } from "./readModel";
 import type { WorkbenchSelection } from "./identity";
 
 export type ScopeEdge = { from: string; to: string };

@@ -37,6 +37,10 @@ const (
 	ReasonAwaitingDispatch       = "AwaitingDispatch"
 	ReasonFinalizerTimedOut      = "FinalizerTimedOut"
 	ReasonSubagentDispatchFailed = "SubagentDispatchFailed"
+	// ReasonLegacyTopologyUnsupported marks a Project or Task of the removed
+	// Milestone/Phase/Plan/Wave hierarchy. The controller refuses it and never
+	// converts it into Stage work.
+	ReasonLegacyTopologyUnsupported = "LegacyTopologyUnsupported"
 )
 
 // Phase 2 condition and reason constants — dispatch, validation, budget, and
@@ -414,34 +418,6 @@ const (
 	AnnotationVerifyResumedAt = "tideproject.k8s/verify-resumed-at"
 )
 
-// Phase 28 condition + reason vocabulary — envelope import (IMPORT-01..05).
-const (
-	// ConditionImportComplete — the one-shot UID-rewrite import Job has
-	// completed successfully; planner-dispatch holds clear at all 5 sites.
-	// Set by ImportController on Project.Status.Conditions.
-	ConditionImportComplete = "ImportComplete"
-
-	// ReasonImportSucceeded — tide-import Job exited 0; all envelopes copied
-	// and schema-converted to new-UID paths.
-	ReasonImportSucceeded = "ImportSucceeded"
-
-	// ReasonImportFailed — tide-import Job exited non-zero, or envelope
-	// validation failed (ChildCount mismatch, Kind not allowlisted).
-	// Operator must investigate and optionally apply AnnotationRetryImport.
-	ReasonImportFailed = "ImportFailed"
-
-	// ReasonCyclicPlanDetected — dag.ComputeWaves found a cycle in the
-	// imported seed's dependency graph (Plan/Phase/Milestone dependsOn, run
-	// BEFORE any client.Create). Distinct reason so the operator can tell a
-	// cyclic plan apart from a generic import failure. Set by ImportController.
-	ReasonCyclicPlanDetected = "CyclicPlanDetected"
-
-	// AnnotationRetryImport — applied by operator to trigger an import retry
-	// after ImportFailed; consumed by ImportController to reset import state.
-	// Mirrors AnnotationBillingResumedAt pattern.
-	AnnotationRetryImport = "tideproject.k8s/retry-import"
-)
-
 // Stage rescope proposal retention vocabulary.
 const (
 	// AnnotationStageRescopeProposal — applied by an operator (normally via
@@ -457,23 +433,6 @@ const (
 	// commit under the Project's retained proposal reference, False with the
 	// fetch outcome otherwise. The message names the commit it describes.
 	ConditionStageProposalRetained = "StageProposalRetained"
-)
-
-// Phase 31 condition + reason vocabulary — project-planner adoption suppression (ADOPT-01 / D-01).
-const (
-	// ConditionProjectPlannerSuppressed — durable .status condition that permanently
-	// suppresses project-planner re-dispatch on an adopted/imported Project once the
-	// import tree is confirmed present (ConditionImportComplete=True and all child
-	// Milestones exist). Survives manager restart because it lives in .status and is
-	// self-documenting in `kubectl describe`. Read by reconcileProjectPlannerDispatch
-	// as a short-circuit before the live List of owned Milestones, preventing a
-	// cache-miss re-dispatch on cold restart (P-D2a pitfall). Phase 31 ADOPT-01 / D-01.
-	ConditionProjectPlannerSuppressed = "ProjectPlannerSuppressed"
-
-	// ReasonAdoptionComplete — the project-planner suppression was stamped because
-	// the Project was imported (ConditionImportComplete=True) and its adoption tree
-	// was confirmed present; the project-planner will not be re-dispatched.
-	ReasonAdoptionComplete = "AdoptionComplete"
 )
 
 // Phase 54 condition + reason vocabulary — recognized-but-not-enabled

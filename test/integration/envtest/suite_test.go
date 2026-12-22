@@ -114,7 +114,7 @@ var (
 	// push-capable reconciler was about to act on (PR #10 CI flake,
 	// boundary_push_test.go). Config symmetry makes the race outcome-invariant:
 	// whoever wins creates the same deterministic tide-push-<project-uid> Job.
-	testTidePushImage = "ghcr.io/jsquirrelz/tide-push:test"
+
 )
 
 // mapEnvReader is an in-memory EnvelopeReader implementation for tests.
@@ -230,10 +230,6 @@ var _ = BeforeSuite(func() {
 	})
 	Expect(err).NotTo(HaveOccurred())
 
-	// Register the Plan admission webhook (Phase 2 stateful form from Plan 11).
-	// "warn" is the cluster default per the Helm chart default.
-	Expect(webhookv1alpha3.SetupPlanWebhookWithManager(mgr, "warn")).To(Succeed())
-	Expect(webhookv1alpha3.SetupWaveWebhookWithManager(mgr)).To(Succeed())
 	// Phase 04.1 P4.2 — Project AllowedRoutes denylist webhook.
 	Expect(webhookv1alpha3.SetupProjectWebhookWithManager(mgr, stageImportNamespace)).To(Succeed())
 	Expect(webhookv1alpha3.SetupStageWebhookWithWorkspace(mgr, stageImportNamespace, stageWorkspaceRoot)).To(Succeed())
@@ -284,57 +280,6 @@ func newPhase2ReconcilersForTest(mgr ctrl.Manager) error {
 	// populated envelope data instead of missing and failing the Milestone.
 	envReader := suiteEnvReader
 
-	if err := (&controller.MilestoneReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
-		Deps: controller.PlannerReconcilerDeps{
-			EnvReader:      envReader,
-			Dispatcher:     &stubDispatcher{},
-			CredproxyImage: testCredproxyImage,
-			SigningKey:     testSigningKey,
-			// Phase 13: resolveImage reads the helm-default tier; the legacy
-			// SubagentImage field is ignored at dispatch (mirrors main.go's shim).
-			HelmProviderDefaults: controller.ProviderDefaults{Image: testSubagentImage},
-		},
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("MilestoneReconciler: %w", err)
-	}
-
-	// TidePushImage on Phase/Plan mirrors the test-local reconcilers in
-	// boundary_push_test.go (see testTidePushImage doc comment): a
-	// push-incapable manager reconciler that wins the boundary-transition race
-	// skips the push and latches the level Succeeded, starving the test-local
-	// push. Milestone/Project deliberately stay push-incapable: no envtest spec
-	// asserts their pushes, and ProjectReconciler's bounded-retry push
-	// replacement would interfere with leak_blocked_test's hand-built push Jobs.
-	if err := (&controller.PhaseReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
-		Deps: controller.PlannerReconcilerDeps{
-			Dispatcher:           &stubDispatcher{},
-			CredproxyImage:       testCredproxyImage,
-			SigningKey:           testSigningKey,
-			TidePushImage:        testTidePushImage,
-			HelmProviderDefaults: controller.ProviderDefaults{Image: testSubagentImage},
-		},
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("PhaseReconciler: %w", err)
-	}
-
-	if err := (&controller.PlanReconciler{
-		Client: mgrClient,
-		Scheme: mgr.GetScheme(),
-		Deps: controller.PlannerReconcilerDeps{
-			Dispatcher:           &stubDispatcher{},
-			CredproxyImage:       testCredproxyImage,
-			SigningKey:           testSigningKey,
-			TidePushImage:        testTidePushImage,
-			HelmProviderDefaults: controller.ProviderDefaults{Image: testSubagentImage},
-		},
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("PlanReconciler: %w", err)
-	}
-
 	// The legacy stub has no Stage completion reader or accounting store.
 	// Native Stage fixtures drive their own Task reconcilers in a separate
 	// namespace, including through deliberate restart boundaries.
@@ -353,14 +298,6 @@ func newPhase2ReconcilersForTest(mgr ctrl.Manager) error {
 		},
 	}).SetupWithManager(mgr); err != nil {
 		return fmt.Errorf("TaskReconciler: %w", err)
-	}
-
-	if err := (&controller.WaveReconciler{
-		Client:     mgrClient,
-		Scheme:     mgr.GetScheme(),
-		Dispatcher: &stubDispatcher{},
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("WaveReconciler: %w", err)
 	}
 
 	if err := (&controller.ProjectReconciler{

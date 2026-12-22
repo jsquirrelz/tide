@@ -367,7 +367,7 @@ func TestStageRescopeFlagsFenceGeneration(t *testing.T) {
 	}{
 		{name: "resource version alone no longer fences", want: "--generation",
 			args: append([]string{"stage/left", "--resource-version", "42"}, identity...)},
-		{name: "deprecated resource version needs a Stage", want: "require stage/name",
+		{name: "deprecated resource version needs a Stage", want: "stage/<name>",
 			args: []string{"plan/p", "--resource-version", "42"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -379,5 +379,17 @@ func TestStageRescopeFlagsFenceGeneration(t *testing.T) {
 				t.Fatalf("rescope %v = %v; want %q", c.args, err, c.want)
 			}
 		})
+	}
+}
+
+func TestRescopeRefusesNonStageTargetsBeforeClient(t *testing.T) {
+	for _, target := range []string{"phase/ph-a", "plan/pl-a", "project/p", "task/t"} {
+		cmd := newRescopeCmd()
+		cmd.SetArgs([]string{target, "--dry-run"})
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "stage/<name>") {
+			t.Errorf("rescope %s: expected the stage-only refusal; got %v", target, err)
+		}
 	}
 }

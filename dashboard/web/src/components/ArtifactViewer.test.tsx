@@ -95,7 +95,7 @@ describe("ArtifactViewer (Test 1) — available: tabs + markdown/JSON rendering"
     });
 
     render(
-      <ArtifactViewer kind="milestone" name="m1" project="p1" gateParked={false} />,
+      <ArtifactViewer kind="stage" name="s1" project="p1" gateParked={false} />,
     );
 
     const tablist = await screen.findByRole("tablist");
@@ -150,7 +150,7 @@ describe("ArtifactViewer (Test 2) — XSS + href safety (A2)", () => {
     });
 
     render(
-      <ArtifactViewer kind="phase" name="ph1" project="p1" gateParked={false} />,
+      <ArtifactViewer kind="stage" name="s2" project="p1" gateParked={false} />,
     );
 
     await screen.findByTestId("artifact-state-available");
@@ -167,14 +167,14 @@ describe("ArtifactViewer (Test 2) — XSS + href safety (A2)", () => {
   });
 });
 
-describe("ArtifactViewer (Test 3) — five typed states with locked copy", () => {
+describe("ArtifactViewer (Test 3) — typed states with locked copy", () => {
   async function renderState(
     wire: Record<string, unknown>,
     gateParked: boolean,
   ) {
     mockFetch.mockResolvedValue(wire);
     render(
-      <ArtifactViewer kind="milestone" name="m1" project="p1" gateParked={gateParked} />,
+      <ArtifactViewer kind="stage" name="s1" project="p1" gateParked={gateParked} />,
     );
   }
 
@@ -190,13 +190,6 @@ describe("ArtifactViewer (Test 3) — five typed states with locked copy", () =>
       await screen.findByText("Artifacts not available for this run"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
-  });
-
-  it("no-git → no-git copy, NO retry button", async () => {
-    await renderState({ state: "no-git", files: [] }, false);
-    expect(await screen.findByText("No git remote configured")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
   });
 
   it("error → error copy with Retry", async () => {
@@ -228,7 +221,7 @@ describe("ArtifactViewer (Test 4) — bounded 10s polling", () => {
     mockFetch.mockResolvedValue({ state: "absent", files: [] });
 
     render(
-      <ArtifactViewer kind="milestone" name="m1" project="p1" gateParked={true} />,
+      <ArtifactViewer kind="stage" name="s1" project="p1" gateParked={true} />,
     );
 
     // Flush the mount fetch.
@@ -257,7 +250,7 @@ describe("ArtifactViewer (Test 4) — bounded 10s polling", () => {
     mockFetch.mockResolvedValue({ state: "absent", files: [] });
 
     const { unmount } = render(
-      <ArtifactViewer kind="milestone" name="m1" project="p1" gateParked={true} />,
+      <ArtifactViewer kind="stage" name="s1" project="p1" gateParked={true} />,
     );
     await advance(0);
     expect(mockFetch).toHaveBeenCalledTimes(1);

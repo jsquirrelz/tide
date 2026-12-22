@@ -20,7 +20,11 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// ProjectTopologyMode selects a controller family at Project creation.
+// ProjectTopologyMode selects a controller family at Project creation. Only
+// "stages" is admitted on create. "legacy" (and absence) identify a Project of
+// the removed Milestone/Phase/Plan/Wave hierarchy; the enum keeps the value so
+// such stored objects stay readable and deletable, and the controller refuses
+// them with ReasonLegacyTopologyUnsupported.
 // +kubebuilder:validation:Enum=legacy;stages
 type ProjectTopologyMode string
 
@@ -29,7 +33,8 @@ const (
 	TopologyModeStages ProjectTopologyMode = "stages"
 )
 
-// Effective treats an absent legacy field as the existing fixed hierarchy.
+// Effective treats an absent field as the removed legacy hierarchy, so an
+// unset Project is never mistaken for Stage work.
 func (mode ProjectTopologyMode) Effective() ProjectTopologyMode {
 	if mode == "" {
 		return TopologyModeLegacy

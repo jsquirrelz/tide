@@ -71,81 +71,25 @@ func TestAtoiOrDefault_Garbage(t *testing.T) {
 	}
 }
 
-// TestResolvePerLevelModels verifies that the per-level-default helper produces
-// the D-C4 default map shape when env vars are unset.
-// D-C4: milestone→claude-opus-4-8; phase→claude-sonnet-4-6; plan→claude-sonnet-4-6;
-// task→claude-haiku-4-5.
-func TestResolvePerLevelModels_AllDefaults(t *testing.T) {
-	t.Setenv("TIDE_DEFAULT_MODEL_MILESTONE", "")
-	t.Setenv("TIDE_DEFAULT_MODEL_PHASE", "")
-	t.Setenv("TIDE_DEFAULT_MODEL_PLAN", "")
+func TestResolvePerLevelModels(t *testing.T) {
 	t.Setenv("TIDE_DEFAULT_MODEL_TASK", "")
-	got := resolvePerLevelModels()
-	want := map[string]string{
-		"milestone": "claude-opus-4-8",
-		"phase":     "claude-sonnet-4-6",
-		"plan":      "claude-sonnet-4-6",
-		"task":      "claude-haiku-4-5",
+	if got := resolvePerLevelModels(); len(got) != 1 || got["task"] != "claude-haiku-4-5" {
+		t.Errorf("resolvePerLevelModels() = %v, want only task=claude-haiku-4-5", got)
 	}
-	for level, expected := range want {
-		if got[level] != expected {
-			t.Errorf("resolvePerLevelModels[%q]: got %q, want %q", level, got[level], expected)
-		}
-	}
-}
-
-// TestResolvePerLevelModels_EnvOverride verifies env vars override D-C4 defaults.
-func TestResolvePerLevelModels_EnvOverride(t *testing.T) {
-	t.Setenv("TIDE_DEFAULT_MODEL_MILESTONE", "override-opus")
 	t.Setenv("TIDE_DEFAULT_MODEL_TASK", "override-haiku")
-	got := resolvePerLevelModels()
-	if got["milestone"] != "override-opus" {
-		t.Errorf("resolvePerLevelModels[milestone]: got %q, want override-opus", got["milestone"])
-	}
-	if got["task"] != "override-haiku" {
-		t.Errorf("resolvePerLevelModels[task]: got %q, want override-haiku", got["task"])
-	}
-	// Phase/Plan unset → defaults still apply.
-	if got["phase"] != "claude-sonnet-4-6" {
-		t.Errorf("resolvePerLevelModels[phase]: got %q, want claude-sonnet-4-6", got["phase"])
+	if got := resolvePerLevelModels()["task"]; got != "override-haiku" {
+		t.Errorf("resolvePerLevelModels[task]: got %q, want override-haiku", got)
 	}
 }
 
-// TestResolvePerLevelVendors_Defaults verifies that with no env vars set,
-// resolvePerLevelVendors returns "anthropic" for all four levels (Phase 54
-// MIG-03 D-02: flat fallback, unlike Models — no level differs by default).
-func TestResolvePerLevelVendors_Defaults(t *testing.T) {
-	t.Setenv("TIDE_DEFAULT_VENDOR_MILESTONE", "")
-	t.Setenv("TIDE_DEFAULT_VENDOR_PHASE", "")
-	t.Setenv("TIDE_DEFAULT_VENDOR_PLAN", "")
+func TestResolvePerLevelVendors(t *testing.T) {
 	t.Setenv("TIDE_DEFAULT_VENDOR_TASK", "")
-	got := resolvePerLevelVendors()
-	want := map[string]string{
-		"milestone": "anthropic",
-		"phase":     "anthropic",
-		"plan":      "anthropic",
-		"task":      "anthropic",
+	if got := resolvePerLevelVendors(); len(got) != 1 || got["task"] != "anthropic" {
+		t.Errorf("resolvePerLevelVendors() = %v, want only task=anthropic", got)
 	}
-	for level, expected := range want {
-		if got[level] != expected {
-			t.Errorf("resolvePerLevelVendors[%q]: got %q, want %q", level, got[level], expected)
-		}
-	}
-}
-
-// TestResolvePerLevelVendors_EnvOverride verifies env vars override the
-// compiled "anthropic" default independently per level.
-func TestResolvePerLevelVendors_EnvOverride(t *testing.T) {
 	t.Setenv("TIDE_DEFAULT_VENDOR_TASK", "openai")
-	got := resolvePerLevelVendors()
-	if got["task"] != "openai" {
-		t.Errorf("resolvePerLevelVendors[task]: got %q, want openai", got["task"])
-	}
-	// Milestone/Phase/Plan unset → "anthropic" default still applies.
-	for _, level := range []string{"milestone", "phase", "plan"} {
-		if got[level] != "anthropic" {
-			t.Errorf("resolvePerLevelVendors[%q]: got %q, want anthropic", level, got[level])
-		}
+	if got := resolvePerLevelVendors()["task"]; got != "openai" {
+		t.Errorf("resolvePerLevelVendors[task]: got %q, want openai", got)
 	}
 }
 

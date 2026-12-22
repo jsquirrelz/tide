@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -29,10 +30,30 @@ import (
 const stageKind = "Stage"
 const scopeStateAwaitingAcceptance = "AwaitingAcceptance"
 
-// Stage membership requires both authored immutable references and actual
-// controller identity. Unlike the legacy adapter, name-only lineage is unsafe.
+// legacyTopologyMessage is the fail-closed answer for a Project that does not
+// declare spec.topologyMode: stages. The controller refuses such a Project, so
+// the dashboard never presents any of its objects as a readable run.
+const legacyTopologyMessage = "legacy topology is unsupported: the dashboard reads only Projects with spec.topologyMode: stages"
+
+var errLegacyTopologyUnsupported = errors.New(legacyTopologyMessage)
+
+// rejectLegacyTopology writes the fail-closed legacy response and reports
+// true when the Project is not a Stage Project.
+func rejectLegacyTopology(w http.ResponseWriter, project *tidev1.Project) bool {
+	if project.Spec.TopologyMode.Effective() == tidev1.TopologyModeStages {
+		return false
+	}
+	writeError(w, http.StatusUnprocessableEntity, legacyTopologyMessage)
+	return true
+}
+
+// scopeMembers resolves Stage membership. Both authored immutable references
+// and actual controller identity are required; name-only lineage is unsafe.
 // Retained revisions remain inspectable; membership does not authorize work.
-func (h *DispatchesHandler) stageScopeMembers(ctx context.Context, project *tidev1.Project) (map[string]dispatchOwner, []dispatchMemberObject, error) {
+func (h *DispatchesHandler) scopeMembers(ctx context.Context, project *tidev1.Project) (map[string]dispatchOwner, []dispatchMemberObject, error) {
+	if project.Spec.TopologyMode.Effective() != tidev1.TopologyModeStages {
+		return nil, nil, errLegacyTopologyUnsupported
+	}
 	reader := h.JobsReader
 	if reader == nil {
 		reader = h.Client

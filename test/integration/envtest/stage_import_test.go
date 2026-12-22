@@ -110,11 +110,11 @@ func runStageCLI(args ...string) ([]byte, error) {
 }
 
 var _ = Describe("Stage import", Label("envtest", "stage-import"), func() {
-	It("reviews before create and retains the legacy source and financial history", Label("heavy"), func() {
+	It("reviews before create and retains the source and financial history", Label("heavy"), func() {
 		dir := GinkgoT().TempDir()
 		ns := stageTestNamespace()
-		source := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "existing", Namespace: ns.Name}, Spec: tidev1.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://example.invalid/code.git"}}
-		source.Spec.Subagent.Levels.Milestone = &tidev1.LevelConfig{Model: "legacy-planner"}
+		source := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "existing", Namespace: ns.Name}, Spec: tidev1.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tidev1.TopologyModeStages, TargetRepo: "https://example.invalid/code.git"}}
+		source.Spec.Subagent.Levels.Task = &tidev1.LevelConfig{Model: "source-executor"}
 		Expect(k8sClient.Create(ctx, source)).To(Succeed())
 		checkout := filepath.Join(dir, "history")
 		_, save := stageHistory(checkout, source)
@@ -539,12 +539,6 @@ func verifyImportedDispatch(repo *gogit.Repository, project *tidev1.Project, art
 	Expect(root.Status.PlannerExecution.Reservation).To(Equal(unbound.Reservation))
 	GinkgoWriter.Printf("import source=%s project=%s stage=%s execution=%s job=%s\n", artifact.SourceUID, project.UID, root.UID, intent.ID, job.UID)
 
-	By("dispatching the legacy source planner while the imported planner has a live reservation")
-	legacy := reconcileLegacySource(source, project.Name, true, true)
-	Expect(legacy.UID).NotTo(Equal(job.UID))
-	Expect(jobs()).To(HaveLen(2))
-	Expect(root.Status.PlannerExecution.OwnerUID).To(Equal(string(root.UID)))
-	GinkgoWriter.Printf("concurrent source=%s legacyJob=%s stageJob=%s\n", source.UID, legacy.UID, job.UID)
 	By("recovering a lost planner Job with both switches off")
 	stopped := restart(false, false, 250)
 	Expect(k8sClient.Delete(ctx, job, client.Preconditions{UID: &job.UID}, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
@@ -567,45 +561,5 @@ func verifyImportedDispatch(repo *gogit.Repository, project *tidev1.Project, art
 	Expect(project.Status.Budget.PendingUsage).To(BeNil())
 	Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(250)))
 	Expect(project.Status.Budget.UnknownCostDispatches).To(Equal(int64(1)))
-	By("retaining only the original legacy planner across Stage rollback")
-	for _, switches := range [][2]bool{{false, true}, {true, false}, {false, false}} {
-		current := reconcileLegacySource(source, project.Name, switches[0], switches[1])
-		Expect(current.UID).To(Equal(legacy.UID))
-		Expect(current.Spec).To(Equal(legacy.Spec))
-		Expect(jobs()).To(ConsistOf(HaveField("UID", legacy.UID)))
-	}
-	Expect(k8sClient.Delete(ctx, legacy, client.Preconditions{UID: &legacy.UID}, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
 	Expect(jobs()).To(BeEmpty())
-}
-
-func reconcileLegacySource(source *tidev1.Project, pvc string, admission, dispatch bool) *batchv1.Job {
-	GinkgoHelper()
-	r := &controller.ProjectReconciler{
-		Client: k8sClient, Scheme: k8sClient.Scheme(), SharedPVCName: pvc,
-		StageAdmissionEnabled: admission, StageDispatchEnabled: dispatch,
-		Deps: controller.PlannerReconcilerDeps{
-			Dispatcher: &stubDispatcher{}, SigningKey: testSigningKey, CredproxyImage: testCredproxyImage,
-			HelmProviderDefaults: controller.ProviderDefaults{Image: testSubagentImage},
-		},
-	}
-	key := client.ObjectKeyFromObject(source)
-	jobKey := client.ObjectKey{Namespace: source.Namespace, Name: fmt.Sprintf("tide-project-%s-1", source.UID)}
-	var job batchv1.Job
-	Eventually(func(g Gomega) {
-		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
-		g.Expect(err).NotTo(HaveOccurred())
-		g.Expect(k8sClient.Get(ctx, jobKey, &job)).To(Succeed())
-	}, "15s", "100ms").Should(Succeed())
-	Expect(metav1.IsControlledBy(&job, source)).To(BeTrue())
-	env := decodeEnvelopeFromJob(&job)
-	Expect(env.Level).To(Equal("project"))
-	Expect(env.Provider.Model).To(Equal("legacy-planner"))
-	Expect(job.Labels["tideproject.k8s/level"]).To(Equal("project"))
-	var actual tidev1.Project
-	Expect(k8sClient.Get(ctx, key, &actual)).To(Succeed())
-	Expect(actual.UID).To(Equal(source.UID))
-	Expect(actual.Spec).To(Equal(source.Spec))
-	Expect(actual.Status.StageRootAdmission).To(BeNil())
-	Expect(actual.Status.Budget.CostSpentCents).To(Equal(int64(39)))
-	return &job
 }

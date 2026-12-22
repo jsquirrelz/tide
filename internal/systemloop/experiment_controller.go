@@ -512,21 +512,10 @@ func (r *ExperimentReconciler) dispatch(
 	var pErr error
 	if floorCtx != nil {
 		// The absolute-floor shadow-pair judgment (D-03/D-04) — never
-		// replaces the comparative renderer below; both coexist permanently
-		// (see RenderShadowFloorPrompt's own doc comment).
-		//
-		// Phase 60 D-01/D-06: a THIRD arm one level deeper — the task rung
-		// renders the executor floor template (a real evidence packet
-		// judging the four D-05 agent-loop dimensions), never the planner
-		// floor. deriveShadowFloorContext resolves the SAME two siblings
-		// for every rung; only which renderer runs, and the richer context
-		// type newExecutorShadowFloorContext converts floorCtx into,
-		// diverges for the task rung.
-		if floorCtx.Rung == "task" {
-			prompt, pErr = RenderExecutorShadowFloorPrompt(newExecutorShadowFloorContext(*floorCtx))
-		} else {
-			prompt, pErr = RenderShadowFloorPrompt(*floorCtx)
-		}
+		// replaces the comparative renderer below; both coexist permanently.
+		// The task rung renders the executor floor template: a real
+		// evidence packet judging the four D-05 agent-loop dimensions.
+		prompt, pErr = RenderExecutorShadowFloorPrompt(newExecutorShadowFloorContext(*floorCtx))
 	} else {
 		prompt, pErr = RenderSystemEvaluatorPrompt(SystemEvalContext{
 			CandidateKind:        candidate.Spec.Kind,

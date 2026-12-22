@@ -25,8 +25,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"github.com/jsquirrelz/tide/internal/gates"
-	"github.com/jsquirrelz/tide/internal/owner"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -35,39 +33,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
-func TestInspectorApprovalHandoffEligibility(t *testing.T) {
-	for _, scenario := range []string{"ready", "already requested", "failed", "missing anchor", "foreign", "missing version"} {
-		t.Run(scenario, func(t *testing.T) {
-			project := newProject("root", "ns", "Running")
-			project.UID = "project-uid"
-			scope := newMilestone("m", "ns", "root", "AwaitingApproval")
-			scope.UID, scope.ResourceVersion = "scope-uid", "42"
-			scope.Labels = map[string]string{owner.LabelProject: "root", owner.LabelProjectUID: "project-uid"}
-			switch scenario {
-			case "already requested":
-				scope.Annotations = map[string]string{gates.AnnotationApprovePrefix + "milestone": "true"}
-			case "failed":
-				scope.Status.Phase = "Failed"
-			case "missing anchor":
-				delete(scope.Labels, owner.LabelProjectUID)
-			case "foreign":
-				scope.Labels[owner.LabelProjectUID] = "other"
-			case "missing version":
-				scope.ResourceVersion = ""
-			}
-			result := inspectNativeScope(project, scope, dispatchOwner{Kind: "Milestone", Name: "m", UID: "scope-uid"})
-			if scenario != "ready" {
-				if result.ApprovalHandoff.Command != "" || result.ApprovalHandoff.UnavailableReason == "" {
-					t.Fatalf("offered invalid approval: %+v", result.ApprovalHandoff)
-				}
-				return
-			}
-			want := "'tide' 'approve' 'root' '--namespace' 'ns' '--target' 'milestone/m' '--expected-uid' 'scope-uid' '--project-uid' 'project-uid' '--resource-version' '42'"
-			if result.ApprovalHandoff.Command != want || result.ApprovalHandoff.UnavailableReason != "" {
-				t.Fatalf("incorrect target command: %+v", result.ApprovalHandoff)
-			}
-		})
-	}
+func TestInspectorShellQuotesEveryArgument(t *testing.T) {
 	if got := shellQuote("a'$(not-a-command)`data`"); got != "'a'\"'\"'$(not-a-command)`data`'" {
 		t.Fatalf("unsafe shell quoting: %s", got)
 	}
@@ -78,10 +44,10 @@ func TestInspectorRejectsReplacedAndForeignScopes(t *testing.T) {
 	_ = tidev1.AddToScheme(scheme)
 	project := newProject("root", "ns", "Running")
 	project.UID = "root-uid"
-	member := newMilestone("member", "ns", "root", "AwaitingApproval")
-	member.UID = "current-member"
-	foreign := newMilestone("foreign", "ns", "other", "Running")
-	foreign.UID = "foreign-uid"
+	ref := tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+	member := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "member", Namespace: "ns", UID: "current-member", OwnerReferences: []metav1.OwnerReference{{Kind: "Project", Name: project.Name, UID: project.UID, Controller: new(true)}}}, Spec: tidev1.StageSpec{ProjectRef: ref, ParentRef: ref}}
+	foreignRef := tidev1.ScopeRef{Kind: "Project", Name: "other", UID: "other-uid"}
+	foreign := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "foreign", Namespace: "ns", UID: "foreign-uid", OwnerReferences: []metav1.OwnerReference{{Kind: "Project", Name: "other", UID: "other-uid", Controller: new(true)}}}, Spec: tidev1.StageSpec{ProjectRef: foreignRef, ParentRef: foreignRef}}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, member, foreign).Build()
 	h := DispatchesHandler{Client: c, JobsReader: c}
 	router := chi.NewRouter()
@@ -109,41 +75,10 @@ func TestInspectorRejectsReplacedAndForeignScopes(t *testing.T) {
 			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 				t.Fatal(err)
 			}
-			if result.Scope.UID != "current-member" || result.ProjectUID != "root-uid" || result.State != "AwaitingApproval" {
+			if result.Scope.UID != "current-member" || result.ProjectUID != "root-uid" || result.State != "Pending" || result.TopologyMode != "stages" {
 				t.Fatalf("wrong inspection identity: %+v", result)
 			}
 		})
-	}
-}
-
-func TestInspectorContractAndGateSources(t *testing.T) {
-	project := newProject("root", "ns", "Running")
-	project.UID = "root-uid"
-	project.Spec.Gates.Task = gates.PolicyApprove
-	project.Spec.Verification.Task = &tidev1.VerificationSpec{GateCommand: "project-task-check", Phase: "Locked", Version: 2}
-	plan := newPlan("plan", "ns", "ph", "AwaitingApproval")
-	plan.UID = "plan-uid"
-	plan.Spec.Verification = tidev1.VerificationSpec{GateCommand: "plan-check", Version: 3}
-	task := newTaskCRD("task", "ns", "plan", "AwaitingApproval", nil, 1)
-	task.UID = "task-uid"
-	task.Generation = 4
-	task.ResourceVersion = "8"
-	task.Spec.Gates.Task = gates.PolicyPause
-	task.Annotations = map[string]string{gates.AnnotationApprovePrefix + "task": "true", "private": "never-expose-this"}
-	result := inspectNativeScope(project, task, dispatchOwner{Kind: "Task", Name: task.Name, UID: string(task.UID)})
-	if result.Verification.GateCommand != "project-task-check" || result.VerificationSource != "Project.spec.verification.task" || result.BoundaryPolicy != "pause" || result.BoundaryPolicySource != "Task.spec.gates.task" || !result.ApprovalRequested || result.Generation != 4 {
-		t.Fatalf("incorrect inspector: %+v", result)
-	}
-	encoded, err := json.Marshal(result)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(encoded), "never-expose-this") {
-		t.Fatal("arbitrary annotation leaked")
-	}
-	result = inspectNativeScope(project, plan, dispatchOwner{Kind: "Plan", Name: plan.Name, UID: string(plan.UID)})
-	if result.Verification.GateCommand != "plan-check" || result.VerificationSource != "Plan.spec.verification" || result.BoundaryPolicy != "auto" || result.BoundaryPolicySource != "built-in default" {
-		t.Fatalf("Plan contract/default lost: %+v", result)
 	}
 }
 

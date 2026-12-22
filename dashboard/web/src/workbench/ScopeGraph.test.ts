@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 import { scopeGraphLayout } from "./ScopeGraph";
-import type { WorkbenchScope } from "./legacy";
+import type { WorkbenchScope } from "./readModel";
 
 const project = { namespace: "ns", name: "p", uid: "project" };
 function scope(uid: string): WorkbenchScope {
-  return { key: { project, kind: "Milestone", name: "same-name", uid }, title: uid, nativeKind: "Milestone", state: "Running", source: { kind: "Milestone", name: "same-name", uid, state: "Running", conditions: [], dependsOn: [] } };
+  return { key: { project, kind: "Stage", name: "same-name", uid }, title: uid, nativeKind: "Stage", state: "Running", source: { kind: "Stage", name: "same-name", uid, state: "Running", conditions: [] } };
 }
 it("keeps independent branches parallel and joins after both prerequisites", () => {
   const graph = scopeGraphLayout(["root", "left", "right", "join"].map(scope), [{ from: "root", to: "left" }, { from: "root", to: "right" }, { from: "left", to: "join" }, { from: "right", to: "join" }, { from: "left", to: "join" }, { from: "missing", to: "join" }]);

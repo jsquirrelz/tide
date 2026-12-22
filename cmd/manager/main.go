@@ -150,7 +150,6 @@ func main() {
 	// Phase 2 flags (Plan 12 wiring).
 	var subagentImage string
 	var credproxyImage string
-	var defaultFileTouchMode string
 	var rateLimitDefaultRPM int
 	var rateLimitDefaultBurst int
 	// Phase 14 flags (Plan 14-05 wiring — D-02/D-05 operator tuning).
@@ -196,8 +195,6 @@ func main() {
 			"(images.stubSubagent in values.yaml)")
 	flag.StringVar(&credproxyImage, "credproxy-image", "",
 		"Image ref for the tide-credproxy sidecar (images.credProxy in values.yaml)")
-	flag.StringVar(&defaultFileTouchMode, "default-file-touch-mode", "warn",
-		"Cluster-level file-touch validation mode (planAdmission.fileTouchMode in values.yaml; warn|strict)")
 	flag.IntVar(&rateLimitDefaultRPM, "rate-limit-default-rpm", 60,
 		"Default requests-per-minute rate limit (rateLimits.defaults.requestsPerMinute in values.yaml)")
 	flag.IntVar(&rateLimitDefaultBurst, "rate-limit-default-burst", 10,
@@ -244,9 +241,6 @@ func main() {
 	//
 	//   TIDE_PUSH_IMAGE              → ProjectReconciler.TidePushImage
 	//   CLAUDE_SUBAGENT_IMAGE        → ProviderDefaults.Image (D-C2 last fallback)
-	//   TIDE_DEFAULT_MODEL_MILESTONE → ProviderDefaults.Models["milestone"]  D-C4
-	//   TIDE_DEFAULT_MODEL_PHASE     → ProviderDefaults.Models["phase"]      D-C4
-	//   TIDE_DEFAULT_MODEL_PLAN      → ProviderDefaults.Models["plan"]       D-C4
 	//   TIDE_DEFAULT_MODEL_TASK      → ProviderDefaults.Models["task"]       D-C4
 	//   TIDE_LEADER_LEASE_SECONDS    → ctrl.Options.LeaseDuration            D-D1
 	//   TIDE_LEADER_RENEW_SECONDS    → ctrl.Options.RenewDeadline            D-D1
@@ -255,20 +249,6 @@ func main() {
 	// via Helm values.tidePushImage (which sets TIDE_PUSH_IMAGE on the controller
 	// env). The :v0.1.0-dev tag tracks main and is NOT a release-stable placeholder.
 	tidePushImage := envOrDefault("TIDE_PUSH_IMAGE", "ghcr.io/jsquirrelz/tide-push:v0.1.0-dev")
-
-	// TIDE_REPORTER_IMAGE → four reconcilers' ReporterImage field (Phase 09 plan 09-06).
-	// The tide-reporter reader Job reads out.json from the project-namespace PVC and
-	// materializes child CRDs via the K8s API (Option C architecture). When empty,
-	// the spawn site logs an Info message and skips Job creation (mirrors TIDE_PUSH_IMAGE
-	// skip in boundary_push.go:80-88). Override via Helm values.images.tideReporter.
-	// PROD_OVERRIDE_REQUIRED: dev default; production deployments must override via Helm.
-	reporterImage := envOrDefault("TIDE_REPORTER_IMAGE", "ghcr.io/jsquirrelz/tide-reporter:v0.1.0-dev")
-
-	// TIDE_IMPORT_IMAGE → ImportController's ImportImage field (Phase 28 IMPORT-01).
-	// The tide-import Job re-keys salvaged envelope trees from old-UID to new-UID paths.
-	// When empty, ImportController skips Job creation (mirrors TIDE_REPORTER_IMAGE skip).
-	// Injected by the chart (Phase 28 plan 01 tideImport block). PROD_OVERRIDE_REQUIRED.
-	importImage := envOrDefault("TIDE_IMPORT_IMAGE", "ghcr.io/jsquirrelz/tide-import:v0.1.0-dev")
 
 	// TIDE_VERIFIER_IMAGE → TaskReconciler.VerifierImage field (Phase 51 the Task loop).
 	// The read-only tide-langgraph-verifier Job runs the planner-authored gate command(s)
@@ -488,7 +468,6 @@ func main() {
 		os.Exit(1)
 	}
 	setupLog.Info("loaded config",
-		"plannerConcurrency", cfg.PlannerConcurrency,
 		"executorConcurrency", cfg.ExecutorConcurrency,
 		"maxConcurrentReconciles", cfg.MaxConcurrentReconciles)
 
@@ -536,17 +515,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 4. Construct both parallelism pools (POOL-01).
-	plannerPool := pool.New(cfg.PlannerConcurrency, "planner")
+	// 4. Construct the executor parallelism pool (POOL-01).
 	executorPool := pool.New(cfg.ExecutorConcurrency, "executor")
 
-	// 5. Pre-charge pools from live Jobs on restart (POOL-02).
+	// 5. Pre-charge the pool from live Jobs on restart (POOL-02).
 	//    Best-effort with a 30-second deadline; errors are logged but non-fatal.
 	preChargeCtx, preChargeCancel := context.WithTimeout(context.Background(), preChargeTimeout)
 	defer preChargeCancel()
-	if err := plannerPool.PreCharge(preChargeCtx, mgr.GetClient(), "tideproject.k8s/role=planner"); err != nil {
-		setupLog.Error(err, "planner pool pre-charge failed (non-fatal)")
-	}
 	if err := executorPool.PreCharge(preChargeCtx, mgr.GetClient(), "tideproject.k8s/role=executor"); err != nil {
 		setupLog.Error(err, "executor pool pre-charge failed (non-fatal)")
 	}
@@ -690,7 +665,6 @@ func main() {
 		SigningKey:           signingKey,
 		CredproxyImage:       credproxyImage,
 		TidePushImage:        tidePushImage,
-		ReporterImage:        reporterImage,
 		HelmProviderDefaults: helmProviderDefaults,
 		PricingOverridesJSON: pricingOverridesJSON,
 		OTLPEndpoint:         otlpEndpoint,
@@ -748,71 +722,6 @@ func main() {
 		setupLog.Error(err, "unable to create controller", "controller", "Project")
 		os.Exit(1)
 	}
-	if err := (&controller.MilestoneReconciler{
-		Client:                  mgr.GetClient(),
-		Scheme:                  mgr.GetScheme(),
-		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Milestone,
-		PlannerPool:             plannerPool,
-		WatchNamespace:          watchNamespace,
-		Deps:                    plannerDeps,
-		// SharedPVCName reads the same sharedPVCName source as ProjectReconciler
-		// so the planner dispatch Job mounts the PVC the rest of the controller
-		// writes to (mirrors ImportReconciler's WR-03 wiring).
-		SharedPVCName: sharedPVCName,
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create controller", "controller", "Milestone")
-		os.Exit(1)
-	}
-	if err := (&controller.PhaseReconciler{
-		Client:                  mgr.GetClient(),
-		Scheme:                  mgr.GetScheme(),
-		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Phase,
-		PlannerPool:             plannerPool,
-		WatchNamespace:          watchNamespace,
-		Deps:                    plannerDeps,
-		// SharedPVCName reads the same sharedPVCName source as ProjectReconciler
-		// so the planner dispatch Job mounts the PVC the rest of the controller
-		// writes to (mirrors ImportReconciler's WR-03 wiring).
-		SharedPVCName: sharedPVCName,
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create controller", "controller", "Phase")
-		os.Exit(1)
-	}
-	if err := (&controller.PlanReconciler{
-		Client:                  mgr.GetClient(),
-		Scheme:                  mgr.GetScheme(),
-		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Plan,
-		PlannerPool:             plannerPool,
-		WatchNamespace:          watchNamespace,
-		Deps:                    plannerDeps,
-		// Phase 15 D-05: same cluster-level default as the webhook so the reconciler
-		// gate uses the same baseline mode when no Project.Spec overrides it.
-		DefaultFileTouchMode: defaultFileTouchMode,
-		// SharedPVCName reads the same sharedPVCName source as ProjectReconciler
-		// so the planner dispatch Job mounts the PVC the rest of the controller
-		// writes to (mirrors ImportReconciler's WR-03 wiring).
-		SharedPVCName: sharedPVCName,
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create controller", "controller", "Plan")
-		os.Exit(1)
-	}
-	if err := (&controller.WaveReconciler{
-		Client:                  mgr.GetClient(),
-		Scheme:                  mgr.GetScheme(),
-		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Wave,
-		WatchNamespace:          watchNamespace,
-		// CR-01 fix (debug #16): Dispatcher must be assigned for the observational
-		// roll-up to fire — wave_controller.go:125 gates reconcileObservational on
-		// r.Dispatcher != nil. Without this the Wave never populates Status.Phase /
-		// Status.TaskRefs (it only sets the "dispatcher not wired" scaffold Ready
-		// condition), and the dashboard collapses every task into wave 0. The
-		// roll-up is purely observational and never creates Jobs, so wiring the
-		// real dispatcher here is safe — it only unblocks the gate.
-		Dispatcher: dispatcher,
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create controller", "controller", "Wave")
-		os.Exit(1)
-	}
 	if err := (&controller.TaskReconciler{
 		StageTaskDispatchEnabled: stageDispatchEnabled,
 		StageWorkspaceRoot:       "/workspaces",
@@ -847,7 +756,6 @@ func main() {
 			PricingOverridesJSON: pricingOverridesJSON,
 			// Phase 44 MSG-01/TRACE-03/D-06: trace-only reporter spawn deps —
 			// mirrors plannerDeps' ReporterImage/OTLPEndpoint above.
-			ReporterImage:     reporterImage,
 			MemoryIngestImage: os.Getenv("TIDE_MEMORY_INGEST_IMAGE"),
 			OTLPEndpoint:      otlpEndpoint,
 			OTLPHeadersSecret: otlpHeadersSecret,
@@ -885,43 +793,6 @@ func main() {
 		setupLog.Error(err, "unable to create controller", "controller", "Task")
 		os.Exit(1)
 	}
-	// Phase 28 IMPORT-01: ImportReconciler drives the one-shot UID-rewrite import
-	// state machine for Projects carrying spec.importSource. No pool, dispatcher, or
-	// signing key — the import Job reads the PVC directly via the tide-import binary.
-	// SharedPVCName reads the same sharedPVCName source as ProjectReconciler.PVCName
-	// so the import Job mounts the PVC the rest of the controller writes to (WR-03).
-	if err := (&controller.ImportReconciler{
-		Client:                  mgr.GetClient(),
-		Scheme:                  mgr.GetScheme(),
-		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Project, // reuse Project concurrency
-		WatchNamespace:          watchNamespace,
-		ImportImage:             importImage,
-		SharedPVCName:           sharedPVCName,
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create controller", "controller", "Import")
-		os.Exit(1)
-	}
-
-	// Phase 62 OVR-01: CullReconciler is the project-scoped owner of the
-	// cull cascade. Mirrors the WaveReconciler/SystemCandidateReconciler
-	// block's exact idiom above (Client/Scheme/WatchNamespace/
-	// MaxConcurrentReconciles + SetupWithManager + os.Exit(1) on error). No
-	// new config knob is introduced — reuses the Wave concurrency default
-	// (a pure status-cascade reconciler with no dispatch, like Wave/
-	// SystemCandidate).
-	if err := (&controller.CullReconciler{
-		Client:                  mgr.GetClient(),
-		Scheme:                  mgr.GetScheme(),
-		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Wave,
-		WatchNamespace:          watchNamespace,
-		// Phase 62 OVR-03: the SAME production ReservationStore
-		// TaskReconciler receives below — one ledger, no second store (D-10).
-		ReservationStore: reservationStore,
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create controller", "controller", "Cull")
-		os.Exit(1)
-	}
-
 	// Phase 55 SYS-01/SYS-04: System loop (CandidateReconciler +
 	// ExperimentReconciler) registration. Mirrors the WaveReconciler block's
 	// exact idiom above (Client/Scheme/WatchNamespace/MaxConcurrentReconciles
@@ -940,7 +811,7 @@ func main() {
 	if err := (&systemloop.CandidateReconciler{
 		Client:                  mgr.GetClient(),
 		Scheme:                  mgr.GetScheme(),
-		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Wave,
+		MaxConcurrentReconciles: cfg.MaxConcurrentReconciles.Stage,
 		WatchNamespace:          watchNamespace,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "SystemCandidate")
@@ -986,21 +857,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 8. Register both webhooks (CRD-04, CRD-05).
-	// defaultFileTouchMode drives cluster-level file-touch validation (Plan 11 / D-E3).
-	// The Helm-chart default is "warn" (safe for fresh installs); operators opt in to
-	// "strict" via --set planAdmission.fileTouchMode=strict which is passed through
-	// the controller Deployment args to this --default-file-touch-mode flag.
-	// Plan webhook serves v1alpha3 (Phase 40 crank, plan 40-03).
-	if err := webhookv1alpha3.SetupPlanWebhookWithManager(mgr, defaultFileTouchMode); err != nil {
-		setupLog.Error(err, "unable to create webhook", "kind", "Plan")
-		os.Exit(1)
-	}
-	// Wave webhook re-registered for v1alpha3 (D-B1 re-registration).
-	if err := webhookv1alpha3.SetupWaveWebhookWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create webhook", "kind", "Wave")
-		os.Exit(1)
-	}
+	// 8. Register the validating webhooks.
 	if err := webhookv1alpha3.SetupProjectWebhookWithManager(mgr, stageAdmissionNamespace); err != nil {
 		setupLog.Error(err, "unable to create webhook", "kind", "Project")
 		os.Exit(1)

@@ -104,6 +104,9 @@ func (h *DispatchesHandler) GetBudget(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 409, "project identity changed")
 			return
 		}
+		if rejectLegacyTopology(w, &project) {
+			return
+		}
 
 		result := h.readBudgetSnapshot(ctx, w, reader, &project, scopeUID)
 		if result == nil {
@@ -114,17 +117,13 @@ func (h *DispatchesHandler) GetBudget(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 503, "project accounting recheck failed")
 			return
 		}
-		if project.Spec.TopologyMode.Effective() == tidev1.TopologyModeStages {
-			// Only a confirmed advance on the same live Project permits a
-			// retry. Rebuild reservations and attribution under the same deadline.
-			err := checkStageSnapshot(ctx, reader, &project, &latest)
-			if errors.Is(err, errStageSnapshotAdvanced) {
-				continue
-			}
-			if err != nil {
-				break
-			}
-		} else if latest.UID != project.UID || latest.ResourceVersion != project.ResourceVersion {
+		// Only a confirmed advance on the same live Project permits a
+		// retry. Rebuild reservations and attribution under the same deadline.
+		err := checkStageSnapshot(ctx, reader, &project, &latest)
+		if errors.Is(err, errStageSnapshotAdvanced) {
+			continue
+		}
+		if err != nil {
 			break
 		}
 		writeJSON(w, 200, result)
@@ -150,13 +149,7 @@ func (h *DispatchesHandler) readBudgetSnapshot(ctx context.Context, w http.Respo
 		writeError(w, 422, "project reservation inventory exceeds the supported 4096-job read bound")
 		return nil
 	}
-	var obligations []budget.Obligation
-	var err error
-	if project.Spec.TopologyMode.Effective() == tidev1.TopologyModeStages {
-		obligations, err = budget.ReadProjectObligations(ctx, budgetProjectReader{Reader: reader, project: project}, project, jobs.Items)
-	} else {
-		obligations, err = budget.OutstandingObligations(ctx, budgetProjectReader{Reader: reader, project: project}, jobs.Items)
-	}
+	obligations, err := budget.ReadProjectObligations(ctx, budgetProjectReader{Reader: reader, project: project}, project, jobs.Items)
 	if err != nil {
 		writeError(w, 503, "reservation identity or acknowledgement unavailable")
 		return nil
@@ -178,16 +171,8 @@ func (h *DispatchesHandler) readBudgetSnapshot(ctx context.Context, w http.Respo
 			writeError(w, 409, "selected scope identity changed")
 			return nil
 		}
-		if project.Spec.TopologyMode.Effective() == tidev1.TopologyModeStages {
-			attribution = h.stageCharges(ctx, project, members, objects)
-			envelopes, coverage = h.stageBudgetEnvelopes(ctx, reader, project, scopeUID, members, objects, obligations)
-		} else {
-			envelopes, coverage, readErr = scopeBudgetEnvelopes(scopeUID, members, objects, obligations)
-			if readErr != nil {
-				writeError(w, 503, "budget ancestor accounting unavailable")
-				return nil
-			}
-		}
+		attribution = h.stageCharges(ctx, project, members, objects)
+		envelopes, coverage = h.stageBudgetEnvelopes(ctx, reader, project, scopeUID, members, objects, obligations)
 	}
 	b := project.Status.Budget
 	result := projectBudgetSnapshot{ProjectUID: uid, Namespace: ns, FetchedAt: metav1.Now(), RecordedCents: b.CostSpentCents, ReservedCents: reserved, UnknownCostDispatches: b.UnknownCostDispatches, TokensSpent: b.TokensSpent, WindowStart: b.WindowStart, ExplicitCapCents: project.Spec.Budget.AbsoluteCapCents, ReservationCount: len(obligations)}

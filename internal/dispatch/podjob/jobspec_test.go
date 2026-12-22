@@ -78,13 +78,13 @@ func buildTestOptions() BuildOptions {
 }
 
 // buildPlannerTestOptions constructs a minimal BuildOptions for planner Kind tests.
-// Covers milestone-level dispatch (Phase 04.1 P1.2).
+// Covers stage-level dispatch.
 func buildPlannerTestOptions() BuildOptions {
-	ms := &tidev1alpha3.Milestone{
+	ms := &tidev1alpha3.Stage{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      "milestone-alpha",
+			Name:      "stage-alpha",
 			Namespace: "default",
-			UID:       types.UID("milestone-uid-test"),
+			UID:       types.UID("stage-uid-test"),
 		},
 	}
 	project := &tidev1alpha3.Project{
@@ -101,7 +101,7 @@ func buildPlannerTestOptions() BuildOptions {
 	return BuildOptions{
 		Kind:           JobKindPlanner,
 		ParentObj:      ms,
-		Level:          "milestone",
+		Level:          "stage",
 		Project:        project,
 		Attempt:        1,
 		SignedToken:    "test-planner-signed-token",
@@ -586,14 +586,14 @@ func TestBuildJobSpec_EnvelopeWriterCommand_DecodesB64ToInJson(t *testing.T) {
 func TestBuildJobSpec_Planner_NameFollowsPlannerFormat(t *testing.T) {
 	opts := buildPlannerTestOptions()
 	job := BuildJobSpec(opts)
-	want := PlannerJobName("milestone", "milestone-uid-test", 1)
+	want := PlannerJobName("stage", "stage-uid-test", 1)
 	if job.Name != want {
 		t.Errorf("planner job.Name = %q; want %q", job.Name, want)
 	}
 }
 
 // TestBuildJobSpec_Planner_LabelsContainRolePlannerAndLevel verifies the planner
-// label set: role=planner, level=milestone, milestone-uid=<uid>, task-uid=<uid>.
+// label set: role=planner, level=stage, stage-uid=<uid>, task-uid=<uid>.
 // Planner pods carry task-uid (equal to parentUID) so that PodStatusEnvelopeReader,
 // which queries by task-uid, can find planner pods using the same code path as executor
 // pods. Both the level-specific label and task-uid are required.
@@ -604,16 +604,16 @@ func TestBuildJobSpec_Planner_LabelsContainRolePlannerAndLevel(t *testing.T) {
 	if labels["tideproject.k8s/role"] != "planner" {
 		t.Errorf("planner job label role = %q; want \"planner\"", labels["tideproject.k8s/role"])
 	}
-	if labels["tideproject.k8s/level"] != "milestone" {
-		t.Errorf("planner job label level = %q; want \"milestone\"", labels["tideproject.k8s/level"])
+	if labels["tideproject.k8s/level"] != "stage" {
+		t.Errorf("planner job label level = %q; want \"stage\"", labels["tideproject.k8s/level"])
 	}
-	if labels["tideproject.k8s/milestone-uid"] != "milestone-uid-test" {
-		t.Errorf("planner job label milestone-uid = %q; want \"milestone-uid-test\"", labels["tideproject.k8s/milestone-uid"])
+	if labels["tideproject.k8s/stage-uid"] != "stage-uid-test" {
+		t.Errorf("planner job label stage-uid = %q; want \"stage-uid-test\"", labels["tideproject.k8s/stage-uid"])
 	}
 	// Planner pods MUST also carry task-uid (=parentUID) so PodStatusEnvelopeReader
 	// finds them via the shared label query. This dual-label is intentional.
-	if labels["tideproject.k8s/task-uid"] != "milestone-uid-test" {
-		t.Errorf("planner job label task-uid = %q; want \"milestone-uid-test\" (parentUID for shared reader lookup)", labels["tideproject.k8s/task-uid"])
+	if labels["tideproject.k8s/task-uid"] != "stage-uid-test" {
+		t.Errorf("planner job label task-uid = %q; want \"stage-uid-test\" (parentUID for shared reader lookup)", labels["tideproject.k8s/task-uid"])
 	}
 }
 
@@ -1167,33 +1167,33 @@ func TestBuildJobSpec_Verifier_NameUsesVerifierJobName(t *testing.T) {
 
 // TestBuildJobSpec_Verifier_NonTaskParentObj_NoPanic proves the Pitfall-1
 // nil-panic regression fix (RESEARCH.md Pitfall 1): a JobKindVerifier
-// dispatch for a non-Task level (Task: nil, ParentObj: a Plan) must build
+// dispatch for a non-Task level (Task: nil, ParentObj: a Stage) must build
 // successfully — not panic on a nil opts.Task dereference — and stamp
 // tideproject.k8s/level with the dispatched level.
 func TestBuildJobSpec_Verifier_NonTaskParentObj_NoPanic(t *testing.T) {
 	opts := buildVerifierTestOptions()
-	plan := &tidev1alpha3.Plan{
+	parent := &tidev1alpha3.Stage{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      "plan-alpha",
+			Name:      "stage-alpha",
 			Namespace: "default",
-			UID:       types.UID("plan-uid-test"),
+			UID:       types.UID("stage-uid-test"),
 		},
 	}
 	opts.Task = nil
-	opts.ParentObj = plan
-	opts.Level = "plan"
+	opts.ParentObj = parent
+	opts.Level = "stage"
 
 	job := BuildJobSpec(opts) // must not panic
 
-	wantName := VerifierJobName("plan", string(plan.UID), opts.Attempt)
+	wantName := VerifierJobName("stage", string(parent.UID), opts.Attempt)
 	if job.Name != wantName {
 		t.Errorf("verifier job.Name = %q; want %q", job.Name, wantName)
 	}
-	if got := job.Labels["tideproject.k8s/level"]; got != "plan" {
-		t.Errorf("verifier job label level = %q; want \"plan\"", got)
+	if got := job.Labels["tideproject.k8s/level"]; got != "stage" {
+		t.Errorf("verifier job label level = %q; want \"stage\"", got)
 	}
-	if got := job.Labels["tideproject.k8s/plan-uid"]; got != string(plan.UID) {
-		t.Errorf("verifier job label plan-uid = %q; want %q", got, plan.UID)
+	if got := job.Labels["tideproject.k8s/stage-uid"]; got != string(parent.UID) {
+		t.Errorf("verifier job label stage-uid = %q; want %q", got, parent.UID)
 	}
 }
 

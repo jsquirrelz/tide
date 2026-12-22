@@ -136,36 +136,6 @@ type ShadowFloorContext struct {
 	ReferenceImage string
 }
 
-// RenderShadowFloorPrompt loads templates/system_shadow.tmpl via
-// common.LoadPromptTemplate("shadow", "system") and executes it against
-// floorCtx, returning the rendered prompt body.
-//
-// Two facts the next reader will otherwise get wrong:
-//
-//  1. "shadow" is a TEMPLATE-SELECTION key only. The dispatched envelope's
-//     Role stays "verifier" and Level stays "system" — the image's
-//     entrypoint (cmd/tide-langgraph-verifier/verifier/__main__.py) writes a
-//     verdict for a pure-judgment dispatch only on the level == "system"
-//     branch, so a different envelope Level would silently produce no
-//     verdict at all.
-//  2. This renderer never replaces RenderSystemEvaluatorPrompt. Both
-//     coexist: RenderSystemEvaluatorPrompt renders the comparative
-//     candidate-vs-baseline judgment (templates/system_verifier.tmpl),
-//     RenderShadowFloorPrompt renders the absolute-floor shadow-pair
-//     judgment (templates/system_shadow.tmpl). Plan 57-12 selects between
-//     them at dispatch time.
-func RenderShadowFloorPrompt(floorCtx ShadowFloorContext) (string, error) {
-	tmpl, err := common.LoadPromptTemplate("shadow", "system")
-	if err != nil {
-		return "", fmt.Errorf("systemloop: load shadow floor prompt template: %w", err)
-	}
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, floorCtx); err != nil {
-		return "", fmt.Errorf("systemloop: render shadow floor prompt template: %w", err)
-	}
-	return buf.String(), nil
-}
-
 // ExecutorShadowFloorContext is the render-data contract for
 // templates/system_shadow_executor.tmpl — Phase 60 MIG-05's absolute-floor
 // shadow-pair judgment of ONE candidate (the LangGraph executor sibling)

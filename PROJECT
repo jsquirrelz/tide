@@ -24,54 +24,12 @@ resources:
   controller: true
   domain: k8s
   group: tideproject
-  kind: Milestone
-  path: github.com/jsquirrelz/tide/api/v1alpha3
-  version: v1alpha3
-- api:
-    crdVersion: v1
-    namespaced: true
-  controller: true
-  domain: k8s
-  group: tideproject
-  kind: Phase
-  path: github.com/jsquirrelz/tide/api/v1alpha3
-  version: v1alpha3
-- api:
-    crdVersion: v1
-    namespaced: true
-  controller: true
-  domain: k8s
-  group: tideproject
-  kind: Plan
-  path: github.com/jsquirrelz/tide/api/v1alpha3
-  version: v1alpha3
-  webhooks:
-    validation: true
-    webhookVersion: v1
-- api:
-    crdVersion: v1
-    namespaced: true
-  controller: true
-  domain: k8s
-  group: tideproject
   kind: Task
   path: github.com/jsquirrelz/tide/api/v1alpha3
   version: v1alpha3
   webhooks:
     conversion: true
     defaulting: true
-    validation: true
-    webhookVersion: v1
-- api:
-    crdVersion: v1
-    namespaced: true
-  controller: true
-  domain: k8s
-  group: tideproject
-  kind: Wave
-  path: github.com/jsquirrelz/tide/api/v1alpha3
-  version: v1alpha3
-  webhooks:
     validation: true
     webhookVersion: v1
 - api:

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ProjectDetail } from "../lib/api";
 import { type ProjectScope } from "./identity";
-import { mergeScopeInventory, type ScopeInventory, adaptProject, type WorkbenchReadModel } from "./legacy";
+import { mergeScopeInventory, type ScopeInventory, adaptProject, type WorkbenchReadModel } from "./readModel";
 
 export type ProjectSnapshot = {
   scope: ProjectScope;
@@ -40,11 +40,12 @@ export function useProjectSnapshot(scope: ProjectScope | null, refresh: number):
         if (detail.uid !== requested.uid || detail.namespace !== requested.namespace || detail.name !== requested.name) {
           throw new ProjectIdentityChanged("Project identity changed; select the current run from the Project browser");
         }
+        const model = adaptProject(detail);
         if (!active) return;
         const inventoryResponse = await fetch(`/api/v1/projects/${encodeURIComponent(requested.name)}/scopes?${new URLSearchParams({ namespace: requested.namespace, projectUid: requested.uid })}`, { signal: controller.signal });
         if (!inventoryResponse.ok) throw new Error(`Scope inventory failed (HTTP ${inventoryResponse.status})`);
         const inventory = await inventoryResponse.json() as ScopeInventory;
-        publish({ scope: requested, source, state: "current", fetchedAt: Date.now(), data: mergeScopeInventory(adaptProject(detail), inventory) });
+        publish({ scope: requested, source, state: "current", fetchedAt: Date.now(), data: mergeScopeInventory(model, inventory) });
       } catch (error) {
         if (controller.signal.aborted || !active) return;
         const message = error instanceof Error ? error.message : String(error);

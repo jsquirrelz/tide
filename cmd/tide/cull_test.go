@@ -5,9 +5,8 @@ Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
 */
 
-// Plan 62-06 Task 2 — RED tests for `tide cull`'s force gate and dry-run
-// blast-radius preview. Task 3 extends this file with the marker-patch and
-// authoritative post-patch echo behaviors.
+// Tests for `tide cull task/<name>`: the force gate, the dry-run preview,
+// the marker patch, and the refusal of a Task of the removed fixed hierarchy.
 package main
 
 import (
@@ -17,7 +16,6 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -28,146 +26,87 @@ import (
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
 
-const cullTestProject = "cull-proj"
-
-func cullFixturePhase(name, milestoneRef string) *tidev1alpha3.Phase {
-	return &tidev1alpha3.Phase{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-			Labels:    map[string]string{"tideproject.k8s/project": cullTestProject},
-		},
-		Spec: tidev1alpha3.PhaseSpec{MilestoneRef: milestoneRef},
-	}
-}
-
-func cullFixturePlan(name, phaseRef string, dependsOn ...string) *tidev1alpha3.Plan {
-	return &tidev1alpha3.Plan{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-			Labels:    map[string]string{"tideproject.k8s/project": cullTestProject},
-		},
-		Spec: tidev1alpha3.PlanSpec{PhaseRef: phaseRef, DependsOn: dependsOn},
-	}
-}
-
-func cullFixtureTask(name, planRef string) *tidev1alpha3.Task {
+func cullFixtureTask(name string) *tidev1alpha3.Task {
 	return &tidev1alpha3.Task{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-			Labels:    map[string]string{"tideproject.k8s/project": cullTestProject},
-		},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
 		Spec: tidev1alpha3.TaskSpec{
-			PlanRef: planRef, FilesTouched: []string{"a"}, PromptPath: "p",
-			DeclaredOutputPaths: []string{"a"},
+			StageRef:     &tidev1alpha3.TaskStageRef{Name: "st-a", UID: "stage-uid", Revision: 2},
+			ProjectRef:   &tidev1alpha3.ScopeRef{Kind: "Project", Name: "cull-proj", UID: "project-uid"},
+			FilesTouched: []string{"a"}, PromptPath: "p", DeclaredOutputPaths: []string{"a"},
 		},
 	}
+}
+
+func getCullTask(t *testing.T, c client.Client, name string) *tidev1alpha3.Task {
+	t.Helper()
+	var got tidev1alpha3.Task
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: name}, &got); err != nil {
+		t.Fatalf("get task: %v", err)
+	}
+	return &got
 }
 
 func TestCullRefusesWithoutForce(t *testing.T) {
-	phA := cullFixturePhase("ph-a", "ms-alpha")
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(cullFixtureTask("tk-a")).Build()
 
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, false, "", 0, io.Discard, io.Discard)
+	err := cullRun(context.Background(), c, "default", "task/tk-a", false, false, "", io.Discard, io.Discard)
 	if err == nil {
 		t.Fatal("expected refusal error without --force")
 	}
-	for _, want := range []string{"--force", "terminal", "kill", "refund"} {
-		if !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(want)) {
-			t.Errorf("refusal message should mention %q; got %q", want, err.Error())
-		}
+	if !strings.Contains(err.Error(), "--force") {
+		t.Errorf("refusal message should mention --force; got %q", err.Error())
 	}
-
-	var got tidev1alpha3.Phase
-	if gerr := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-a"}, &got); gerr != nil {
-		t.Fatalf("get phase: %v", gerr)
-	}
-	if got.Spec.Culled != nil {
-		t.Error("phase must not be mutated when --force is absent")
+	if getCullTask(t, c, "tk-a").Spec.Culled != nil {
+		t.Error("task must not be mutated when --force is absent")
 	}
 }
 
 func TestCullDryRunMutatesNothingEvenWithForce(t *testing.T) {
-	phA := cullFixturePhase("ph-a", "ms-alpha")
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(cullFixtureTask("tk-a")).Build()
 
-	out := io.Discard
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", true /* force */, true /* dryRun */, "", 0, out, io.Discard)
+	out := &bytes.Buffer{}
+	err := cullRun(context.Background(), c, "default", "task/tk-a", true /* force */, true /* dryRun */, "", out, io.Discard)
 	if err != nil {
 		t.Fatalf("cullRun dry-run: %v", err)
 	}
-
-	var got tidev1alpha3.Phase
-	if gerr := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-a"}, &got); gerr != nil {
-		t.Fatalf("get phase: %v", gerr)
+	if !strings.Contains(out.String(), "Stage st-a revision 2") {
+		t.Errorf("preview should name the owning Stage revision; got:\n%s", out.String())
 	}
-	if got.Spec.Culled != nil {
+	if getCullTask(t, c, "tk-a").Spec.Culled != nil {
 		t.Error("--dry-run must never mutate, even with --force")
 	}
 }
 
-func TestCullDryRunListsOwnershipAndDependentsExcludesSibling(t *testing.T) {
-	phA := cullFixturePhase("ph-a", "ms-alpha")
-	phB := cullFixturePhase("ph-b", "ms-alpha") // sibling, no relation to ph-a
-	plA1 := cullFixturePlan("pl-a1", "ph-a")
-	tkA1 := cullFixtureTask("tk-a1", "pl-a1")
-	// pl-c is not owned by ph-a but declares a dependency on it — must appear
-	// in the forward-reachable dependents set.
-	plC := cullFixturePlan("pl-c", "ph-b", "ph-a")
+func TestCullRefusesLegacyTask(t *testing.T) {
+	tk := cullFixtureTask("tk-legacy")
+	tk.Spec.StageRef = nil
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(tk).Build()
 
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).
-		WithObjects(phA, phB, plA1, tkA1, plC).Build()
-
-	out := &bytes.Buffer{}
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, true /* dryRun */, "", 0, out, io.Discard)
-	if err != nil {
-		t.Fatalf("cullRun dry-run: %v", err)
+	err := cullRun(context.Background(), c, "default", "task/tk-legacy", true, false, "", io.Discard, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), tidev1alpha3.ReasonLegacyTopologyUnsupported) {
+		t.Fatalf("expected legacy-topology refusal; got %v", err)
 	}
-
-	got := out.String()
-	for _, want := range []string{"ph-a", "pl-a1", "tk-a1", "pl-c"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("preview should mention %q; got:\n%s", want, got)
-		}
-	}
-	if strings.Contains(got, "ph-b") {
-		t.Errorf("preview should NOT mention unrelated sibling ph-b; got:\n%s", got)
-	}
-	if !strings.Contains(strings.ToLower(got), "may be wider") {
-		t.Errorf("preview should end with the conservative-preview caveat; got:\n%s", got)
+	if getCullTask(t, c, "tk-legacy").Spec.Culled != nil {
+		t.Error("legacy task must not be mutated")
 	}
 }
 
-func TestCullPreviewSurfacesListError(t *testing.T) {
-	phA := cullFixturePhase("ph-a", "ms-alpha")
-	base := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
-	c := interceptor.NewClient(base, interceptor.Funcs{
-		List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			if _, ok := list.(*tidev1alpha3.TaskList); ok {
-				return errors.New("injected list failure")
-			}
-			return cl.List(ctx, list, opts...)
-		},
-	})
-
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, true, "", 0, io.Discard, io.Discard)
-	if err == nil {
-		t.Fatal("expected the injected List error to surface, not be silently swallowed")
-	}
-	if !strings.Contains(err.Error(), "injected list failure") {
-		t.Errorf("expected the underlying List error to propagate; got %q", err.Error())
+func TestCullRefusesRemovedKinds(t *testing.T) {
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).Build()
+	for _, target := range []string{"phase/ph-a", "milestone/ms-a", "plan/pl-a", "project/p"} {
+		if err := cullRun(context.Background(), c, "default", target, true, false, "", io.Discard, io.Discard); err == nil {
+			t.Errorf("cull %s: expected refusal", target)
+		}
 	}
 }
 
 func TestCullAlreadyCulledIsNoOp(t *testing.T) {
-	phA := cullFixturePhase("ph-a", "ms-alpha")
-	phA.Spec.Culled = &tidev1alpha3.CullMarker{RequestedAt: metav1.Now()}
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
+	tk := cullFixtureTask("tk-a")
+	tk.Spec.Culled = &tidev1alpha3.CullMarker{RequestedAt: metav1.Now()}
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(tk).Build()
 
 	out := &bytes.Buffer{}
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", false, false, "", 0, out, io.Discard)
+	err := cullRun(context.Background(), c, "default", "task/tk-a", false, false, "", out, io.Discard)
 	if err != nil {
 		t.Fatalf("cullRun on already-culled target should exit zero; got %v", err)
 	}
@@ -176,24 +115,18 @@ func TestCullAlreadyCulledIsNoOp(t *testing.T) {
 	}
 }
 
-// --- Plan 62-06 Task 3 — RED tests for the marker patch, admission-error
-// pass-through, and the bounded post-patch echo. ---
-
 func TestCullForceAppliesCullMarkerViaMergeFrom(t *testing.T) {
-	phA := cullFixturePhase("ph-a", "ms-alpha")
-	phA.Spec.SharedContext = "existing-context" // unrelated field MergeFrom must preserve
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
+	tk := cullFixtureTask("tk-a")
+	tk.Spec.SharedContext = "existing-context" // unrelated field MergeFrom must preserve
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(tk).Build()
 
-	out := &bytes.Buffer{}
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", true, false, "bad output already consumed", 0, out, io.Discard)
+	var errOut bytes.Buffer
+	err := cullRun(context.Background(), c, "default", "task/tk-a", true, false, "bad output already consumed", io.Discard, &errOut)
 	if err != nil {
 		t.Fatalf("cullRun --force: %v", err)
 	}
 
-	var got tidev1alpha3.Phase
-	if gerr := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-a"}, &got); gerr != nil {
-		t.Fatalf("get phase: %v", gerr)
-	}
+	got := getCullTask(t, c, "tk-a")
 	if got.Spec.Culled == nil {
 		t.Fatal("expected Spec.Culled to be set after --force")
 	}
@@ -206,62 +139,26 @@ func TestCullForceAppliesCullMarkerViaMergeFrom(t *testing.T) {
 	if got.Spec.SharedContext != "existing-context" {
 		t.Errorf("MergeFrom must preserve unrelated fields; SharedContext = %q", got.Spec.SharedContext)
 	}
+	if !strings.Contains(errOut.String(), "cull marker set on task/tk-a") {
+		t.Errorf("expected the confirmation banner on errOut; got %q", errOut.String())
+	}
 }
 
 func TestCullForceSurfacesAdmissionMessageVerbatim(t *testing.T) {
-	phA := cullFixturePhase("ph-a", "ms-alpha")
-	base := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
-	const admissionMsg = "admission webhook \"vphase.kb.io\" denied the request: cull marker is immutable once set"
+	base := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(cullFixtureTask("tk-a")).Build()
+	const admissionMsg = "admission webhook \"vtask.kb.io\" denied the request: cull marker is immutable once set"
 	c := interceptor.NewClient(base, interceptor.Funcs{
 		Patch: func(ctx context.Context, cl client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
 			return errors.New(admissionMsg)
 		},
 	})
 
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", true, false, "", 0, io.Discard, io.Discard)
+	err := cullRun(context.Background(), c, "default", "task/tk-a", true, false, "", io.Discard, io.Discard)
 	if err == nil {
 		t.Fatal("expected the injected admission error to surface")
 	}
 	if !strings.Contains(err.Error(), admissionMsg) {
 		t.Errorf("expected the admission message verbatim, not paraphrased; got %q", err.Error())
-	}
-}
-
-func TestCullWaitZeroSkipsPollAndExitsZero(t *testing.T) {
-	phA := cullFixturePhase("ph-a", "ms-alpha")
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
-
-	var out, errOut bytes.Buffer
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", true, false, "", 0, &out, &errOut)
-	if err != nil {
-		t.Fatalf("--wait=0 should still exit zero; got %v", err)
-	}
-	combined := strings.ToLower(out.String() + errOut.String())
-	if !strings.Contains(combined, "--wait=0") && !strings.Contains(combined, "skip") {
-		t.Errorf("expected an explicit note that the post-patch echo was skipped; got out:\n%s\nerrOut:\n%s", out.String(), errOut.String())
-	}
-}
-
-func TestCullForceEchoesAuthoritativeCulledSetOnceConverged(t *testing.T) {
-	orig := cullPollInterval
-	cullPollInterval = 5 * time.Millisecond
-	t.Cleanup(func() { cullPollInterval = orig })
-
-	phA := cullFixturePhase("ph-a", "ms-alpha")
-	phA.Status.Phase = tidev1alpha3.LevelPhaseCulled // simulate the controller having already converged
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(phA).Build()
-
-	out := &bytes.Buffer{}
-	err := cullRun(context.Background(), c, "default", "phase/ph-a", true, false, "", 2*time.Second, out, io.Discard)
-	if err != nil {
-		t.Fatalf("cullRun --force with wait: %v", err)
-	}
-	got := out.String()
-	if !strings.Contains(got, "ph-a") {
-		t.Errorf("authoritative echo should mention ph-a; got:\n%s", got)
-	}
-	if strings.Contains(strings.ToLower(got), "still running") {
-		t.Errorf("a converged echo should not claim the cascade is still running; got:\n%s", got)
 	}
 }
 

@@ -18,8 +18,6 @@ limitations under the License.
 package gates
 
 import (
-	"strconv"
-
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -76,17 +74,6 @@ func CheckApprove(obj client.Object, level string) bool {
 	return ok && v == "true"
 }
 
-// CheckWaveApprove returns true iff obj.GetAnnotations()[approve-wave-<N>]
-// equals the literal string "true" (strict). N is the integer wave index per
-// D-G3 — approve-wave-3 does NOT approve wave 4.
-func CheckWaveApprove(obj client.Object, waveN int) bool {
-	if obj == nil {
-		return false
-	}
-	v, ok := obj.GetAnnotations()[AnnotationApproveWavePrefix+strconv.Itoa(waveN)]
-	return ok && v == "true"
-}
-
 // CheckRejected returns true iff obj carries the tideproject.k8s/reject
 // annotation with a NON-EMPTY value (D-G4). An empty value is treated as
 // no-rejection so a clear-via-empty kubectl annotate does not accidentally
@@ -117,12 +104,6 @@ func RejectedReason(obj client.Object) string {
 // caller having to nil-check before patching).
 func ConsumeApprove(obj client.Object, level string) map[string]string {
 	return consumeKey(obj, AnnotationApprovePrefix+level)
-}
-
-// ConsumeWaveApprove returns a NEW map with the approve-wave-<N> key
-// removed; same purity contract as ConsumeApprove.
-func ConsumeWaveApprove(obj client.Object, waveN int) map[string]string {
-	return consumeKey(obj, AnnotationApproveWavePrefix+strconv.Itoa(waveN))
 }
 
 // ConsumeReject returns a NEW map with the reject annotation removed; same

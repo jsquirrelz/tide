@@ -5,16 +5,14 @@ Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
 */
 
-// Plan 04-11 Task 1 — informer_bridge_test.go: covers the per-kind event
-// projection helpers (extractProjectKeyForProject, ...ForMilestone,
-// ...ForPhase, ...ForPlan, ...ForTask, ...ForWave) and the high-level
-// BridgeInformerToHub wiring that registers handlers across all 6 CRD
-// kinds against a mock cache.
+// Plan 04-11 Task 1 — informer_bridge_test.go: covers the per-kind
+// project-key resolution and event projection for the Stage-model kinds
+// (Project, Stage, Task) and the high-level BridgeInformerToHub wiring
+// against a mock cache.
 //
 // We unit-test the projection helpers exhaustively (pure functions on
 // CRDs) and smoke-test BridgeInformerToHub against a fakeCache that
-// records every GetInformer + AddEventHandler call. The full informer
-// → reconcile loop is exercised in plan 04-14's kind harness.
+// records every GetInformer + AddEventHandler call.
 
 package api
 
@@ -33,164 +31,63 @@ import (
 	toolscache "k8s.io/client-go/tools/cache"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	ctrlfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/cmd/dashboard/hub"
 )
 
-// TestExtractProjectKeyForProject — a Project's "owner project" is itself.
-func TestExtractProjectKeyForProject(t *testing.T) {
-	p := &tidev1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{Name: "alpha", Namespace: "default"},
-	}
-	c := ctrlfake.NewClientBuilder().WithScheme(testInformerScheme(t)).Build()
-	got, err := resolveProjectKey(context.Background(), c, p)
-	if err != nil {
-		t.Fatalf("resolveProjectKey: %v", err)
-	}
-	if got != "alpha" {
-		t.Errorf("project key = %q, want %q", got, "alpha")
+func bridgeStageTask(projectRef *tidev1alpha3.ScopeRef, stageRef *tidev1alpha3.TaskStageRef) *tidev1alpha3.Task {
+	return &tidev1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: "task-1", Namespace: "default", UID: "task-uid"},
+		Spec:       tidev1alpha3.TaskSpec{ProjectRef: projectRef, StageRef: stageRef},
+		Status:     tidev1alpha3.TaskStatus{Phase: "Running"},
 	}
 }
 
-// TestExtractProjectKeyForMilestone — a Milestone's owner project comes
-// from Spec.ProjectRef.
-func TestExtractProjectKeyForMilestone(t *testing.T) {
-	m := &tidev1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{Name: "m1", Namespace: "default"},
-		Spec:       tidev1alpha3.MilestoneSpec{ProjectRef: "alpha"},
-	}
-	c := ctrlfake.NewClientBuilder().WithScheme(testInformerScheme(t)).Build()
-	got, err := resolveProjectKey(context.Background(), c, m)
-	if err != nil {
-		t.Fatalf("resolveProjectKey: %v", err)
-	}
-	if got != "alpha" {
-		t.Errorf("milestone owner project = %q, want %q", got, "alpha")
-	}
-}
-
-// TestExtractProjectKeyForPhase — Phase → Milestone → Project.
-func TestExtractProjectKeyForPhase(t *testing.T) {
-	m := &tidev1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{Name: "m1", Namespace: "default"},
-		Spec:       tidev1alpha3.MilestoneSpec{ProjectRef: "alpha"},
-	}
-	ph := &tidev1alpha3.Phase{
-		ObjectMeta: metav1.ObjectMeta{Name: "p1", Namespace: "default"},
-		Spec:       tidev1alpha3.PhaseSpec{MilestoneRef: "m1"},
-	}
-	c := ctrlfake.NewClientBuilder().WithScheme(testInformerScheme(t)).WithObjects(m).Build()
-	got, err := resolveProjectKey(context.Background(), c, ph)
-	if err != nil {
-		t.Fatalf("resolveProjectKey: %v", err)
-	}
-	if got != "alpha" {
-		t.Errorf("phase owner project = %q, want %q", got, "alpha")
+// TestResolveProjectKey — a Project resolves to itself; a Stage and a
+// Stage-owned Task resolve through their authored Project reference; a Task
+// without Stage references (refused legacy topology) resolves to "".
+func TestResolveProjectKey(t *testing.T) {
+	ref := &tidev1alpha3.ScopeRef{Kind: "Project", Name: "alpha", UID: "alpha-uid"}
+	stageRef := &tidev1alpha3.TaskStageRef{Name: "stage-1", UID: "stage-uid", Revision: 1}
+	for _, tc := range []struct {
+		name string
+		obj  client.Object
+		want string
+	}{
+		{"project", &tidev1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "alpha"}}, "alpha"},
+		{"stage", &tidev1alpha3.Stage{ObjectMeta: metav1.ObjectMeta{Name: "stage-1"}, Spec: tidev1alpha3.StageSpec{ProjectRef: *ref, ParentRef: *ref}}, "alpha"},
+		{"stage task", bridgeStageTask(ref, stageRef), "alpha"},
+		{"task without stageRef", bridgeStageTask(ref, nil), ""},
+		{"task without projectRef", bridgeStageTask(nil, stageRef), ""},
+		{"unsupported kind", &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "pod"}}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := resolveProjectKey(tc.obj); got != tc.want {
+				t.Errorf("project key = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
-// TestExtractProjectKeyForPlan — Plan → Phase → Milestone → Project.
-func TestExtractProjectKeyForPlan(t *testing.T) {
-	m := &tidev1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{Name: "m1", Namespace: "default"},
-		Spec:       tidev1alpha3.MilestoneSpec{ProjectRef: "alpha"},
-	}
-	ph := &tidev1alpha3.Phase{
-		ObjectMeta: metav1.ObjectMeta{Name: "p1", Namespace: "default"},
-		Spec:       tidev1alpha3.PhaseSpec{MilestoneRef: "m1"},
-	}
-	pl := &tidev1alpha3.Plan{
-		ObjectMeta: metav1.ObjectMeta{Name: "pl1", Namespace: "default"},
-		Spec:       tidev1alpha3.PlanSpec{PhaseRef: "p1"},
-	}
-	c := ctrlfake.NewClientBuilder().WithScheme(testInformerScheme(t)).WithObjects(m, ph).Build()
-	got, err := resolveProjectKey(context.Background(), c, pl)
-	if err != nil {
-		t.Fatalf("resolveProjectKey: %v", err)
-	}
-	if got != "alpha" {
-		t.Errorf("plan owner project = %q, want %q", got, "alpha")
-	}
-}
-
-// TestExtractProjectKeyForTask — Task → Plan → Phase → Milestone → Project.
-func TestExtractProjectKeyForTask(t *testing.T) {
-	m := &tidev1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{Name: "m1", Namespace: "default"},
-		Spec:       tidev1alpha3.MilestoneSpec{ProjectRef: "alpha"},
-	}
-	ph := &tidev1alpha3.Phase{
-		ObjectMeta: metav1.ObjectMeta{Name: "p1", Namespace: "default"},
-		Spec:       tidev1alpha3.PhaseSpec{MilestoneRef: "m1"},
-	}
-	pl := &tidev1alpha3.Plan{
-		ObjectMeta: metav1.ObjectMeta{Name: "pl1", Namespace: "default"},
-		Spec:       tidev1alpha3.PlanSpec{PhaseRef: "p1"},
-	}
-	tk := &tidev1alpha3.Task{
-		ObjectMeta: metav1.ObjectMeta{Name: "tk1", Namespace: "default"},
-		Spec: tidev1alpha3.TaskSpec{
-			PlanRef:             "pl1",
-			FilesTouched:        []string{"a.go"},
-			DeclaredOutputPaths: []string{"/workspace/a"},
-		},
-	}
-	c := ctrlfake.NewClientBuilder().WithScheme(testInformerScheme(t)).WithObjects(m, ph, pl).Build()
-	got, err := resolveProjectKey(context.Background(), c, tk)
-	if err != nil {
-		t.Fatalf("resolveProjectKey: %v", err)
-	}
-	if got != "alpha" {
-		t.Errorf("task owner project = %q, want %q", got, "alpha")
-	}
-}
-
-// TestExtractProjectKeyForWave — v1alpha3 Waves are global-scope and reference
-// the owning Project directly via Spec.ProjectRef (resolved in one hop, no Plan
-// walk).
-func TestExtractProjectKeyForWave(t *testing.T) {
-	wv := &tidev1alpha3.Wave{
-		ObjectMeta: metav1.ObjectMeta{Name: "wv1", Namespace: "default"},
-		Spec:       tidev1alpha3.WaveSpec{ProjectRef: "alpha", WaveIndex: 0},
-	}
-	c := ctrlfake.NewClientBuilder().WithScheme(testInformerScheme(t)).Build()
-	got, err := resolveProjectKey(context.Background(), c, wv)
-	if err != nil {
-		t.Fatalf("resolveProjectKey: %v", err)
-	}
-	if got != "alpha" {
-		t.Errorf("wave owner project = %q, want %q", got, "alpha")
-	}
-}
-
-// TestInformerBridgeWiresAllKinds confirms BridgeInformerToHub calls
-// AddEventHandler on the informer for ALL six TIDE kinds. We use a
-// fakeCache that records GetInformer calls; assertion shape is:
-//   - GetInformer was called for Project, Milestone, Phase, Plan, Task, Wave
-//   - For each, AddEventHandler was called with a non-nil handler.
-func TestInformerBridgeWiresAllKinds(t *testing.T) {
+// TestInformerBridgeWiresStageKinds asserts BridgeInformerToHub against a
+// fakeCache that records GetInformer calls: handlers are registered for
+// Project, Stage and Task.
+func TestInformerBridgeWiresStageKinds(t *testing.T) {
 	fc := newFakeCache(testInformerScheme(t))
-	c := ctrlfake.NewClientBuilder().WithScheme(testInformerScheme(t)).Build()
 	h := hub.NewHub(testr.New(t))
 
-	if err := BridgeInformerToHub(context.Background(), fc, c, h, testr.New(t)); err != nil {
+	if err := BridgeInformerToHub(context.Background(), fc, h, testr.New(t)); err != nil {
 		t.Fatalf("BridgeInformerToHub: %v", err)
 	}
 
-	expected := []string{
-		"Project",
-		"Milestone",
-		"Phase",
-		"Plan",
-		"Task",
-		"Wave",
-	}
-	for _, kind := range expected {
+	for _, kind := range []string{"Project", "Stage", "Task"} {
 		if !fc.handlerRegisteredFor(kind) {
 			t.Errorf("BridgeInformerToHub did not AddEventHandler for kind %q", kind)
 		}
+	}
+	if len(fc.informers) != 3 {
+		t.Errorf("registered informers for %v, want exactly Project, Stage, Task", mapKeys(fc.informers))
 	}
 }
 
@@ -199,10 +96,9 @@ func TestInformerBridgeWiresAllKinds(t *testing.T) {
 // right project name + a JSON projection body.
 func TestInformerBridgePublishesOnAdd(t *testing.T) {
 	fc := newFakeCache(testInformerScheme(t))
-	c := ctrlfake.NewClientBuilder().WithScheme(testInformerScheme(t)).Build()
 	h := hub.NewHub(testr.New(t))
 
-	if err := BridgeInformerToHub(context.Background(), fc, c, h, testr.New(t)); err != nil {
+	if err := BridgeInformerToHub(context.Background(), fc, h, testr.New(t)); err != nil {
 		t.Fatalf("BridgeInformerToHub: %v", err)
 	}
 
@@ -236,58 +132,66 @@ func TestInformerBridgePublishesOnAdd(t *testing.T) {
 	}
 }
 
-// TestInformerBridgePublishesMilestoneCreateWithProjectKey confirms that a
-// Milestone OnAdd Publishes against the Milestone's parent Project key
-// (resolved via Spec.ProjectRef).
-func TestInformerBridgePublishesMilestoneCreateWithProjectKey(t *testing.T) {
+// TestInformerBridgePublishesStageTaskUnderProjectKey confirms Stage and
+// Stage-owned Task events publish against the authored Project key, and a
+// Task without Stage references publishes nothing.
+func TestInformerBridgePublishesStageTaskUnderProjectKey(t *testing.T) {
 	fc := newFakeCache(testInformerScheme(t))
-	c := ctrlfake.NewClientBuilder().WithScheme(testInformerScheme(t)).Build()
 	h := hub.NewHub(testr.New(t))
-	if err := BridgeInformerToHub(context.Background(), fc, c, h, testr.New(t)); err != nil {
+	if err := BridgeInformerToHub(context.Background(), fc, h, testr.New(t)); err != nil {
 		t.Fatalf("BridgeInformerToHub: %v", err)
 	}
 
 	sub := h.Subscribe("alpha", 0)
 	defer h.Unsubscribe(sub)
 
-	handler := fc.handlerForKind("Milestone")
-	if handler == nil {
-		t.Fatal("no Milestone handler registered")
-	}
-	handler.OnAdd(&tidev1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{Name: "m1", Namespace: "default"},
-		Spec:       tidev1alpha3.MilestoneSpec{ProjectRef: "alpha"},
-		Status:     tidev1alpha3.MilestoneStatus{Phase: "Pending"},
+	ref := tidev1alpha3.ScopeRef{Kind: "Project", Name: "alpha", UID: "alpha-uid"}
+	fc.handlerForKind("Task").OnAdd(bridgeStageTask(&ref, nil), false)
+	fc.handlerForKind("Stage").OnAdd(&tidev1alpha3.Stage{
+		ObjectMeta: metav1.ObjectMeta{Name: "stage-1", Namespace: "default", UID: "stage-uid"},
+		Spec:       tidev1alpha3.StageSpec{ProjectRef: ref, ParentRef: ref},
 	}, false)
+	fc.handlerForKind("Task").OnUpdate(nil, bridgeStageTask(&ref, &tidev1alpha3.TaskStageRef{Name: "stage-1", UID: "stage-uid", Revision: 1}))
 
+	want := []struct{ event, kind string }{{"stage.create", "Stage"}, {"task.update", "Task"}}
+	for _, w := range want {
+		select {
+		case ev := <-sub.Events():
+			var payload map[string]string
+			if err := json.Unmarshal(ev.JSON, &payload); err != nil {
+				t.Fatalf("unmarshal payload: %v", err)
+			}
+			if ev.Type != w.event || payload["kind"] != w.kind || payload["uid"] == "" {
+				t.Errorf("event %q payload %v, want %s of kind %s with uid", ev.Type, payload, w.event, w.kind)
+			}
+			if w.kind == "Task" && payload["stageRef"] != "stage-1" {
+				t.Errorf("task payload stageRef = %q, want stage-1", payload["stageRef"])
+			}
+		case <-time.After(200 * time.Millisecond):
+			t.Fatalf("no %s event within 200ms", w.event)
+		}
+	}
 	select {
 	case ev := <-sub.Events():
-		if ev.Type != "milestone.create" {
-			t.Errorf("event Type = %q, want %q", ev.Type, "milestone.create")
-		}
-	case <-time.After(200 * time.Millisecond):
-		t.Fatal("hub.Publish was not called within 200ms of Milestone OnAdd")
+		t.Fatalf("unexpected extra event %q: %s", ev.Type, ev.JSON)
+	case <-time.After(50 * time.Millisecond):
 	}
 }
 
 // TestInformerBridgePublishesOnStatusOnlyProjectUpdate pins the contract that
-// status-only Project updates MUST publish through the informer bridge.
-// The BudgetBlocked dashboard badge (BUDGET-02) depends on it: the controller
-// issues a status-only MergeFrom patch when setBudgetBlockedIfNeeded fires;
-// that patch produces an informer UpdateFunc call which must reach
-// hub.Publish("alpha", "project.update") so PlanningDAGView can re-fetch
-// ProjectDetail and render the badge.
+// status-only Project updates MUST publish through the informer bridge: the
+// controller's status-only patches (e.g. a BudgetBlocked condition) produce an
+// informer UpdateFunc call which must reach hub.Publish("alpha",
+// "project.update").
 //
 // Today newKindHandler's UpdateFunc publishes unconditionally (no old/new diff
 // filter). This test pins that contract so a future "skip no-op updates"
-// optimization cannot silently filter status-only condition changes and kill
-// the badge's liveness.
+// optimization cannot silently filter status-only condition changes.
 func TestInformerBridgePublishesOnStatusOnlyProjectUpdate(t *testing.T) {
 	fc := newFakeCache(testInformerScheme(t))
-	c := ctrlfake.NewClientBuilder().WithScheme(testInformerScheme(t)).Build()
 	h := hub.NewHub(testr.New(t))
 
-	if err := BridgeInformerToHub(context.Background(), fc, c, h, testr.New(t)); err != nil {
+	if err := BridgeInformerToHub(context.Background(), fc, h, testr.New(t)); err != nil {
 		t.Fatalf("BridgeInformerToHub: %v", err)
 	}
 
@@ -348,103 +252,6 @@ func TestInformerBridgePublishesOnStatusOnlyProjectUpdate(t *testing.T) {
 		}
 	case <-time.After(200 * time.Millisecond):
 		t.Fatal("hub.Publish was not called within 200ms of OnUpdate (status-only Project update)")
-	}
-}
-
-// TestInformerBridgeTaskUpdatePublishesBothTaskAndWavesSnapshot confirms that
-// a Task OnUpdate fires BOTH a task.update event AND a waves.snapshot event
-// on the project hub. The waves.snapshot reflects the fixture's wave grouping.
-// This is the key invariant for the 15-06 CUTS-06 running-waves view.
-func TestInformerBridgeTaskUpdatePublishesBothTaskAndWavesSnapshot(t *testing.T) {
-	// Seed the owner chain needed by resolveProjectKey for a Task:
-	// Task.Spec.PlanRef → Plan.Spec.PhaseRef → Phase.Spec.MilestoneRef → Milestone.Spec.ProjectRef
-	ms := &tidev1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{Name: "ms1", Namespace: "default"},
-		Spec:       tidev1alpha3.MilestoneSpec{ProjectRef: "proj1"},
-	}
-	ph := &tidev1alpha3.Phase{
-		ObjectMeta: metav1.ObjectMeta{Name: "ph1", Namespace: "default"},
-		Spec:       tidev1alpha3.PhaseSpec{MilestoneRef: "ms1"},
-	}
-	pl := &tidev1alpha3.Plan{
-		ObjectMeta: metav1.ObjectMeta{Name: "plan-x", Namespace: "default"},
-		Spec:       tidev1alpha3.PlanSpec{PhaseRef: "ph1"},
-	}
-	// The Task itself — with wave labels so computeRunningWaves finds it.
-	tk := &tidev1alpha3.Task{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "task-run-1",
-			Namespace: "default",
-			Labels: map[string]string{
-				"tideproject.k8s/project":    "proj1",
-				"tideproject.k8s/wave-index": "0",
-			},
-		},
-		Spec: tidev1alpha3.TaskSpec{
-			PlanRef:             "plan-x",
-			FilesTouched:        []string{"a.go"},
-			DeclaredOutputPaths: []string{"/workspace/a"},
-		},
-		Status: tidev1alpha3.TaskStatus{Phase: "Running"},
-	}
-
-	scheme := testInformerScheme(t)
-	c := ctrlfake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(ms, ph, pl, tk).
-		Build()
-	fc := newFakeCache(scheme)
-	h := hub.NewHub(testr.New(t))
-
-	if err := BridgeInformerToHub(context.Background(), fc, c, h, testr.New(t)); err != nil {
-		t.Fatalf("BridgeInformerToHub: %v", err)
-	}
-
-	sub := h.Subscribe("proj1", 0)
-	defer h.Unsubscribe(sub)
-
-	handler := fc.handlerForKind("Task")
-	if handler == nil {
-		t.Fatal("no Task handler registered")
-	}
-	// Fire a synthetic OnUpdate — same object as old/new is fine for this test.
-	handler.OnUpdate(tk, tk)
-
-	// Collect events; we expect task.update + waves.snapshot (order may vary
-	// since map iteration is non-deterministic, but both must arrive).
-	got := map[string]json.RawMessage{}
-	deadline := time.NewTimer(300 * time.Millisecond)
-	defer deadline.Stop()
-	for len(got) < 2 {
-		select {
-		case ev := <-sub.Events():
-			got[ev.Type] = ev.JSON
-		case <-deadline.C:
-			t.Fatalf("timed out waiting for events; received: %v", mapKeys(got))
-		}
-	}
-
-	if _, ok := got["task.update"]; !ok {
-		t.Error("expected task.update event; not received")
-	}
-	snapJSON, ok := got["waves.snapshot"]
-	if !ok {
-		t.Error("expected waves.snapshot event; not received")
-	}
-
-	// Verify the snapshot payload contains the expected wave.
-	var snap WavesSnapshot
-	if err := json.Unmarshal(snapJSON, &snap); err != nil {
-		t.Fatalf("unmarshal waves.snapshot: %v", err)
-	}
-	if len(snap.Waves) != 1 {
-		t.Fatalf("len(snap.Waves) = %d, want 1; snap=%+v", len(snap.Waves), snap)
-	}
-	if snap.Waves[0].PlanName != "plan-x" {
-		t.Errorf("wave.PlanName = %q, want plan-x", snap.Waves[0].PlanName)
-	}
-	if snap.Waves[0].WaveIndex != 0 {
-		t.Errorf("wave.WaveIndex = %d, want 0", snap.Waves[0].WaveIndex)
 	}
 }
 

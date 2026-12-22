@@ -50,21 +50,17 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"go.opentelemetry.io/otel"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -74,86 +70,8 @@ import (
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/otelinit"
 	"github.com/jsquirrelz/tide/internal/reporter"
-	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
-
-// tidepoolShapeRejectedAnnotation is the parent-CR annotation key the
-// reporter stamps when MaterializeChildCRDs rejects a planner-emitted
-// tidepool shape (D-10 leg 1). 56-04's manager-side controller turns this
-// into a synthetic re-plan finding; the annotation must be stamped BEFORE the
-// reporter exits so the rejection is never swallowed into a silent success.
-const tidepoolShapeRejectedAnnotation = "tideproject.k8s/tidepool-shape-rejected"
-
-// fanoutMaxShapeTaskEnv is the env var 56-04 wires the manager to stamp onto
-// the reporter container from ResolveTidepoolRails. Until then it is unset
-// and reporter.DefaultMaxShapeCeilingTask governs every dispatch.
-const fanoutMaxShapeTaskEnv = "TIDE_FANOUT_MAXSHAPE_TASK"
-
-// tidepoolShapeRejection is the small JSON object marshaled as the
-// tidepoolShapeRejectedAnnotation value.
-type tidepoolShapeRejection struct {
-	Child      string `json:"child"`
-	RequestedN int32  `json:"requestedN"`
-	Ceiling    int32  `json:"ceiling"`
-}
-
-// resolveFanoutMaxShapeTask reads fanoutMaxShapeTaskEnv (atoi, D-10: an
-// unset or unparsable/non-positive value falls back to
-// reporter.DefaultMaxShapeCeilingTask so the gate never silently disables).
-func resolveFanoutMaxShapeTask() int32 {
-	raw := os.Getenv(fanoutMaxShapeTaskEnv)
-	if raw == "" {
-		return reporter.DefaultMaxShapeCeilingTask
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n <= 0 {
-		return reporter.DefaultMaxShapeCeilingTask
-	}
-	return int32(n)
-}
-
-// annotateTidepoolShapeRejection patches the parent CR with the D-10 leg-1
-// rejection detail BEFORE the caller exits exitInvariant. Best-effort: a
-// patch failure only logs to stderr — the invariant-violation exit code is
-// authoritative regardless, so the rejection is never swallowed into a
-// silent success even if this relay itself fails.
-func annotateTidepoolShapeRejection(
-	ctx context.Context, c client.Client, parent metav1.Object,
-	shapeErr *reporter.TidepoolShapeRejectedError, stderr io.Writer,
-) {
-	obj, ok := parent.(client.Object)
-	if !ok {
-		fmt.Fprintf(stderr, "tide-reporter: tidepool shape rejection: parent %T is not a client.Object; cannot annotate\n",
-			parent)
-		return
-	}
-	data, err := json.Marshal(tidepoolShapeRejection{
-		Child:      shapeErr.ChildName,
-		RequestedN: shapeErr.RequestedN,
-		Ceiling:    shapeErr.Ceiling,
-	})
-	if err != nil {
-		fmt.Fprintf(stderr, "tide-reporter: marshal tidepool shape rejection: %v\n", err)
-		return
-	}
-	before, ok := obj.DeepCopyObject().(client.Object)
-	if !ok {
-		fmt.Fprintf(stderr, "tide-reporter: tidepool shape rejection: DeepCopyObject on %T did not yield a client.Object\n",
-			obj)
-		return
-	}
-	patch := client.MergeFrom(before)
-	anno := obj.GetAnnotations()
-	if anno == nil {
-		anno = make(map[string]string, 1)
-	}
-	anno[tidepoolShapeRejectedAnnotation] = string(data)
-	obj.SetAnnotations(anno)
-	if pErr := c.Patch(ctx, obj, patch); pErr != nil {
-		fmt.Fprintf(stderr, "tide-reporter: patch %s annotation: %v\n", tidepoolShapeRejectedAnnotation, pErr)
-	}
-}
 
 // newTracerProvider is a package-level seam over otelinit.NewTracerProvider
 // so tests can inject a stub TracerProvider/ShutdownFunc pair — otelinit
@@ -367,179 +285,11 @@ func runWithClient(
 		return exitSuccess
 	}
 
-	// 2. Validate required flags (combined/materialization mode).
-	if cfg.TaskUID == "" {
-		fmt.Fprintf(stderr, "tide-reporter: --task-uid is required\n")
-		return exitInvariant
-	}
-	if cfg.ParentName == "" {
-		fmt.Fprintf(stderr, "tide-reporter: --parent-name is required\n")
-		return exitInvariant
-	}
-	if cfg.ParentNamespace == "" {
-		fmt.Fprintf(stderr, "tide-reporter: --parent-namespace is required\n")
-		return exitInvariant
-	}
-	if cfg.ParentKind == "" {
-		fmt.Fprintf(stderr, "tide-reporter: --parent-kind is required\n")
-		return exitInvariant
-	}
-
-	// 3. Best-effort LLM message-array synth (D-02/D-05/D-10). Runs BEFORE
-	// the client build below — placement is load-bearing: a failed planner
-	// Job may have no readable out.json (invariant exit further down), and
-	// D-05 requires its conversation spans to still emit. synth needs no
-	// K8s client and never influences the exit code returned from here on.
-	synthesizeSpans(ctx, cfg, stderr)
-
-	// 4. Build the K8s client (or use the injected test override).
-	c, scheme, exitCode := buildReporterClient(clientOverride, stderr)
-	if exitCode != exitSuccess {
-		return exitCode
-	}
-
-	// 5. Read out.json from the local (same-namespace) PVC.
-	// The reader Job mounts subPath {project-uid}/workspace at /workspace so the
-	// path is /workspace/envelopes/<taskUID>/out.json — same-namespace read (#11/#12 fix).
-	outPath := filepath.Join(cfg.Workspace, "envelopes", cfg.TaskUID, "out.json")
-	data, err := os.ReadFile(outPath)
-	if err != nil {
-		fmt.Fprintf(stderr, "tide-reporter: read out.json %q: %v\n", outPath, err)
-		return exitInvariant
-	}
-
-	var envOut pkgdispatch.EnvelopeOut
-	if err := json.Unmarshal(data, &envOut); err != nil {
-		fmt.Fprintf(stderr, "tide-reporter: unmarshal out.json %q: %v\n", outPath, err)
-		return exitInvariant
-	}
-
-	// 5b. Plan 57-19 winner-carrier guardrail: --require-children set but the
-	// envelope carries zero ChildCRDs is a hard invariant failure, never the
-	// green "materialized 0 … CRDs" zero-materialize below — a tidepool
-	// winner that carried nothing must fail loudly, not report success.
-	if cfg.RequireChildren && len(envOut.ChildCRDs) == 0 {
-		fmt.Fprintf(stderr, "tide-reporter: --require-children set but envelope carries zero child CRDs — "+
-			"refusing a silent zero-carry (Plan 57-19 winner-carrier guardrail)\n")
-		return exitInvariant
-	}
-
-	// Resolve identity and topology before any legacy artifact or child write.
-	parent, exitCode := resolveParent(ctx, c, cfg, stderr)
-	if exitCode != exitSuccess {
-		return exitCode
-	}
-
-	// 5c. 63-14 relap gap-closure: write an ordinary LangGraph planner's
-	// inline PlanningArtifact content to the shared PVC BEFORE the
-	// idempotency check (step 7) so a prior partial completion (children
-	// materialized, this write not yet attempted) self-heals on retry — the
-	// write itself is idempotent (deterministic content, mirrors
-	// ExpandTidepool's own WriteRoundPrompt precedent). A no-op when the
-	// envelope carries no PlanningArtifact — every CLI-dispatched planner
-	// and every rung-marked write-capable planner sibling, both of which
-	// already write their own *.md directly via a worktree.
-	if err := reporter.WritePlanningArtifact(cfg.TaskUID, cfg.ParentKind, envOut.PlanningArtifact,
-		reporter.FilesystemPromptWriter(cfg.Workspace)); err != nil {
-		fmt.Fprintf(stderr, "tide-reporter: write planning artifact: %v\n", err)
-		return exitInvariant
-	}
-
-	// 7. Check idempotency: if children are already materialized, exit 0.
-	// Plan 57-23 DEFECT-3 fix: the winner-carry path's target Plan is, BY
-	// CONSTRUCTION, the SAME Plan that already hosts the tidepool group's
-	// own reduce+sibling Tasks (all PlanRef == that Plan) — so the *Plan
-	// case of ChildrenAlreadyMaterialized is vacuously true before the
-	// winner's own decomposition has ever been materialized. Skip the
-	// pre-check entirely on this path and rely on MaterializeChildCRDs's
-	// own per-child Create + AlreadyExists idempotency (materialize.go:335-341),
-	// which is genuinely retry-safe without a higher-level pre-check.
-	// HARD CONSTRAINT: this skip keys strictly on cfg.WinnerCarry, emitted
-	// only for the winner-carry dispatch — every ordinary hierarchy dispatch
-	// leaves it false and keeps the pre-check in force (cascade-11 intact).
-	if cfg.WinnerCarry {
-		fmt.Fprintf(stderr, "tide-reporter: winner-carry dispatch — skipping ChildrenAlreadyMaterialized "+
-			"pre-check (Plan 57-23 DEFECT-3 fix); relying on MaterializeChildCRDs's per-child "+
-			"AlreadyExists idempotency\n")
-	} else {
-		// The intended child names make the pre-check provenance-aware: an
-		// unrelated live child still refuses (cascade-11), but a strict
-		// SUBSET of our own names is a truncated prior run and must be
-		// completed, not reported as success.
-		intended := make([]string, 0, len(envOut.ChildCRDs))
-		for i := range envOut.ChildCRDs {
-			intended = append(intended, envOut.ChildCRDs[i].Name)
-		}
-		already, err := reporter.ChildrenAlreadyMaterialized(ctx, c, parent, intended)
-		if err != nil {
-			fmt.Fprintf(stderr, "tide-reporter: idempotency check: %v\n", err)
-			return exitGenericFail
-		}
-		if already {
-			fmt.Fprintf(stderr, "tide-reporter: children already materialized for %s/%s — idempotent skip\n",
-				cfg.ParentKind, cfg.ParentName)
-			return exitSuccess
-		}
-	}
-
-	// 8. Materialize children via K8s API. Resolve the tidepool maxShape
-	// ceiling from TIDE_FANOUT_MAXSHAPE_TASK before every call — this is the
-	// one caller that overrides the reporter package's compiled default
-	// (D-10: reporter.MaterializeChildCRDs's two other callers sit outside
-	// this plan's file boundary and keep inheriting the compiled default).
-	//
-	// Phase 59 Plan 13: this Job runs in-namespace with the project PVC
-	// mounted at cfg.Workspace (unlike the Manager, Defect #10b) — the ONE
-	// legitimate place ExpandTidepool's inline-prompt write can actually
-	// happen. WithPromptWriter is a no-op for every child that is not a
-	// generate-and-filter round (ExpandTidepool's own PromptPath-prefix
-	// gate), so every pre-59-13 materialization is byte-identical.
-	//
-	// Phase 63 plan 63-14: WithChildPromptDir is a WORKSPACE-ROOT-LEVEL
-	// `prompts/<dispatching-planner-taskUID>/` directory — deliberately NOT
-	// nested under `envelopes/<cfg.TaskUID>/` (LIVE FINDING, Task 4's
-	// conformance re-lap): the planner subagent pod runs RunAsUser=1000 and
-	// creates `envelopes/<uid>/` itself as it writes children/*.json and
-	// out.json, with mode 0755 (owner rwx, group r-x, other r-x — group
-	// WITHOUT write, despite FSGroup=1000 nominally making this reporter
-	// Job's uid 65532 a supplemental member of that group). A reporter
-	// Job's `mkdir envelopes/<uid>/prompts` therefore fails EACCES: it is
-	// neither the owning uid (1000) nor covered by the group/other bits.
-	// The workspace ROOT itself (`cfg.Workspace`) is world-writable
-	// (mode 0777, confirmed live) — mirroring how `generate-filter/<round>/`
-	// and `tournament/<round>/` are ALSO fresh top-level directories this
-	// reporter Job creates and OWNS outright (uid 65532), sidestepping the
-	// cross-uid nested-directory-creation conflict entirely, rather than
-	// depending on FSGroup's write propagation (which does not retroactively
-	// widen a directory's own mode bits once created). Distinct from
-	// `children/` — the image already uses that name for its own
-	// validated-emission serialization (D-14: those files stay a
-	// serialization of validated output, never a parse source). A Task
-	// child with no inline Prompt never reads this option at all
-	// (MaterializeChildCRDs' Task branch only consults it when
-	// child.Prompt is non-empty), so every non-inline-prompt materialization
-	// stays byte-identical.
-	reporter.MaxShapeCeilingTask = resolveFanoutMaxShapeTask()
-	childPromptDir := "prompts/" + cfg.TaskUID
-	if err := reporter.MaterializeChildCRDs(ctx, c, scheme, parent, envOut.ChildCRDs,
-		reporter.WithPromptWriter(reporter.FilesystemPromptWriter(cfg.Workspace)),
-		reporter.WithChildPromptDir(childPromptDir)); err != nil {
-		var shapeErr *reporter.TidepoolShapeRejectedError
-		if errors.As(err, &shapeErr) {
-			// D-10 leg 1: relay the rejection onto the parent CR BEFORE
-			// exiting so 56-04's manager-side controller can turn it into a
-			// synthetic re-plan finding — the rejection must never be
-			// swallowed into a silent success.
-			annotateTidepoolShapeRejection(ctx, c, parent, shapeErr, stderr)
-		}
-		fmt.Fprintf(stderr, "tide-reporter: materialize: %v\n", err)
-		// allowlist rejections and spec violations are invariant (2), not generic (1).
-		return exitInvariant
-	}
-
-	fmt.Fprintf(stderr, "tide-reporter: materialized %d child CRDs for %s/%s\n",
-		len(envOut.ChildCRDs), cfg.ParentKind, cfg.ParentName)
-	return exitSuccess
+	// Child-CRD materialization served only the removed Milestone/Phase/Plan
+	// hierarchy. Stage children are admitted from revision-sealed manifests.
+	fmt.Fprintf(stderr, "tide-reporter: child materialization was removed with the legacy hierarchy; "+
+		"use --trace-only or --write-round-prompt\n")
+	return exitInvariant
 }
 
 // buildReporterClient constructs (or reuses clientOverride) the K8s client +
@@ -653,50 +403,5 @@ func synthesizeSpans(ctx context.Context, cfg reporterConfig, stderr io.Writer) 
 	}
 	if werr := os.WriteFile(sentinelPath, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o644); werr != nil {
 		fmt.Fprintf(stderr, "tide-reporter: write spans-emitted sentinel: %v\n", werr)
-	}
-}
-
-// resolveParent fetches the parent CR by {namespace, name, kind} from the K8s API
-// and returns a metav1.Object. Returns (nil, exitInvariant) if the parent does
-// not exist or the Kind is unsupported.
-func resolveParent(ctx context.Context, c client.Client, cfg reporterConfig, stderr io.Writer) (metav1.Object, int) {
-	key := client.ObjectKey{Namespace: cfg.ParentNamespace, Name: cfg.ParentName}
-
-	switch cfg.ParentKind {
-	case "Project":
-		var obj tidev1alpha3.Project
-		if err := c.Get(ctx, key, &obj); err != nil {
-			fmt.Fprintf(stderr, "tide-reporter: get Project %q: %v\n", cfg.ParentName, err)
-			return nil, exitInvariant
-		}
-		if err := reporter.ValidateLegacyMaterializationParent(&obj); err != nil {
-			fmt.Fprintf(stderr, "tide-reporter: %v\n", err)
-			return nil, exitInvariant
-		}
-		return &obj, exitSuccess
-	case "Milestone":
-		var obj tidev1alpha3.Milestone
-		if err := c.Get(ctx, key, &obj); err != nil {
-			fmt.Fprintf(stderr, "tide-reporter: get Milestone %q: %v\n", cfg.ParentName, err)
-			return nil, exitInvariant
-		}
-		return &obj, exitSuccess
-	case "Phase":
-		var obj tidev1alpha3.Phase
-		if err := c.Get(ctx, key, &obj); err != nil {
-			fmt.Fprintf(stderr, "tide-reporter: get Phase %q: %v\n", cfg.ParentName, err)
-			return nil, exitInvariant
-		}
-		return &obj, exitSuccess
-	case "Plan":
-		var obj tidev1alpha3.Plan
-		if err := c.Get(ctx, key, &obj); err != nil {
-			fmt.Fprintf(stderr, "tide-reporter: get Plan %q: %v\n", cfg.ParentName, err)
-			return nil, exitInvariant
-		}
-		return &obj, exitSuccess
-	default:
-		fmt.Fprintf(stderr, "tide-reporter: unsupported parent Kind %q (want Project|Milestone|Phase|Plan)\n", cfg.ParentKind)
-		return nil, exitInvariant
 	}
 }

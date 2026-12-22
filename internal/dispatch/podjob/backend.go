@@ -829,30 +829,6 @@ func (b *PodJobBackend) walkOwnerChain(ctx context.Context, obj client.Object, d
 func (b *PodJobBackend) fetchBackendOwnerParent(ctx context.Context, ns string, ref metav1.OwnerReference) (client.Object, error) {
 	key := client.ObjectKey{Namespace: ns, Name: ref.Name}
 	switch ref.Kind {
-	case "Plan":
-		var p tidev1alpha3.Plan
-		if err := b.Client.Get(ctx, key, &p); err != nil {
-			return nil, err
-		}
-		return &p, nil
-	case "Phase":
-		var p tidev1alpha3.Phase
-		if err := b.Client.Get(ctx, key, &p); err != nil {
-			return nil, err
-		}
-		return &p, nil
-	case "Milestone":
-		var p tidev1alpha3.Milestone
-		if err := b.Client.Get(ctx, key, &p); err != nil {
-			return nil, err
-		}
-		return &p, nil
-	case "Wave":
-		var p tidev1alpha3.Wave
-		if err := b.Client.Get(ctx, key, &p); err != nil {
-			return nil, err
-		}
-		return &p, nil
 	case "Task":
 		var p tidev1alpha3.Task
 		if err := b.Client.Get(ctx, key, &p); err != nil {

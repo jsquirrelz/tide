@@ -27,7 +27,6 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
@@ -42,43 +41,26 @@ const stuckRefreshInterval = 30 * time.Second
 
 // blockedReason labels, kept in one place so the gauge and its alerts agree.
 const (
-	reasonBillingHalt  = "billing_halt"
-	reasonFailureHalt  = "failure_halt"
-	reasonVerifyHalt   = "verify_halt"
-	reasonBudgetBlock  = "budget_blocked"
-	reasonImportFailed = "import_failed"
+	reasonBillingHalt = "billing_halt"
+	reasonFailureHalt = "failure_halt"
+	reasonVerifyHalt  = "verify_halt"
+	reasonBudgetBlock = "budget_blocked"
 )
 
-// stuckTally is one refresh's counts: level kind → blocked levels, and reason →
-// blocked Projects.
+// stuckTally is one refresh's counts: reason → blocked Projects.
 type stuckTally struct {
-	successionBlocked map[string]int
-	projectsBlocked   map[string]int
+	projectsBlocked map[string]int
 }
 
 func newStuckTally() stuckTally {
 	// Every series is pre-seeded to zero so a state that CLEARS reports 0
 	// rather than vanishing. A disappearing series leaves the last value on
 	// the alerting side, which would keep a resolved block firing forever.
-	tally := stuckTally{successionBlocked: map[string]int{}, projectsBlocked: map[string]int{}}
-	for _, level := range []string{"Milestone", "Phase", "Plan", "Project"} {
-		tally.successionBlocked[level] = 0
-	}
-	for _, reason := range []string{reasonBillingHalt, reasonFailureHalt, reasonVerifyHalt,
-		reasonBudgetBlock, reasonImportFailed} {
+	tally := stuckTally{projectsBlocked: map[string]int{}}
+	for _, reason := range []string{reasonBillingHalt, reasonFailureHalt, reasonVerifyHalt, reasonBudgetBlock} {
 		tally.projectsBlocked[reason] = 0
 	}
 	return tally
-}
-
-// countSuccessionBlocked adds every object in conditions-bearing `levels` whose
-// SuccessionBlocked condition is True.
-func (t stuckTally) countSuccessionBlocked(level string, conditions [][]metav1.Condition) {
-	for _, c := range conditions {
-		if meta.IsStatusConditionTrue(c, tideprojectv1alpha3.ConditionSuccessionBlocked) {
-			t.successionBlocked[level]++
-		}
-	}
 }
 
 // countProjectHolds tallies the dispatch holds a Project can be sitting on.
@@ -98,18 +80,10 @@ func (t stuckTally) countProjectHolds(projects []tideprojectv1alpha3.Project) {
 				t.projectsBlocked[reason]++
 			}
 		}
-		// Not a condition check: a terminally failed import holds every child
-		// of the Project, and the state is the import phase, not a True flag.
-		if project.Spec.ImportSource != nil && importStateOf(project) == importStateFailed {
-			t.projectsBlocked[reasonImportFailed]++
-		}
 	}
 }
 
 func (t stuckTally) publish() {
-	for level, count := range t.successionBlocked {
-		metrics.LevelsSuccessionBlocked.WithLabelValues(level).Set(float64(count))
-	}
 	for reason, count := range t.projectsBlocked {
 		metrics.ProjectsBlocked.WithLabelValues(reason).Set(float64(count))
 	}
@@ -160,42 +134,5 @@ func (r *StuckGaugeRefresher) refresh(ctx context.Context) {
 		return
 	}
 	tally.countProjectHolds(projects.Items)
-	projectConditions := make([][]metav1.Condition, 0, len(projects.Items))
-	for i := range projects.Items {
-		projectConditions = append(projectConditions, projects.Items[i].Status.Conditions)
-	}
-	tally.countSuccessionBlocked("Project", projectConditions)
-
-	var milestones tideprojectv1alpha3.MilestoneList
-	var phases tideprojectv1alpha3.PhaseList
-	var plans tideprojectv1alpha3.PlanList
-	if err := r.Client.List(ctx, &milestones); err != nil {
-		logf.FromContext(ctx).V(1).Info("stuck-gauge refresh skipped: list milestones failed", "error", err.Error())
-		return
-	}
-	if err := r.Client.List(ctx, &phases); err != nil {
-		logf.FromContext(ctx).V(1).Info("stuck-gauge refresh skipped: list phases failed", "error", err.Error())
-		return
-	}
-	if err := r.Client.List(ctx, &plans); err != nil {
-		logf.FromContext(ctx).V(1).Info("stuck-gauge refresh skipped: list plans failed", "error", err.Error())
-		return
-	}
-	msConds := make([][]metav1.Condition, 0, len(milestones.Items))
-	for i := range milestones.Items {
-		msConds = append(msConds, milestones.Items[i].Status.Conditions)
-	}
-	tally.countSuccessionBlocked("Milestone", msConds)
-	phConds := make([][]metav1.Condition, 0, len(phases.Items))
-	for i := range phases.Items {
-		phConds = append(phConds, phases.Items[i].Status.Conditions)
-	}
-	tally.countSuccessionBlocked("Phase", phConds)
-	planConds := make([][]metav1.Condition, 0, len(plans.Items))
-	for i := range plans.Items {
-		planConds = append(planConds, plans.Items[i].Status.Conditions)
-	}
-	tally.countSuccessionBlocked("Plan", planConds)
-
 	tally.publish()
 }

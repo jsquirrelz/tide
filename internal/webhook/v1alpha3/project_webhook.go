@@ -18,6 +18,7 @@ package v1alpha3
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -58,10 +59,18 @@ type ProjectCustomValidator struct {
 	StageAdmissionNamespace string
 }
 
+// errLegacyTopology refuses a Project without Stage topology. Absence no longer
+// selects the removed Milestone/Phase/Plan/Wave hierarchy; it is never
+// converted to Stage mode either, because the mode is immutable.
+var errLegacyTopology = errors.New(`spec.topologyMode must be "stages": the Milestone/Phase/Plan/Wave hierarchy was removed`)
+
 // ValidateCreate is invoked on every Project POST.
 func (v *ProjectCustomValidator) ValidateCreate(_ context.Context, obj *tideprojectv1alpha3.Project) (admission.Warnings, error) {
 	projectlog.V(1).Info("ValidateCreate (P4.2 denylist enforcement)", "name", obj.GetName())
-	if obj.Spec.TopologyMode == tideprojectv1alpha3.TopologyModeStages && !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, obj.Namespace) {
+	if obj.Spec.TopologyMode != tideprojectv1alpha3.TopologyModeStages {
+		return nil, errLegacyTopology
+	}
+	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, obj.Namespace) {
 		return nil, fmt.Errorf("stage admission is disabled")
 	}
 	return v.validate(obj)

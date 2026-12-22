@@ -201,12 +201,6 @@ var _ = BeforeSuite(func() {
 	})
 	Expect(err).NotTo(HaveOccurred())
 
-	// Register webhooks (Plan 07 Task 1 scaffolding; Plan 11 fills the body).
-	// SetupPlanWebhookWithManager now accepts the cluster-default file-touch mode
-	// (Phase 2 — Plan 11). Pass "warn" as the cluster default per the Helm chart default.
-	// Plan and Wave webhooks serve v1alpha3 (Phase 40 crank, plan 40-03).
-	Expect(webhookv1alpha3.SetupPlanWebhookWithManager(mgr, "warn")).To(Succeed())
-	Expect(webhookv1alpha3.SetupWaveWebhookWithManager(mgr)).To(Succeed())
 	// Phase 04.1 P4.2 — Project AllowedRoutes denylist webhook (serves v1alpha3, Phase 40 plan 40-03).
 	filterAdmissionWorkspace = GinkgoT().TempDir()
 	Expect(k8sClient.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: filterAdmissionNamespace}})).To(Succeed())

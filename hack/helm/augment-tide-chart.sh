@@ -8,7 +8,7 @@
 #
 #   1. Chart.yaml — TIDE-specific metadata (description, appVersion = 0.1.0-dev)
 #   2. values.yaml — ghcr.io/jsquirrelz/* image refs + Phase 1 tunables
-#      (plannerConcurrency, executorConcurrency, maxConcurrentReconciles,
+#      (executorConcurrency, maxConcurrentReconciles,
 #       leaderElection block)
 #   3. templates/deployment.yaml — deduplicate the webhook container port
 #      (helmify emits both `webhook` and `webhook-server` on 9443; keep the
@@ -93,14 +93,9 @@ metadata:
     {{- include "tide.labels" . | nindent 4 }}
 data:
   config.yaml: |
-    plannerConcurrency: {{ .Values.plannerConcurrency | default 4 }}
     executorConcurrency: {{ .Values.executorConcurrency | default 4 }}
     maxConcurrentReconciles:
       project: {{ .Values.maxConcurrentReconciles.project | default 1 }}
-      milestone: {{ .Values.maxConcurrentReconciles.milestone | default 1 }}
-      phase: {{ .Values.maxConcurrentReconciles.phase | default 2 }}
-      plan: {{ .Values.maxConcurrentReconciles.plan | default 4 }}
-      wave: {{ .Values.maxConcurrentReconciles.wave | default 8 }}
       task: {{ .Values.maxConcurrentReconciles.task | default 16 }}
       stage: {{ .Values.maxConcurrentReconciles.stage | default 8 }}
     leaderElection:
@@ -199,7 +194,7 @@ cp "${HACK_DIR}/egress-proxy.yaml" "${CHART_DIR}/templates/egress-proxy.yaml"
 cp "${HACK_DIR}/dispatch-egress-networkpolicy.yaml" "${CHART_DIR}/templates/dispatch-egress-networkpolicy.yaml"
 
 # 8. Phase 2 Deployment augmentation: envFrom (TIDE_SIGNING_KEY secret), Phase 2 CLI
-#    args (--credproxy-image, --default-file-touch-mode, --rate-limit-default-rpm,
+#    args (--credproxy-image, --rate-limit-default-rpm,
 #    --rate-limit-default-burst) plus Phase 14 args (--budget-reserve-per-dispatch-cents
 #    and the conditional --pricing-overrides-json) and the 260913-ppr chart-tier
 #    cap args (--budget-default-absolute-cap-cents / -rolling-window-cap-cents),
@@ -264,7 +259,6 @@ PHASE2_ARGS_REPLACEMENT = """args:
           {{- $leaderElect = .Values.leaderElection.enabled }}
           {{- end }}
           - --leader-elect={{ $leaderElect }}
-          - --default-file-touch-mode={{ .Values.planAdmission.fileTouchMode | default "warn" }}
           - --rate-limit-default-rpm={{ .Values.rateLimits.defaults.requestsPerMinute | default 60 }}
           - --rate-limit-default-burst={{ .Values.rateLimits.defaults.burst | default 10 }}
           - --budget-reserve-per-dispatch-cents={{ .Values.budget.reservePerDispatchCents | default 100 }}
@@ -486,12 +480,6 @@ ENV3_BLOCK = """        - name: TIDE_PUSH_IMAGE
           {{- else }}
           value: {{ printf \"%s:%s\" $img .Chart.AppVersion | quote }}
           {{- end }}
-        - name: TIDE_DEFAULT_MODEL_MILESTONE
-          value: "{{ .Values.subagent.levels.milestone.model | default \"claude-opus-4-8\" }}"
-        - name: TIDE_DEFAULT_MODEL_PHASE
-          value: "{{ .Values.subagent.levels.phase.model | default \"claude-sonnet-4-6\" }}"
-        - name: TIDE_DEFAULT_MODEL_PLAN
-          value: "{{ .Values.subagent.levels.plan.model | default \"claude-sonnet-4-6\" }}"
         - name: TIDE_DEFAULT_MODEL_TASK
           value: "{{ .Values.subagent.levels.task.model | default \"claude-haiku-4-5\" }}"
         - name: TIDE_LEADER_LEASE_SECONDS
@@ -542,25 +530,6 @@ if ENV9_MARKER not in content:
             count=1,
         )
 
-# ── 8e3: Phase 28 (IMPORT-01) — TIDE_IMPORT_IMAGE env injection ──────────────
-# Adds TIDE_IMPORT_IMAGE env var on the manager container, mirroring the Phase-9
-# reporter env. Read by cmd/manager/main.go via envOrDefault (TIDE_IMPORT_IMAGE)
-# and threaded into ImportController; empty → ImportController skips Job creation
-# (mirrors tideReporter empty-skip). Inserted after the phase9 reporter block so
-# the env ordering matches the committed chart.
-ENV28_MARKER = "# phase28-import-env-injected"
-ENV28_BLOCK = """        - name: TIDE_IMPORT_IMAGE
-          value: "{{ .Values.images.tideImport.repository }}:{{ .Values.images.tideImport.tag | default .Chart.AppVersion }}"
-        # phase28-import-env-injected
-"""
-if ENV28_MARKER not in content:
-    content = re.sub(
-        r'(        # phase9-reporter-env-injected\n)',
-        r'\1' + ENV28_BLOCK,
-        content,
-        count=1,
-    )
-
 # ── 8e4: Phase 36 (SIGN-01 / D-03, D-04) — agent identity env injection ──────
 # Adds TIDE_AGENT_NAME / TIDE_AGENT_EMAIL env vars on the manager container.
 # Read by cmd/manager/env.go via envOrDefault and threaded into
@@ -568,7 +537,7 @@ if ENV28_MARKER not in content:
 # chain: Project.spec.git.agentName/agentEmail → these values → compiled default
 # `TIDE Agent <tide-agent@tideproject.k8s>`). Empty values fall through to the
 # compiled default (envOrDefault treats empty as unset). Anchored after the
-# phase28 import block so the env ordering matches the committed chart.
+# phase9 reporter block so the env ordering matches the committed chart.
 ENV36_MARKER = "# phase36-agent-env-injected"
 ENV36_BLOCK = """        - name: TIDE_AGENT_NAME
           value: "{{ .Values.agent.name }}"
@@ -578,7 +547,7 @@ ENV36_BLOCK = """        - name: TIDE_AGENT_NAME
 """
 if ENV36_MARKER not in content:
     content = re.sub(
-        r'(        # phase28-import-env-injected\n)',
+        r'(        # phase9-reporter-env-injected\n)',
         r'\1' + ENV36_BLOCK,
         content,
         count=1,
@@ -686,7 +655,7 @@ if ENVMODEL53_MARKER not in content:
     )
 
 # ── 8i: Phase 54 (MIG-03/D-02) — TIDE_DEFAULT_VENDOR_* per-level env ────────
-# Adds the four TIDE_DEFAULT_VENDOR_{MILESTONE,PHASE,PLAN,TASK} env vars on
+# Adds the TIDE_DEFAULT_VENDOR_TASK env var on
 # the manager container — the chart tier of the vendor three-tier mirror of
 # Model (D-02). Unconditional, exactly mirroring the TIDE_DEFAULT_MODEL_*
 # block's own always-emit shape (not the guarded TIDE_VERIFIER_MODEL idiom):
@@ -698,13 +667,7 @@ if ENVMODEL53_MARKER not in content:
 # immediately after the Phase 3 per-level MODEL block (before the Phase 4
 # OTel block) so the vendor env sits alongside its model sibling.
 ENV54VENDOR_MARKER = "# phase54-vendor-env-injected"
-ENV54VENDOR_BLOCK = """        - name: TIDE_DEFAULT_VENDOR_MILESTONE
-          value: "{{ .Values.subagent.levels.milestone.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
-        - name: TIDE_DEFAULT_VENDOR_PHASE
-          value: "{{ .Values.subagent.levels.phase.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
-        - name: TIDE_DEFAULT_VENDOR_PLAN
-          value: "{{ .Values.subagent.levels.plan.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
-        - name: TIDE_DEFAULT_VENDOR_TASK
+ENV54VENDOR_BLOCK = """        - name: TIDE_DEFAULT_VENDOR_TASK
           value: "{{ .Values.subagent.levels.task.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
         # phase54-vendor-env-injected
 """

@@ -7,7 +7,7 @@
  *        ConditionBadges when conditions exist.
  *     2. D-10 cards in order — outcome prompt (verbatim pre-wrap, NOT
  *        markdown), repository (baseRef "HEAD (default)" when empty),
- *        models per level + the locked effort note, budget, gates, secrets
+ *        models per level + the locked effort note, budget, secrets
  *        (each name suffixed with the locked "(name only …)" string).
  *     3. raw-spec disclosure collapsed by default, expands + toggles label.
  *     4. fetch failure → error surface with a retry affordance (never a
@@ -39,15 +39,8 @@ import type { ProjectBlockingCondition } from "./ConditionBadge";
 const SETTINGS: ProjectSettings = {
   outcomePrompt: "Build a thing\n  keep indented lines verbatim",
   repo: { repoURL: "https://github.com/acme/repo", baseRef: "", branchName: "tide/run-1" },
-  models: { milestone: "opus", phase: "opus", plan: "sonnet", task: "sonnet" },
+  models: { stage: "opus", task: "sonnet" },
   budget: { absoluteCapCents: 10000, rollingWindowCapCents: 5000, costSpentCents: 2500 },
-  gates: {
-    milestone: "manual",
-    phase: "auto",
-    plan: "auto",
-    task: "auto",
-    pauseBetweenWaves: true,
-  },
   secrets: [
     { purpose: "anthropic", name: "anthropic-api-key" },
     { purpose: "git", name: "git-token" },
@@ -133,7 +126,6 @@ describe("ProjectSettingsPanel (Test 2) — D-10 cards", () => {
       "settings-card-repository",
       "settings-card-models",
       "settings-card-budget",
-      "settings-card-gates",
       "settings-card-secrets",
     ];
     const positions = order.map((id) => {
@@ -165,8 +157,9 @@ describe("ProjectSettingsPanel (Test 2) — D-10 cards", () => {
   it("renders one row per model level and the locked effort note", async () => {
     await renderCards();
     const card = screen.getByTestId("settings-card-models");
-    expect(within(card).getAllByText("opus")).toHaveLength(2);
-    expect(within(card).getAllByText("sonnet")).toHaveLength(2);
+    expect(within(card).getByText("Stage")).toBeInTheDocument();
+    expect(within(card).getAllByText("opus")).toHaveLength(1);
+    expect(within(card).getAllByText("sonnet")).toHaveLength(1);
     expect(within(card).getByText("effort: not yet configurable")).toBeInTheDocument();
   });
 
@@ -176,15 +169,6 @@ describe("ProjectSettingsPanel (Test 2) — D-10 cards", () => {
     expect(within(card).getByText("$100.00")).toBeInTheDocument(); // cap
     expect(within(card).getByText("$25.00")).toBeInTheDocument(); // spent
     expect(within(card).getByText("$75.00")).toBeInTheDocument(); // remaining
-  });
-
-  it("renders gate policies and pauseBetweenWaves", async () => {
-    await renderCards();
-    const card = screen.getByTestId("settings-card-gates");
-    expect(within(card).getByText("manual")).toBeInTheDocument();
-    expect(within(card).getAllByText("auto").length).toBeGreaterThanOrEqual(1);
-    // pauseBetweenWaves boolean surfaced.
-    expect(within(card).getByText(/pause between waves/i)).toBeInTheDocument();
   });
 
   it("renders each secret NAME suffixed with the locked names-only string", async () => {

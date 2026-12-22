@@ -78,6 +78,9 @@ func (h *DispatchesHandler) GetActivity(w http.ResponseWriter, r *http.Request) 
 		writeError(w, 409, "project identity changed")
 		return
 	}
+	if rejectLegacyTopology(w, &project) {
+		return
+	}
 	members, err := h.members(ctx, &project)
 	if err != nil {
 		writeError(w, 503, "activity ownership unavailable")

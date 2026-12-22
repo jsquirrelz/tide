@@ -65,7 +65,6 @@ import (
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	dashboardapi "github.com/jsquirrelz/tide/cmd/dashboard/api"
 	dashboardembed "github.com/jsquirrelz/tide/cmd/dashboard/embed"
-	"github.com/jsquirrelz/tide/cmd/dashboard/gitfetch"
 	"github.com/jsquirrelz/tide/cmd/dashboard/hub"
 	"github.com/jsquirrelz/tide/internal/budget"
 )
@@ -129,17 +128,16 @@ func main() {
 	//    — the dashboard is a stateless read replica (D-D2). The informer
 	//    cache is the dashboard's data source for every CRD + Pod read.
 	//
-	//    Jobs are the deliberate exception (Phase 62 WR-01): the OVR-03
-	//    envelope's reserved figure (budget.SubtreeSpendIndex) Lists Jobs
-	//    through mgr.GetAPIReader() — a direct, label-filtered apiserver
-	//    LIST per detail request — NOT through this cache. A cache-backed
-	//    Jobs List would lazily start a Jobs informer, and under an RBAC
-	//    regression that informer can never sync: the cache-sync-gated
-	//    probes below would flip and crash-restart the whole dashboard.
-	//    The direct read means an RBAC regression costs the budget
-	//    figures (envelopes-omitted degrade in buildDetail), never the
-	//    surface. No code may List Jobs through mgr.GetClient() — that
-	//    would silently reinstate the lazily-started informer.
+	//    Jobs are the deliberate exception (Phase 62 WR-01): the dispatch,
+	//    activity and budget reads List Jobs through mgr.GetAPIReader() —
+	//    a direct apiserver LIST per request — NOT through this cache. A
+	//    cache-backed Jobs List would lazily start a Jobs informer, and
+	//    under an RBAC regression that informer can never sync: the
+	//    cache-sync-gated probes below would flip and crash-restart the
+	//    whole dashboard. The direct read means an RBAC regression costs
+	//    those reads, never the surface. No code may List Jobs through
+	//    mgr.GetClient() — that would silently reinstate the
+	//    lazily-started informer.
 	restCfg := ctrl.GetConfigOrDie()
 	mgr, err := ctrl.NewManager(restCfg, ctrl.Options{
 		Scheme:                 scheme,
@@ -180,15 +178,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 4a. Build the gitfetch artifact Store (plan 37-03) that backs the node
-	//     artifacts endpoint (DASH-01). GoGitFetcher shallow-clones the run
-	//     branch tip; the bounded LRU (32 tip trees) keeps memory rederivable.
-	artifactStore, err := gitfetch.NewStore(&gitfetch.GoGitFetcher{}, gitfetch.DefaultMaxEntries)
-	if err != nil {
-		setupLog.Error(err, "unable to build gitfetch artifact store")
-		os.Exit(1)
-	}
-
 	// 5. Build the chi router. Same construction path tests use
 	//    (RegisterRoutes in router.go) so the route table is identical
 	//    between production and TestZeroMutationRoutes.
@@ -203,7 +192,6 @@ func main() {
 		Log:                setupLog.WithName("router"),
 		SPAFS:              spaFS,
 		PrometheusEndpoint: os.Getenv("PROM_ENDPOINT"),
-		Store:              artifactStore,
 		TelemetryEnabled:   telemetryEnabledFromEnv(),
 		PhoenixBaseURL:     phoenixBaseURLFromEnv(),
 	})
@@ -247,7 +235,7 @@ func main() {
 	if err := mgr.Add(ctrlmgr.RunnableFunc(func(ctx context.Context) error {
 		//nolint:logcheck // controller-runtime logr idiom; klogr LoggerWithName helper not adopted
 		bridgeLog := setupLog.WithName("informer-bridge")
-		return dashboardapi.BridgeInformerToHub(ctx, mgr.GetCache(), mgr.GetClient(), pubsubHub, bridgeLog)
+		return dashboardapi.BridgeInformerToHub(ctx, mgr.GetCache(), pubsubHub, bridgeLog)
 	})); err != nil {
 		setupLog.Error(err, "unable to add informer bridge runnable")
 		os.Exit(1)

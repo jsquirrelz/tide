@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { projectSelection, resourceID, sameProject, selectionFromURL, selectionURL, selectDispatch, resolveWorkbenchURL } from "./identity";
-import { adaptLegacyProject, mergeScopeInventory } from "./legacy";
+import { adaptProject, mergeScopeInventory } from "./readModel";
 import type { ProjectDetail } from "../lib/api";
 
 const project = { namespace: "team-a", name: "demo", uid: "project-1" };
@@ -64,11 +64,8 @@ describe("inventory-backed workbench links", () => {
   });
 });
 const fixture: ProjectDetail = {
-  ...project, phase: "Running", activeMilestoneCount: 1,
+  ...project, topologyMode: "stages", phase: "Running",
   budget: { capCents: 1000, currentSpend: 123, withinBudget: true },
-  milestones: [{ name: "m", namespace: "team-a", uid: "m-1", parent: "demo", parentUid: "project-1", phase: "Running" }],
-  phases: [{ name: "ph", namespace: "team-a", uid: "ph-1", parent: "m", parentUid: "m-1", phase: "WaitingApproval" }],
-  plans: [{ name: "pl", namespace: "team-a", uid: "pl-1", parent: "ph", parentUid: "ph-1", phase: "Pending" }],
 };
 
 describe("workbench scoped identity", () => {
@@ -90,36 +87,23 @@ describe("workbench scoped identity", () => {
     expect(selectionFromURL(url)).toBeNull();
   });
 
-  it("preserves original evidence, policies, states, and native kinds", () => {
-    const model = adaptLegacyProject(fixture);
-    expect(model.scopes.map(s => s.nativeKind)).toEqual(["Project", "Milestone", "Phase", "Plan"]);
-    expect(model.scopes[2].state).toBe("WaitingApproval");
-    expect(model.scopes[3].source).toBe(fixture.plans[0]);
+  it("roots a Stage Project on its own evidence and never synthesizes a UID", () => {
+    const model = adaptProject(fixture);
+    expect(model.scopes).toEqual([model.root]);
     expect(model.root.source).toBe(fixture);
-    expect(model.identityGaps).toEqual([]);
-    expect(model.scopes[2].parentID).toBe(resourceID(model.scopes[1].key));
+    expect(model.root.nativeKind).toBe("Project");
+    expect(() => adaptProject({ ...fixture, uid: undefined })).toThrow(/UID unavailable/);
   });
 
-  it("does not attach a retained subtree to a replacement parent or another namespace", () => {
-    const bad = structuredClone(fixture);
-    bad.milestones[0].uid = "replacement-milestone";
-    bad.milestones.push({ ...fixture.milestones[0], namespace: "team-b" });
-    const model = adaptLegacyProject(bad);
-    expect(model.scopes.map(s => s.key.uid)).toEqual(["project-1", "replacement-milestone"]);
-    expect(model.identityGaps).toEqual(["Milestone/m", "Phase/ph", "Plan/pl"]);
-  });
-
-  it("never synthesizes a UID from a legacy name", () => {
-    expect(() => adaptLegacyProject({ ...fixture, uid: undefined })).toThrow(/UID unavailable/);
-    const model = adaptLegacyProject({ ...fixture, milestones: [{ ...fixture.milestones[0], uid: undefined }] });
-    expect(model.scopes).toHaveLength(1);
-    expect(model.identityGaps).toHaveLength(3);
+  it("refuses a legacy-topology Project", () => {
+    expect(() => adaptProject({ ...fixture, topologyMode: "legacy" })).toThrow(/Legacy topology is unsupported/);
+    expect(() => adaptProject({ ...fixture, topologyMode: undefined })).toThrow(/Legacy topology is unsupported/);
   });
 });
 
-it("includes auxiliary Task ownership and rejects unrooted scope cycles", () => {
-  const row = (kind: "Project" | "Task", name: string, uid: string, parentUid?: string) => ({ kind, name, uid, parentUid, state: "Running", conditions: [], dependsOn: [] });
-  const model = mergeScopeInventory(adaptLegacyProject(fixture), { projectUid: project.uid, namespace: project.namespace, scopes: [row("Task", "candidate", "candidate", "seed"), row("Task", "seed", "seed", project.uid), row("Project", project.name, project.uid), row("Task", "cycle", "cycle", "cycle")] });
+it("attaches inventory by parent UID and rejects unrooted scope cycles", () => {
+  const row = (kind: "Project" | "Task", name: string, uid: string, parentUid?: string) => ({ kind, name, uid, parentUid, state: "Running", conditions: [] });
+  const model = mergeScopeInventory(adaptProject(fixture), { projectUid: project.uid, namespace: project.namespace, scopes: [row("Task", "candidate", "candidate", "seed"), row("Task", "seed", "seed", project.uid), row("Project", project.name, project.uid), row("Task", "cycle", "cycle", "cycle")] });
   expect(model.scopes.map(s => s.key.uid)).toEqual([project.uid, "seed", "candidate"]);
   expect(model.scopes[2].parentID).toBe(resourceID(model.scopes[1].key));
   expect(model.identityGaps).toEqual(["Task/cycle"]);

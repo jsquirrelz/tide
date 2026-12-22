@@ -17,10 +17,7 @@ limitations under the License.
 package budget
 
 import (
-	"context"
-
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 // IsLeafExecutorTask identifies work covered by a leaf-executor envelope.
@@ -56,58 +53,4 @@ func (s *ReservationStore) TotalLeafExecutorReservedFor(uids []string) int64 {
 		seen[uid] = true
 	}
 	return total
-}
-
-// ExecutorTaskUIDs retains the native spec-reference subtree but excludes
-// auxiliary planning and reducer Tasks from envelope accounting.
-func ExecutorTaskUIDs(ctx context.Context, c client.Client, ns, kind, name string) ([]string, error) {
-	uids, err := DescendantTaskUIDs(ctx, c, ns, kind, name)
-	if err != nil {
-		return nil, err
-	}
-	var tasks tidev1.TaskList
-	if err := c.List(ctx, &tasks, client.InNamespace(ns)); err != nil {
-		return nil, err
-	}
-	eligible := map[string]bool{}
-	for i := range tasks.Items {
-		eligible[string(tasks.Items[i].UID)] = IsLeafExecutorTask(&tasks.Items[i])
-	}
-	out := make([]string, 0, len(uids))
-	for _, uid := range uids {
-		if eligible[uid] {
-			out = append(out, uid)
-		}
-	}
-	return out, nil
-}
-
-func ExecutorSubtreeSettledCents(ctx context.Context, c client.Client, ns, kind, name string) (int64, error) {
-	uids, err := ExecutorTaskUIDs(ctx, c, ns, kind, name)
-	if err != nil {
-		return 0, err
-	}
-	return settledCentsForUIDs(ctx, c, ns, uids)
-}
-
-// ExecutorSubtreeCommittedCents is the envelope enforcement and allocation
-// retirement view. Project settlement and reservation release remain all-role.
-func ExecutorSubtreeCommittedCents(ctx context.Context, c client.Client, store *ReservationStore, ns, kind, name string) (int64, int64, error) {
-	uids, err := ExecutorTaskUIDs(ctx, c, ns, kind, name)
-	if err != nil {
-		return 0, 0, err
-	}
-	settled, err := settledCentsForUIDs(ctx, c, ns, uids)
-	if err != nil {
-		return 0, 0, err
-	}
-	return settled, store.TotalLeafExecutorReservedFor(uids), nil
-}
-
-func ExecutorSubtreeReservedFromJobs(ctx context.Context, c client.Client, ns string, uids []string) (int64, error) {
-	return subtreeReservedFromJobs(ctx, c, ns, uids, true)
-}
-
-func ExecutorSubtreeSpendIndex(ctx context.Context, c client.Reader, jobsReader client.Reader, ns string) (SpendIndex, error) {
-	return subtreeSpendIndex(ctx, c, jobsReader, ns, true)
 }

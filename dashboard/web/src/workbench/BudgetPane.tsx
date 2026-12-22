@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import type { ResourceKind, WorkbenchSelection } from "./identity";
-import type { WorkbenchScope } from "./legacy";
+import type { WorkbenchScope } from "./readModel";
 
 type BudgetLimit = { kind: "absolute" | "rolling"; capCents: number | null; source: string; headroomCents?: number };
 type Envelope = { scope: { kind: ResourceKind; name: string; uid: string }; allocatedCents: number; settledCents: number; reservedCents: number; headroomCents: number; conditions: { type: string; message: string }[] };

@@ -27,70 +27,14 @@ import (
 // admission time forbids anything else, so EvaluatePolicy never sees a
 // fourth value off the wire.
 const (
-	// PolicyAuto — advance through the level boundary immediately. Today's
-	// pre-Phase-4 behavior for every level. Default for phase/plan/task.
+	// PolicyAuto — advance through the boundary immediately. The default.
 	PolicyAuto tideprojectv1alpha3.GatePolicy = "auto"
 
 	// PolicyApprove — pause at the boundary; resume when the matching
-	// tideproject.k8s/approve-<level> annotation arrives (D-G3). Default for
-	// milestone (D-G1 — least-friction sane default).
+	// tideproject.k8s/approve-<level> annotation arrives (D-G3).
 	PolicyApprove tideprojectv1alpha3.GatePolicy = "approve"
 
 	// PolicyPause — halt at the boundary; resume requires explicit `tide
 	// resume` (D-G2). Stronger than approve: no annotation polling.
 	PolicyPause tideprojectv1alpha3.GatePolicy = "pause"
 )
-
-// DefaultGates returns the locked default gate-policy configuration per
-// CONTEXT.md D-G1:
-//
-//	milestone:          approve     (review every milestone by default)
-//	phase/plan/task:    auto        (advance unattended)
-//	pauseBetweenWaves:  false       (no slack-tide pause by default)
-//
-// Callers should treat the return value as immutable; copy via struct value
-// (Gates has no pointer fields) before mutating.
-func DefaultGates() tideprojectv1alpha3.Gates {
-	return tideprojectv1alpha3.Gates{
-		Milestone:         PolicyApprove,
-		Phase:             PolicyAuto,
-		Plan:              PolicyAuto,
-		Task:              PolicyAuto,
-		PauseBetweenWaves: false,
-	}
-}
-
-// EvaluatePolicy returns the effective GatePolicy for the given level. The
-// per-level default (per D-G1) applies whenever the corresponding Gates field
-// is the empty string — i.e., the operator omitted it from the spec.
-//
-// Level vocabulary: "milestone" | "phase" | "plan" | "task". Any other value
-// (the production reconcilers never pass one) safely returns PolicyAuto — the
-// function is deliberately non-panicking so a typo in a downstream reconciler
-// surface degrades to today's behavior instead of crashing the manager.
-func EvaluatePolicy(g tideprojectv1alpha3.Gates, level string) tideprojectv1alpha3.GatePolicy {
-	switch level {
-	case "milestone":
-		if g.Milestone == "" {
-			return PolicyApprove
-		}
-		return g.Milestone
-	case "phase":
-		if g.Phase == "" {
-			return PolicyAuto
-		}
-		return g.Phase
-	case "plan":
-		if g.Plan == "" {
-			return PolicyAuto
-		}
-		return g.Plan
-	case "task":
-		if g.Task == "" {
-			return PolicyAuto
-		}
-		return g.Task
-	default:
-		return PolicyAuto
-	}
-}

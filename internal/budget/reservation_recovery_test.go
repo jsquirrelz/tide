@@ -102,10 +102,6 @@ func TestOutstandingObligationViews(t *testing.T) {
 			if (err != nil) != wantError || (!wantError && store.ReservedFor("task-uid") != want) || (wantError && store.RecoveryReady()) {
 				t.Errorf("recovery: reserved=%d ready=%v err=%v; want amount=%d error=%v", store.ReservedFor("task-uid"), store.RecoveryReady(), err, want, wantError)
 			}
-			got, err := SubtreeReservedFromJobs(context.Background(), c, "default", []string{"task-uid"})
-			if (err != nil) != wantError || (!wantError && got != want) {
-				t.Errorf("subtree: reserved=%d err=%v; want amount=%d error=%v", got, err, want, wantError)
-			}
 		})
 	}
 }
@@ -237,7 +233,7 @@ func TestReservationRecoverySharedKeyUsesMaximum(t *testing.T) {
 }
 
 func TestOutstandingObligationFamilies(t *testing.T) {
-	for _, family := range []string{"project-planner", "project-verifier", "milestone-planner", "milestone-verifier", "phase-planner", "phase-verifier", "plan-planner", "plan-verifier", "task-executor", "task-verifier", "task-panel", "filter", "tournament"} {
+	for _, family := range []string{"project-planner", "project-verifier", "task-executor", "task-verifier", "task-panel", "filter", "tournament"} {
 		for _, acknowledged := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/ack=%v", family, acknowledged), func(t *testing.T) {
 				p := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "default", UID: "project-uid"}}
@@ -251,27 +247,6 @@ func TestOutstandingObligationFamilies(t *testing.T) {
 					marker = &p.Status.Budget.PlannerRolledUpUID
 					if family == "project-verifier" {
 						marker = &p.Status.VerifierRolledUpUID
-					}
-				case "milestone-planner", "milestone-verifier":
-					s := &tidev1.Milestone{ObjectMeta: meta}
-					source, kind, level = s, "Milestone", "milestone"
-					marker = &s.Status.MilestoneRolledUpUID
-					if family == "milestone-verifier" {
-						marker = &s.Status.VerifierRolledUpUID
-					}
-				case "phase-planner", "phase-verifier":
-					s := &tidev1.Phase{ObjectMeta: meta}
-					source, kind, level = s, "Phase", "phase"
-					marker = &s.Status.PhaseRolledUpUID
-					if family == "phase-verifier" {
-						marker = &s.Status.VerifierRolledUpUID
-					}
-				case "plan-planner", "plan-verifier":
-					s := &tidev1.Plan{ObjectMeta: meta}
-					source, kind, level = s, "Plan", "plan"
-					marker = &s.Status.PlanRolledUpUID
-					if family == "plan-verifier" {
-						marker = &s.Status.VerifierRolledUpUID
 					}
 				default:
 					s := &tidev1.Task{ObjectMeta: meta, Status: tidev1.TaskStatus{Attempt: 1}}
@@ -377,10 +352,6 @@ func TestOutstandingObligationFamilies(t *testing.T) {
 				if got := store.TotalReservedForProject(p); got != want {
 					t.Fatalf("recovered=%d want=%d", got, want)
 				}
-				got, err := SubtreeReservedFromJobs(context.Background(), c, "default", []string{uid})
-				if err != nil || got != want {
-					t.Fatalf("subtree=%d err=%v want=%d", got, err, want)
-				}
 				if !acknowledged && (family == "filter" || family == "tournament") {
 					key := uid + "-filter"
 					if family == "tournament" {
@@ -475,9 +446,6 @@ func TestObligationReadFailuresPreserveRecoveryBarrier(t *testing.T) {
 			if err := RederiveReservations(context.Background(), c, store); !errors.Is(err, unavailable) || store.RecoveryReady() || store.TotalReserved() != 7 {
 				t.Fatalf("failed read published partial snapshot: err=%v ready=%v total=%d", err, store.RecoveryReady(), store.TotalReserved())
 			}
-			if amount, err := SubtreeReservedFromJobs(context.Background(), c, "default", []string{"source"}); !errors.Is(err, unavailable) || amount != 0 {
-				t.Fatalf("subtree consumed partial results: amount=%d err=%v", amount, err)
-			}
 		})
 	}
 }
@@ -490,26 +458,6 @@ func TestProjectHeadroomCannotOverflow(t *testing.T) {
 	store.ReserveForProject(p, "task", math.MaxInt64)
 	if store.HasHeadroom(p, 1) {
 		t.Fatal("overflow turned exhausted budget into headroom")
-	}
-}
-
-func TestObligationProjectReadsStayInJobNamespace(t *testing.T) {
-	base := newReservationFakeClient(t, makeJobWithCostLabel("job", "source", 250, 1)).(client.WithWatch)
-	c := interceptor.NewClient(base, interceptor.Funcs{List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-		if _, ok := list.(*tidev1.ProjectList); ok {
-			options := &client.ListOptions{}
-			for _, o := range opts {
-				o.ApplyToList(options)
-			}
-			if options.Namespace != "default" {
-				return fmt.Errorf("fixture forbids cluster-wide Project access")
-			}
-		}
-		return c.List(ctx, list, opts...)
-	}})
-	amount, err := SubtreeReservedFromJobs(context.Background(), c, "default", []string{"source"})
-	if err != nil || amount != 250 {
-		t.Fatalf("namespaced reader could not project its own Jobs: amount=%d err=%v", amount, err)
 	}
 }
 

@@ -44,21 +44,10 @@ func TestConfigLoad_DefaultsApplied(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load empty config: %v", err)
 	}
-	if cfg.PlannerConcurrency != 4 {
-		t.Errorf("PlannerConcurrency = %d, want 4 (default changed from 16 to 4 in CONCUR-02)", cfg.PlannerConcurrency)
-	}
 	if cfg.ExecutorConcurrency != 4 {
 		t.Errorf("ExecutorConcurrency = %d, want 4", cfg.ExecutorConcurrency)
 	}
-	want := MaxConcurrentReconciles{
-		Project:   1,
-		Milestone: 1,
-		Phase:     2,
-		Plan:      4,
-		Wave:      8,
-		Task:      16,
-		Stage:     8,
-	}
+	want := MaxConcurrentReconciles{Project: 1, Task: 16, Stage: 8}
 	if cfg.MaxConcurrentReconciles != want {
 		t.Errorf("MaxConcurrentReconciles = %+v, want %+v",
 			cfg.MaxConcurrentReconciles, want)
@@ -66,14 +55,9 @@ func TestConfigLoad_DefaultsApplied(t *testing.T) {
 }
 
 func TestConfigLoad_AllFieldsExplicit(t *testing.T) {
-	yaml := `plannerConcurrency: 32
-executorConcurrency: 8
+	yaml := `executorConcurrency: 8
 maxConcurrentReconciles:
   project: 3
-  milestone: 5
-  phase: 7
-  plan: 11
-  wave: 13
   task: 17
   stage: 19
 `
@@ -82,18 +66,39 @@ maxConcurrentReconciles:
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.PlannerConcurrency != 32 {
-		t.Errorf("PlannerConcurrency = %d, want 32", cfg.PlannerConcurrency)
-	}
 	if cfg.ExecutorConcurrency != 8 {
 		t.Errorf("ExecutorConcurrency = %d, want 8", cfg.ExecutorConcurrency)
 	}
-	want := MaxConcurrentReconciles{
-		Project: 3, Milestone: 5, Phase: 7, Plan: 11, Wave: 13, Task: 17, Stage: 19,
-	}
+	want := MaxConcurrentReconciles{Project: 3, Task: 17, Stage: 19}
 	if cfg.MaxConcurrentReconciles != want {
 		t.Errorf("MaxConcurrentReconciles = %+v, want %+v",
 			cfg.MaxConcurrentReconciles, want)
+	}
+}
+
+// TestConfigLoad_IgnoresRemovedHierarchyKeys keeps a ConfigMap rendered for
+// the removed Milestone/Phase/Plan/Wave reconcilers loadable: those keys,
+// even zero, neither fail validation nor change the surviving values.
+func TestConfigLoad_IgnoresRemovedHierarchyKeys(t *testing.T) {
+	yaml := `plannerConcurrency: 0
+executorConcurrency: 6
+maxConcurrentReconciles:
+  project: 2
+  milestone: 0
+  phase: 0
+  plan: 0
+  wave: 0
+  task: 9
+  stage: 5
+`
+	cfg, err := Load(writeConfig(t, yaml))
+	if err != nil {
+		t.Fatalf("Load with removed-hierarchy keys: %v", err)
+	}
+	want := MaxConcurrentReconciles{Project: 2, Task: 9, Stage: 5}
+	if cfg.ExecutorConcurrency != 6 || cfg.MaxConcurrentReconciles != want {
+		t.Errorf("got executor=%d reconciles=%+v, want executor=6 reconciles=%+v",
+			cfg.ExecutorConcurrency, cfg.MaxConcurrentReconciles, want)
 	}
 }
 
@@ -113,32 +118,15 @@ func TestConfigLoad_InvalidYAML(t *testing.T) {
 }
 
 func TestConfigLoad_RejectsZeroValues(t *testing.T) {
-	// Explicitly zero PlannerConcurrency — defaults should NOT silently
-	// overwrite a user's explicit (invalid) choice. Validation rejects.
-	p := writeConfig(t, "plannerConcurrency: 0\n")
+	// Explicitly zero — defaults must NOT silently overwrite a user's explicit
+	// (invalid) choice. Validation rejects.
+	p := writeConfig(t, "maxConcurrentReconciles:\n  stage: 0\n")
 	_, err := Load(p)
 	if err == nil {
-		t.Fatalf("expected error for plannerConcurrency=0, got nil")
+		t.Fatalf("expected error for maxConcurrentReconciles.stage=0, got nil")
 	}
-	if !strings.Contains(err.Error(), "plannerConcurrency") {
-		t.Errorf("error %q should mention plannerConcurrency", err.Error())
-	}
-}
-
-// TestDefaultPlannerConcurrency asserts that an empty config file yields
-// PlannerConcurrency == 4 (single-node-safe default — CONCUR-02 / RQ-2).
-func TestDefaultPlannerConcurrency(t *testing.T) {
-	p := writeConfig(t, "")
-	cfg, err := Load(p)
-	if err != nil {
-		t.Fatalf("Load empty config: %v", err)
-	}
-	if cfg.PlannerConcurrency != 4 {
-		t.Errorf("PlannerConcurrency = %d, want 4 (single-node-safe default, CONCUR-02)", cfg.PlannerConcurrency)
-	}
-	// ExecutorConcurrency must remain 4 (CONCUR-03 — executor pool untouched).
-	if cfg.ExecutorConcurrency != 4 {
-		t.Errorf("ExecutorConcurrency = %d, want 4 (executor pool must remain unchanged)", cfg.ExecutorConcurrency)
+	if !strings.Contains(err.Error(), "maxConcurrentReconciles.stage") {
+		t.Errorf("error %q should mention maxConcurrentReconciles.stage", err.Error())
 	}
 }
 

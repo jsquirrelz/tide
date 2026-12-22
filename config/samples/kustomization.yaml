@@ -1,39 +1,7 @@
-# config/samples/kustomization.yaml — α…θ worked-example fixture.
-#
-# Resource order is the owner-ref dependency cascade:
-#   1. namespace.yaml         (creates tide-samples ns)
-#   2. tide_v1alpha3_project.yaml
-#   3. tide_v1alpha3_milestone.yaml   (refs sample-project)
-#   4. tide_v1alpha3_phase.yaml       (refs sample-milestone)
-#   5. tide_v1alpha3_plan.yaml        (refs sample-phase)
-#   6..13. tide_v1alpha3_task_<name>.yaml (each refs sample-plan)
-#
-# kustomize does not enforce strict apply order at build time, but listing
-# top-down approximates the cascade so `kubectl apply -k config/samples/`
-# resolves owner refs in dependency order on a real cluster.
-#
-# NOTE: per D-B1, there is NO `tide_v1alpha3_wave*.yaml` sample — Wave
-# resources are created by the WaveReconciler from a Plan + its Tasks; a
-# human applying a Wave directly is rejected by the admission webhook.
-#
-# The eight Task names + dependsOn edges mirror
-# pkg/dag/kahn_test.go TestComputeWaves_AlphaThroughTheta exactly so the
-# K8s integration story and the algorithm regression test share one fixture.
-
+# config/samples/kustomization.yaml — schema examples.
 resources:
-  - namespace.yaml
-  - tide_v1alpha3_project.yaml
-  - tide_v1alpha3_milestone.yaml
-  - tide_v1alpha3_phase.yaml
-  - tide_v1alpha3_plan.yaml
-  - tide_v1alpha3_task_alpha.yaml
-  - tide_v1alpha3_task_beta.yaml
-  - tide_v1alpha3_task_gamma.yaml
-  - tide_v1alpha3_task_zeta.yaml
-  - tide_v1alpha3_task_delta.yaml
-  - tide_v1alpha3_task_eta.yaml
-  - tide_v1alpha3_task_epsilon.yaml
-  - tide_v1alpha3_task_theta.yaml
+- namespace.yaml
+- tide_v1alpha3_project.yaml
 - tideproject_v1alpha3_mcpgrant.yaml
 # Stage runtime qualification is pending; apply only through admission once enabled.
 # - tideproject_v1alpha3_stage.yaml

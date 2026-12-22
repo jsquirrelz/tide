@@ -15,36 +15,32 @@ limitations under the License.
 */
 
 // Package main — runners.go holds the cobra-side wiring (RunE bodies) for
-// the three Task-2 subcommands. The pure-Go renderers live in
-// inspect_wave_run.go, describe_budget_run.go, and artifact_get_run.go so
+// the read-only subcommands. The pure-Go renderers live in
+// describe_budget_run.go and artifact_get_run.go so
 // the in-memory client.Client fixtures from controller-runtime/pkg/client/fake
 // drive them directly without cobra plumbing.
 
 package main
 
 import (
+	"fmt"
+
 	"github.com/spf13/cobra"
+
+	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
 
-// runInspectWave is the cobra RunE adapter for `tide inspect-wave`.
-//
-// Adapter contract: resolve the namespace + K8s client, parse the --wave
-// flag, delegate to inspectWaveRun.
-func runInspectWave(cmd *cobra.Command, args []string) error {
-	project := args[0]
-	wave, _ := cmd.Flags().GetInt("wave")
-	c, err := K8sClient()
-	if err != nil {
-		return err
+// requireStageProject refuses a Project of the removed fixed hierarchy. The
+// controller never reconciles one (LegacyTopologyUnsupported), so a mutating
+// verb acting on it would record intent nothing will ever read. Deletion via
+// `tide cancel` stays available.
+func requireStageProject(p *tidev1alpha3.Project) error {
+	if p.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
+		return nil
 	}
-	ns, err := resolveNamespace()
-	if err != nil {
-		return err
-	}
-	if ns == "" {
-		ns = "default"
-	}
-	return inspectWaveRunWithErr(cmd.Context(), c, ns, project, wave, outputFormat, cmd.OutOrStdout(), cmd.ErrOrStderr())
+	return fmt.Errorf("tide: project %q uses the removed Milestone/Phase/Plan/Wave hierarchy (%s); "+
+		"recreate it with spec.topologyMode: stages, or delete it with tide cancel",
+		p.Name, tidev1alpha3.ReasonLegacyTopologyUnsupported)
 }
 
 // runDescribeBudget is the cobra RunE adapter for `tide describe-budget`.

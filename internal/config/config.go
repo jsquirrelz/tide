@@ -17,13 +17,15 @@ limitations under the License.
 // Package config loads TIDE's runtime configuration from a YAML file
 // mounted from a Helm-rendered ConfigMap at /etc/tide/config.yaml.
 //
-// Per CTRL-04: Config exposes the two parallelism budgets (plannerConcurrency,
-// executorConcurrency) and the per-Kind MaxConcurrentReconciles map.
+// Per CTRL-04: Config exposes the executor parallelism budget
+// (executorConcurrency) and the per-Kind MaxConcurrentReconciles map. Keys of
+// the removed Milestone/Phase/Plan/Wave hierarchy (and plannerConcurrency) are
+// ignored, so an older ConfigMap still loads.
 //
 // Load applies documented defaults for any field omitted from the YAML
 // (so a minimal config.yaml is valid) but rejects any field that is
 // explicitly zero or negative (so a user can't accidentally disable a
-// reconciler by typing `plannerConcurrency: 0`).
+// reconciler by typing `executorConcurrency: 0`).
 //
 // Values surface decisions are pinned in 01-RESEARCH.md §"Configuration
 // Plumbing (CTRL-04)" and §"Helm values surface".
@@ -37,12 +39,10 @@ import (
 )
 
 // Config is the top-level runtime configuration loaded from the operator's
-// ConfigMap. Both parallelism budgets and the per-Kind reconciler concurrency
-// map are exposed; cmd/manager/main.go (Plan 08) reads this struct to
-// construct the planner/executor pools and pass MaxConcurrentReconciles into
-// each Reconciler's controller.Options.
+// ConfigMap. cmd/manager/main.go reads this struct to construct the executor
+// pool and pass MaxConcurrentReconciles into each Reconciler's
+// controller.Options.
 type Config struct {
-	PlannerConcurrency      int                     `yaml:"plannerConcurrency"`
 	ExecutorConcurrency     int                     `yaml:"executorConcurrency"`
 	MaxConcurrentReconciles MaxConcurrentReconciles `yaml:"maxConcurrentReconciles"`
 }
@@ -53,21 +53,14 @@ type Config struct {
 //
 // Defaults (from 01-RESEARCH.md "Helm values surface"):
 //
-//	Project:   1   (rare, sequential bootstrap)
-//	Milestone: 1   (one milestone in flight per project)
-//	Phase:     2   (Phase work overlaps across two milestones in transition)
-//	Plan:      4   (multiple plans per phase parallel)
-//	Wave:      8   (waves fan out across plans)
-//	Task:      16  (task reconciler is the hot path)
-//	Stage:     8   (Stages advance independently; each reconcile reads ancestry and Git)
+//	Project: 1   (rare, sequential bootstrap)
+//	Task:    16  (task reconciler is the hot path)
+//	Stage:   8   (Stages advance independently; each reconcile reads ancestry and Git;
+//	              also sizes the SystemCandidate reconciler)
 type MaxConcurrentReconciles struct {
-	Project   int `yaml:"project"`
-	Milestone int `yaml:"milestone"`
-	Phase     int `yaml:"phase"`
-	Plan      int `yaml:"plan"`
-	Wave      int `yaml:"wave"`
-	Task      int `yaml:"task"`
-	Stage     int `yaml:"stage"`
+	Project int `yaml:"project"`
+	Task    int `yaml:"task"`
+	Stage   int `yaml:"stage"`
 }
 
 // rawConfig mirrors Config but with pointer-int fields so we can distinguish
@@ -75,19 +68,14 @@ type MaxConcurrentReconciles struct {
 // negative" (validation error). yaml.v3 leaves *int fields nil when the key
 // is absent and sets them to the decoded value (including 0) when present.
 type rawConfig struct {
-	PlannerConcurrency      *int             `yaml:"plannerConcurrency"`
 	ExecutorConcurrency     *int             `yaml:"executorConcurrency"`
 	MaxConcurrentReconciles rawMaxConcurrent `yaml:"maxConcurrentReconciles"`
 }
 
 type rawMaxConcurrent struct {
-	Project   *int `yaml:"project"`
-	Milestone *int `yaml:"milestone"`
-	Phase     *int `yaml:"phase"`
-	Plan      *int `yaml:"plan"`
-	Wave      *int `yaml:"wave"`
-	Task      *int `yaml:"task"`
-	Stage     *int `yaml:"stage"`
+	Project *int `yaml:"project"`
+	Task    *int `yaml:"task"`
+	Stage   *int `yaml:"stage"`
 }
 
 // Load reads path, parses it as YAML, applies defaults for omitted fields,
@@ -116,28 +104,13 @@ func Load(path string) (*Config, error) {
 // applyAndValidate resolves each rawConfig pointer field by either taking
 // its explicit value (validated >= 1) or applying the documented default.
 func applyAndValidate(raw *rawConfig, out *Config) error {
-	// Top-level pools.
-	if err := resolveField("plannerConcurrency", raw.PlannerConcurrency, 4, &out.PlannerConcurrency); err != nil {
-		return err
-	}
+	// Top-level pool.
 	if err := resolveField("executorConcurrency", raw.ExecutorConcurrency, 4, &out.ExecutorConcurrency); err != nil {
 		return err
 	}
 	// Per-Kind reconciler concurrencies.
 	m := &raw.MaxConcurrentReconciles
 	if err := resolveField("maxConcurrentReconciles.project", m.Project, 1, &out.MaxConcurrentReconciles.Project); err != nil {
-		return err
-	}
-	if err := resolveField("maxConcurrentReconciles.milestone", m.Milestone, 1, &out.MaxConcurrentReconciles.Milestone); err != nil {
-		return err
-	}
-	if err := resolveField("maxConcurrentReconciles.phase", m.Phase, 2, &out.MaxConcurrentReconciles.Phase); err != nil {
-		return err
-	}
-	if err := resolveField("maxConcurrentReconciles.plan", m.Plan, 4, &out.MaxConcurrentReconciles.Plan); err != nil {
-		return err
-	}
-	if err := resolveField("maxConcurrentReconciles.wave", m.Wave, 8, &out.MaxConcurrentReconciles.Wave); err != nil {
 		return err
 	}
 	if err := resolveField("maxConcurrentReconciles.task", m.Task, 16, &out.MaxConcurrentReconciles.Task); err != nil {

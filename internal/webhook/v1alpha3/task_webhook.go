@@ -18,6 +18,7 @@ package v1alpha3
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -55,12 +56,16 @@ type TaskCustomValidator struct {
 	StageAdmissionNamespace string
 }
 
+// errLegacyTask refuses a Task outside a Stage: the Milestone/Phase/Plan/Wave
+// hierarchy that owned such Tasks was removed.
+var errLegacyTask = errors.New("spec.stageRef is required: Tasks belong to a Stage; the Milestone/Phase/Plan/Wave hierarchy was removed")
+
 func (v *TaskCustomValidator) ValidateCreate(ctx context.Context, obj *tideprojectv1alpha3.Task) (admission.Warnings, error) {
 	if obj == nil {
 		return nil, fmt.Errorf("task is required")
 	}
 	if obj.Spec.StageRef == nil {
-		return nil, nil
+		return nil, errLegacyTask
 	}
 	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, obj.Namespace) {
 		return nil, fmt.Errorf("stage task admission is disabled")

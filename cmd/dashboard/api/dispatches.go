@@ -108,6 +108,9 @@ func (h *DispatchesHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "project identity changed")
 		return
 	}
+	if rejectLegacyTopology(w, &project) {
+		return
+	}
 	members, err := h.members(ctx, &project)
 	if err != nil {
 		writeError(w, 503, "dispatch ownership inventory unavailable")
@@ -122,16 +125,14 @@ func (h *DispatchesHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result := projectDispatches(ns, uid, members, jobs, dispatchPodsByJob(pods))
-	if project.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
-		err := h.includeStageHistory(ctx, reader, &project, &result, members, jobs)
-		if errors.Is(err, errDispatchMembershipChanged) {
-			writeError(w, http.StatusConflict, errDispatchMembershipChanged.Error())
-			return
-		}
-		if err != nil || ctx.Err() != nil {
-			writeError(w, http.StatusServiceUnavailable, "dispatch inventory recheck unavailable")
-			return
-		}
+	err = h.includeStageHistory(ctx, reader, &project, &result, members, jobs)
+	if errors.Is(err, errDispatchMembershipChanged) {
+		writeError(w, http.StatusConflict, errDispatchMembershipChanged.Error())
+		return
+	}
+	if err != nil || ctx.Err() != nil {
+		writeError(w, http.StatusServiceUnavailable, "dispatch inventory recheck unavailable")
+		return
 	}
 	writeJSON(w, 200, result)
 }
@@ -240,110 +241,9 @@ func (h *DispatchesHandler) members(ctx context.Context, project *tidev1alpha3.P
 	return members, err
 }
 
-func (h *DispatchesHandler) scopeMembers(ctx context.Context, project *tidev1alpha3.Project) (map[string]dispatchOwner, []dispatchMemberObject, error) {
-	if project.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
-		return h.stageScopeMembers(ctx, project)
-	}
-	uid := string(project.UID)
-	members := map[string]dispatchOwner{uid: {Kind: "Project", Name: project.Name, UID: uid}}
-	var ms tidev1alpha3.MilestoneList
-	var phases tidev1alpha3.PhaseList
-	var plans tidev1alpha3.PlanList
-	var tasks tidev1alpha3.TaskList
-	lists := []client.ObjectList{&ms, &phases, &plans, &tasks}
-	// Cache lists carry a synthetic continuation marker, not API pagination.
-	reader := h.JobsReader
-	if reader == nil {
-		reader = h.Client
-	}
-	for _, list := range lists {
-		if err := reader.List(ctx, list, client.InNamespace(project.Namespace), client.Limit(dispatchInventoryLimit+1)); err != nil {
-			return nil, nil, err
-		}
-		if list.GetContinue() != "" {
-			return nil, nil, fmt.Errorf("scope inventory truncated")
-		}
-	}
-	if len(ms.Items)+len(phases.Items)+len(plans.Items)+len(tasks.Items) > dispatchInventoryLimit {
-		return nil, nil, fmt.Errorf("scope inventory exceeds limit")
-	}
-	parents := map[string]string{project.Name: uid}
-	objects := make([]dispatchMemberObject, 0, len(ms.Items)+len(phases.Items)+len(plans.Items)+len(tasks.Items))
-	add := func(obj client.Object, kind, parentKind, parentName string, next map[string]string) {
-		objects = append(objects, dispatchMemberObject{object: obj, kind: kind})
-		parentUID, ok := parents[parentName]
-		if !ok || obj.GetUID() == "" || !matchesReadLineage(obj, uid, parentKind, parentName, parentUID) {
-			return
-		}
-		key := string(obj.GetUID())
-		members[key] = dispatchOwnerFromObject(kind, obj, parentUID)
-		next[obj.GetName()] = key
-	}
-	next := map[string]string{}
-	for i := range ms.Items {
-		m := &ms.Items[i]
-		add(m, "Milestone", "Project", m.Spec.ProjectRef, next)
-	}
-	parents = next
-	next = map[string]string{}
-	for i := range phases.Items {
-		p := &phases.Items[i]
-		add(p, "Phase", "Milestone", p.Spec.MilestoneRef, next)
-	}
-	parents = next
-	next = map[string]string{}
-	for i := range plans.Items {
-		p := &plans.Items[i]
-		add(p, "Plan", "Phase", p.Spec.PhaseRef, next)
-	}
-	parents = next
-	next = map[string]string{}
-	for i := range tasks.Items {
-		t := &tasks.Items[i]
-		if t.Spec.StageRef != nil {
-			continue
-		}
-		add(t, "Task", "Plan", t.Spec.PlanRef, next)
-	}
-	addOwnedDispatchMembers(uid, members, objects)
-	return members, objects, nil
-}
-
 type dispatchMemberObject struct {
 	object client.Object
 	kind   string
-}
-
-// Walk immutable controller links, including strategy hosts and seed/candidate
-// Tasks that do not follow legacy spec-parent depth. Each object is visited at
-// most once; an orphan or owner cycle cannot acquire Project membership.
-func addOwnedDispatchMembers(projectUID string, members map[string]dispatchOwner, objects []dispatchMemberObject) {
-	children := make(map[string][]dispatchMemberObject)
-	for _, entry := range objects {
-		ref := metav1.GetControllerOf(entry.object)
-		if ref != nil && entry.object.GetUID() != "" {
-			children[string(ref.UID)] = append(children[string(ref.UID)], entry)
-		}
-	}
-	queue := make([]string, 0, len(members)+len(objects))
-	for uid := range members {
-		queue = append(queue, uid)
-	}
-	for index := 0; index < len(queue); index++ {
-		parent := members[queue[index]]
-		for _, entry := range children[parent.UID] {
-			obj := entry.object
-			uid := string(obj.GetUID())
-			if _, known := members[uid]; known {
-				continue
-			}
-			if !matchesReadLineage(obj, projectUID, parent.Kind, parent.Name, parent.UID) {
-				continue
-			}
-			members[uid] = dispatchOwnerFromObject(entry.kind, obj, parent.UID)
-			queue = append(queue, uid)
-		}
-	}
 }
 
 func dispatchOwnerFromObject(kind string, obj client.Object, parentUID string) dispatchOwner {
@@ -383,7 +283,7 @@ func (h *DispatchesHandler) includeStageHistory(ctx context.Context, reader clie
 		fresh.Spec.TopologyMode.Effective() != tidev1alpha3.TopologyModeStages {
 		return errDispatchMembershipChanged
 	}
-	observed, objects, err := h.stageScopeMembers(ctx, &fresh)
+	observed, objects, err := h.scopeMembers(ctx, &fresh)
 	if err != nil {
 		return err
 	}

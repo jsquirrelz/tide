@@ -188,15 +188,15 @@ func TestPromotion_FieldRouting_VendorAndImage(t *testing.T) {
 			exp := newPromotionTestExperiment("exp")
 			project := newPromotionTestProject("proj")
 			candidate := newPromotionTestCandidate("runtime", &tideprojectv1alpha3.PromotionTarget{
-				Level: "plan", Field: tc.field, Value: tc.value,
+				Level: "task", Field: tc.field, Value: tc.value,
 			})
 			c := newPromotionFakeClient(t, exp, project)
 
 			if err := ApplyPromotion(context.Background(), c, exp, candidate, project); err != nil {
 				t.Fatalf("ApplyPromotion: %v", err)
 			}
-			if got := tc.get(project.Spec.Subagent.Levels.Plan); got != tc.value {
-				t.Errorf("Levels.Plan.%s = %q, want %q", tc.field, got, tc.value)
+			if got := tc.get(project.Spec.Subagent.Levels.Task); got != tc.value {
+				t.Errorf("Levels.Task.%s = %q, want %q", tc.field, got, tc.value)
 			}
 			if exp.Status.Promotion.Field != tc.field {
 				t.Errorf("Promotion.Field = %q, want %q", exp.Status.Promotion.Field, tc.field)
@@ -424,7 +424,7 @@ func TestPromotionRollback_RoundTrip_NilTier(t *testing.T) {
 	project := newPromotionTestProject("proj")
 	preSpec := project.Spec.DeepCopy()
 	candidate := newPromotionTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
-		Level: "milestone", Field: "model", Value: "claude-opus-5",
+		Level: "task", Field: "model", Value: "claude-opus-5",
 	})
 	c := newPromotionFakeClient(t, exp, project)
 
@@ -446,12 +446,12 @@ func TestPromotionRollback_RoundTrip_NilTier(t *testing.T) {
 func TestPromotionRollback_RoundTrip_SetTier(t *testing.T) {
 	exp := newPromotionTestExperiment("exp")
 	project := newPromotionTestProject("proj")
-	project.Spec.Subagent.Levels.Phase = &tideprojectv1alpha3.LevelConfig{
+	project.Spec.Subagent.Levels.Task = &tideprojectv1alpha3.LevelConfig{
 		Model: "claude-haiku-4-5", Vendor: "anthropic",
 	}
 	preSpec := project.Spec.DeepCopy()
 	candidate := newPromotionTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
-		Level: "phase", Field: "model", Value: "claude-sonnet-4-6",
+		Level: "task", Field: "model", Value: "claude-sonnet-4-6",
 	})
 	c := newPromotionFakeClient(t, exp, project)
 
@@ -705,7 +705,7 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 
 	It("falls back to resolving the live candidate for legacy experiments that predate the snapshot fields", func() {
 		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
-			Level: "plan", Field: "model", Value: "claude-haiku-4-5",
+			Level: "task", Field: "model", Value: "claude-haiku-4-5",
 		})
 		r, exp, project := reachAwaitingApproval(candidate, "exp-legacy")
 
@@ -729,8 +729,8 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 
 		var gotProject tideprojectv1alpha3.Project
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &gotProject)).To(Succeed())
-		Expect(gotProject.Spec.Subagent.Levels.Plan).NotTo(BeNil())
-		Expect(gotProject.Spec.Subagent.Levels.Plan.Model).To(Equal("claude-haiku-4-5"))
+		Expect(gotProject.Spec.Subagent.Levels.Task).NotTo(BeNil())
+		Expect(gotProject.Spec.Subagent.Levels.Task.Model).To(Equal("claude-haiku-4-5"))
 	})
 
 	It("re-applies a recorded-but-unapplied promotion FROM THE RECORD on approve retry (crash window between record and apply)", func() {
@@ -871,7 +871,7 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 
 	It("round trip: promote via annotation then rollback via annotation restores Project.Spec.Subagent", func() {
 		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
-			Level: "phase", Field: "model", Value: "claude-sonnet-4-6",
+			Level: "task", Field: "model", Value: "claude-sonnet-4-6",
 		})
 		r, exp, project := reachAwaitingApproval(candidate, "exp-roundtrip")
 
@@ -923,7 +923,7 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 	// detector — it just had no readers.
 	It("completes a rollback whose terminal write was lost after the annotation was consumed", func() {
 		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
-			Level: "phase", Field: "model", Value: "claude-sonnet-4-6",
+			Level: "task", Field: "model", Value: "claude-sonnet-4-6",
 		})
 		r, exp, project := reachAwaitingApproval(candidate, "exp-rollback-resume")
 

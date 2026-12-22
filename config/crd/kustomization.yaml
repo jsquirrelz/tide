@@ -3,11 +3,7 @@
 # It should be run by config/default
 resources:
 - bases/tideproject.k8s_projects.yaml
-- bases/tideproject.k8s_milestones.yaml
-- bases/tideproject.k8s_phases.yaml
-- bases/tideproject.k8s_plans.yaml
 - bases/tideproject.k8s_tasks.yaml
-- bases/tideproject.k8s_waves.yaml
 - bases/tideproject.k8s_systemcandidates.yaml
 - bases/tideproject.k8s_systemexperiments.yaml
 - bases/tideproject.k8s_mcpgrants.yaml
@@ -17,7 +13,6 @@ resources:
 patches:
 # [WEBHOOK] To enable webhook, uncomment all the sections with [WEBHOOK] prefix.
 # patches here are for enabling the conversion webhook for each CRD
-- path: patches/webhook_in_plans.yaml
 - path: patches/webhook_in_stages.yaml
 - path: patches/webhook_in_tasks.yaml
 # +kubebuilder:scaffold:crdkustomizewebhookpatch

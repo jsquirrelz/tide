@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Workbench from "./Workbench";
 import { projectSelection, selectionURL, type ProjectScope, type WorkbenchSelection } from "./identity";
-import { adaptLegacyProject } from "./legacy";
+import { adaptProject } from "./readModel";
 import type { ProjectSummary } from "../lib/api";
 import { layoutKey } from "./layout";
 
@@ -21,7 +21,7 @@ vi.mock("./BudgetPane", () => ({ default: () => <p>Budget</p> }));
 
 const a = { name: "demo", namespace: "team-a", uid: "project-a" };
 const b = { name: "second", namespace: "team-b", uid: "project-b" };
-const summary = (p: ProjectScope): ProjectSummary => ({ ...p, phase: "Running", activeMilestoneCount: 0, budget: { capCents: 100, currentSpend: 0, withinBudget: true } });
+const summary = (p: ProjectScope): ProjectSummary => ({ ...p, topologyMode: "stages", phase: "Running", budget: { capCents: 100, currentSpend: 0, withinBudget: true } });
 const href = (query: string) => `/workbench?${query}`;
 function inventory(projects = [a, b], loading = false, error: Error | null = null) {
   controlled.inventory = { projects: projects.map(summary), loading, error, refetch: controlled.inventory.refetch };
@@ -35,7 +35,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/workbench");
   controlled.inventory = { projects: [], loading: true, error: null, refetch: vi.fn() };
   controlled.snapshot.mockReset().mockImplementation((scope: ProjectScope | null) => scope ? ({
-    scope, state: "current", source: "test", data: adaptLegacyProject({ ...summary(scope), milestones: [], phases: [], plans: [] }),
+    scope, state: "current", source: "test", data: adaptProject(summary(scope)),
   }) : null);
 });
 
@@ -71,9 +71,9 @@ describe("workbench inventory entry and navigation", () => {
     const status=screen.getByRole("status",{name:"Scope selection"});
     expect(status).toHaveAttribute("aria-live","polite");expect(status).toHaveAttribute("aria-atomic","true");expect(status).toHaveTextContent("team-a/demo");expect(status).toHaveTextContent("Project/demo");expect(status).toHaveTextContent("Running");
     const text=status.textContent;
-    controlled.snapshot.mockImplementation((scope: ProjectScope|null)=>scope?({scope,state:"current",fetchedAt:Date.now(),data:adaptLegacyProject({...summary(scope),activeMilestoneCount:13,milestones:[],phases:[],plans:[]})}):null);
+    controlled.snapshot.mockImplementation((scope: ProjectScope|null)=>scope?({scope,state:"current",fetchedAt:Date.now(),data:adaptProject({...summary(scope),budget:{capCents:100,currentSpend:13,withinBudget:true}})}):null);
     view.rerender(<Workbench />);expect(status.textContent).toBe(text);expect(status).not.toHaveTextContent(/Snapshot|Tasks|scopes/);
-    controlled.snapshot.mockImplementation((scope: ProjectScope|null)=>scope?({scope,state:"current",data:adaptLegacyProject({...summary(scope),phase:"Complete",milestones:[],phases:[],plans:[]})}):null);
+    controlled.snapshot.mockImplementation((scope: ProjectScope|null)=>scope?({scope,state:"current",data:adaptProject({...summary(scope),phase:"Complete"})}):null);
     view.rerender(<Workbench />);expect(status).toHaveTextContent("Complete");expect(status.textContent).not.toBe(text);
     const checkbox=screen.getByRole("checkbox",{name:"Announce scope selection"});checkbox.focus();expect(checkbox).toHaveFocus();fireEvent.click(checkbox);expect(status).toHaveAttribute("aria-live","off");
     const requests=controlled.snapshot.mock.calls.length;expect(new URL(window.location.href).searchParams.get("projectUid")).toBe(a.uid);expect(requests).toBeGreaterThan(0);
@@ -101,7 +101,7 @@ describe("workbench inventory entry and navigation", () => {
     expect(snapshotScopes().every(scope => scope.uid === a.uid)).toBe(true);
   });
 
-  it.each(["project=demo", "project=demo&namespace=team-a&projectUid=project-a"])("resolves the supported legacy Project entry: %s", query => {
+  it.each(["project=demo", "project=demo&namespace=team-a&projectUid=project-a"])("resolves an unqualified Project link against inventory: %s", query => {
     inventory();
     window.history.replaceState({}, "", href(query));
     render(<Workbench />);

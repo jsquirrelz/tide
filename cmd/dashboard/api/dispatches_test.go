@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -56,77 +57,6 @@ func TestStageProjectScopeStateUsesCurrentExplicitAcceptance(t *testing.T) {
 	}
 }
 
-func TestDispatchMembershipIncludesAuxiliaryOwnerChains(t *testing.T) {
-	scheme := runtime.NewScheme()
-	_ = tidev1alpha3.AddToScheme(scheme)
-	project := newProject("root", "ns", "Running")
-	project.UID = "root-uid"
-	controller := true
-	host := newPlan("root-host", "ns", "", "Running")
-	host.UID = "host-uid"
-	host.OwnerReferences = []metav1.OwnerReference{{Kind: "Project", Name: project.Name, UID: project.UID, Controller: &controller}}
-	seed := newTaskCRD("seed", "ns", host.Name, "Running", nil, 1)
-	seed.UID = "seed-uid"
-	seed.OwnerReferences = []metav1.OwnerReference{{Kind: "Project", Name: project.Name, UID: project.UID, Controller: &controller}}
-	candidate := newTaskCRD("candidate", "ns", host.Name, "Running", nil, 1)
-	candidate.UID = "candidate-uid"
-	candidate.Spec.Rung = "project"
-	candidate.OwnerReferences = []metav1.OwnerReference{{Kind: "Task", Name: seed.Name, UID: seed.UID, Controller: &controller}}
-	foreign := candidate.DeepCopy()
-	foreign.Name = "foreign"
-	foreign.UID = "foreign-uid"
-	foreign.Labels = map[string]string{owner.LabelProjectUID: "deleted-project"}
-	orphan := candidate.DeepCopy()
-	orphan.Name = "orphan"
-	orphan.UID = "orphan-uid"
-	orphan.OwnerReferences[0].UID = "missing-seed"
-	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, host, seed, candidate, foreign, orphan).Build()
-	h := DispatchesHandler{Client: c}
-	members, err := h.members(context.Background(), project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, uid := range []string{"root-uid", "host-uid", "seed-uid", "candidate-uid"} {
-		if _, ok := members[uid]; !ok {
-			t.Errorf("missing auxiliary member %s", uid)
-		}
-	}
-	if len(members) != 4 {
-		t.Errorf("foreign/orphan membership leaked: %+v", members)
-	}
-
-	router := chi.NewRouter()
-	router.Get("/projects/{name}/scopes", h.GetScopes)
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest("GET", "/projects/root/scopes?namespace=ns&projectUid=root-uid", nil))
-	if response.Code != 200 {
-		t.Fatalf("scope status=%d: %s", response.Code, response.Body.String())
-	}
-	var snapshot struct {
-		Scopes []scopeRow `json:"scopes"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &snapshot); err != nil {
-		t.Fatal(err)
-	}
-	if len(snapshot.Scopes) != 4 {
-		t.Fatalf("scope inventory differs from dispatch membership: %+v", snapshot)
-	}
-	response = httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest("GET", "/projects/root/scopes?namespace=ns&projectUid=old-root", nil))
-	if response.Code != 409 {
-		t.Fatalf("replacement returned %d", response.Code)
-	}
-
-	job := batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "candidate-job", UID: "job-id", Labels: map[string]string{"tideproject.k8s/role": "executor"}, OwnerReferences: []metav1.OwnerReference{{Kind: "Task", Name: candidate.Name, UID: candidate.UID, Controller: &controller}}}}
-	inventory := projectDispatches("ns", string(project.UID), members, []batchv1.Job{job}, nil)
-	if len(inventory.Dispatches) != 1 || inventory.Dispatches[0].Role != "planner" || inventory.Dispatches[0].JobRole != "executor" {
-		t.Fatalf("lost rung-typed planner role: %+v", inventory)
-	}
-	if members["candidate-uid"].ParentUID != "seed-uid" {
-		t.Errorf("lost actual owner lineage: %+v", members["candidate-uid"])
-	}
-}
-
 func TestDispatchMembershipIncludesNativeStageAncestry(t *testing.T) {
 	scheme := runtime.NewScheme()
 	_ = tidev1alpha3.AddToScheme(scheme)
@@ -140,7 +70,7 @@ func TestDispatchMembershipIncludesNativeStageAncestry(t *testing.T) {
 	nested.Name, nested.UID = "nested", "nested-uid"
 	nested.Spec.ParentRef = tidev1alpha3.ScopeRef{Kind: "Stage", Name: stage.Name, UID: string(stage.UID)}
 	nested.OwnerReferences = []metav1.OwnerReference{{Kind: "Stage", Name: stage.Name, UID: stage.UID, Controller: &controller}}
-	task := newTaskCRD("task", "ns", "", "Succeeded", nil, 1)
+	task := newTaskCRD("task", "ns", "Succeeded", 1)
 	task.UID = "task-uid"
 	task.Spec.ProjectRef = &rootRef
 	task.Spec.StageRef = &tidev1alpha3.TaskStageRef{Name: nested.Name, UID: string(nested.UID), Revision: 1}
@@ -242,8 +172,7 @@ func TestNativeScopeStatesDoNotPromoteStandaloneCompletion(t *testing.T) {
 		})
 	}
 	project := newProject("native", "ns", "")
-	project.Spec.TopologyMode = tidev1alpha3.TopologyModeStages
-	if got := summarize(project, 0).TopologyMode; got != tidev1alpha3.TopologyModeStages {
+	if got := summarize(project).TopologyMode; got != tidev1alpha3.TopologyModeStages {
 		t.Fatalf("lost native mode: %q", got)
 	}
 }
@@ -255,17 +184,10 @@ func TestDispatchInventoryImmutableMembershipAndRoles(t *testing.T) {
 	_ = corev1.AddToScheme(scheme)
 	p := newProject("p", "ns", "Running")
 	p.UID = "p-current"
-	m := newMilestone("m", "ns", "p", "Running")
-	m.UID = "m-current"
-	ph := newPhase("ph", "ns", "m", "Running")
-	ph.UID = "ph-current"
-	pl := newPlan("pl", "ns", "ph", "Running")
-	pl.UID = "pl-current"
-	task := newTaskCRD("t", "ns", "pl", "Running", nil, 1)
-	task.UID = "t-current"
+	stage, task := stageMemberFixture(p)
 	task.Labels = map[string]string{owner.LabelTidepoolRole: "reduce"}
-	objects := make([]runtime.Object, 0, 17)
-	objects = append(objects, p, m, ph, pl, task)
+	objects := make([]runtime.Object, 0, 16)
+	objects = append(objects, p, stage, task)
 	for i, role := range []string{"planner", "executor", "verifier", "reporter"} {
 		controller := true
 		job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: role, Namespace: "ns", UID: types.UID(role + "-job"), Labels: map[string]string{"tideproject.k8s/role": role, owner.LabelAttempt: "2"}, OwnerReferences: []metav1.OwnerReference{{Kind: "Task", Name: task.Name, UID: task.UID, Controller: &controller}}}}
@@ -486,6 +408,60 @@ func TestDispatchInventoryMergesOnlyTheOriginalJob(t *testing.T) {
 	for _, d := range inventory.Dispatches {
 		if d.Role != dispatchReducerRole || d.JobRole != "planner" || d.Activity != "Merge approved proposals" {
 			t.Fatal("lost merge activity", d)
+		}
+	}
+}
+
+// newTaskCRD is a minimal Task factory; callers attach Stage references.
+func newTaskCRD(name, namespace, phase string, attempt int) *tidev1alpha3.Task {
+	return &tidev1alpha3.Task{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		Spec: tidev1alpha3.TaskSpec{
+			FilesTouched:        []string{"a.go"},
+			DeclaredOutputPaths: []string{"/workspace/a"},
+		},
+		Status: tidev1alpha3.TaskStatus{Phase: phase, Attempt: attempt},
+	}
+}
+
+// stageMemberFixture returns a root Stage and one Stage-owned Task whose
+// authored references and controller links bind them to project.
+func stageMemberFixture(project *tidev1alpha3.Project) (*tidev1alpha3.Stage, *tidev1alpha3.Task) {
+	controller := true
+	rootRef := tidev1alpha3.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+	stage := &tidev1alpha3.Stage{ObjectMeta: metav1.ObjectMeta{Name: "stage", Namespace: project.Namespace, UID: "stage-uid", OwnerReferences: []metav1.OwnerReference{{Kind: "Project", Name: project.Name, UID: project.UID, Controller: &controller}}}, Spec: tidev1alpha3.StageSpec{ProjectRef: rootRef, ParentRef: rootRef, Title: "Stage"}}
+	task := newTaskCRD("t", project.Namespace, "Running", 1)
+	task.UID = "t-current"
+	task.Spec.ProjectRef = &rootRef
+	task.Spec.StageRef = &tidev1alpha3.TaskStageRef{Name: stage.Name, UID: string(stage.UID), Revision: 1}
+	task.OwnerReferences = []metav1.OwnerReference{{Kind: "Stage", Name: stage.Name, UID: stage.UID, Controller: &controller}}
+	return stage, task
+}
+
+// Every Project-scoped dispatch read refuses a legacy-topology Project.
+func TestDispatchReadsRefuseLegacyTopology(t *testing.T) {
+	scheme := runtime.NewScheme()
+	_ = tidev1alpha3.AddToScheme(scheme)
+	project := newProject("old", "ns", "Running")
+	project.UID = "old-uid"
+	project.Spec.TopologyMode = ""
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project).Build()
+	h := &DispatchesHandler{Client: c, JobsReader: c}
+	if _, _, err := h.scopeMembers(context.Background(), project); !errors.Is(err, errLegacyTopologyUnsupported) {
+		t.Fatalf("legacy membership err = %v, want errLegacyTopologyUnsupported", err)
+	}
+	r := chi.NewRouter()
+	r.Get("/projects/{name}/dispatches", h.Get)
+	r.Get("/projects/{name}/scopes", h.GetScopes)
+	r.Get("/projects/{name}/activity", h.GetActivity)
+	r.Get("/projects/{name}/budget", h.GetBudget)
+	r.Get("/projects/{name}/workflow", h.GetWorkflow)
+	r.Get("/projects/{name}/inspector", h.GetInspector)
+	for _, path := range []string{"dispatches", "scopes", "activity", "budget", "workflow", "inspector"} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("GET", "/projects/old/"+path+"?namespace=ns&projectUid=old-uid&scopeUid=old-uid", nil))
+		if w.Code != 422 || !strings.Contains(w.Body.String(), "legacy topology is unsupported") {
+			t.Errorf("%s = %d %s, want 422 legacy refusal", path, w.Code, w.Body.String())
 		}
 	}
 }

@@ -10,7 +10,7 @@ it("renders derived waves and selects exact Task identities",async()=>{
  await screen.findByText("Wave 1 · 1 Task");
  fireEvent.click(screen.getAllByRole("button",{name:/^b Pending/})[0]);
  expect(onSelect).toHaveBeenCalledWith({resource:{project,kind:"Task",name:"b",uid:"b-uid"}});
- expect(screen.getByText(/References with no Task members/)).toBeInTheDocument();
+ expect(screen.getByText(/Scopes with no observed current Task members/)).toBeInTheDocument();
 });
 it("shows cycles without a wave schedule and hides an obsolete Project graph",async()=>{
  vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce({ok:true,json:async()=>({...graph,waves:[],cycle:["a-uid","b-uid"]})}).mockReturnValueOnce(new Promise(()=>{})));

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { resourceID, type WorkbenchSelection } from "./identity";
-import type { WorkbenchScope } from "./legacy";
+import type { WorkbenchScope } from "./readModel";
 
 type Row = { scope: WorkbenchScope; id: string; depth: number; children: string[]; descendants: number };
 export function scopeTree(scopes: WorkbenchScope[]): Row[] {

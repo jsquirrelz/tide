@@ -1,10 +1,10 @@
 /*
  * ArtifactViewer.tsx (plan 37-05, DASH-01 / D-03 / D-07 / R-04).
  *
- *   Renders one Planning-DAG node's artifacts fetched from
+ *   Renders one Stage scope's pinned artifacts fetched from
  *   GET /api/v1/nodes/{kind}/{name}/artifacts (plan 37-07 serves the same
- *   contract). A standalone component — plan 37-08 mounts it inside
- *   NodeDetailPanel and supplies `gateParked` from node status.
+ *   contract). The workbench Evidence and Deliverables panes mount it and
+ *   supply `gateParked` from the scope state.
  *
  *   XSS lock (T-37-05-01): the markdown path passes GFM as its only remark
  *   plugin and NO raw-HTML plugin layer. LLM-authored HTML renders as
@@ -310,18 +310,8 @@ export default function ArtifactViewer({
       <StatePanel
         testId="artifact-state-error"
         heading="Couldn't fetch artifacts"
-        body={data.source === "retained-workspace" ? `Retained evidence could not be verified: ${data.error || "Read unavailable"}` : "The dashboard could not read the run branch. Check the dashboard logs: kubectl logs deploy/tide-dashboard"}
+        body={`Retained evidence could not be verified: ${data.error || "Read unavailable"}`}
         action={{ label: "Retry", onClick: () => void load() }}
-      />
-    );
-  }
-
-  if (data.state === "no-git") {
-    return (
-      <StatePanel
-        testId="artifact-state-no-git"
-        heading="No git remote configured"
-        body="Artifacts are stored on the run branch — this project has no git remote, so there is nothing to fetch."
       />
     );
   }
@@ -333,7 +323,7 @@ export default function ArtifactViewer({
           testId="artifact-state-materializing"
           spinner
           heading="Artifacts materializing"
-          body={data.source === "retained-workspace" ? "Waiting for this scope's immutable artifact references." : "Committing planning artifacts to the run branch — this usually takes under a minute."}
+          body="Waiting for this scope's immutable artifact references."
         />
       );
     }
@@ -341,7 +331,7 @@ export default function ArtifactViewer({
       <StatePanel
         testId="artifact-state-absent"
         heading="Artifacts not available for this run"
-        body={data.source === "retained-workspace" ? "This scope has no retained artifact references yet." : "This node's planner has not committed artifacts to the run branch. Runs started before v1.0.7 have no in-git artifacts."}
+        body="This scope has no retained artifact references yet."
         action={{ label: "Check again", onClick: () => void load() }}
       />
     );

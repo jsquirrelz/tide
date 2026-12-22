@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { DashboardConfig, ProjectDetail } from "../lib/api";
 import PhoenixTraceLink from "../components/PhoenixTraceLink";
-import type { WorkbenchScope } from "./legacy";
+import type { WorkbenchScope } from "./readModel";
 
 export default function TelemetryPane({ root, selected }: { root: WorkbenchScope; selected: WorkbenchScope }) {
   const [config, setConfig] = useState<DashboardConfig>();

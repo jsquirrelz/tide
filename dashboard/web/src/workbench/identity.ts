@@ -1,5 +1,5 @@
 /** Domain identity is independent of display names and dock geometry. */
-export type ResourceKind = "Project" | "Stage" | "Milestone" | "Phase" | "Plan" | "Task";
+export type ResourceKind = "Project" | "Stage" | "Task";
 export type ProjectScope = { namespace: string; name: string; uid: string };
 export type ResourceKey = {
   project: ProjectScope;
@@ -39,7 +39,7 @@ export function selectDispatch(dispatch: DispatchKey): WorkbenchSelection {
   return { resource: dispatch.owner, dispatch };
 }
 
-const kinds: ResourceKind[] = ["Project", "Stage", "Milestone", "Phase", "Plan", "Task"];
+const kinds: ResourceKind[] = ["Project", "Stage", "Task"];
 
 const scopeFields = ["kind", "resource", "uid"];
 const dispatchFields = ["job", "jobUid", "pod", "podUid", "container"];

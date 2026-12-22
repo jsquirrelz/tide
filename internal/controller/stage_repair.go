@@ -566,3 +566,39 @@ func (r *StageReconciler) refreshStageRepairCost(ctx context.Context, repo *gogi
 	status.ParentRunID = id
 	return r.Status().Patch(ctx, scope, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 }
+
+// An unbounded findings block must never reach a repair prompt.
+// repairFindingsMaxCount caps the finding count; repairFindingsMaxSummaryBytes
+// caps each finding's Summary (RunEvidence.Bounded's hard-byte-cut idiom).
+const (
+	repairFindingsMaxCount        = 10
+	repairFindingsMaxSummaryBytes = 300
+)
+
+// boundedRepairFindings condenses a verdict's Findings into the bounded
+// []dispatch.RepairFinding shape a repair prompt renders. Summary sources
+// from Finding.Evidence, falling back to SuggestedFix. The byte cut is not
+// UTF-8 aware: Summary is diagnostic text that is never re-parsed. Returns nil
+// for an empty input.
+func boundedRepairFindings(findings []dispatch.Finding) []dispatch.RepairFinding {
+	if len(findings) == 0 {
+		return nil
+	}
+	n := min(len(findings), repairFindingsMaxCount)
+	out := make([]dispatch.RepairFinding, 0, n)
+	for _, f := range findings[:n] {
+		summary := f.Evidence
+		if summary == "" {
+			summary = f.SuggestedFix
+		}
+		if len(summary) > repairFindingsMaxSummaryBytes {
+			summary = summary[:repairFindingsMaxSummaryBytes]
+		}
+		out = append(out, dispatch.RepairFinding{
+			Severity:   f.Severity,
+			Confidence: f.Confidence,
+			Summary:    summary,
+		})
+	}
+	return out
+}

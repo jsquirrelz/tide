@@ -1,13 +1,14 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PaneSnapshot } from "./Workbench";
-import { adaptLegacyProject } from "./legacy";
+import { adaptProject } from "./readModel";
 import { projectSelection } from "./identity";
 import type { ProjectSnapshot } from "./useProjectSnapshot";
-import fixture from "./__fixtures__/legacy.json";
+import fixture from "./__fixtures__/project.json";
+import type { ProjectDetail } from "../lib/api";
 
 afterEach(() => { vi.unstubAllGlobals(); });
-const model = adaptLegacyProject(fixture);
+const model = adaptProject(fixture as ProjectDetail);
 const a = model.root.key.project;
 const b = { ...a, namespace: "another", uid: "another-uid" };
 const sharedA: ProjectSnapshot = { scope: a, source: "fixture", state: "current", data: model };
@@ -16,7 +17,7 @@ const sharedB: ProjectSnapshot = { scope: b, source: "fixture", state: "current"
 it("keeps pinned content mounted through shared Project changes and releases the read on unpin", async () => {
   let release!: (value: unknown) => void;
   const fetcher = vi.fn().mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
-    .mockResolvedValueOnce({ ok: true, json: async () => ({ projectUid: a.uid, namespace: a.namespace, scopes: [{ kind: "Project", name: a.name, uid: a.uid, state: "Running", conditions: [], dependsOn: [] }] }) });
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ projectUid: a.uid, namespace: a.namespace, scopes: [{ kind: "Project", name: a.name, uid: a.uid, state: "Running", conditions: [] }] }) });
   vi.stubGlobal("fetch", fetcher);
   const child = (snapshot: ProjectSnapshot | null) => snapshot?.data ? <div data-testid="content">{snapshot.data.root.key.uid}</div> : <p>{snapshot?.error ?? "Loading"}</p>;
   const view = render(<PaneSnapshot current={projectSelection(a)} pinned shared={sharedA} refresh={0}>{child}</PaneSnapshot>);

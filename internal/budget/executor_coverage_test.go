@@ -22,61 +22,7 @@ import (
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	batchv1 "k8s.io/api/batch/v1"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 )
-
-func TestExecutorEnvelopeConsumersAgreeAfterRecovery(t *testing.T) {
-	ms := makeMilestoneForSubtreeTest("m")
-	ph := makePhaseForSubtreeTest("ph", "m")
-	pl := makePlanForSubtreeTest("pl", "ph")
-	executor := makeTaskForSubtreeTest("exec", "pl", "exec-uid", 500)
-	verifier := makeTaskForSubtreeTest("verify", "pl", "verify-uid", 0)
-	planner := makeTaskForSubtreeTest("planning", "pl", "planning-uid", 900)
-	planner.Spec.Rung = "plan"
-	objects := []client.Object{ms, ph, pl, executor, verifier, planner}
-	for _, task := range []*tidev1.Task{executor, verifier, planner} {
-		objects = append(objects, makeReservedJob("job", string(task.UID), "task", 1, "100"))
-	}
-	objects = reservationFixtureObjects(objects...)
-	for _, obj := range objects {
-		if job, ok := obj.(*batchv1.Job); ok && job.Labels[taskUIDLabel] != "verify-uid" {
-			job.Labels["tideproject.k8s/role"] = "executor"
-			delete(job.Labels, "tideproject.k8s/verify-seat")
-			job.Name = "tide-task-" + job.Labels[taskUIDLabel] + "-1"
-		}
-	}
-	c := newSubtreeFakeClient(t, objects...)
-	ctx := context.Background()
-	store := NewRecoveringReservationStore()
-	if err := RederiveReservations(ctx, c, store); err != nil {
-		t.Fatal(err)
-	}
-	if store.TotalReserved() != 300 {
-		t.Fatal("Project reservations changed")
-	}
-	index, err := ExecutorSubtreeSpendIndex(ctx, c, nil, "default")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, scope := range [][2]string{{"Milestone", "m"}, {"Phase", "ph"}, {"Plan", "pl"}} {
-		settled, reserved, err := ExecutorSubtreeCommittedCents(ctx, c, store, "default", scope[0], scope[1])
-		if err != nil || settled != 500 || reserved != 100 {
-			t.Fatalf("live %v: %d/%d %v", scope, settled, reserved, err)
-		}
-		s, r := index.For(scope[0], scope[1])
-		if s != settled || r != reserved {
-			t.Fatalf("index disagrees: %d/%d", s, r)
-		}
-		uids, err := ExecutorTaskUIDs(ctx, c, "default", scope[0], scope[1])
-		if err != nil {
-			t.Fatal(err)
-		}
-		r, err = ExecutorSubtreeReservedFromJobs(ctx, c, "default", uids)
-		if err != nil || r != reserved {
-			t.Fatalf("CLI view disagrees: %d %v", r, err)
-		}
-	}
-}
 
 func TestExecutorCoverageLiveLaneTransitions(t *testing.T) {
 	store := NewReservationStore()

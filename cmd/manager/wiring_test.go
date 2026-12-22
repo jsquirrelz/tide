@@ -66,48 +66,6 @@ func TestReconcilerWiringComplete(t *testing.T) {
 			message: "ProjectReconciler.Deps.EnvReader must be non-nil (Phase 7 D-06 — project-level planner dispatch reads EnvelopeOut)",
 		},
 		{
-			name: "Milestone.Deps.Dispatcher",
-			nilFn: func() bool {
-				return (&controller.MilestoneReconciler{Deps: controller.PlannerReconcilerDeps{Dispatcher: dispatcher}}).Deps.Dispatcher == nil
-			},
-			message: "MilestoneReconciler.Deps.Dispatcher must be non-nil (CR-01 fix; milestone_controller.go:144 gates planner-dispatch path on this)",
-		},
-		{
-			name: "Milestone.Deps.EnvReader",
-			nilFn: func() bool {
-				return (&controller.MilestoneReconciler{Deps: controller.PlannerReconcilerDeps{EnvReader: envReader}}).Deps.EnvReader == nil
-			},
-			message: "MilestoneReconciler.Deps.EnvReader must be non-nil (CR-01 fix; handleJobCompletion needs it to materialize child Phase CRDs)",
-		},
-		{
-			name: "Phase.Deps.Dispatcher",
-			nilFn: func() bool {
-				return (&controller.PhaseReconciler{Deps: controller.PlannerReconcilerDeps{Dispatcher: dispatcher}}).Deps.Dispatcher == nil
-			},
-			message: "PhaseReconciler.Deps.Dispatcher must be non-nil (CR-01 fix)",
-		},
-		{
-			name: "Phase.Deps.EnvReader",
-			nilFn: func() bool {
-				return (&controller.PhaseReconciler{Deps: controller.PlannerReconcilerDeps{EnvReader: envReader}}).Deps.EnvReader == nil
-			},
-			message: "PhaseReconciler.Deps.EnvReader must be non-nil (CR-01 fix)",
-		},
-		{
-			name: "Plan.Deps.Dispatcher",
-			nilFn: func() bool {
-				return (&controller.PlanReconciler{Deps: controller.PlannerReconcilerDeps{Dispatcher: dispatcher}}).Deps.Dispatcher == nil
-			},
-			message: "PlanReconciler.Deps.Dispatcher must be non-nil",
-		},
-		{
-			name: "Plan.Deps.EnvReader",
-			nilFn: func() bool {
-				return (&controller.PlanReconciler{Deps: controller.PlannerReconcilerDeps{EnvReader: envReader}}).Deps.EnvReader == nil
-			},
-			message: "PlanReconciler.Deps.EnvReader must be non-nil",
-		},
-		{
 			name: "Task.Deps.Dispatcher",
 			nilFn: func() bool {
 				return (&controller.TaskReconciler{Deps: controller.TaskReconcilerDeps{Dispatcher: dispatcher}}).Deps.Dispatcher == nil

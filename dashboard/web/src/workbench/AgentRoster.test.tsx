@@ -2,11 +2,11 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AgentRoster from "./AgentRoster";
 import { resourceID, type ResourceKind } from "./identity";
-import type { WorkbenchScope } from "./legacy";
+import type { WorkbenchScope } from "./readModel";
 
 const project = { namespace: "ns", name: "run", uid: "project-uid" };
 function scope(kind: ResourceKind, uid: string, parent?: WorkbenchScope, name = uid): WorkbenchScope {
- return { key: { project, kind, name, uid }, nativeKind: kind, title: name, state: "Running", parentID: parent ? resourceID(parent.key) : undefined, source: { kind, name, uid, parentUid: parent?.key.uid, state: "Running", conditions: [], dependsOn: [] } };
+ return { key: { project, kind, name, uid }, nativeKind: kind, title: name, state: "Running", parentID: parent ? resourceID(parent.key) : undefined, source: { kind, name, uid, parentUid: parent?.key.uid, state: "Running", conditions: [] } };
 }
 const root = scope("Project", project.uid, undefined, project.name);
 const left = scope("Stage", "left", root), inner = scope("Stage", "inner", left), task = scope("Task", "left-task", inner, "same-name");
@@ -43,16 +43,6 @@ it("includes nested descendants but excludes ancestors and sibling branches", as
  view.rerender(roster(root));
  expect(rows()).toHaveLength(8);
  expect(fetch).toHaveBeenCalledTimes(1);
-});
-it("includes legacy descendants through the same immutable containment", async () => {
- const milestone = scope("Milestone", "milestone", root), phase = scope("Phase", "phase", milestone), plan = scope("Plan", "plan", phase), legacyTask = scope("Task", "legacy-task", plan);
- const members = [root, milestone, phase, plan, legacyTask];
- vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ...inventory, dispatches: [job(root, "reporter"), job(milestone, "planner"), job(phase, "planner"), job(plan, "planner"), job(legacyTask, "executor"), job(legacyTask, "verifier")] }) } as Response);
- const view = render(roster(phase, vi.fn(), members));
- await screen.findByRole("table");
- expect(rows()).toHaveLength(4);
- view.rerender(roster(legacyTask, vi.fn(), members));
- expect(rows()).toHaveLength(2);
 });
 it("deduplicates Jobs and excludes wrong namespaces, kinds, missing UIDs and orphan ownership", async () => {
  const orphan = scope("Stage", "orphan");

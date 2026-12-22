@@ -26,25 +26,15 @@ import (
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
 
-// withAnnotations is a small helper that fabricates a Milestone / Project /
-// Plan with the supplied annotations. The CRD type matters for the
+// withAnnotations is a small helper that fabricates a Task / Project with the
+// supplied annotations. The CRD type matters for the
 // `client.Object` interface (GetAnnotations); the underlying tests are
 // agnostic to which CRD kind is used (the helpers read annotations off the
 // metav1.ObjectMeta uniformly).
-func mkMilestone(ann map[string]string) *tideprojectv1alpha3.Milestone {
-	return &tideprojectv1alpha3.Milestone{
+func mkTask(ann map[string]string) *tideprojectv1alpha3.Task {
+	return &tideprojectv1alpha3.Task{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:        "m1",
-			Namespace:   "default",
-			Annotations: ann,
-		},
-	}
-}
-
-func mkPlan(ann map[string]string) *tideprojectv1alpha3.Plan {
-	return &tideprojectv1alpha3.Plan{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        "p1",
+			Name:        "t1",
 			Namespace:   "default",
 			Annotations: ann,
 		},
@@ -83,7 +73,7 @@ func TestCheckApprove(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := CheckApprove(mkMilestone(tc.ann), tc.level)
+			got := CheckApprove(mkTask(tc.ann), tc.level)
 			if got != tc.want {
 				t.Errorf("CheckApprove(ann=%v, level=%q) = %v; want %v", tc.ann, tc.level, got, tc.want)
 			}
@@ -92,29 +82,6 @@ func TestCheckApprove(t *testing.T) {
 }
 
 // ---- CheckWaveApprove ----
-
-// Test 4: approve-wave-N annotation approves wave N only (level isolation by
-// integer index — T-04-G3 mitigation).
-func TestCheckWaveApprove(t *testing.T) {
-	plan := mkPlan(map[string]string{"tideproject.k8s/approve-wave-3": "true"})
-	if !CheckWaveApprove(plan, 3) {
-		t.Errorf("CheckWaveApprove(approve-wave-3=true, 3) = false; want true")
-	}
-	if CheckWaveApprove(plan, 4) {
-		t.Errorf("CheckWaveApprove(approve-wave-3=true, 4) = true; want false (different wave)")
-	}
-	if CheckWaveApprove(plan, 0) {
-		t.Errorf("CheckWaveApprove(approve-wave-3=true, 0) = true; want false (different wave)")
-	}
-	// Empty annotations -> false.
-	if CheckWaveApprove(mkPlan(nil), 3) {
-		t.Errorf("CheckWaveApprove(nil annotations, 3) = true; want false")
-	}
-	// Value != "true" -> false (strict).
-	if CheckWaveApprove(mkPlan(map[string]string{"tideproject.k8s/approve-wave-3": "yes"}), 3) {
-		t.Errorf("CheckWaveApprove(approve-wave-3=yes, 3) = true; want false (strict)")
-	}
-}
 
 // ---- CheckRejected + RejectedReason ----
 
@@ -159,7 +126,7 @@ func TestConsumeApprovePurity(t *testing.T) {
 	originalCopy := map[string]string{}
 	maps.Copy(originalCopy, originalAnnotations)
 
-	ms := mkMilestone(originalAnnotations)
+	ms := mkTask(originalAnnotations)
 	got := ConsumeApprove(ms, "milestone")
 
 	// Returned map: approve key removed, other keys preserved.
@@ -173,29 +140,6 @@ func TestConsumeApprovePurity(t *testing.T) {
 	// Purity: original annotations map unmodified.
 	if !reflect.DeepEqual(ms.Annotations, originalCopy) {
 		t.Errorf("ConsumeApprove mutated original Annotations\n  got:  %v\n  want: %v", ms.Annotations, originalCopy)
-	}
-}
-
-// Test for ConsumeWaveApprove.
-func TestConsumeWaveApprovePurity(t *testing.T) {
-	originalAnnotations := map[string]string{
-		"tideproject.k8s/approve-wave-2": "true",
-		"keep-me":                        "yes",
-	}
-	originalCopy := map[string]string{}
-	maps.Copy(originalCopy, originalAnnotations)
-
-	plan := mkPlan(originalAnnotations)
-	got := ConsumeWaveApprove(plan, 2)
-
-	if _, ok := got["tideproject.k8s/approve-wave-2"]; ok {
-		t.Errorf("ConsumeWaveApprove returned map still contains approve-wave-2")
-	}
-	if got["keep-me"] != "yes" {
-		t.Errorf("ConsumeWaveApprove dropped unrelated annotation; got %v", got)
-	}
-	if !reflect.DeepEqual(plan.Annotations, originalCopy) {
-		t.Errorf("ConsumeWaveApprove mutated original Annotations")
 	}
 }
 
@@ -226,7 +170,7 @@ func TestConsumeRejectPurity(t *testing.T) {
 // existing map (or an empty map for nil annotations).
 func TestConsumeHandlesNilAndMissing(t *testing.T) {
 	// nil annotations -> empty non-nil map.
-	got := ConsumeApprove(mkMilestone(nil), "milestone")
+	got := ConsumeApprove(mkTask(nil), "milestone")
 	if got == nil {
 		t.Errorf("ConsumeApprove(nil annotations, ...) returned nil; want empty map")
 	}
@@ -234,7 +178,7 @@ func TestConsumeHandlesNilAndMissing(t *testing.T) {
 		t.Errorf("ConsumeApprove(nil annotations, ...) returned non-empty: %v", got)
 	}
 	// Missing key in non-nil map: returns a copy preserving all keys.
-	ms := mkMilestone(map[string]string{"other": "x"})
+	ms := mkTask(map[string]string{"other": "x"})
 	got = ConsumeApprove(ms, "milestone")
 	if got["other"] != "x" {
 		t.Errorf("ConsumeApprove copy missing 'other' key; got %v", got)

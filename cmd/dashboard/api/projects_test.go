@@ -11,38 +11,28 @@ You may obtain a copy of the License at
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-logr/logr/testr"
-	batchv1 "k8s.io/api/batch/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
-	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/pkg/otelai"
 )
 
 // newFakeClientForProjects builds the fake client newHandler wraps in a
-// ProjectsHandler, factored out so tests that need to wrap it with an
-// interceptor (Phase 62-17: the stalled-Jobs-informer degrade tests) reuse
-// the exact same scheme setup instead of a second copy that could drift.
-//
-// Registers the client-go scheme alongside v1alpha3 (Phase 62-11:
-// budget.SubtreeSpendIndex Lists batchv1.JobList, which needs batchv1
-// registered — the fake client 500s the request otherwise).
+// ProjectsHandler. Registers the client-go scheme alongside v1alpha3.
 func newFakeClientForProjects(t *testing.T, objs ...runtime.Object) client.WithWatch {
 	t.Helper()
 	scheme := runtime.NewScheme()
@@ -59,9 +49,7 @@ func newFakeClientForProjects(t *testing.T, objs ...runtime.Object) client.WithW
 	return builder.Build()
 }
 
-// newRouterFor mounts the same chi route tree newHandler uses, for tests
-// that construct a ProjectsHandler directly (e.g. around an intercepted
-// client or with a non-default field like SpendIndexTimeout set).
+// newRouterFor mounts the same chi route tree newHandler uses.
 func newRouterFor(h *ProjectsHandler) http.Handler {
 	r := chi.NewRouter()
 	r.Route("/api/v1", func(r chi.Router) {
@@ -80,30 +68,14 @@ func newHandler(t *testing.T, objs ...runtime.Object) (*ProjectsHandler, http.Ha
 	return h, newRouterFor(h)
 }
 
-// stalledJobsListClient wraps a base fake client with an interceptor that
-// blocks *batchv1.JobList Lists until ctx is Done, mirroring the real Phase
-// 62 UAT failure mode: a Jobs informer that cannot sync blocks a
-// cache-backed List forever instead of returning an error. Every other List
-// (the CRD types buildDetail also lists) delegates straight through.
-func stalledJobsListClient(base client.WithWatch) client.WithWatch {
-	return interceptor.NewClient(base, interceptor.Funcs{
-		List: func(ctx context.Context, cl client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-			if _, ok := list.(*batchv1.JobList); ok {
-				<-ctx.Done()
-				return ctx.Err()
-			}
-			return cl.List(ctx, list, opts...)
-		},
-	})
-}
-
 // newProject is a minimal project factory.
 func newProject(name, namespace, phase string) *tidev1alpha3.Project {
 	return &tidev1alpha3.Project{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
 		Spec: tidev1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-			TargetRepo: "https://example.com/repo.git",
-			Budget:     tidev1alpha3.BudgetConfig{AbsoluteCapCents: 10000},
+			TargetRepo:   "https://example.com/repo.git",
+			TopologyMode: tidev1alpha3.TopologyModeStages,
+			Budget:       tidev1alpha3.BudgetConfig{AbsoluteCapCents: 10000},
 		},
 		Status: tidev1alpha3.ProjectStatus{
 			Phase: phase,
@@ -114,42 +86,17 @@ func newProject(name, namespace, phase string) *tidev1alpha3.Project {
 	}
 }
 
-// newMilestone is a minimal milestone factory.
-func newMilestone(name, namespace, projectRef, phase string) *tidev1alpha3.Milestone {
-	return &tidev1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
-		Spec:       tidev1alpha3.MilestoneSpec{ProjectRef: projectRef},
-		Status:     tidev1alpha3.MilestoneStatus{Phase: phase},
-	}
-}
-
-// newPhase + newPlan are similar minimal factories.
-func newPhase(name, namespace, milestoneRef, phase string) *tidev1alpha3.Phase {
-	return &tidev1alpha3.Phase{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
-		Spec:       tidev1alpha3.PhaseSpec{MilestoneRef: milestoneRef},
-		Status:     tidev1alpha3.PhaseStatus{Phase: phase},
-	}
-}
-
-func newPlan(name, namespace, phaseRef, phase string) *tidev1alpha3.Plan {
-	return &tidev1alpha3.Plan{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
-		Spec:       tidev1alpha3.PlanSpec{PhaseRef: phaseRef},
-		Status:     tidev1alpha3.PlanStatus{Phase: phase},
-	}
-}
-
 // TestListProjectsReturnsAll covers behavior #1: GET /api/v1/projects
 // against a fake client with 3 Projects returns a JSON array of length 3.
-// Each entry carries name, namespace, phase, activeMilestoneCount, budget.
+// Each entry carries name, namespace, phase, topologyMode, budget. A
+// legacy-topology Project stays listed, labelled by its topologyMode.
 func TestListProjectsReturnsAll(t *testing.T) {
+	legacy := newProject("c", "default", "Complete")
+	legacy.Spec.TopologyMode = ""
 	objs := []runtime.Object{
 		newProject("a", "default", "Running"),
 		newProject("b", "default", "Pending"),
-		newProject("c", "default", "Complete"),
-		// Add a Milestone for project "a" so activeMilestoneCount > 0.
-		newMilestone("a-m1", "default", "a", "Running"),
+		legacy,
 	}
 	_, router := newHandler(t, objs...)
 
@@ -179,27 +126,35 @@ func TestListProjectsReturnsAll(t *testing.T) {
 
 	// Each entry must carry the documented fields.
 	for i, p := range got {
-		for _, field := range []string{"name", "namespace", "phase", "activeMilestoneCount", "budget"} {
+		for _, field := range []string{"name", "namespace", "phase", "topologyMode", "budget"} {
 			if _, ok := p[field]; !ok {
 				t.Errorf("project[%d] missing field %q (have %v)", i, field, p)
 			}
 		}
+		if _, ok := p["activeMilestoneCount"]; ok {
+			t.Errorf("project[%d] still carries the legacy activeMilestoneCount", i)
+		}
+		want := "stages"
+		if p["name"] == "c" {
+			want = "legacy"
+		}
+		if p["topologyMode"] != want {
+			t.Errorf("project %v topologyMode=%v, want %s", p["name"], p["topologyMode"], want)
+		}
 	}
+}
 
-	// Project "a" should report activeMilestoneCount=1 (the one Running
-	// milestone). The other two should report 0.
-	for _, p := range got {
-		name := p["name"].(string)
-		count := int(p["activeMilestoneCount"].(float64))
-		switch name {
-		case "a":
-			if count != 1 {
-				t.Errorf("project a: activeMilestoneCount=%d, want 1", count)
-			}
-		default:
-			if count != 0 {
-				t.Errorf("project %s: activeMilestoneCount=%d, want 0", name, count)
-			}
+// TestGetLegacyProjectFailsClosed: a Project without spec.topologyMode:
+// stages is refused with 422 and never served as a readable run.
+func TestGetLegacyProjectFailsClosed(t *testing.T) {
+	legacy := newProject("old", "default", "Running")
+	legacy.Spec.TopologyMode = ""
+	_, router := newHandler(t, legacy)
+	for _, path := range []string{"/api/v1/projects/old?namespace=default", "/api/v1/projects/old"} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "legacy topology is unsupported") {
+			t.Fatalf("GET %s = %d %s, want 422 legacy refusal", path, response.Code, response.Body.String())
 		}
 	}
 }
@@ -243,64 +198,6 @@ func TestListProjectsNamespaceFilter(t *testing.T) {
 	}
 	if len(got) != 1 || got[0]["name"] != "a" {
 		t.Errorf("ns-A filter: got %v", got)
-	}
-}
-
-// TestGetProjectWithChildren covers behavior #3: GET .../projects/{name}
-// returns a single Project with embedded Milestones + Phases + Plans
-// arrays for the Planning DAG render.
-func TestGetProjectWithChildren(t *testing.T) {
-	_, router := newHandler(t,
-		newProject("alpha", "default", "Running"),
-		newMilestone("m1", "default", "alpha", "Running"),
-		newMilestone("m2", "default", "alpha", "Succeeded"),
-		newMilestone("orphan", "default", "other-project", "Running"),
-		newPhase("p1", "default", "m1", "Running"),
-		newPhase("p2", "default", "m1", "Pending"),
-		newPhase("orphan-phase", "default", "wrong-milestone", "Running"),
-		newPlan("pl1", "default", "p1", "Running"),
-		newPlan("orphan-plan", "default", "wrong-phase", "Running"),
-	)
-
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", resp.StatusCode)
-	}
-
-	var got map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-
-	if got["name"] != "alpha" {
-		t.Errorf("name=%v, want alpha", got["name"])
-	}
-
-	milestones, _ := got["milestones"].([]any)
-	if len(milestones) != 2 {
-		t.Errorf("milestones len=%d, want 2 (m1 + m2; orphan excluded)", len(milestones))
-	}
-
-	phases, _ := got["phases"].([]any)
-	if len(phases) != 2 {
-		t.Errorf("phases len=%d, want 2 (p1 + p2; orphan-phase excluded)", len(phases))
-	}
-
-	plans, _ := got["plans"].([]any)
-	if len(plans) != 1 {
-		t.Errorf("plans len=%d, want 1 (pl1; orphan-plan excluded)", len(plans))
-	}
-
-	// activeMilestoneCount = 1 (m1 Running; m2 Succeeded is NOT active).
-	if c, _ := got["activeMilestoneCount"].(float64); int(c) != 1 {
-		t.Errorf("activeMilestoneCount=%v, want 1", got["activeMilestoneCount"])
 	}
 }
 
@@ -772,78 +669,16 @@ func assertConditionEntry(t *testing.T, entry map[string]any, wantType, wantReas
 	}
 }
 
-// TestListProjectsActiveMilestoneCountCrossNamespace is the WR-10 regression
-// test: projects in different namespaces that happen to share a name must
-// NOT cross-contaminate each other's activeMilestoneCount via the hoisted
-// MilestoneList. Before the fix the per-project countActiveMilestones
-// listed by namespace, so name-collisions did NOT bleed; after the fix the
-// activeByProject map keys on (namespace, name) — this test guards that
-// keying.
-func TestListProjectsActiveMilestoneCountCrossNamespace(t *testing.T) {
-	_, router := newHandler(t,
-		newProject("alpha", "ns-A", "Running"),
-		newProject("alpha", "ns-B", "Running"),
-		newMilestone("a-m-running", "ns-A", "alpha", "Running"),
-		newMilestone("a-m-succeeded", "ns-A", "alpha", "Succeeded"), // excluded
-		newMilestone("b-m-pending", "ns-B", "alpha", "Pending"),
-		newMilestone("b-m-running", "ns-B", "alpha", "Running"),
-	)
-
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", resp.StatusCode)
-	}
-
-	var got []map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if len(got) != 2 {
-		t.Fatalf("expected 2 projects, got %d", len(got))
-	}
-
-	// Index by composite key so same-name distinct-namespace projects
-	// are unambiguously addressable in assertions.
-	byKey := make(map[string]int)
-	for _, p := range got {
-		key := p["namespace"].(string) + "/" + p["name"].(string)
-		byKey[key] = int(p["activeMilestoneCount"].(float64))
-	}
-	if byKey["ns-A/alpha"] != 1 {
-		t.Errorf("ns-A/alpha activeMilestoneCount=%d, want 1 (Running only; Succeeded excluded)", byKey["ns-A/alpha"])
-	}
-	if byKey["ns-B/alpha"] != 2 {
-		t.Errorf("ns-B/alpha activeMilestoneCount=%d, want 2 (Pending + Running)", byKey["ns-B/alpha"])
-	}
-}
-
 // TestGetProjectTraceIdentityPopulated covers Phase 46 OBS-04 / D-11: a
 // Project with a UID and populated {Level}TraceSpanID status fields on
-// itself and its Milestone/Phase/Plan children yields a deterministic
-// traceId (same UID resolved twice → same hex) on projectDetail plus
-// traceSpanId on the detail and on each childRef.
+// itself yields a deterministic traceId (same UID resolved twice → same
+// hex) plus traceSpanId on projectDetail.
 func TestGetProjectTraceIdentityPopulated(t *testing.T) {
 	p := newProject("alpha", "default", "Running")
 	p.UID = types.UID("550e8400-e29b-41d4-a716-446655440000")
 	p.Status.ProjectTraceSpanID = "aaaaaaaaaaaaaaaa"
 
-	m := newMilestone("m1", "default", "alpha", "Running")
-	m.Status.MilestoneTraceSpanID = "bbbbbbbbbbbbbbbb"
-
-	ph := newPhase("p1", "default", "m1", "Running")
-	ph.Status.PhaseTraceSpanID = "cccccccccccccccc"
-
-	pl := newPlan("pl1", "default", "p1", "Running")
-	pl.Status.PlanTraceSpanID = "dddddddddddddddd"
-
-	_, router := newHandler(t, p, m, ph, pl)
+	_, router := newHandler(t, p)
 	srv := httptest.NewServer(router)
 	defer srv.Close()
 
@@ -880,25 +715,6 @@ func TestGetProjectTraceIdentityPopulated(t *testing.T) {
 		t.Errorf("TraceID not deterministic: first=%q second=%q", detail.TraceID, detail2.TraceID)
 	}
 
-	byName := make(map[string]childRef)
-	for _, c := range detail.Milestones {
-		byName[c.Name] = c
-	}
-	for _, c := range detail.Phases {
-		byName[c.Name] = c
-	}
-	for _, c := range detail.Plans {
-		byName[c.Name] = c
-	}
-	if got := byName["m1"].TraceSpanID; got != "bbbbbbbbbbbbbbbb" {
-		t.Errorf("milestone m1 TraceSpanID=%q want bbbbbbbbbbbbbbbb", got)
-	}
-	if got := byName["p1"].TraceSpanID; got != "cccccccccccccccc" {
-		t.Errorf("phase p1 TraceSpanID=%q want cccccccccccccccc", got)
-	}
-	if got := byName["pl1"].TraceSpanID; got != "dddddddddddddddd" {
-		t.Errorf("plan pl1 TraceSpanID=%q want dddddddddddddddd", got)
-	}
 }
 
 // TestGetProjectTraceIdentityEmptyOmitted covers the D-11 omitempty
@@ -908,7 +724,6 @@ func TestGetProjectTraceIdentityPopulated(t *testing.T) {
 func TestGetProjectTraceIdentityEmptyOmitted(t *testing.T) {
 	_, router := newHandler(t,
 		newProject("alpha", "default", "Running"),
-		newMilestone("m1", "default", "alpha", "Running"),
 	)
 	srv := httptest.NewServer(router)
 	defer srv.Close()
@@ -930,541 +745,4 @@ func TestGetProjectTraceIdentityEmptyOmitted(t *testing.T) {
 		t.Errorf("traceSpanId present in JSON, want omitted (omitempty)")
 	}
 
-	milestones, _ := raw["milestones"].([]any)
-	if len(milestones) != 1 {
-		t.Fatalf("milestones len=%d want 1", len(milestones))
-	}
-	m0, _ := milestones[0].(map[string]any)
-	if _, ok := m0["traceSpanId"]; ok {
-		t.Errorf("childRef traceSpanId present in JSON, want omitted (omitempty)")
-	}
-}
-
-// --- Node-scoped blocking conditions + budget envelope (Phase 62-11, OVR-01/02/03) ---
-
-// newTask is a minimal Task factory carrying the LoopStatus.CostCents field
-// SubtreeSpendIndex sums for settled figures.
-func newTask(name, namespace, planRef string, costCents int64) *tidev1alpha3.Task {
-	return &tidev1alpha3.Task{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, UID: types.UID("uid-" + name)},
-		Spec:       tidev1alpha3.TaskSpec{PlanRef: planRef},
-		Status: tidev1alpha3.TaskStatus{
-			LoopStatus: tidev1alpha3.LoopStatus{CostCents: costCents},
-		},
-	}
-}
-
-// trueCondition builds a metav1.Condition with Status=True, the shape
-// nodeBlockingConditions filters on.
-func trueCondition(condType, reason, message string) metav1.Condition {
-	return metav1.Condition{
-		Type:               condType,
-		Status:             metav1.ConditionTrue,
-		Reason:             reason,
-		Message:            message,
-		LastTransitionTime: metav1.Now(),
-	}
-}
-
-// TestChildBlockingConditionsWhitelistIncludesRescopeHoldAndBudgetExhausted
-// covers the plan's behavior #1: a Phase carrying BudgetExhausted appears in
-// its childRef.blockingConditions with type/reason/message verbatim/age —
-// the same four fields the project-level array uses. A Milestone carrying
-// RescopeHold gets the same treatment.
-func TestChildBlockingConditionsWhitelistIncludesRescopeHoldAndBudgetExhausted(t *testing.T) {
-	msg := "resource envelope exhausted; dispatch parked under this subtree"
-	p := newProject("alpha", "default", "Running")
-	m := newMilestone("m1", "default", "alpha", "Running")
-	m.Status.Conditions = []metav1.Condition{trueCondition("RescopeHold", "GoalRevised", "re-planning under new goal")}
-	ph := newPhase("p1", "default", "m1", "Running")
-	ph.Status.Conditions = []metav1.Condition{trueCondition("BudgetExhausted", "SubtreeBudgetExhausted", msg)}
-
-	_, router := newHandler(t, p, m, ph)
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	var detail projectDetail
-	if err := json.NewDecoder(resp.Body).Decode(&detail); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-
-	if len(detail.Milestones) != 1 || len(detail.Milestones[0].BlockingConditions) != 1 {
-		t.Fatalf("milestone blockingConditions: got %+v", detail.Milestones)
-	}
-	mc := detail.Milestones[0].BlockingConditions[0]
-	if mc.Type != "RescopeHold" || mc.Reason != "GoalRevised" || mc.Message != "re-planning under new goal" || mc.Age == "" {
-		t.Errorf("milestone condition mismatch: %+v", mc)
-	}
-
-	if len(detail.Phases) != 1 || len(detail.Phases[0].BlockingConditions) != 1 {
-		t.Fatalf("phase blockingConditions: got %+v", detail.Phases)
-	}
-	pc := detail.Phases[0].BlockingConditions[0]
-	if pc.Type != "BudgetExhausted" || pc.Reason != "SubtreeBudgetExhausted" || pc.Message != msg || pc.Age == "" {
-		t.Errorf("phase condition mismatch: %+v", pc)
-	}
-}
-
-// TestChildBlockingConditionsWhitelistExcludesUnrelatedCondition covers the
-// plan's behavior #2: a Phase carrying an unrelated True condition (e.g.
-// Ready) does NOT appear in blockingConditions — the whitelist holds.
-func TestChildBlockingConditionsWhitelistExcludesUnrelatedCondition(t *testing.T) {
-	p := newProject("alpha", "default", "Running")
-	m := newMilestone("m1", "default", "alpha", "Running")
-	ph := newPhase("p1", "default", "m1", "Running")
-	ph.Status.Conditions = []metav1.Condition{trueCondition("Ready", "AllTasksComplete", "phase is ready")}
-
-	_, router := newHandler(t, p, m, ph)
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	var raw map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-
-	phases, _ := raw["phases"].([]any)
-	if len(phases) != 1 {
-		t.Fatalf("phases len=%d, want 1", len(phases))
-	}
-	ph0, _ := phases[0].(map[string]any)
-	if _, ok := ph0["blockingConditions"]; ok {
-		t.Errorf("blockingConditions present for a non-whitelisted-only condition set, want omitted; got %v", ph0["blockingConditions"])
-	}
-}
-
-// TestChildBlockingConditionsFalseStatusExcluded proves a False-status
-// whitelisted condition type does not surface as blocking (mirrors the
-// project-level Status==True gate).
-func TestChildBlockingConditionsFalseStatusExcluded(t *testing.T) {
-	p := newProject("alpha", "default", "Running")
-	m := newMilestone("m1", "default", "alpha", "Running")
-	m.Status.Conditions = []metav1.Condition{
-		{Type: "RescopeHold", Status: metav1.ConditionFalse, Reason: "Cleared", Message: "resumed", LastTransitionTime: metav1.Now()},
-	}
-
-	_, router := newHandler(t, p, m)
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	var detail projectDetail
-	if err := json.NewDecoder(resp.Body).Decode(&detail); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if len(detail.Milestones) != 1 || len(detail.Milestones[0].BlockingConditions) != 0 {
-		t.Errorf("expected zero blockingConditions for a False-status condition; got %+v", detail.Milestones)
-	}
-}
-
-// TestEnvelopeSetOnMilestoneAndPhase covers the plan's behavior #3: a
-// Milestone/Phase with spec.budget set carries an envelope object with all
-// three figures, derived server-side from the SubtreeSpendIndex.
-func TestEnvelopeSetOnMilestoneAndPhase(t *testing.T) {
-	p := newProject("alpha", "default", "Running")
-	m := newMilestone("m1", "default", "alpha", "Running")
-	m.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 5000}
-	ph := newPhase("p1", "default", "m1", "Running")
-	ph.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 2000}
-	pl := newPlan("pl1", "default", "p1", "Running")
-	tsk := newTask("t1", "default", "pl1", 700)
-
-	_, router := newHandler(t, p, m, ph, pl, tsk)
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	var detail projectDetail
-	if err := json.NewDecoder(resp.Body).Decode(&detail); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-
-	if len(detail.Milestones) != 1 || detail.Milestones[0].Envelope == nil {
-		t.Fatalf("expected milestone envelope present; got %+v", detail.Milestones)
-	}
-	if got := detail.Milestones[0].Envelope; got.AllocatedCents != 5000 || got.SettledCents != 700 {
-		t.Errorf("milestone envelope=%+v, want allocated=5000 settled=700", got)
-	}
-
-	if len(detail.Phases) != 1 || detail.Phases[0].Envelope == nil {
-		t.Fatalf("expected phase envelope present; got %+v", detail.Phases)
-	}
-	if got := detail.Phases[0].Envelope; got.AllocatedCents != 2000 || got.SettledCents != 700 {
-		t.Errorf("phase envelope=%+v, want allocated=2000 settled=700", got)
-	}
-}
-
-// TestEnvelopeUnsetOmitsTheKey covers the plan's D-62-11c contract: a
-// Milestone/Phase with no spec.budget set carries no `envelope` key at all
-// (never a zeroed {0,0,0} object).
-func TestEnvelopeUnsetOmitsTheKey(t *testing.T) {
-	p := newProject("alpha", "default", "Running")
-	m := newMilestone("m1", "default", "alpha", "Running") // Spec.Budget left nil
-	ph := newPhase("p1", "default", "m1", "Running")       // Spec.Budget left nil
-
-	_, router := newHandler(t, p, m, ph)
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	var raw map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-
-	milestones, _ := raw["milestones"].([]any)
-	m0, _ := milestones[0].(map[string]any)
-	if _, ok := m0["envelope"]; ok {
-		t.Errorf("milestone envelope present with no spec.budget set, want omitted; got %v", m0["envelope"])
-	}
-	phases, _ := raw["phases"].([]any)
-	ph0, _ := phases[0].(map[string]any)
-	if _, ok := ph0["envelope"]; ok {
-		t.Errorf("phase envelope present with no spec.budget set, want omitted; got %v", ph0["envelope"])
-	}
-}
-
-// TestPlanHasNoEnvelope covers the plan's behavior: a Plan never carries an
-// envelope key (envelopes are Milestone/Phase only, OVR-03) — even when the
-// Plan's ancestor Phase has a budget set.
-func TestPlanHasNoEnvelope(t *testing.T) {
-	p := newProject("alpha", "default", "Running")
-	m := newMilestone("m1", "default", "alpha", "Running")
-	ph := newPhase("p1", "default", "m1", "Running")
-	ph.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 2000}
-	pl := newPlan("pl1", "default", "p1", "Running")
-
-	_, router := newHandler(t, p, m, ph, pl)
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	var raw map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-
-	plans, _ := raw["plans"].([]any)
-	if len(plans) != 1 {
-		t.Fatalf("plans len=%d, want 1", len(plans))
-	}
-	pl0, _ := plans[0].(map[string]any)
-	if _, ok := pl0["envelope"]; ok {
-		t.Errorf("Plan carries an envelope key, want never present (OVR-03); got %v", pl0["envelope"])
-	}
-}
-
-// TestNoOversightStatePayloadUnchanged covers the plan's byte-identity
-// contract: for a project with no oversight state (no conditions, no
-// budget envelopes set anywhere), the existing projectSummary/budgetSummary
-// shapes and childRef shapes are unchanged from the pre-Phase-62-11 payload
-// — no new keys appear anywhere.
-func TestNoOversightStatePayloadUnchanged(t *testing.T) {
-	p := newProject("alpha", "default", "Running")
-	m := newMilestone("m1", "default", "alpha", "Running")
-	ph := newPhase("p1", "default", "m1", "Running")
-	pl := newPlan("pl1", "default", "p1", "Running")
-
-	_, router := newHandler(t, p, m, ph, pl)
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	var raw map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-
-	// Top-level project fields untouched.
-	for _, field := range []string{"name", "namespace", "phase", "activeMilestoneCount", "budget", "blockingConditions", "milestones", "phases", "plans"} {
-		if _, ok := raw[field]; !ok {
-			t.Errorf("missing pre-existing field %q", field)
-		}
-	}
-
-	for _, group := range []string{"milestones", "phases", "plans"} {
-		items, _ := raw[group].([]any)
-		if len(items) != 1 {
-			t.Fatalf("%s len=%d, want 1", group, len(items))
-		}
-		entry, _ := items[0].(map[string]any)
-		for _, newField := range []string{"blockingConditions", "envelope"} {
-			if _, ok := entry[newField]; ok {
-				t.Errorf("%s[0] carries new field %q with no oversight state set, want omitted; got %v", group, newField, entry)
-			}
-		}
-		for _, field := range []string{"name", "namespace", "phase", "parent"} {
-			if _, ok := entry[field]; !ok {
-				t.Errorf("%s[0] missing pre-existing field %q", group, field)
-			}
-		}
-	}
-}
-
-// TestNoRefundKeyInPayload covers D-16/62-UI-SPEC's explicit exclusion:
-// refunds live on spans only, never in a GET payload — no `refund` key
-// appears anywhere in the marshalled response, even with oversight state
-// present.
-func TestNoRefundKeyInPayload(t *testing.T) {
-	p := newProject("alpha", "default", "Running")
-	m := newMilestone("m1", "default", "alpha", "Running")
-	m.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 5000}
-	m.Status.Conditions = []metav1.Condition{trueCondition("RescopeHold", "GoalRevised", "re-planning")}
-	ph := newPhase("p1", "default", "m1", "Running")
-	ph.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 2000}
-	ph.Status.Conditions = []metav1.Condition{trueCondition("BudgetExhausted", "SubtreeBudgetExhausted", "envelope exhausted")}
-
-	_, router := newHandler(t, p, m, ph)
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	if strings.Contains(strings.ToLower(string(body)), "refund") {
-		t.Errorf("response body contains a refund key/value, want none:\n%s", string(body))
-	}
-}
-
-// --- Bounded fail-open spend index (Phase 62-17, T-62-17-02) ---
-//
-// The Phase 62 UAT blocker: buildDetail's SubtreeSpendIndex call runs
-// through the cache-backed client, and a List against an informer that
-// cannot sync (e.g. an RBAC regression) blocks on cache-sync forever rather
-// than returning an error — turning a missing read permission into a dead
-// endpoint instead of a degraded response. These tests pin the fix: a
-// bounded per-request timeout makes the pre-existing `spendIdx = nil` error
-// branch in buildDetail reachable.
-
-// TestGetProjectDetail_JobsInformerStalled_DegradesToEnvelopesOmitted is the
-// core regression: a stalled Jobs informer must degrade the response to
-// envelopes-omitted, not hang the whole detail surface.
-func TestGetProjectDetail_JobsInformerStalled_DegradesToEnvelopesOmitted(t *testing.T) {
-	p := newProject("alpha", "default", "Running")
-	m := newMilestone("m1", "default", "alpha", "Running")
-	m.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 5000}
-	ph := newPhase("p1", "default", "m1", "Running")
-	ph.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 2000}
-
-	base := newFakeClientForProjects(t, p, m, ph)
-	h := &ProjectsHandler{
-		Client:            stalledJobsListClient(base),
-		Log:               testr.New(t),
-		SpendIndexTimeout: 50 * time.Millisecond,
-	}
-	router := newRouterFor(h)
-
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status=%d, want 200", resp.StatusCode)
-	}
-
-	var raw map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-
-	milestones, _ := raw["milestones"].([]any)
-	if len(milestones) != 1 {
-		t.Fatalf("milestones len=%d, want 1", len(milestones))
-	}
-	m0, _ := milestones[0].(map[string]any)
-	if got := m0["name"]; got != "m1" {
-		t.Errorf("milestone name=%v, want m1", got)
-	}
-	if _, ok := m0["envelope"]; ok {
-		t.Errorf("milestone envelope present with a stalled Jobs informer, want omitted; got %v", m0["envelope"])
-	}
-
-	phases, _ := raw["phases"].([]any)
-	if len(phases) != 1 {
-		t.Fatalf("phases len=%d, want 1", len(phases))
-	}
-	ph0, _ := phases[0].(map[string]any)
-	if got := ph0["name"]; got != "p1" {
-		t.Errorf("phase name=%v, want p1", got)
-	}
-	if _, ok := ph0["envelope"]; ok {
-		t.Errorf("phase envelope present with a stalled Jobs informer, want omitted; got %v", ph0["envelope"])
-	}
-}
-
-// TestGetProjectDetail_JobsInformerStalled_ReturnsWithinBudget is the
-// assertion that fails today: without a bound, the stalled List blocks
-// buildDetail forever and the request never completes.
-func TestGetProjectDetail_JobsInformerStalled_ReturnsWithinBudget(t *testing.T) {
-	p := newProject("alpha", "default", "Running")
-	base := newFakeClientForProjects(t, p)
-	h := &ProjectsHandler{
-		Client:            stalledJobsListClient(base),
-		Log:               testr.New(t),
-		SpendIndexTimeout: 50 * time.Millisecond,
-	}
-	router := newRouterFor(h)
-
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	httpClient := &http.Client{Timeout: 2 * time.Second}
-	start := time.Now()
-	resp, err := httpClient.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v (did not return within the 2s client timeout)", err)
-	}
-	defer resp.Body.Close()
-	if elapsed := time.Since(start); elapsed >= 2*time.Second {
-		t.Errorf("request took %s, want well under 2s", elapsed)
-	}
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("status=%d, want 200", resp.StatusCode)
-	}
-}
-
-// TestGetProjectDetail_JobsReaderBypassesStalledInformerCache pins the WR-01
-// root fix: the Jobs List rides h.JobsReader (production: the manager's
-// direct APIReader) instead of the cache-backed Client, so a Jobs informer
-// that cannot sync — the Phase 62 UAT failure mode — costs NOTHING: no
-// informer ever starts, the cache-sync-gated liveness/readiness probes never
-// flip, and the envelope figures stay PRESENT because the direct read never
-// touches the cache. The Client here stalls every JobList forever; only a
-// Jobs read routed through JobsReader can produce an envelope.
-func TestGetProjectDetail_JobsReaderBypassesStalledInformerCache(t *testing.T) {
-	p := newProject("alpha", "default", "Running")
-	m := newMilestone("m1", "default", "alpha", "Running")
-	m.Spec.Budget = &tidev1alpha3.BudgetEnvelope{AllocatedCents: 5000}
-
-	base := newFakeClientForProjects(t, p, m)
-	h := &ProjectsHandler{
-		Client:            stalledJobsListClient(base),
-		JobsReader:        base,
-		Log:               testr.New(t),
-		SpendIndexTimeout: 50 * time.Millisecond,
-	}
-	router := newRouterFor(h)
-
-	srv := httptest.NewServer(router)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/api/v1/projects/alpha?namespace=default")
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status=%d, want 200", resp.StatusCode)
-	}
-
-	var raw map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-
-	milestones, _ := raw["milestones"].([]any)
-	if len(milestones) != 1 {
-		t.Fatalf("milestones len=%d, want 1", len(milestones))
-	}
-	m0, _ := milestones[0].(map[string]any)
-	env, ok := m0["envelope"].(map[string]any)
-	if !ok {
-		t.Fatalf("milestone envelope absent — the Jobs List rode the stalled cache-backed Client instead of JobsReader")
-	}
-	if got := env["allocatedCents"]; got != float64(5000) {
-		t.Errorf("envelope allocatedCents=%v, want 5000", got)
-	}
-}
-
-// TestSpendIndexTimeoutDefaultsWhenZero pins the zero-value contract: a
-// handler with SpendIndexTimeout unset resolves to the package default, so
-// production wiring (main.go) needs no explicit value and a zero can never
-// mean an already-expired context.
-func TestSpendIndexTimeoutDefaultsWhenZero(t *testing.T) {
-	h := &ProjectsHandler{}
-	if got := h.spendIndexTimeout(); got != defaultSpendIndexTimeout {
-		t.Errorf("spendIndexTimeout()=%s, want default %s", got, defaultSpendIndexTimeout)
-	}
-}
-
-func TestProjectReadModelPreservesUIDsAndRejectsStaleLineage(t *testing.T) {
-	p := newProject("alpha", "default", "Running")
-	p.UID = "current-project"
-	m := newMilestone("m", "default", p.Name, "Running")
-	m.UID = "current-milestone"
-	ph := newPhase("phase", "default", m.Name, "Running")
-	ph.UID = "current-phase"
-	pl := newPlan("plan", "default", ph.Name, "Running")
-	pl.UID = "current-plan"
-	stale := newMilestone("old", "default", p.Name, "Running")
-	stale.Labels = map[string]string{"tideproject.k8s/project-uid": "deleted-project"}
-	stalePhase := newPhase("old-phase", "default", m.Name, "Running")
-	stalePhase.OwnerReferences = []metav1.OwnerReference{{Kind: "Milestone", Name: m.Name, UID: "deleted-milestone"}}
-	_, router := newHandler(t, p, m, ph, pl, stale, stalePhase)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/projects/alpha?namespace=default", nil))
-	if w.Code != 200 {
-		t.Fatalf("GET failed: %s", w.Body.String())
-	}
-	var got projectDetail
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.UID != string(p.UID) || len(got.Milestones) != 1 || len(got.Phases) != 1 || len(got.Plans) != 1 {
-		t.Fatalf("incorrect identity/tree: %+v", got)
-	}
-	for _, pair := range []struct {
-		got         childRef
-		uid, parent string
-	}{{got.Milestones[0], string(m.UID), string(p.UID)}, {got.Phases[0], string(ph.UID), string(m.UID)}, {got.Plans[0], string(pl.UID), string(ph.UID)}} {
-		if pair.got.UID != pair.uid || pair.got.ParentUID != pair.parent {
-			t.Errorf("lost UID binding: %+v", pair.got)
-		}
-	}
-	w = httptest.NewRecorder()
-	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/projects", nil))
-	var list []projectSummary
-	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
-		t.Fatal(err)
-	}
-	if len(list) != 1 || list[0].UID != string(p.UID) || list[0].ActiveMilestoneCount != 1 {
-		t.Fatalf("stale milestone inflated list: %+v", list)
-	}
 }
