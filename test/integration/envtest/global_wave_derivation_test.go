@@ -185,6 +185,20 @@ var _ = Describe("Global Wave Derivation", Label("envtest"), func() {
 		for i := range pvcs.Items {
 			_ = k8sClient.Delete(ctx, &pvcs.Items[i])
 		}
+		// Wave deletion waits on its finalizer, and the Project may derive a
+		// Wave again until its Tasks are gone: the next spec starts only once
+		// no Wave or Task of this one remains, so none of its assertions sees one.
+		Eventually(func(g Gomega) {
+			waves := &tideprojectv1alpha3.WaveList{}
+			g.Expect(k8sClient.List(ctx, waves, client.InNamespace(globalWaveNamespace))).To(Succeed())
+			for i := range waves.Items {
+				_ = k8sClient.Delete(ctx, &waves.Items[i])
+			}
+			tasks := &tideprojectv1alpha3.TaskList{}
+			g.Expect(k8sClient.List(ctx, tasks, client.InNamespace(globalWaveNamespace))).To(Succeed())
+			g.Expect(waves.Items).To(BeEmpty())
+			g.Expect(tasks.Items).To(BeEmpty())
+		}, "30s", "250ms").Should(Succeed())
 	})
 
 	// GlobalDag (EXEC-01): after applying the multi-plan Project, the derivation
