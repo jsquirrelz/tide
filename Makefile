@@ -121,6 +121,10 @@ test-stage-race: ## Run uncached Stage and Stage/Native controller race tests se
 test-prelive: setup-envtest ## Run the pre-live gate over the product paths live qualification exercises (PRELIVE_GROUPS="controller envtest" narrows it); see hack/scripts/run_prelive.py.
 	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" python3 hack/scripts/run_prelive.py $(PRELIVE_GROUPS)
 
+.PHONY: test-fast
+test-fast: manifests generate fmt demo-fixture setup-envtest ## Default developer loop: every per-push group concurrently within the CPU budget (TEST_FAST_CPUS), without race, kind, heavy or leader-election specs; see hack/scripts/run_test_fast.py.
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" python3 hack/scripts/run_test_fast.py $(TEST_FAST_GROUPS)
+
 .PHONY: test-leader-election
 test-leader-election: manifests generate fmt vet setup-envtest ## Run the slow CTRL-03 leader-election envtest (~60s; excluded from `make test`).
 	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -run '^TestControllers$$' -timeout 180s -v -ginkgo.focus="Leader Election"

@@ -213,9 +213,11 @@ class Processes:
         with self.lock:
             self.stopped = True
             for process in self.running.values():
+                # macOS answers EPERM for a group that has exited but is not
+                # yet reaped.
                 try:
                     os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
+                except (ProcessLookupError, PermissionError):
                     pass
             self.lock.notify_all()
 
@@ -278,12 +280,13 @@ def run(title, selected, directory, env, fail_fast=False, budget=None, costs=Non
     return 0 if success else 1
 
 
-def main():
+def prerequisites(target):
+    """The watchdog, worker interpreter and npm a gate needs, or exit naming the gap."""
     timeout = shutil.which("timeout") or shutil.which("gtimeout")
     if not timeout:
-        raise SystemExit("Install GNU timeout or gtimeout to run the pre-live gate.")
+        raise SystemExit(f"Install GNU timeout or gtimeout to run make {target}.")
     if not os.environ.get("KUBEBUILDER_ASSETS"):
-        raise SystemExit("Set KUBEBUILDER_ASSETS (make test-prelive does).")
+        raise SystemExit(f"Set KUBEBUILDER_ASSETS (make {target} does).")
     python = os.environ.get("PRELIVE_PYTHON", str(ROOT / "cmd/tide-langgraph-verifier/.venv/bin/python"))
     if not Path(python).exists():
         raise SystemExit(f"No worker interpreter at {python}: run make test-langgraph-verifier or set PRELIVE_PYTHON.")
@@ -292,26 +295,46 @@ def main():
     npm = shutil.which("npm")
     if not npm:
         raise SystemExit("Install npm to run the dashboard tests.")
+    return timeout, python, npm
+
+
+def log_directory(prefix):
     root = ROOT / ".acceptance-runs"
     root.mkdir(exist_ok=True)
-    directory = Path(tempfile.mkdtemp(prefix="prelive-", dir=root))
+    directory = Path(tempfile.mkdtemp(prefix=prefix, dir=root))
     print(f"Logs: {directory}", flush=True)
+    return directory
+
+
+def choose(selected, only, gate):
+    """Keep the groups named, by full name or by the prefix before the first dash."""
+    if not only:
+        return selected
+    unknown = set(only) - {name.split("-")[0] for name, *_ in selected} - {name for name, *_ in selected}
+    if unknown:
+        raise SystemExit(f"unknown {gate} group: {', '.join(sorted(unknown))}")
+    return [g for g in selected if g[0] in only or g[0].split("-")[0] in only]
+
+
+def announce(selected):
+    for name, _, cwd, command in selected:
+        print(f"{name}: (cd {cwd.relative_to(ROOT) or '.'}) {shlex.join(command)[:400]}", flush=True)
+
+
+def main():
+    timeout, python, npm = prerequisites("test-prelive")
+    directory = log_directory("prelive-")
     env = {**os.environ, "GOFLAGS": os.environ.get("GOFLAGS", "-p=4")}
     fail_fast = "--fail-fast" in sys.argv[1:]
-    selected = groups(timeout, python, npm, directory)
-    only = [name for name in sys.argv[1:] if not name.startswith("-")]
-    if only:
-        unknown = set(only) - {name.split("-")[0] for name, *_ in selected} - {name for name, *_ in selected}
-        if unknown:
-            raise SystemExit(f"unknown pre-live group: {', '.join(sorted(unknown))}")
-        selected = [g for g in selected if g[0] in only or g[0].split("-")[0] in only]
+    selected = choose(groups(timeout, python, npm, directory),
+                      [name for name in sys.argv[1:] if not name.startswith("-")], "pre-live")
     if fail_fast:
         selected = [(name, kind, cwd, command + ["-failfast"] if kind == "go" else
                      [*command[:5], "--fail-fast", *command[5:]] if kind == "ginkgo" else command)
                     for name, kind, cwd, command in selected]
-    for name, _, cwd, command in selected:
-        print(f"{name}: (cd {cwd.relative_to(ROOT) or '.'}) {shlex.join(command)[:400]}", flush=True)
+    announce(selected)
     return run("pre-live gate", selected, directory, env, fail_fast)
+
 
 if __name__ == "__main__":
     sys.exit(main())

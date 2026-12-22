@@ -156,6 +156,22 @@ class Runner(unittest.TestCase):
         (big_start, big_end), (small_start, small_end) = spans["big"], spans["small"]
         self.assertTrue(small_start >= big_end or big_start >= small_end)
 
+    def test_stop_tolerates_a_group_that_refuses_signals_after_exit(self):
+        processes = run_prelive.Processes()
+        process = processes.start("done", [sys.executable, "-c", "pass"])
+        process.wait()
+        original = run_prelive.os.killpg
+
+        def refuse(pgid, sig):
+            raise PermissionError(1, "Operation not permitted")
+
+        run_prelive.os.killpg = refuse
+        try:
+            processes.stop()
+        finally:
+            run_prelive.os.killpg = original
+        self.assertTrue(processes.stopped)
+
     def test_any_failed_group_fails_the_gate(self):
         code, _, summary, out = self.run_groups([("good", 0), ("bad", 1)], None, {})
         self.assertEqual(code, 1)

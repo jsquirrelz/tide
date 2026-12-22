@@ -1,0 +1,124 @@
+"""Offline checks for the default test loop's groups and tiering."""
+
+from pathlib import Path
+import re
+import unittest
+
+if __package__:
+    from . import run_prelive, run_test_fast as fast
+else:
+    import run_prelive
+    import run_test_fast as fast
+
+MODULE = "github.com/jsquirrelz/tide/"
+LISTED = [MODULE + p for p in ("api/v1alpha3", "cmd/manager", "internal/budget", "internal/controller",
+                               "internal/stage", "pkg/git", "pkg/gitfake", "test/e2e",
+                               "test/integration/envtest", "test/integration/kind")]
+
+
+def selected(fail_fast=False):
+    return fast.groups("timeout", "python", "npm", "ginkgo", Path("/logs"), ["unit-package"], fail_fast)
+
+
+def by_name(fail_fast=False):
+    return {name: command for name, _, _, command in selected(fail_fast)}
+
+
+class Packages(unittest.TestCase):
+    def test_unit_matches_test_only_and_leaves_owned_and_full_gate_packages_out(self):
+        unit = fast.go_packages(LISTED)
+        self.assertEqual(unit, [MODULE + p for p in ("api/v1alpha3", "cmd/manager", "internal/budget", "pkg/gitfake")])
+
+    def test_a_missing_owned_package_fails_closed(self):
+        with self.assertRaises(SystemExit):
+            fast.go_packages([p for p in LISTED if not p.endswith("internal/stage")])
+
+    def test_makefile_runs_the_loop(self):
+        makefile = (fast.ROOT / "Makefile").read_text()
+        recipe = re.search(r"^test-fast:[^\n]*\n((?:\t[^\n]*\n)+)", makefile, re.M)
+        self.assertIsNotNone(recipe)
+        self.assertIn("hack/scripts/run_test_fast.py", recipe.group(1))
+
+
+class Controller(unittest.TestCase):
+    def declared(self):
+        names = set()
+        for path in (fast.ROOT / "internal/controller").glob("*_test.go"):
+            names.update(re.findall(r"^func (Test\w+)\(t \*testing\.T\)", path.read_text(), re.M))
+        return names
+
+    def test_ginkgo_suite_and_plain_tests_split_exactly(self):
+        commands = by_name()
+        specs, plain = commands["controller-specs"], commands["controller-tests"]
+        run = re.compile(next(a for a in specs if a.startswith("-test.run=")).split("=", 1)[1])
+        skip = re.compile(plain[plain.index("-skip") + 1])
+        names = self.declared()
+        self.assertIn(fast.GINKGO_TEST, names)
+        for name in names:
+            self.assertNotEqual(bool(run.search(name)), not skip.search(name), name)
+        self.assertEqual({n for n in names if run.search(n)}, {fast.GINKGO_TEST})
+
+    def test_specs_run_in_parallel_processes_without_heavy_or_leader_election(self):
+        specs = by_name()["controller-specs"]
+        self.assertIn(f"--procs={fast.CONTROLLER_PROCS}", specs)
+        self.assertGreater(fast.CONTROLLER_PROCS, 1)
+        self.assertIn("--label-filter=!heavy", specs)
+        # The prebuilt suite runs from its package directory, where envtest finds config/.
+        self.assertIn(fast.CONTROLLER_BINARY, specs)
+        self.assertEqual(Path(fast.CONTROLLER_BINARY).parent, Path("internal/controller"))
+        self.assertIn("-test.short", specs[specs.index("--"):])
+        labels = set()
+        for path in (fast.ROOT / "internal/controller").glob("*_test.go"):
+            labels.update(re.findall(r'Label\("([^"]+)"', path.read_text()))
+        self.assertIn("heavy", labels)
+
+    def test_fail_fast_reaches_every_runner(self):
+        for name, kind, _, command in selected(fail_fast=True):
+            flag = {"go": "-failfast", "ginkgo": "--fail-fast", "pytest": "-x"}.get(kind)
+            if flag:
+                self.assertIn(flag, command, name)
+
+
+class Groups(unittest.TestCase):
+    def test_every_group_has_a_cost_within_a_six_core_host(self):
+        names = [name for name, *_ in selected()]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(set(names), set(fast.COSTS))
+        self.assertTrue(all(1 <= fast.COSTS[name] <= 6 for name in names))
+        self.assertEqual(names[0], "controller-specs")
+
+    def test_workers_shard_the_whole_verifier_suite(self):
+        shards = [command for name, command in by_name().items() if name.startswith("worker-")]
+        self.assertEqual(len(shards), fast.WORKER_SHARDS)
+        ids = [arg for command in shards for arg in command if "::" in arg]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual({i.split("::")[0] for i in ids}, set(fast.verifier_tests()))
+        self.assertIn("verifier/tests/test_pricing.py::TestTable", ids)
+
+    def test_no_group_runs_race_or_kind(self):
+        for name, _, _, command in selected():
+            self.assertNotIn("-race", command, name)
+            self.assertFalse(any("integration/kind" in arg for arg in command), name)
+
+    def test_full_gate_targets_still_run_the_excluded_tiers(self):
+        makefile = (fast.ROOT / "Makefile").read_text()
+        api = re.search(r"^test-controller-api:[^\n]*\n\t([^\n]*)", makefile, re.M).group(1)
+        self.assertIn("-run '^TestControllers$$'", api)
+        self.assertNotIn("-short", api)
+        self.assertNotIn("label-filter", api)
+        self.assertRegex(makefile, r"(?m)^test-stage-race:")
+        self.assertRegex(makefile, r"(?m)^test-int-kind:")
+
+
+class Shared(unittest.TestCase):
+    def test_choose_by_name_or_prefix(self):
+        groups = selected()
+        self.assertEqual([g[0] for g in run_prelive.choose(groups, ["controller"], "test-fast")],
+                         ["controller-specs", "controller-tests"])
+        self.assertEqual(len(run_prelive.choose(groups, ["worker"], "test-fast")), fast.WORKER_SHARDS)
+        with self.assertRaises(SystemExit):
+            run_prelive.choose(groups, ["nope"], "test-fast")
+
+
+if __name__ == "__main__":
+    unittest.main()
