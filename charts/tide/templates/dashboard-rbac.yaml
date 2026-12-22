@@ -27,11 +27,7 @@ rules:
   resources:
   - projects
   - stages
-  - milestones
-  - phases
-  - plans
   - tasks
-  - waves
   verbs:
   - get
   - list
