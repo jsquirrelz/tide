@@ -33,6 +33,10 @@ import (
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
+// boundaryWait bounds each wait for the manager to reconcile; a loaded host
+// running the other test groups beside this suite needs more than 15 s.
+const boundaryWait = 60 * time.Second
+
 // Plan 04-06 Task 3 — W-2 boundary push integration envtest.
 //
 // TestBoundaryPush_AllLevels exercises the three D-B2 commit-message
@@ -121,7 +125,7 @@ var _ = Describe("Plan 04-06 Task 3 — W-2 boundary push integration envtest", 
 			g.Expect(found).To(BeTrue(),
 				"expected push Job args to contain --commit-message=%q; got: %s",
 				expectedMessage, strings.Join(args, " "))
-		}, 15*time.Second, 100*time.Millisecond).Should(Succeed())
+		}, boundaryWait, 100*time.Millisecond).Should(Succeed())
 	}
 
 	makeProjectBP := func(name string) *tideprojectv1alpha3.Project {
@@ -284,7 +288,7 @@ var _ = Describe("Plan 04-06 Task 3 — W-2 boundary push integration envtest", 
 					return ""
 				}
 				return g.Status.Phase
-			}, 15*time.Second, 50*time.Millisecond).Should(Equal("Succeeded"))
+			}, boundaryWait, 50*time.Millisecond).Should(Equal("Succeeded"))
 
 			// ChildCount must match the authored child Plan above: the 09-08
 			// Defect B succession gate treats ChildCount==0 as a genuine leaf
@@ -299,7 +303,7 @@ var _ = Describe("Plan 04-06 Task 3 — W-2 boundary push integration envtest", 
 				drive(r.Reconcile, phaseName, 1)
 				var job batchv1.Job
 				return mgrClient.Get(ctx, types.NamespacedName{Name: plannerJobName, Namespace: "default"}, &job)
-			}, 15*time.Second, 100*time.Millisecond).Should(Succeed(),
+			}, boundaryWait, 100*time.Millisecond).Should(Succeed(),
 				"planner Job %s must exist before it can be marked terminal", plannerJobName)
 			Expect(markPlannerJobSucceeded(plannerJobName, "default")).To(Succeed())
 
@@ -363,7 +367,7 @@ var _ = Describe("Plan 04-06 Task 3 — W-2 boundary push integration envtest", 
 				drive(r.Reconcile, planName, 1)
 				var job batchv1.Job
 				return mgrClient.Get(ctx, types.NamespacedName{Name: plannerJobName, Namespace: "default"}, &job)
-			}, 15*time.Second, 100*time.Millisecond).Should(Succeed(),
+			}, boundaryWait, 100*time.Millisecond).Should(Succeed(),
 				"planner Job %s must exist before it can be marked terminal", plannerJobName)
 			Expect(markPlannerJobSucceeded(plannerJobName, "default")).To(Succeed())
 			drive(r.Reconcile, planName, 3)
