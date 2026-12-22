@@ -168,6 +168,12 @@ class ProducerOwnershipRegressions(unittest.TestCase):
    with self.subTest(expected=expected),self.assertRaises(run.Failure) as caught:p.call(args,seconds=seconds)
    self.assertRegex(str(caught.exception),expected+': w* ?Error: failing closed: connect: connection refused$');self.assertLessEqual(len(str(caught.exception)),run.STDERR_MESSAGE+40)
   self.assertEqual(p.call([sys.executable,'-c','import sys;sys.stderr.write("e"*200000);print("out")']),b'out\n')
+ def test_a_json_reader_names_exit_and_stderr_when_stdout_is_not_json(self):
+  # ship-c885b618: the audit refused a stale snapshot on stderr and exit 2; the run kept only a bare JSONDecodeError.
+  p=run.Processes();refuse='import sys;sys.stderr.write("invalid bounded typed snapshot\\n");raise SystemExit(2)'
+  with self.assertRaises(run.Failure) as caught:p.call([sys.executable,'-c',refuse],allow_nonzero=True,json_output=True)
+  self.assertEqual(str(caught.exception),'direct process output is not JSON (exit 2): invalid bounded typed snapshot')
+  self.assertEqual(p.call([sys.executable,'-c','print(\'{"pass": false}\');raise SystemExit(1)'],allow_nonzero=True,json_output=True),b'{"pass": false}\n')
 
 class ConcreteBackendIntegration(unittest.TestCase):
  """Real collector/parser/receiver/native CLI; transport alone is synthetic."""

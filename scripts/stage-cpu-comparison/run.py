@@ -220,8 +220,9 @@ class Processes:
    if p.stderr:p.stderr.close()
    if p.stdin is not None and not p.stdin.closed:p.stdin.close()
    self.receipts.append(dict(pid=p.pid,actualWaitExit=p.returncode,seconds=self.clock()-start,state=state,waitState='observed' if p.returncode is not None else 'UNKNOWN',absoluteDeadline=hard,descendantExits='UNKNOWN'))
- def call(self,args,seconds=30,input_bytes=None,limit=64*1024**2,allow_nonzero=False):
+ def call(self,args,seconds=30,input_bytes=None,limit=64*1024**2,allow_nonzero=False,json_output=False):
   # A refusal names the last STDERR_MESSAGE characters of the STDERR_TAIL bytes kept of the command's stderr.
+  # json_output refuses stdout that is not JSON, naming the exit status, so a reader's own refusal is never a bare parse error.
   start=self.clock();hard,work=self.limits(seconds);p=None;result=bytearray();errors=bytearray();state='FAIL'
   def said(text):
    tail=' '.join(bytes(errors).decode(errors='replace').split())[-STDERR_MESSAGE:]
@@ -258,6 +259,9 @@ class Processes:
    except subprocess.TimeoutExpired:raise Failure(said('direct process work deadline'))
    while p.stderr in streams and self.clock()<work and select.select([p.stderr],[],[],0)[0] and read(p.stderr):pass
    if status and not allow_nonzero:raise Failure(said('direct process nonzero exit'))
+   if json_output:
+    try:json.loads(result)
+    except ValueError:raise Failure(said('direct process output is not JSON (exit '+str(status)+')')) from None
    state='PASS' if status==0 else 'FAIL';return bytes(result)
   finally:
    if p is not None:self.finish(p,hard,start,state)
@@ -545,7 +549,7 @@ class KubernetesBackend:
   path=self.retain('audit-input-'+str(index)+'-'+str(sequence)+'.json',raw(snapshot))
   audit_args=[str(self.audit),'--repo',str(repo),'--snapshot',str(path)]
   if DIFFERENT_DEPTH:audit_args.append('--different-depth')
-  output=self.processes.call(audit_args,seconds=min(30,max(.001,deadline-self.clock())),limit=1024**2,allow_nonzero=True)
+  output=self.processes.call(audit_args,seconds=min(30,max(.001,deadline-self.clock())),limit=1024**2,allow_nonzero=True,json_output=True)
   result=json.loads(output);validate_audit_result(result);self.retain('audit-result-'+str(index)+'-'+str(sequence)+'.json',output)
   self.retire_native(index,sequence,manifest,archive_store)
   return result
