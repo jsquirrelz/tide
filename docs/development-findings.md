@@ -5,6 +5,8 @@ the implemented ledger/adapter and the subsequent checked configuration and
 scheduled-collector, recovery/trust and HTTP/2 qualification (2026-09-10); historical observations remain
 evidence, not a list of still-missing features. “Component-qualified” does not clear M0–M3.
 
+Note 2026-12-22: findings that name Milestone, Phase, Plan or Wave reconcilers describe code since removed with that hierarchy ([legacy-hierarchy-removal.md](design/tide-reimagined/legacy-hierarchy-removal.md)); Stages are the only execution model.
+
 ## Current priorities
 
 The checked configuration/lifecycle prerequisite and the subsequent cold recovery,

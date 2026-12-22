@@ -162,7 +162,8 @@ The development configuration replaces the six retained Go source overlays:
   an empty or invalid namespace fails startup before manager construction.
 - Project, Stage and Task webhooks admit new Stage work only in that namespace.
   Foreign material changes and new revision seals remain held; metadata/status
-  recovery and legacy Task admission remain writable.
+  recovery remains writable. (Note 2026-12-22: legacy Task admission, writable
+  when this was recorded, is removed in every namespace; see [legacy-hierarchy-removal.md](legacy-hierarchy-removal.md).)
 - `TIDE_VERIFIER_IMAGE=<image>@sha256:<digest>` uses the existing shared verifier
   configuration for Task and Stage checks. Native runtime resolution still
   validates the pinned image, provider/model, policy and bounded caps. No

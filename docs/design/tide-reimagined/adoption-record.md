@@ -1,5 +1,7 @@
 # Adoption implementation record
 
+Note 2026-12-22: the legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). Entries below are dated history and are not rewritten. Where one describes legacy coexistence, legacy execution under the switches, rollback to legacy mode or a legacy read adapter, none of that exists now: Stages are the only execution model and the switches are an operator pause. Stage CLI commands now fence with `--generation`; `--resource-version` is accepted and ignored.
+
 ## December 16 second nested execution
 
 The [second nested run](evidence/stage-a02-nested2-b3212dca/record.json)

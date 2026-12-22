@@ -46,12 +46,14 @@ tide approve my-project --namespace team    # lists unapproved revisions; approv
 tide approve stage/my-stage --namespace team \
   --revision 2 --digest '<plan-digest>' --actor '<operator-label>' \
   --expected-uid '<stage-uid>' --project-uid '<project-uid>' \
-  --resource-version '<observed-resource-version>'
+  --generation '<observed-metadata-generation>'
 ```
 
 The command writes `status.approval` on the Stage, binding the Stage and Project
-UIDs, revision, plan digest, reviewed artifact hash and effective-policy digest,
-with an optimistic resource-version check. A rescope creates a new revision, so
+UIDs, revision, plan digest, reviewed artifact hash and effective-policy digest.
+It fences the Stage's `metadata.generation`, not its resourceVersion, which a
+running Stage's status writes change every few seconds; `--resource-version` is
+accepted and ignored with a warning. A rescope creates a new revision, so
 an older approval no longer matches it. See
 [the `approve` reference](cli.md#36-approve--signal-approval-of-a-human-gated-checkpoint)
 for flags, RBAC and listing limits.

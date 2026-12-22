@@ -1,5 +1,7 @@
 # Stage adoption implementation handoff
 
+Note 2026-12-22: the legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). Where this handoff lists legacy coexistence, rollback rehearsal or deprecation guidance as open work, read it as history: Stages are the only execution model, the admission and dispatch switches are an operator pause, and A18 is retired.
+
 ## Current continuation — 2026-10-20
 
 Read [current acceptance](current-acceptance.md), [development qualification](development-qualification.md) and the latest section of [.planning/STATE.md](../../../.planning/STATE.md) before the September snapshot below. Quick task 261020-ssx delivers bounded immutable Task proof reuse with measured admission of 26.818 → 18.237 seconds. Lint and normal tests pass; complete race qualification and full Stage/workbench adoption remain incomplete. Runtime images have not been updated to this source. Exact commands, coverage omissions, source commits and durable raw logs are linked from the current qualification record.

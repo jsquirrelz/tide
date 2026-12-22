@@ -2,7 +2,8 @@
 
 Status: goal specified; implementation completion is not claimed  
 Written: 2026-09-14  
-Authority: user request to specify the adoption goal and efficiency guidance
+Authority: user request to specify the adoption goal and efficiency guidance  
+Amended 2026-12-22: the legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). Stages are the only execution model. Legacy coexistence, a legacy read adapter and rollback to legacy mode are no longer goals; step 5, A18, A19 and the completion criteria are restated below. Other references to legacy projects describe the goal as written.
 
 ## Outcome
 
@@ -98,11 +99,11 @@ Document Milestone/Phase/Plan container APIs as deprecated compatibility surface
 
 Provide a reviewable import mapping for starting a new Stage-mode Project from retained work. Bind source Project and artifact provenance without reusing completed execution identities or charging old work again.
 
-Rehearse coexistence and rollback: stop new Stage admission/dispatch while retaining controllers and CRDs needed to settle or recover admitted work. Legacy mode must continue without double ownership. Physical legacy API removal is a separate deprecation decision after inventory and retention/export verification; it is not required for this goal.
+Rehearse the operator pause: stop new Stage admission/dispatch while retaining the controller and CRDs needed to settle or recover admitted work, then resume. The legacy hierarchy is removed rather than deprecated; stored legacy objects are refused and migrate only through reviewed `tide stage-import`.
 
 Update README, operator/CLI guidance, concepts, site map and component documentation when corresponding behavior exists. Keep production deployment approval separate from development qualification.
 
-**Exit evidence:** legacy/new coexistence tests, import examples with validated provenance, rollback rehearsal, deprecation documentation and final acceptance report.
+**Exit evidence:** import examples with validated provenance, operator pause rehearsal, removal documentation and final acceptance report.
 
 ## Required acceptance matrix
 
@@ -127,8 +128,8 @@ Each row needs an exact test or procedure, observed result and retained evidence
 | A15 | Real dispatch roster and streams cover supported roles; ancestor membership does not inflate agent totals; events are not synthesized from logs |
 | A16 | Budgets show coverage and unavailable attribution honestly; artifact/check/gate/delivery states remain distinct; copying commands never reports execution |
 | A17 | Keyboard tree and dependency-list inspection, named regions, visible focus, separator semantics, reduced motion and controlled stream announcements work in the browser |
-| A18 | Legacy links, policies, costs and original evidence survive read-model adoption; legacy and Stage projects coexist without double ownership |
-| A19 | Import starts a distinct run with source lineage; rollback stops new work while admitted work settles and legacy execution remains operable |
+| A18 | Retired 2026-12-22: it existed only to prove legacy and Stage coexistence ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)) |
+| A19 | Import starts a distinct run with source lineage; the operator pause stops new work while admitted work settles, and re-enabling resumes it |
 
 ## Evidence and completion discipline
 
@@ -138,7 +139,7 @@ Run checks required by repository guidance: after Go edits, `make lint-fix` and 
 
 Visually inspect the actual application before UI changes and after implementation at the specified viewport fixtures. Record browser console errors and interaction failures. Compare real endpoint behavior with fixture assumptions. Exercise failure and recovery paths as well as the happy path.
 
-The goal is complete only when steps 0–5 and A01–A19 have passing evidence, Stage-mode runtime qualification has cleared, required production read integrations work, legacy deprecation/coexistence/rollback are documented and verified, and no required capability is still represented only by a prototype. Explicitly out-of-scope production gates and future services remain separately recorded; do not use them to claim production deployment or to obscure unfinished adoption requirements.
+The goal is complete only when steps 0–5 and A01–A19 (A18 retired) have passing evidence, Stage-mode runtime qualification has cleared, required production read integrations work, the legacy removal and operator pause are documented and verified, and no required capability is still represented only by a prototype. Explicitly out-of-scope production gates and future services remain separately recorded; do not use them to claim production deployment or to obscure unfinished adoption requirements.
 
 ## Efficiency reminders
 

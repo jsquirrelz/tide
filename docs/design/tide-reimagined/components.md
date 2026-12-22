@@ -40,7 +40,7 @@ WorkbenchShell .tide-workbench
   StatusRegion .tide-status-region
 ```
 
-Six panels are visible in the default desktop composition. Utility panes do not require leaving the workbench. Target domain containment is Project → Stage → optional nested Stages → Tasks; dock hierarchy is only layout. The legacy adapter retains Project → Milestone → Phase → Plan → Task with explicit provenance. Waves are derived execution groups.
+Six panels are visible in the default desktop composition. Utility panes do not require leaving the workbench. Target domain containment is Project → Stage → optional nested Stages → Tasks; dock hierarchy is only layout. The Milestone → Phase → Plan hierarchy and its read adapter are removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)); the workbench refuses a legacy-topology Project. Waves are derived execution groups.
 
 The production Evidence pane currently composes `ScopeInspector` and
 `ArtifactViewer`. The inspector reads `/projects/{name}/inspector` with namespace,
@@ -48,14 +48,14 @@ Project UID and scope UID, and refreshes every five seconds. It exposes native
 conditions (including observed-generation freshness), configured boundary policy
 and its source, and the controller-resolved authored verification contract.
 Installation verification defaults and additional runtime holds are not resolved
-by this endpoint. Legacy approval is displayed as a one-shot annotation; spec
-generation is not an artifact revision. The artifact reader separately supplies
-branch, commit and path provenance. `ApprovalHandoff` offers a selectable and
-copyable exact legacy approval command only for an awaiting snapshot with the
-required Project UID anchor and resource version. Copy feedback never changes
+by this endpoint. Spec generation is not an artifact revision. The artifact
+reader separately supplies branch, commit and path provenance. `ApprovalHandoff`
+offers a selectable and copyable exact `tide approve stage/<name>` command only
+for a pending Stage revision with the required Project UID anchor; it fences the
+Stage generation, revision and plan digest. Copy feedback never changes
 observed approval state; an existing signal or unavailable identity has an
-explanation instead of an action. Revision-bound Stage approval, acceptance and
-the remaining operator handoffs are still required work.
+explanation instead of an action. Acceptance and the remaining operator
+handoffs are still required work.
 
 ## Naming and identity
 
@@ -172,8 +172,8 @@ The backend's zero-mutation contract remains in force. Native approve/resume/can
 
 ## Production relationship diagrams — 2026-09-14
 
-The legacy workbench now provides separate Containment, Planning and Execution
-views. Containment draws validated native ownership; Planning draws uniquely
+The workbench, which then read the since-removed legacy hierarchy, provided
+separate Containment, Planning and Execution views. Containment draws validated native ownership; Planning draws uniquely
 resolved declared prerequisites; Execution uses the controller's expanded Task
 read graph. Node selection uses the immutable scoped resource key. Current native
 kind/state remain visible. These diagrams do not infer scheduling authorization.

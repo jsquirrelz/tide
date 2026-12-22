@@ -9,6 +9,11 @@ paths are workspace-relative with traversal forbidden. Durations use
 where absent differs from explicit zero, false or empty. Do not default a leaf
 in admission before inheritance resolution: that would erase its source.
 
+Amended 2026-12-22: the legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). Stage mode is the
+only mode and no legacy adapter exists. The implementation record from
+"Controller planning preparation" onward describes legacy behaviour as it stood
+when each entry was written.
+
 ## StagePolicy
 
 Every top-level object below is optional. Resolve leaves outer-to-inner;
@@ -41,8 +46,7 @@ lifecycle. Stage contract immutability is per PlanBinding revision/digest;
 embedding the old locked struct and editing it in place would prevent rescope.
 The initial evaluation is distinct from maxRepairAttempts. Stage LoopStatus
 iteration counts evaluator attempts starting at 1; effectiveMaxIterations is
-1 + resolved maxRepairAttempts. Legacy counter semantics remain unchanged in
-the adapter. This explicit conversion must be covered by A07.
+1 + resolved maxRepairAttempts. This explicit conversion must be covered by A07.
 Task's current VerificationSpec and its locking semantics remain unchanged.
 
 A repairable independent Stage verdict can request the next revision
@@ -99,8 +103,8 @@ strategies; an explicit Stage capability/config entry replaces the legacy level
 selector. `Project.spec.subagent.levels.stage` is the explicit Stage dispatch
 slot for model, vendor, image, endpoint reference and provider parameters, at
 all nesting depths. It uses the existing LevelConfig schema and the same
-Project-wide/operator fallback rules. Legacy artifact-level mappings remain
-unchanged. No fallback to "phase"/"plan" based on depth is permitted. Tournament
+Project-wide/operator fallback rules. The removed `milestone`/`phase`/`plan`
+level slots no longer exist. No fallback to "phase"/"plan" based on depth is permitted. Tournament
 panel seat count is operator configuration, never planner-authored. An
 unconfigured/disabled requested capability rejects the proposal with
 CapabilityUnavailable; it must not silently fall back to single planning.
@@ -164,9 +168,9 @@ Jobs drain, except an explicit cull. Dynamic holds/budget ceilings always bind.
   targets. No embedded command with credentials or executable browser action.
 
 Stage-mode Task adds `spec.executionDependencies: []Prerequisite` (maximum 32),
-with evidence `accepted` only. Legacy `spec.dependsOn` strings remain for legacy
-Tasks; Stage-mode creation rejects populated legacy dependency strings rather
-than guessing ambiguous names. Symbolic child-key dependencies in a planner
+with evidence `accepted` only. Stage Tasks reject populated `spec.dependsOn`
+strings rather than guessing ambiguous names; the field survives only on stored
+legacy Tasks, which are refused. Symbolic child-key dependencies in a planner
 manifest are resolved to actual names/UIDs before the admission seal.
 
 ## StageStatus
@@ -318,8 +322,7 @@ own proposal is revalidated. Mode changes require this same path.
 requestedAt: Time}`; immutable once accepted for that revision. It ends the
 selected active subtree. Dependent work reports BlockedByCulledScope and needs
 rescope; culling does not waive its acceptance contract. This explicit Stage
-behavior preserves dependent evidence; legacy cull's native cascade remains
-unchanged and the adapter must disclose the distinction. Rescope creates new
+behavior preserves dependent evidence. Rescope creates new
 work after a mistaken cull; it never resurrects old execution identities.
 
 Resume targets exact Project/Stage UID and RevisionKey. It records an operator
@@ -342,14 +345,14 @@ execution IDs. Imported checks/approvals/spend remain historical source facts;
 new acceptance verifies reused candidate outputs and bills only new execution.
 Malformed, ambiguous or inaccessible source provenance fails before creation.
 
-Rollback has two independent manager configuration gates:
-`stageAdmissionEnabled` and `stageDispatchEnabled`, initially false until
-qualification. Disabling admission blocks new Stage-mode Projects and new
+The operator pause has two independent manager configuration gates:
+`stageAdmissionEnabled` and `stageDispatchEnabled`, false in the chart until
+enabled. They pause Stage work; they are not a rollback, because no other
+execution model exists. Disabling admission blocks new Projects and new
 revision seals; disabling dispatch blocks new billable Jobs. Neither disables
 reconciliation, settlement, observation, cancellation or required recovery of
 already admitted work. Do not uninstall CRDs or replace the manager with a
-binary unable to read current Stage work. Legacy dispatch remains governed by
-its existing gates. Configuration changes must be reflected in read capability
+binary unable to read current Stage work. Configuration changes must be reflected in read capability
 and condition reasons, not silently treated as an unavailable endpoint.
 
 ## Root creation and parent admission binding

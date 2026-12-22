@@ -4,7 +4,7 @@ The current concept is an adjustable, dense workspace with six simultaneous pane
 
 [Open the interactive workbench](concept.html) · [Spatial site map](sitemap.html) · [Design proposal](proposal.md) · [Component/class contract](components.md)
 
-Next adoption work: [Stage adoption specification](stage-adoption-spec.md), sequenced after the current findings patch is verified. This specifies the replacement of Milestone/Phase/Plan with optionally nested Stages; the current concept has not yet been converted.
+Adoption work: [Stage adoption specification](stage-adoption-spec.md). It specifies the replacement of Milestone/Phase/Plan with optionally nested Stages; that hierarchy is now removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). The fixture concept in this directory still shows the old hierarchy and has not been converted.
 
 Open `concept.html` directly in a browser. Keep `workbench.css` and `workbench.js` beside it; no installation or server is required.
 
@@ -25,8 +25,8 @@ The [proposal](proposal.md) distinguishes existing reads from the expanded agent
 
 ## Production workbench accounting
 
-The application’s `/workbench` route now reads current legacy scopes, dispatches,
-logs, retained Events and Project accounting. It is separate from this directory’s
+The application’s `/workbench` route reads Stage scopes, dispatches, logs,
+retained Events and Project accounting. It refuses a legacy-topology Project. It is separate from this directory’s
 fixture prototype. Full Stage adoption is still in progress; see the
 [current acceptance matrix](current-acceptance.md) for present results and the
 [adoption record](adoption-record.md) for detailed evidence and history. The

@@ -5,12 +5,15 @@ Version: stage-contract/1, 2026-09-14. Concrete policy/status/action members:
 [adoption specification](stage-adoption-spec.md); not a claim that these API
 fields are served. This record fixes the schema and semantics to review before
 Kubebuilder scaffolding. The [adoption record](adoption-record.md) owns results.
+Amended 2026-12-22: the legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). Stage mode is the
+only mode; the rows and paragraphs below that name legacy behaviour describe
+how stored objects of the removed hierarchy are classified and refused.
 
 ## API and identity
 
 Use namespaced `tideproject.k8s/v1alpha3`, kind `Stage`, plural `stages`.
-The repository currently serves this version for Project and Task. Adding a
-kind does not require changing the storage version of retained legacy kinds.
+The repository serves this version for Project, Stage and Task. Milestone,
+Phase, Plan and Wave are no longer served.
 Scaffold Stage and its webhook with Kubebuilder; never hand-write generated
 CRDs, DeepCopy code or PROJECT entries. Stage has the status subresource.
 
@@ -23,7 +26,7 @@ copied from an import. Titles are mutable display fields, not identity.
 
 | Field | Schema and meaning |
 | --- | --- |
-| `Project.spec.topologyMode` | `legacy` or `stages`; absent means legacy; immutable from creation, including the absent legacy state |
+| `Project.spec.topologyMode` | Must be `stages` on create; immutable. `legacy`, or absence, only classifies a stored Project of the removed hierarchy, which is refused with `LegacyTopologyUnsupported` |
 | `Project.spec.stageDefaults` | Optional `StagePolicy`; used only in Stage mode |
 | `Project.spec.stageLimits` | Optional tighter bounds from the limits table below |
 | `Project.spec.stageRootManifest` | Optional ArtifactRef declaring initial root proposals; absent produces one root from outcomePrompt without a Project planner Job |
@@ -40,16 +43,17 @@ copied from an import. Titles are mutable display fields, not identity.
 | `Stage.spec.budget` | Existing BudgetEnvelope shape and executor-only metering semantics |
 | `Stage.spec.concurrency` | Optional integer executor/planner/verifier ceilings, each 1–32; ancestor limits all bind |
 | `Stage.spec.cull`, `Stage.spec.rescope` | Revision-targeted cull/rescope records in stage-schema.md |
-| `Task.spec.stageRef` | Optional immutable `{name, uid, revision, planDigest, childKey}` for Stage mode |
-| `Task.spec.projectRef` | Required immutable ScopeRef in Stage mode; absent allowed for legacy records |
-| `Task.spec.planRef` | Existing immutable legacy name; becomes optional only to permit the exclusive Stage ownership alternative |
+| `Task.spec.stageRef` | Immutable `{name, uid, revision, planDigest, childKey}`; required on create |
+| `Task.spec.projectRef` | Required immutable ScopeRef whenever `stageRef` is present; absent only on stored legacy Tasks |
+| `Task.spec.planRef` | Retained only so stored legacy Tasks still describe their former parent; admission rejects a new Task that carries it |
 
-Task admits exactly one of `planRef` or `stageRef`. Legacy mode rejects
-stageRef; Stage mode rejects planRef and rejects legacy container creation.
+Task schema admits exactly one of `planRef` or `stageRef`; admission rejects
+a new Task without `stageRef`, and a stored Task without it is refused with
+`LegacyTopologyUnsupported`.
 Task retains existing prompts, file declarations, verifier contracts, repair,
 tidepool and durable execution identities. A Stage-mode Task's material
 proposal fields cannot be edited after admission; repair changes execution
-attempts, rescope replaces work. Existing legacy Task mutation rules remain.
+attempts, rescope replaces work.
 Controllers must test topology mode before claiming work, and admission must
 fail closed if the owning Project or referenced parent cannot be resolved.
 
@@ -140,7 +144,7 @@ cannot dispatch or be reactivated to bypass the active inventory check. Read
 services paginate/bound historical results independently.
 
 The fixture inventory has tiny (1 Stage/2 Tasks), depth-4, parallel, gated,
-failed, rescoped and legacy shapes. Boundary fixtures explicitly exercise 16
+failed and rescoped shapes, plus a historical legacy shape. Boundary fixtures explicitly exercise 16
 children and 256 Tasks and reject the first excess. They justify a finite,
 inspectable initial contract, not a claim of production throughput. Kind must
 qualify representative bounded parallel execution before enabling Stage mode.
@@ -225,24 +229,18 @@ child blocks the current acceptance until rescope explicitly changes the
 contract; it does not silently waive that child. Infrastructure retry, quality
 repair, integration retry and operator acceptance are distinct bounded actions.
 
-## Legacy read mapping
+## Legacy read mapping (removed)
 
-| Native kind | Stage/read capabilities preserved | Exceptions/provenance |
-| --- | --- | --- |
-| Project | Root selection, total accounting, repository/settings, holds and project verification | Remains Project; mode legacy until a distinct Stage Project is created |
-| Milestone | Stage view owning adapted Phases, planning prerequisites, human gate, boundary verification/push, envelope, cull/rescope | Fixed child kind; existing level-specific verifier/repair limits retained |
-| Phase | Stage view owning adapted Plans, dependency/gate/boundary policies, envelope, cull/rescope | Fixed child kind; no invented higher-level repair loop |
-| Plan | Executable Stage view owning Tasks, Task DAG, derived waves, integration, checks, repair/replan, inherited executor-envelope coverage | No own BudgetEnvelope field; native PLAN.md paths, UID, approval and original policies retained |
-| Task | Task selection, attempts, logs, checks, executor spend, tidepool sibling/reducer provenance | Never renamed into a Stage or charged again |
-| Wave | Derived execution grouping and integration evidence | No new authored scope; native records remain inspectable |
-| MCPGrant | Dispatch authorization/usage provenance when supported | Not a scope, agent or spend row by itself; no secret values exposed |
+This section specified a one-to-one read adapter from Milestone, Phase, Plan
+and Wave to Stage views. The hierarchy and its adapter are removed
+([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)): the dashboard answers a legacy-topology Project with 422 and the
+workbench picker disables it. Stored legacy objects keep their native records
+and recorded spend; nothing reinterprets them as Stages.
 
-Adapter identities preserve original kind and UID. Legacy title, links,
-artifacts, check/gate state and costs remain original facts. UI discloses fixed
-legacy execution hierarchy. Agent rows deduplicate durable dispatch identities
-across planner/executor/verifier/reducer/reporter; ancestor membership never
-adds agents. Read policy sources name the native source and capability, rather
-than applying Stage defaults retroactively.
+Agent rows deduplicate durable dispatch identities across
+planner/executor/verifier/reducer/reporter; ancestor membership never adds
+agents. Read policy sources name the native source and capability, rather than
+applying defaults retroactively.
 
 ## Review and qualification
 

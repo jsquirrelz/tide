@@ -2,7 +2,8 @@
 
 Status: specified for implementation after the current findings patch is verified  
 Decision date: 2026-09-13  
-Scope: product vocabulary, orchestration model, workbench, compatibility, and rollout
+Scope: product vocabulary, orchestration model, workbench, compatibility, and rollout  
+Amended 2026-12-22: the Milestone → Phase → Plan → Task → Wave hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). Stages are the only execution model. Sections 2, 3, 4.3, 5, 6, 7, 8, 9 and 10 are restated for Stages only; no legacy mode runs, coexists or serves as a rollback target.
 
 ## 1. Decision and sequencing
 
@@ -24,11 +25,11 @@ Success means:
 
 - One resource concept serves both broad outcomes and concrete execution scopes.
 - Behavior follows declared capabilities and policies, never an implicit depth number.
-- Existing projects preserve their execution and accounting semantics.
+- Stored legacy Projects keep their recorded spend and evidence. They are refused, never executed or converted.
 - A user can inspect any visible Stage in one click and see all related panes update.
 - Approval, completion, verification, integration, and deployment remain distinct facts.
 
-Non-goals for this adoption: implementing the entire WSI analytics corpus; replacing Task, agent, execution, or artifact identities; making the browser writable; changing provider pricing; live conversion of running legacy projects; automatically optimizing topology from telemetry.
+Non-goals for this adoption: implementing the entire WSI analytics corpus; replacing Task, agent, execution, or artifact identities; making the browser writable; changing provider pricing; automatic conversion of stored legacy Projects; automatically optimizing topology from telemetry.
 
 ## 3. Vocabulary
 
@@ -45,7 +46,7 @@ Non-goals for this adoption: implementing the entire WSI analytics corpus; repla
 | State | Observed lifecycle state; block reasons are explicit conditions |
 | Wave | Derived execution grouping; not a user-authored container or sequence |
 
-Reserve Stage for scope in the product and canonical telemetry. Map the WSI corpus's functional `stage` dimension to Activity without rewriting retained native records. Phase disappears from primary navigation; legacy kind and `status.phase` remain visible in technical provenance where applicable.
+Reserve Stage for scope in the product and canonical telemetry. Map the WSI corpus's functional `stage` dimension to Activity without rewriting retained native records. Phase is not a product term. Removed kinds have no read adapter: the workbench refuses a Project without `topologyMode: stages`.
 
 ## 4. Domain contract
 
@@ -88,7 +89,7 @@ The implementation must provide these semantic fields; this table is not a direc
 
 Resolve behavioral defaults from Project → ancestor Stage defaults → explicit local policy. An explicit disabled policy must differ from an absent policy. Display the effective policy and where it came from. Local overrides cannot bypass mandatory ancestor holds, concurrency ceilings, project limits, or admission constraints. Gate authorization at a parent does not implicitly authorize a separately gated child.
 
-Resolve budget and concurrency constraints across the complete applicable ancestor chain; the tightest limit binds. Do not infer behavior from depth or a hidden Milestone/Phase/Plan subtype. Legacy adapters may retain explicit source-specific policies to preserve old behavior.
+Resolve budget and concurrency constraints across the complete applicable ancestor chain; the tightest limit binds. Do not infer behavior from depth or a hidden Milestone/Phase/Plan subtype.
 
 ### 4.4 Lifecycle and completion
 
@@ -123,11 +124,11 @@ Keep the accepted dense, adjustable six-pane workbench. Stage adoption changes i
 | Logs/activity | Stage selection scopes descendant streams in one click; pinned log source remains pinned and visibly labeled |
 | Budget | Own vs descendant usage distinguished; role/model/scope breakdown only where attribution supports it |
 | Evidence/review | Plan revision, acceptance criteria, exact artifacts, required checks, gate scope and stale approval state |
-| Inspector | Effective policies, inherited source, stable IDs and legacy resource kind when present |
+| Inspector | Effective policies, inherited source and stable IDs |
 
 Example explorer row: `Checkpoint persistence · 4 agents · 7/12 Tasks verified · $18.42 executor settled · 1 gate`. Fixture values must be labeled simulated. Task verification counts do not imply Stage acceptance or deployment.
 
-Selection is keyed by Project identity and Stage identity, with optional revision/execution/artifact. A title change does not break deep links. Old Milestone/Phase/Plan links resolve to their adapted Stage selection. Agent/log pins, layout presets and saved layouts survive vocabulary adoption; migrate stored selection schema explicitly.
+Selection is keyed by Project identity and Stage identity, with optional revision/execution/artifact. A title change does not break deep links. Links to removed Milestone/Phase/Plan scopes resolve to nothing; no adapted selection exists. Agent/log pins, layout presets and saved layouts survive vocabulary adoption; migrate stored selection schema explicitly.
 
 Show outcome names in breadcrumbs. Do not show three unnamed Stage levels or imply sequential execution with numbered Stage columns. Keep persistent one-click pane restoration, keyboard resizing and accessible text alternatives to graph-only information.
 
@@ -148,36 +149,40 @@ Continue using existing dock/panel components for layout. Do not introduce separ
 
 ## 6. Compatibility and migration
 
-### Read-model adoption
+Stages are the only execution model. The decision record for the removal is [legacy-hierarchy-removal.md](legacy-hierarchy-removal.md); this section states the contract it leaves.
 
-Adapt each existing Milestone, Phase and Plan one-to-one to a Stage view. Preserve hierarchy, underlying kind/UID, policies, costs and artifact paths. This simplifies vocabulary but does not claim flexible runtime nesting. The inspector exposes capability differences; no control should imply support the source resource lacks.
+### One controller family
 
-Preserve Plan's execution-specific capabilities and Milestone/Phase's existing boundary-verification behavior in the adapter. In particular, do not grant higher-level automatic repair loops merely because the UI now shares a type.
+Every new Project declares `topologyMode: stages`; admission rejects any other value, absence included. Topology mode is immutable. The Stage, Stage Task and Stage outcome reconcilers are the only controllers that claim work; no legacy reconciler exists, so no two controller families can own the same logical work.
 
-### New runtime
+New APIs, CLI resolution, planners, reporters, dependency assembly, ownership watches, authorization, metrics and artifact readers recognize Stage. Keep the browser read-only. Stage-targeted CLI commands resolve an exact object and revision; ambiguous project-level approval returns candidates rather than approving an arbitrary nested Stage.
 
-Introduce a versioned Stage API and Project topology mode. New-mode Projects use Stage ownership and Stage-aware Task references; existing Projects keep legacy reconcilers. Topology mode is immutable after work is admitted. Never run both controller families against the same logical work.
+### Stored legacy objects
 
-New APIs, CLI resolution, planners, reporters, dependency assembly, ownership watches, authorization, metrics and artifact readers must all recognize Stage. Keep the browser read-only during this adoption. Proposed Stage-targeted CLI commands must resolve an exact object and revision; ambiguous project-level approval returns candidates rather than approving an arbitrary nested Stage.
+A stored Project without `topologyMode: stages`, and a stored Task without `spec.stageRef`, reports `Ready=False` with reason `LegacyTopologyUnsupported` and is never dispatched. Its finalizer is released on deletion. Milestone, Phase, Plan and Wave are not served. Nothing is converted in place.
 
-### Existing projects
+The migration path is explicit: `tide stage-import` reviews a manifest of the source Project's committed artifacts and, on a second explicit command, creates a new Stage Project linked to that source. The import starts a new run; it does not reuse execution IDs or claim new spend for old work. Historical costs, checks, approvals, plan files and source identities stay attached to their original records. Conversion between Kubernetes kinds is import logic, not a same-kind conversion webhook.
 
-No automatic in-place migration of running projects in the first release. They finish under their current model and remain inspectable through the adapter. New work can be created in a new Stage-mode Project from a reviewed import manifest, linked to the source Project and retained artifacts. This starts a new run; it does not reuse completed execution IDs or claim new spend for old work.
+### Operator pause
 
-Historical costs, checks, approvals, plan files and source kind identities remain attached to their original records. Mapping manifests preserve provenance. Conversion between different Kubernetes kinds is explicit import logic, not a claim that a same-kind API conversion webhook can change kinds.
+Two manager switches, `stageAdmissionEnabled` and `stageDispatchEnabled`, pause Stage work. Disabling admission blocks new Projects and new revision seals; disabling dispatch blocks new billable Jobs. Neither stops reconciliation, settlement, observation, cancellation or required recovery of admitted work, and re-enabling them resumes it. They are a pause, not a rollback: no other execution model exists to roll back to. Do not uninstall Stage CRDs or replace the manager with a binary that cannot read live Stage objects.
 
-Rollout rollback disables new Stage-mode creation and new dispatch while retaining the Stage-capable controller needed to reconcile/settle admitted work. Do not uninstall Stage CRDs or downgrade to a controller that cannot read live Stage objects. Existing legacy work remains supported throughout. Legacy API removal requires a separate deprecation decision after inventory and export/retention verification.
+Rejected alternatives:
+
+- **Keep legacy mode as a rollback target.** Disabling Stage admission would have handed new work back to the Milestone/Phase/Plan reconcilers. That keeps two controller families, two accounting paths and every dual-mode branch alive to serve a path no run uses, and a rollback that is never exercised is not a safe one. The switches pause Stage work instead.
+- **Keep legacy and Stage Projects coexisting until a later deprecation date.** Coexistence was the original plan: legacy work would finish under its own reconcilers while new work used Stages. It doubles the qualification surface (coexistence, browser continuity and legacy execution under each switch setting) and defers the removal without a criterion for ending it. Stored legacy work is refused at the shared Project and Task entry points instead, and `tide stage-import` carries forward what is worth keeping.
+- **Adapt legacy kinds into a read-only Stage view.** A one-to-one adapter would keep removed kinds visible in the workbench and keep their read paths alive. Refusal with a named migration path is simpler and cannot imply capabilities the removed kinds lack.
 
 ## 7. Delivery sequence
 
 | Step | Deliverable | Exit evidence |
 | --- | --- | --- |
 | 0. Patch baseline | Verified current findings checkpoint | Commit and required integration results recorded; outstanding gates explicit |
-| 1. Contract and fixtures | Source-to-Stage mapping, policy precedence, identity/schema design, depth/fan-out defaults | Reviewed examples for tiny, nested, parallel, blocked and legacy projects |
-| 2. Workbench adoption | Shared Stage read model, prototype and production read UI, updated site map/components | Visual and interaction checks; legacy links and all panes work; differences disclosed |
+| 1. Contract and fixtures | Source-to-Stage mapping, policy precedence, identity/schema design, depth/fan-out defaults | Reviewed examples for tiny, nested, parallel and blocked projects (the legacy fixture is historical) |
+| 2. Workbench adoption | Shared Stage read model, prototype and production read UI, updated site map/components | Visual and interaction checks; all panes work; differences disclosed |
 | 3. Runtime core | Versioned Stage/Task ownership, planner/reporter contracts, dependency resolution, completion and accounting | Unit/envtest evidence for invariants and interrupted writes; existing regressions pass |
 | 4. Bounded execution | New-project topology mode, CLI targeting and isolated integration fixtures | One-level and nested workflows pass through production entry points; no duplicate dispatch/spend |
-| 5. Adoption tooling | Reviewed import mapping, coexistence and rollback procedures, operator docs | Legacy/new coexistence and rollback rehearsal; retained historical lineage verified |
+| 5. Adoption tooling | Reviewed import mapping, operator pause procedure, operator docs | Import and pause rehearsal; retained historical lineage verified |
 
 Do not declare adoption complete at step 2. New runtime creation stays gated until step 4 qualifies. Prefer scripted inference fixtures for deterministic structural tests; any live model execution follows the then-current authorization and budget. All E2E work uses an isolated Kind cluster, never an ambient development/production context.
 
@@ -196,9 +201,9 @@ Do not declare adoption complete at step 2. New runtime creation stays gated unt
 | Rescope | Selected revision is superseded explicitly; affected dependents are revalidated/held; independent work remains intact |
 | Budget | Full ancestor chain enforced; executor-only scope labeled; unknown costs conservative; concurrency/restart cannot overspend through duplicate admission |
 | Reconcile interruption | Repeated/restarted reconciliation does not duplicate Jobs, spend, refunds, decisions, or accepted artifacts |
-| Historical evidence | Legacy links and original artifact/check/approval bindings remain inspectable after UI adoption |
+| Historical evidence | Original artifact/check/approval bindings remain inspectable; an imported Project keeps its source provenance; stored legacy Projects keep their recorded spend and are refused |
 | Workbench | One Stage selection updates unpinned panes; live agent totals deduplicate identities; all eight fixture agents and dense information remain accessible |
-| Rollback | New admission stops; existing Stage work can settle/recover; legacy mode continues without double ownership |
+| Operator pause | Admission off stops new Projects and seals; dispatch off stops new Jobs; admitted Stage work settles and recovers; re-enabling resumes it |
 
 Run relevant contract tests and existing regression suites as required by repository guidance. After Go edits run `make lint-fix` and `make test`; regenerate manifests/DeepCopy via supported commands after API edits. Include the applicable no-aggregate check and isolated integration tier. Verify UI changes in an actual browser at the existing desktop and narrow viewport fixtures.
 
@@ -208,11 +213,11 @@ Before runtime coding, freeze the concrete API version, field schemas, decomposi
 
 Maintain a short adoption record linking changes and verification to each delivery step. Keep the active findings handoff owned by the patch work until step 0 clears; do not overwrite it with speculative completion. Update the design proposal, site map, component contract and README when the corresponding prototype behavior actually changes.
 
-Complete adoption only when new Projects can use optional Stage nesting, legacy Projects remain accurate and operable, budgets and gates retain their declared semantics, and the acceptance matrix has recorded evidence. WSI comparison baselines must treat the new topology/policy version as a changed cohort rather than silently pooling it with legacy runs.
+Complete adoption only when new Projects can use optional Stage nesting, stored legacy Projects are refused without loss of recorded spend, budgets and gates retain their declared semantics, and the acceptance matrix has recorded evidence. WSI comparison baselines must treat the new topology/policy version as a changed cohort rather than silently pooling it with legacy runs.
 
 ## 10. Source basis
 
-- [Milestone API](../../../api/v1alpha3/milestone_types.go), [Phase API](../../../api/v1alpha3/phase_types.go), [Plan API](../../../api/v1alpha3/plan_types.go): current parent, verification, integration and oversight contracts.
+- [Stage API](../../../api/v1alpha3/stage_types.go): parent, verification, integration and oversight contracts. The Milestone, Phase and Plan APIs this specification replaced were removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)).
 - [Task API](../../../api/v1alpha3/task_types.go), [Project API](../../../api/v1alpha3/project_types.go), [oversight contracts](../../../api/v1alpha3/oversight_types.go): Task ownership, policy defaults and budget scope.
 - [Gate documentation](../../gates.md): current operator vocabulary and approval behavior; verify against implementation when adapting it.
 - [Workbench proposal](proposal.md), [component contract](components.md), [verification record](research/verification.md): accepted dense interface and current fixture limits.

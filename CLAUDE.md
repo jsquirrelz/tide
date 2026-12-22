@@ -18,7 +18,8 @@ Always confirm or refuse first:
 - `git push` of any kind, `git push --force`, history rewrites, `git reset --hard` outside a worktree's own correction.
 - `kind delete cluster` outside an explicit clean-rerun sequence.
 - `rm -rf` on `.git/`, `.planning/`, `.claude/` or anything holding uncommitted work.
-- Runtime enablement, production deployment and legacy API removal are separate, explicit decisions.
+- Runtime enablement (`stageAdmissionEnabled`, `stageDispatchEnabled`) and production deployment are separate, explicit decisions. The switches pause Stage work; they never roll back to the removed hierarchy, which has no runtime to return to.
+- `kubectl delete crd` of the retained Milestone, Phase, Plan or Wave CRDs: it deletes every stored object of those kinds, irreversibly.
 
 ## Conventions
 
@@ -46,7 +47,7 @@ Always confirm or refuse first:
 
 ## Live qualification
 
-Drivers live in `scripts/stage-qualification-*` and `scripts/stage-rollback-qualification/` (stdlib Python, offline unit tests beside each). Rules learned the hard way:
+Drivers live in `scripts/stage-qualification-*` and `scripts/stage-rollback-qualification/` (stdlib Python, offline unit tests beside each). Despite its name, the latter qualifies reviewed import and the operator pause; no legacy mode exists to roll back to. Rules learned the hard way:
 
 - Reverify cluster ownership (node container ID and node UID) before any live run; never trust a name.
 - Run up to three live passes at once, each in its own namespace and Helm release. Every cluster-scoped object is named after the release, and a namespace name must contain `tide` and stay at most 40 characters. Pair a timing-sensitive procedure (A10 interruptions, A08's drain window) with a light neighbour. Watch node memory (`docker stats`), `MemoryPressure` and manager restarts. Never overlap image swaps, `make test-int-kind` or `make test-stage-race` with live passes.

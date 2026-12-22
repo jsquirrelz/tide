@@ -2,6 +2,8 @@
 
 Design revision · 13 September 2026 · Product and interaction proposal; the companion HTML uses illustrative data and does not connect to a cluster.
 
+Note 2026-12-22: this proposal predates Stages. Its Project → Milestone → Phase → Plan → Task explorer and legacy links describe a hierarchy that is now removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)); the production workbench explores Project → Stage → optional nested Stages → Tasks.
+
 [Interactive workbench](concept.html) · [Site map](sitemap.html) · [Component contract](components.md) · [Revision findings](research/workbench-revision.md)
 
 ## Direction
