@@ -40,6 +40,14 @@ class Packages(unittest.TestCase):
         self.assertIn("hack/scripts/run_test_fast.py", recipe.group(1))
 
 
+class Commands(unittest.TestCase):
+    def test_every_argument_is_a_string_even_for_a_built_ginkgo_path(self):
+        built = fast.groups("timeout", "python", "npm", Path("/logs/ginkgo"), Path("/logs"), ["unit-package"])
+        for name, _, _, command in built:
+            for arg in command:
+                self.assertIsInstance(arg, str, f"{name}: {arg!r}")
+
+
 class Controller(unittest.TestCase):
     def declared(self):
         names = set()

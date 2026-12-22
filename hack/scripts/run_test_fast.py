@@ -87,7 +87,7 @@ def groups(timeout, python, npm, ginkgo, directory, unit, fail_fast=False):
     go = [*watchdog, "go", "test", *GO_FLAGS, *(["-failfast"] if fail_fast else [])]
     result = [
         ("controller-specs", "ginkgo", ROOT, [
-            *watchdog, ginkgo, f"--procs={CONTROLLER_PROCS}", "--timeout=12m", "--no-color",
+            *watchdog, str(ginkgo), f"--procs={CONTROLLER_PROCS}", "--timeout=12m", "--no-color",
             *(["--fail-fast"] if fail_fast else []),
             f"--json-report={directory / 'controller-specs-report.json'}",
             f"--label-filter={LABEL_FILTER}", CONTROLLER_BINARY,
