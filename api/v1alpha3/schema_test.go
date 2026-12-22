@@ -40,6 +40,8 @@ limitations under the License.
 //     pointer nil marshals to {} — chain falls through to chart defaults
 //   - TestFanoutConfigJSONTags — Phase 56 FAN-02: FanoutConfig/
 //     FanoutLevelOverrides/FanoutLevelConfig field/json-tag shape
+//   - TestGeneratedCRDValidationRulesUnique — every generated CRD keeps each
+//     CEL rule once per x-kubernetes-validations list (server-side apply)
 //
 // CEL XValidation (minSuccess<=n, tidepool immutability) and OpenAPI-schema
 // Minimum/Enum admission rejection do NOT run under this package's plain Go
@@ -52,11 +54,15 @@ package v1alpha3_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/yaml"
 )
 
 // TestProjectSpecV1alpha3 asserts D-10: ProjectSpec no longer carries a
@@ -313,5 +319,56 @@ func TestFanoutConfigJSONTags(t *testing.T) {
 	}
 	if got := f.Tag.Get("json"); got != "maxShape,omitempty" {
 		t.Errorf("FanoutLevelConfig.MaxShape json tag = %q, want %q", got, "maxShape,omitempty")
+	}
+}
+
+// TestGeneratedCRDValidationRulesUnique asserts every generated CRD keeps each
+// CEL rule once per x-kubernetes-validations list. The apiserver treats the list
+// as a map keyed by rule, so server-side apply rejects a CRD that repeats one;
+// an inline embed that inherits a rule its parent type also declares does that.
+func TestGeneratedCRDValidationRulesUnique(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "..", "config", "crd", "bases", "*.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) == 0 {
+		t.Fatal("no generated CRDs found under config/crd/bases")
+	}
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var crd map[string]any
+		if err := yaml.Unmarshal(raw, &crd); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		walkValidationLists(crd, "", func(at string, rules []any) {
+			seen := map[string]bool{}
+			for _, entry := range rules {
+				rule, _ := entry.(map[string]any)["rule"].(string)
+				if seen[rule] {
+					t.Errorf("%s: %s repeats rule %q", filepath.Base(path), at, rule)
+				}
+				seen[rule] = true
+			}
+		})
+	}
+}
+
+func walkValidationLists(node any, at string, visit func(string, []any)) {
+	switch n := node.(type) {
+	case map[string]any:
+		for key, child := range n {
+			if rules, ok := child.([]any); ok && key == "x-kubernetes-validations" {
+				visit(at+"."+key, rules)
+				continue
+			}
+			walkValidationLists(child, at+"."+key, visit)
+		}
+	case []any:
+		for i, child := range n {
+			walkValidationLists(child, fmt.Sprintf("%s[%d]", at, i), visit)
+		}
 	}
 }

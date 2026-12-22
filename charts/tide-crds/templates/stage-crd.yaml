@@ -1956,9 +1956,6 @@ spec:
                   rule: self.id != oldSelf.id || self.revision == oldSelf.revision
                 - message: outcome settlement requires its exact charged cost
                   rule: (has(self.settled) && self.settled) == has(self.settledCostCents)
-                - message: outcome charged cost cannot change
-                  rule: self.id != oldSelf.id || !has(oldSelf.settledCostCents) || (has(self.settledCostCents)
-                    && self.settledCostCents == oldSelf.settledCostCents)
                 - message: input must belong to the execution owner
                   rule: self.input.sourceUID == self.ownerUID
                 - message: output must bind this execution

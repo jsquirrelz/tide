@@ -502,13 +502,14 @@ type StagePlannerExecution struct {
 // StageOutcomeExecution is an independent check of one sealed Stage revision.
 // It shares the durable receipt mechanics with authoring, but has a separate
 // status slot, input, Job, reservation, output and exact charge acknowledgement.
+// The inline StagePlannerExecution supplies its rules, including charged-cost
+// immutability; repeating one here duplicates it in the generated list.
 // +kubebuilder:validation:XValidation:rule="self.targetRevision == self.revision.revision",message="outcome execution must bind its exact revision"
 // +kubebuilder:validation:XValidation:rule="self.id.matches('^tide-stage-outcome-[a-f0-9]{40}$') && self.jobName == self.id",message="outcome execution requires a separate deterministic Job identity"
 // +kubebuilder:validation:XValidation:rule="self.state != 'Running' || (has(self.reservation) && has(self.dispatchStartedAt))",message="running outcome execution requires reservation and dispatch receipts"
 // +kubebuilder:validation:XValidation:rule="self.id == oldSelf.id || !has(self.reservation)",message="replacement outcome intent must be unreserved"
 // +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || self.revision == oldSelf.revision",message="outcome revision is immutable within an attempt"
 // +kubebuilder:validation:XValidation:rule="(has(self.settled) && self.settled) == has(self.settledCostCents)",message="outcome settlement requires its exact charged cost"
-// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.settledCostCents) || (has(self.settledCostCents) && self.settledCostCents == oldSelf.settledCostCents)",message="outcome charged cost cannot change"
 type StageOutcomeExecution struct {
 	StagePlannerExecution `json:",inline"`
 	Revision              StageRevisionKey `json:"revision"`
