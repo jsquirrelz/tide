@@ -88,6 +88,11 @@ var stageCLI = sync.OnceValues(func() (string, error) {
 	if output, err := build.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("build tide: %w: %s", err, output)
 	}
+	// The first run of a new binary waits for the host's executable checks;
+	// on a loaded host that alone can outlast a command's timeout below.
+	if output, err := exec.CommandContext(ctx, binary, "--help").CombinedOutput(); err != nil {
+		return "", fmt.Errorf("first run of tide: %w: %s", err, output)
+	}
 	return binary, clientcmd.WriteToFile(configapi.Config{
 		Clusters:       map[string]*configapi.Cluster{"test": {Server: cfg.Host, CertificateAuthorityData: cfg.CAData}},
 		AuthInfos:      map[string]*configapi.AuthInfo{"test": {ClientCertificateData: cfg.CertData, ClientKeyData: cfg.KeyData}},
@@ -105,7 +110,7 @@ func runStageCLI(args ...string) ([]byte, error) {
 }
 
 var _ = Describe("Stage import", Label("envtest", "stage-import"), func() {
-	It("reviews before create and retains the legacy source and financial history", func() {
+	It("reviews before create and retains the legacy source and financial history", Label("heavy"), func() {
 		dir := GinkgoT().TempDir()
 		ns := stageTestNamespace()
 		source := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "existing", Namespace: ns.Name}, Spec: tidev1.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://example.invalid/code.git"}}

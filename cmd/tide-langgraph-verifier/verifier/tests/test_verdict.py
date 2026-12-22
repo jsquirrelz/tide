@@ -639,19 +639,20 @@ def test_run_commands_out_of_band_records_timeout_as_nonzero(
     Phase 63 plan 63-14: the return element widened from a two-tuple
     (command, exit_code) to a three-tuple (command, exit_code, output) — a
     timed-out command's output is an explicit timeout marker, never empty."""
-    # Shrink the timeout so a trivially-hanging command trips it fast.
-    monkeypatch.setattr(entrypoint.tools, "GATE_COMMAND_TIMEOUT_SECONDS", 0.2)
+    # Shrink the timeout so a hanging command trips it fast, yet leave a
+    # loaded host room to start a shell for the command that finishes.
+    monkeypatch.setattr(entrypoint.tools, "GATE_COMMAND_TIMEOUT_SECONDS", 2.5)
 
     results = entrypoint._run_commands_out_of_band(
-        ["true", "sleep 5"], str(fixture_worktree)
+        ["true", "sleep 30"], str(fixture_worktree)
     )
 
     assert len(results) == 2
     assert results[0][0] == "true"
     assert results[0][1] == 0
-    assert results[1][0] == "sleep 5"
+    assert results[1][0] == "sleep 30"
     assert results[1][1] == 124
-    assert "timed out after 0.2s" in results[1][2]
+    assert "timed out after 2.5s" in results[1][2]
 
     # And the timed-out command forces a non-APPROVED verdict with a
     # gate-command blocker finding (structured, not a crash).
@@ -660,7 +661,7 @@ def test_run_commands_out_of_band_records_timeout_as_nonzero(
     gate_findings = [f for f in decision.findings if f.dimension == "gate-command"]
     assert len(gate_findings) == 1
     assert "exit_code=124" in gate_findings[0].evidence
-    assert "timed out after 0.2s" in gate_findings[0].evidence
+    assert "timed out after 2.5s" in gate_findings[0].evidence
 
 
 def test_timed_out_gate_command_writes_structured_verdict_not_crash(
