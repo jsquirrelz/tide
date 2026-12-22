@@ -27,9 +27,9 @@ import (
 // verify_defaults_test.go.
 func TestParseGenerateFilterLevelDefaults(t *testing.T) {
 	t.Run("stage has independent candidate defaults", func(t *testing.T) {
-		got, err := ParseGenerateFilterLevelDefaults(`{"stage":{"enabled":true,"n":3},"plan":{"enabled":false,"n":2}}`)
-		if err != nil || got["stage"] != (GenerateFilterLevelDefault{Enabled: true, N: 3}) || got["plan"] != (GenerateFilterLevelDefault{N: 2}) {
-			t.Fatalf("unexpected Stage and Plan defaults: %+v, %v", got, err)
+		got, err := ParseGenerateFilterLevelDefaults(`{"stage":{"enabled":true,"n":3}}`)
+		if err != nil || len(got) != 1 || got["stage"] != (GenerateFilterLevelDefault{Enabled: true, N: 3}) {
+			t.Fatalf("unexpected Stage defaults: %+v, %v", got, err)
 		}
 		if _, err := ParseGenerateFilterLevelDefaults(`{"stage":{"enabled":true,"n":1}}`); err == nil {
 			t.Fatal("accepted a Stage filter with too few candidates")
@@ -62,30 +62,15 @@ func TestParseGenerateFilterLevelDefaults(t *testing.T) {
 		}
 	})
 
-	t.Run("valid_plan_and_phase", func(t *testing.T) {
-		s := `{"plan":{"enabled":true,"n":3},"phase":{"enabled":false,"n":3}}`
-		got, err := ParseGenerateFilterLevelDefaults(s)
-		if err != nil {
-			t.Fatalf("valid config: want nil error, got %v", err)
-		}
-		if len(got) != 2 {
-			t.Fatalf("valid config: want 2 entries, got %d", len(got))
-		}
-
-		plan, ok := got["plan"]
-		if !ok {
-			t.Fatal("valid config: expected plan key in result")
-		}
-		if !plan.Enabled || plan.N != 3 {
-			t.Errorf("plan = %+v; want {Enabled:true N:3}", plan)
-		}
-
-		phase, ok := got["phase"]
-		if !ok {
-			t.Fatal("valid config: expected phase key in result")
-		}
-		if phase.Enabled || phase.N != 3 {
-			t.Errorf("phase = %+v; want {Enabled:false N:3}", phase)
+	t.Run("removed_level_keys_rejected", func(t *testing.T) {
+		for _, level := range []string{"plan", "phase", "milestone", "project"} {
+			_, err := ParseGenerateFilterLevelDefaults(`{"stage":{"enabled":true,"n":3},"` + level + `":{"enabled":false,"n":3}}`)
+			if err == nil {
+				t.Fatalf("level %q: want error, got nil", level)
+			}
+			if !strings.Contains(err.Error(), level) || !strings.Contains(err.Error(), "must be stage") {
+				t.Errorf("level %q: error should name the key and the allowed set, got: %v", level, err)
+			}
 		}
 	})
 
@@ -110,12 +95,12 @@ func TestParseGenerateFilterLevelDefaults(t *testing.T) {
 	})
 
 	t.Run("n_below_floor_rejected", func(t *testing.T) {
-		_, err := ParseGenerateFilterLevelDefaults(`{"plan":{"enabled":true,"n":1}}`)
+		_, err := ParseGenerateFilterLevelDefaults(`{"stage":{"enabled":true,"n":1}}`)
 		if err == nil {
 			t.Fatal("n=1: want error, got nil")
 		}
-		if !strings.Contains(err.Error(), "plan") {
-			t.Errorf("error should name the offending level 'plan', got: %v", err)
+		if !strings.Contains(err.Error(), "stage") {
+			t.Errorf("error should name the offending level 'stage', got: %v", err)
 		}
 		if !strings.Contains(err.Error(), "1") {
 			t.Errorf("error should name the offending value '1', got: %v", err)
@@ -123,7 +108,7 @@ func TestParseGenerateFilterLevelDefaults(t *testing.T) {
 	})
 
 	t.Run("malformed_json_rejected", func(t *testing.T) {
-		_, err := ParseGenerateFilterLevelDefaults(`{"plan":invalid}`)
+		_, err := ParseGenerateFilterLevelDefaults(`{"stage":invalid}`)
 		if err == nil {
 			t.Fatal("malformed JSON: want error, got nil")
 		}
@@ -133,19 +118,19 @@ func TestParseGenerateFilterLevelDefaults(t *testing.T) {
 	})
 
 	t.Run("disabled_with_valid_n_accepted", func(t *testing.T) {
-		got, err := ParseGenerateFilterLevelDefaults(`{"milestone":{"enabled":false,"n":3}}`)
+		got, err := ParseGenerateFilterLevelDefaults(`{"stage":{"enabled":false,"n":3}}`)
 		if err != nil {
 			t.Fatalf("disabled with n=3: want nil error, got %v", err)
 		}
-		milestone, ok := got["milestone"]
+		stage, ok := got["stage"]
 		if !ok {
-			t.Fatal("disabled with n=3: expected milestone key in result")
+			t.Fatal("disabled with n=3: expected stage key in result")
 		}
-		if milestone.Enabled {
+		if stage.Enabled {
 			t.Error("disabled with n=3: Enabled = true, want false")
 		}
-		if milestone.N != 3 {
-			t.Errorf("disabled with n=3: N = %d, want 3", milestone.N)
+		if stage.N != 3 {
+			t.Errorf("disabled with n=3: N = %d, want 3", stage.N)
 		}
 	})
 

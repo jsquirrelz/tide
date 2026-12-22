@@ -184,7 +184,7 @@ type VerifyDefaults struct {
 	// check).
 	Vendor string
 
-	// Levels maps level name ("task"|"plan"|"phase"|"milestone"|"project")
+	// Levels maps level name ("task", the only key the parser admits)
 	// to its chart-supplied verify posture default. Missing key means "no
 	// chart default for that level" (treated as disabled by
 	// verificationEnabledForLevel).
@@ -270,7 +270,7 @@ type PlannerReconcilerDeps struct {
 
 	// GenerateFilterDefaults carries the Helm-chart-supplied generate-and-
 	// filter defaults (Phase 59 D-02/D-14/D-15): per-level enablement/N
-	// (candidate count), keyed by plan|phase|milestone|project — Task is
+	// (candidate count), keyed by stage — Task is
 	// deliberately never a key (the generate-filter round fans out PLANNER
 	// dispatches, not task execution), so unlike VerifyDefaults above this
 	// is planner-tier-only and has no TaskReconcilerDeps twin. Assigned at
@@ -287,7 +287,7 @@ type PlannerReconcilerDeps struct {
 	// TournamentDefaults carries the Helm-chart-supplied tournament-selection
 	// defaults (Phase 61 D-03/D-11): per-level enablement/N (bracket
 	// candidate count)/Panel (K-seat diversity sub-block, reused verbatim
-	// from VerifyDefaults.Panel), keyed by plan|phase|milestone|project —
+	// from VerifyDefaults.Panel), keyed by stage —
 	// Task is deliberately never a key (task-seam/executor tournament is out
 	// of scope this phase), so like GenerateFilterDefaults this is
 	// planner-tier-only and has no TaskReconcilerDeps twin. Assigned at

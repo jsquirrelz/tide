@@ -40,14 +40,11 @@ type GenerateFilterLevelDefault struct {
 	N       int32 `json:"n"`
 }
 
-// The two multi-candidate strategies use the same planner slots. Stage is
-// independent of the legacy hierarchy, and Task is an executor slot.
+// plannerLevelKeys is the closed set of planner levels a generate-filter
+// or tournament levels key may name. Both multi-candidate strategies read
+// only the Stage planner slot; Task is an executor slot and is rejected.
 var plannerLevelKeys = map[string]bool{
-	"plan":      true,
-	"phase":     true,
-	"milestone": true,
-	"project":   true,
-	"stage":     true,
+	"stage": true,
 }
 
 // generateFilterMinN is the CEL-floor-equivalent minimum candidate count —
@@ -57,9 +54,9 @@ var plannerLevelKeys = map[string]bool{
 const generateFilterMinN = 2
 
 // ParseGenerateFilterLevelDefaults unmarshals s (empty or "{}" -> empty
-// map, nil error) and validates: every key MUST be one of
-// plan|phase|milestone|project|stage; N, when set, MUST be >= generateFilterMinN
-// (2) — a disabled level's N is inert but still must be well-formed.
+// map, nil error) and validates: every key MUST be stage; N, when set, MUST
+// be >= generateFilterMinN (2) — a disabled level's N is inert but still
+// must be well-formed.
 //
 // Validation per ASVS V5 / T-59-02-01: reject malformed JSON, unknown
 // level keys, and a below-floor N, with the level and offending value
@@ -81,7 +78,7 @@ func ParseGenerateFilterLevelDefaults(s string) (map[string]GenerateFilterLevelD
 	for level, d := range raw {
 		if !plannerLevelKeys[level] {
 			return nil, fmt.Errorf(
-				"generate-filter level defaults: unknown level %q (must be one of plan|phase|milestone|project|stage)",
+				"generate-filter level defaults: unknown level %q (must be stage)",
 				level)
 		}
 		if d.N < generateFilterMinN {

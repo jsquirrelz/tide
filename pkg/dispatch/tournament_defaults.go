@@ -49,8 +49,8 @@ type TournamentLevelDefault struct {
 const tournamentMinN = 2
 
 // ParseTournamentLevelDefaults unmarshals s (empty or "{}" -> empty map, nil
-// error) and validates: every key MUST be one of
-// plan|phase|milestone|project|stage; N, when set, MUST be >= tournamentMinN (2)
+// error) and validates: every key MUST be stage; N, when set, MUST be >=
+// tournamentMinN (2)
 // — a disabled level's N is inert but still must be well-formed; an
 // Enabled level MUST declare a non-nil Panel (D-03 fail-closed opt-in — no
 // silent K=1 degrade); a declared Panel is validated by the existing
@@ -78,7 +78,7 @@ func ParseTournamentLevelDefaults(s string) (map[string]TournamentLevelDefault, 
 	for level, d := range raw {
 		if !plannerLevelKeys[level] {
 			return nil, fmt.Errorf(
-				"tournament level defaults: unknown level %q (must be one of plan|phase|milestone|project|stage)",
+				"tournament level defaults: unknown level %q (must be stage)",
 				level)
 		}
 		if d.N < tournamentMinN {
