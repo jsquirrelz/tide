@@ -4,6 +4,10 @@ The Stage group runs in the shipping Go builder image on linux/amd64. The
 macOS race runtime intermittently crashes forked git children before exec,
 which fails tests without any race or assertion. Set STAGE_RACE_HOST=1 to run
 it on the host instead. The controller group needs host envtest binaries.
+
+The container keeps its Go build and module caches in named volumes, so only
+the first run pays for the cold race build. The module volume is filled
+offline from the host module cache. Remove both volumes to start cold.
 """
 
 import json
@@ -18,10 +22,32 @@ import time
 
 # Must match the builder stage of the repository Dockerfile.
 STAGE_IMAGE = "golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786"
-STAGE_ENV = {"GOMAXPROCS": "4", "GOFLAGS": "-p=2"}
+GO_CACHE_VOLUME = "tide-stage-race-gocache"
+GO_MOD_VOLUME = "tide-stage-race-gomod"
+GO_TIMEOUT = "20m"
+# A cold race build of the Stage group took 14-17 minutes in the container.
+BUILD_ALLOWANCE = 20 * 60
 
 
-def summarize(log, stderr, code):
+def go_env(cpus):
+    return {"GOMAXPROCS": str(cpus), "GOFLAGS": f"-p={cpus}"}
+
+
+def duration_seconds(value):
+    units = {"h": 3600, "m": 60, "s": 1}
+    parts = re.fullmatch(r"(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?", value)
+    if not value or not parts:
+        raise ValueError(f"unsupported Go test timeout {value!r}")
+    return sum(int(n) * units[u] for n, u in zip(parts.groups(), "hms") if n)
+
+
+def watchdog_seconds(flags):
+    """Bound a group by its own Go test timeout plus a cold build."""
+    timeout = next(f.split("=", 1)[1] for f in flags if f.startswith("-timeout="))
+    return duration_seconds(timeout) + BUILD_ALLOWANCE
+
+
+def summarize(log, stderr, code, watchdog=1500):
     passed = failed = 0
     skipped = []
     diagnostics = {}
@@ -59,7 +85,7 @@ def summarize(log, stderr, code):
             first_error = first_error or f"{name} {diagnostics.get(name, '')}".strip()
 
     if code == 124:
-        status = "TIMEOUT (1500s watchdog)"
+        status = f"TIMEOUT ({watchdog}s watchdog)"
     elif timed_out:
         status = "TIMEOUT (Go test)"
     elif code or first_error:
@@ -80,18 +106,30 @@ def summarize(log, stderr, code):
     return status == "PASS", details
 
 
-def stage_command(timeout, flags, root, modcache, name, host=False):
+def stage_command(timeout, flags, root, modcache, name, cpus, host=False):
     suite = ["go", "test", *flags, "./internal/stage/..."]
+    watchdog = f"{watchdog_seconds(flags)}s"
     if host:
-        return [timeout, "1500s", *suite]
-    env = {**STAGE_ENV, "GOFLAGS": STAGE_ENV["GOFLAGS"] + " -mod=readonly",
-           "GOMODCACHE": "/mod", "GOPROXY": "off", "GOTOOLCHAIN": "local"}
+        return [timeout, watchdog, *suite]
+    env = go_env(cpus)
+    env = {**env, "GOFLAGS": env["GOFLAGS"] + " -mod=readonly", "GOCACHE": "/gocache",
+           "GOMODCACHE": "/gomod", "GOPROXY": "file:///mod/cache/download", "GOSUMDB": "off",
+           "GOTOOLCHAIN": "local"}
     command = ["docker", "run", "--rm", "--name", name, "--platform", "linux/amd64",
-               "--network", "none", "--cpus", "6", "--memory", "4g",
-               "-v", f"{root}:/src:ro", "-v", f"{modcache}:/mod:ro", "-w", "/src"]
+               "--network", "none", "--cpus", str(cpus), "--memory", "4g",
+               "-v", f"{root}:/src:ro", "-v", f"{modcache}:/mod:ro",
+               "-v", f"{GO_CACHE_VOLUME}:/gocache", "-v", f"{GO_MOD_VOLUME}:/gomod", "-w", "/src"]
     for key, value in env.items():
         command += ["-e", f"{key}={value}"]
-    return [*command, STAGE_IMAGE, "timeout", "1500s", *suite]
+    # go.sum authenticates every module the offline download copies in.
+    fill = "go mod download && exec \"$@\""
+    return [*command, STAGE_IMAGE, "timeout", watchdog, "sh", "-c", fill, "sh", *suite]
+
+
+def container_cpus():
+    count = subprocess.run(["docker", "info", "--format", "{{.NCPU}}"],
+                           capture_output=True, text=True).stdout.strip()
+    return int(count) if count.isdigit() and int(count) > 0 else os.cpu_count()
 
 
 def main():
@@ -111,19 +149,22 @@ def main():
     host = os.environ.get("STAGE_RACE_HOST") == "1"
     if not host and not shutil.which("docker"):
         raise SystemExit("Install Docker to run the Stage group on linux/amd64, or set STAGE_RACE_HOST=1.")
-    flags = ["-race", "-count=1", "-v", "-json", "-timeout=20m"]
+    flags = ["-race", "-count=1", "-v", "-json", f"-timeout={GO_TIMEOUT}"]
     modcache = "" if host else subprocess.check_output(["go", "env", "GOMODCACHE"], text=True).strip()
     container = f"tide-{directory.name}"
-    stage = stage_command(timeout, flags, Path.cwd(), modcache, container, host=host)
+    cpus = os.cpu_count()
+    stage = stage_command(timeout, flags, Path.cwd(), modcache, container,
+                          cpus if host else container_cpus(), host=host)
+    watchdog = watchdog_seconds(flags)
     groups = [
         ("stage", {} if host else None, stage),
         ("controller", {"GOGC": "250"},
-         [timeout, "1500s", "go", "test", "-parallel=3", *flags, "./internal/controller/...",
+         [timeout, f"{watchdog}s", "go", "test", f"-parallel={cpus}", *flags, "./internal/controller/...",
           "-run", "^Test(Stage|Native)"]),
     ]
     success = True
     for name, extra, command in groups:
-        env = {} if extra is None else {**STAGE_ENV, **extra}
+        env = {} if extra is None else {**go_env(cpus), **extra}
         log = directory / f"{name}.jsonl"
         stderr = directory / f"{name}.stderr"
         settings = " ".join(f"{k}={v}" for k, v in env.items())
@@ -135,7 +176,7 @@ def main():
         finally:
             if extra is None:
                 subprocess.run(["docker", "rm", "-f", container], capture_output=True)
-        ok, details = summarize(log, stderr, result.returncode)
+        ok, details = summarize(log, stderr, result.returncode, watchdog)
         report(f"{name}: {details}\n  elapsed: {time.monotonic() - start:.1f}s")
         success &= ok
     return 0 if success else 1

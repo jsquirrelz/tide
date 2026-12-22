@@ -6,9 +6,9 @@ import tempfile
 import unittest
 
 if __package__:
-    from .run_stage_race import STAGE_IMAGE, stage_command, summarize
+    from .run_stage_race import GO_CACHE_VOLUME, GO_MOD_VOLUME, STAGE_IMAGE, stage_command, summarize, watchdog_seconds
 else:
-    from run_stage_race import STAGE_IMAGE, stage_command, summarize
+    from run_stage_race import GO_CACHE_VOLUME, GO_MOD_VOLUME, STAGE_IMAGE, stage_command, summarize, watchdog_seconds
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -20,7 +20,7 @@ class RaceSummary(unittest.TestCase):
             stderr = Path(directory) / "stage.stderr"
             stderr.write_text("")
             log.write_text("".join(json.dumps(e) + "\n" for e in events) + suffix)
-            return summarize(log, stderr, code)
+            return summarize(log, stderr, code, 3300)
 
     def test_reports_assertion_after_controller_runtime_stack(self):
         case = "TestStageOutcome/expired"
@@ -54,7 +54,7 @@ class RaceSummary(unittest.TestCase):
         self.assertIn("TIMEOUT (Go test)", details)
         ok, details = self.summary([], 124, '{"Time":')
         self.assertFalse(ok)
-        self.assertIn("TIMEOUT (1500s watchdog)", details)
+        self.assertIn("TIMEOUT (3300s watchdog)", details)
         self.assertIn("invalid Go test event on line 1", details)
 
 
@@ -67,20 +67,29 @@ class StageContainer(unittest.TestCase):
 
     def test_runs_the_same_suite_offline_against_a_read_only_tree(self):
         flags = ["-race", "-count=1", "-v", "-json", "-timeout=20m"]
-        command = stage_command("/usr/bin/timeout", flags, Path("/repo"), "/mod", "stage-race-x")
+        command = stage_command("/usr/bin/timeout", flags, Path("/repo"), "/mod", "stage-race-x", 12)
         joined = " ".join(command)
         self.assertEqual(command[:3], ["docker", "run", "--rm"])
-        for part in ["--name stage-race-x", "--platform linux/amd64", "--network none",
-                     "-v /repo:/src:ro", "-v /mod:/mod:ro", "GOMAXPROCS=4", "GOFLAGS=-p=2 -mod=readonly",
-                     "GOPROXY=off", "GOTOOLCHAIN=local", STAGE_IMAGE]:
+        for part in ["--name stage-race-x", "--platform linux/amd64", "--network none", "--cpus 12",
+                     "-v /repo:/src:ro", "-v /mod:/mod:ro", f"-v {GO_CACHE_VOLUME}:/gocache",
+                     f"-v {GO_MOD_VOLUME}:/gomod", "GOMAXPROCS=12", "GOFLAGS=-p=12 -mod=readonly",
+                     "GOCACHE=/gocache", "GOMODCACHE=/gomod", "GOPROXY=file:///mod/cache/download",
+                     "GOTOOLCHAIN=local", STAGE_IMAGE]:
             self.assertIn(part, joined)
-        self.assertEqual(command[-10:], ["timeout", "1500s", "go", "test", *flags, "./internal/stage/..."])
+        self.assertEqual(command[-14:], ["timeout", "2400s", "sh", "-c", 'go mod download && exec "$@"', "sh",
+                                         "go", "test", *flags, "./internal/stage/..."])
         self.assertNotIn("/usr/bin/timeout", command)
 
+    def test_watchdog_bounds_the_go_timeout_and_a_cold_build(self):
+        self.assertEqual(watchdog_seconds(["-race", "-timeout=20m"]), 2400)
+        self.assertEqual(watchdog_seconds(["-timeout=1h2m3s"]), 3723 + 1200)
+        with self.assertRaises(ValueError):
+            watchdog_seconds(["-timeout=1.5m"])
+
     def test_host_mode_keeps_the_local_command(self):
-        flags = ["-race"]
-        command = stage_command("/usr/bin/timeout", flags, Path("/repo"), "/mod", "x", host=True)
-        self.assertEqual(command, ["/usr/bin/timeout", "1500s", "go", "test", "-race", "./internal/stage/..."])
+        flags = ["-race", "-timeout=20m"]
+        command = stage_command("/usr/bin/timeout", flags, Path("/repo"), "/mod", "x", 12, host=True)
+        self.assertEqual(command, ["/usr/bin/timeout", "2400s", "go", "test", *flags, "./internal/stage/..."])
 
 
 if __name__ == "__main__":
