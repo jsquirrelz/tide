@@ -349,12 +349,12 @@ spike-openai-tls: ## Phase 63 plan 63-10 — live credproxy-TLS spike for OpenAI
 	@bash hack/scripts/spike-openai-tls.sh
 
 .PHONY: conformance-provider
-conformance-provider: ## Phase 63 PROV-03 — live three-leg conformance suite (verifier golden verdict, planner child-CRD round-trip, executor smoke) against a named PROVIDER+MODEL, through the real credproxy path. REQUIRES an already-running kind cluster with the chart installed from :test images (see test/integration/kind/testdata/conformance-fixture/README.md) and a real ~/.tide/<PROVIDER>.key. LIVE-COST WARNING: dispatches real billable Jobs against PROVIDER's API — developer-invoked only, never wired into CI/lint/test targets. Usage: make conformance-provider PROVIDER=anthropic MODEL=claude-haiku-4-5 [RECORD_OUT=test/conformance/records/anthropic.md]
+conformance-provider: ## Live three-leg provider conformance (verifier golden verdict, planner child round-trip, executor smoke) for a named PROVIDER+MODEL: one Stage Project through the real credproxy path and the unified LangGraph worker. REQUIRES a cluster with the chart installed into the fixture namespace (see test/integration/kind/testdata/conformance-fixture/README.md) and a real ~/.tide/<PROVIDER>.key. LIVE-COST WARNING: dispatches real billable Jobs against PROVIDER's API — developer-invoked only, never wired into CI/lint/test targets. Usage: make conformance-provider PROVIDER=anthropic MODEL=claude-haiku-4-5 [RECORD_OUT=test/conformance/records/anthropic.md]
 	@if [ -z "$(PROVIDER)" ] || [ -z "$(MODEL)" ]; then \
 		echo "ERROR: PROVIDER and MODEL are both required, e.g. make conformance-provider PROVIDER=anthropic MODEL=claude-haiku-4-5" >&2; \
 		exit 1; \
 	fi
-	@PROVIDER="$(PROVIDER)" MODEL="$(MODEL)" bash hack/scripts/conformance-provider.sh $(if $(RECORD_OUT),--record=$(RECORD_OUT),)
+	@PROVIDER="$(PROVIDER)" MODEL="$(MODEL)" python3 hack/scripts/conformance_provider.py $(if $(RECORD_OUT),--record=$(RECORD_OUT),)
 
 .PHONY: lint
 lint: demo-fixture golangci-lint verify-dag-imports verify-dispatch-imports verify-import-firewall ## Run golangci-lint linter + import firewalls

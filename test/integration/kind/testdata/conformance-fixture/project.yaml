@@ -1,0 +1,84 @@
+# project.yaml — the Stage Project the provider conformance driver applies
+# (hack/scripts/conformance_provider.py, `make conformance-provider`).
+#
+# __VENDOR__, __MODEL__, __SECRET_NAME__ and __IMAGE__ are substituted per
+# run. No vendor or model is baked in: an unsubstituted apply fails admission.
+# spec.subagent is the single point that selects the provider for every role:
+# the root Stage planner and each Task executor resolve it directly, and the
+# Task check and Stage outcome verifiers fall through to it while the chart's
+# subagent.verify vendor and model are left empty.
+#
+# The outcome asks for two independent Tasks, each creating its own new file.
+# Disjoint files keep the two integrations free of merge conflicts; a shared
+# anchor in main.go produced a real conflict on an earlier lap of this
+# fixture.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Project
+metadata:
+  name: conformance-fixture-project
+  namespace: tide-conformance-fixture
+  labels:
+    app.kubernetes.io/name: tide
+    app.kubernetes.io/managed-by: tide-fixture
+    tideproject.k8s/fixture: conformance-provider
+spec:
+  schemaRevision: v1alpha3
+  topologyMode: stages
+
+  # In-cluster anonymous git remote reused from examples/projects/medium.
+  targetRepo: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+  git:
+    repoURL: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
+    credsSecretRef: __SECRET_NAME__
+
+  providerSecretRef: __SECRET_NAME__
+
+  # Bounds one root planner, two executor attempts with their checks, one
+  # outcome, and up to two repairs per check. The driver refuses to run if
+  # this cap is absent.
+  budget:
+    absoluteCapCents: 500
+
+  subagent:
+    vendor: __VENDOR__
+    model: __MODEL__
+    image: __IMAGE__
+
+  # Each command holds for either Task alone and for the integrated result,
+  # so a Task that carries no check of its own still has a truthful one. The
+  # driver reads both files off the run branch itself.
+  stageDefaults:
+    approval:
+      mode: automatic
+    planning:
+      enabled: true
+      strategy: single
+    integration:
+      enabled: true
+      gateCommand: test -f go.mod
+    verification:
+      enabled: true
+      maxRepairAttempts: 2
+      commands:
+        - "if [ -f conform.go ]; then grep -q 'func Conform(name string) string' conform.go; fi"
+        - "if [ -f salute.go ]; then grep -q 'func Salute(name string) string' salute.go; fi"
+
+  outcomePrompt: >-
+    This repository is a tiny Go module (module tide-demo-fixture) whose
+    main.go defines func Greeting(name string) string, returning "Hello, " +
+    name + "!". Deliver two independent additions as exactly two Task
+    children of this Stage, with no nested Stages and no dependency between
+    them. The first Task creates a new file conform.go (package main) that
+    defines func Conform(name string) string, returning the literal string
+    "Conformant, " + name + "!" in the same one-line style as Greeting, plus a
+    func init() that calls fmt.Println(Conform("world")), importing "fmt" in
+    conform.go; its filesTouched and declaredOutputPaths are exactly
+    ["conform.go"] and its verification gate command is exactly
+    grep -q 'func Conform(name string) string' conform.go. The second Task
+    does the same in a new file salute.go with func Salute(name string)
+    string returning "Salutations, " + name + "!" and an init() that prints
+    Salute("world"); its filesTouched and declaredOutputPaths are exactly
+    ["salute.go"] and its verification gate command is exactly
+    grep -q 'func Salute(name string) string' salute.go. Neither Task creates
+    or modifies main.go, go.mod, go.sum or any other file, and neither adds a
+    test file.
