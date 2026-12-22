@@ -15,6 +15,7 @@ defaulted mid-run.
 
 from __future__ import annotations
 
+import os
 import sys
 from typing import TYPE_CHECKING, Any
 
@@ -31,7 +32,7 @@ from verifier.executor_prompt import render_executor_system_prompt
 from verifier.planner_prompt import render_planner_system_prompt
 from contextlib import nullcontext
 
-from verifier.tools import edit_file, git_read, read_file, run_command, run_gate_command, write_file
+from verifier.tools import GATE_COMMAND_ENV, edit_file, git_read, read_file, run_command, run_gate_command, write_file
 from verifier.verdict import GateDecision
 
 if TYPE_CHECKING:
@@ -58,7 +59,14 @@ if TYPE_CHECKING:
 # SAME fixture prompt (reproducible, not flaky) before ever reaching a
 # terminal write. Still a small multiple of the tuned verifier cost, and
 # orders of magnitude below create_agent's own 9999 default.
-RECURSION_LIMIT = 100
+#
+# The bound is model rounds; the graph limit derives from it. Each round
+# runs the repeated-tool-error guard, the model and the tools as three graph
+# steps, so a fixed step limit of 100 silently cut the 50 rounds to 33 once
+# the guard landed.
+MAX_MODEL_ROUNDS = 50
+_GRAPH_STEPS_PER_ROUND = 3
+RECURSION_LIMIT = MAX_MODEL_ROUNDS * _GRAPH_STEPS_PER_ROUND
 
 TOOLS = [git_read, run_gate_command]
 
@@ -239,6 +247,10 @@ def build_agent_for_role(
     if role == "verifier" and level == "stage":
         from verifier.stage_outcome_check import StageOutcomeDecision
         response_format = ToolStrategy(StageOutcomeDecision)
+    # An executor Job carries TIDE_GATE_COMMAND only when a gate is declared;
+    # without one run_gate_command can only refuse, so it is not offered.
+    if role == "executor" and not os.environ.get(GATE_COMMAND_ENV, ""):
+        tools = [t for t in tools if t is not run_gate_command]
     if mcp_tools:
         if role == "reduce" or {t.name for t in tools} & {t.name for t in mcp_tools}:
             raise ValueError("mcp role or tool name collision")

@@ -114,6 +114,20 @@ def test_run_agent_ends_on_one_tool_error_repeated(fixture_worktree: Path, capsy
     assert requests == agent.REPEATED_TOOL_ERROR_LIMIT
 
 
+def test_run_agent_bounds_model_rounds_not_graph_steps(fixture_worktree: Path, capsys) -> None:
+    """Incident (Stage coding executor on Spark, 2026-12-22): the repeated-
+    error guard runs as its own graph node before every model request, so
+    one tool round costs three graph steps, not two. The unchanged step
+    limit of 100 silently cut the executor from 50 model rounds to 33."""
+    reading = [AIMessage(content="", tool_calls=[{"name": "read_file", "args": {"path": "README.md"}, "id": f"call-{n}"}])
+               for n in range(agent.MAX_MODEL_ROUNDS + 10)]
+
+    with pytest.raises(GraphRecursionError):
+        agent.run_agent(_fake_model(reading), "fix it", role="executor")
+
+    assert capsys.readouterr().err.count("started executor model request") == agent.MAX_MODEL_ROUNDS
+
+
 def test_run_agent_keeps_going_after_an_error_the_model_recovers_from(fixture_worktree: Path) -> None:
     recovered = [
         *_read_file_without_path(agent.REPEATED_TOOL_ERROR_LIMIT - 1),
@@ -456,6 +470,7 @@ def test_executor_role_has_authoring_tools_and_the_bounded_command_tool(monkeypa
     """Phase 60 MIG-05: the executor registry entry is fail-closed and grants
     the planner's authoring tools PLUS the new bounded command tool
     (run_command) — not run_gate_command's del-command discard tool alone."""
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "make test")
     calls = _install_create_agent_spy(monkeypatch)
 
     agent.build_agent_for_role(_fake_model(["unused"]), "executor")
@@ -467,6 +482,22 @@ def test_executor_role_has_authoring_tools_and_the_bounded_command_tool(monkeypa
     assert "git_read" in tool_names
     assert "run_gate_command" in tool_names
     assert "run_command" in tool_names
+
+
+def test_executor_without_a_declared_gate_gets_no_gate_tool(monkeypatch) -> None:
+    """Incident (Stage coding executor on Spark, 2026-12-22): Stage executor
+    Jobs carry no TIDE_GATE_COMMAND, so run_gate_command could only refuse.
+    A task prompt asking for the gate kept the model calling a tool that can
+    never succeed. An executor sees the gate tool only when a gate exists."""
+    monkeypatch.delenv("TIDE_GATE_COMMAND", raising=False)
+    calls = _install_create_agent_spy(monkeypatch)
+
+    agent.build_agent_for_role(_fake_model(["unused"]), "executor")
+    agent.build_agent_for_role(_fake_model(["unused"]), "verifier")
+
+    assert "run_gate_command" not in {t.name for t in calls[0]["tools"]}
+    assert "run_command" in {t.name for t in calls[0]["tools"]}
+    assert "run_gate_command" in {t.name for t in calls[1]["tools"]}
 
 
 def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:

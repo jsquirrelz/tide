@@ -52,6 +52,18 @@ def test_commit_is_deterministic_not_the_models_job() -> None:
     assert "orchestrator commits" in prompt or "deterministically" in prompt
 
 
+def test_states_when_to_stop() -> None:
+    """Incident (Stage coding executor on Spark, 2026-12-22): the model made
+    a correct, test-passing edit in its 13th round and kept calling tools
+    until the round limit failed the Task. The prompt named no stop
+    condition and told the model to let the harness enforce its caps."""
+    prompt = render_executor_system_prompt()
+
+    assert "reply without a tool call" in prompt
+    assert "ends your run" in prompt
+    assert "let the harness enforce" not in prompt
+
+
 def test_omits_envelopeout_emission_schema_language() -> None:
     """D-13: the prompt must NOT describe an EnvelopeOut schema/emission
     format — that stamping is a deterministic post-loop step, never
