@@ -67,11 +67,13 @@ type nativePass struct {
 }
 
 type nativePassRepository struct {
-	mu         sync.Mutex
-	pass       *nativePass
-	root       string
-	storer     storage.Storer
-	fresh      storage.Storer
+	mu     sync.Mutex
+	pass   *nativePass
+	root   string
+	storer storage.Storer
+	fresh  storage.Storer
+	// disk serves verified objects and rechecks unchanged ones by stamp.
+	disk       *nativeDisk
 	references map[plumbing.ReferenceName]*plumbing.Reference
 	objects    map[plumbing.Hash]nativeObservedObject
 	// unchecked holds the objects read, from disk or the buffer, since the
@@ -146,7 +148,8 @@ func nativePassFor(ctx context.Context, repo *gogit.Repository) (*nativePassRepo
 	}
 	var entry *nativePassRepository
 	if within {
-		entry = &nativePassRepository{pass: pass, root: root, storer: store, fresh: filesystem.NewStorage(disk, cache.NewObjectLRU(0)), references: refs, objects: make(map[plumbing.Hash]nativeObservedObject), unchecked: make(map[plumbing.Hash]struct{}), dirty: true}
+		fresh := filesystem.NewStorage(disk, cache.NewObjectLRU(0))
+		entry = &nativePassRepository{pass: pass, root: root, storer: store, fresh: fresh, disk: nativeDiskOf(fresh), references: refs, objects: make(map[plumbing.Hash]nativeObservedObject), unchecked: make(map[plumbing.Hash]struct{}), dirty: true}
 	}
 	pass.repos[root] = entry
 	if !slices.Contains(pass.order, root) {
@@ -169,7 +172,10 @@ func observePassRead[T any](ctx context.Context, repo *gogit.Repository, entry *
 		return zero, failed
 	}
 	_, defaultReads := withAcceptanceReads(ctx)
-	s := &nativeObservation{Storer: repo.Storer, fresh: entry.fresh, objects: entry.objects, references: entry.references, active: true, defaultReads: defaultReads, inputs: make(map[nativeInputObservationKey][]byte), acceptances: make(map[nativeAcceptanceObservationKey][]byte), pass: entry}
+	s := &nativeObservation{Storer: repo.Storer, fresh: entry.fresh, objects: entry.objects, references: entry.references, active: true, defaultReads: defaultReads, inputs: make(map[nativeInputObservationKey][]byte), acceptances: make(map[nativeAcceptanceObservationKey][]byte), pass: entry, freshDisk: entry.disk}
+	if repo.Storer == entry.storer {
+		s.disk = nativeDiskOf(repo.Storer)
+	}
 	observed := *repo
 	observed.Storer = s
 	if disk, ok := repo.Storer.(interface{ Filesystem() billy.Filesystem }); ok {
@@ -226,7 +232,7 @@ func (p *nativePassRepository) fence(ctx context.Context) error {
 	}
 	err := MeasureAdmissionError(ctx, nativeRevalidation, func() error {
 		for h := range p.unchecked {
-			if err := recheckNativeObject(ctx, p.fresh, h, p.objects[h]); err != nil {
+			if err := recheckNativeObject(ctx, p.disk, p.fresh, h, p.objects[h]); err != nil {
 				return err
 			}
 		}

@@ -18,6 +18,7 @@ package stage
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	billy "github.com/go-git/go-billy/v5"
 	gogit "github.com/go-git/go-git/v5"
@@ -58,12 +60,12 @@ func scanSettlementOwnerReferencesWithin(ctx context.Context, repo *gogit.Reposi
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	root, err := taskSettlementReferenceRoot(repo)
+	root, fs, err := settlementReferenceRoot(repo)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	scan := settlementReferenceScan{ctx: ctx, root: root, limit: limit, entryMax: entryMax, prefix: prefix, owner: owner, refs: make(map[plumbing.ReferenceName]plumbing.Hash)}
+	scan := settlementReferenceScan{ctx: ctx, root: root, base: fs.Root(), disk: nativeDiskFor(fs), now: time.Now(), limit: limit, entryMax: entryMax, prefix: prefix, owner: owner, refs: make(map[plumbing.ReferenceName]plumbing.Hash)}
 	if err := scan.packed(); err != nil {
 		return nil, err
 	}
@@ -77,7 +79,7 @@ func scanSettlementOwnerReferencesWithin(ctx context.Context, repo *gogit.Reposi
 		depth = 1
 	}
 	for _, directory := range directories {
-		info, err := root.Lstat(directory)
+		info, err := scan.lstat(directory)
 		if errors.Is(err, os.ErrNotExist) {
 			return scan.refs, nil
 		}
@@ -101,42 +103,63 @@ func supportedSettlementScanPrefix(prefix string) bool {
 }
 
 func taskSettlementReferenceRoot(repo *gogit.Repository) (*os.Root, error) {
+	root, _, err := settlementReferenceRoot(repo)
+	return root, err
+}
+
+// settlementReferenceRoot opens the repository directory of repo's native
+// filesystem storage as a confined root.
+func settlementReferenceRoot(repo *gogit.Repository) (*os.Root, billy.Filesystem, error) {
 	if repo == nil {
-		return nil, fmt.Errorf("task settlement scan requires repository")
+		return nil, nil, fmt.Errorf("task settlement scan requires repository")
 	}
 	store, ok := repo.Storer.(interface{ Filesystem() billy.Filesystem })
 	if !ok {
-		return nil, fmt.Errorf("task settlement scan requires native filesystem storage")
+		return nil, nil, fmt.Errorf("task settlement scan requires native filesystem storage")
 	}
 	fs := store.Filesystem()
 	if !filepath.IsAbs(fs.Root()) {
-		return nil, fmt.Errorf("task settlement reference root must be absolute")
+		return nil, nil, fmt.Errorf("task settlement reference root must be absolute")
 	}
-	expected, err := fs.Lstat(".")
+	var expected os.FileInfo
+	var err error
+	if nativeDiskFor(fs) != nil {
+		expected, err = os.Lstat(fs.Root())
+	} else {
+		expected, err = fs.Lstat(".")
+	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	root, err := os.OpenRoot(fs.Root())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	actual, err := root.Stat(".")
 	if err != nil || !expected.IsDir() || !os.SameFile(expected, actual) {
 		_ = root.Close()
-		return nil, fmt.Errorf("task settlement storage is not the native reference root")
+		return nil, nil, fmt.Errorf("task settlement storage is not the native reference root")
 	}
 	for _, unsupported := range []string{"commondir", "reftable"} {
 		if _, err := root.Lstat(unsupported); !errors.Is(err, os.ErrNotExist) {
 			_ = root.Close()
-			return nil, fmt.Errorf("unsupported Task settlement reference layout: %s", unsupported)
+			return nil, nil, fmt.Errorf("unsupported Task settlement reference layout: %s", unsupported)
 		}
 	}
-	return root, nil
+	return root, fs, nil
 }
 
+// A scan reads through root, the confined repository directory, and stats
+// paths under base, its absolute path, in one call each: whatever a stat
+// finds, a read must open the same file through root. With a native disk it
+// reuses a directory listing or reference file whose stamp is unchanged and
+// settled (see nativeDisk), and remembers what it reads.
 type settlementReferenceScan struct {
 	ctx      context.Context
 	root     *os.Root
+	base     string
+	disk     *nativeDisk
+	now      time.Time
 	limit    int
 	entryMax int
 	entries  int
@@ -145,80 +168,126 @@ type settlementReferenceScan struct {
 	refs     map[plumbing.ReferenceName]plumbing.Hash
 }
 
+func (s *settlementReferenceScan) lstat(name string) (os.FileInfo, error) {
+	return os.Lstat(filepath.Join(s.base, filepath.FromSlash(name)))
+}
+
 func (s *settlementReferenceScan) loose(directory string, depth int) error {
-	before, err := s.root.Lstat(directory)
+	before, err := s.lstat(directory)
 	if err != nil {
 		return err
 	}
 	if !before.IsDir() {
 		return fmt.Errorf("task settlement reference directory changed")
 	}
-	file, err := s.root.Open(directory)
+	names, err := s.names(directory, before)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = file.Close() }()
-	opened, err := file.Stat()
-	if err != nil {
-		return err
-	}
-	if !os.SameFile(before, opened) {
-		return fmt.Errorf("task settlement reference directory replaced")
-	}
-	for {
-		if err := s.ctx.Err(); err != nil {
+	for n, entry := range names {
+		if n%32 == 0 {
+			if err := s.ctx.Err(); err != nil {
+				return err
+			}
+		}
+		if depth == 0 && !validDigest(entry) || depth == 1 && !s.validSlot(entry) {
+			return fmt.Errorf("invalid Task settlement reference component")
+		}
+		name := path.Join(directory, entry)
+		info, err := s.lstat(name)
+		if err != nil {
 			return err
 		}
-		entries, err := file.ReadDir(32)
-		if err != nil && !errors.Is(err, io.EOF) {
-			return err
-		}
-		for _, entry := range entries {
-			s.entries++
-			if s.entries > s.entryMax {
-				return fmt.Errorf("task settlement directory scan exceeds bound")
+		if depth == 0 {
+			if !info.IsDir() {
+				return fmt.Errorf("task settlement owner reference must be a directory")
 			}
-			if depth == 0 && !validDigest(entry.Name()) || depth == 1 && !s.validSlot(entry.Name()) {
-				return fmt.Errorf("invalid Task settlement reference component")
+			if err := s.loose(name, 1); err != nil {
+				return err
 			}
-			name := path.Join(directory, entry.Name())
-			if depth == 0 {
-				if !entry.IsDir() {
-					return fmt.Errorf("task settlement owner reference must be a directory")
-				}
-				if err := s.loose(name, 1); err != nil {
-					return err
-				}
-			} else {
-				if entry.IsDir() {
-					return fmt.Errorf("task settlement reference exceeds directory depth")
-				}
-				raw, err := s.readLoose(name)
-				if err != nil {
-					return err
-				}
-				if _, exists := s.refs[plumbing.ReferenceName(name)]; !exists && len(s.refs) >= s.limit {
-					return fmt.Errorf("task settlement inventory exceeds receipt bound")
-				}
-				s.refs[plumbing.ReferenceName(name)] = plumbing.NewHash(raw)
+		} else {
+			if info.IsDir() {
+				return fmt.Errorf("task settlement reference exceeds directory depth")
 			}
-		}
-		if errors.Is(err, io.EOF) {
-			break
+			raw, err := s.readLoose(name, info)
+			if err != nil {
+				return err
+			}
+			if _, exists := s.refs[plumbing.ReferenceName(name)]; !exists && len(s.refs) >= s.limit {
+				return fmt.Errorf("task settlement inventory exceeds receipt bound")
+			}
+			s.refs[plumbing.ReferenceName(name)] = plumbing.NewHash(raw)
 		}
 	}
-	after, err := s.root.Lstat(directory)
+	after, err := s.lstat(directory)
 	if err != nil {
 		return err
 	}
 	if !os.SameFile(before, after) || !before.ModTime().Equal(after.ModTime()) {
 		return fmt.Errorf("task settlement directory changed during scan")
 	}
+	if stamp, ok := stampOf(before); ok && s.disk != nil {
+		if now, ok := stampOf(after); !ok || now != stamp {
+			return fmt.Errorf("task settlement directory changed during scan")
+		}
+	}
 	return nil
 }
 
+// names lists directory, whose Lstat found before, within the scan's entry
+// bound: the remembered listing when its stamp is unchanged, or a listing of
+// the same directory opened through root.
+func (s *settlementReferenceScan) names(directory string, before os.FileInfo) ([]string, error) {
+	stamp, stamped := stampOf(before)
+	if stamped && s.disk != nil {
+		if file, hit := s.disk.lookup(directory, stamp); hit && file.data == nil {
+			if s.entries+len(file.names) > s.entryMax {
+				return nil, fmt.Errorf("task settlement directory scan exceeds bound")
+			}
+			s.entries += len(file.names)
+			return file.names, nil
+		}
+	}
+	file, err := s.root.Open(directory)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	opened, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(before, opened) {
+		return nil, fmt.Errorf("task settlement reference directory replaced")
+	}
+	var names []string
+	for {
+		if err := s.ctx.Err(); err != nil {
+			return nil, err
+		}
+		entries, err := file.ReadDir(32)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, err
+		}
+		for _, entry := range entries {
+			s.entries++
+			if s.entries > s.entryMax {
+				return nil, fmt.Errorf("task settlement directory scan exceeds bound")
+			}
+			names = append(names, entry.Name())
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+	}
+	if stamped && s.disk != nil && sameStamp(file, stamp) {
+		s.disk.remember(directory, nativeFile{stamp: stamp, names: names}, s.now)
+	}
+	return names, nil
+}
+
 func (s *settlementReferenceScan) openRegular(name string, maxBytes int64) (*os.File, os.FileInfo, error) {
-	before, err := s.root.Lstat(name)
+	before, err := s.lstat(name)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -245,7 +314,7 @@ func (s *settlementReferenceScan) fenceFile(name string, file *os.File, before o
 	if err != nil {
 		return err
 	}
-	after, err := s.root.Lstat(name)
+	after, err := s.lstat(name)
 	if err != nil {
 		return err
 	}
@@ -255,36 +324,76 @@ func (s *settlementReferenceScan) fenceFile(name string, file *os.File, before o
 	return nil
 }
 
-func (s *settlementReferenceScan) readLoose(name string) (string, error) {
-	file, before, err := s.openRegular(name, 41)
+// remembered returns the bytes the native disk remembers for name, a regular
+// file of at most limit bytes whose Lstat found info.
+func (s *settlementReferenceScan) remembered(name string, info os.FileInfo, limit int64) ([]byte, bool) {
+	if s.disk == nil || !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, false
+	}
+	stamp, ok := stampOf(info)
+	if !ok {
+		return nil, false
+	}
+	file, hit := s.disk.lookup(name, stamp)
+	return file.data, hit && file.data != nil
+}
+
+// read returns the bytes of the regular file name, at most limit, read through
+// root and fenced, and remembers them on the native disk.
+func (s *settlementReferenceScan) read(name string, limit int64) ([]byte, error) {
+	file, before, err := s.openRegular(name, limit)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer func() { _ = file.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(file, 42))
+	raw, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {
-		return "", err
+		return nil, err
+	}
+	if int64(len(raw)) > limit {
+		return raw, nil
+	}
+	if err := s.fenceFile(name, file, before); err != nil {
+		return nil, err
+	}
+	if stamp, ok := stampOf(before); ok && s.disk != nil {
+		s.disk.remember(name, nativeFile{stamp: stamp, data: raw}, s.now)
+	}
+	return raw, nil
+}
+
+func (s *settlementReferenceScan) readLoose(name string, info os.FileInfo) (string, error) {
+	raw, hit := s.remembered(name, info, 41)
+	if !hit {
+		var err error
+		if raw, err = s.read(name, 41); err != nil {
+			return "", err
+		}
 	}
 	value := strings.TrimSuffix(string(raw), "\n")
 	if len(raw) > 41 || !validRootCommit(value) {
 		return "", fmt.Errorf("task settlement requires a direct SHA-1 reference")
 	}
-	if err := s.fenceFile(name, file, before); err != nil {
-		return "", err
-	}
 	return value, nil
 }
 
 func (s *settlementReferenceScan) packed() error {
-	file, before, err := s.openRegular("packed-refs", taskSettlementPackedBytes)
+	info, err := s.lstat("packed-refs")
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	defer func() { _ = file.Close() }()
-	bounded := &io.LimitedReader{R: file, N: taskSettlementPackedBytes + 1}
+	raw, hit := s.remembered("packed-refs", info, taskSettlementPackedBytes)
+	if !hit {
+		if raw, err = s.read("packed-refs", taskSettlementPackedBytes); errors.Is(err, os.ErrNotExist) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+	}
+	bounded := &io.LimitedReader{R: bytes.NewReader(raw), N: taskSettlementPackedBytes + 1}
 	scanner := bufio.NewScanner(bounded)
 	scanner.Buffer(make([]byte, 256), taskSettlementPackedLineBytes)
 	lines := 0
@@ -345,7 +454,7 @@ func (s *settlementReferenceScan) packed() error {
 	if bounded.N == 0 {
 		return fmt.Errorf("packed Task settlement references grew beyond byte bound")
 	}
-	return s.fenceFile("packed-refs", file, before)
+	return nil
 }
 
 func (s *settlementReferenceScan) validSlot(name string) bool {

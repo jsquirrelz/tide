@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	billy "github.com/go-git/go-billy/v5"
 	gogit "github.com/go-git/go-git/v5"
@@ -271,6 +272,66 @@ func testTaskSettlementNativeReferenceScan(t *testing.T, prefix string) {
 			}
 		})
 	}
+}
+
+// A scan reuses a listing or reference file the native disk remembers only
+// while its stamp is unchanged: rewrites in place, added receipts and a
+// rewritten packed-refs are all seen.
+func TestTaskSettlementReferenceScanNeverServesStaleReferences(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	repo, err := gogit.PlainInit(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk := nativeDiskOf(repo.Storer)
+	if disk == nil {
+		t.Fatal("the fixture repository has no native disk")
+	}
+	disk.settle = 0
+	prefix, owner := taskSettlementReferencePrefix, strings.Repeat("a", 64)
+	loose, packed, added := prefix+owner+"/"+strings.Repeat("b", 64), prefix+owner+"/"+strings.Repeat("c", 64), prefix+owner+"/"+strings.Repeat("d", 64)
+	first, second := strings.Repeat("1", 40), strings.Repeat("2", 40)
+	put := func(name, value string) {
+		t.Helper()
+		full := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scan := func(want map[string]string) {
+		t.Helper()
+		refs, err := scanSettlementOwnerReferences(context.Background(), repo, 4, prefix, owner)
+		if err != nil || len(refs) != len(want) {
+			t.Fatal("scan differs", refs, err)
+		}
+		for name, hash := range want {
+			if refs[plumbing.ReferenceName(name)].String() != hash {
+				t.Fatal("scan served a stale reference", name, refs)
+			}
+		}
+	}
+	put(loose, first+"\n")
+	put("packed-refs", first+" "+packed+"\n")
+	time.Sleep(20 * time.Millisecond)
+	scan(map[string]string{loose: first, packed: first})
+	if _, ok := disk.files[loose]; !ok {
+		t.Fatal("a settled receipt was not remembered")
+	}
+	if _, ok := disk.files[prefix+owner]; !ok {
+		t.Fatal("a settled receipt directory was not remembered")
+	}
+	scan(map[string]string{loose: first, packed: first})
+	put(loose, second+"\n")
+	put("packed-refs", second+" "+packed+"\n")
+	scan(map[string]string{loose: second, packed: second})
+	time.Sleep(20 * time.Millisecond)
+	scan(map[string]string{loose: second, packed: second})
+	put(added, first+"\n")
+	scan(map[string]string{loose: second, packed: second, added: first})
 }
 
 func TestTaskSettlementNativeDirectoryBound(t *testing.T) {

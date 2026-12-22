@@ -159,30 +159,56 @@ var nativeEvidenceChanges = []struct {
 	}},
 }
 
+// settleNativeDisk makes the native disk of repo trust every stamp already in
+// the past and waits until the fixture's files are, then primes its caches
+// with one observation, so later reads are served from them wherever they may
+// be.
+func settleNativeDisk(t *testing.T, repo *gogit.Repository, h plumbing.Hash) *nativeDisk {
+	t.Helper()
+	disk := nativeDiskOf(repo.Storer)
+	if disk == nil {
+		t.Fatal("the fixture repository has no native disk")
+	}
+	disk.settle = 0
+	time.Sleep(20 * time.Millisecond)
+	if value, err := observedBlob(context.Background(), repo, h); err != nil || value != "original" {
+		t.Fatal(value, err)
+	}
+	if _, ok := disk.object(h); !ok {
+		t.Fatal("a settled loose object was not cached")
+	}
+	return disk
+}
+
 func TestNativeObservationFencesChangesDuringRead(t *testing.T) {
 	t.Parallel()
 	for _, test := range nativeEvidenceChanges {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-			repo, h, name, dir := observationFixture(t)
-			result, err := ObserveNativeRead(context.Background(), repo, func(view *gogit.Repository) (string, error) {
-				obj, err := view.Storer.EncodedObject(plumbing.BlobObject, h)
-				if err != nil {
-					return "", err
+		for _, settled := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/settled=%v", test.name, settled), func(t *testing.T) {
+				t.Parallel()
+				repo, h, name, dir := observationFixture(t)
+				if settled {
+					settleNativeDisk(t, repo, h)
 				}
-				if _, err := readObservedObject(obj); err != nil {
-					return "", err
+				result, err := ObserveNativeRead(context.Background(), repo, func(view *gogit.Repository) (string, error) {
+					obj, err := view.Storer.EncodedObject(plumbing.BlobObject, h)
+					if err != nil {
+						return "", err
+					}
+					if _, err := readObservedObject(obj); err != nil {
+						return "", err
+					}
+					test.change(t, repo, h, name, dir)
+					if _, err := view.Storer.EncodedObject(plumbing.BlobObject, h); err != nil {
+						return "", err
+					}
+					return "validated", nil
+				})
+				if err == nil || result != "" {
+					t.Fatal("changed evidence escaped final observation fence", err, result)
 				}
-				test.change(t, repo, h, name, dir)
-				if _, err := view.Storer.EncodedObject(plumbing.BlobObject, h); err != nil {
-					return "", err
-				}
-				return "validated", nil
 			})
-			if err == nil || result != "" {
-				t.Fatal("changed evidence escaped final observation fence", err, result)
-			}
-		})
+		}
 	}
 }
 
@@ -220,7 +246,19 @@ func TestNativeObservationObjectChangeIsAReadRace(t *testing.T) {
 
 func TestNativeObservationDoesNotSurviveItsBoundary(t *testing.T) {
 	t.Parallel()
+	for _, settled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("settled=%v", settled), func(t *testing.T) {
+			t.Parallel()
+			testNativeObservationDoesNotSurviveItsBoundary(t, settled)
+		})
+	}
+}
+
+func testNativeObservationDoesNotSurviveItsBoundary(t *testing.T, settled bool) {
 	repo, h, name, dir := observationFixture(t)
+	if settled {
+		settleNativeDisk(t, repo, h)
+	}
 	ctx := context.Background()
 	var escaped *gogit.Repository
 	result, err := ObserveNativeRead(ctx, repo, func(view *gogit.Repository) (string, error) { escaped = view; return observedBlob(ctx, view, h) })

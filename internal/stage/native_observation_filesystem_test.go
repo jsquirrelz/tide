@@ -23,10 +23,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	billy "github.com/go-git/go-billy/v5"
+	"github.com/go-git/go-billy/v5/osfs"
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/cache"
@@ -149,6 +152,247 @@ func TestNativeObservationFilesystemCatalogBoundary(t *testing.T) {
 	})
 }
 
+// goGitReferences is the catalog go-git itself reads from disk.
+func goGitReferences(t *testing.T, dir string) map[plumbing.ReferenceName]*plumbing.Reference {
+	t.Helper()
+	iter, err := filesystem.NewStorage(osfs.New(dir), cache.NewObjectLRU(0)).IterReferences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := map[plumbing.ReferenceName]*plumbing.Reference{}
+	if err := iter.ForEach(func(ref *plumbing.Reference) error { refs[ref.Name()] = ref; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	return refs
+}
+
+// nativeCatalog reads the catalog of dir as native observation does.
+func nativeCatalog(t *testing.T, dir string) map[plumbing.ReferenceName]*plumbing.Reference {
+	t.Helper()
+	refs, within, err := readNativeReferences(filesystem.NewStorage(osfs.New(dir), cache.NewObjectLRU(0)))
+	if err != nil || !within {
+		t.Fatal(within, err)
+	}
+	return refs
+}
+
+// The native catalog is go-git's catalog, and a remembered reference file is
+// never served once it changed: in place (go-git's own writes), with its
+// modification time restored, renamed over, added, removed, or packed.
+func TestNativeDiskCatalogNeverServesStaleReferences(t *testing.T) {
+	t.Parallel()
+	other := plumbing.NewHash("1111111111111111111111111111111111111111")
+	nested := plumbing.ReferenceName("refs/tide/observation/nested/ref")
+	changes := []struct {
+		name   string
+		change func(*testing.T, *gogit.Repository, string)
+	}{
+		{"rewritten in place", func(t *testing.T, r *gogit.Repository, d string) {
+			if err := r.Storer.SetReference(plumbing.NewHashReference(nested, other)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"rewritten with its modification time restored", func(t *testing.T, r *gogit.Repository, d string) {
+			path := filepath.Join(d, nested.String())
+			info, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(other.String()+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"renamed over", func(t *testing.T, r *gogit.Repository, d string) {
+			path := filepath.Join(d, nested.String())
+			if err := os.WriteFile(path+".lock", []byte(other.String()+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(path+".lock", path); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"added", func(t *testing.T, r *gogit.Repository, d string) {
+			if err := r.Storer.SetReference(plumbing.NewHashReference("refs/tide/observation/nested/added", other)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"removed", func(t *testing.T, r *gogit.Repository, d string) {
+			if err := os.Remove(filepath.Join(d, nested.String())); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"packed rewritten in place", func(t *testing.T, r *gogit.Repository, d string) {
+			if err := os.WriteFile(filepath.Join(d, "packed-refs"), []byte(other.String()+" refs/tide/observation/packed\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"HEAD retargeted", func(t *testing.T, r *gogit.Repository, d string) {
+			if err := r.Storer.SetReference(plumbing.NewSymbolicReference(plumbing.HEAD, "refs/heads/other")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, test := range changes {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			repo, hash, _, dir := observationFixture(t)
+			if err := repo.Storer.SetReference(plumbing.NewHashReference(nested, hash)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "packed-refs"), []byte(hash.String()+" refs/tide/observation/packed\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			disk := settleNativeDisk(t, repo, hash)
+			if got, want := nativeCatalog(t, dir), goGitReferences(t, dir); !reflect.DeepEqual(got, want) {
+				t.Fatalf("native catalog %v, go-git %v", got, want)
+			}
+			if _, ok := disk.files[nested.String()]; !ok {
+				t.Fatal("a settled reference file was not remembered")
+			}
+			test.change(t, repo, dir)
+			if got, want := nativeCatalog(t, dir), goGitReferences(t, dir); !reflect.DeepEqual(got, want) {
+				t.Fatalf("native catalog served a stale reference: %v, go-git %v", got, want)
+			}
+		})
+	}
+	t.Run("unsettled files are read every time", func(t *testing.T) {
+		t.Parallel()
+		repo, _, name, dir := observationFixture(t)
+		disk := nativeDiskOf(repo.Storer)
+		if disk == nil {
+			t.Fatal("the fixture repository has no native disk")
+		}
+		disk.settle = time.Hour
+		nativeCatalog(t, dir)
+		if _, ok := disk.files[name.String()]; ok {
+			t.Fatal("a reference file written within the settle window was remembered")
+		}
+	})
+	t.Run("remembered files are served", func(t *testing.T) {
+		t.Parallel()
+		repo, hash, name, dir := observationFixture(t)
+		disk := settleNativeDisk(t, repo, hash)
+		nativeCatalog(t, dir)
+		file, ok := disk.files[name.String()]
+		if !ok {
+			t.Fatal("a settled reference file was not remembered")
+		}
+		file.data = []byte(other.String())
+		disk.files[name.String()] = file
+		if got := nativeCatalog(t, dir)[name]; got == nil || got.Hash() != other {
+			t.Fatal("an unchanged reference file was read again", got)
+		}
+	})
+	t.Run("a read is of the file its stat found", func(t *testing.T) {
+		t.Parallel()
+		repo, hash, name, dir := observationFixture(t)
+		disk := settleNativeDisk(t, repo, hash)
+		clear(disk.files)
+		walk := &nativeWalk{disk: disk, now: time.Now()}
+		defer func() {
+			if walk.root != nil {
+				_ = walk.root.Close()
+			}
+		}()
+		stamp, err := walk.stat(name.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Storer.SetReference(plumbing.NewHashReference(name, other)); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := walk.file(name.String(), stamp, nativeReferenceFileBytes); ok {
+			t.Fatal("a reference changed between its stat and its read was read as the file its stat found")
+		}
+		if _, ok := disk.lookup(name.String(), stamp); ok {
+			t.Fatal("a reference changed between its stat and its read was remembered")
+		}
+		if got := nativeCatalog(t, dir)[name]; got == nil || got.Hash() != other {
+			t.Fatal("the catalog missed the change", got)
+		}
+	})
+	t.Run("unusual layouts are go-git's", func(t *testing.T) {
+		t.Parallel()
+		repo, hash, _, dir := observationFixture(t)
+		settleNativeDisk(t, repo, hash)
+		if err := os.Symlink("original", filepath.Join(dir, "refs/tide/observation/linked")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "refs/tide/observation/empty"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, _, native := readNativeReferences(filesystem.NewStorage(osfs.New(dir), cache.NewObjectLRU(0)))
+		_, goGit := filesystem.NewStorage(osfs.New(dir), cache.NewObjectLRU(0)).IterReferences()
+		if native == nil || goGit == nil || native.Error() != goGit.Error() {
+			t.Fatalf("native catalog error %v, go-git %v", native, goGit)
+		}
+	})
+}
+
+// The native storage of a Stage workspace serves a cached object only while
+// its loose file is still there, unchanged.
+func TestNativeStorageServesOnlyPresentObjects(t *testing.T) {
+	t.Parallel()
+	repo, hash, _, dir := observationFixture(t)
+	settleNativeDisk(t, repo, hash)
+	store := newNativeStorage(repo.Storer)
+	if _, ok := store.(*nativeStorage); !ok {
+		t.Fatal("plain filesystem storage on the disk was not wrapped")
+	}
+	object, err := store.EncodedObject(plumbing.BlobObject, hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := readObservedObject(object); err != nil || string(raw) != "original" {
+		t.Fatal(string(raw), err)
+	}
+	if _, err := store.EncodedObject(plumbing.TreeObject, hash); !errors.Is(err, plumbing.ErrObjectNotFound) {
+		t.Fatal("a cached object was served as another type", err)
+	}
+	if err := os.Remove(filepath.Join(dir, "objects", hash.String()[:2], hash.String()[2:])); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.EncodedObject(plumbing.BlobObject, hash); !errors.Is(err, plumbing.ErrObjectNotFound) {
+		t.Fatal("a removed object was served from the cache", err)
+	}
+}
+
+// The verified object cache holds at most its byte bound, evicting the least
+// recently used object, and never an object larger than the bound.
+func TestNativeObjectCacheIsBounded(t *testing.T) {
+	t.Parallel()
+	objects := newNativeObjectCache(100)
+	disk := &nativeDisk{}
+	key := func(n byte) nativeObjectKey { return nativeObjectKey{disk: disk, hash: plumbing.Hash{n}} }
+	object := func(size int) nativeCachedObject {
+		return nativeCachedObject{object: nativeObservedObject{kind: plumbing.BlobObject, bytes: make([]byte, size)}}
+	}
+	for n := range byte(3) {
+		objects.put(key(n), object(40))
+	}
+	if objects.bytes > 100 || len(objects.entries) != 2 {
+		t.Fatalf("the cache holds %d bytes in %d objects", objects.bytes, len(objects.entries))
+	}
+	if _, ok := objects.get(key(0)); ok {
+		t.Fatal("the least recently used object was kept")
+	}
+	objects.get(key(1))
+	objects.put(key(3), object(40))
+	if _, ok := objects.get(key(1)); !ok {
+		t.Fatal("a recently used object was evicted")
+	}
+	if _, ok := objects.get(key(2)); ok {
+		t.Fatal("the least recently used object was kept")
+	}
+	objects.put(key(4), object(101))
+	if _, ok := objects.get(key(4)); ok || objects.bytes > 100 {
+		t.Fatal("an object over the bound was cached")
+	}
+}
+
 // nativeFenceCounts counts the catalog reads and fences made under ctx.
 func nativeFenceCounts(ctx context.Context) (context.Context, func() (int, int)) {
 	var mu sync.Mutex
@@ -220,24 +464,29 @@ func TestNativePassReadsTheCatalogOncePerPass(t *testing.T) {
 func TestNativePassFencesChangesAtItsEnd(t *testing.T) {
 	t.Parallel()
 	for _, test := range nativeEvidenceChanges {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-			repo, h, name, dir := observationFixture(t)
-			ctx, counts := nativeFenceCounts(context.Background())
-			pass, finish := withNativePass(ctx)
-			if value, err := observedBlob(pass, repo, h); err != nil || value != "original" {
-				t.Fatal(value, err)
-			}
-			test.change(t, repo, h, name, dir)
-			if err := finish(pass); err == nil {
-				t.Fatal("changed evidence escaped the end of the pass")
-			}
-			before, _ := counts()
-			_, _ = ObserveNativeRead(pass, repo, func(*gogit.Repository) (bool, error) { return true, nil })
-			if after, _ := counts(); after != before+1 {
-				t.Fatal("an observation after a failed fence reused the evidence it failed")
-			}
-		})
+		for _, settled := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/settled=%v", test.name, settled), func(t *testing.T) {
+				t.Parallel()
+				repo, h, name, dir := observationFixture(t)
+				if settled {
+					settleNativeDisk(t, repo, h)
+				}
+				ctx, counts := nativeFenceCounts(context.Background())
+				pass, finish := withNativePass(ctx)
+				if value, err := observedBlob(pass, repo, h); err != nil || value != "original" {
+					t.Fatal(value, err)
+				}
+				test.change(t, repo, h, name, dir)
+				if err := finish(pass); err == nil {
+					t.Fatal("changed evidence escaped the end of the pass")
+				}
+				before, _ := counts()
+				_, _ = ObserveNativeRead(pass, repo, func(*gogit.Repository) (bool, error) { return true, nil })
+				if after, _ := counts(); after != before+1 {
+					t.Fatal("an observation after a failed fence reused the evidence it failed")
+				}
+			})
+		}
 	}
 	t.Run("object proven at an earlier fence", func(t *testing.T) {
 		repo, h, _, dir := observationFixture(t)

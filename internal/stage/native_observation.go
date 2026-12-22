@@ -87,6 +87,9 @@ type nativeObservation struct {
 	acceptances  map[nativeAcceptanceObservationKey][]byte
 	exhausted    bool
 	defaultReads *acceptanceReads
+	// disk serves verified objects of the original storer; freshDisk lets a
+	// fence recheck an unchanged loose object by its stamp.
+	disk, freshDisk *nativeDisk
 	// pass is set when this observation shares the evidence of a native pass:
 	// references and objects are then the pass's own maps.
 	pass *nativePassRepository
@@ -118,9 +121,11 @@ func ObserveNativeRead[T any](ctx context.Context, repo *gogit.Repository, read 
 
 // Within one observation, recursive native reads share a bounded proof buffer.
 // Before success, every buffered object and the reference catalog are reread.
-// Filesystem verification bypasses the original storer's object cache. Nothing
-// is retained across observations or reused merely because context is shared.
-// Oversized inventories and objects use the original unbuffered read path.
+// Filesystem verification bypasses the original storer's object cache. No
+// proof is retained across observations or reused merely because context is
+// shared; only the native disk (nativeDisk) remembers file contents, and only
+// while each file's stamp shows it unchanged. Oversized inventories and
+// objects use the original unbuffered read path.
 func observeNativeRead[T any](ctx context.Context, repo *gogit.Repository, read func(*gogit.Repository) (T, error)) (T, error) {
 	var zero T
 	if repo == nil {
@@ -144,11 +149,12 @@ func observeNativeRead[T any](ctx context.Context, repo *gogit.Repository, read 
 		return read(repo)
 	}
 	_, defaultReads := withAcceptanceReads(ctx)
-	s := &nativeObservation{Storer: repo.Storer, fresh: repo.Storer, objects: make(map[plumbing.Hash]nativeObservedObject), references: refs, active: true, defaultReads: defaultReads, inputs: make(map[nativeInputObservationKey][]byte), acceptances: make(map[nativeAcceptanceObservationKey][]byte)}
+	s := &nativeObservation{Storer: repo.Storer, fresh: repo.Storer, objects: make(map[plumbing.Hash]nativeObservedObject), references: refs, active: true, defaultReads: defaultReads, inputs: make(map[nativeInputObservationKey][]byte), acceptances: make(map[nativeAcceptanceObservationKey][]byte), disk: nativeDiskOf(repo.Storer)}
 	observed := *repo
 	observed.Storer = s
 	if disk, ok := repo.Storer.(interface{ Filesystem() billy.Filesystem }); ok {
 		s.fresh = filesystem.NewStorage(disk.Filesystem(), cache.NewObjectLRU(0))
+		s.freshDisk = nativeDiskOf(s.fresh)
 		observed.Storer = &filesystemNativeObservation{nativeObservation: s, fs: disk.Filesystem()}
 	}
 	defer func() {
@@ -247,6 +253,11 @@ func nativeObservationReferences(ctx context.Context, store storage.Storer) (map
 
 func readNativeReferences(store storage.Storer) (map[plumbing.ReferenceName]*plumbing.Reference, bool, error) {
 	NativeCatalogReadsTotal.Inc()
+	if disk := nativeDiskOf(store); disk != nil {
+		if refs, within, handled := disk.references(nativeObservationReferenceLimit); handled {
+			return refs, within, nil
+		}
+	}
 	iter, err := store.IterReferences()
 	if err != nil {
 		return nil, false, err
@@ -302,6 +313,34 @@ func (s *nativeObservation) EncodedObject(kind plumbing.ObjectType, h plumbing.H
 		}
 		return observedMemoryObject(saved), nil
 	}
+	if s.disk != nil {
+		if cached, ok := s.disk.object(h); ok {
+			NativeObjectReadsTotal.WithLabelValues("cache").Inc()
+			if kind != plumbing.AnyObject && cached.kind != kind {
+				return nil, plumbing.ErrObjectNotFound
+			}
+			if len(s.objects) >= nativeObservationObjectLimit || s.objectBytes()+int64(len(cached.bytes)) > nativeObservationByteLimit {
+				s.exhausted = true
+			} else {
+				s.buffer(h, cached)
+			}
+			return observedMemoryObject(cached), nil
+		}
+	}
+	NativeObjectReadsTotal.WithLabelValues("disk").Inc()
+	if s.disk != nil {
+		if read, ok := s.disk.readObject(h); ok {
+			if kind != plumbing.AnyObject && read.kind != kind {
+				return nil, plumbing.ErrObjectNotFound
+			}
+			if len(s.objects) >= nativeObservationObjectLimit || s.objectBytes()+int64(len(read.bytes)) > nativeObservationByteLimit {
+				s.exhausted = true
+			} else {
+				s.buffer(h, read)
+			}
+			return observedMemoryObject(read), nil
+		}
+	}
 	object, err := s.Storer.EncodedObject(kind, h)
 	if err != nil {
 		return nil, err
@@ -318,14 +357,21 @@ func (s *nativeObservation) EncodedObject(kind plumbing.ObjectType, h plumbing.H
 		return nil, fmt.Errorf("native Git object content differs from its hash")
 	}
 	saved := nativeObservedObject{kind: object.Type(), bytes: raw}
+	s.buffer(h, saved)
+	return observedMemoryObject(saved), nil
+}
+
+// buffer keeps a verified object as evidence the next fence rechecks.
+func (s *nativeObservation) buffer(h plumbing.Hash, saved nativeObservedObject) {
+	raw := saved.bytes
 	s.objects[h] = saved
 	s.bytes += int64(len(raw))
 	if s.pass != nil {
 		s.pass.bytes += int64(len(raw))
 		s.pass.unchecked[h] = struct{}{}
 	}
-	return observedMemoryObject(saved), nil
 }
+
 func observedMemoryObject(saved nativeObservedObject) plumbing.EncodedObject {
 	object := &plumbing.MemoryObject{}
 	object.SetType(saved.kind)
@@ -352,7 +398,7 @@ func readObservedObject(object plumbing.EncodedObject) ([]byte, error) {
 }
 func (s *nativeObservation) check(ctx context.Context) error {
 	for h, saved := range s.objects {
-		if err := recheckNativeObject(ctx, s.fresh, h, saved); err != nil {
+		if err := recheckNativeObject(ctx, s.freshDisk, s.fresh, h, saved); err != nil {
 			return err
 		}
 	}
@@ -363,10 +409,24 @@ func (s *nativeObservation) check(ctx context.Context) error {
 }
 
 // recheckNativeObject rereads one buffered object through the uncached
-// filesystem storer and requires the same type and bytes.
-func recheckNativeObject(ctx context.Context, fresh storage.Storer, h plumbing.Hash, saved nativeObservedObject) error {
+// filesystem storer and requires the same type and bytes. A loose object whose
+// file still has the stamp it had when its bytes were verified needs no reread.
+func recheckNativeObject(ctx context.Context, disk *nativeDisk, fresh storage.Storer, h plumbing.Hash, saved nativeObservedObject) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if disk != nil && disk.holds(h, saved) {
+		NativeObjectReadsTotal.WithLabelValues("fence-stamp").Inc()
+		return nil
+	}
+	NativeObjectReadsTotal.WithLabelValues("fence-disk").Inc()
+	if disk != nil {
+		if read, ok := disk.readObject(h); ok {
+			if read.kind != saved.kind || !bytes.Equal(read.bytes, saved.bytes) {
+				return ObservationChanged("native Git object changed during observation")
+			}
+			return nil
+		}
 	}
 	object, err := fresh.EncodedObject(saved.kind, h)
 	if err != nil {
@@ -383,12 +443,15 @@ func recheckNativeObject(ctx context.Context, fresh storage.Storer, h plumbing.H
 }
 
 // recheckNativeCatalog independently inspects the uncached filesystem catalog.
-// A plain filesystem storer needs no duplicate traversal of that same catalog;
+// A plain filesystem storer, or the native storage around one, needs no
+// duplicate traversal of that same catalog;
 // forwarding storers still retain their own checks because they may hide
 // cached refs.
 func recheckNativeCatalog(ctx context.Context, original, fresh storage.Storer, references map[plumbing.ReferenceName]*plumbing.Reference) error {
 	sources := []storage.Storer{fresh}
-	if _, plainFilesystem := original.(*filesystem.Storage); !plainFilesystem {
+	switch original.(type) {
+	case *filesystem.Storage, *nativeStorage:
+	default:
 		sources = []storage.Storer{original, fresh}
 	}
 	for _, source := range sources {

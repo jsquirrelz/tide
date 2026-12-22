@@ -90,10 +90,12 @@ func OpenStageRepository(workspaceRoot, uid string) (*gogit.Repository, error) {
 	if !filepath.IsAbs(workspaceRoot) || uid == "" || uid == "." || uid == ".." || strings.ContainsAny(uid, "/\\") {
 		return nil, fmt.Errorf("stage workspace requires an absolute root and valid Project UID")
 	}
+	StageRepositoryOpensTotal.Inc()
 	repo, err := gogit.PlainOpen(filepath.Join(workspaceRoot, uid, "workspace", "repo.git"))
 	if err != nil {
 		return nil, fmt.Errorf("open Stage workspace: %w", err)
 	}
+	repo.Storer = newNativeStorage(repo.Storer)
 	return repo, nil
 }
 

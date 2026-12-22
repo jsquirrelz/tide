@@ -65,8 +65,24 @@ var NativeCatalogReadsTotal = prometheus.NewCounter(prometheus.CounterOpts{
 	Help: "Reads of a retained Git reference catalog by native observation.",
 })
 
+// NativeObjectReadsTotal counts native observation's Git object reads by how
+// they were answered: cache (a verified object whose loose file is unchanged),
+// disk (read through go-git), and at a fence fence-stamp (an unchanged loose
+// file) or fence-disk (reread through the uncached storer).
+var NativeObjectReadsTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
+	Name: "tide_stage_native_object_reads_total",
+	Help: "Git object reads by native observation, by how they were answered.",
+}, []string{"read"})
+
+// StageRepositoryOpensTotal counts opens of a Project's Stage workspace
+// repository.
+var StageRepositoryOpensTotal = prometheus.NewCounter(prometheus.CounterOpts{
+	Name: "tide_stage_repository_opens_total",
+	Help: "Opens of a Project's Stage workspace repository.",
+})
+
 func init() {
-	metrics.Registry.MustRegister(AdmissionLeaseContentionTotal, AdmissionLeaseAcquisitionsTotal, AdmissionLeaseSessionSeconds, NativeCatalogReadsTotal)
+	metrics.Registry.MustRegister(AdmissionLeaseContentionTotal, AdmissionLeaseAcquisitionsTotal, AdmissionLeaseSessionSeconds, NativeCatalogReadsTotal, NativeObjectReadsTotal, StageRepositoryOpensTotal)
 }
 
 // leaseSite matches a Site prefix. Anything else, including a holder from a

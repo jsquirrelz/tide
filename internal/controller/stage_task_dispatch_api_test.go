@@ -442,13 +442,17 @@ type stageLeaseCost struct {
 	held     float64
 	reads    float64
 	buckets  map[float64]uint64
+	// objects counts native object reads by how they were answered; opens
+	// counts Stage repository opens.
+	objects map[string]float64
+	opens   float64
 }
 
 func gatherStageLeaseCost() stageLeaseCost {
 	GinkgoHelper()
 	families, err := ctrlmetrics.Registry.Gather()
 	Expect(err).NotTo(HaveOccurred())
-	cost := stageLeaseCost{buckets: map[float64]uint64{}}
+	cost := stageLeaseCost{buckets: map[float64]uint64{}, objects: map[string]float64{}}
 	for _, family := range families {
 		for _, metric := range family.GetMetric() {
 			switch family.GetName() {
@@ -460,6 +464,12 @@ func gatherStageLeaseCost() stageLeaseCost {
 				}
 			case "tide_stage_native_catalog_reads_total":
 				cost.reads += metric.GetCounter().GetValue()
+			case "tide_stage_native_object_reads_total":
+				for _, label := range metric.GetLabel() {
+					cost.objects[label.GetValue()] += metric.GetCounter().GetValue()
+				}
+			case "tide_stage_repository_opens_total":
+				cost.opens += metric.GetCounter().GetValue()
 			}
 		}
 	}
@@ -467,9 +477,12 @@ func gatherStageLeaseCost() stageLeaseCost {
 }
 
 func (c stageLeaseCost) since(before stageLeaseCost) stageLeaseCost {
-	delta := stageLeaseCost{sessions: c.sessions - before.sessions, held: c.held - before.held, reads: c.reads - before.reads, buckets: map[float64]uint64{}}
+	delta := stageLeaseCost{sessions: c.sessions - before.sessions, held: c.held - before.held, reads: c.reads - before.reads, buckets: map[float64]uint64{}, objects: map[string]float64{}, opens: c.opens - before.opens}
 	for bound, count := range c.buckets {
 		delta.buckets[bound] = count - before.buckets[bound]
+	}
+	for read, count := range c.objects {
+		delta.objects[read] = count - before.objects[read]
 	}
 	return delta
 }
@@ -488,7 +501,11 @@ func (c stageLeaseCost) String() string {
 			break
 		}
 	}
-	return fmt.Sprintf("%d sessions, mean hold %.3fs, longest %s, %.1f catalog reads per session", c.sessions, c.held/float64(c.sessions), longest, c.reads/float64(c.sessions))
+	objects := make([]string, 0, len(c.objects))
+	for _, read := range slices.Sorted(maps.Keys(c.objects)) {
+		objects = append(objects, fmt.Sprintf("%s %.0f", read, c.objects[read]))
+	}
+	return fmt.Sprintf("%d sessions, mean hold %.3fs, longest %s, %.1f catalog reads per session; object reads: %s; %.0f repository opens", c.sessions, c.held/float64(c.sessions), longest, c.reads/float64(c.sessions), strings.Join(objects, ", "), c.opens)
 }
 
 func assertStageTaskHopLatency(ctx context.Context, parent *StageReconciler, scope *tidev1.Stage, project *tidev1.Project) {
