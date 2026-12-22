@@ -4,12 +4,12 @@
 [![Release](https://github.com/jsquirrelz/tide/actions/workflows/release.yaml/badge.svg)](https://github.com/jsquirrelz/tide/actions/workflows/release.yaml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-TIDE is a Kubernetes-native control plane for autonomous coding work. It turns an outcome into CRD-backed planning and execution DAGs, dispatches subagents in dependency-safe waves, tracks cost, gates progress, and pushes reviewable run branches.
+TIDE is a Kubernetes-native control plane for autonomous coding work. It turns an outcome into a tree of Stages and Tasks, dispatches subagents as their dependencies are accepted, verifies results independently, tracks cost, and pushes reviewable run branches.
 
 TIDE stands for **Topologically-Indexed Dependency Execution**. The important part is practical: work is ordered by declared dependencies, not by prose, convention, or a single long prompt.
 
 The current source release version is **0.0.11** (chart and image tags). Historical
-`v1.0.x` milestone records predate the version-number restart; they remain design
+`v1.0.x` release records predate the version-number restart; they remain design
 and verification history. See [release guidance](docs/releasing.md) for publication checks.
 
 ## Why TIDE
@@ -17,11 +17,11 @@ and verification history. See [release guidance](docs/releasing.md) for publicat
 TIDE is built for agentic software work that is too large, too expensive, or too risky to hand to one context window.
 
 - **Explicit dependency graph.** A Stage Project contains nested Stages and executable Tasks. Planning prerequisites and execution dependencies determine which work is ready.
-- **Parallelism without guessing.** Tasks in the same wave have no mutual dependencies, so they can run concurrently. Later waves wait for their prerequisites.
-- **Reviewable artifacts.** Each level produces material a human can inspect: milestone docs, phase briefs, plan files, task diffs, and status conditions.
+- **Parallelism without guessing.** Work with no unaccepted dependency can run concurrently. Dependency edges, not depth, decide ordering.
+- **Reviewable artifacts.** Each Stage revision pins its plan, children and acceptance criteria in Git. Tasks produce diffs. Approval binds to the exact revision a human reviewed.
 - **Kubernetes operational model.** TIDE ships as CRDs, controllers, Jobs, RBAC, Helm charts, a read-only dashboard, and a kubeconfig-native CLI.
-- **Cost and safety controls.** Real LLM runs support budget caps, per-level model selection, human gates, secret-mounted credentials, gitleaks scanning, and push-to-run-branch behavior.
-- **Resumable runs.** Export a project's planner envelopes to a portable bundle and import it into a fresh run, adopting completed planning instead of re-paying for it — with an offline dry-run that previews what would be adopted vs re-planned.
+- **Cost and safety controls.** Real LLM runs support budget caps, Stage and Task model selection, Stage approval, secret-mounted credentials, gitleaks scanning, and push-to-run-branch behavior.
+- **Reviewed reuse.** `tide stage-import` starts a new Stage Project from retained work after a human reviews the mapping. Nothing is copied as approved or accepted.
 
 ## How It Works
 
@@ -33,21 +33,12 @@ The read-only workbench can show the selected
 revision and the operator command needed to approve it.
 
 Stage admission and dispatch are opt-in during qualification. Both Helm values
-default to false. Existing Projects and manifests that omit the topology field
-keep the legacy Milestone, Phase, Plan and Task hierarchy.
+(`stageAdmissionEnabled`, `stageDispatchEnabled`) default to false. Admission
+rejects a Project without `topologyMode: stages`. The earlier
+Milestone/Phase/Plan/Wave hierarchy was removed; see
+[legacy-hierarchy-removal.md](docs/design/tide-reimagined/legacy-hierarchy-removal.md).
 
-TIDE has two different DAGs:
-
-- **Planning DAG:** which artifacts must exist before another artifact can be authored.
-- **Execution DAG:** which code mutations must complete before another mutation can run.
-
-Waves are derived from the execution DAG with layered topological sorting. Operators declare dependencies; TIDE computes the schedule.
-
-![TIDE planning DAG showing Project, Milestone, Phase, and Plan containment](docs/screenshots/planning-dag.png)
-
-![TIDE execution DAG showing derived task waves](docs/screenshots/execution-dag.png)
-
-Read [docs/concepts.md](docs/concepts.md) for the full mental model, including the five-level hierarchy and wave derivation.
+Read [docs/concepts.md](docs/concepts.md) for the full mental model.
 
 ## Quickstart: $0 Local Demo
 
@@ -88,9 +79,10 @@ type: Opaque
 data: { TIDE_SIGNING_KEY: ${SIGNING_KEY} }
 EOF
 
-# Watch the Project complete.
-kubectl wait --for=jsonpath='{.status.phase}'=Complete \
-  project/small-project -n tide-sample-small --timeout=10m
+# With the default chart, Stage admission is off: the Project is admitted and
+# reports why it is held.
+kubectl wait --for=jsonpath='{.status.conditions[?(@.type=="StageReady")].reason}'=StageRuntimeUnavailable \
+  project/small-project -n tide-sample-small --timeout=5m
 ```
 
 To inspect the run visually:
@@ -100,7 +92,7 @@ kubectl port-forward -n tide-system svc/tide-dashboard 8080:80
 open http://localhost:8080
 ```
 
-The small sample is intentionally not a production template. It uses a stub image and a placeholder repo URL so operators can verify CRD admission, controller dispatch, Job lifecycle, status progression, and dashboard wiring without spending money.
+The small sample is intentionally not a production template. It uses a stub image and a placeholder repo URL so operators can verify CRD admission, controller wiring, status conditions and the dashboard without spending money.
 
 ## Running Against A Real Repo
 
@@ -113,10 +105,9 @@ The safety contract in v1 is:
 - Provider keys and git PATs live in same-namespace Kubernetes Secrets and are mounted into Job pods, not embedded in manifests.
 - Push Jobs run gitleaks before publishing artifacts.
 - `budget.absoluteCapCents: 0` means unlimited spend for a real subagent. Set a non-zero cap for production.
-- Gate policies can require approval at milestone, phase, plan, task, or wave boundaries.
+- `stageDefaults.approval.mode: required` holds each Stage revision until an operator approves that exact revision.
 
 For Stage authoring, start with the [new Project fields](docs/project-authoring.md#new-stage-projects).
-The following legacy Project illustrates the existing production gate settings.
 
 ```yaml
 apiVersion: tideproject.k8s/v1alpha3
@@ -126,6 +117,10 @@ metadata:
   namespace: tide-example
 spec:
   schemaRevision: v1alpha3
+  topologyMode: stages
+  stageDefaults:
+    approval:
+      mode: required
   targetRepo: https://github.com/example-org/example-repo.git
   outcomePrompt: |
     Add a small, well-tested capability to this repository.
@@ -148,16 +143,6 @@ spec:
   git:
     repoURL: https://github.com/example-org/example-repo.git
     credsSecretRef: tide-git-creds
-
-  gates:
-    milestone: approve
-    phase: auto
-    plan: auto
-    task: auto
-    pauseBetweenWaves: false
-
-  planAdmission:
-    fileTouchMode: strict
 ```
 
 See [docs/project-authoring.md](docs/project-authoring.md) for the full `Project.Spec` reference and sample walkthroughs.
@@ -166,10 +151,10 @@ See [docs/project-authoring.md](docs/project-authoring.md) for the full `Project
 
 TIDE ships four main operator surfaces:
 
-- **CRDs:** `Project`, `Milestone`, `Phase`, `Plan`, `Task`, and `Wave` under `tideproject.k8s`, plus `SystemExperiment`, `SystemCandidate`, and the optional [MCPGrant ledger](docs/mcp-grants.md).
+- **CRDs:** `Project`, `Stage` and `Task` under `tideproject.k8s`, plus `SystemExperiment`, `SystemCandidate`, and the optional [MCPGrant ledger](docs/mcp-grants.md).
 - **Helm charts:** `tide-crds` for CRDs and `tide` for controller, dashboard, RBAC, webhooks, metrics, and runtime config.
-- **CLI:** `tide` and `kubectl tide` manage Projects, watch status, inspect waves and budgets, stream task logs, drive gates, and export/import envelope bundles for run resumption. See [docs/cli.md](docs/cli.md).
-- **Dashboard:** read-only UI for project status, planning and execution DAGs, logs, budget state, and telemetry. Mutating actions are shown as CLI commands instead of browser-side writes. See [docs/dashboard.md](docs/dashboard.md).
+- **CLI:** `tide` and `kubectl tide` manage Projects, watch status, inspect budgets, stream task logs, approve, rescope, cull and resume Stages, and import retained work into a new Stage Project. See [docs/cli.md](docs/cli.md).
+- **Dashboard:** read-only workbench for Stage Projects: revisions, logs, budget state, and telemetry. Mutating actions are shown as CLI commands instead of browser-side writes. See [docs/dashboard.md](docs/dashboard.md).
 
 ## Examples
 
@@ -197,10 +182,10 @@ TIDE is useful today, but the boundaries are intentional:
 ## Documentation
 
 - [Install guide](docs/INSTALL.md): prerequisites, Helm install, namespace bootstrap, first sample, uninstall.
-- [Concepts](docs/concepts.md): hierarchy, planning DAG, execution DAG, waves, and vocabulary.
+- [Concepts](docs/concepts.md): Projects, Stages, Tasks, dependencies and vocabulary.
 - [Project authoring](docs/project-authoring.md): `Project.Spec`, cost-tiered samples, provider settings.
-- [Production checklist](docs/production.md): repo safety, budget safety, cluster sizing, gates, limitations.
-- [Gates](docs/gates.md): `auto`, `approve`, `pause`, `tide approve`, `tide reject`, `tide resume`.
+- [Production checklist](docs/production.md): repo safety, budget safety, cluster sizing, approval, limitations.
+- [Gates](docs/gates.md): Stage approval policy, `tide approve`, and other human holds.
 - [CLI](docs/cli.md): install paths and verb reference.
 - [Dashboard](docs/dashboard.md): deployment, access, auth posture, telemetry.
 - [Observability](docs/observability.md): logs, metrics, traces, ServiceMonitor, PromQL proxy.

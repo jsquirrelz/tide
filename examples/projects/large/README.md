@@ -14,6 +14,6 @@ The runner creates a dedicated Kind cluster using the pinned node image, a priva
 
 Worker nodes must satisfy the [command isolation requirements](../../../docs/command-isolation.md). The startup check stops before model calls if namespace sandboxing is unavailable. The Kind smoke path uses the stub and does not prove the real runtime's compatibility.
 
-A run records controller logs and resource state under `.acceptance-runs/`, then runs the historical structural acceptance verifier. That verifier checks orchestration, branch, budget and job evidence; independently inspect and execute the generated example's tests before accepting coding quality. This revised workload has not yet had a paid end-to-end run.
+A run records controller logs and resource state under `.acceptance-runs/`, then runs the structural acceptance verifier. That verifier checks branch, budget and job evidence; independently inspect and execute the generated example's tests before accepting coding quality. This revised workload has not yet had a paid end-to-end run.
 
-For a zero-model-cost installation check, use `make acceptance-v1-smoke` (verified locally through Project completion and ten successful Jobs). The script leaves its dedicated cluster available for inspection; delete that named cluster explicitly when finished. The operator's existing kubeconfig/context is never changed.
+For a zero-model-cost installation check, use `make acceptance-v1-smoke`, which runs the [small sample](../small/README.md). The script leaves its dedicated cluster available for inspection; delete that named cluster explicitly when finished. The operator's existing kubeconfig/context is never changed.

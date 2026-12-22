@@ -1,14 +1,18 @@
 # TIDE Gates
 
-Operator vocabulary and reconciler contract for every human-or-policy
-checkpoint in the TIDE hierarchy. Phase 12 updates the approve semantics
-(D-01, D-04) and the reject/resume contract (D-05, D-06).
+Operator vocabulary for the human checkpoints in a Stage Project. A Stage has
+one gate: approval of its exact plan revision before its children are
+admitted. Approval, completion, verification, integration and acceptance stay
+distinct facts; approving a revision proves none of the others.
 
-## What a gate is
+The schema authority is [stage-schema.md](design/tide-reimagined/stage-schema.md).
+The fixed Milestone/Phase/Plan gate policy (`spec.gates`) was removed with that
+hierarchy; see [legacy-hierarchy-removal.md](design/tide-reimagined/legacy-hierarchy-removal.md).
 
-A **gate** is a human-or-policy checkpoint that an up-stack reconciler
-(Milestone, Phase, Plan) consults before dispatching children. Gates are
-declared in `Project.Spec.gates`:
+## Approval policy
+
+Approval is a Stage policy member, set project-wide in `spec.stageDefaults` or
+overridden on a Stage:
 
 ```yaml
 apiVersion: tideproject.k8s/v1alpha3
@@ -17,140 +21,61 @@ metadata:
   name: hello-tide
 spec:
   schemaRevision: v1alpha3
-  gates:
-    milestone: approve  # halt every milestone until `tide approve` annotates it
-    phase:     auto     # advance phases without manual approval
-    plan:      auto
+  topologyMode: stages
+  stageDefaults:
+    approval:
+      mode: required
 ```
 
-Gate values:
+| `approval.mode` | Semantics |
+| --------------- | --------- |
+| `automatic` (default) | A published plan revision proceeds to child admission without a human record. Historical approval records are ignored. |
+| `required` | Child admission waits for an approval record bound to the current revision. The Stage reports `Ready=False` with reason `ApprovalRequired`. |
 
-| Value     | Semantics                                                                  |
-| --------- | -------------------------------------------------------------------------- |
-| `auto`    | Reconciler dispatches children immediately after the level's artifact is authored (default). |
-| `approve` | Reconciler parks at `Status.Phase=AwaitingApproval` — children are materialized but held; operator runs `tide approve <project>` to unblock dispatch. |
-| `pause`   | Reconciler halts after the artifact is authored; operator runs `tide resume <project>` to release. |
+A required ancestor cannot be waived by a descendant: every containing Stage is
+evaluated at its own effective policy, so a nested `automatic` override does not
+skip an ancestor's `required`.
 
-`Plan.Spec.gates` overrides the Project-level default for a specific plan,
-e.g. for plans that need extra scrutiny.
+## Approving a revision
 
-## Operator vocabulary
+Approval never discovers its target. List the pending candidates, inspect one,
+then approve it by exact identity:
 
-| Verb                                      | Effect                                                                                          |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `tide approve <project> [--wave plan/N]`  | Writes the canonical `approve` annotation; reconciler lifts `AwaitingApproval`, returns the level to `Running` with an `ApprovedByUser` condition, and dispatches children. |
-| `tide reject <project> [--reason "..."]`  | Parks the Project — sets a `Rejected` condition and halts further dispatch; children pause where they are. Does not write `Status.Phase=Failed` (`Failed` is reserved for real failures). |
-| `tide resume <project>`                   | Lifts a reject park (clears the annotation). With `--retry-failed`, also resets `Status.Phase` on genuinely `Failed` levels so reconcilers re-dispatch and record `ResumedByUser`. The flag is deliberate friction — legitimately dead work is not resurrected by accident. |
-| `tide cancel <project> --force`           | Cascading delete (`PropagationPolicyForeground`) of Project + all owned children.               |
-
-The dashboard surfaces all four as **copy-to-clipboard** buttons (DASH-05:
-read-only end-to-end). No mutation endpoints on the dashboard backend.
-
-For exact legacy-scope approval, the CLI also accepts `--target kind/name` with
-`--expected-uid`, `--project-uid` and `--resource-version`. It checks the inspected
-identity and refuses concurrent changes instead of discovering another scope.
-See the [exact approval example](cli.md#37-approve--signal-approval-of-a-human-gated-checkpoint).
-This writes the same one-shot signal; it does not bind approval to an artifact
-revision. The workbench inspector offers this command for eligible snapshots and
-explains missing identity or an already-present signal. Copying does not submit
-approval. Run it with the updated CLI; older CLI binaries lack these flags.
-
-## Annotation handshake
-
-The verbs above write canonical annotation keys; the reconcilers (Phase 4
-plans 04-04 / 04-05) read + consume them via `gates.Consume*` helpers
-under `internal/gates/`. The handshake is **one-shot**: the reconciler
-patches the annotation off after consuming it so a future operator
-re-annotation (e.g. after a `pause`-then-resume cycle) triggers a fresh
-gate evaluation.
-
-| Annotation key                                              | Writer            | Reader (consumer)                |
-| ----------------------------------------------------------- | ----------------- | -------------------------------- |
-| `tideproject.k8s/approve`                                   | `tide approve`    | up-stack reconciler              |
-| `tideproject.k8s/approve-wave/<plan>/<wave>`                | `tide approve --wave plan/N` | up-stack reconciler   |
-| `tideproject.k8s/reject`                                    | `tide reject`     | every reconciler (halt check)    |
-
-Phase 5 expands this table with the full set of operator-driven
-annotations (retry, bypass-push-lease, force-push, etc.) once those verbs
-ship beyond Phase 3.
-
-## End-to-end approve flow
-
-1. Operator applies a Project with `spec.gates.milestone=approve`.
-2. Reconciler authors the Milestone's artifact (the planner Job completes).
-   Before dispatching child Phases, the gate hook checks
-   `gates.policy(project, "milestone")`, reads `approve`, and patches
-   `Milestone.Status.Phase=AwaitingApproval` with a
-   `WaveOrLevelPaused=True/AwaitingApproval` condition. Child Phase CRDs
-   are materialized by the reporter (operator sees the planned children in
-   the dashboard and via `kubectl`) but child reconcilers hold all planner
-   Job dispatch while the parent is parked — zero spend during review.
-3. Operator runs `tide approve hello-tide` (or clicks the dashboard's
-   copy-to-clipboard "Approve" button and pastes into a shell).
-4. `cmd/tide approve` discovers the first child level whose
-   `Status.Phase=AwaitingApproval` (iteration order: Milestone → Phase →
-   Plan → Task — dependency-ordered), patches the `approve` annotation
-   onto it.
-5. Reconciler's next loop reads the annotation via `gates.ConsumeApprove`
-   (one-shot), removes the annotation from the object's metadata, and
-   patches `Status.Phase=Running` along with a permanent
-   `WaveOrLevelPaused=False/ApprovedByUser` condition. Succession to
-   `Succeeded` happens only after all children complete via the
-   ChildCount-gated boundary check — approval never jumps a level past its
-   incomplete children. The Project condition clears once the Milestone
-   reaches `Succeeded` through that path.
-
-## Reject flow
-
-`tide reject` is **distinct from cancel** — reject **parks** the Project at
-the next reconciler tick but preserves all state. Reconcilers set a
-`Rejected` condition (`Reason=RejectedByUser`) and halt further Job
-dispatch; in-flight Jobs drain to completion. No `Status.Phase=Failed`
-is written — `Failed` is reserved for real planner or executor failures.
-
-Recovery: operator fixes the underlying issue and runs `tide resume`, which
-clears the reject annotation. All previously-running levels return to
-dispatching children as if the reject never occurred (conditions cleared
-on next reconcile).
-
-### Recovering Failed levels
-
-Genuinely `Failed` levels — where a planner or executor Job returned
-non-zero — are a separate case from a rejected Project. Use:
-
-```
-tide resume <project> --retry-failed
+```bash
+tide approve my-project --namespace team    # lists unapproved revisions; approves nothing
+tide approve stage/my-stage --namespace team \
+  --revision 2 --digest '<plan-digest>' --actor '<operator-label>' \
+  --expected-uid '<stage-uid>' --project-uid '<project-uid>' \
+  --resource-version '<observed-resource-version>'
 ```
 
-This clears `Status.Phase` and conditions on every `Failed` level, causing
-reconcilers to re-dispatch and record a `ResumedByUser` condition. The
-`--retry-failed` flag is deliberate friction: it will not resurrect levels
-that were merely paused by a reject.
+The command writes `status.approval` on the Stage, binding the Stage and Project
+UIDs, revision, plan digest, reviewed artifact hash and effective-policy digest,
+with an optimistic resource-version check. A rescope creates a new revision, so
+an older approval no longer matches it. See
+[the `approve` reference](cli.md#36-approve--signal-approval-of-a-human-gated-checkpoint)
+for flags, RBAC and listing limits.
 
-**Legacy CRs** (run-1 CRs pre-dating the `tideproject.k8s/project` label
-introduced in Phase 15 CUTS-01) lack the label that `tide resume` uses to
-enumerate children. Reset them directly:
+The controller rechecks the record against the current revision, content,
+policy, admission and holds before it admits children. A stale or mismatched
+record is treated as absent.
 
-```
-kubectl patch <kind> <name> --subresource=status --type=merge \
-  -p '{"status":{"phase":"","conditions":[]}}'
-```
+## Other human holds
 
-The reconciler re-dispatches on the next watch event and sets
-`ResumedByUser`.
+These are not approval gates, but each stops work until a human acts:
 
-`tide approve` against a `Failed` level prints the planner failure reason
-and directs to `tide resume --retry-failed` — approval is not a
-spend-retry path (D-07).
+| Hold | Signal | Release |
+| ---- | ------ | ------- |
+| Verification blocked | `StageVerificationBlocked` on the Project; `tide watch` prints the recovery command | `tide resume stage/<name>` or `task/<name>` with the exact identity flags ([resume](cli.md#39-resume--release-a-verification-hold)) |
+| Repair exhausted with `verification.onExhaustion: requireApproval` | Stage reason `StageRepairApprovalRequired` | Review the retained findings, then rescope or cull the revision |
+| Budget cap reached | `Status.phase=BudgetExceeded` | Raise `spec.budget`, or `kubectl annotate project <name> tideproject.k8s/bypass-budget=true` |
+| Push lease rejected | `Status.phase=PushLeaseFailed` | `kubectl annotate project <name> tideproject.k8s/bypass-push-lease=true` |
 
-## What's coming
+To replace or end a revision instead of approving it, use
+[`tide rescope`](cli.md#310-rescope--replace-a-stage-revision) or
+[`tide cull`](cli.md#311-cull--end-a-stage-revision-or-hold-a-stage-task).
+`tide cancel <project> --force` deletes the Project and cascades to its Stages
+and Tasks.
 
-Phase 5 expands this doc with:
-
-- Per-level gate-policy precedence rules (Project vs Plan)
-- Decision table for the full transition:
-  `Running` → `AwaitingApproval` → `Running` (+`ApprovedByUser` condition) → `Succeeded`
-  (approval returns the level to Running; Succeeded fires only via ChildCount-gated succession)
-- Reconciler-side patterns for adding new gate types (a how-to guide
-  for operators writing custom gates)
-- Auditing gate decisions via `tide_gate_evaluations_total` metric
+The dashboard is read-only. It offers these commands as copy-to-clipboard text;
+copying submits nothing.

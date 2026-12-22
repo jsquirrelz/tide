@@ -47,8 +47,8 @@ metadata:
     tideproject.k8s/sample: small
 spec:
   # ReadWriteOnce on purpose: this sample targets kind/minikube smoke runs
-  # (rancher.io/local-path has no RWX) and dispatch is wave-serialized, so a
-  # single-writer mount is safe. Production Projects use RWX — see
+  # (rancher.io/local-path has no RWX), and a single-writer mount is enough
+  # for the stub run. Production Projects use RWX — see
   # examples/projects/medium/per-namespace-resources.yaml and docs/rwx-drivers.md.
   accessModes: [ReadWriteOnce]
   resources:
@@ -158,6 +158,7 @@ spec:
   # Phase 40 (Plan 40-03) made v1alpha3 the sole served version and fail-closes
   # any object lacking this explicit opt-in (checkSchemaRevisionGuard). Required.
   schemaRevision: v1alpha3
+  topologyMode: stages
   # RFC 2606 .example TLD sentinel — non-routable by design. The stub-subagent
   # ignores targetRepo entirely and returns canned success envelopes regardless
   # of this value (MEDIUM-7 design lock, verified in plan 06 main_test.go).
@@ -185,11 +186,3 @@ spec:
     image: ghcr.io/jsquirrelz/tide-stub-subagent:0.0.11
     model: stub
 
-  gates:
-    # All gates set to `auto` so the small sample runs end-to-end without any
-    # human approval steps — it's a smoke test, not a gate-policy demo.
-    milestone: auto
-    phase: auto
-    plan: auto
-    task: auto
-    pauseBetweenWaves: false

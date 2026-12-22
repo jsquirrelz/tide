@@ -58,6 +58,7 @@ metadata:
 spec:
   # Required in v1alpha3 — the reconciler fail-closes without it.
   schemaRevision: v1alpha3
+  topologyMode: stages
 
   # TIDE operates against its own repo — TIDE-on-TIDE dogfood run.
   targetRepo: https://github.com/jsquirrelz/tide.git
@@ -241,8 +242,6 @@ spec:
   subagent:
     model: claude-sonnet-4-6
     levels:
-      milestone:
-        model: claude-opus-4-8
       task:
         model: claude-haiku-4-5
 
@@ -250,17 +249,5 @@ spec:
   git:
     repoURL: https://github.com/jsquirrelz/tide.git
     credsSecretRef: tide-secrets
-
-  # Human oversight at milestone and phase level (planning-DAG holds at descent,
-  # Phase 25 D-05); plan and task auto. Fully-autonomous: set milestone+phase auto.
-  gates:
-    milestone: approve
-    phase: approve
-    plan: auto
-    task: auto
-    pauseBetweenWaves: false
-
-  planAdmission:
-    fileTouchMode: strict
 
   maxAttemptsPerTask: 3

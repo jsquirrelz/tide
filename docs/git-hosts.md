@@ -96,18 +96,16 @@ After applying a `Project` CRD with valid `repoURL` + `credsSecretRef`, the foll
 
 1. TIDE controller creates `tide-init-<project-uid>` Job to scaffold the workspace PVC.
 2. TIDE controller creates `tide-clone-<project-uid>` Job to bare-clone the repo into `/workspace/repo.git` on the shared PVC.
-3. Planning waves run; up-stack reconcilers author `MILESTONE.md`, phase briefs, and `PLAN.md` files into `/workspace/artifacts/`.
-4. At each level boundary, TIDE controller creates a `tide-push-<project-uid>` Job that:
-   - Commits the new artifacts on a per-run branch named `tide/run-<project-name>-<unix-timestamp>` (D-B6).
+3. Stage planners, Task executors and verifiers run; each records its output as a `tide:`-prefixed commit in the workspace repository, and accepted Task results are integrated onto a per-run branch named `tide/run-<project-name>-<unix-timestamp>` (D-B6).
+4. A `tide-push-<project-uid>` Job pushes that branch:
    - Runs `gitleaks` over the diff (D-B3).
    - Pushes the branch using `--force-with-lease` (D-B6) with the PAT supplied via `GIT_PAT`.
 
-**Per-host expected outcome:** the upstream repo's branch list should show `tide/run-<project-name>-<unix-timestamp>`, with commits whose authors are the TIDE bot identity (configured separately) and whose messages are one of the four fixed D-B2 shapes:
+**Per-host expected outcome:** the upstream repo's branch list should show `tide/run-<project-name>-<unix-timestamp>`, with commits whose authors are the TIDE bot identity (configured separately) and whose messages start with `tide: `, for example:
 
-- `tide: plan <name> authored + executed`
-- `tide: phase <name> authored`
-- `tide: milestone <name> authored`
-- `tide: project complete`
+- `tide: Stage proposal <identity>`
+- `tide: integrate <task-branch>`
+- `tide: Task acceptance <execution-id>`
 
 **Per-host verification commands** (run from a workstation with the same PAT in `$GH_TOKEN` / `$GITLAB_TOKEN` / `$GITEA_TOKEN`):
 

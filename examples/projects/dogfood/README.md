@@ -3,14 +3,17 @@
 **Audience:** TIDE maintainers running TIDE against the TIDE repo itself.
 
 These three Project CRs are not cost-tier samples for new operators — they are
-the internal dogfood runs where TIDE authors its own next milestone's artifacts.
+the internal dogfood runs where TIDE builds its own next features. Each is a
+Stage Project (`topologyMode: stages`). The outcome prompts inside the
+manifests are historical and still use the removed hierarchy's vocabulary.
 Each run targets `https://github.com/jsquirrelz/tide.git` and requires a GitHub
 PAT with push access to a non-main branch.
 
 ## Run order
 
 The Project CRD has no ordering mechanism. Sequencing is operator discipline:
-apply the next manifest only after the previous Project reaches `status.phase: Complete`.
+apply the next manifest only after the previous Project reports `StageReady=True`
+with reason `StageProjectAccepted`.
 
 | # | Manifest | Project Name | Namespace | Rationale |
 |---|----------|--------------|-----------|-----------|
@@ -75,23 +78,23 @@ them in order, waiting for completion before advancing:
 ```bash
 # Run 1
 kubectl apply -f examples/projects/dogfood/01-analytics-project.yaml
-kubectl wait --for=jsonpath='{.status.phase}'=Complete \
+kubectl wait --for=jsonpath='{.status.conditions[?(@.type=="StageReady")].reason}'=StageProjectAccepted \
   project/dogfood-analytics -n tide-dogfood-analytics --timeout=120m
 
 # Run 2 (only after run 1 completes)
 kubectl apply -f examples/projects/dogfood/02-codex-runtime-project.yaml
-kubectl wait --for=jsonpath='{.status.phase}'=Complete \
+kubectl wait --for=jsonpath='{.status.conditions[?(@.type=="StageReady")].reason}'=StageProjectAccepted \
   project/dogfood-codex-runtime -n tide-dogfood-codex --timeout=120m
 
 # Run 3 (only after run 2 completes)
 kubectl apply -f examples/projects/dogfood/03-project-editor-project.yaml
-kubectl wait --for=jsonpath='{.status.phase}'=Complete \
+kubectl wait --for=jsonpath='{.status.conditions[?(@.type=="StageReady")].reason}'=StageProjectAccepted \
   project/dogfood-project-editor -n tide-dogfood-editor --timeout=120m
 ```
 
 ## Cluster sizing
 
-These are multi-phase real work runs — significantly heavier than the cost-tier
+These are multi-Stage real work runs — significantly heavier than the cost-tier
 samples. The constrained-VM recipe from CLAUDE.md applies:
 
 - Delete and recreate a fresh kind cluster before each heavy run.
@@ -103,8 +106,15 @@ samples. The constrained-VM recipe from CLAUDE.md applies:
 
 See CLAUDE.md "Constrained-VM full-suite recipe" for the full procedure.
 
-## Gate policy
+## Approval policy
 
-All three manifests are configured with `milestone: approve` and `phase: approve`
-so a human reviews each level before TIDE descends. Change to `auto` for a
-fully-autonomous run (one edit in the YAML before applying).
+The manifests set no approval policy, so Stage revisions are admitted
+automatically. To review each revision before its children run, add this to
+the Project spec before applying, then approve with `tide approve`
+(see [docs/gates.md](../../../docs/gates.md)):
+
+```yaml
+  stageDefaults:
+    approval:
+      mode: required
+```

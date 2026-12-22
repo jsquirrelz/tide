@@ -5,9 +5,9 @@ TIDE's `tide-projects` PersistentVolumeClaim is `ReadWriteMany` by default
 `workspaces.pvc.accessModes: [ReadWriteMany]`) so multiple Pods can mount the
 same workspace volume concurrently — the Phase 2 dispatch contract depends on
 this for `envelope-writer-init` + the subagent main container + the
-`credproxy` sidecar to share `/workspace` within a Task, and for downstream
-Tasks across waves to read the artifacts written by upstream Tasks without
-copying through etcd.
+`credproxy` sidecar to share `/workspace` within a Task, and for dependent
+Tasks to read the artifacts written by their prerequisites without copying
+through etcd.
 
 The chart sets `storageClassName: ""` (empty) so the cluster's default
 StorageClass is used. This works out of the box for `kind`, `minikube`, and

@@ -13,9 +13,14 @@ preserved: no external public fixture repo for v1.
 ## Overview
 
 The medium sample drives TIDE to clone a fixture repository, plan a small
-bounded outcome (add `FormattedNow() string` alongside the existing
-`Greeting(name)` function), dispatch the resulting Task DAG via real Claude
+bounded outcome as a Stage (add `FormattedNow() string` alongside the existing
+`Greeting(name)` function), dispatch the resulting Tasks via real Claude
 (`claude-haiku-4-5`), and push the artifacts back on a per-run branch.
+
+It is a Stage Project (`topologyMode: stages`). The controller must run with
+`stageAdmissionEnabled` and `stageDispatchEnabled` set and
+`controllerManager.manager.env.watchNamespace: tide-sample-medium`; otherwise
+the Project holds at `StageReady=False/StageRuntimeUnavailable`.
 
 Unlike the small ($0 stub) sample, this sample uses real LLM calls and a
 real git round-trip — but the entire git transport stays inside the cluster.
@@ -26,8 +31,8 @@ that production HTTPS uses. Zero external dependencies.
 **Cost:** ~$5. The hard `$5` cap (`Project.Spec.budget.absoluteCapCents: 500`)
 bounds the worst case.
 
-**Wall time:** roughly **5–10 minutes** from final `kubectl apply` to
-`Status=Complete`, dominated by Claude round-trips.
+**Wall time:** dominated by Claude round-trips. The Stage runtime awaits full
+qualification; no current wall-time figure is recorded.
 
 ## Architecture
 
@@ -71,8 +76,8 @@ Deployment (read/write via the HTTP server).
 
 ## Prerequisites
 
-- A Kubernetes cluster with TIDE installed (CRDs + controller chart).
-  See [`docs/INSTALL.md`](../../../docs/INSTALL.md) for the full install
+- A Kubernetes cluster with TIDE installed (CRDs + controller chart), with
+  Stage admission and dispatch enabled for `tide-sample-medium`. See [`docs/INSTALL.md`](../../../docs/INSTALL.md) for the full install
   recipe. cert-manager is required for TIDE's webhook TLS.
 - `ANTHROPIC_API_KEY` exported in your shell (the secret-create step
   below reads it from the environment).
@@ -129,8 +134,7 @@ kubectl apply -f examples/projects/medium/per-namespace-resources.yaml
 #     controller never reaches the PVC-Bound gate. accessModes are immutable,
 #     so delete and recreate rather than patch (safe here: nothing has
 #     mounted the claim yet). RWO is correct on a single node — same-node
-#     pods share the mount, and wave sequencing keeps mounts serialized
-#     (mirrors hack/scripts/acceptance-v1.sh's small-sample override).
+#     pods share the mount (mirrors hack/scripts/acceptance-v1.sh's small-sample override).
 kubectl delete pvc tide-projects -n tide-sample-medium
 kubectl apply -f - <<EOF
 apiVersion: v1
@@ -183,7 +187,7 @@ kubectl apply -f examples/projects/medium/git-http-server-deployment.yaml
 kubectl wait --for=condition=Available deployment/git-http-server \
   -n tide-sample-medium --timeout=2m
 
-# 7. Secret carrying ANTHROPIC_API_KEY (for the planner/executor subagents)
+# 7. Secret carrying ANTHROPIC_API_KEY (for the Stage planner and Task subagents)
 #    and GIT_PAT (empty — anonymous in-cluster http:// push doesn't require
 #    credentials; git-http-backend accepts push when http.receivepack=true).
 kubectl create secret generic tide-secrets \
@@ -193,13 +197,12 @@ kubectl create secret generic tide-secrets \
 
 # 8. Apply the Project CRD. TIDE picks it up; the controller starts the
 #    clone Job (pure-Go HTTP clone from http://git-http-server/demo-remote.git),
-#    then plans + dispatches the function-addition outcome.
+#    then plans the root Stage and dispatches its Tasks.
 kubectl apply -f examples/projects/medium/project.yaml
 
-# 9. Wait for completion (bounded by ~15 min — well under the $5 cap's
-#    natural duration). Watch via `kubectl get project -w` in another
-#    terminal if you prefer.
-kubectl wait --for=jsonpath='{.status.phase}'=Complete \
+# 9. Wait for Project acceptance. Watch via `tide watch medium-project
+#    -n tide-sample-medium` in another terminal if you prefer.
+kubectl wait --for=jsonpath='{.status.conditions[?(@.type=="StageReady")].reason}'=StageProjectAccepted \
   project/medium-project -n tide-sample-medium --timeout=30m
 ```
 
@@ -260,20 +263,19 @@ kubectl logs deployment/git-http-server -n tide-sample-medium
 
 To inspect the artifacts TIDE wrote, exec into a pod that has git installed
 (or use `kubectl debug` against a temporary pod that mounts `demo-remote-pvc`)
-and run `git log tide/run-medium-project-*` to see the planner's `PLAN.md`
-and Task diffs on the per-run branch.
+and run `git log tide/run-medium-project-*` to see the Stage plan and Task
+diffs on the per-run branch.
 
 ## What you'll observe
 
 - `kubectl get pods -n tide-sample-medium` shows the controller's clone
   Job pod transition Pending → Running → Completed (~30s).
-- A planner Job pod follows: `kubectl get jobs -n tide-sample-medium`.
-  The planner authors the phase brief + PLAN.md and pushes a boundary
-  commit to `tide/run-medium-project-<unix-ts>` on the in-cluster remote.
-- Per-Task executor Job pods run the function-addition tasks in waves
-  (typically 1–2 waves for a 3–5 task plan).
-- A push Job stages the final commit (`tide: project complete`) and
-  pushes back to the same per-run branch via the git-http server.
+- A Stage planner Job follows: `kubectl get jobs -n tide-sample-medium`.
+  It proposes the Stage plan and its Tasks.
+- Task executor Jobs run once their dependencies are accepted; independent
+  checks verify each result.
+- A push Job publishes the run branch `tide/run-medium-project-<unix-ts>`
+  via the git-http server.
 - `kubectl get project medium-project -n tide-sample-medium -o jsonpath='{.status.budget.costSpentCents}'`
   shows the running spend (well under 500).
 
@@ -286,8 +288,8 @@ firing is a LEGITIMATE outcome — it means the outcome prompt was too
 ambitious for the budget; the recovery is to either tighten the prompt
 or raise the cap.
 
-`tide approve --bypass-budget` exists as a manual-recovery affordance.
-For details and the full set of recovery paths see
+The `tideproject.k8s/bypass-budget=true` annotation exists as a
+manual-recovery affordance. For details and the full set of recovery paths see
 [`docs/troubleshooting.md`](../../../docs/troubleshooting.md).
 
 ## Cleanup
@@ -296,29 +298,18 @@ For details and the full set of recovery paths see
 kubectl delete namespace tide-sample-medium
 ```
 
-The namespace deletion cascades to the Project, all child CRDs (Phase,
-Plan, Task, Wave), the demo-remote-init Job, the git-http-server Deployment,
+The namespace deletion cascades to the Project, its Stages and Tasks, the
+demo-remote-init Job, the git-http-server Deployment,
 the demo-remote-pvc PVC, and the tide-secrets Secret via owner-refs (where
 applicable) and namespace-scoped lifecycle.
 
 ## Pitfall 9 reminder
 
-`tide-sample-medium` is distinct from Phase 1's `tide-samples` (plural)
+`tide-sample-medium` is distinct from the `tide-samples` (plural)
 kubebuilder fixture namespace. The two paths serve different audiences
-and never share resources. The `tide-sample-` prefix is the Phase 5
-sample convention (`tide-sample-small`, `tide-sample-medium`,
+and never share resources. The `tide-sample-` prefix is the sample
+convention (`tide-sample-small`, `tide-sample-medium`,
 `tide-sample-large`).
-
-## Schema-gap notes (v1.0 → v1.x)
-
-One v1.0 schema gap to be aware of (documented in
-`.planning/phases/05-distribution-self-hosting-acceptance/deferred-items.md`
-and carried forward from plan 05-11's large-sample experience):
-
-- **`outcomePrompt`** is carried as the `tideproject.k8s/outcome-prompt`
-  annotation. The planner subagent reads the annotation off the Project
-  CRD. v1.x promotes this to a first-class `Project.Spec.OutcomePrompt`
-  field; both surfaces will coexist for one minor version.
 
 ## Related
 

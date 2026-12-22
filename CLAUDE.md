@@ -8,7 +8,7 @@ A Kubernetes-native orchestrator for agentic coding work. A human applies a `Pro
 
 **The current model is Stages:** `Project → Stage → optional nested Stages → Tasks`. A Stage is a durable, bounded outcome with context, acceptance criteria, policies and owned work. Dependency edges, not depth, decide ordering and permit parallel execution. Behavior follows declared capabilities and policies, never an implicit depth number. Approval, completion, verification, integration and acceptance stay distinct facts.
 
-Specs, in order of authority: `docs/design/tide-reimagined/stage-adoption-spec.md` (decision and vocabulary), `stage-contract.md` (API, identity, admission), `stage-schema.md` (policy, status and action members). Current results: `current-acceptance.md` (the matrix) and `adoption-record.md` (evidence and history). The older Milestone → Phase → Plan → Task → Wave model is legacy. Do not design new work around it.
+Specs, in order of authority: `docs/design/tide-reimagined/stage-adoption-spec.md` (decision and vocabulary), `stage-contract.md` (API, identity, admission), `stage-schema.md` (policy, status and action members). Current results: `current-acceptance.md` (the matrix) and `adoption-record.md` (evidence and history). The older Milestone → Phase → Plan → Task → Wave model was removed; see `legacy-hierarchy-removal.md`.
 
 ## Fixed contracts and confirm-first actions
 
@@ -63,9 +63,9 @@ The subagent runtime is the unified LangGraph image (`cmd/tide-langgraph-verifie
 
 ## Architecture
 
-- `api/v1alpha3/` — CRD types: Project, Stage, Task and shared types (legacy kinds are retained for coexistence).
+- `api/v1alpha3/` — CRD types: Project, Stage, Task, the System-loop kinds and shared types.
 - `internal/stage/` — Stage admission, plans and proposals, the Project admission Lease, settlement, rescope/cull/resume, outcome and check inputs.
-- `internal/controller/stage_*.go` — the Stage, Stage Task and Stage outcome reconcilers; `project_controller.go` and `task_controller.go` are shared with legacy mode.
+- `internal/controller/stage_*.go` — the Stage, Stage Task and Stage outcome reconcilers; `project_controller.go` and `task_controller.go` reconcile Stage Projects and Tasks and refuse removed-hierarchy objects.
 - `internal/credproxy/` + `cmd/credproxy/` — provider-credential relay inside each dispatch pod.
 - `pkg/dispatch/` — the EnvelopeIn/EnvelopeOut wire contract shared by Go and Python; `pkg/git/` — integration and retained refs.
 - `cmd/tide/` — the CLI (`resume`, `rescope`, `cull`, `watch`, …; see `docs/cli.md`); `cmd/manager/`; `cmd/dashboard/` serves the read-only workbench (embedded build; never hand-edit `embed/dist`).

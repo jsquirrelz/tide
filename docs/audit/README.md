@@ -4,6 +4,10 @@
 **Baseline:** v1.0.0 @ `02d3481` (fix(release): materialize demo-init embed fixture)
 **Checklist source:** [260610-vcp-RESEARCH.md](../../.planning/quick/260610-vcp-audit-codebase-against-k8s-helm-best-pra/260610-vcp-RESEARCH.md)
 
+> This audit is a snapshot of the v1.0.0 baseline. Its Milestone, Phase,
+> Plan and Wave findings cite code that has since been removed; see
+> [legacy-hierarchy-removal.md](../design/tide-reimagined/legacy-hierarchy-removal.md).
+
 ---
 
 ## Methodology

@@ -93,7 +93,7 @@ Ambiguous commands list candidates and fail; they never approve the first match.
 The CLI now implements this explicit Stage target with additional required
 `--expected-uid`, `--project-uid`, `--generation` and `--actor` flags.
 It records review only; Stage dispatch qualification remains pending. See
-[CLI guidance](../../cli.md#37-approve--signal-approval-of-a-human-gated-checkpoint).
+[CLI guidance](../../cli.md#36-approve--signal-approval-of-a-human-gated-checkpoint).
 Policy changes affecting behavior invalidate future dispatch approval until the
 new material proposal is reviewed. Ancestor budget/hold changes bind immediately
 without pretending to be a new accepted plan. Parent approval grants no implicit

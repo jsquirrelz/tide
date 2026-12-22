@@ -24,9 +24,9 @@ The design rationale is captured in `.planning/phases/03-up-stack-reconcilers-gi
 
 Plan 03-11 is that separable design surface — fixture repo + spec + Makefile target + this doc.
 
-The spec applies a single `Project` CRD pointing at a small fixture repo, watches the orchestrator dispatch a milestone planner Job, waits for the Claude subagent to emit a `MILESTONE.md` artifact and a structured `Milestone` child CRD, verifies the push Job lands a `tide: milestone <name> authored` commit on the per-run branch (Phase 3 D-B2 #3), and asserts the cost-bounded behavior via Phase 2's `Project.Status.budget` rollup.
+**The spec does not run against the current API.** It was written for the Milestone → Phase → Plan → Wave hierarchy, which was removed ([legacy-hierarchy-removal.md](design/tide-reimagined/legacy-hierarchy-removal.md)): it lists `Milestone` objects and asserts a milestone commit message, so it no longer compiles under `-tags=live_e2e`. Until it is rewritten for Stage mode, live billable proof comes from the Stage qualification drivers in `scripts/stage-qualification-*`. The gates, fixture protocol and budget rationale below carry over to the rewrite.
 
-Success looks like: `Project.Status.phase=Running`, `Project.Status.git.lastPushedSHA` non-empty, `Project.Status.budget.costSpentCents` in the open interval `(0, 100)` cents (real Claude call happened AND the budget gate held).
+The rewritten spec's success criteria are unchanged in kind: `Project.Status.git.lastPushedSHA` non-empty and `Project.Status.budget.costSpentCents` in the open interval `(0, 100)` cents (real Claude call happened AND the budget gate held).
 
 ## Build Tag + Skip-on-missing-creds
 
@@ -68,7 +68,7 @@ The on-demand dispatch (`gh workflow run live-e2e.yml`) works out of the box.
 
 The fixture YAML (`test/e2e/testdata/live-claude-project.yaml`) declares a `Project.Spec.targetRepo` URL pointing at a small fixture repo. Two approaches:
 
-1. **External GitHub repo pinned by tag/SHA (current default).** The fixture YAML references `https://github.com/jsquirrelz/tide-live-e2e-fixture.git`. The repo is a public clone of a minimal Go template (~200 LOC, single `cmd/hello/main.go` + `go.mod` + `README.md`), tagged at a fixed commit SHA so the milestone planner's input is byte-stable across runs. Tag the SHA on the fixture repo side; document the SHA here and in the fixture YAML's comment header.
+1. **External GitHub repo pinned by tag/SHA (current default).** The fixture YAML references `https://github.com/jsquirrelz/tide-live-e2e-fixture.git`. The repo is a public clone of a minimal Go template (~200 LOC, single `cmd/hello/main.go` + `go.mod` + `README.md`), tagged at a fixed commit SHA so the planner's input is byte-stable across runs. Tag the SHA on the fixture repo side; document the SHA here and in the fixture YAML's comment header.
 
 2. **In-cluster tarball-extracted repo (alternative).** Ship a `test/e2e/testdata/fixture-repo.tar` in this repo, extract it into an in-cluster volume at test setup time, and serve it via a tiny in-cluster git daemon (e.g., `gitea` running as a Pod on the same kind cluster). This makes the test deterministic across network outages and eliminates the external-dependency surface. Trade-off: more cluster setup, larger test image, and the fixture content lives in this repo's git history (cleaner, but every fixture rotation is a TIDE PR).
 
@@ -80,24 +80,24 @@ The fixture YAML (`test/e2e/testdata/live-claude-project.yaml`) declares a `Proj
 
 ## Budget Rationale
 
-The fixture sets `Project.Spec.budget.absoluteCapCents=100` (= $1.00). This is the Phase 2 D-D2 budget infrastructure: per-Project absolute cap measured in USD cents. A runaway Claude dispatch — say, the milestone planner enters an infinite tool-call loop or the model output triples expected token consumption — exceeds the cap, the budget gate fires, and the Project halts with `Status.phase=BudgetExceeded`. The live spec then fails its post-run assertion (`costSpentCents < 100`), surfacing the over-spend in CI.
+The fixture sets `Project.Spec.budget.absoluteCapCents=100` (= $1.00). This is the Phase 2 D-D2 budget infrastructure: per-Project absolute cap measured in USD cents. A runaway Claude dispatch — say, the planner enters an infinite tool-call loop or the model output triples expected token consumption — exceeds the cap, the budget gate fires, and the Project halts with `Status.phase=BudgetExceeded`. The live spec then fails its post-run assertion (`costSpentCents < 100`), surfacing the over-spend in CI.
 
 The cap is the **third safety net** after the build tag and the env-var gate. Each gate alone is sufficient to prevent accidental cost during normal development; together they make a paid request require explicit, multi-step intent.
 
 Why $1.00 and not $10 or $0.10?
 
 - **$10** is too loose — a misconfigured nightly run could drift to $300/month before anyone notices.
-- **$0.10** is too tight — a normal milestone planner run on a 200 LOC fixture consumes ~$0.20-$0.80 (see baseline below). $0.10 would fail every run.
+- **$0.10** is too tight — a normal planner run on a 200 LOC fixture consumes ~$0.20-$0.80 (see baseline below). $0.10 would fail every run.
 - **$1.00** is the smallest cap that comfortably accommodates the v1.0 baseline AND surfaces a 2-3x cost regression as a test failure (not just a budget metric).
 
 ## Cost Baseline
 
-**v1.0 expected per-run cost:** $0.20–$0.80 against a ~200 LOC Go-template fixture, using `claude-haiku-4-5` for the milestone planner (overriding the Helm-chart default `claude-opus-4-7` — haiku is cheaper by ~10x and the fixture is small enough that planning quality is not gated on opus).
+**v1.0 expected per-run cost:** $0.20–$0.80 against a ~200 LOC Go-template fixture, using `claude-haiku-4-5` for the planner (overriding the Helm-chart default `claude-opus-4-7` — haiku is cheaper by ~10x and the fixture is small enough that planning quality is not gated on opus).
 
 **Breakdown (approximate):**
 
 - Input tokens: ~3,000 (fixture file contents + planner prompt + system prompt) ≈ $0.0024 at haiku rates.
-- Output tokens: ~5,000-10,000 (the `MILESTONE.md` artifact + structured child CRDs) ≈ $0.04-$0.08.
+- Output tokens: ~5,000-10,000 (the planner's proposal artifact) ≈ $0.04-$0.08.
 - Tool-call overhead: planner typically issues 2-5 file reads + 1 file write; each tool call costs additional input tokens for the tool definitions ≈ $0.02-$0.04.
 - Total per run: $0.06-$0.13 typical, $0.20-$0.80 envelope including occasional retries.
 
@@ -115,27 +115,22 @@ Why $1.00 and not $10 or $0.10?
 **Cause:** the fixture YAML failed CRD admission. Most often: `Project.Spec.git.repoURL` doesn't match the `^https?://.+` pattern (e.g., the operator changed it to a `file://` URL that the CEL validator rejects).
 **Fix:** restore the `https://…` URL OR temporarily disable the CEL validation on the Project CRD (not recommended; the validator catches misconfiguration).
 
-**Symptom:** `Eventually(Milestone reaches Succeeded)` times out after 12m; spec fails.
+**Symptom:** the planner wait times out after 12m; spec fails.
 **Cause:** the planner Job either crashed (auth failure → check API key validity, key expiration, model availability for the chosen model identifier) or stalled (network egress blocked in the cluster, GitHub rate-limit on the fixture-repo clone, image-pull stalls — check the controller logs and `kubectl describe job` for clues).
 **Fix:** examine the failure mode. The most common cause in nightly CI is image-pull stalls on the first run of a fresh cluster; warm the image cache in `test-int-kind-prep` before invoking the live spec.
 
 **Symptom:** `Project.Status.budget.costSpentCents` exceeds 100 (budget cap hit).
-**Cause:** the milestone planner consumed more tokens than the v1.0 baseline. Either the fixture grew, the planner's prompts got chattier, or the model is returning longer outputs.
+**Cause:** the planner consumed more tokens than the v1.0 baseline. Either the fixture grew, the planner's prompts got chattier, or the model is returning longer outputs.
 **Fix:** investigate WHY the spend climbed. If the fixture rotated, bump the cap in the YAML to match the new baseline. If the planner regressed, fix the regression. Do NOT just raise the cap silently — the cap is a regression alarm.
 
 **Symptom:** Spec passes but `Project.Status.git.lastPushedSHA` stays empty.
 **Cause:** the push Job either didn't run (controller didn't dispatch — check `kubectl describe project live-claude` for events) or failed to push (PAT scope mismatch, branch protection, gitleaks rejected the diff).
 **Fix:** examine the push Job's logs (`kubectl logs job/tide-push-…`). For PAT issues see `docs/git-hosts.md` "Verifying Secret wiring".
 
-**Symptom:** Spec reports `commit message did not match ^tide: milestone .+ authored$`.
-**Cause:** the push Job committed but the message format diverged from D-B2 #3. Either the controller's commit-message generation regressed or the test's regex is too narrow.
-**Fix:** inspect the actual commit on the per-run branch (`git log --oneline tide/run-…`). If the new format is intentional, update the regex AND the Phase 3 D-B2 documentation. If unintentional, revert the commit-message change in the controller.
-
 ## Related Plans
 
 - **Phase 3 plan 03-07** (`.planning/phases/03-…/03-07-PLAN.md`) — originally shipped the real CLI-backed image (`internal/subagent/anthropic/subagent.go`, removed and replaced by `tide-langgraph-verifier` in Phase 63 D-02 — `.planning/notes/cli-deprecation-decision-2026-08.md`). The live spec consumes the current image as `Project.Spec.subagent.image`.
 - **Phase 3 plan 03-10** (`03-10-PLAN.md`) — sibling Layer B specs (chaos-resume / push-lease / up-stack-dispatch) that are cost-free (stub-subagent). Two distinct CI cadences: `test-int` = every PR; `test-e2e-live` = nightly cron only.
-- **Phase 3 plan 03-08** (`03-08-PLAN.md`) — `ProjectReconciler` push flow that emits the D-B2 `tide: milestone <name> authored` commit shape the live spec asserts.
 - **Phase 3 plan 03-09** (`03-09-PLAN.md`) — Helm chart values + `docs/git-hosts.md` (the sibling ART-02 doc this file mirrors structurally).
 - **Phase 2 D-D2** (`.planning/phases/02-…`) — budget gate infrastructure consumed at line `Project.Spec.budget.absoluteCapCents=100`.
 

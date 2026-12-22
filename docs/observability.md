@@ -1,19 +1,15 @@
 # TIDE Observability
 
-Phase 4 stub — Phase 5 expands with example dashboards, alert rules,
-and tail-sampling tuning guidance. Treat this as the env-var + ServiceMonitor
-reference for v0.1.x.
+The env-var, ServiceMonitor and tracing reference for the TIDE
+controller-manager and dashboard.
 
 ## Three signal types
 
 | Signal  | Where                                              | Notes                                                |
 | ------- | -------------------------------------------------- | ---------------------------------------------------- |
-| Logs    | controller + subagent pods, JSON via zap-behind-logr | Structured `project/phase/plan` labels per record (D-X1) |
+| Logs    | controller + subagent pods, JSON via zap-behind-logr | controller-runtime `controller`/`namespace`/`name` keys per reconcile record |
 | Metrics | `:8443/metrics` on the controller-manager Service  | Bounded cardinality — no `task` label (Pitfall 17)   |
 | Traces  | OTLP gRPC, OpenInference attribute names           | Hand-rolled `pkg/otelai` (no Go OpenInference SDK in 2026) |
-
-The same `{project, phase, plan}` label set flows through all three so
-grep-correlation across logs/metrics/traces works without bespoke joining.
 
 ## Metrics
 
@@ -24,57 +20,31 @@ kubectl port-forward -n tide-system svc/tide-controller-manager-metrics-service 
 curl -k https://localhost:8443/metrics | grep '^tide_'
 ```
 
-The Phase 4 metric set includes:
+`tide_projects_blocked{reason}` is a gauge of Projects currently holding
+dispatch, refreshed wholesale from a periodic List by a leader-elected
+manager Runnable (`internal/controller/stuck_gauges.go`). `reason` is one of
+`billing_halt`, `failure_halt`, `verify_halt` or `budget_blocked`; a Project
+holding for several reasons counts once under each.
 
-- `tide_gate_evaluations_total{project, phase, decision}`
-- `tide_secret_leak_blocked_total{project, phase, plan}` (D-W1)
-- `tide_budget_overruns_total{project}`
-- `tide_dispatch_duration_seconds{level}`
+`internal/metrics/registry.go` also registers the task, token, cost,
+duration, push, integration and dispatch-latency series (`tide_tasks_*`,
+`tide_tokens_*`, `tide_cost_cents_total`, `tide_cache_savings_cents_total`,
+`tide_task_duration_seconds`, `tide_push_jobs_total`,
+`tide_integration_outcomes_total`, `tide_secret_leak_blocked_total`,
+`tide_budget_overruns_total`, `tide_pricing_fallback_total`,
+`tide_dispatch_latency_seconds`). No Stage code path increments them: they
+scrape as absent series. Spend and usage for a Stage run are read from the
+Project's `status.budget` (`tide describe-budget`) and the dashboard's
+budget view. The dashboard's PromQL proxy and Telemetry panels degrade
+gracefully while these series are empty.
 
-### Token, cost, and duration metrics (planned — not yet implemented)
-
-> **Status:** these six metrics are the locked design from milestone-01
-> phase-01 (metrics-instrumentation) and are **not yet emitted by the
-> controller**. The dashboard's PromQL proxy and Telemetry panels degrade
-> gracefully until they land.
-
-Six metrics will be incremented in the `TaskReconciler` terminal-success
-branch from the provider Anthropic `Usage` struct. **All six use the
-`{project, phase, wave}` label set.** The `wave` label value is the owning
-Wave CRD name resolved by walking the Task owner-reference chain (the same
-pattern already used for `project` resolution). No new CRD fields and no
-`.status` changes are required.
-
-| Metric | Type | Label set | Source / where incremented |
-| ------ | ---- | --------- | -------------------------- |
-| `tide_tokens_input_total` | Counter | `project`, `phase`, `wave` | `TaskReconciler` terminal-success — `Usage.InputTokens` |
-| `tide_tokens_output_total` | Counter | `project`, `phase`, `wave` | `TaskReconciler` terminal-success — `Usage.OutputTokens` |
-| `tide_tokens_cache_read_total` | Counter | `project`, `phase`, `wave` | `TaskReconciler` terminal-success — `Usage.CacheReadInputTokens` |
-| `tide_tokens_cache_creation_total` | Counter | `project`, `phase`, `wave` | `TaskReconciler` terminal-success — `Usage.CacheCreationInputTokens` |
-| `tide_cost_cents_total` | Counter | `project`, `phase`, `wave` | `TaskReconciler` terminal-success — derived from `Usage` token counts and model pricing |
-| `tide_task_duration_seconds` | Histogram | `project`, `phase`, `wave` | `TaskReconciler` terminal-success — wall-clock from task dispatch to terminal state |
-
-### Cardinality budget
-
-The approved label dimensions bound time-series growth to four aggregation
-levels:
-
-| Aggregation level | Labels present |
-| ----------------- | -------------- |
-| Project roll-up | `project` |
-| Phase roll-up | `project`, `phase` |
-| Plan roll-up | `project`, `phase`, `plan` |
-| Wave roll-up | `project`, `phase`, `wave` |
+### Cardinality
 
 **Per-task Prometheus labels are forbidden.** A single run may contain
 thousands of Tasks; adding a `task` label produces unbounded cardinality and
-violates Pitfall 17. Per-task detail is available via CRD `.status` fields
-and OpenTelemetry spans, both indexed and queryable without cardinality risk.
-
-A `cmd/tide-lint` analyzer (Phase 1 POOL-03 extension) forbids metric
-definitions with a `task` label so the cardinality bound is enforced at
-compile time. See `internal/metrics/cardinality_test.go` for the canonical
-allow-list.
+violates Pitfall 17. Per-task detail is available via CRD `.status` fields,
+both indexed and queryable without cardinality risk.
+`internal/metrics/registry_test.go` pins each series' label arity.
 
 ### Prometheus ServiceMonitor
 
@@ -221,8 +191,7 @@ third:**
   comment gives a concrete sizing heuristic: ~50KiB/span, so 20,000 queued
   spans ≈ 1GiB. A `persistence.size=2Gi` PVC with
   `database.defaultRetentionPolicyDays=7` comfortably holds several
-  fixture-scale runs (dozens-to-low-hundreds of spans per five-level
-  dispatch tree) on the ~8 GiB dev VM — the chart's own defaults
+  fixture-scale runs (dozens-to-low-hundreds of spans per run) on the ~8 GiB dev VM — the chart's own defaults
   (`persistence.size=20Gi`, `defaultRetentionPolicyDays=0` i.e. **never
   expire**) are both being deliberately overridden down: infinite retention
   of full (redacted, but still substantial) message-array content is not an
@@ -233,7 +202,7 @@ third:**
 - **Durable (bundled Postgres)** — `postgresql.enabled=true` is the
   **chart's own default** (20Gi PVC via the bundled `groundhog2k/postgres`
   subchart) — the chart's tested, production-shaped happy path. **Honesty
-  note:** this milestone's live end-to-end proof exercised the
+  note:** the live end-to-end proof exercised the
   SQLite-on-PVC path only; the Postgres path is documented, not
   live-proven, on the constrained dev VM. Before using it, override
   `PHOENIX_POSTGRES_PASSWORD` — the chart's own default is the literal
@@ -280,33 +249,13 @@ helm upgrade tide ./charts/tide -n tide-system \
 ```
 
 **Read this before opting down — the ratio does not do what it sounds like
-it does.** `parentbased_traceidratio` gates sampling decisions at the
-Project-level root span only. Once a run's root span IS sampled, every
-descendant level's AGENT spans (Milestone, Phase, Plan, Task) export in
-full — the ratio controls run-level visibility, not per-span volume. If the
-root is NOT sampled, descendant-level spans still export as an
-**orphaned/rootless trace fragment** in Phoenix: they carry no parent to
-attach to, so they show up disconnected from the run they belong to rather
-than simply not appearing.
-
-There is one coherent path within this limitation: each level's
-reporter-emitted LLM message spans (Phase 44) follow the `sampled` flag of
-the traceparent the manager hands that level's reporter Job. After this
-phase (Plan 46-04's D-02 fix), that flag carries the emitting span's real
-sampling decision whenever the reporter spawn happens in the same reconcile
-as the span emission — the common path — so a ratio-dropped Project root
-also drops its own reporter's LLM spans: no orphaned LLM-message fragment
-from the root level. If the root's reporter spawn is retried on a later
-reconcile (a transient Job-create failure, or a crash between emission and
-spawn), the flag defaults to sampled and the root-level fragment can still
-appear — a bounded exception, root level only, inert at the default
-`tracesSamplerArg=1.0`. The deeper cross-level cascade (a Milestone/Phase/Plan/Task AGENT
-span whose *own* sampling state doesn't propagate coherently to its child
-level's reporter) remains a documented limitation, not a bug fix candidate:
-closing it would require persisting a sampled bit durably across
-reconciler/controller boundaries (a schema change disproportionate to a
-case that's fully inert at the 1.0 default) and is deliberately out of
-scope.
+it does.** `parentbased_traceidratio` gates sampling decisions at a trace's
+root span only. Once the root is sampled, every descendant span exports in
+full — the ratio controls run-level visibility, not per-span volume. A
+descendant whose parent context reaches it without the parent's sampling
+decision can still export as an **orphaned/rootless trace fragment** in
+Phoenix, disconnected from the run it belongs to. The default
+`tracesSamplerArg=1.0` never produces such fragments.
 
 ### OpenInference attribute names
 
@@ -358,91 +307,29 @@ project. This only matters to an operator browsing Phoenix's project list
 directly instead of following the dashboard's deep link — the deep link
 itself needs no project name.
 
-### Oversight, System-loop, and fan-out provenance (OBS-06)
+### System-loop promotion provenance
 
-Three shapes this milestone shipped are queryable in Phoenix on the
+`internal/systemloop/promotion_span.go` emits the System loop's spans on the
 existing `loop.*`/`evaluation.*`/`human_intervention` conventions — no
-bespoke instrumentation, no new dashboard endpoint. All three recipes use
-the same `GET /v1/projects/<project_id>/spans?limit=1000` form the Phase 54
-SC3 evidence bundle proved live against a port-forwarded Phoenix instance
-(`54-SC3-evidence/EVIDENCE.md`); swap the query string per recipe below.
-D-15 verifies all three live once, against the same kind cluster as the
-OVR-05 proof run — nothing in this section depends on that verification to
-be correct, since every span-emission behavior is pinned by a deterministic
-test first (`internal/controller/oversight_span_test.go`,
-`internal/systemloop/promotion_span_test.go`).
+bespoke instrumentation, no new dashboard endpoint. Query them with Phoenix's
+REST list-spans endpoint and its `attribute=key:value` query parameter
+(multiple `attribute=` parameters AND together). Phoenix's
+`attributes["key"] == "value"` filter-expression syntax is **silently
+ignored** on this endpoint: passed as `filter_condition=<expr>`, it returns
+the full, unfiltered span set, which can be mistaken for a correctly scoped
+result.
 
-**D-15 correction (62-14 live proof):** the three recipes below originally
-documented Phoenix's `attributes["key"] == "value"` filter-expression syntax
-as the query string to append. Verified live against a real Phoenix instance
-(chart 10.0.1) that this syntax is **silently ignored** on the
-`GET /v1/projects/{id}/spans` REST endpoint used here — passing it as
-`filter_condition=<expr>` returns the full, unfiltered span set every time
-(confirmed with a deliberately-nonexistent attribute key, which still
-returned all spans rather than zero) — a worse failure mode than an error,
-since the unfiltered result can be mistaken for a correctly-scoped one. The
-REST list-spans endpoint's real, live-verified filter mechanism is the
-`attribute=key:value` query parameter (multiple `attribute=` params AND
-together); the recipes below use that form.
-
-**1. Oversight decisions.** Every cull, rescope, budget breach, and scoped
-budget-park resume the operator triggers emits one span carrying
-`human_intervention=true`, `tide.oversight.node` (`kind/name`, e.g.
-`phase/23-foo`), `tide.oversight.verb` (`cull`|`rescope`|`budget`|`resume`,
-widened to include `promote`|`rollback` by the System-loop spans in recipe 4),
-`tide.oversight.reason` (the machine condition reason — `CulledByOperator`
-vs `SupersededByRescope` is what distinguishes an operator-direct cull from a
-rescope supersede; omitted where the verb already IS the classification), and
-— for a cull with a positive refund — `tide.oversight.refund_cents`. Filter on
-`tide.oversight.verb` to list every decision of one kind; group by
-`session.id` (the Project UID) to see one run's full oversight history in
-order:
-
-```
-GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:cull
-```
-
-Read `tide.oversight.node`, `tide.oversight.reason`, and
-`tide.oversight.refund_cents` off each matching span for the "what was culled,
-why, and how much came back" triple — D-16's audit trail is these spans and
-nothing else; there is no separate decision log to cross-reference.
-
-**`resume` (Phase 62 Plan 16 gap closure — the 62-14 live proof finding is
-resolved):** `tide resume <kind>/<name>` (`cmd/tide/resume.go`'s
-`resumeNodeScoped`) still clears `ConditionBudgetExhausted` and stamps
-`AnnotationBudgetEnvelopeResumedAt` entirely CLI-side — the `tide` binary
-still has no OTel exporter of its own, and D-62-16a keeps it that way. The
-span is instead minted by the manager, one reconcile later: both the
-Milestone and Phase reconcilers now call `emitBudgetResumeSpanIfNeeded`
-(`internal/controller/oversight_resume_span.go`) immediately after their own
-budget-envelope evaluation step, which detects the resume edge (the resume
-annotation present, `ConditionBudgetExhausted` no longer `True`) and emits
-exactly once per resume instant, gated by the durable
-`Status.BudgetResumeSpanKey` marker. Because emission is manager-side, the
-span appears within one reconcile of the CLI command completing, not
-synchronously with it:
-
-```
-GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:resume
-```
-
-**2. System-loop promotions and rollbacks.** `internal/systemloop` emitted
-zero spans before this plan (`promotion_span.go` is its first). A
-terminalized `SystemExperiment` emits an `evaluation.result`-bearing span
-(`loop.kind == "evaluator"`, mirroring the Task loop's own EVALUATOR-kind
-span, gated on a non-empty `AttemptID` — the D-14 stub verifier used for
-this milestone's proof tier never populates one, so this span does not
-appear on a stub-only run; a real verifier dispatch is needed to observe
-it); applying a promotion or a rollback emits a SEPARATE span reusing the
-`tide.oversight.*` family with `tide.oversight.verb` in `("promote",
-"rollback")` and `tide.oversight.node` naming the target
-(`<level>/<field>`, e.g. `milestone/model`, or `template/prompt` for the
-git-mechanism candidates that have no live config toggle). Both promotion
-and rollback spans always carry `human_intervention=true` — evidence is
-necessary, human approval is sufficient, so every durable promotion write
-is by construction a human-directed action. The promotion/rollback span
-does NOT carry `loop.kind` — it is a distinct span from the evaluation span
-above, not the same span with both attributes, so query each separately:
+A terminalized `SystemExperiment` emits an `evaluation.result`-bearing span
+(`loop.kind == "evaluator"`), gated on a non-empty `AttemptID`: a stub
+verifier never populates one, so a real verifier dispatch is needed to
+observe it. Applying a promotion or a rollback emits a SEPARATE span carrying
+`human_intervention=true`, `tide.oversight.verb` (`promote`|`rollback`) and
+`tide.oversight.node` naming the target (`<level>/<field>`, e.g.
+`task/model`, or `template/prompt` for the git-mechanism candidates that
+have no live config toggle). Evidence is necessary, human approval is
+sufficient, so every durable promotion write is a human-directed action. The
+promotion/rollback span does NOT carry `loop.kind`, so query each
+separately:
 
 ```
 GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:promote
@@ -450,40 +337,9 @@ GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.oversight.verb:rol
 GET /v1/projects/<project_id>/spans?limit=1000&attribute=loop.kind:evaluator
 ```
 
-**3. Fan-out sibling groups.** A tidepool sibling or reduce Task's span
-carries `tide.tidepool.group` (the reduce CR's own name — the group ID),
-`tide.tidepool.role` (`sibling`|`reduce`), and `tide.tidepool.index`
-(`"0".."N-1"`, absent on the reduce CR itself). Filter on
-`tide.tidepool.group` to retrieve one fan-out group's siblings and its
-reduce span together in a single query — the low-cardinality `tidepool` tag
-(`tag.tags` contains `"tidepool"`) makes a cheap first-pass filter when the
-exact group name isn't known yet:
-
-```
-GET /v1/projects/<project_id>/spans?limit=1000&attribute=tide.tidepool.group:<reduce-cr-name>
-```
-
-Cross-pod clock skew (STATE.md Blockers/Concerns) remains an open,
-unverified pitfall for this specific query: a single-node kind cluster
-cannot surface a child span whose wall-clock timestamp lands outside its
-parent's window, so a multi-node live run is the only environment that
-would expose it. Nothing in the query shape above depends on timestamp
-ordering — the group filter matches on the `tide.tidepool.group` attribute
-value, not span timing — so the query itself is unaffected either way.
-
 ## Logs
 
 Structured JSON via zap-behind-logr (~3× the field-heavy throughput of
-slog per RESEARCH/STACK.md). Every reconcile log line carries the
-canonical `{project, phase, plan}` label set so log-aggregator filters
-align with metric/trace queries.
-
-## What's coming
-
-Phase 5 expands this doc with:
-
-- Example Grafana dashboards (controller + dashboard + per-Project)
-- Prometheus alert rule starter set (`SecretLeakBlockedBurst`,
-  `BudgetExceededRate`, `DispatchLatencyP99`)
-- OpenTelemetry collector deployment recipe (tail-sampling on by default)
-- Trace-driven debugging walkthroughs for the four reconciler dispatch sites
+slog per RESEARCH/STACK.md). Reconcile log lines carry controller-runtime's
+`controller`, `namespace` and `name` keys, so a log-aggregator filter on the
+object name lines up with its `kubectl` and trace views.
