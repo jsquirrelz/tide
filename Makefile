@@ -122,7 +122,7 @@ test-prelive: setup-envtest ## Run the pre-live gate over the product paths live
 	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" python3 hack/scripts/run_prelive.py $(PRELIVE_GROUPS)
 
 .PHONY: test-fast
-test-fast: manifests generate fmt demo-fixture setup-envtest ## Default developer loop: every per-push group concurrently within the CPU budget (TEST_FAST_CPUS), without race, kind, heavy or leader-election specs; see hack/scripts/run_test_fast.py.
+test-fast: manifests generate fmt demo-fixture setup-envtest ## Default developer loop: every per-push group concurrently within the CPU budget (TEST_FAST_CPUS), without race, kind, heavy, leader-election or full-gate-only tests; see hack/scripts/run_test_fast.py.
 	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" python3 hack/scripts/run_test_fast.py $(TEST_FAST_GROUPS)
 
 .PHONY: test-leader-election

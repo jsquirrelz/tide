@@ -27,7 +27,8 @@ def by_name(fail_fast=False):
 class Packages(unittest.TestCase):
     def test_unit_matches_test_only_and_leaves_owned_and_full_gate_packages_out(self):
         unit = fast.go_packages(LISTED)
-        self.assertEqual(unit, [MODULE + p for p in ("api/v1alpha3", "cmd/manager", "internal/budget", "pkg/gitfake")])
+        # The slowest unit packages start first.
+        self.assertEqual(unit, [MODULE + p for p in ("internal/budget", "api/v1alpha3", "cmd/manager", "pkg/gitfake")])
 
     def test_a_missing_owned_package_fails_closed(self):
         with self.assertRaises(SystemExit):
@@ -62,7 +63,7 @@ class Controller(unittest.TestCase):
         skip = re.compile(plain[plain.index("-skip") + 1])
         names = self.declared()
         self.assertIn(fast.GINKGO_TEST, names)
-        for name in names:
+        for name in names - set(fast.FULL_GATE_TESTS["controller-tests"]):
             self.assertNotEqual(bool(run.search(name)), not skip.search(name), name)
         self.assertEqual({n for n in names if run.search(n)}, {fast.GINKGO_TEST})
 
@@ -80,6 +81,32 @@ class Controller(unittest.TestCase):
             labels.update(re.findall(r'Label\("([^"]+)"', path.read_text()))
         self.assertIn("heavy", labels)
 
+    def test_envtest_suite_runs_prebuilt_in_parallel_processes(self):
+        envtest = by_name()["envtest"]
+        self.assertIn(f"--procs={fast.ENVTEST_PROCS}", envtest)
+        self.assertGreater(fast.ENVTEST_PROCS, 1)
+        self.assertIn("--label-filter=envtest && !heavy", envtest)
+        self.assertEqual(envtest[-1], fast.ENVTEST_BINARY)
+        self.assertEqual(Path(fast.ENVTEST_BINARY).parent, Path("test/integration/envtest"))
+
+    def test_full_gate_tests_exist_and_a_non_short_protocol_target_runs_them(self):
+        commands = by_name()
+        for group, package in (("stage", "internal/stage"), ("controller-tests", "internal/controller")):
+            declared = set()
+            for path in (fast.ROOT / package).glob("*_test.go"):
+                declared.update(re.findall(r"^func (Test\w+)\(t \*testing\.T\)", path.read_text(), re.M))
+            skipped = re.compile(commands[group][commands[group].index("-skip") + 1])
+            for name in fast.FULL_GATE_TESTS[group]:
+                self.assertIn(name, declared, f"{group}: {name}")
+                self.assertTrue(skipped.match(name), name)
+        makefile = (fast.ROOT / "Makefile").read_text()
+        protocol = re.search(r"^test-stage-protocol:[^\n]*\n\t([^\n]*)", makefile, re.M).group(1)
+        self.assertNotIn("-short", protocol)
+        financial = re.search(r"^test-financial-protocol:[^\n]*\n\t([^\n]*)", makefile, re.M).group(1)
+        self.assertIn("-run '^TestVerificationLoopAccounting'", financial)
+        unit = commands["unit"]
+        self.assertEqual(unit[unit.index("-skip") + 1], "^(TestVerificationLoopAccounting.*)$")
+
     def test_fail_fast_reaches_every_runner(self):
         for name, kind, _, command in selected(fail_fast=True):
             flag = {"go": "-failfast", "ginkgo": "--fail-fast", "pytest": "-x"}.get(kind)
@@ -88,12 +115,15 @@ class Controller(unittest.TestCase):
 
 
 class Groups(unittest.TestCase):
-    def test_every_group_has_a_cost_within_a_six_core_host(self):
+    def test_every_group_has_a_measured_cost_within_a_six_core_host(self):
         names = [name for name, *_ in selected()]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(set(names), set(fast.COSTS))
+        self.assertEqual(set(names), set(fast.MEASURED))
         self.assertTrue(all(1 <= fast.COSTS[name] <= 6 for name in names))
-        self.assertEqual(names[0], "controller-specs")
+
+    def test_groups_start_longest_measured_wall_first(self):
+        walls = [fast.MEASURED[name][1] for name, *_ in selected()]
+        self.assertEqual(walls, sorted(walls, reverse=True))
 
     def test_workers_shard_the_whole_verifier_suite(self):
         shards = [command for name, command in by_name().items() if name.startswith("worker-")]
@@ -121,8 +151,8 @@ class Groups(unittest.TestCase):
 class Shared(unittest.TestCase):
     def test_choose_by_name_or_prefix(self):
         groups = selected()
-        self.assertEqual([g[0] for g in run_prelive.choose(groups, ["controller"], "test-fast")],
-                         ["controller-specs", "controller-tests"])
+        self.assertEqual({g[0] for g in run_prelive.choose(groups, ["controller"], "test-fast")},
+                         {"controller-specs", "controller-tests"})
         self.assertEqual(len(run_prelive.choose(groups, ["worker"], "test-fast")), fast.WORKER_SHARDS)
         with self.assertRaises(SystemExit):
             run_prelive.choose(groups, ["nope"], "test-fast")

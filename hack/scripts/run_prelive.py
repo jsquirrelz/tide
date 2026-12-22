@@ -178,29 +178,43 @@ class Processes:
     """The running groups, so a fail-fast run can stop the rest.
 
     With a CPU budget, a group starts only while the declared costs of the
-    running groups leave room for its own; a group costing more than the
-    whole budget runs alone.
+    running groups leave room for its own, and waiting groups start in the
+    order given; a group costing more than the whole budget runs alone.
     """
 
-    def __init__(self, budget=None):
+    def __init__(self, budget=None, order=()):
         self.lock = threading.Condition()
         self.running = {}
         self.costs = {}
         self.used = 0
         self.budget = budget
         self.stopped = False
+        # (name, cost) of every group in start order, whether or not its
+        # thread has asked to start yet: the first unstarted one that fits goes next.
+        self.order = [(name, min(cost, budget)) for name, cost in order] if budget is not None else []
+        self.started = set()
+
+    def first_fitting(self):
+        for name, cost in self.order:
+            if name not in self.started and self.used + cost <= self.budget:
+                return name
+        return None
 
     def start(self, name, command, cost=1, **kwargs):
         with self.lock:
             if self.budget is not None:
                 cost = min(cost, self.budget)
-                self.lock.wait_for(lambda: self.stopped or self.used + cost <= self.budget)
+                ordered = any(name == listed for listed, _ in self.order)
+                self.lock.wait_for(lambda: self.stopped or (self.first_fitting() == name if ordered
+                                                            else self.used + cost <= self.budget))
+                self.started.add(name)
             if self.stopped:
                 return None
             process = subprocess.Popen(command, start_new_session=True, **kwargs)
             self.running[name] = process
             self.costs[name] = cost
             self.used += cost
+            self.lock.notify_all()
             return process
 
     def finish(self, name):
@@ -231,9 +245,12 @@ def execute(processes, directory, name, kind, cwd, command, env, cost=1):
                                   stderr=err if kind == "go" else subprocess.STDOUT)
         start = time.monotonic()
         if process is None:
-            return name, None, "NOT RUN (an earlier group failed)", 0.0, start - queued
-        code = process.wait()
+            return name, None, "NOT RUN (an earlier group failed)", 0.0, start - queued, 0.0
+        # wait4 also reports the CPU the group and every child it reaped used.
+        _, status, usage = os.wait4(process.pid, 0)
+        process.returncode = code = os.waitstatus_to_exitcode(status)
         processes.finish(name)
+    cpu = usage.ru_utime + usage.ru_stime
     if kind == "go":
         ok, details = summarize(log, stderr, code)
         details = details.replace("(1500s watchdog)", f"({WATCHDOG} watchdog)")
@@ -243,7 +260,7 @@ def execute(processes, directory, name, kind, cwd, command, env, cost=1):
             ok, details = True, "PASS" + details[len("FAIL"):].replace("first error:", "recovered panic output:")
     else:
         ok, details = summarize_tool(kind, log, code)
-    return name, ok, details, time.monotonic() - start, start - queued
+    return name, ok, details, time.monotonic() - start, start - queued, cpu
 
 
 def run(title, selected, directory, env, fail_fast=False, budget=None, costs=None):
@@ -252,20 +269,21 @@ def run(title, selected, directory, env, fail_fast=False, budget=None, costs=Non
     costs = costs or {}
     start = time.monotonic()
     success = True
-    timings = {}
-    processes = Processes(budget)
+    timings, cpus = {}, {}
+    processes = Processes(budget, [(name, costs.get(name, 1)) for name, *_ in selected])
     with concurrent.futures.ThreadPoolExecutor(len(selected)) as pool:
         futures = [pool.submit(execute, processes, directory, name, kind, cwd, command, env, costs.get(name, 1))
                    for name, kind, cwd, command in selected]
         try:
             for future in concurrent.futures.as_completed(futures):
-                name, ok, details, elapsed, queued = future.result()
+                name, ok, details, elapsed, queued, cpu = future.result()
                 if ok is None or (fail_fast and processes.stopped and not success):
                     print(f"{name}: stopped after an earlier failure", flush=True)
                     continue
                 waited = f" (queued {queued:.1f}s)" if queued >= 1 else ""
-                print(f"{name}: {details}\n  elapsed: {elapsed:.1f}s{waited}", flush=True)
+                print(f"{name}: {details}\n  elapsed: {elapsed:.1f}s cpu: {cpu:.0f}s{waited}", flush=True)
                 timings[name] = round(elapsed, 1)
+                cpus[name] = round(cpu)
                 success &= ok
                 if not ok and fail_fast:
                     processes.stop()
@@ -276,7 +294,7 @@ def run(title, selected, directory, env, fail_fast=False, budget=None, costs=Non
     wall = time.monotonic() - start
     print(f"{title}: {'PASS' if success else 'FAIL'} wall={wall:.1f}s", flush=True)
     (directory / "summary.json").write_text(json.dumps(
-        {"pass": success, "wallSeconds": round(wall, 1), "groupSeconds": timings}) + "\n")
+        {"pass": success, "wallSeconds": round(wall, 1), "groupSeconds": timings, "groupCPUSeconds": cpus}) + "\n")
     return 0 if success else 1
 
 

@@ -145,9 +145,17 @@ class Runner(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertLessEqual(self.peak(spans, costs), 3)
         self.assertEqual(set(summary["groupSeconds"]), set("abcd"))
+        self.assertEqual(set(summary["groupCPUSeconds"]), set("abcd"))
         self.assertTrue(summary["pass"])
         self.assertRegex(out, r"gate: PASS wall=\d+\.\ds")
         self.assertRegex(out, r"(?m)^  elapsed: \d+\.\ds")
+
+    def test_waiting_groups_start_in_listed_order(self):
+        # With room for one group at a time, each starts after the one listed before it.
+        names = ["first", "second", "third", "fourth"]
+        code, spans, _, _ = self.run_groups([(n, 0) for n in names], 1, {})
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(names, key=lambda n: spans[n][0]), names)
 
     def test_group_over_budget_runs_alone(self):
         costs = {"big": 8}
