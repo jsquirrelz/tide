@@ -212,13 +212,14 @@ TIDE is useful today, but the boundaries are intentional:
 Common contributor commands:
 
 ```bash
+make test-fast     # default loop: per-push groups in parallel, no race/kind/heavy specs
 make test          # unit tier
 make test-int-fast # Native Git/financial + Stage protocols + full API + envtest
 make lint          # golangci-lint plus custom analyzers
 make helm          # regenerate Helm charts
 ```
 
-The heavier kind integration and e2e suites run in nightly CI and are available locally through `make test-int` and `make test-e2e-kind`.
+The full gate is CI: `make test`, `make test-int-fast` (with heavy and leader-election specs) and the verifier suite per push; the heavier kind integration and e2e suites run in nightly CI and are available locally through `make test-int` and `make test-e2e-kind`.
 
 ## Contributing, Security, License
 

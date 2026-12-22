@@ -30,6 +30,7 @@ A working `kubectl` on the path is also assumed for envtest setup and cluster in
 
 The canonical targets cover the test pyramid. Use them so CI and local runs converge.
 
+- `make test-fast` — the default edit loop. One build compiles every test package (without linking) and links the controller suite, then every per-push group runs concurrently within the host's cores (`TEST_FAST_CPUS` overrides the budget), longest first: the controller Ginkgo suite under `ginkgo --procs=4` apart from the plain controller tests, Stage, unit, Native Git, envtest, `go vet`, the verifier suite in six pytest shards, and the dashboard tests. It prints each group's wall time and the total; its exit status is the gate. It leaves out race runs, the Kind tier, Ginkgo specs labelled `heavy` and the leader-election spec, which the full gate keeps. Name groups with `TEST_FAST_GROUPS` (for example `controller worker`). Rejected: making `test-controller-api` itself parallel, because the full gate's heavy and timing-sensitive specs stay in one process as CI runs them; and `pytest-xdist`, because the existing shard helper needs no new dependency.
 - `make test` — TEST-01 unit and controller helper tests, with the existing 360s package watchdog. CI measures `make test-only` against a 300s wall budget after preparation.
 - `make test-int-fast` — all nine TEST-02 groups, serially: existing Layer A envtest (10m watchdog), Stage Git protocols, native Git worktree/reference protocols, native financial protocols, Stage lifecycle controller protocols, outcome admission/activation, outcome completion/settlement/deletion, Task controller protocols, and the complete controller API suite (20m watchdog per group). Includes heavy and leader-election specs; requires no Kind cluster. Each group also has its own CI matrix job, with no flake retries.
 - `make verify-test-tiers` — inventory every top-level Go test without starting fixtures and verify that the actual Makefile selectors assign each test exactly once across TEST-01 and TEST-02. Missing, duplicate, or empty groups fail, as does an incomplete CI matrix.
@@ -37,7 +38,7 @@ The canonical targets cover the test pyramid. Use them so CI and local runs conv
 - `make test-e2e-kind` — Phase 4 dashboard + gate-flow + tail kind E2E. Builds + helm-installs the chart against a dedicated kind cluster.
 - `make lint` — golangci-lint plus the DAG / dispatch / provider import firewalls and TIDE's custom analyzers (crosspool, providerfirewall, metric-cardinality).
 
-Run `make test`, `make test-int-fast`, `make verify-test-tiers`, and `make lint` before sending a PR. CI runs these checks on pull requests; the heavier Kind integration and E2E suites run nightly and on demand.
+Iterate with `make test-fast`. The full gate is what CI runs: `make test`, `make test-int-fast`, `make verify-test-tiers`, `make lint` and `make test-langgraph-verifier`, plus `make test-int-kind` nightly and `make test-stage-race` for Stage changes. Run it before sending a PR. CI runs these checks on pull requests; the heavier Kind integration and E2E suites run nightly and on demand.
 
 For Stage changes, `make test-stage-race` runs the Stage package and then all
 `TestStage` and `TestNative` controller tests under the race detector, once each.

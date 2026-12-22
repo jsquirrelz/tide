@@ -36,11 +36,13 @@ Always confirm or refuse first:
 
 ## Verification
 
+- **Fast loop:** `make test-fast` runs every per-push group concurrently within the host's cores (`TEST_FAST_CPUS` overrides), prints each group's wall time and the total, and its exit status is the gate. It omits race runs, the kind tier, Ginkgo specs labelled `heavy` and the leader-election spec. `TEST_FAST_GROUPS="controller worker"` narrows it.
+- **Full gate:** CI — `make test-only` (TEST-01), the nine TEST-02 targets (`make test-int-fast` runs them serially, including heavy and leader-election specs in `test-controller-api`), `make test-langgraph-verifier`, and nightly `make test-int-kind`; add `make test-stage-race` for Stage changes. Run the full gate before declaring a change done; `make test-fast` is the edit loop.
 - `make lint` uses the custom `bin/golangci-lint` (it carries the `logcheck` plugin); the bare versioned binary fails. A shared lint cache can report stale findings: confirm with a fresh `GOLANGCI_LINT_CACHE`.
 - `make test-stage-race` runs the uncached Stage race group in the pinned Linux builder container (the macOS race runtime crashes forked git children) and the controller group on the host. Run it on a quiet host; time-window tests fail under load.
 - `make test-int-kind` exit status is the gate, not the Ginkgo summary: the package also holds plain Go tests (Helm template contracts). Read `MAKE_EXIT` and `grep -nE '^--- FAIL|^FAIL\s'`. Never run it alongside another kind cluster.
 - `make verify-import-firewall verify-dispatch-imports` must stay clean; credproxy must not import controller-runtime.
-- Verifier worker tests: `cmd/tide-langgraph-verifier/.venv/bin/python -m pytest -q verifier/tests`.
+- Verifier worker tests: `cmd/tide-langgraph-verifier/.venv/bin/python -m pytest -q verifier/tests`; `make test-fast TEST_FAST_GROUPS=worker` runs them in six shards.
 
 ## Live qualification
 
