@@ -112,11 +112,12 @@ def run_selector(names):
 
 
 def shards(tests, count):
-    """Deal each test function to a shard in turn; one file's tests spread out."""
+    """Deal each test function or class to a shard in turn; one file's tests spread out."""
     functions = []
     for test in tests:
         source = (ROOT / "cmd/tide-langgraph-verifier" / test).read_text()
-        names = re.findall(r"^def (test_\w+)\(", source, re.M)
+        names = re.findall(r"^(?:async )?def (test_\w+)\(|^class (Test\w+)\b", source, re.M)
+        names = [function or cls for function, cls in names]
         if not names:
             raise SystemExit(f"pre-live gate file declares no pytest test: {test}")
         functions += [f"{test}::{name}" for name in names]

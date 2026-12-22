@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Callable
 
-from verifier.tests.conftest import API_VERSION, KIND_TASK_ENVELOPE_IN
+from verifier.tests.conftest import API_VERSION, FIXTURE_BASE_BRANCH, FIXTURE_TASK_BRANCH, KIND_TASK_ENVELOPE_IN
 
 
 def test_fixture_worktree_builds_a_committed_git_repo(fixture_worktree: Path) -> None:
@@ -25,6 +25,26 @@ def test_fixture_worktree_builds_a_committed_git_repo(fixture_worktree: Path) ->
         check=True,
     )
     assert log.stdout.strip() != ""
+
+
+def test_fixture_worktree_copies_are_independent(
+    fixture_worktree: Path, _fixture_worktree_template: Path
+) -> None:
+    def git(repo: Path, *args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    assert fixture_worktree != _fixture_worktree_template
+    assert git(fixture_worktree, "rev-parse", "--abbrev-ref", "HEAD") == FIXTURE_TASK_BRANCH
+    assert git(fixture_worktree, "rev-parse", FIXTURE_BASE_BRANCH) == git(fixture_worktree, "rev-parse", "HEAD")
+    assert git(fixture_worktree, "status", "--porcelain") == ""
+
+    (fixture_worktree / "README.md").write_text("changed by one test\n")
+    git(fixture_worktree, "commit", "-qam", "test-local commit")
+
+    assert git(_fixture_worktree_template, "rev-list", "--count", "HEAD") == "1"
+    assert git(_fixture_worktree_template, "status", "--porcelain") == ""
 
 
 def test_envelope_in_dict_builds_a_valid_task_envelope_in(

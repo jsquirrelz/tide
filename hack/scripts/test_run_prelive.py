@@ -47,6 +47,22 @@ class Selection(unittest.TestCase):
             self.assertEqual(sorted(t.split("::")[1] for t in flat if t.startswith(test + "::")), sorted(declared))
         self.assertEqual(len(shards), run_prelive.WORKER_SHARDS)
 
+    def test_shards_keep_test_classes_whole(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tests = root / "cmd/tide-langgraph-verifier/verifier/tests"
+            tests.mkdir(parents=True)
+            (tests / "test_mixed.py").write_text(
+                "def test_a():\n    pass\n\nclass TestB:\n    def test_b(self):\n        pass\n\n"
+                "async def test_c():\n    pass\n\ndef helper():\n    pass\n")
+            original = run_prelive.ROOT
+            run_prelive.ROOT = root
+            try:
+                flat = [t for shard in run_prelive.shards(["verifier/tests/test_mixed.py"], 6) for t in shard]
+            finally:
+                run_prelive.ROOT = original
+        self.assertEqual(sorted(flat), ["verifier/tests/test_mixed.py::" + n for n in ("TestB", "test_a", "test_c")])
+
     def test_envtest_labels_exist(self):
         labels = set()
         for path in (run_prelive.ROOT / "internal/controller").glob("*_test.go"):

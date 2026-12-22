@@ -8,6 +8,7 @@ its own.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, Callable
@@ -100,23 +101,10 @@ FIXTURE_BASE_BRANCH = "tide/run-base"
 FIXTURE_TASK_BRANCH = "tide/wt-fixture"
 
 
-@pytest.fixture
-def fixture_worktree(tmp_path: Path) -> Path:
-    """Build a real git repository representing an ALREADY-MATERIALIZED Task
-    worktree (RESEARCH.md Pitfall D): git init, local (not global)
-    user.name/user.email, one committed tracked file, and production's
-    two-ref topology — the base branch (FIXTURE_BASE_BRANCH, what an
-    envelope's `branch` field names) marking the checkout base, with the
-    task branch (FIXTURE_TASK_BRANCH, ensure_worktree's tide/wt-<uid>
-    shape) checked out from it.
-
-    Downstream tests must treat this directory the way the verifier's
-    git_read tool treats `/workspace/worktrees/{task-uid}/` in production —
-    read-only, already checked out by the executor. Tests must never call
-    `git worktree add` against it; that mutates `.git` admin state and would
-    fail under the real ReadOnly mount this fixture stands in for.
-    """
-    worktree_dir = tmp_path / "worktree"
+@pytest.fixture(scope="session")
+def _fixture_worktree_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Build fixture_worktree's repository once per session; each test gets a copy."""
+    worktree_dir = tmp_path_factory.mktemp("worktree-template") / "worktree"
     worktree_dir.mkdir()
 
     _run_git(["init"], worktree_dir)
@@ -132,6 +120,31 @@ def fixture_worktree(tmp_path: Path) -> Path:
     _run_git(["branch", FIXTURE_BASE_BRANCH], worktree_dir)
     _run_git(["checkout", "-q", "-b", FIXTURE_TASK_BRANCH], worktree_dir)
 
+    return worktree_dir
+
+
+@pytest.fixture
+def fixture_worktree(tmp_path: Path, _fixture_worktree_template: Path) -> Path:
+    """A real git repository representing an ALREADY-MATERIALIZED Task
+    worktree (RESEARCH.md Pitfall D): git init, local (not global)
+    user.name/user.email, one committed tracked file, and production's
+    two-ref topology — the base branch (FIXTURE_BASE_BRANCH, what an
+    envelope's `branch` field names) marking the checkout base, with the
+    task branch (FIXTURE_TASK_BRANCH, ensure_worktree's tide/wt-<uid>
+    shape) checked out from it.
+
+    The repository is built once per session and copied into each test's
+    tmp_path, so a test may commit to or dirty its copy without affecting
+    another test.
+
+    Downstream tests must treat this directory the way the verifier's
+    git_read tool treats `/workspace/worktrees/{task-uid}/` in production —
+    read-only, already checked out by the executor. Tests must never call
+    `git worktree add` against it; that mutates `.git` admin state and would
+    fail under the real ReadOnly mount this fixture stands in for.
+    """
+    worktree_dir = tmp_path / "worktree"
+    shutil.copytree(_fixture_worktree_template, worktree_dir, symlinks=True)
     return worktree_dir
 
 
