@@ -20,13 +20,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/storage/filesystem"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 	pkggit "github.com/jsquirrelz/tide/pkg/git"
@@ -37,9 +42,86 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
+// Build each nested outcome once per process. Every caller still gets its own
+// API inventory and on-disk Git repository, restored from the snapshot.
+var shallowNestedOutcome, deeperNestedOutcome nestedOutcomeSeed
+
+type nestedOutcomeSeed struct {
+	once      sync.Once
+	setupTest string
+	files     fstest.MapFS
+	project   *tidev1.Project
+	stages    []*tidev1.Stage
+}
+
 // All nested manifests, API observations, outcome Jobs, usage and Lease checks
 // are synthetic. This is a component protocol test, not nested Kind evidence.
 func nestedOutcomeFixture(t *testing.T, deeper ...bool) (client.Client, *gogit.Repository, *tidev1.Project, []*tidev1.Stage) {
+	t.Helper()
+	seed := &shallowNestedOutcome
+	if len(deeper) > 0 && deeper[0] {
+		seed = &deeperNestedOutcome
+	}
+	seed.once.Do(func() {
+		// Fatal exits the preparing goroutine and completes Once. Other
+		// callers need the name of the test that reported the original fault.
+		seed.setupTest = t.Name()
+		_, repo, project, stages := buildNestedOutcomeFixture(t, deeper...)
+		files, err := snapshotEvidenceRepo(repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seed.files, seed.project = files, project.DeepCopy()
+		for _, scope := range stages {
+			seed.stages = append(seed.stages, scope.DeepCopy())
+		}
+	})
+	if seed.project == nil {
+		t.Fatalf("nested outcome fixture unavailable, see setup in %s", seed.setupTest)
+	}
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, seed.files); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := gogit.PlainOpen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := seed.project.DeepCopy()
+	stages := make([]*tidev1.Stage, len(seed.stages))
+	for i, scope := range seed.stages {
+		stages[i] = scope.DeepCopy()
+	}
+	return nestedOutcomeClient(t, project, stages), repo, project, stages
+}
+
+func snapshotEvidenceRepo(repo *gogit.Repository) (fstest.MapFS, error) {
+	disk := os.DirFS(repo.Storer.(*filesystem.Storage).Filesystem().Root())
+	files := fstest.MapFS{}
+	err := fs.WalkDir(disk, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || path == "." {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		file := &fstest.MapFile{Mode: info.Mode()}
+		if !entry.IsDir() {
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("unexpected evidence repository file %s", path)
+			}
+			if file.Data, err = fs.ReadFile(disk, path); err != nil {
+				return err
+			}
+		}
+		files[path] = file
+		return nil
+	})
+	return files, err
+}
+
+func buildNestedOutcomeFixture(t *testing.T, deeper ...bool) (client.Client, *gogit.Repository, *tidev1.Project, []*tidev1.Stage) {
 	t.Helper()
 	policy := &tidev1.StagePolicy{Verification: &tidev1.StageVerificationPolicy{Commands: new([]string{"true"}), MaxDuration: &metav1.Duration{Duration: 2 * time.Minute}, BudgetCents: new(int64(20))}}
 	repo, project, stages := containingAdmissionFixture(t, policy)
@@ -254,6 +336,7 @@ func TestNestedOutcomeRejectsUnauthenticatedChildren(t *testing.T) {
 	_, original, project, scopes := nestedOutcomeFixture(t)
 	for _, fault := range []string{"missing acceptance", "forged Ready", "missing charge", "missing output", "missing loop", "replaced child", "rescope", "held child", "changed goal"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
 			ctx := context.Background()
 			api, repo, _, stages := copyNestedOutcome(t, original, project, scopes)
 			child := stages[1]
@@ -404,6 +487,7 @@ func TestNestedOutcomeFencesGrandchildAndIndependentJob(t *testing.T) {
 }
 
 func TestRetainedReplacementProposal(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	repo, dir, artifact, _ := gitManifestFixture(t)
 	member := OutcomeChild{Binding: ChildBinding{ChildKey: "left", Scope: tidev1.ScopeRef{Kind: kindStage, Name: "left", UID: "left-uid"}, Revision: 2}}
@@ -457,6 +541,7 @@ func TestRetainedReplacementProposal(t *testing.T) {
 }
 
 func TestNestedOutcomeHistoricalProposalBinding(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	api, repo, _, stages := nestedOutcomeFixture(t)
 	parent, err := ReadOutcomeSubject(ctx, api, repo, stages[0])
@@ -531,6 +616,7 @@ func TestNestedOutcomeHistoricalProposalBinding(t *testing.T) {
 }
 
 func TestStageAcceptanceBoundsRecursiveReads(t *testing.T) {
+	t.Parallel()
 	api, repo, _, stages := nestedOutcomeFixture(t)
 	scope := stages[1]
 	owner := tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}
