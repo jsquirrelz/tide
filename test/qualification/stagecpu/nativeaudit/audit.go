@@ -60,6 +60,25 @@ type Snapshot struct {
 	CausalSource SourceBinding     `json:"causalSource"`
 }
 
+// MaxSnapshotBytes bounds one typed snapshot.
+const MaxSnapshotBytes = 64 << 20
+
+// DecodeSnapshot reads one bounded snapshot strictly: a field the current
+// API types do not declare, or any input after the snapshot, refuses.
+func DecodeSnapshot(r io.Reader) (Snapshot, error) {
+	var s Snapshot
+	decoder := json.NewDecoder(io.LimitReader(r, MaxSnapshotBytes+1))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&s); err != nil {
+		return Snapshot{}, fmt.Errorf("invalid bounded typed snapshot: %w", err)
+	}
+	var extra any
+	if decoder.Decode(&extra) != io.EOF {
+		return Snapshot{}, errors.New("trailing snapshot input")
+	}
+	return s, nil
+}
+
 type SourceBinding struct {
 	ApplicationSource string            `json:"applicationSource"`
 	ManagerImage      string            `json:"managerImage"`

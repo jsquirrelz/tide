@@ -18,6 +18,7 @@ package nativeaudit
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -225,8 +226,8 @@ func fixtureSnapshot(t *testing.T) Snapshot {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var s Snapshot
-	if err := json.Unmarshal(b, &s); err != nil {
+	s, err := DecodeSnapshot(bytes.NewReader(b))
+	if err != nil {
 		t.Fatal(err)
 	}
 	return s

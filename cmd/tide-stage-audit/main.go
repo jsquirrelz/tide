@@ -102,16 +102,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	defer func() { _ = file.Close() }()
-	var s nativeaudit.Snapshot
-	decoder := json.NewDecoder(io.LimitReader(file, 64<<20+1))
-	decoder.DisallowUnknownFields()
-	if err = decoder.Decode(&s); err != nil {
-		fmt.Fprintln(stderr, "invalid bounded typed snapshot")
-		return 2
-	}
-	var extra any
-	if decoder.Decode(&extra) != io.EOF {
-		fmt.Fprintln(stderr, "trailing snapshot input")
+	s, err := nativeaudit.DecodeSnapshot(file)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
 		return 2
 	}
 	repo, err := gogit.PlainOpen(*repoPath)

@@ -19,6 +19,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jsquirrelz/tide/test/qualification/stagecpu/nativeaudit"
@@ -28,6 +31,18 @@ func TestMissingAuditInputRefuses(t *testing.T) {
 	var b bytes.Buffer
 	if run(nil, &b, &b) != 2 {
 		t.Fatal("missing audit input passed")
+	}
+}
+
+func TestSnapshotRefusalNamesTheUndeclaredField(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "snapshot.json")
+	if err := os.WriteFile(path, []byte(`{"project":{"spec":{"gates":{}}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, err bytes.Buffer
+	if run([]string{"--repo", t.TempDir(), "--snapshot", path}, &out, &err) != 2 || out.Len() != 0 ||
+		!strings.Contains(err.String(), `unknown field "gates"`) {
+		t.Fatalf("stale snapshot refusal: %q", err.String())
 	}
 }
 
