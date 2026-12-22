@@ -191,9 +191,9 @@ describe("useSSEStream (Test 1)", () => {
     expect(result.current.lastEventId).toBe(7);
   });
 
-  // Empty url = disabled stream: no EventSource is constructed (used by
-  // PlanningDAGView when no project is selected so tests / the idle state
-  // don't spawn sockets or trip the reconnect loop).
+  // Empty url = disabled stream: no EventSource is constructed (used when
+  // no project is selected so tests / the idle state don't spawn sockets or
+  // trip the reconnect loop).
   it("does NOT open a connection for an empty url", () => {
     renderHook(() => useSSEStream(""));
     expect(FakeEventSource.constructorCalls.length).toBe(0);
@@ -410,8 +410,8 @@ describe("Last-Event-ID reconnect (Test 3)", () => {
 });
 
 // One EventSource per distinct stream URL for the whole SPA: Chrome's HTTP/1.1
-// per-origin limit of six connections stalled same-origin navigations once the
-// legacy page held a stream per pane (A18). Subscribers share, attach and
+// per-origin limit of six connections stalled same-origin navigations once a
+// page held a stream per pane (A18). Subscribers share, attach and
 // detach without reopening, and a late subscriber still receives what its own
 // connection would have delivered first.
 describe("shared streams", () => {

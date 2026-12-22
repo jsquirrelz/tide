@@ -419,7 +419,7 @@ verify-dashboard-freshness: ## Gate: rebuild the SPA into dashboard/web/dist and
 		exit 1; \
 	fi
 	@echo "PASS: cmd/dashboard/embed/dist/ matches a fresh SPA build (added/removed/changed files all checked)"
-	@MARKER="panel-cache-efficiency"; \
+	@MARKER="Telemetry configuration unavailable"; \
 	if grep -qr "$$MARKER" cmd/dashboard/embed/dist/assets/*.js 2>/dev/null; then \
 		echo "PASS: embedded bundle contains telemetry marker ($$MARKER)"; \
 	else \

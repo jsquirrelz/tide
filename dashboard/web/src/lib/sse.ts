@@ -171,15 +171,13 @@ export type SSEStreamOptions = {
  * Every SSE consumer in the SPA goes through the shared streams below:
  *
  *   - one EventSource per distinct stream URL, however many components
- *     follow it (the legacy page's planning graph, plan view, task detail and
- *     running-waves pane all share `/api/v1/projects/{name}/events`);
+ *     follow it;
  *   - at most MAX_SSE_CONNECTIONS distinct streams hold a connection at once.
  *     A further distinct stream waits in "connecting" until one closes (first
  *     come, first served), leaving the rest of the per-origin pool to fetches
  *     and navigations.
  *
- *   Per page this means: the legacy page opens at most two (its project-events
- *   stream and the open task's log); the workbench opens one dispatch-log
+ *   Per page this means: the workbench opens one dispatch-log
  *   stream per distinct bound Pod container across its log panes, never more
  *   than MAX_SSE_CONNECTIONS.
  */
@@ -509,8 +507,7 @@ export function useSSEStream(
   const reconnectRef = useRef<() => void>(() => {});
 
   useEffect(() => {
-    // Empty url = disabled stream (e.g. PlanningDAGView with no project
-    // selected). Skip subscription so tests and the no-project state don't
+    // Empty url = disabled stream (e.g. no project selected). Skip subscription so tests and the no-project state don't
     // spawn EventSources or trip the reconnect-backoff loop.
     if (!url) return;
     let attached = true;
