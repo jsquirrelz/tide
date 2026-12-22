@@ -56,3 +56,16 @@ def test_closed_pipes_do_not_disable_timeout(tmp_path):
     from verifier.command_capture import run
     with pytest.raises(subprocess.TimeoutExpired):
         run(["/bin/sh", "-c", "exec 1>&- 2>&-; sleep 5"], cwd=str(tmp_path), timeout=0.1)
+
+
+def test_capture_survives_a_group_that_refuses_signals_after_exit(tmp_path, monkeypatch):
+    """macOS answers killpg with EPERM, not ESRCH, while a finished group is
+    still being torn down; the command's real exit status must survive it."""
+    from verifier import command_capture
+
+    def refuse(pgid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(command_capture.os, "killpg", refuse)
+    result = command_capture.run(["/bin/sh", "-c", "echo done; exit 3"], cwd=str(tmp_path), timeout=5)
+    assert result.returncode == 3 and result.stdout == "done\n"

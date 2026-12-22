@@ -54,9 +54,11 @@ def run(argv: list[str], *, cwd: str, timeout: float, shell: bool = False) -> su
         # Also clean children after a parent exits with its pipes closed.
         # Do not drain after termination: a rogue inherited FD must not
         # extend the deadline or cause an unbounded cleanup read.
+        # macOS answers EPERM rather than ESRCH for a group whose members
+        # have exited but are not yet torn down; the leader is ours either way.
         try:
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
             pass
         if process.poll() is None:
             process.kill()
