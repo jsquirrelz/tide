@@ -47,6 +47,7 @@ func taskCheckFixture(t *testing.T) (repo, base, candidate string) {
 }
 
 func TestTaskCheckWorktree(t *testing.T) {
+	t.Parallel()
 	repo, base, candidate := taskCheckFixture(t)
 	id := "tide-stage-check-" + strings.Repeat("a", 40)
 	dir, checkpoint, err := AddTaskCheckWorktree(context.Background(), repo, id, base, candidate)
@@ -149,6 +150,7 @@ func TestTaskCheckWorktreePreservesRejectedCheckout(t *testing.T) {
 }
 
 func TestTaskCheckWorktreeConflictAndInvalidInputs(t *testing.T) {
+	t.Parallel()
 	repo, base, candidate := taskCheckFixture(t)
 	id := "tide-stage-check-" + strings.Repeat("a", 40)
 	for _, pair := range [][3]string{

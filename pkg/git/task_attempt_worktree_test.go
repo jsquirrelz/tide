@@ -24,6 +24,7 @@ import (
 )
 
 func TestTaskAttemptWorktree(t *testing.T) {
+	t.Parallel()
 	repo, base := seedBareRepo(t, t.TempDir())
 	id := "tide-stage-task-" + strings.Repeat("a", 40)
 	dir, err := AddTaskAttemptWorktree(repo, id, base.String())

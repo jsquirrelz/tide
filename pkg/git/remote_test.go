@@ -30,6 +30,7 @@ import (
 // cloning a seeded bare repo, RemoteBranchTip must return the branch's tip
 // hash with found=true.
 func TestRemoteBranchTipFindsExistingBranch(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, head := seedBareRepo(t, base)
 
@@ -61,6 +62,7 @@ func TestRemoteBranchTipFindsExistingBranch(t *testing.T) {
 // nil error (not an error condition — first-push semantics rely on this
 // distinction).
 func TestRemoteBranchTipReturnsNotFoundForMissingBranch(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -89,6 +91,7 @@ func TestRemoteBranchTipReturnsNotFoundForMissingBranch(t *testing.T) {
 // TestRemoteBranchTipRejectsInvalidInput mirrors Push's own guard style:
 // nil repo and empty branch are caller errors, not remote-state answers.
 func TestRemoteBranchTipRejectsInvalidInput(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 	destDir := filepath.Join(t.TempDir(), "clone.git")

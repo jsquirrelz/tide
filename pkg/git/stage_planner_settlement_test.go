@@ -33,6 +33,7 @@ func plannerSettlementTestReference(uid, id string) string {
 }
 
 func TestStagePlannerSettlementReferenceIsImmutable(t *testing.T) {
+	t.Parallel()
 	repo, base, other := taskCheckFixture(t)
 	id, uid := "tide-stage-plan-"+strings.Repeat("a", 40), "stage-uid"
 	ref := plannerSettlementTestReference(uid, id)
@@ -51,6 +52,7 @@ func TestStagePlannerSettlementReferenceIsImmutable(t *testing.T) {
 }
 
 func TestStagePlannerSettlementReferenceRejectsAmbiguousProvenance(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"foreign identity", "empty owner", "long owner", "moving commit", "missing commit", "symbolic", "namespace symlink", "owner symlink", "pending lock", "cancelled"} {
 		t.Run(fault, func(t *testing.T) {
 			repo, base, _ := taskCheckFixture(t)
@@ -101,6 +103,7 @@ func TestStagePlannerSettlementReferenceRejectsAmbiguousProvenance(t *testing.T)
 }
 
 func TestStagePlannerSettlementReferencePreservesConcurrentWinner(t *testing.T) {
+	t.Parallel()
 	for _, same := range []bool{false, true} {
 		t.Run(fmt.Sprintf("identical=%v", same), func(t *testing.T) {
 			repo, base, other := taskCheckFixture(t)

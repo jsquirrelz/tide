@@ -33,6 +33,7 @@ func outcomeSettlementTestReference(uid, id string) string {
 }
 
 func TestStageOutcomeSettlementReferenceIsImmutable(t *testing.T) {
+	t.Parallel()
 	repo, base, other := taskCheckFixture(t)
 	id, uid := "tide-stage-outcome-"+strings.Repeat("a", 40), "stage-uid"
 	ref := outcomeSettlementTestReference(uid, id)
@@ -51,6 +52,7 @@ func TestStageOutcomeSettlementReferenceIsImmutable(t *testing.T) {
 }
 
 func TestStageOutcomeSettlementReferenceRejectsAmbiguousProvenance(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"foreign identity", "empty owner", "long owner", "moving commit", "missing commit", "symbolic", "namespace symlink", "owner symlink", "pending lock", "cancelled"} {
 		t.Run(fault, func(t *testing.T) {
 			repo, base, _ := taskCheckFixture(t)
@@ -101,6 +103,7 @@ func TestStageOutcomeSettlementReferenceRejectsAmbiguousProvenance(t *testing.T)
 }
 
 func TestStageOutcomeSettlementReferencePreservesConcurrentWinner(t *testing.T) {
+	t.Parallel()
 	for _, same := range []bool{false, true} {
 		t.Run(fmt.Sprintf("identical=%v", same), func(t *testing.T) {
 			repo, base, other := taskCheckFixture(t)

@@ -111,6 +111,7 @@ func defaultBranchOf(t *testing.T, repo *gogit.Repository) string {
 // TestCloneSucceeds covers the happy path: clone a file://-backed bare
 // repo and verify HEAD matches the source's second commit.
 func TestCloneSucceeds(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, srcHead := seedBareRepo(t, base)
 
@@ -152,6 +153,7 @@ func TestCloneSucceeds(t *testing.T) {
 // critical property for clone Job retries (backoffLimit=2): attempt-1 writes
 // repo.git, attempt-2 must succeed rather than returning ErrRepositoryAlreadyExists.
 func TestCloneIdempotent(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -191,6 +193,7 @@ func TestCloneIdempotent(t *testing.T) {
 // local bare repo. This proxies the anonymous in-cluster http:// remote path:
 // no BasicAuth header should be emitted when pat == "".
 func TestFetchAnonymous(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -213,6 +216,7 @@ func TestFetchAnonymous(t *testing.T) {
 // a short deadline against an unused port should surface a non-nil error
 // well within the test's outer timeout.
 func TestCloneFailsOnUnreachableURL(t *testing.T) {
+	t.Parallel()
 	destDir := filepath.Join(t.TempDir(), "dest.git")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -268,6 +272,7 @@ func publishBranch(t *testing.T, baseDir, branch string) plumbing.Hash {
 // since the first attempt, from anonymous and authenticated remotes alike:
 // the clone hold tells the operator to fix spec.git.baseRef and retry.
 func TestCloneRetryFetchesCommitsPublishedAfterTheFirstAttempt(t *testing.T) {
+	t.Parallel()
 	for name, pat := range map[string]string{"anonymous": "", "authenticated": "any-pat-ignored-for-file-url"} {
 		t.Run(name, func(t *testing.T) {
 			base := t.TempDir()
@@ -292,6 +297,7 @@ func TestCloneRetryFetchesCommitsPublishedAfterTheFirstAttempt(t *testing.T) {
 
 // An anonymous remote receives no Authorization header.
 func TestCloneSendsNoCredentialsToAnonymousRemotes(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var headers []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

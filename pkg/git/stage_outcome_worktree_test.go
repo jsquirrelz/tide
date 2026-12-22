@@ -25,6 +25,7 @@ import (
 )
 
 func TestStageOutcomeWorktreePinsAcceptedIntegration(t *testing.T) {
+	t.Parallel()
 	repo, base, _ := taskCheckFixture(t)
 	id := "tide-stage-outcome-" + strings.Repeat("a", 40)
 	dir, err := AddStageOutcomeWorktree(context.Background(), repo, id, base)
@@ -47,6 +48,7 @@ func TestStageOutcomeWorktreePinsAcceptedIntegration(t *testing.T) {
 }
 
 func TestStageOutcomeWorktreePreservesConflictingEvidence(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"dirty", "ignored", "attached", "repointed", "foreign", "path symlink", "parent symlink", "changed checkpoint", "indirect checkpoint", "foreign attempt", "moving commit", "cancelled"} {
 		t.Run(mode, func(t *testing.T) {
 			repo, base, other := taskCheckFixture(t)

@@ -78,6 +78,7 @@ func addCommit(t *testing.T, repo *gogit.Repository, wt *gogit.Worktree, dir, fi
 // the bare origin with lastPushedSHA="" — no ForceWithLease, push must
 // succeed, the bare repo's ref must advance.
 func TestPushFirstPushOmitsLease(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, originalHead := seedBareRepo(t, base)
 
@@ -117,6 +118,7 @@ func TestPushFirstPushOmitsLease(t *testing.T) {
 // lastPushedSHA also succeeds (lease holds because no external party
 // changed the remote ref).
 func TestPushHonorsLeaseWhenRemoteUnchanged(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -158,6 +160,7 @@ func TestPushHonorsLeaseWhenRemoteUnchanged(t *testing.T) {
 // to the bare origin. Our subsequent Push() with the now-stale
 // lastPushedSHA must surface an error (lease rejection).
 func TestPushRejectsStaleLease(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -229,6 +232,7 @@ func TestPushRejectsStaleLease(t *testing.T) {
 }
 
 func TestPushValidatesArgs(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 

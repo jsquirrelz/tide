@@ -115,6 +115,7 @@ func (o *proposalOrigin) branch(name string, hash plumbing.Hash) {
 }
 
 func TestFetchRefFetchesOnlyTheNamedReference(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	origin, repo := newProposalOrigin(t)
 	proposal := origin.commit(origin.base)
@@ -141,6 +142,7 @@ func TestFetchRefFetchesOnlyTheNamedReference(t *testing.T) {
 }
 
 func TestRetainRescopeProposal(t *testing.T) {
+	t.Parallel()
 	type shape struct {
 		ref, commit string
 		want        error
@@ -248,6 +250,7 @@ func TestRetainRescopeProposal(t *testing.T) {
 }
 
 func TestVerifyRescopeProposalRequiresTheRetainedReference(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	origin, repo := newProposalOrigin(t)
 	p := origin.commit(origin.base)
