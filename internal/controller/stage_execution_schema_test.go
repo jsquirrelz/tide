@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -33,6 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
 var _ = Describe("Stage durable planner execution schema", Label("envtest", "stage-execution"), func() {
@@ -278,4 +280,100 @@ var _ = Describe("Stage durable planner execution schema", Label("envtest", "sta
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, preq.NamespacedName, project))).To(BeTrue())
 	})
 
+	It("rejects a cached pre-acknowledgement Stage read after the Project pending record was cleared", func() {
+		ctx := context.Background()
+		project, scope, record := settledStagePlannerFixture(ctx, "stage-settlement-fence-")
+		stale := scope.DeepCopy()
+		usage := pkgdispatch.Usage{CostUnknown: true}
+		Expect(budget.RollUpPlannerUsage(ctx, k8sClient, project, scope, usage, record.ID)).To(Succeed())
+		Expect(scope.Status.PlannerExecution.Settled).To(BeTrue())
+		apiClient, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		cached := interceptor.NewClient(apiClient, interceptor.Funcs{
+			Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if s, ok := obj.(*tidev1.Stage); ok {
+					stale.DeepCopyInto(s)
+					return nil
+				}
+				return cl.Get(ctx, key, obj, opts...)
+			},
+		})
+		err = budget.RollUpPlannerUsage(ctx, cached, project, stale, usage, record.ID)
+		Expect(apierrors.IsConflict(err)).To(BeTrue(), "the real API server must reject the stale conditional source write: %v", err)
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(250)))
+		Expect(project.Status.Budget.UnknownCostDispatches).To(Equal(int64(1)))
+		Expect(project.Status.Budget.PendingUsage).To(BeNil())
+	})
+
+	It("recovers an interrupted charge after its Stage source is removed through Project reconciliation", func() {
+		ctx := context.Background()
+		project, scope, record := settledStagePlannerFixture(ctx, "stage-settlement-recovery-")
+		apiClient, err := client.NewWithWatch(cfg, client.Options{Scheme: k8sClient.Scheme()})
+		Expect(err).NotTo(HaveOccurred())
+		interrupted := interceptor.NewClient(apiClient, interceptor.Funcs{
+			SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+				if s, ok := obj.(*tidev1.Stage); ok && s.Status.PlannerExecution != nil && s.Status.PlannerExecution.Settled {
+					return fmt.Errorf("fixture interrupted source acknowledgement")
+				}
+				return cl.SubResource(sub).Patch(ctx, obj, patch, opts...)
+			},
+		})
+		Expect(budget.RollUpPlannerUsage(ctx, interrupted, project, scope, pkgdispatch.Usage{CostUnknown: true}, record.ID)).NotTo(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(project.Status.Budget.PendingUsage).NotTo(BeNil())
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(250)))
+		// An operator strips the accounting finalizer; the charged source is gone.
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), scope)).To(Succeed())
+		scope.Finalizers = nil
+		Expect(k8sClient.Update(ctx, scope)).To(Succeed())
+		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, scope))).To(Succeed())
+		Eventually(func() bool {
+			return apierrors.IsNotFound(apiClient.Get(ctx, client.ObjectKeyFromObject(scope), &tidev1.Stage{}))
+		}).Should(BeTrue())
+		r := &ProjectReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), SettlementReader: apiClient}
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(project)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(250)), "recovery must retain the committed charge, never refund or repeat it")
+		Expect(project.Status.Budget.PendingUsage).To(BeNil())
+	})
 })
+
+// settledStagePlannerFixture creates a Stage Project and a protected Stage
+// whose reserved planner attempt ended in an unknown state, ready to settle.
+func settledStagePlannerFixture(ctx context.Context, prefix string) (*tidev1.Project, *tidev1.Stage, *tidev1.StagePlannerExecution) {
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{GenerateName: prefix, Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}}, Spec: tidev1.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tidev1.TopologyModeStages, TargetRepo: "https://example.invalid/repo.git", OutcomePrompt: "Deliver an outcome"}}
+	Expect(k8sClient.Create(ctx, project)).To(Succeed())
+	DeferCleanup(func() {
+		var remaining tidev1.Project
+		if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &remaining); err == nil {
+			remaining.Finalizers = nil
+			Expect(k8sClient.Update(ctx, &remaining)).To(Succeed())
+			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &remaining))).To(Succeed())
+		}
+	})
+	scope := newStageSchemaFixture()
+	scope.Spec.ProjectRef = tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+	scope.Spec.ParentRef = scope.Spec.ProjectRef
+	scope.Finalizers = []string{budget.StageAccountingFinalizer}
+	Expect(k8sClient.Create(ctx, scope)).To(Succeed())
+	DeferCleanup(func() {
+		var remaining tidev1.Stage
+		if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), &remaining); err == nil {
+			remaining.Finalizers = nil
+			Expect(k8sClient.Update(ctx, &remaining)).To(Succeed())
+			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &remaining))).To(Succeed())
+		}
+	})
+	input := tidev1.StageArtifactRef{Path: "input.json", Commit: strings.Repeat("a", 40), SHA256: strings.Repeat("b", 64), SourceUID: string(scope.UID)}
+	record, err := stageadmission.NewPlannerExecution(scope, input, 1, 1, metav1.NewTime(time.Unix(1000, 0)))
+	Expect(err).NotTo(HaveOccurred())
+	record.Reservation = &tidev1.StagePlannerReservation{Cents: 250, ReservedAt: record.RequestedAt}
+	scope.Status.PlannerExecution = record
+	Expect(k8sClient.Status().Update(ctx, scope)).To(Succeed())
+	scope.Status.PlannerExecution.State = "Unknown"
+	scope.Status.PlannerExecution.FinishedAt = &metav1.Time{Time: time.Unix(1001, 0)}
+	Expect(k8sClient.Status().Update(ctx, scope)).To(Succeed())
+	return project, scope, record
+}
