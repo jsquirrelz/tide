@@ -70,6 +70,6 @@ The subagent runtime is the unified LangGraph image (`cmd/tide-langgraph-verifie
 - `internal/credproxy/` + `cmd/credproxy/` — provider-credential relay inside each dispatch pod.
 - `pkg/dispatch/` — the EnvelopeIn/EnvelopeOut wire contract shared by Go and Python; `pkg/git/` — integration and retained refs.
 - `cmd/tide/` — the CLI (`resume`, `rescope`, `cull`, `watch`, …; see `docs/cli.md`); `cmd/manager/`; `cmd/dashboard/` serves the read-only workbench (embedded build; never hand-edit `embed/dist`).
-- `cmd/tide-push/`, `cmd/tide-reporter/`, `cmd/tide-import/` — in-namespace helper Jobs.
+- `cmd/tide-push/`, `cmd/tide-reporter/` — in-namespace helper Jobs. `cmd/tide-import/` has no dispatcher since the hierarchy removal; it and its image remain only while `values.yaml` names `images.tideImport`.
 
 Voice in docs is tight and declarative. When a doc argues a design choice, record the rejected alternatives, not just the winner.
