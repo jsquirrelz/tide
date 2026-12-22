@@ -89,12 +89,16 @@ func describeHolder(holder string) string {
 
 // observeAcquisition records an acquisition or a contended manager attempt
 // and returns err unchanged, so callers keep comparing the exact sentinel. A
-// contended attempt whose ctx carries a wake waits for the next release
-// (admissionLeaseWakes); seen is the release count read before the attempt.
+// contended attempt whose ctx carries a wake waits for its turn after a
+// release (admissionLeaseWakes); seen is the release count read before the
+// attempt. An acquisition ends the turn of the waiter that took it.
 func (s AdmissionLeaseStore) observeAcquisition(ctx context.Context, project *tidev1alpha3.Project, holder string, seen uint64, err error) error {
 	switch err { //nolint:errorlint // only the exact contention sentinel
 	case nil:
 		AdmissionLeaseAcquisitionsTotal.WithLabelValues(siteLabel(s.Site)).Inc()
+		if project != nil {
+			admissionLeaseWakes.acquired(ctx, project.UID)
+		}
 	case ErrAdmissionLeaseBusy:
 		recordLeaseContention(ctx, s.Site, holder, "requeued", project)
 		if project != nil {

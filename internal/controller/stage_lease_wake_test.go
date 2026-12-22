@@ -56,7 +56,11 @@ func TestLeaseWakeQueueRequeuesContendedReconcilesOnRelease(t *testing.T) {
 	queue := make(leaseWakeQueue, 4)
 	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "task"}}
 	stage := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "stage"}}
-	for kind, object := range map[string]client.Object{"Task": task, "Stage": stage} {
+	for _, object := range []client.Object{task, stage} {
+		kind := "Task"
+		if _, ok := object.(*tidev1.Stage); ok {
+			kind = "Stage"
+		}
 		ctx := queue.with(context.Background(), kind, object)
 		if _, err := store.Acquire(ctx, project, object.GetName()); err != stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // callers compare identity
 			t.Fatal(err)
@@ -65,15 +69,24 @@ func TestLeaseWakeQueueRequeuesContendedReconcilesOnRelease(t *testing.T) {
 	if len(queue) != 0 {
 		t.Fatalf("%d wakes queued while the Lease was held", len(queue))
 	}
+	// Each release requeues the longest waiting contender, in turn.
+	for _, want := range []string{"task", "stage"} {
+		if err := holder.Release(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		woken := map[string]bool{}
+		for len(queue) > 0 {
+			woken[(<-queue).Object.GetName()] = true
+		}
+		if !woken[want] || len(woken) != 1 {
+			t.Fatalf("release requeued %v, want only %s", woken, want)
+		}
+		if holder, err = store.Acquire(context.Background(), project, "holder"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := holder.Release(context.Background()); err != nil {
 		t.Fatal(err)
-	}
-	woken := map[string]bool{}
-	for len(queue) > 0 {
-		woken[(<-queue).Object.GetName()] = true
-	}
-	if !woken["task"] || !woken["stage"] || len(woken) != 2 {
-		t.Fatalf("release requeued %v, want the contended Task and Stage", woken)
 	}
 	if got := (leaseWakeQueue)(nil).with(context.Background(), "Task", task); got != context.Background() {
 		t.Fatal("a reconciler with no queue registered a wake")

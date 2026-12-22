@@ -19,7 +19,9 @@ package stage
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -461,32 +463,58 @@ func TestOperatorLeaseOutwaitsHolderAndNamesItOnTimeout(t *testing.T) {
 	}
 }
 
-func TestAdmissionLeaseReleaseWakesContendedWaiters(t *testing.T) {
+// resetAdmissionLeaseWakes drops the waiters earlier tests left on the shared
+// fixture Project.
+func resetAdmissionLeaseWakes(t *testing.T, uid types.UID) {
+	t.Helper()
+	admissionLeaseWakes.mu.Lock()
+	delete(admissionLeaseWakes.queues, uid)
+	admissionLeaseWakes.mu.Unlock()
+}
+
+// leaseWakeRecorder counts wakes by key; a turn passes on a timer goroutine.
+type leaseWakeRecorder struct {
+	mu    sync.Mutex
+	woken map[string]int
+}
+
+func (r *leaseWakeRecorder) ctx(key string) context.Context {
+	return WithAdmissionLeaseWake(context.Background(), key, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.woken[key]++
+	})
+}
+
+func (r *leaseWakeRecorder) take() map[string]int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	woken := r.woken
+	r.woken = map[string]int{}
+	return woken
+}
+
+func TestAdmissionLeaseReleaseWakesContendedWaitersInTurn(t *testing.T) {
 	store, _, project, _ := admissionLeaseFixture(t)
-	woken := map[string]int{}
-	waiting := func(key string) context.Context {
-		return WithAdmissionLeaseWake(context.Background(), key, func() { woken[key]++ })
-	}
+	resetAdmissionLeaseWakes(t, project.UID)
+	recorder := &leaseWakeRecorder{woken: map[string]int{}}
 	holder, err := store.Acquire(context.Background(), project, "worker-a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
-		if _, err := store.Acquire(waiting("task"), project, "worker-b"); err != ErrAdmissionLeaseBusy { //nolint:errorlint // callers compare identity
+	for _, key := range []string{"task", "task", "stage"} {
+		if _, err := store.Acquire(recorder.ctx(key), project, "worker-b"); err != ErrAdmissionLeaseBusy { //nolint:errorlint // callers compare identity
 			t.Fatal(err)
 		}
 	}
-	if _, err := store.Acquire(waiting("stage"), project, "worker-c"); err != ErrAdmissionLeaseBusy { //nolint:errorlint // callers compare identity
-		t.Fatal(err)
-	}
-	if len(woken) != 0 {
+	if woken := recorder.take(); len(woken) != 0 {
 		t.Fatalf("a waiter woke while the Lease was held: %v", woken)
 	}
 	if err := holder.Release(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if woken["task"] != 1 || woken["stage"] != 1 {
-		t.Fatalf("release woke %v, want each contended waiter once", woken)
+	if woken := recorder.take(); len(woken) != 1 || woken["task"] != 1 {
+		t.Fatalf("release woke %v, want only the first contended waiter once", woken)
 	}
 	again, err := store.Acquire(context.Background(), project, "worker-a")
 	if err != nil {
@@ -495,8 +523,107 @@ func TestAdmissionLeaseReleaseWakesContendedWaiters(t *testing.T) {
 	if err := again.Release(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if woken["task"] != 1 || woken["stage"] != 1 {
+	if woken := recorder.take(); len(woken) != 1 || woken["stage"] != 1 {
+		t.Fatalf("the next release woke %v, want the next waiter once", woken)
+	}
+	third, err := store.Acquire(context.Background(), project, "worker-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := third.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if woken := recorder.take(); len(woken) != 0 {
 		t.Fatalf("a woken waiter woke again without contending: %v", woken)
+	}
+}
+
+// Siblings with a short path to the Lease contend as soon as a release wakes
+// them; a Stage whose seal reads more before acquiring arrives later, and
+// each sibling that held the Lease contends again on its next retry. Woken
+// together, the siblings always won and the Stage never sealed. Its turn must
+// come while the siblings keep contending.
+func TestAdmissionLeaseWaiterIsNotStarvedByRepeatedWaiters(t *testing.T) {
+	store, _, project, _ := admissionLeaseFixture(t)
+	resetAdmissionLeaseWakes(t, project.UID)
+	recorder := &leaseWakeRecorder{woken: map[string]int{}}
+	holder, err := store.Acquire(context.Background(), project, "holder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	siblings := []string{"task-0", "task-1", "task-2", "task-3", "task-4"}
+	contend := func(key string) *AdmissionLease {
+		t.Helper()
+		lease, err := store.Acquire(recorder.ctx(key), project, key)
+		if err != nil && err != ErrAdmissionLeaseBusy { //nolint:errorlint // callers compare identity
+			t.Fatal(err)
+		}
+		return lease
+	}
+	for _, key := range append([]string{"stage"}, siblings...) {
+		if contend(key) != nil {
+			t.Fatalf("%s acquired a held Lease", key)
+		}
+	}
+	previous := ""
+	for round := range 2 * len(siblings) {
+		if err := holder.Release(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		woken := recorder.take()
+		holder = nil
+		// Woken siblings reach the Lease first, then a woken Stage, then the
+		// sibling that released it.
+		for _, key := range append(slices.Clone(siblings), "stage", previous) {
+			if woken[key] == 0 && (key != previous || key == "") {
+				continue
+			}
+			lease := contend(key)
+			if lease != nil && key == "stage" {
+				return
+			}
+			if lease != nil {
+				holder, previous = lease, key
+			}
+		}
+		if holder == nil {
+			t.Fatalf("round %d: release woke %v and nobody acquired", round, woken)
+		}
+	}
+	t.Fatal("the Stage waiter never acquired while its siblings re-contended after every release")
+}
+
+// A woken waiter whose reconcile no longer contends passes its turn on; the
+// waiters behind it never wait for LeaseContended's timer.
+func TestAdmissionLeaseWakePassesAnUnusedTurn(t *testing.T) {
+	grace := admissionLeaseWakeGrace
+	admissionLeaseWakeGrace = 10 * time.Millisecond
+	t.Cleanup(func() { admissionLeaseWakeGrace = grace })
+	store, _, project, _ := admissionLeaseFixture(t)
+	resetAdmissionLeaseWakes(t, project.UID)
+	recorder := &leaseWakeRecorder{woken: map[string]int{}}
+	holder, err := store.Acquire(context.Background(), project, "holder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"idle", "next"} {
+		if _, err := store.Acquire(recorder.ctx(key), project, key); err != ErrAdmissionLeaseBusy { //nolint:errorlint // callers compare identity
+			t.Fatal(err)
+		}
+	}
+	if err := holder.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	woken := map[string]int{}
+	deadline := time.Now().Add(5 * time.Second)
+	for woken["next"] == 0 && time.Now().Before(deadline) {
+		for key, n := range recorder.take() {
+			woken[key] += n
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if woken["idle"] != 1 || woken["next"] != 1 {
+		t.Fatalf("an unused turn did not pass to the next waiter: %v", woken)
 	}
 }
 
