@@ -24,6 +24,7 @@ def inspect(fixture):
     nodes = {n['id']: n for n in fixture['nodes']}
     require(len(nodes) == len(fixture['nodes']), 'DuplicateIdentity')
     project = nodes['project']
+    require(project.get('topologyMode') == 'stages', 'LegacyTopologyUnsupported')
     active = {key: n for key, n in nodes.items() if not n.get('superseded')}
     children = {key: [] for key in active}
     for key, n in active.items():
@@ -70,11 +71,9 @@ def inspect(fixture):
                 no_work = n.get('noWork', {})
                 require(bool(no_work.get('reason')) and bool(no_work.get('evidenceRefs')), 'MissingNoWorkOutcome')
         elif n['kind'] == 'Project':
-            require(kinds <= ({'Stage'} if n['topologyMode'] == 'stages' else {'Milestone'}), 'TopologyModeMismatch')
-        elif n['kind'] in ('Milestone', 'Phase', 'Plan'):
-            require(project['topologyMode'] == 'legacy', 'TopologyModeMismatch')
-            require(kinds <= {{'Milestone': 'Phase', 'Phase': 'Plan', 'Plan': 'Task'}[n['kind']]}, 'LegacyChildMismatch')
+            require(kinds <= {'Stage'}, 'TopologyModeMismatch')
         else:
+            require(n['kind'] == 'Task', 'UnknownKind')
             require(not kinds, 'TaskHasChildren')
     def descendants(key):
         result = {key}

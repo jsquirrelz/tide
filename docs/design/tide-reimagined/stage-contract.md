@@ -103,8 +103,8 @@ new material proposal is reviewed. Ancestor budget/hold changes bind immediately
 without pretending to be a new accepted plan. Parent approval grants no implicit
 approval of separately gated children. Browser copy only copies a command.
 
-The reporter reads and validates the entire bounded manifest before creating
-children. Validate all declared references, modes, expanded dependencies and
+The Stage controller reads and validates the entire bounded manifest before
+creating children. Validate all declared references, modes, expanded dependencies and
 limits using authoritative reads under Project admission serialization.
 Persist a pending revision binding before writes. Child names are deterministic
 hashes of `(Project UID, parent Stage UID, revision, childKey)`; already existing
@@ -121,7 +121,7 @@ is needed: the manifest is the artifact of record, child counts are read views.
 A response lost after sealing must be idempotent. Later child edits cannot
 mutate sealed proposal content; an admission bypass is detected again before
 Job creation. Project serialization and resource-version fencing must cover
-concurrent batches and whole-project limits, not just each reporter separately.
+concurrent batches and whole-project limits, not just each batch separately.
 
 ## Limits and dependency semantics
 
@@ -238,7 +238,7 @@ workbench picker disables it. Stored legacy objects keep their native records
 and recorded spend; nothing reinterprets them as Stages.
 
 Agent rows deduplicate durable dispatch identities across
-planner/executor/verifier/reducer/reporter; ancestor membership never adds
+planner/executor/verifier/reducer; ancestor membership never adds
 agents. Read policy sources name the native source and capability, rather than
 applying defaults retroactively.
 

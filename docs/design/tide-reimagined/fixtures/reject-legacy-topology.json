@@ -1,6 +1,6 @@
 {
   "fixtureVersion": 1,
-  "name": "legacy",
+  "name": "reject-legacy-topology",
   "nodes": [
     {
       "id": "project",
@@ -48,7 +48,8 @@
     }
   ],
   "expected": {
-    "valid": true
+    "valid": false,
+    "reason": "LegacyTopologyUnsupported"
   },
-  "notes": "Read adaptation only; original native identities and fixed hierarchy remain."
+  "notes": "A stored Project of the removed Milestone/Phase/Plan hierarchy; admission rejects it and the controller never reads its children."
 }

@@ -70,7 +70,7 @@ Use a typed prefix that matches the change shape:
 - `docs/<short-name>` — documentation-only change (no code touched).
 - `refactor/<short-name>` — non-functional code reshape (no behavior change, no public-API change).
 
-The short-name is kebab-case and limited to one line — for example, `feat/per-namespace-rolebinding` or `fix/wave-deadline-zero`.
+The short-name is kebab-case and limited to one line — for example, `feat/per-namespace-rolebinding` or `fix/lease-renewal-clock`.
 
 ## Commit messages
 

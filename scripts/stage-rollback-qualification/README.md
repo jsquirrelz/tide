@@ -9,7 +9,7 @@ It is a separate directory because the CPU comparison authorizes itself by hashi
 - `python3` with PyYAML, `helm` 3, `kubectl`, `git` and `openssl` on `PATH`.
 - A single-node cluster that already has the CRDs from this checkout. The script compares them and never installs or changes them.
 - No other TIDE webhook may select the new namespace.
-- Every image present on the node by digest: `manager`, `dashboard`, `worker` (LangGraph), `credproxy`, `push`, `reporter`, `import`, `stub` (stub-subagent, which the chart still names), `git-http`.
+- Every image present on the node by digest: `manager`, `dashboard`, `worker` (LangGraph), `credproxy`, `push`, `stub` (stub-subagent, which the chart still names), `git-http`.
 
 ## Run
 

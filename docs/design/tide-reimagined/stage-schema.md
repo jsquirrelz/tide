@@ -127,7 +127,7 @@ Jobs drain, except an explicit cull. Dynamic holds/budget ceilings always bind.
 ## Common records
 
 - `RevisionKey`: `{revision: int64>=1, planDigest: SHA256}`.
-- `ExecutionRef`: `{id: string[1..253], role: planner|executor|verifier|reducer|reporter|integration,
+- `ExecutionRef`: `{id: string[1..253], role: planner|executor|verifier|reducer|integration,
   ownerUID: string[1..128], revision: RevisionKey, attempt: int32>=1,
   jobRef?: {name,uid}, startedAt?: Time}`. Job absence/TTL does not erase id.
   Read services can derive a current Pod ref; do not freeze it into identity.
