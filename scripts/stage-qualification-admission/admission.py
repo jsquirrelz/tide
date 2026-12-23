@@ -438,9 +438,9 @@ class Admission(base.Qualification):
         ns, repo, checkout = self.target.namespace, 'deployment/repo', self.root / 'fixtures'
         self.wait('fixture services', self.available, 300)
 
-        def git(*args):
+        def git(*args, **kwargs):
             return self.call('git', ['git', '-C', str(checkout), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-                                     '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', *args]).decode().strip()
+                                     '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', *args], **kwargs).decode().strip()
         self.write('seed.bundle', self.kubectl('exec', '-n', ns, repo, '--', 'git', '--git-dir=/srv/git/repo.git',
                                                'bundle', 'create', '-', 'main', limit=1024**2))
         self.call('git clone', ['git', 'clone', '-q', '-b', 'main', str(self.root / 'seed.bundle'), str(checkout)])
@@ -448,14 +448,21 @@ class Admission(base.Qualification):
             raise Failure('fixture README differs from the deterministic evidence')
         manifests = {'a04': A04_ROOTS, 'a05': A05_ROOTS, **{'neg-' + k: v[0] for k, v in NEGATIVES.items()},
                      **{'limit-' + k: v[0] for k, v in LIMITS.items()}}
-        for name, value in manifests.items():
-            path = f'roots/{name}.json'
-            (checkout / 'roots').mkdir(exist_ok=True)
-            data = json.dumps(value, separators=(',', ':')).encode()
-            (checkout / path).write_bytes(data)
-            git('add', path)
-            git('commit', '-qm', 'admission qualification: ' + name)
-            self.fixtures[name] = dict(path=path, commit=git('rev-parse', 'HEAD'), sha256=shared.sha(data), sourceUID=FIXTURE_SOURCE)
+        # One fast-import writes every manifest's commit; an add, a commit and a rev-parse for each cost 33 processes.
+        stream, written = bytearray(), {}
+        for mark, (name, value) in enumerate(manifests.items(), 1):
+            path, message = f'roots/{name}.json', ('admission qualification: ' + name + '\n').encode()
+            data = written[name] = json.dumps(value, separators=(',', ':')).encode()
+            stream += b'commit refs/heads/main\nmark :%d\ncommitter Fixture <fixture@example.invalid> now\n' % mark
+            stream += b'data %d\n%s\n' % (len(message), message) + (b'from refs/heads/main^0\n' if mark == 1 else b'')
+            stream += b'M 100644 inline %s\ndata %d\n%s\n' % (path.encode(), len(data), data)
+        marks = self.root / 'fixtures.marks'
+        git('fast-import', '--quiet', '--date-format=now', '--export-marks=' + str(marks), input_bytes=bytes(stream))
+        commits = dict(line.split() for line in marks.read_text().splitlines())
+        marks.unlink()
+        for mark, (name, data) in enumerate(written.items(), 1):
+            self.fixtures[name] = dict(path=f'roots/{name}.json', commit=commits[f':{mark}'], sha256=shared.sha(data),
+                                       sourceUID=FIXTURE_SOURCE)
         git('bundle', 'create', str(self.root / 'fixtures.bundle'), 'main')
         self.kubectl('exec', '-i', '-n', ns, repo, '--', 'sh', '-c',
                      'cat > /tmp/fixtures.bundle && git --git-dir=/srv/git/repo.git fetch -q /tmp/fixtures.bundle main:main',

@@ -339,6 +339,7 @@ class DerivedRetirementControls(unittest.TestCase):
 
 class AbsoluteBackendBounds(unittest.TestCase):
  def test_all_constituents_share_one_deadline(self):
+  from unittest.mock import patch
   class Transport(run.Processes):
    def __init__(self):super().__init__();self.now=time.monotonic();self.bounds=[];self.actions=[]
    def clock(self):return self.now
@@ -352,7 +353,8 @@ class AbsoluteBackendBounds(unittest.TestCase):
      return run.raw(dict(project=dict(metadata=dict(name=run.PROJECTS[0],namespace=run.NAMESPACES[0],uid='project')),stages=[],tasks=[],jobs=[],pods=[],listVersion='42',cuts=[dict(resource=k,version='42',requestedVersion='' if k=='projects' else '42') for k in ['projects','stages','tasks','jobs','pods']]))
     return run.raw(dict(items=[]))
   for operation in ['rollback','quiet']:
-   with self.subTest(operation=operation),tempfile.TemporaryDirectory() as d:
+   # Only the transport's clock bounds the work, so a real pause between reads proves nothing.
+   with self.subTest(operation=operation),tempfile.TemporaryDirectory() as d,patch.object(run.time,'sleep',lambda n:None):
     t=Transport();b=run.KubernetesBackend(d,__file__,t);start=t.now
     if operation=='rollback':
      with self.assertRaises(run.Failure):b.rollback(60)

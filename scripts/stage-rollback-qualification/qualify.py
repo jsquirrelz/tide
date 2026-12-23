@@ -237,11 +237,17 @@ def adapt(documents, namespace, ca, max_concurrent=None):
     return result
 
 
+def yaml_documents(data):
+    """Every YAML document in data, through libyaml when PyYAML carries it: the charts take seconds to parse in pure Python."""
+    import yaml
+    return yaml.load_all(data, Loader=getattr(yaml, 'CSafeLoader', yaml.SafeLoader))
+
+
 def post_render(path):
     import yaml
     settings = json.loads(pathlib.Path(path).read_text())
-    documents = adapt(yaml.safe_load_all(sys.stdin), settings['namespace'], settings['caBundle'], settings.get('maxConcurrent'))
-    yaml.safe_dump_all(documents, sys.stdout, sort_keys=False)
+    documents = adapt(yaml_documents(sys.stdin), settings['namespace'], settings['caBundle'], settings.get('maxConcurrent'))
+    yaml.dump_all(documents, sys.stdout, Dumper=getattr(yaml, 'CSafeDumper', yaml.SafeDumper), sort_keys=False)
 
 
 def support_resources(target):
@@ -839,12 +845,11 @@ class Qualification:
                 raise Failure('namespace was replaced')
 
     def preflight(self):
-        import yaml
         self.verify_identity()
         self.follow_changes()
         if self.get('namespace', self.target.namespace):
             raise Failure('namespace already exists')
-        crds = {c['metadata']['name']: c for c in yaml.safe_load_all(
+        crds = {c['metadata']['name']: c for c in yaml_documents(
             self.call('helm template', ['helm', 'template', 'tide-crds', str(REPO / 'charts/tide-crds')])) if c}
         for name, wanted in crds.items():
             current = self.get('customresourcedefinition', name)
@@ -943,8 +948,7 @@ class Qualification:
 
     def expect_cluster_objects(self):
         """Name every cluster-scoped object before Helm runs, and prove that none exists yet."""
-        import yaml
-        rendered = [v for v in yaml.safe_load_all(self.helm('template')) if v]
+        rendered = [v for v in yaml_documents(self.helm('template')) if v]
         expected = [(v['kind'], v['metadata']['name']) for v in rendered if v['kind'] in CLUSTER_PATHS]
         if not expected or any(v['kind'].startswith('Cluster') and v['kind'] not in CLUSTER_PATHS for v in rendered):
             raise Failure('chart renders an unknown cluster-scoped kind')

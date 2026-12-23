@@ -1,21 +1,57 @@
 """Offline controls. Git, OpenSSL and chart rendering are real. No cluster is contacted."""
 import contextlib
 import copy
+import functools
 import io
 import json
+import os
 import pathlib
 import tempfile
 import threading
 import unittest
 
-import yaml
-
 import qualify
 
 NODE = '11111111-2222-3333-4444-555555555555'
 NS = 'tide-offline'
+CRDS = ['helm', 'template', 'tide-crds', str(qualify.REPO / 'charts/tide-crds')]
 # A process budget spawn and reap latency on a loaded host cannot consume (../stage-cpu-comparison/test_runtime.py).
 CLOSURE_BUDGET = 2
+
+
+@functools.cache
+def rendered_crds():
+    """The CRD chart, rendered once: it cannot change during a run, and every preflight and CRD read renders it."""
+    return qualify.Runner().call(CRDS, 60)
+
+
+# Real chart renders and real OpenSSL, each run once per distinct input: no run depends on a fresh key or render.
+RENDERS, CERTIFICATES = {}, {}
+
+
+def render(real, args):
+    """A chart render keyed by its arguments, each input file by its content."""
+    key = tuple(pathlib.Path(a).read_bytes() if os.path.isfile(a) and not a.startswith(str(qualify.REPO)) else a for a in args)
+    if key not in RENDERS:
+        RENDERS[key] = real.call(args, 60)
+    return RENDERS[key]
+
+
+def certificate(real, args):
+    """Write the key and certificate this recipe made first."""
+    paths = [pathlib.Path(args[args.index(flag) + 1]) for flag in ('-keyout', '-out')]
+    recipe = tuple(a for a in args if a not in map(str, paths))
+    if recipe not in CERTIFICATES:
+        real.call(args, 60)
+        CERTIFICATES[recipe] = [path.read_bytes() for path in paths]
+    for path, data in zip(paths, CERTIFICATES[recipe]):
+        path.write_bytes(data)
+    return b''
+
+
+@functools.cache
+def crd(name):
+    return next(c for c in qualify.yaml_documents(rendered_crds()) if c and c['metadata']['name'] == name)
 
 
 def target(**changes):
@@ -40,6 +76,7 @@ class Cluster(qualify.Runner):
         # 'slow-cleanup': a deleted Project goes after its accounting settles, a deleted namespace after its
         # contents drain, and the first cluster-scoped list after that answers past its process deadline.
         self.going, self.late_lists = {}, 1
+        self.shown = {}
 
     def clock(self):
         return self.now
@@ -146,11 +183,17 @@ class Cluster(qualify.Runner):
         self.check()
         self.commands.append(args)
         self.now += .1
-        if args[0] in ('git', 'openssl') or args[0] == 'helm' and 'template' in args:
-            data = self.real.call(args, 60, input_bytes, limit, allow_nonzero)
-            if args[0] == 'helm' and NS in args:
-                self.docs = [d for d in yaml.safe_load_all(data) if d]
+        if args == CRDS:
+            return rendered_crds()
+        if args[0] == 'openssl':
+            return certificate(self.real, args)
+        if args[0] == 'helm' and 'template' in args:
+            data = render(self.real, args)
+            if NS in args:
+                self.docs = [d for d in qualify.yaml_documents(data) if d]
             return data
+        if args[0] == 'git':
+            return self.real.call(args, 60, input_bytes, limit, allow_nonzero)
         if args[0] == 'helm':
             return self.upgrade(json.loads(pathlib.Path(args[args.index('--values') + 1]).read_text()))
         if args[0] == 'sh' and 'EXIT=' in args[2]:
@@ -196,7 +239,11 @@ class Cluster(qualify.Runner):
             self.add(manifest)
             return b''
         checkout, review = args[args.index('--repository') + 1], manifest['spec']['stageRootManifest']
-        document = json.loads(self.real.call(['git', '-C', checkout, 'show', review['commit'] + ':' + review['path']]))
+        location = review['commit'] + ':' + review['path']
+        # A commit names its content, so each review is read from Git once.
+        if location not in self.shown:
+            self.shown[location] = self.real.call(['git', '-C', checkout, 'show', location])
+        document = json.loads(self.shown[location])
         self.artifact = document['artifacts'][0]
         digest = qualify.shared.sha(qualify.shared.raw(document))
         if '--create' in args:
@@ -276,8 +323,7 @@ class Cluster(qualify.Runner):
         if kind == 'nodes':
             return json.dumps(dict(items=[dict(metadata=dict(uid=self.node))])).encode()
         if kind == 'customresourcedefinition':
-            crds = yaml.safe_load_all(self.real.call(['helm', 'template', 'tide-crds', str(qualify.REPO / 'charts/tide-crds')]))
-            return json.dumps(next(c for c in crds if c and c['metadata']['name'] == name)).encode()
+            return json.dumps(crd(name)).encode()
         if kind == qualify.CLUSTER_LIST:
             return json.dumps(dict(items=[v for (k, _), v in self.objects.items() if k in qualify.CLUSTER_PATHS])).encode()
         if kind.endswith('webhookconfigurations'):
@@ -295,18 +341,24 @@ class Cluster(qualify.Runner):
 
 
 class ProtocolTests(unittest.TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
+        # Runs only read the seed repository, so every test shares one.
         directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.directory = pathlib.Path(directory.name)
-        seed = self.directory / 'seed'
+        cls.addClassCleanup(directory.cleanup)
+        seed = pathlib.Path(directory.name) / 'seed'
         seed.mkdir()
         (seed / 'README.md').write_text('# CPU fixture\n')
         git = ['git', '-C', str(seed), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false']
         real = qualify.Runner()
         for args in (['init', '-q', '-b', 'main'], ['add', '.'], ['commit', '-qm', 'fixture']):
             real.call(git + args)
-        self.seed, self.base = str(seed), real.call(git + ['rev-parse', 'HEAD']).decode().strip()
+        cls.seed, cls.base = str(seed), real.call(git + ['rev-parse', 'HEAD']).decode().strip()
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = pathlib.Path(directory.name)
 
     def qualification(self, fault=None, name='root'):
         cluster = Cluster(fault)
@@ -615,7 +667,7 @@ class ChartTests(unittest.TestCase):
                         q.write('values.json', json.dumps(qualify.chart_values(q.target, admission, dispatch)).encode())
                         plain = qualify.Runner().call(['helm', 'template', NS, str(qualify.REPO / 'charts/tide'),
                                                        '-n', NS, '--values', directory + '/values.json'])
-                        self.compare(list(yaml.safe_load_all(plain)), list(yaml.safe_load_all(q.helm('template'))), admission, dispatch)
+                        self.compare(list(qualify.yaml_documents(plain)), list(qualify.yaml_documents(q.helm('template'))), admission, dispatch)
 
     def compare(self, plain, adapted, admission, dispatch):
         def index(documents):
@@ -653,7 +705,7 @@ class ChartTests(unittest.TestCase):
             rendered = {}
             for dashboard in (True, False):
                 q.write('values.json', json.dumps(qualify.chart_values(q.target, True, True, dashboard)).encode())
-                rendered[dashboard] = {(d['kind'], d['metadata']['name']) for d in yaml.safe_load_all(q.helm('template')) if d}
+                rendered[dashboard] = {(d['kind'], d['metadata']['name']) for d in qualify.yaml_documents(q.helm('template')) if d}
             self.assertTrue(any('dashboard' in name for _, name in rendered[True] - rendered[False]))
             self.assertFalse([k for k in rendered[False] if 'dashboard' in k[1]])
             self.assertLessEqual(rendered[False], rendered[True])

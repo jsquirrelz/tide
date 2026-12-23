@@ -26,7 +26,7 @@ def inventory(root,check=lambda:None):
   total+=BLOCK
   for name in dirs+files:
    check()
-   s=(pathlib.Path(base)/name).lstat()
+   s=os.lstat(os.path.join(base,name))
    if not stat.S_ISDIR(s.st_mode):total+=max(BLOCK,math.ceil(s.st_size/BLOCK)*BLOCK,s.st_blocks*512)
  return total
 class ChunkReader(io.RawIOBase):

@@ -1,7 +1,6 @@
 """Offline checks of the A06/A07 driver. Fakes stand in for the cluster; no process is started."""
 import ast
 import contextlib
-import copy
 import hashlib
 import io
 import json
@@ -128,7 +127,8 @@ class Scripted(failure.Qualification):
 
     def list_objects(self):
         self.calls += 1
-        return copy.deepcopy(self.scene(self))
+        # A JSON round trip: the copy kubectl's output would be, at a fraction of deepcopy's cost.
+        return json.loads(json.dumps(self.scene(self)))
 
     def apply(self, procedure):
         self.project_uids[procedure] = PROJECT_UID
@@ -1614,7 +1614,7 @@ class Schedule(unittest.TestCase):
             def list_objects():
                 view = views[q.seen.procedure]
                 view.calls += 1
-                return copy.deepcopy(scenes[q.seen.procedure][0](view))
+                return json.loads(json.dumps(scenes[q.seen.procedure][0](view)))
             q.list_objects = list_objects
             q.receipts = lambda uid: (scenes[q.seen.procedure][1], [])
             q.fixed_events = [RESET]

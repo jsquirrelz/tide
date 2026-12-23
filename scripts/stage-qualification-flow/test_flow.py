@@ -194,8 +194,9 @@ class World(qualify.Runner):
         if 'pods' in kinds:
             for pod in self.pods.values():
                 result.append(dict(kind='Pod', metadata=dict(name=pod['name'], uid=pod['uid'], ownerReferences=[dict(kind='Job', uid=pod['job'])]),
-                                   status=copy.deepcopy(pod['status'])))
-        return copy.deepcopy(result)
+                                   status=pod['status']))
+        # The one reader serializes the list at once, so it needs no copy.
+        return result
 
     def budget(self, name):
         project = self.projects[name]
@@ -489,7 +490,8 @@ class A09Tests(unittest.TestCase):
         self.assertEqual([e['step'] for e in f.events], ['outcome-contention-unseen'])
 
     def test_both_branch_executors_are_released_together_once_bound(self):
-        f = flow.Flow(target(), scratch(self), ('A09',), World())
+        world = World()
+        f = flow.Flow(target(), scratch(self), ('A09',), world, world.sleep)
         shallow = task('first', dict(stageExecution=receipt(id='s', jobUID='js')), stage_uid='shallow-uid')
         leaf = task('third', dict(stageExecution=receipt(id='l', jobUID='')), stage_uid='leaf-uid')
         bound = task('third', dict(stageExecution=receipt(id='l', jobUID='jl')), stage_uid='leaf-uid')

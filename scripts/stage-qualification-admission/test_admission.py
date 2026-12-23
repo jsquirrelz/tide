@@ -198,11 +198,24 @@ class Cluster(base.Runner):
                 self.touch(project)
                 self.log(name, error)
 
+    def read_blobs(self, location):
+        """Read this manifest and every other applied Project's unread one from the repository in one process."""
+        wanted = sorted({location} | {p['spec']['stageRootManifest']['commit'] + ':' + p['spec']['stageRootManifest']['path']
+                                      for p in self.items('Project') if 'stageRootManifest' in p['spec']} - set(self.blobs))
+        output = self.real.call(['git', '--git-dir', self.repository, 'cat-file', '--batch'],
+                                input_bytes=''.join(w + '\n' for w in wanted).encode())
+        for name in wanted:
+            header, _, output = output.partition(b'\n')
+            _, kind, size = (header.split() + [b'', b''])[:3]
+            if kind != b'blob':
+                raise base.Failure(f'git cat-file: {name}: {header.decode()}')
+            self.blobs[name], output = output[:int(size)], output[int(size) + 1:]
+
     def admit_root(self, project):
         ref, limits, status = project['spec']['stageRootManifest'], project['spec'].get('stageLimits') or {}, project['status']
         location = ref['commit'] + ':' + ref['path']
         if location not in self.blobs:
-            self.blobs[location] = self.real.call(['git', '--git-dir', self.repository, 'show', location])
+            self.read_blobs(location)
         raw = self.blobs[location]
         if len(raw) > limits.get('maxManifestBytes', 262144):
             return 'manifest blob exceeds configured byte limit'
@@ -722,18 +735,24 @@ class ChildJobRoleTests(unittest.TestCase):
 
 
 class Fixture(unittest.TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
+        # Each qualification clones the seed and never writes it, so every test shares one.
         directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.directory = pathlib.Path(directory.name)
-        seed = self.directory / 'seed'
+        cls.addClassCleanup(directory.cleanup)
+        seed = pathlib.Path(directory.name) / 'seed'
         seed.mkdir()
         (seed / 'README.md').write_bytes(admission.FIXTURE_README)
         git = ['git', '-C', str(seed), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false']
         real = base.Runner()
         for args in (['init', '-q', '-b', 'main'], ['add', '.'], ['commit', '-qm', 'fixture']):
             real.call(git + args)
-        self.seed = seed
+        cls.seed = seed
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = pathlib.Path(directory.name)
 
     def qualification(self, *faults, name='root', procedures=admission.PROCEDURES):
         repository = self.directory / (name + '.git')
@@ -790,23 +809,37 @@ class ProtocolTests(Fixture):
         self.assertEqual(checks['A03.limit.edges.exact']['observed']['observed']['edges'], 4)
         self.assertEqual(len(checks['A03.limit.tasks.over']['observed']['winners']), 1)
 
-    def test_each_product_defect_fails_its_check_and_later_procedures_still_run(self):
-        for fault, check in {
-                'replan-after-restart': 'A04.restart-after-first-child',
-                'duplicate-child-after-restart': 'A04.restart-after-first-child',
-                'rbac-ignored': 'A04.before-seal',
-                'reseal-after-restart': 'A04.restart-after-seal',
-                'adopt-foreign': 'A04.foreign-child-refused',
-                'label-foreign': 'A04.foreign-child-refused',
-                'collision-unpublished': 'A04.foreign-child-refused',
-                'decode-records-pending': 'A03.invalid-root.duplicate-key',
-                'over-limit-admitted': 'A03.limit.stages.over',
-                'partial-over-limit': 'A03.limit.stages.over',
-                'capacity-unpublished': 'A03.limit.stages.over',
-                'webhook-allows-sealed-goal': 'A03.api.sealed-goal',
-                'stale-approval-admits': 'A05.stale-r1',
-                'stale-generation-admits': 'A05.stale-version',
-                'ambiguous-approves': 'A05.ambiguous'}.items():
+    # Each product defect fails its check, and later procedures still run. One test per procedure, so the
+    # fifteen whole runs spread over the driver test shards.
+    def test_each_a03_product_defect_fails_its_check_and_later_procedures_still_run(self):
+        self.assert_defects({
+            'decode-records-pending': 'A03.invalid-root.duplicate-key',
+            'over-limit-admitted': 'A03.limit.stages.over',
+            'partial-over-limit': 'A03.limit.stages.over',
+            'capacity-unpublished': 'A03.limit.stages.over',
+            'webhook-allows-sealed-goal': 'A03.api.sealed-goal'})
+
+    def test_each_a04_product_defect_fails_its_check_and_later_procedures_still_run(self):
+        self.assert_defects({
+            'replan-after-restart': 'A04.restart-after-first-child',
+            'duplicate-child-after-restart': 'A04.restart-after-first-child',
+            'rbac-ignored': 'A04.before-seal',
+            'reseal-after-restart': 'A04.restart-after-seal'})
+
+    def test_each_a04_foreign_child_defect_fails_its_check_and_later_procedures_still_run(self):
+        self.assert_defects({
+            'adopt-foreign': 'A04.foreign-child-refused',
+            'label-foreign': 'A04.foreign-child-refused',
+            'collision-unpublished': 'A04.foreign-child-refused'})
+
+    def test_each_a05_product_defect_fails_its_check_and_later_procedures_still_run(self):
+        self.assert_defects({
+            'stale-approval-admits': 'A05.stale-r1',
+            'stale-generation-admits': 'A05.stale-version',
+            'ambiguous-approves': 'A05.ambiguous'})
+
+    def assert_defects(self, faults):
+        for fault, check in faults.items():
             with self.subTest(fault=fault):
                 q, cluster = self.qualification(fault, name=fault)
                 self.assertEqual(q.run(), 'FAIL')
