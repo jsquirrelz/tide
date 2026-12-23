@@ -97,9 +97,8 @@ func TestRenderSystemEvaluatorPrompt_EmptyIdentityOmitted(t *testing.T) {
 
 // RATCHET DECISION (Plan 60-03 Task 1): system_shadow_executor.tmpl gets NO
 // byte ratchet, for the identical reason system_shadow.tmpl above has none —
-// internal/eval/testdata/ratchets/ covers exactly the five planner+executor
-// templates (milestone_planner, phase_planner, plan_planner, project_planner,
-// task_executor); no verifier-, reduce-, or shadow-family template has one.
+// internal/eval/testdata/ratchets/ covers exactly task_executor; no
+// verifier-, reduce-, or shadow-family template has one.
 // TestRenderExecutorShadowFloorPrompt below is the pin instead.
 func TestRenderExecutorShadowFloorPrompt(t *testing.T) {
 	t.Run("fully populated renders every field", func(t *testing.T) {

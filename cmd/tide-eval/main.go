@@ -18,7 +18,7 @@ limitations under the License.
 
 // Command tide-eval is the TIDE count_tokens pre-flight maintainer tool (EVAL-05).
 //
-// It renders each of the five compiled-in prompt templates with a fixed fixture
+// It renders each ratcheted compiled-in prompt template with a fixed fixture
 // envelope, POSTs each rendered body to the credproxy's already-allowlisted
 // POST /v1/messages/count_tokens route using stdlib net/http (no Anthropic SDK),
 // and prints per-template real token counts plus a 1,024-token Sonnet/Opus
@@ -64,16 +64,12 @@ import (
 // cacheFloor is the minimum input_tokens required for Sonnet/Opus prompt caching.
 const cacheFloor = 1024
 
-// templates lists the five (role, level, name) tuples tide-eval iterates over.
+// templates lists the (role, level, name) tuples tide-eval iterates over.
 var templates = []struct{ role, level, name string }{
-	{"planner", "project", "project_planner"},
-	{"planner", "milestone", "milestone_planner"},
-	{"planner", "phase", "phase_planner"},
-	{"planner", "plan", "plan_planner"},
 	{"executor", "task", "task_executor"},
 }
 
-// baseEnvelope holds the deterministic fixture fields shared across all five
+// baseEnvelope holds the deterministic fixture fields shared across the
 // template renders. All fields are compile-time constants; Provider.Params is
 // nil to avoid map-iteration ordering non-determinism. Role and Level are set
 // per-template by envelopeFor so each template's token count measures the body

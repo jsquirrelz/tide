@@ -322,8 +322,8 @@ type ReduceDispatchContext struct {
 	Strategy string `json:"strategy"`
 }
 
-// RepairFinding is a single finding rendered into a re-plan planner prompt's
-// D-04 findings block (plan_planner.tmpl). Its shape is the compact,
+// RepairFinding is a single finding carried to a Stage planner repair attempt
+// (EnvelopeIn.RepairFindings, D-04). Its shape is the compact,
 // human-readable one-liner condensed FOR the fresh planner attempt —
 // deliberately NOT [Finding] itself, whose Dimension/Evidence/SuggestedFix
 // fields are the verifier's own wire format, not a planner-prompt summary.
