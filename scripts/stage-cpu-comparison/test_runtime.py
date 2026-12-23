@@ -8,6 +8,8 @@ from test_phase_evidence import archive,metadata
 # Spawning alone took up to 0.6 s and reaping a killed child up to 0.36 s on a loaded host, so a
 # sub-second budget leaves closure a few milliseconds and reports a correctly killed child UNKNOWN.
 CLOSURE_BUDGET=2
+# A child that finishes its work never reaches this budget, however loaded the host: only its own exit ends the call.
+COMPLETION_BUDGET=30
 
 class Fake:
  def __init__(self,fault=None):self.events=[];self.now=100.;self.cpu=2;self.fault=fault;self.admits=[]
@@ -87,7 +89,7 @@ class RuntimeTests(unittest.TestCase):
  def test_actual_pipe_exact_bytes_and_wait(self):
   with tempfile.TemporaryDirectory() as d:
    raw=archive();path=pathlib.Path(d)/'input';path.write_bytes(raw);storepath=pathlib.Path(d)/'store';storepath.mkdir(mode=0o700);store=Store(storepath);process=run.Processes()
-   m=process.archive([sys.executable,'-c','import sys;sys.stdout.buffer.write(open(sys.argv[1],"rb").read())',str(path)],store,metadata(),2)
+   m=process.archive([sys.executable,'-c','import sys;sys.stdout.buffer.write(open(sys.argv[1],"rb").read())',str(path)],store,metadata(),COMPLETION_BUDGET)
    out=io.BytesIO();store.reconstruct(m,out);self.assertEqual(out.getvalue(),raw);self.assertEqual(process.receipts[-1]['actualWaitExit'],0)
  def test_actual_stalled_pipe_terminated_and_waited(self):
   with tempfile.TemporaryDirectory() as d:
@@ -97,7 +99,7 @@ class RuntimeTests(unittest.TestCase):
  def test_actual_output_bound_and_nonzero_retained(self):
   process=run.Processes()
   for args in [[sys.executable,'-c','print("x"*1024)'],[sys.executable,'-c','raise SystemExit(7)']]:
-   with self.assertRaises(run.Failure):process.call(args,seconds=2,limit=10)
+   with self.assertRaises(run.Failure):process.call(args,seconds=COMPLETION_BUDGET,limit=10)
   self.assertEqual(len(process.receipts),2);self.assertEqual(process.receipts[-1]['actualWaitExit'],7)
 
 class AdditionalProcessControls(unittest.TestCase):
@@ -108,23 +110,23 @@ class AdditionalProcessControls(unittest.TestCase):
  def test_guarded_spool_and_receiver_whole_byte_identity(self):
   with tempfile.TemporaryDirectory() as d:
    root=pathlib.Path(d);source=root/'source';source.write_bytes(archive());store=Store(root);p=run.Processes();out=root/'spool'
-   identity=p.spool([sys.executable,'-c','import sys;sys.stdout.buffer.write(open(sys.argv[1],"rb").read())',str(source)],store,out,seconds=2)
+   identity=p.spool([sys.executable,'-c','import sys;sys.stdout.buffer.write(open(sys.argv[1],"rb").read())',str(source)],store,out,seconds=COMPLETION_BUDGET)
    fd=os.open(out,os.O_RDONLY)
-   try:m=store.receive_fd(fd,metadata(),seconds=2)
+   try:m=store.receive_fd(fd,metadata(),seconds=COMPLETION_BUDGET)
    finally:os.close(fd)
    self.assertEqual(identity['sha256'],m['archiveSHA256']);self.assertEqual(identity['bytes'],m['archiveBytes']);self.assertEqual(p.receipts[-1]['actualWaitExit'],0)
  def test_lost_producer_exit_retries_without_accepting_the_archive(self):
   script='import sys;sys.stdout.buffer.write(open(sys.argv[1],"rb").read());sys.stdout.flush();sys.exit(1)'
   with tempfile.TemporaryDirectory() as d:
    root=pathlib.Path(d);source=root/'source';source.write_bytes(archive());store=Store(root);p=run.Processes();out=root/'spool'
-   with self.assertRaises(run.TransientCapture):p.spool([sys.executable,'-c',script,str(source)],store,out,seconds=5)
+   with self.assertRaises(run.TransientCapture):p.spool([sys.executable,'-c',script,str(source)],store,out,seconds=COMPLETION_BUDGET)
    self.assertEqual(out.read_bytes(),source.read_bytes());self.assertEqual(p.receipts[-1]['state'],'FAIL')
    with self.assertRaises(run.Failure) as stalled:p.spool([sys.executable,'-c','import time;time.sleep(10)'],store,root/'stalled',seconds=.5)
    self.assertNotIsInstance(stalled.exception,run.TransientCapture)
  def test_spool_growth_refuses_before_excess_write(self):
   with tempfile.TemporaryDirectory() as d:
    root=pathlib.Path(d);store=Store(root);p=run.Processes();out=root/'spool'
-   with self.assertRaises(Refusal):p.spool([sys.executable,'-c','import sys;sys.stdout.buffer.write(b"x"*100000)'],store,out,seconds=2,limit=1024)
+   with self.assertRaises(Refusal):p.spool([sys.executable,'-c','import sys;sys.stdout.buffer.write(b"x"*100000)'],store,out,seconds=COMPLETION_BUDGET,limit=1024)
    self.assertLessEqual(out.stat().st_size,1024);self.assertIsNotNone(p.receipts[-1]['actualWaitExit'])
  def test_unapproved_execute_is_inert(self):
   with self.assertRaises(run.Failure):run.main(['execute'])

@@ -14,6 +14,8 @@ import qualify
 
 NODE = '11111111-2222-3333-4444-555555555555'
 NS = 'tide-offline'
+# A process budget spawn and reap latency on a loaded host cannot consume (../stage-cpu-comparison/test_runtime.py).
+CLOSURE_BUDGET = 2
 
 
 def target(**changes):
@@ -880,7 +882,7 @@ class ConcurrencyTests(unittest.TestCase):
         with runner.scope(runner.clock() + 30):
             def overdue():
                 with self.assertRaises(qualify.Failure):
-                    runner.call(['sleep', '5'], seconds=.3)
+                    runner.call(['sleep', '60'], seconds=CLOSURE_BUDGET)
                 return runner.receipts[-1]['actualWaitExit']
             self.assertIsNotNone(self.in_thread(overdue))
 
