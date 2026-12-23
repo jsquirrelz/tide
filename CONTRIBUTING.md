@@ -40,21 +40,24 @@ The canonical targets cover the test pyramid. Use them so CI and local runs conv
 
 Iterate with `make test-fast`. The full gate is what CI runs: `make test`, `make test-int-fast`, `make verify-test-tiers`, `make test-drivers`, `make lint` and `make test-langgraph-verifier`, plus `make test-int-kind` nightly and `make test-stage-race` for Stage changes. Run it before sending a PR. CI runs these checks on pull requests; the heavier Kind integration and E2E suites run nightly and on demand.
 
-For Stage changes, `make test-stage-race` runs the Stage package and then all
-`TestStage` and `TestNative` controller tests under the race detector, once each.
-Each group alone keeps every CPU of the Docker VM busy (about 2,600 and 3,600 CPU
-seconds on a 6-core, 12-thread Mac), so the gate takes about 13 minutes.
-Rejected: running them at once in one container, which took 589 s for
-the same 6,139 CPU seconds and failed a verification-loop time window under the
-load.
+For Stage changes, `make test-stage-race` runs the Stage package and all
+`TestStage` and `TestNative` controller tests under the race detector, once each,
+at the same time in two containers. The containers share the Docker VM's CPUs
+and split its free memory: the VM's total less what running containers use and
+0.5 GiB of headroom, at most 4 GiB per group. If a group would get under 2 GiB,
+the groups run one after the other with 4 GiB each, and the summary says so.
+Serially the groups take about 13 minutes (about 2,600 and 3,600 CPU seconds on a
+6-core, 12-thread Mac); at once they took 589 s. Rejected: one container for both
+groups, which merges their logs, and fixed per-container limits, which
+overcommit the VM when other containers hold part of it.
 This optional check needs Python 3, Docker and GNU `timeout` or `gtimeout`. Both
-groups run one after the other on `linux/amd64` in the shipping Go builder image,
-offline and against a read-only checkout, because the macOS race runtime can
-crash forked `git` processes before they start. The selected controller tests use
-fake clients, so the container needs no envtest binaries. Set
-`STAGE_RACE_HOST=1` to run both groups on the host. Allow up to
-25 minutes per group, including the 20-minute Go test deadline. Both groups run
-even if the first fails. Each invocation prints its directory under
+groups run on `linux/amd64` in the shipping Go builder image, offline and
+against a read-only checkout, because the macOS race runtime can crash forked
+`git` processes before they start. The selected controller tests use fake
+clients, so the container needs no envtest binaries. Set `STAGE_RACE_SERIAL=1`
+to run the containers one after the other, or `STAGE_RACE_HOST=1` to run both
+groups serially on the host. Allow up to 25 minutes per group, including the
+20-minute Go test deadline. Both groups run to the end even if one fails. Each invocation prints its directory under
 `.acceptance-runs/` with live JSONL logs, stderr and a `summary.txt` listing
 skipped tests and the first error per failing group.
 

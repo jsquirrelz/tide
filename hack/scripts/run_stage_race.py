@@ -1,10 +1,11 @@
-"""Run both Stage race suites serially and retain each Go event stream.
+"""Run both Stage race suites at once and retain each Go event stream.
 
-Both groups run in the shipping Go builder image on linux/amd64, one after the
-other in their own container. The macOS race runtime intermittently crashes
-forked git children before exec, which fails tests without any race or
-assertion; the Stage and Stage/Native controller tests both fork git. Set
-STAGE_RACE_HOST=1 to run both groups on the host instead.
+Both groups run in the shipping Go builder image on linux/amd64, each in its
+own container so logs and summaries stay per group. The macOS race runtime
+intermittently crashes forked git children before exec, which fails tests
+without any race or assertion; the Stage and Stage/Native controller tests both
+fork git. Set STAGE_RACE_HOST=1 to run both groups on the host, one after the
+other, and STAGE_RACE_SERIAL=1 to run the containers one after the other.
 
 The controller group selects only plain Test(Stage|Native) functions. They use
 fake clients, not envtest; the envtest Ginkgo suite (TestAPIs) is not selected,
@@ -14,13 +15,21 @@ gate runs failed there with git segmentation faults.
 
 The containers share Go build and module caches in named volumes, so only the
 first run pays for the cold race build. The module volume is filled offline
-from the host module cache. Remove both volumes to start cold. Each container
-is limited to 4 GiB: the Docker VM on the reference host has under 8 GiB and
-other containers hold part of it. Rejected: running both groups at once. Each
-group alone keeps every CPU busy (2,609 and 3,601 CPU seconds on a 6-core,
-12-thread Mac); at once in one 4 GiB container they took 589 s for 6,139 CPU
-seconds, peaked at 2.6 GiB and failed a verification-loop time window. Sharding
-a package across more processes adds no CPU either.
+from the host module cache. Remove both volumes to start cold.
+
+Both containers share the Docker VM's CPUs; Docker schedules them fairly, so
+each gets every CPU. Memory is split: at start the runner reads the VM's total
+from docker info, subtracts what running containers use and a headroom for the
+VM itself, and gives each group half of the rest, at most 4 GiB. If a group
+would get less than 2 GiB, the runner falls back to serial runs with 4 GiB each
+and says so. Run at once
+the groups took 589 s for 6,139 CPU seconds and peaked at 2.6 GiB together,
+against about 13 minutes serially. Rejected: one container for both groups,
+which interleaves their logs into one summary; fixed per-container limits,
+which overcommit the VM when other users' containers hold part of it; and
+sharding a package across more processes, which adds no CPU. The concurrent
+run once failed a verification-loop time window; those fixtures now step an
+injected clock instead of sleeping on the real one.
 """
 
 import json
@@ -31,6 +40,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 
 # Must match the builder stage of the repository Dockerfile.
@@ -40,6 +50,71 @@ GO_MOD_VOLUME = "tide-stage-race-gomod"
 GO_TIMEOUT = "20m"
 # A cold race build of the Stage group took 14-17 minutes in the container.
 BUILD_ALLOWANCE = 20 * 60
+GIB = 1 << 30
+# Each container's limit when the groups run one after the other.
+SERIAL_MEMORY = 4 * GIB
+# The least a group gets when the groups share the Docker VM. Together they peaked at 2.6 GiB.
+MIN_GROUP_MEMORY = 2 * GIB
+# Left for the Docker VM's own processes, which docker stats does not count.
+VM_HEADROOM = GIB // 2
+UNITS = {"B": 1, "kB": 1000, "KiB": 1 << 10, "MB": 1000**2, "MiB": 1 << 20, "GB": 1000**3, "GiB": GIB}
+
+
+def parse_size(value):
+    """Return the bytes of a docker stats size such as 336.1MiB."""
+    match = re.fullmatch(r"([\d.]+)\s*([A-Za-z]+)", value.strip())
+    if not match or match.group(2) not in UNITS:
+        raise ValueError(f"unsupported docker size {value!r}")
+    return int(float(match.group(1)) * UNITS[match.group(2)])
+
+
+def memory_plan(total, used, groups=2):
+    """Return whether the groups run at once, each container's limit and why."""
+    free = total - used - VM_HEADROOM
+    share = min(SERIAL_MEMORY, free // groups)
+    gib = lambda n: f"{n / GIB:.1f} GiB"
+    if share < MIN_GROUP_MEMORY:
+        return False, SERIAL_MEMORY, (f"running the groups serially: {gib(free)} free of {gib(total)} "
+                                      f"leaves under {gib(MIN_GROUP_MEMORY)} per group at once")
+    return True, share, f"running the groups at once with {gib(share)} each ({gib(free)} free of {gib(total)})"
+
+
+def docker_memory():
+    """Return the Docker VM's memory and what running containers use now, in bytes."""
+    total = subprocess.run(["docker", "info", "--format", "{{.MemTotal}}"],
+                           capture_output=True, text=True, check=True).stdout.strip()
+    stats = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{.MemUsage}}"],
+                           capture_output=True, text=True, check=True).stdout
+    return int(total), sum(parse_size(line.split("/")[0]) for line in stats.splitlines() if line.strip())
+
+
+class PeakMemory(threading.Thread):
+    """Sample the named containers' memory until stopped and keep each one's peak."""
+
+    def __init__(self, names, interval=5):
+        super().__init__(daemon=True)
+        self.names, self.interval, self.peaks = names, interval, {}
+        self.done = threading.Event()
+
+    def run(self):
+        while not self.done.wait(self.interval):
+            # Naming a container that has not started or has gone makes docker stats report none.
+            stats = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{.Name}} {{.MemUsage}}"],
+                                   capture_output=True, text=True).stdout
+            for line in stats.splitlines():
+                name, _, usage = line.partition(" ")
+                if name not in self.names:
+                    continue
+                try:
+                    self.peaks[name] = max(self.peaks.get(name, 0), parse_size(usage.split("/")[0]))
+                except ValueError:  # A container that is starting or exiting reports no size.
+                    continue
+
+    def stop(self):
+        self.done.set()
+        if self.is_alive():
+            self.join()
+        return self.peaks
 
 
 def go_env(cpus):
@@ -119,7 +194,8 @@ def summarize(log, stderr, code, watchdog=1500):
     return status == "PASS", details
 
 
-def go_test_command(timeout, flags, args, root, modcache, name, cpus, extra=None, host=False):
+def go_test_command(timeout, flags, args, root, modcache, name, cpus, extra=None, host=False,
+                    memory=SERIAL_MEMORY):
     """Return the command and the environment to add to the caller's.
 
     On the host the Go settings go to the child's environment; in the container
@@ -134,7 +210,7 @@ def go_test_command(timeout, flags, args, root, modcache, name, cpus, extra=None
            "GOMODCACHE": "/gomod", "GOPROXY": "file:///mod/cache/download", "GOSUMDB": "off",
            "GOTOOLCHAIN": "local"}
     command = ["docker", "run", "--rm", "--name", name, "--platform", "linux/amd64",
-               "--network", "none", "--cpus", str(cpus), "--memory", "4g",
+               "--network", "none", "--cpus", str(cpus), "--memory", f"{memory // (1 << 20)}m",
                "-v", f"{root}:/src:ro", "-v", f"{modcache}:/mod:ro",
                "-v", f"{GO_CACHE_VOLUME}:/gocache", "-v", f"{GO_MOD_VOLUME}:/gomod", "-w", "/src"]
     for key, value in env.items():
@@ -180,25 +256,74 @@ def main():
     modcache = "" if host else subprocess.check_output(["go", "env", "GOMODCACHE"], text=True).strip()
     cpus = os.cpu_count() if host else container_cpus()
     watchdog = watchdog_seconds(flags)
-    success = True
+    concurrent, memory = False, SERIAL_MEMORY
+    if host:
+        report("running the groups serially on the host (STAGE_RACE_HOST=1)")
+    elif os.environ.get("STAGE_RACE_SERIAL") == "1":
+        report("running the groups serially (STAGE_RACE_SERIAL=1)")
+    else:
+        concurrent, memory, reason = memory_plan(*docker_memory())
+        report(reason)
+
+    runs = []
     for name, args, extra in groups(cpus):
         container = f"tide-{directory.name}-{name}"
         command, env = go_test_command(timeout, flags, args, Path.cwd(), modcache, container, cpus,
-                                       extra, host=host)
-        log = directory / f"{name}.jsonl"
-        stderr = directory / f"{name}.stderr"
+                                       extra, host=host, memory=memory)
         settings = " ".join(f"{k}={v}" for k, v in env.items())
         report(f"{name}: " + " ".join(filter(None, [settings, shlex.join(command)])))
-        start = time.monotonic()
+        runs.append((name, container, command, env))
+
+    def start(name, container, command, env):
+        log = (directory / f"{name}.jsonl").open("w")
+        err = (directory / f"{name}.stderr").open("w")
+        process = subprocess.Popen(command, env={**os.environ, **env}, stdout=log, stderr=err)
+        return process, log, err, time.monotonic()
+
+    def finish(name, container, process, log, err, began, ended, peaks):
         try:
-            with log.open("w") as out, stderr.open("w") as err:
-                result = subprocess.run(command, env={**os.environ, **env}, stdout=out, stderr=err)
+            code = process.wait()
         finally:
+            log.close()
+            err.close()
             if not host:
                 subprocess.run(["docker", "rm", "-f", container], capture_output=True)
-        ok, details = summarize(log, stderr, result.returncode, watchdog)
-        report(f"{name}: {details}\n  elapsed: {time.monotonic() - start:.1f}s")
-        success &= ok
+        ok, details = summarize(directory / f"{name}.jsonl", directory / f"{name}.stderr", code, watchdog)
+        details += f"\n  elapsed: {ended - began:.1f}s"
+        if container in peaks:
+            details += f"\n  peak memory: {peaks[container] / GIB:.2f} GiB of {memory / GIB:.1f} GiB"
+        report(f"{name}: {details}")
+        return ok
+
+    sampler = None if host else PeakMemory([container for _, container, _, _ in runs])
+    if sampler:
+        sampler.start()
+    began = time.monotonic()
+    success = True
+    try:
+        if concurrent:
+            started = [(run, start(*run)) for run in runs]
+            ended = {}
+            while len(ended) < len(started):
+                time.sleep(1)
+                ended |= {i: time.monotonic() for i, (_, (process, *_)) in enumerate(started)
+                          if i not in ended and process.poll() is not None}
+            peaks, sampler = (sampler.stop() if sampler else {}), None
+            for i, ((name, container, _, _), handles) in enumerate(started):
+                success &= finish(name, container, *handles, ended[i], peaks)
+        else:
+            for run in runs:
+                process, log, err, t = start(*run)
+                process.wait()
+                peaks = dict(sampler.peaks) if sampler else {}
+                success &= finish(run[0], run[1], process, log, err, t, time.monotonic(), peaks)
+    finally:
+        if sampler:
+            sampler.stop()
+        if not host:
+            for _, container, _, _ in runs:
+                subprocess.run(["docker", "rm", "-f", container], capture_output=True)
+    report(f"total elapsed: {time.monotonic() - began:.1f}s")
     return 0 if success else 1
 
 

@@ -6,11 +6,11 @@ import tempfile
 import unittest
 
 if __package__:
-    from .run_stage_race import (GO_CACHE_VOLUME, GO_MOD_VOLUME, STAGE_IMAGE, go_test_command, groups, summarize,
-                                 watchdog_seconds)
+    from .run_stage_race import (GIB, GO_CACHE_VOLUME, GO_MOD_VOLUME, STAGE_IMAGE, go_test_command, groups,
+                                 memory_plan, parse_size, summarize, watchdog_seconds)
 else:
-    from run_stage_race import (GO_CACHE_VOLUME, GO_MOD_VOLUME, STAGE_IMAGE, go_test_command, groups, summarize,
-                                watchdog_seconds)
+    from run_stage_race import (GIB, GO_CACHE_VOLUME, GO_MOD_VOLUME, STAGE_IMAGE, go_test_command, groups,
+                                memory_plan, parse_size, summarize, watchdog_seconds)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -69,10 +69,10 @@ class StageContainer(unittest.TestCase):
 
     flags = ["-race", "-count=1", "-v", "-json", "-timeout=20m"]
 
-    def command(self, name, host=False):
+    def command(self, name, host=False, **memory):
         _, args, extra = next(g for g in groups(12) if g[0] == name)
         return go_test_command("/usr/bin/timeout", self.flags, args, Path("/repo"), "/mod", "stage-race-x", 12,
-                               extra, host=host)
+                               extra, host=host, **memory)
 
     def test_runs_the_same_suite_offline_against_a_read_only_tree(self):
         flags = self.flags
@@ -100,12 +100,16 @@ class StageContainer(unittest.TestCase):
         command, env = self.command("controller")
         self.assertEqual(env, {})
         joined = " ".join(command)
-        for part in ["--platform linux/amd64", "--network none", "--memory 4g", "-v /repo:/src:ro",
+        for part in ["--platform linux/amd64", "--network none", "--memory 4096m", "-v /repo:/src:ro",
                      "GOGC=250", STAGE_IMAGE]:
             self.assertIn(part, joined)
         self.assertNotIn("KUBEBUILDER_ASSETS", joined)
         self.assertEqual(command[-11:], ["go", "test", *self.flags, "-parallel=12", "./internal/controller/...",
                                          "-run", "^Test(Stage|Native)"])
+
+    def test_concurrent_groups_take_their_memory_share(self):
+        command, _ = self.command("stage", memory=2560 << 20)
+        self.assertIn("--memory 2560m", " ".join(command))
 
     def test_host_mode_keeps_the_local_commands(self):
         command, env = self.command("stage", host=True)
@@ -115,6 +119,35 @@ class StageContainer(unittest.TestCase):
         self.assertEqual(command[:4], ["/usr/bin/timeout", "2400s", "go", "test"])
         self.assertNotIn("docker", command)
         self.assertEqual(env, {"GOMAXPROCS": "12", "GOFLAGS": "-p=12", "GOGC": "250"})
+
+
+
+class MemoryPlan(unittest.TestCase):
+    def test_parses_docker_stats_sizes(self):
+        self.assertEqual(parse_size("336.1MiB "), int(336.1 * (1 << 20)))
+        self.assertEqual(parse_size("1.095GiB"), int(1.095 * GIB))
+        self.assertEqual(parse_size("0B"), 0)
+        with self.assertRaises(ValueError):
+            parse_size("--")
+
+    def test_splits_free_memory_between_the_groups(self):
+        # The reference VM: 7.65 GiB, about 2.2 GiB held by other containers.
+        concurrent, share, reason = memory_plan(int(7.65 * GIB), int(2.2 * GIB))
+        self.assertTrue(concurrent)
+        self.assertEqual(share, int(7.65 * GIB - 2.2 * GIB - GIB // 2) // 2)
+        self.assertIn("at once", reason)
+        self.assertLessEqual(2 * share + int(2.2 * GIB), int(7.65 * GIB))
+
+    def test_caps_each_group_at_the_serial_limit(self):
+        self.assertEqual(memory_plan(32 * GIB, 0), (True, 4 * GIB, "running the groups at once with 4.0 GiB "
+                                                                  "each (31.5 GiB free of 32.0 GiB)"))
+
+    def test_falls_back_to_serial_when_the_groups_do_not_fit(self):
+        concurrent, share, reason = memory_plan(int(7.65 * GIB), int(3.5 * GIB))
+        self.assertFalse(concurrent)
+        self.assertEqual(share, 4 * GIB)
+        self.assertIn("serially", reason)
+        self.assertIn("under 2.0 GiB per group", reason)
 
 
 if __name__ == "__main__":

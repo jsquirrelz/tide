@@ -114,7 +114,7 @@ verify-test-tiers: ## Verify complete, disjoint TEST-01/TEST-02 routing from Go'
 	python3 hack/scripts/check_test_tiers.py
 
 .PHONY: test-stage-race
-test-stage-race: ## Run uncached Stage and Stage/Native controller race tests serially and save both logs.
+test-stage-race: ## Run uncached Stage and Stage/Native controller race tests at once (STAGE_RACE_SERIAL=1 for serial) and save both logs.
 	@python3 hack/scripts/run_stage_race.py
 
 .PHONY: test-prelive
