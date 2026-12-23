@@ -43,9 +43,7 @@ func JobName(taskUID types.UID, attempt int) string {
 //
 // Format: "tide-{level}-{parentUID}-{attempt}".
 //
-// Matches the existing milestone_controller.go:176 name shape
-// (tide-milestone-<uid>-1). The attempt number is single-shot per ROADMAP scope;
-// retry semantics are tracked as CR-NN for a future plan.
+// For a Stage planner this is tide-stage-<uid>-<attempt>.
 // AlreadyExists on duplicate Create == successful idempotent dispatch (SUB-03).
 //
 // Phase 04.1 P1.2.

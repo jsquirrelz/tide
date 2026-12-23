@@ -90,31 +90,27 @@ const (
 )
 
 // BuildOptions carries all inputs required to build a Job spec.
-// Supports both executor (task) and planner (milestone/phase/plan) Kinds.
+// Supports executor, planner and verifier Kinds.
 // Phase 04.1 P1.2: extended with Kind, ParentObj, Level, and Caps so planner
 // Jobs share the full Phase 2 dispatch contract.
 type BuildOptions struct {
 	// Kind discriminates planner from executor Jobs. Required.
 	// JobKindExecutor: task dispatch (Task reconciler).
-	// JobKindPlanner: planner dispatch (Milestone/Phase/Plan reconcilers).
+	// JobKindPlanner: Stage planner dispatch (Stage reconciler).
 	Kind JobKind
 
 	// Task is the Task CRD being dispatched (executor Kind only).
 	Task *tidev1alpha3.Task
 
 	// ParentObj is the parent CRD for both Kinds. For JobKindExecutor this is
-	// the Task; for JobKindPlanner this is the Milestone, Phase, or Plan.
+	// the Task; for JobKindPlanner this is the Stage.
 	// Used for Job name + label derivation (Phase 04.1 P1.2).
 	ParentObj metav1.Object
 
-	// Level is the dispatch level string: "project"|"milestone"|"phase"|"plan"|"task".
-	// Drives the planner Job name format + level label (Phase 04.1 P1.2). "project"
-	// predates this phase (project-level planner dispatch that authors
-	// MILESTONE.md) and is documented here rather than left out-of-spec; the D-02
-	// subagent.levels rename (internal/controller/dispatch_helpers.go
-	// levelOverrideKey) remaps which Levels.<X> override slot each of these five
-	// values resolves against — this Level string itself is unchanged by that
-	// rename.
+	// Level is the dispatch level string: "stage"|"task"|"system". Drives the
+	// planner Job name format + level label (Phase 04.1 P1.2).
+	// internal/controller/dispatch_helpers.go levelOverrideKey maps it to the
+	// Levels.<X> override slot it resolves against.
 	Level string
 
 	// Project is the owning Project (for namespace + ProviderSecretRef).
@@ -224,13 +220,9 @@ type BuildOptions struct {
 
 	// WorktreeCheckoutImage is the tide-push image ref used for a SECOND init
 	// container on a JobKindVerifier Job, provisioning a read-only, detached
-	// worktree checkout for a level that never runs an executor Job
-	// (Phase/Milestone/Project — Phase 52 D-07, RESEARCH.md §"The missing
-	// worktree"). Empty → no checkout init container: Task-level verifiers
-	// inherit the SAME-Task-UID executor's worktree (harness.EnsureWorktree)
-	// and never set this. Set together with WorktreeBranch by non-task
-	// verifier dispatch sites (52-07 plan-check / 52-08 level-verify); Task
-	// dispatch never sets either field.
+	// worktree checkout at an exact commit (Phase 52 D-07). Set together with
+	// WorktreeBranch by the Stage planner, Stage outcome, Stage Task and
+	// Stage Task check dispatch sites. Empty → no checkout init container.
 	WorktreeCheckoutImage string
 
 	// WorktreeBranch is the run branch (project.Status.Git.BranchName) the
@@ -922,8 +914,7 @@ func applyTidepoolLabels(labels map[string]string, opts BuildOptions) {
 }
 
 // buildOTLPEnv returns the subagent container env vars for D-11 (Plan 54-04)
-// OTLP export wiring — mirrors the controller package's
-// reporter_jobspec.go:373-396 env-block shape exactly:
+// OTLP export wiring:
 // OTEL_EXPORTER_OTLP_ENDPOINT (plain value) + the hardcoded
 // OTEL_BSP_MAX_EXPORT_BATCH_SIZE=6 literal (NOT a Helm value — values.yaml is
 // a FIXED contract) when OTLPEndpoint is non-empty, plus an optional

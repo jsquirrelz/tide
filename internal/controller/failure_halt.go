@@ -14,27 +14,11 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// failure_halt.go — FailureHalt condition helpers for DISP-02 (Phase 25).
+// failure_halt.go — FailureHalt condition check for DISP-02 (Phase 25).
 //
-// D-02b: When TaskReconciler observes a task execution failure under a
-// conservative FailureProfile, it calls setFailureHaltIfNeeded to stamp
-// FailureHalt=True on the Project. All four EXECUTION dispatch gates call
-// checkFailureHalt before dispatching; if halted they park with a 30s requeue.
-//
-// Conservative halt is cleared by `tide resume --retry-failed` (same verb that
-// resets Failed Task phases). CR-02 (Phase 25 review): the clear is NOT
-// self-fencing — a Failed Task can reconcile between the clear and its own phase
-// reset (or an unrelated straggler reconciles after the clear) and re-stamp the
-// halt, re-freezing the project. setFailureHaltIfNeeded therefore mirrors
-// setBillingHaltIfNeeded's resume time-fence: `tide resume --retry-failed`
-// stamps AnnotationFailureResumedAt when it clears the halt, and this helper
-// refuses to re-stamp for a task whose completion timestamp predates that fence.
-//
-// NOTE: checkFailureHalt is added to the four EXECUTION dispatch sites
-// (task/plan/phase/milestone controllers). It is NOT added to the
-// project_controller.go planner dispatch site — conservative failure halt is
-// execution-only (D-03); gating planning would wrongly freeze authoring of
-// already-approved scopes.
+// checkDispatchHolds parks dispatch with a 30s requeue while the Project
+// carries FailureHalt=True. No Stage path stamps the condition today; a
+// Project that still carries it is released by `tide resume --retry-failed`.
 package controller
 
 import (

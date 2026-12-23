@@ -780,7 +780,7 @@ func isJobTerminal(job *batchv1.Job) bool {
 
 // resolveProject locates the owning Project for a Task via:
 //  1. label fast-path (tideproject.k8s/project)
-//  2. owner-ref chain walk (Task→Plan→Phase→Milestone→Project, bounded depth 5)
+//  2. owner-ref chain walk (Task→…→Project, bounded depth 5)
 //  3. ErrParentUnresolved on miss
 //
 // Phase 04.1 P1.4 — replaces the prior projectList.Items[0] fallback.
