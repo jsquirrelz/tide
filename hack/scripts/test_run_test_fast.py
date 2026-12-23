@@ -262,7 +262,7 @@ class IntFast(unittest.TestCase):
         self.assertEqual(names[0], "controller-api")
         walls = [integration.MEASURED[name] for name in names]
         self.assertEqual(walls, sorted(walls, reverse=True))
-        self.assertEqual(integration.LANES, 2)
+        self.assertEqual(integration.LANES, 3)
 
     def test_choose_by_prefix(self):
         chosen = {g[0] for g in run_prelive.choose(self.selected(), ["controller"], "test-int-fast")}

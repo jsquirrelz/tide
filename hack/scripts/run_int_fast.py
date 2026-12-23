@@ -12,11 +12,12 @@ binaries link without DWARF: on macOS a cgo link otherwise runs dsymutil for
 every large binary.
 
 The controller API suite, the longest group, starts first and the others
-follow it one at a time, longest measured wall first: at most two groups run at
-once (INT_FAST_LANES overrides it). Every group prints its wall time and CPU
+follow it, longest measured wall first: at most three groups run at once
+(INT_FAST_LANES overrides it). Every group prints its wall time and CPU
 seconds, the run prints the total, and the exit status is the gate; a failed
 group never stops the others. Measured on a 6-core, 12-thread Mac whose Docker
-VM and other work hold several cores: run serially the groups took 1,203 s.
+VM and other work hold several cores: run serially the groups took 1,203 s,
+two at a time 590 s and three at a time 449 s on a quiet host.
 Rejected: starting every group at once within twice the logical CPUs, as make
 test-fast does, which took 758 to 835 s with load averages over 300 and an
 envtest API server that failed to start in time; and running the shared
@@ -56,7 +57,7 @@ MEASURED = {
     "financial-protocol": 12,
     "controller-task-protocol": 9,
 }
-LANES = 2
+LANES = 3
 
 
 def group_name(target):

@@ -207,7 +207,7 @@ GINKGO ?= go run github.com/onsi/ginkgo/v2/ginkgo
 GINKGO_PROCS ?= $(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4); echo $$(( n > 3 ? n / 2 : 2 )))
 .PHONY: test-envtest test-stage-protocol test-controller-stage-protocol test-controller-outcome-protocol test-controller-task-protocol test-controller-api
 
-test-int-fast: manifests generate fmt vet setup-envtest ## Run all TEST-02 groups, two at a time (INT_FAST_LANES), without Docker/kind or flake retries; see hack/scripts/run_int_fast.py.
+test-int-fast: manifests generate fmt vet setup-envtest ## Run all TEST-02 groups, three at a time (INT_FAST_LANES), without Docker/kind or flake retries; see hack/scripts/run_int_fast.py.
 	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" python3 hack/scripts/run_int_fast.py $(INT_FAST_GROUPS)
 
 test-envtest: ## Run the existing Layer A integration package with its original 10m watchdog in GINKGO_PROCS processes (prepare first).
