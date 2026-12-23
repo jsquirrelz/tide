@@ -86,8 +86,9 @@ MEASURED = {
     "unit-base": (2.0, 200),
     "web": (2.4, 112),
     **{f"worker-{n}": (1.0, 45) for n in range(1, WORKER_SHARDS + 1)},
-    # Measured beside a live qualification pass: 42 to 100 s a shard.
-    **{f"scripts-{n}": (1.0, 70) for n in range(1, drivers.SHARDS + 1)},
+    # Measured beside the full gates (load 70 to 105): 41 to 58 CPU seconds a shard over 100 to 134 s.
+    # Alone a shard keeps about one core busy, so its wall is about its CPU seconds.
+    **{f"scripts-{n}": (1.0, 50) for n in range(1, drivers.SHARDS + 1)},
     "vet": (1.3, 12),
 }
 COSTS = {name: cores for name, (cores, _) in MEASURED.items()}
