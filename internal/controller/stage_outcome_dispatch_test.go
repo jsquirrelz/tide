@@ -641,7 +641,9 @@ func TestStageOutcomeDispatchHoldsOriginalLoopDeadline(t *testing.T) {
 		r, p, s, api := configuredSyntheticOutcomeDispatch(t)
 		ctx := context.Background()
 		var observed bool
-		r.OutcomeNow = func() time.Time { return time.Now() }
+		// The fixture's stepped clock holds the original loop open until the
+		// observed boundary jumps it a day past the deadline, however slowly a
+		// loaded or racing host reaches that boundary.
 		api.afterGet = func(_ context.Context, obj client.Object) error {
 			current, ok := obj.(*tidev1.Stage)
 			if !ok || current.Status.VerificationExecution == nil {
