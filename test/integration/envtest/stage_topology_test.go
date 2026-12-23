@@ -446,8 +446,18 @@ func bindTopologyRoots(project *tidev1.Project, roots tidev1.StageArtifactRef) {
 	bindStageWorkspace(project, roots.Commit)
 }
 
+// testAdmissionLeaseStore is the store a spec holds a Project admission Lease
+// through. Its clock is frozen at construction, so the holder's own ownership
+// checks never see its claim expire however slowly the host runs, and its
+// duration is the maximum, so a reconciler on the wall clock observes the
+// claim live for five minutes. Only Release frees the Lease.
+func testAdmissionLeaseStore() stage.AdmissionLeaseStore {
+	now := time.Now()
+	return stage.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient, Duration: 300 * time.Second, Now: func() time.Time { return now }}
+}
+
 func admitTopologyRoots(repo *gogit.Repository, project *tidev1.Project, holder string, stop error) error {
-	store := stage.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}
+	store := testAdmissionLeaseStore()
 	lease, err := store.Acquire(ctx, project, holder)
 	if err != nil {
 		return err

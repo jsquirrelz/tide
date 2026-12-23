@@ -332,7 +332,7 @@ func (w interruptedSeal) Update(ctx context.Context, obj client.Object, opts ...
 func verifyImportedRoot(repo *gogit.Repository, project *tidev1.Project, artifact tidev1.StageArtifactRef, base string) {
 	bindStageWorkspace(project, base)
 	key := client.ObjectKeyFromObject(project)
-	store := stage.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}
+	store := testAdmissionLeaseStore()
 	var sealed *tidev1.StageAdmissionRecord
 	var pending *tidev1.StageAdmissionRecord
 	var originalUID string
