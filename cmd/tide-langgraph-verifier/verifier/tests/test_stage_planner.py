@@ -35,19 +35,22 @@ def test_stage_prompt_has_its_own_emission_contract():
     assert "planRef" not in prompt
 
 
-@pytest.mark.parametrize(
-    "mutation",
-    [
-        "membership",
-        "missing prompt",
-        "extra prompt",
-        "duplicate key",
-        "empty",
-        "acceptance",
-        "over fanout",
-        "legacy",
-    ],
-)
+# An exact-membership rejection names what differs; it reaches both the
+# in-loop repair message and the terminal reason.
+INVALID_BATCH_DIAGNOSTICS = {
+    "membership": None,
+    "missing prompt": 'missing ["prompts/work.md"]',
+    "extra prompt": 'unexpected ["other.md"]',
+    "duplicate key": 'child key ["work"]',
+    "duplicate acceptance": 'acceptance ID ["done"]',
+    "empty": None,
+    "acceptance": None,
+    "over fanout": None,
+    "legacy": None,
+}
+
+
+@pytest.mark.parametrize("mutation", list(INVALID_BATCH_DIAGNOSTICS))
 def test_stage_emission_rejects_invalid_batches(mutation):
     from verifier.stage_emission import parse_emission
 
@@ -60,6 +63,8 @@ def test_stage_emission_rejects_invalid_batches(mutation):
         body["taskPrompts"]["other.md"] = "unrelated"
     elif mutation == "duplicate key":
         body["manifest"]["children"] *= 2
+    elif mutation == "duplicate acceptance":
+        body["acceptance"] *= 2
     elif mutation == "empty":
         body["manifest"]["children"] = []
         body["taskPrompts"] = {}
@@ -74,8 +79,10 @@ def test_stage_emission_rejects_invalid_batches(mutation):
             ],
             "planning_markdown": "Legacy plan",
         }
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as rejected:
         parse_emission(json.dumps(body))
+    if INVALID_BATCH_DIAGNOSTICS[mutation]:
+        assert INVALID_BATCH_DIAGNOSTICS[mutation] in str(rejected.value)
 
 
 def test_stage_emission_preserves_tasks_and_nested_stages():

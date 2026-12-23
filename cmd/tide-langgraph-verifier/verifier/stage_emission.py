@@ -10,6 +10,7 @@ from pydantic import model_validator
 from verifier.models.stage_planner_emission import (
     StagePlannerEmission as GeneratedEmission,
 )
+from verifier.stage_task_check import _duplicates, _shown
 
 MAX_EMISSION_BYTES = 1024 * 1024
 MAX_MANIFEST_BYTES = 262144
@@ -41,11 +42,11 @@ class StagePlannerEmission(GeneratedEmission):
         if len(body["planningMarkdown"].encode("utf-8")) > MAX_TEXT_BYTES:
             raise ValueError("Stage planning document exceeds byte limit")
         keys = [child["childKey"] for child in children]
-        if len(keys) != len(set(keys)):
-            raise ValueError("duplicate Stage manifest child key")
+        if duplicate := _duplicates(keys):
+            raise ValueError(f"duplicate Stage manifest child key {_shown(duplicate)}")
         ids = [item["id"] for item in body["acceptance"]]
-        if len(ids) != len(set(ids)):
-            raise ValueError("duplicate Stage acceptance ID")
+        if duplicate := _duplicates(ids):
+            raise ValueError(f"duplicate Stage acceptance ID {_shown(duplicate)}")
         if bool(children) == bool(body.get("noWork")):
             raise ValueError(
                 "empty Stage manifest requires explicit noWork evidence; nonempty work cannot claim noWork"
@@ -57,7 +58,15 @@ class StagePlannerEmission(GeneratedEmission):
             else []
         )
         if len(paths) != len(set(paths)) or set(prompts) != set(paths):
-            raise ValueError("taskPrompts must match every Task promptPath exactly")
+            differences = (
+                ("missing", [path for path in dict.fromkeys(paths) if path not in prompts]),
+                ("unexpected", [path for path in prompts if path not in paths]),
+                ("duplicate", _duplicates(paths)),
+            )
+            raise ValueError(
+                "taskPrompts must match every Task promptPath exactly: "
+                + "; ".join(f"{label} {_shown(values)}" for label, values in differences if values)
+            )
         for path, prompt in prompts.items():
             if not _relative_path(path) or len(prompt.encode("utf-8")) > MAX_TEXT_BYTES:
                 raise ValueError("invalid Task prompt path or byte size")
