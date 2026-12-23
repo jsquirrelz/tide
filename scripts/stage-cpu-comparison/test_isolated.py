@@ -289,7 +289,7 @@ class IsolatedControls(unittest.TestCase):
         pins = copy.deepcopy(run.PINS)
         support = {role: dict(image=f'docker.io/library/tide-candidate-{role}@sha256:'+'c'*64,
                               configID='sha256:'+'d'*64)
-                   for role in ('worker', 'push', 'credproxy', 'reporter', 'git-http')}
+                   for role in ('worker', 'push', 'credproxy', 'git-http')}
         self.target['supportImages'] = support
         module = isolated.bind_module(self.target, self.binding)
         self.assertEqual(module.project(0)['spec']['subagent']['image'], support['worker']['image'])

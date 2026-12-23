@@ -78,8 +78,12 @@ class RuntimeTests(unittest.TestCase):
   f=Active('audit');r=run.Experiment(f).run();self.assertEqual(f.admits,[0]);self.assertEqual([e[1] for e in f.events if e[0]=='quota'],[2]);self.assertFalse(r['windows'][0]['pass'])
  def test_rollback_failure_is_failure(self):
   f=Fake('identity');r=run.Experiment(f).run();self.assertEqual(r['state'],'FAIL');self.assertEqual(r['rollback'],'FAILED')
+ def test_pins_name_only_shipped_images(self):
+  spec=importlib.util.spec_from_file_location('ship',pathlib.Path(__file__).resolve().parents[2]/'hack/qualification/ship.py');ship=importlib.util.module_from_spec(spec);spec.loader.exec_module(ship)
+  self.assertEqual(set(run.PINS),{role for role,*_ in ship.ROLES}-{'stub'})
+  self.assertNotIn('TIDE_REPORTER_IMAGE',json.dumps(run.resources(0)))
  def test_plan_is_inert_and_workload_diff_is_exact(self):
-  p=run.plan();self.assertEqual(p['mode'],'INERT');self.assertEqual(len(p['images']),7);self.assertEqual(p['windowsSeconds'],[2400,2400]);a=run.project(0)['spec'];b=run.project(1)['spec'];a['targetRepo']=b['targetRepo'];a['git']['repoURL']=b['git']['repoURL'];self.assertEqual(a,b)
+  p=run.plan();self.assertEqual(p['mode'],'INERT');self.assertEqual(len(p['images']),6);self.assertEqual(p['windowsSeconds'],[2400,2400]);a=run.project(0)['spec'];b=run.project(1)['spec'];a['targetRepo']=b['targetRepo'];a['git']['repoURL']=b['git']['repoURL'];self.assertEqual(a,b)
  def test_actual_pipe_exact_bytes_and_wait(self):
   with tempfile.TemporaryDirectory() as d:
    raw=archive();path=pathlib.Path(d)/'input';path.write_bytes(raw);storepath=pathlib.Path(d)/'store';storepath.mkdir(mode=0o700);store=Store(storepath);process=run.Processes()

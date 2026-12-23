@@ -47,7 +47,6 @@ PINS = {
  'worker':'91dae2f6488428bc0261a792620637e75026bd7922d4c725fa8d5cb6918ea481',
  'credproxy':'20468c7be588561366bca7added7fb98e367608a2194987ede08e006f99ed404',
  'push':'b77b811a61144db216cf32ae2ff17ab26f1e35552b1f38ba15a9dba737d643dc',
- 'reporter':'ad4f4dd493baace87ac0096c25329c261c1771bdaa33436f5d217e761fb1eebd',
  'git-http':'c5acdc66e776381ee47a7fde7c92e14a1a6db86c597d841768db6dd66fecad22'}
 def image(role):return 'docker.io/library/tide-candidate-'+role+'@sha256:'+PINS[role]
 def raw(value):return json.dumps(value,separators=(',',':'),sort_keys=True,allow_nan=False).encode()
@@ -150,7 +149,7 @@ def resources(index):
  obj('ConfigMap','stage-inference-fixture',data={'server.py':(HERE/'testdata/parent-reviewed-server.py').read_text(),'launcher.py':(HERE/'testdata/parent-reviewed-auth-launcher.py').read_text()})]
  workspace=dict(name='workspaces',persistentVolumeClaim=dict(claimName='tide-projects'))
  registry_profile={k:v for k,v in endpoint(ns).items() if k!='digest'}
- env=[dict(name='TIDE_SIGNING_KEY',**ref('tide-signing-key','TIDE_SIGNING_KEY')),dict(name='TIDE_INFERENCE_ENDPOINTS',value=json.dumps([registry_profile],separators=(',',':'))),dict(name='TIDE_PUSH_IMAGE',value=image('push')),dict(name='TIDE_REPORTER_IMAGE',value=image('reporter')),dict(name='TIDE_VERIFIER_IMAGE',value=image('worker')),dict(name='TIDE_WORKSPACES_PVC_NAME',value='tide-projects')]
+ env=[dict(name='TIDE_SIGNING_KEY',**ref('tide-signing-key','TIDE_SIGNING_KEY')),dict(name='TIDE_INFERENCE_ENDPOINTS',value=json.dumps([registry_profile],separators=(',',':'))),dict(name='TIDE_PUSH_IMAGE',value=image('push')),dict(name='TIDE_VERIFIER_IMAGE',value=image('worker')),dict(name='TIDE_WORKSPACES_PVC_NAME',value='tide-projects')]
  items.append(deploy('manager','manager',dict(command=['/manager'],args=['--config=/etc/tide/config.yaml','--watch-namespace='+ns,'--development-stage-runtime','--leader-elect=true','--budget-reserve-per-dispatch-cents=10','--credproxy-image='+image('credproxy'),'--subagent-image='+image('worker'),'--webhook-cert-path=/webhook'],env=env,volumeMounts=[mount('workspaces','/workspaces'),mount('config','/etc/tide'),mount('webhook','/webhook')],readinessProbe=dict(httpGet=dict(path='/readyz',port=8081))),[workspace,dict(name='config',configMap=dict(name='tide-config')),dict(name='webhook',secret=dict(secretName='manager-webhook-tls'))]))
  items.append(deploy('dashboard','dashboard',dict(command=['/dashboard'],args=['--watch-namespace='+ns,'--stage-workspace-root=/workspaces'],volumeMounts=[mount('workspaces','/workspaces')]),[workspace]))
  items.append(deploy('inference','worker',dict(command=['python','/script/launcher.py'],env=[dict(name='FIXTURE_API_KEY',**ref('inference-key','api-key'))],volumeMounts=[mount('script','/script'),mount('tls','/tls')]),[dict(name='script',configMap=dict(name='stage-inference-fixture')),dict(name='tls',secret=dict(secretName='inference-tls'))]))
@@ -706,7 +705,7 @@ def main(argv=None):
   except Refusal:result['finalReceiptPersisted']=False
   print(json.dumps(result,sort_keys=True));return 0 if result['state']=='PASS' else 1
  if args.mode=='validate':
-  assert len(PINS)==7 and all(len(v)==64 for v in PINS.values())
+  assert len(PINS)==6 and all(len(v)==64 for v in PINS.values())
   original=json.loads((HERE/'testdata/current-project-spec.json').read_text())
   for i in range(2):
    restored=copy.deepcopy(project(i)['spec']);restored['targetRepo']=original['targetRepo'];restored['git']['repoURL']=original['git']['repoURL'];assert restored==original
