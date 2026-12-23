@@ -48,6 +48,13 @@ def selector(command, flag):
     return re.compile(matches[0].replace("$$", "$")) if matches else None
 
 
+def runs_selector(command):
+    """The test-name selector of a go test (-run) or ginkgo CLI (-test.run) invocation."""
+    plain, ginkgo = selector(command, "run"), selector(command, r"test\.run")
+    require(not (plain and ginkgo), "both -run and -test.run selectors")
+    return plain or ginkgo
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--makefile", type=pathlib.Path, default=ROOT / "Makefile")
@@ -77,18 +84,20 @@ def main():
     rules = {}
     for target in TARGETS:
         body = recipe(makefile, target)
-        require(body.count(" go test ") == 1, f"{target} must have one Go test invocation")
+        require(body.count(" go test ") + body.count(" $(GINKGO) ") == 1,
+                f"{target} must have one Go test or ginkgo CLI invocation")
         packages = re.findall(r"\./([A-Za-z0-9_/]+)/\.\.\.", body)
         require(len(packages) == 1, f"unsupported package selector in {target}")
         require("-short" not in body and "flake-attempts" not in body, f"restricted integration suite: {target}")
-        rules[target] = (packages[0], selector(body, "run"), selector(body, "skip"))
+        rules[target] = (packages[0], runs_selector(body), selector(body, "skip"))
     api = recipe(makefile, "test-controller-api")
-    require(not re.search(r"ginkgo\.(?:label-filter|focus|skip)", api) and selector(api, "skip") is None,
+    require(not re.search(r"(?:ginkgo\.|--)(?:label-filter|focus|skip)", api) and selector(api, "skip") is None,
             "controller API suite must include every spec and label")
+    # hack/scripts/run_int_fast.py runs make for every target in TARGETS.
     for parent in ("test-int-fast", "test-int"):
         body = recipe(makefile, parent)
-        invoked = re.findall(r"\$\(MAKE\) (test-[a-z-]+)", body)
-        require(invoked == list(TARGETS), f"{parent} must invoke every TEST-02 group exactly once")
+        require(body.count("python3 hack/scripts/run_int_fast.py") == 1 and "$(MAKE) test-" not in body,
+                f"{parent} must run every TEST-02 group through hack/scripts/run_int_fast.py")
     ci = args.ci.read_text()
     matrix = re.findall(r"^\s+target: (test-[a-z-]+)\s*$", ci, re.M)
     require(collections.Counter(matrix) == collections.Counter(TARGETS), "CI matrix must invoke every TEST-02 group exactly once")

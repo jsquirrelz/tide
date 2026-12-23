@@ -149,7 +149,8 @@ def groups(timeout, python, npm, directory):
 
 
 def summarize_tool(kind, log, code):
-    text = log.read_text(errors="replace")
+    # Ginkgo colors its summary unless told not to; read the text without escapes.
+    text = re.sub(r"\x1b\[[0-9;]*m", "", log.read_text(errors="replace"))
     tail = [line for line in text.strip().splitlines() if line.strip()][-1:] or [""]
     if code == 124:
         return False, f"TIMEOUT ({WATCHDOG} watchdog) exit={code}"
@@ -165,6 +166,13 @@ def summarize_tool(kind, log, code):
     elif kind == "command":
         failed = []
         ok = code == 0
+    elif kind == "go-verbose":
+        # go test -v through make: every package reports ok, none ran zero tests.
+        failed = re.findall(r"^\s*--- FAIL: (\S+)", text, re.M)
+        packages = re.findall(r"^(?:ok|FAIL)\s.*$", text, re.M)
+        ok = (code == 0 and not failed and bool(packages) and all(line.startswith("ok") for line in packages)
+              and "[no tests to run]" not in text)
+        tail = packages[-1:] or tail
     else:
         failed = re.findall(r"^\s*(?:FAIL|×) (.+)$", text, re.M)
         ok = code == 0 and re.search(r"Tests\s+\d+ passed", text) is not None

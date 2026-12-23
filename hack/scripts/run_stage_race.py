@@ -16,8 +16,11 @@ The containers share Go build and module caches in named volumes, so only the
 first run pays for the cold race build. The module volume is filled offline
 from the host module cache. Remove both volumes to start cold. Each container
 is limited to 4 GiB: the Docker VM on the reference host has under 8 GiB and
-other containers hold part of it. Rejected: running both groups at once, which
-would double the memory and split the CPUs that time-window tests rely on.
+other containers hold part of it. Rejected: running both groups at once. Each
+group alone keeps every CPU busy (2,609 and 3,601 CPU seconds on a 6-core,
+12-thread Mac); at once in one 4 GiB container they took 589 s for 6,139 CPU
+seconds, peaked at 2.6 GiB and failed a verification-loop time window. Sharding
+a package across more processes adds no CPU either.
 """
 
 import json
