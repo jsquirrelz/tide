@@ -183,6 +183,10 @@ type pushConfig struct {
 	ProposalRef    string
 	ProposalCommit string
 	BaseSHA        string
+	// DeliverCommit is the exact accepted commit deliver mode makes origin's
+	// run branch name. Branch, LastPushedSHA (the previous delivery) and
+	// BaseSHA (the Project base, where the secret scan stops) also apply.
+	DeliverCommit string
 }
 
 // EnvelopeStage maps one on-PVC envelope directory (UID-keyed, the same key the
@@ -383,10 +387,10 @@ func agentSignature() object.Signature {
 func main() {
 	fs := flag.NewFlagSet("tide-push", flag.ExitOnError)
 	mode := fs.String("mode", "", "operating mode: clone | push | worktree-checkout | "+
-		"task-attempt-checkout | task-check-checkout | stage-outcome-checkout | fetch-proposal")
+		"task-attempt-checkout | task-check-checkout | stage-outcome-checkout | fetch-proposal | deliver")
 	repoURL := fs.String("repo-url", "", "clone-mode: remote URL")
 	branch := fs.String("branch", "", "push-mode: per-run branch (D-B6 format)")
-	lastPushedSHA := fs.String("last-pushed-sha", "", "push-mode: lease anchor (empty on first push)")
+	lastPushedSHA := fs.String("last-pushed-sha", "", "push and deliver modes: lease anchor (empty on first push)")
 	commitMessage := fs.String("commit-message", "", "push-mode: W11 boundary commit message")
 	artifactPaths := fs.String("artifact-paths", "", "push-mode: CSV list of workspace-relative paths to stage")
 	leaksConfig := fs.String("leaks-config", "", "push-mode: optional gitleaks override TOML path")
@@ -420,7 +424,8 @@ func main() {
 	proposalRef := fs.String("proposal-ref", "", "fetch-proposal mode: refs/heads/ reference on origin")
 	proposalCommit := fs.String("proposal-commit", "",
 		"fetch-proposal mode: exact replacement commit the reference contains")
-	baseSHA := fs.String("base-sha", "", "fetch-proposal mode: Project base commit the replacement descends from")
+	baseSHA := fs.String("base-sha", "", "fetch-proposal and deliver modes: Project base commit the work descends from")
+	deliverCommit := fs.String("deliver-commit", "", "deliver mode: exact accepted commit the remote run branch must name")
 
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "tide-push: flag parse: %v\n", err)
@@ -449,6 +454,7 @@ func main() {
 		ProposalRef:           *proposalRef,
 		ProposalCommit:        *proposalCommit,
 		BaseSHA:               *baseSHA,
+		DeliverCommit:         *deliverCommit,
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -496,9 +502,11 @@ func run(ctx context.Context, cfg pushConfig, _ io.Writer, stderr io.Writer) int
 		return runStageOutcomeCheckout(ctx, cfg, stderr)
 	case "fetch-proposal":
 		return runFetchProposal(ctx, cfg, stderr)
+	case "deliver":
+		return runDeliver(ctx, cfg, stderr)
 	default:
 		fmt.Fprintf(stderr, "tide-push: unknown mode %q (want %s)\n", cfg.Mode,
-			"clone|push|worktree-checkout|task-attempt-checkout|task-check-checkout|stage-outcome-checkout|fetch-proposal")
+			"clone|push|worktree-checkout|task-attempt-checkout|task-check-checkout|stage-outcome-checkout|fetch-proposal|deliver")
 		return exitInvariant
 	}
 }

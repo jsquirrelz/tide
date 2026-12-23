@@ -43,10 +43,18 @@ func TestProjectAcceptanceRequiresIndependentRootEvidence(t *testing.T) {
 	}
 	acceptSyntheticNestedStage(t, api, repo, root, syntheticNestedRuntime())
 	before := project.DeepCopy()
+	tip, err := repo.Reference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		accepted, err := ObserveAcceptedProject(ctx, api, repo, project)
 		if err != nil || accepted == nil || len(accepted.Roots) != 1 || accepted.Roots[0].SourceUID != string(root.UID) || accepted.Roots[0].ExecutionID != root.Status.VerificationExecution.ID {
 			t.Fatal("complete independent root evidence was not observed", accepted, err)
+		}
+		// Delivery pushes exactly the integration commit the root outcome checked.
+		if accepted.Commit != tip.Hash().String() {
+			t.Fatalf("accepted commit = %q, want the checked integration tip %s", accepted.Commit, tip.Hash())
 		}
 	}
 	if err := api.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil || !reflect.DeepEqual(before, project) {

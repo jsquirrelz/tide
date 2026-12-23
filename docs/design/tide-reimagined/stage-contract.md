@@ -232,6 +232,14 @@ child blocks the current acceptance until rescope explicitly changes the
 contract; it does not silently waive that child. Infrastructure retry, quality
 repair, integration retry and operator acceptance are distinct bounded actions.
 
+Delivery follows Project acceptance and never feeds back into it. Once
+`StageReady` reports `StageProjectAccepted`, one in-namespace tide-push Job per
+accepted commit pushes the integration commit the root outcomes checked to the
+Project remote's run branch, leased on `status.delivery.commit`. The Project's
+`Delivered` condition and `status.delivery` report the push; a failed or
+unverifiable delivery is a parked hold the operator clears by deleting the kept
+Job (stage-schema.md, "Accepted result delivery").
+
 ## Legacy read mapping (removed)
 
 This section specified a one-to-one read adapter from Milestone, Phase, Plan

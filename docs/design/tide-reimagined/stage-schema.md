@@ -1943,6 +1943,63 @@ not qualify live repair dispatch, original Project debit or Lease ownership,
 loop-wide financial admission, Stage acceptance or A01. The packet is
 [stage-verification-loop-repair-cohort.json](evidence/stage-verification-loop-repair-cohort.json).
 
+### Accepted result delivery (2026-12-23)
+
+A Project accepted under Stages (`StageReady=True`, `StageProjectAccepted`)
+delivers its result to the Project remote. Acceptance and delivery are
+distinct facts: delivery reads acceptance, never changes it, and an accepted
+Project that cannot deliver stays accepted.
+
+- **What is pushed.** `ObserveAcceptedProject` returns the commit the root
+  outcomes checked (each root record's `CheckedCommit`; the one containing
+  every other, failing closed if they diverge). That exact commit is pushed to
+  `refs/heads/<status.git.branchName>`, even if the integration branch has
+  since moved.
+- **One Job per accepted commit.** The Project reconciler creates
+  `tide-deliver-<sha256(uid NUL commit)[:41]>`, owned by the Project, from the
+  clone Job's pod boundary (tide-push ServiceAccount, Project credential
+  Secret, workspace subPath, termination-message envelope), labelled
+  `tideproject.k8s/delivery=true`, `backoffLimit: 2`, a 600 s deadline and a
+  pod failure policy that fails the Job at once on a deterministic refusal
+  (exit 2, 10, 11, 12). A restarted manager finds the same Job. New delivery
+  Jobs need `stageDispatchEnabled`; a paused manager parks `DeliveryPaused`.
+- **The push.** `tide-push --mode=deliver` requires the commit on the local
+  run branch, scans every commit from the base or last delivered commit to it
+  with gitleaks (each against its first parent, so a secret added and later
+  removed still blocks), then pushes `<commit>:refs/heads/<branch>` without
+  force. With a lease (`--last-pushed-sha`, the previous
+  `status.delivery.commit`) the remote must name it, enforced server-side by
+  the push; without one the remote branch must be absent. A remote already
+  naming the commit reports `already-delivered`.
+- **Recording.** Only a succeeded Job whose termination envelope is a
+  `DeliveryResult` naming this Project UID, run branch and commit, with exit 0
+  and no refusal reason, records `status.delivery` (commit, ref,
+  deliveredAt) and `Delivered=True`, with an optimistic lock, then removes the
+  Job. A running Job is `DeliveryPending` (a wait). A failed Job parks with
+  `DeliveryLeaseRejected`, `DeliveryLeakDetected`, `DeliveryAuthFailed`,
+  `DeliveryTimedOut` or `DeliveryFailed`; a success without a matching
+  result parks `DeliveryUnverified`. Each parked Job is kept as the outcome;
+  the operator fixes the cause and deletes it to retry. Missing repository,
+  run branch, base, commit or image parks `DeliveryUnavailable`.
+
+Alternatives considered and rejected:
+
+- **Reuse `--mode=push`.** It commits named artifact paths through the run
+  worktree with a W11 commit message. Under Stages that worktree is stale
+  (Task acceptance moves the bare repository's branch only), so a push-mode
+  commit could revert integrated work.
+- **Push the integration tip.** The tip can move past what the root outcomes
+  verified; delivering it would publish unverified work under an accepted
+  Project.
+- **Force push.** It would overwrite operator or reviewer commits on the
+  remote branch; a lease rejection is the safe outcome and names the cause.
+- **Have the controller push or read the remote.** The manager never holds
+  Project credentials; the in-namespace Job is the only reader of the Secret,
+  as for clone and proposal fetch.
+- **Re-push on every reconcile and rely on idempotence.** Each push spends a
+  pod and a remote round-trip, and a lease mismatch would recur forever; the
+  recorded delivery and deterministic Job name make it once per commit.
+
 ### Provider billing halt (2026-12-23)
 
 Provider credit or quota exhaustion sets `BillingHalt=True` (reason

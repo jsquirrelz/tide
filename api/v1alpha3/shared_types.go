@@ -439,6 +439,41 @@ const (
 	ConditionStageProposalRetained = "StageProposalRetained"
 )
 
+// Stage result delivery vocabulary. After the Project is accepted, one
+// in-namespace tide-push Job per accepted commit pushes it to the Project
+// remote's run branch. Acceptance and delivery are distinct facts.
+const (
+	// ConditionDelivered — True when status.delivery names the accepted
+	// commit; False with the delivery outcome otherwise. Absent until the
+	// Project is accepted. The message names the commit it describes.
+	ConditionDelivered = "Delivered"
+
+	// ReasonDelivered — the remote run branch names the accepted commit.
+	ReasonDelivered = "Delivered"
+	// ReasonDeliveryPending — the delivery Job is running.
+	ReasonDeliveryPending = "DeliveryPending"
+	// ReasonDeliveryPaused — this manager blocks new Stage Job dispatch.
+	ReasonDeliveryPaused = "DeliveryPaused"
+	// ReasonDeliveryUnavailable — the Project lacks a repository, run branch,
+	// base commit or accepted commit to deliver.
+	ReasonDeliveryUnavailable = "DeliveryUnavailable"
+	// ReasonDeliveryLeaseRejected — the remote branch is not where the last
+	// delivery left it.
+	ReasonDeliveryLeaseRejected = "DeliveryLeaseRejected"
+	// ReasonDeliveryLeakDetected — the secret scan found a finding in the
+	// delivered history; nothing was pushed.
+	ReasonDeliveryLeakDetected = "DeliveryLeakDetected"
+	// ReasonDeliveryAuthFailed — the remote refused the Project credential.
+	ReasonDeliveryAuthFailed = "DeliveryAuthFailed"
+	// ReasonDeliveryTimedOut — the delivery Job exceeded its deadline.
+	ReasonDeliveryTimedOut = "DeliveryTimedOut"
+	// ReasonDeliveryFailed — the delivery Job failed for any other reason.
+	ReasonDeliveryFailed = "DeliveryFailed"
+	// ReasonDeliveryUnverified — the Job reported success without a matching
+	// result envelope.
+	ReasonDeliveryUnverified = "DeliveryUnverified"
+)
+
 // Phase 54 condition + reason vocabulary — recognized-but-not-enabled
 // vendor benign park (MIG-03 D-06).
 //

@@ -21,6 +21,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -31,6 +32,7 @@ import (
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -555,6 +557,182 @@ func TestStageProjectObservesAcceptedRootAfterRollback(t *testing.T) {
 	}
 	if !reflect.DeepEqual(receipt, root.Status.VerificationExecution) {
 		t.Fatal("Project observation restarted original root attempt")
+	}
+}
+
+// deliveryFixture is an accepted Project with a delivery-capable Project
+// reconciler. It returns the commit the root outcome checked.
+type deliveryFixture struct {
+	t      *testing.T
+	r      *StageReconciler
+	pr     *ProjectReconciler
+	p      *tidev1.Project
+	commit string
+}
+
+func newDeliveryFixture(t *testing.T) *deliveryFixture {
+	t.Helper()
+	ctx := context.Background()
+	r, p, root, _ := approvedSyntheticStageOutcome(t)
+	for range 2 {
+		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(root)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := r.stageRepository(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tip, err := repo.Reference(plumbing.NewBranchReferenceName(p.Status.Git.BranchName), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := r.Deps
+	deps.TidePushImage = "example.invalid/tide-push:test"
+	pr := &ProjectReconciler{Client: r.Client, Scheme: r.Scheme, SettlementReader: r.APIReader, StageWorkspaceRoot: r.WorkspaceRoot, Deps: deps, StageDispatchEnabled: true, SharedPVCName: "workspace"}
+	return &deliveryFixture{t: t, r: r, pr: pr, p: p, commit: tip.Hash().String()}
+}
+
+// reconcile runs the Project reconciler and returns the Delivered condition,
+// which must name the accepted commit, while acceptance stays reported.
+func (f *deliveryFixture) reconcile() *metav1.Condition {
+	f.t.Helper()
+	ctx := context.Background()
+	if _, err := f.pr.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(f.p)}); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.r.Get(ctx, client.ObjectKeyFromObject(f.p), f.p); err != nil {
+		f.t.Fatal(err)
+	}
+	if ready := meta.FindStatusCondition(f.p.Status.Conditions, "StageReady"); ready == nil || ready.Reason != stageProjectAcceptedReason {
+		f.t.Fatalf("delivery changed acceptance: %+v", ready)
+	}
+	c := meta.FindStatusCondition(f.p.Status.Conditions, tidev1.ConditionDelivered)
+	if c == nil || !strings.Contains(c.Message, f.commit) {
+		f.t.Fatalf("Delivered condition missing or not naming %s: %+v", f.commit, c)
+	}
+	return c
+}
+
+func (f *deliveryFixture) jobs() []batchv1.Job {
+	f.t.Helper()
+	var jobs batchv1.JobList
+	if err := f.r.List(context.Background(), &jobs, client.InNamespace(f.p.Namespace), client.MatchingLabels{"tideproject.k8s/delivery": "true"}); err != nil {
+		f.t.Fatal(err)
+	}
+	return jobs.Items
+}
+
+// finish marks the delivery Job finished with the given termination envelope.
+func (f *deliveryFixture) finish(succeeded bool, envelope string) {
+	f.t.Helper()
+	ctx := context.Background()
+	job := f.jobs()[0]
+	if succeeded {
+		job.Status.Succeeded = 1
+		job.Status.CompletionTime = new(metav1.Now())
+		job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+	} else {
+		job.Status.Failed = 1
+		job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Reason: "PodFailurePolicy"}}
+	}
+	if err := f.r.Status().Update(ctx, &job); err != nil {
+		f.t.Fatal(err)
+	}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: job.Name + "-pod", Namespace: f.p.Namespace, Labels: map[string]string{"job-name": job.Name}}}
+	if err := f.r.Create(ctx, pod); err != nil {
+		f.t.Fatal(err)
+	}
+	pod.Status.ContainerStatuses = []corev1.ContainerStatus{{Name: pushContainerName, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Message: envelope}}}}
+	if err := f.r.Status().Update(ctx, pod); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *deliveryFixture) envelope(projectUID, commit string, exit int, reason string) string {
+	return fmt.Sprintf(`{"kind":"DeliveryResult","projectUID":%q,"branch":%q,"headSHA":%q,"exitCode":%d,"reason":%q}`, projectUID, f.p.Status.Git.BranchName, commit, exit, reason)
+}
+
+// An accepted Project pushes exactly the commit its root outcome checked to the
+// Project remote through one deterministic tide-push Job, records the delivery
+// only from that Job's matching result, and never delivers the same commit
+// twice. Acceptance stays its own condition throughout.
+func TestStageProjectDeliversAcceptedCommitOnce(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	for range 2 {
+		c := f.reconcile()
+		jobs := f.jobs()
+		if len(jobs) != 1 || !metav1.IsControlledBy(&jobs[0], f.p) {
+			t.Fatalf("want one Project-owned delivery Job, got %d", len(jobs))
+		}
+		args := strings.Join(jobs[0].Spec.Template.Spec.Containers[0].Args, " ")
+		for _, want := range []string{"--mode=deliver", "--deliver-commit=" + f.commit, "--branch=" + f.p.Status.Git.BranchName, "--base-sha=" + f.p.Status.Git.BaseSHA, "--project-uid=" + string(f.p.UID)} {
+			if !strings.Contains(args, want) {
+				t.Fatalf("delivery Job args %q lack %q", args, want)
+			}
+		}
+		if strings.Contains(args, "--last-pushed-sha") || c.Status != metav1.ConditionFalse || c.Reason != tidev1.ReasonDeliveryPending || f.p.Status.Delivery != nil {
+			t.Fatalf("running first delivery reported %+v, delivery %+v, args %q", c, f.p.Status.Delivery, args)
+		}
+	}
+	f.finish(true, f.envelope(string(f.p.UID), f.commit, 0, ""))
+	for range 2 {
+		if c := f.reconcile(); c.Status != metav1.ConditionTrue || c.Reason != tidev1.ReasonDelivered {
+			t.Fatalf("verified delivery reported %+v", c)
+		}
+		if d := f.p.Status.Delivery; d == nil || d.Commit != f.commit || d.Ref != "refs/heads/"+f.p.Status.Git.BranchName || d.DeliveredAt.IsZero() {
+			t.Fatalf("delivery record = %+v", d)
+		}
+		if jobs := f.jobs(); len(jobs) != 0 {
+			t.Fatalf("a delivered commit kept or recreated %d delivery Jobs", len(jobs))
+		}
+	}
+}
+
+// Delivery fails closed: a failed Job parks with its cause and is kept until
+// the operator deletes it, a success without this Project's matching result
+// is unverified, and a paused manager starts no Job. None records a delivery.
+func TestStageProjectDeliveryFailsClosed(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name      string
+		paused    bool
+		succeeded bool
+		envelope  func(*deliveryFixture) string
+		reason    string
+	}{
+		{name: "paused", paused: true, reason: tidev1.ReasonDeliveryPaused},
+		{name: "lease rejected", envelope: func(f *deliveryFixture) string { return f.envelope(string(f.p.UID), f.commit, 11, "lease-rejected") }, reason: tidev1.ReasonDeliveryLeaseRejected},
+		{name: "leak detected", envelope: func(f *deliveryFixture) string { return f.envelope(string(f.p.UID), f.commit, 10, "leak-detected") }, reason: tidev1.ReasonDeliveryLeakDetected},
+		{name: "unknown failure", envelope: func(*deliveryFixture) string { return "" }, reason: tidev1.ReasonDeliveryFailed},
+		{name: "foreign Project result", succeeded: true, envelope: func(f *deliveryFixture) string { return f.envelope("other-project", f.commit, 0, "") }, reason: tidev1.ReasonDeliveryUnverified},
+		{name: "other commit result", succeeded: true, envelope: func(f *deliveryFixture) string { return f.envelope(string(f.p.UID), f.p.Status.Git.BaseSHA, 0, "") }, reason: tidev1.ReasonDeliveryUnverified},
+		{name: "refusal reported as success", succeeded: true, envelope: func(f *deliveryFixture) string { return f.envelope(string(f.p.UID), f.commit, 0, "lease-rejected") }, reason: tidev1.ReasonDeliveryUnverified},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeliveryFixture(t)
+			f.pr.StageDispatchEnabled = !c.paused
+			if !c.paused {
+				f.reconcile()
+				f.finish(c.succeeded, c.envelope(f))
+			}
+			for range 2 {
+				if got := f.reconcile(); got.Status != metav1.ConditionFalse || got.Reason != c.reason {
+					t.Fatalf("Delivered = %s/%s %q, want False/%s", got.Status, got.Reason, got.Message, c.reason)
+				}
+				if f.p.Status.Delivery != nil {
+					t.Fatalf("a refused delivery was recorded: %+v", f.p.Status.Delivery)
+				}
+				if want := map[bool]int{true: 0, false: 1}[c.paused]; len(f.jobs()) != want {
+					t.Fatalf("delivery Jobs = %d, want %d kept as the outcome", len(f.jobs()), want)
+				}
+			}
+		})
 	}
 }
 

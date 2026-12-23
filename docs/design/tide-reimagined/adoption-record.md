@@ -2,6 +2,26 @@
 
 Note 2026-12-22: the legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). Entries below are dated history and are not rewritten. Where one describes legacy coexistence, legacy execution under the switches, rollback to legacy mode or a legacy read adapter, none of that exists now: Stages are the only execution model and the switches are an operator pause. Stage CLI commands now fence with `--generation`; `--resource-version` is accepted and ignored.
 
+## December 23 — accepted Projects deliver their result
+
+Gap: an accepted Project's work stayed in the manager-local repository; no
+Stage path pushed it to the Project remote. The Project reconciler now runs one
+tide-push `--mode=deliver` Job per accepted commit after acceptance, records
+`status.delivery` and `Delivered` only from the Job's matching result, and
+parks on any failure (stage-schema.md, "Accepted result delivery").
+
+RED first: `TestStageProjectDeliversAcceptedCommitOnce` failed with no delivery
+Job before the reconciler existed, and the `ProjectAcceptance.Commit`
+assertion in `TestProjectAcceptanceRequiresIndependentRootEvidence` failed to
+compile, then failed with an empty commit under mutation. Reverting the
+delivery call, the recorded-delivery short-circuit, the envelope identity
+check or the pause gate each turns `TestStageProjectDeliver*` RED.
+`TestDeliverCommit` (pkg/git) goes RED without the lease check or the
+local-branch check; `TestRunDeliverFailsClosed` goes RED when the history scan
+is replaced by a single base-to-commit diff (an added-then-removed secret, and
+a base that is not an ancestor). No live proof yet: a real push to a remote
+with Project credentials, and the tide-push image rebuild, are unverified.
+
 ## December 23 — provider billing exhaustion halts the Project
 
 Gap: `BillingHalt` gated every Stage dispatch but nothing set it, so a
