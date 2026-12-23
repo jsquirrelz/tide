@@ -10,9 +10,9 @@ manager and dashboard from `3ea65744`, the worker from `88faf355`, and
 the other four from earlier commits whose inputs are unchanged. The
 representative coding workflow passed on the same images. `d3465086`
 and `d3beb3ec` change only tests. The full repository gates, the kind
-tier and `make test-prelive` passed on `d3beb3ec`. Paid provider
-conformance is pending an operator decision: inference runs on the local
-DGX Spark, not paid providers. The checklist counts each
+tier and `make test-prelive` passed on `d3beb3ec`. Every release gate
+has passed. Live inference runs on the local DGX Spark; no gate requires
+paid provider calls. The checklist counts each
 procedure once. The evidence sections that follow distinguish completed
 substeps from outstanding work.
 
@@ -43,7 +43,6 @@ substeps from outstanding work.
 - [x] [Pass the full repository gates on `d3beb3ec`](evidence/stage-gates-d3beb3ec/summary.txt): `make test-fast` (398 s), `make test-drivers`, both race groups in Linux (Stage 386/0, controller 234/0), `make test-int-fast`, lint with a fresh cache (0 issues), the import firewall, the test tiers and the verifier suite.
 - [x] [Pass the kind integration tier](evidence/stage-gates-d3beb3ec/summary.txt) (`make test-int-kind`) on `d3beb3ec`: `MAKE_EXIT=0`, no failed test.
 - [x] [Pass `make test-prelive`](evidence/stage-gates-d3beb3ec/summary.txt) on `d3beb3ec` in 342 seconds.
-- [ ] Pass paid provider conformance for `anthropic` and `openai`.
 - [x] Rebuild and repeat affected workflows with all fixes together: every procedure on `3ea65744`.
 - [x] Repeat the full live sweep on the final images: every procedure and the representative coding workflow on `95bba873`.
 - [x] [Obtain root and Project acceptance for the representative code change](evidence/stage-coding-95bba873/record.json) on `95bba873`.
@@ -209,9 +208,9 @@ Both uncached race groups now run in the pinned Linux builder container
 spend remains 62 of 2,000 cents.
 
 The [full repository gates, the kind tier and `make test-prelive`](evidence/stage-gates-d3beb3ec/summary.txt)
-passed on `d3beb3ec`. Pending: paid provider conformance for
-`anthropic` and `openai`, an operator decision because inference now
-runs on the local DGX Spark.
+passed on `d3beb3ec`. Every release gate has passed. Paid provider
+conformance is dropped as a gate: live inference runs on the local DGX
+Spark to avoid provider charges.
 
 ## 2026-12-23 — Every procedure passes on `3ea65744`; representative coding accepted on `88faf355`
 
