@@ -5,7 +5,10 @@ import json
 import subprocess
 import tarfile
 
+import pydantic
 import pytest
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, ToolMessage
 
 from verifier.tests.conftest import _repo_root
 
@@ -143,6 +146,8 @@ def run_outcome(path, body, *, mutate=None):
             assert "Omit noWork" in prompt
         for criterion in plan["acceptance"]:
             assert criterion["description"] in prompt
+        assert "Exact criterion IDs: " + json.dumps([c["id"] for c in plan["acceptance"]], ensure_ascii=False) in prompt
+        assert '"reason"' in prompt and "copy each ID verbatim" in prompt
         kwargs["usage_sink"].update(input_tokens=7, output_tokens=3, iterations=1)
         decision = {"verdict": "APPROVED", "summary": "checked", "findings": [], "criteria": [
             {"id": c["id"], "verdict": "APPROVED", "reason": "Checked this exact criterion against integrated work"}
@@ -266,7 +271,21 @@ def test_stage_outcome_failure_dominates_model_approval(outcome_input, failed):
     assert out["stageOutcomeCheck"]["criteria"][0]["verdict"] == ("REPAIRABLE" if failed == "criterion" else "APPROVED")
 
 
-@pytest.mark.parametrize("fault", ["missing criteria", "duplicate criteria", "foreign criterion", "invalid verdict", "empty reason", "unknown field", "unexpected no-work"])
+# Each rejection names what the decision supplied, so a live failure is
+# diagnosable from the termination message alone.
+DECISION_DIAGNOSTICS = {
+    "missing criteria": ["invalid independent Stage outcome decision", "criteria: Field required"],
+    "duplicate criteria": ['expected ["both"]', 'duplicate ["both"]'],
+    "foreign criterion": ['expected ["both"]', 'missing ["both"]', 'unexpected ["foreign"]'],
+    "index criterion": ['missing ["both"]', 'unexpected ["1"]'],
+    "invalid verdict": ["criteria.0.verdict"],
+    "empty reason": ['blank reason ["both"]'],
+    "unknown field": ["waive: Extra inputs are not permitted"],
+    "unexpected no-work": ["unexpected noWork"],
+}
+
+
+@pytest.mark.parametrize("fault", list(DECISION_DIAGNOSTICS))
 def test_outcome_rejects_incomplete_decisions_and_retains_consumed_usage(outcome_input, fault):
     path, _, body = outcome_input
     def mutate(d):
@@ -276,6 +295,8 @@ def test_outcome_rejects_incomplete_decisions_and_retains_consumed_usage(outcome
             d["criteria"].append(d["criteria"][0])
         elif fault == "foreign criterion":
             d["criteria"][0]["id"] = "foreign"
+        elif fault == "index criterion":
+            d["criteria"][0]["id"] = "1"
         elif fault == "invalid verdict":
             d["criteria"][0]["verdict"] = "complete"
         elif fault == "empty reason":
@@ -287,8 +308,9 @@ def test_outcome_rejects_incomplete_decisions_and_retains_consumed_usage(outcome
     assert run_outcome(path, body, mutate=mutate) == 1
     out = json.loads(path.with_name("out.json").read_text())
     assert out["terminalReason"] == "invalid_output"
-    if fault == "unexpected no-work":
-        assert "unexpected noWork" in out["reason"]
+    stub = json.loads(path.with_name("termination-log").read_text())
+    for fragment in DECISION_DIAGNOSTICS[fault]:
+        assert fragment in out["reason"] and fragment in stub["reason"]
     assert out["usage"]["inputTokens"] == 7 and out["usage"]["outputTokens"] == 3
     assert out["loopRunID"] == body["loopRunID"] and out["attemptID"] == body["attemptID"]
     assert "stageOutcomeCheck" not in out
@@ -356,6 +378,66 @@ def test_outcome_holds_conflicting_input_before_inference(outcome_input, monkeyp
     assert result == 1 and called == []
     out = json.loads(path.with_name("out.json").read_text())
     assert "stageOutcomeCheck" not in out and out["exitCode"] == 1
+
+
+def test_outcome_criterion_diagnostic_stays_bounded(outcome_input):
+    path, _, body = outcome_input
+    foreign = [{"id": "\xe9" * 60 + f"{n:04}", "verdict": "APPROVED", "reason": " "} for n in range(32)]
+    assert run_outcome(path, body, mutate=lambda d: d.update(criteria=foreign)) == 1
+    reason = json.loads(path.with_name("out.json").read_text())["reason"]
+    assert reason.startswith("stage-outcome-check: Stage outcome decision omitted or changed an exact criterion: ")
+    assert 'missing ["both"]' in reason and "more" in reason
+    assert len(reason.encode("utf-8")) <= 1100 and "\n" not in reason
+
+
+class _DecisionModel(GenericFakeChatModel):
+    """Offline tool-calling model that records each request it receives."""
+
+    requests: list = pydantic.Field(default_factory=list)
+
+    def bind_tools(self, tools, *, tool_choice=None, **kwargs):  # noqa: ARG002
+        return self
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        self.requests.append(list(messages))
+        return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+
+
+def _decision_reply(n, criterion_id):
+    args = {"verdict": "APPROVED", "summary": "checked", "findings": [],
+            "criteria": [{"id": criterion_id, "verdict": "APPROVED", "reason": "Checked against integrated work"}]}
+    return AIMessage(content="", tool_calls=[{"name": "StageOutcomeDecision", "args": args, "id": f"call-{n}"}],
+                     usage_metadata={"input_tokens": 11, "output_tokens": 5, "total_tokens": 16},
+                     response_metadata={"model_name": "fixture-coder"})
+
+
+def run_outcome_agent(path, replies):
+    from verifier import __main__ as entrypoint
+    model = _DecisionModel(messages=iter(replies))
+    code = entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")),
+                           build_model=lambda env: model)
+    return code, model.requests, json.loads(path.with_name("out.json").read_text())
+
+
+def test_outcome_repairs_one_changed_criterion_with_its_exact_error(outcome_input):
+    path, _, _ = outcome_input
+    code, requests, out = run_outcome_agent(path, [_decision_reply(1, "1"), _decision_reply(2, "both"), _decision_reply(3, "both")])
+    assert code == 0 and len(requests) == 2
+    repair = requests[1][-1]
+    assert isinstance(repair, ToolMessage)
+    assert 'missing ["both"]' in repair.content and 'unexpected ["1"]' in repair.content
+    assert out["stageOutcomeCheck"]["criteria"][0]["id"] == "both" and out["verdict"]["verdict"] == "APPROVED"
+    assert out["usage"]["inputTokens"] == 22 and out["usage"]["outputTokens"] == 10 and out["usage"]["costUnknown"] is False
+
+
+def test_outcome_fails_closed_after_one_repair(outcome_input):
+    path, _, _ = outcome_input
+    code, requests, out = run_outcome_agent(path, [_decision_reply(1, "1"), _decision_reply(2, "criterion-1"), _decision_reply(3, "both")])
+    assert code == 1 and len(requests) == 2
+    assert out["terminalReason"] == "invalid_output" and "stageOutcomeCheck" not in out
+    assert out["reason"].startswith("stage-outcome-check: Stage outcome decision stayed invalid after one repair")
+    assert 'unexpected ["criterion-1"]' in out["reason"]
+    assert out["usage"]["inputTokens"] == 22 and out["usage"]["outputTokens"] == 10
 
 
 def test_explicit_no_work_requires_separate_independent_judgment(outcome_input):

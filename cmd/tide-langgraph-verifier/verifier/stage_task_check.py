@@ -7,6 +7,7 @@ stopped Job and its input, settles usage and publishes acceptance separately.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -30,6 +31,19 @@ class CheckError(Exception):
 
 def _text(value: Any, limit: int) -> bool:
     return isinstance(value, str) and bool(value.strip()) and "\0" not in value and len(value.encode("utf-8")) <= limit
+
+
+def _shown(values: list[str], limit: int = 4) -> str:
+    # Model-authored IDs reach termination messages: escape and bound them.
+    shown = [json.dumps(value[:64]) for value in values[:limit]]
+    shown = [item if len(item) <= 72 else item[:68] + '..."' for item in shown]
+    if len(values) > limit:
+        shown.append(f"+{len(values) - limit} more")
+    return "[" + ", ".join(shown) + "]"
+
+
+def _duplicates(values: list[str]) -> list[str]:
+    return list(dict.fromkeys(value for n, value in enumerate(values) if value in values[:n]))
 
 
 def _git(worktree: str, *args: str, limit: int = 65536) -> bytes:

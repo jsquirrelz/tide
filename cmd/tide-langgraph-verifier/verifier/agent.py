@@ -227,7 +227,8 @@ ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
 
 
 def build_agent_for_role(
-    model: BaseChatModel, role: str | None, *, system_prompt: str | None = None, mcp_tools=None, level: str = ""
+    model: BaseChatModel, role: str | None, *, system_prompt: str | None = None, mcp_tools=None, level: str = "",
+    response_format: Any = None,
 ) -> Any:
     """Build the LangGraph agent for `role`, resolving its tool set and
     response_format from ROLE_REGISTRY exactly once (D-11).
@@ -239,14 +240,20 @@ def build_agent_for_role(
     """
     if role not in ROLE_REGISTRY:
         raise UnknownRoleError(role)
-    tools, response_format = ROLE_REGISTRY[role]
+    tools, registered_format = ROLE_REGISTRY[role]
     if role == "planner" and level == "stage":
         from verifier.stage_emission import StagePlannerEmission
         tools = [git_read, read_file]
-        response_format = ToolStrategy(StagePlannerEmission)
+        registered_format = ToolStrategy(StagePlannerEmission)
     if role == "verifier" and level == "stage":
         from verifier.stage_outcome_check import StageOutcomeDecision
-        response_format = ToolStrategy(StageOutcomeDecision)
+        registered_format = ToolStrategy(StageOutcomeDecision)
+    if response_format is None:
+        response_format = registered_format
+    elif not (role == "verifier" and level == "stage" and isinstance(response_format, ToolStrategy)
+              and isinstance(response_format.schema, type) and issubclass(response_format.schema, StageOutcomeDecision)):
+        # Only a Stage outcome check narrows its schema, to its exact criteria.
+        raise ValueError("response format override is limited to the Stage outcome decision")
     # An executor Job carries TIDE_GATE_COMMAND only when a gate is declared;
     # without one run_gate_command can only refuse, so it is not offered.
     if role == "executor" and not os.environ.get(GATE_COMMAND_ENV, ""):
@@ -385,6 +392,7 @@ def run_agent(
     usage_sink: dict[str, Any] | None = None,
     mcp_grant: dict[str, Any] | None = None,
     mcp_receipts: list | None = None,
+    response_format: Any = None,
 ) -> str:
     """Invoke the agent for `role` and return its structured output as JSON,
     falling back to the final message's text.
@@ -471,6 +479,8 @@ def run_agent(
         kwargs = {"mcp_tools": role_tools} if role_tools else {}
         if role in {"planner", "verifier"} and level == "stage":
             kwargs["level"] = level
+        if response_format is not None:
+            kwargs["response_format"] = response_format
         compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt, **kwargs)
         result: dict[str, Any] | None = None
         with get_usage_metadata_callback() as usage_callback:
@@ -494,10 +504,11 @@ def run_agent(
             finally:
                 if usage_sink is not None:
                     usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result))
-    _, response_format = ROLE_REGISTRY[role]
-    if role == "planner" and level == "stage":
-        from verifier.stage_emission import StagePlannerEmission
-        response_format = ToolStrategy(StagePlannerEmission)
+    if response_format is None:
+        _, response_format = ROLE_REGISTRY[role]
+        if role == "planner" and level == "stage":
+            from verifier.stage_emission import StagePlannerEmission
+            response_format = ToolStrategy(StagePlannerEmission)
     if response_format is not None:
         expected_type = response_format.schema
         structured = result.get("structured_response")

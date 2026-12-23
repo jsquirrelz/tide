@@ -1435,10 +1435,13 @@ def main(
 
     try:
         if outcome_check is not None:
-            result_text = run_agent_fn(model, outcome_check.prompt(prompt), role="verifier", level="stage", usage_sink=raw_usage)
+            result_text = run_agent_fn(model, outcome_check.prompt(prompt), role="verifier", level="stage", usage_sink=raw_usage,
+                                       response_format=outcome_check.response_format())
         else:
             result_text = run_agent_fn(model, prompt, usage_sink=raw_usage)
     except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
+        if outcome_check is not None and isinstance(exc, stage_task_check.CheckError):
+            return _fail(resolved_in_path, stub_path, f"stage-outcome-check: {exc}", usage=_assemble_usage(env, raw_usage), terminal_reason="invalid_output", stage_env=env)
         failure = None
         if task_check is not None:
             try:
