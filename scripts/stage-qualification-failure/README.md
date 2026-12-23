@@ -1,6 +1,6 @@
 # Stage failure, repair and retry qualification
 
-`failure.py` runs acceptance procedures A06 and A07 against the shipping Helm chart and the `tide` CLI. The default command is inert. It calls no model. Every role talks to the reviewed deterministic endpoint in `../stage-cpu-comparison`, which `fault_server.py` wraps. The wrapper claims only the requests of this run's goals (`FAILURE_*`) and passes everything else, tournament seats included, to the unchanged reviewed handler.
+`failure.py` runs acceptance procedures A06 and A07, and the provider billing halt, against the shipping Helm chart and the `tide` CLI. The default command is inert. It calls no model. Every role talks to the reviewed deterministic endpoint in `../stage-cpu-comparison`, which `fault_server.py` wraps. The wrapper claims only the requests of this run's goals (`FAILURE_*`) and passes everything else, tournament seats included, to the unchanged reviewed handler.
 
 The installation, ledger, deadline, evidence scrub and UID-guarded cleanup come from `../stage-rollback-qualification/qualify.py`, which `failure.py` loads by path. Neither of those directories is changed: the CPU comparison hashes its own files.
 
@@ -9,7 +9,7 @@ The installation, ledger, deadline, evidence scrub and UID-guarded cleanup come 
 The same requirements as `../stage-rollback-qualification/README.md`, plus:
 
 - The manager image must ship `git` and `sh`. Settlement receipts are read from the native repository inside the manager Pod.
-- About 60 minutes on a 4 CPU / 6 GiB node with 45 s Stage steps. `a06` and `a07-accept` run alone, one after the other; `a07-relay`, `a07-repair`, `a07-merge` and `a07-stale` then run together (see Schedule).
+- About 60 minutes on a 4 CPU / 6 GiB node with 45 s Stage steps. `a06`, `a07-accept` and `billing-halt` run alone, one after the other; `a07-relay`, `a07-repair`, `a07-merge` and `a07-stale` then run together (see Schedule).
 
 ## Run
 
@@ -27,7 +27,7 @@ scripts/stage-qualification-failure/failure.py execute \
   --image git-http=REF@sha256:DIGEST --relay-option A
 ```
 
-`--relay-option` is required to execute: it names the human's relay decision (see Decisions), and `evidence.json` echoes it as `decisions.relay`. Add `--procedure a07-relay` (repeatable) to run a subset. Add `--outcome-budget=contended-defect` to opt in to the contended outcome-dispatch measurement (see Budgets). The run has one derived deadline, and each wait has its own budget (see Budgets). Exit 0 means every declared check of every selected procedure passed, no denial is outstanding and cleanup finished. A procedure stops at its first failed check; the others go on. Every check it never reached is recorded as `FAIL` with `the procedure stopped before this check`.
+`--relay-option` is required to execute: it names the human's relay decision (see Decisions), and `evidence.json` echoes it as `decisions.relay`. Add `--procedure a07-relay` (repeatable) to run a subset; `--procedure billing-halt` runs the provider billing halt alone. Add `--outcome-budget=contended-defect` to opt in to the contended outcome-dispatch measurement (see Budgets). The run has one derived deadline, and each wait has its own budget (see Budgets). Exit 0 means every declared check of every selected procedure passed, no denial is outstanding and cleanup finished. A procedure stops at its first failed check; the others go on. Every check it never reached is recorded as `FAIL` with `the procedure stopped before this check`.
 
 ### Schedule
 
@@ -35,7 +35,8 @@ scripts/stage-qualification-failure/failure.py execute \
 |---|---|---|
 | 1 | `a06` alone | It removes `projects/status` from the manager role, which every other Project needs to progress |
 | 2 | `a07-accept` alone | It removes `tasks/status`, which every other Project, `a06` included, needs to progress |
-| 3 | `a07-relay`, `a07-repair`, `a07-merge`, `a07-stale` together, one thread each | Each reads only its own Project, Tasks, Jobs, receipts and fixture holds |
+| 3 | `billing-halt` alone | It counts every Job of its Project over a quiet window, which another procedure's manager restart would disturb, and its three held executors would take the concurrent group's endpoint slots |
+| 4 | `a07-relay`, `a07-repair`, `a07-merge`, `a07-stale` together, one thread each | Each reads only its own Project, Tasks, Jobs, receipts and fixture holds |
 
 What keeps the concurrent procedures exact:
 
@@ -88,7 +89,7 @@ Each record in `evidence.json` `checks` carries the observed values and `PASS` o
 
 Contradictions and the 150 s stall bound decide every wait. A wait over several Stage steps fails as `stalled` once its own Project's Jobs, Pods, executions and conditions stop changing for 150 s. The fingerprint is `qualify.progress`, shared with every driver's stall-checked wait: each execution's attempt, request, reservation, dispatch, bound Job, state and settlement; each Job its Project owns or an execution names, with its counts; each such Job's Pods, with their phase and every container's state; and each condition. Live a07-repair (sweep-4fb644c0) failed as stalled 47 s after its tournament planner's attempt 11 was reserved, which the earlier fingerprint (state and settlement) did not see. Budgets are backstops only, for work that keeps moving but never finishes, and progress never extends one. The set of stall-checked waits is unchanged from 87f2057a.
 
-`a06` and `a07-accept` keep their hand-set budgets (2.5–6× their measurements): first check 360 s, step 180 s, outcome 240 s, held exit 180 s, settle 240 s.
+`a06` and `a07-accept` keep their hand-set budgets (2.5–6× their measurements): first check 360 s, step 180 s, outcome 240 s, held exit 180 s, settle 240 s. `billing-halt` uses the same constants, except for its two waits over several steps, which are derived like the concurrent ones with no R: billing fault window `B + 3S` (690 s) and held work acceptance `3S + A` (750 s).
 
 The concurrent budgets come from one `MEASURED` table, taken from failure-1's Job timestamps, condition times and events:
 
@@ -122,7 +123,7 @@ Each backstop is `ceil30(1.5 × Σ components)`. A wait adds R for each other re
 | repair exhaustion | O + S + A + 2R | 660 | 1110 | about 380 |
 | settle | S + 2R (stale S + 3R) | 540 (720) | 540 (720) | |
 
-**Run deadline.** The run deadline is `ceil30(P0 + 1.5 × repair's critical path + 240 + 120)`, where the critical path counts each restart once. That is 6210 s, or 7560 s with the contended O. It is at least P0 plus every other concurrent procedure's own path. A wait cut off by the run deadline fails as `<wait> timed out at the run deadline (backstop <n> s)`, so no timeout is ever unattributed. The expected run is about 3500 s. The ceiling matters only for a slow but still moving tail, which can hold the node for up to about 2 hours.
+**Run deadline.** The run deadline is `ceil30(P0 + 1.5 × repair's critical path + 240 + 120)`, where the critical path counts each restart once. That is 6210 s, or 7560 s with the contended O. It is at least P0 plus every other concurrent procedure's own path. A wait cut off by the run deadline fails as `<wait> timed out at the run deadline (backstop <n> s)`, so no timeout is ever unattributed. P0 was measured before `billing-halt` existed, so a run that selects it adds 1.5 × its own path: 8190 s, or 9540 s contended. The expected run without it is about 3500 s; `billing-halt` has not been measured live. The ceiling matters only for a slow but still moving tail, which can hold the node for up to about 2 hours, or 2.3 with `billing-halt`.
 
 **O policy (ratified 2026-12-18: the strict default stays, and the product's outcome-dispatch latency is fixed rather than budgeted).** By default O is the single-Project measurement, 13 s. This fails closed: until the outcome-dispatch starvation under four Projects (`endpoint preflight inventory changed during observation`) is fixed, relay Project acceptance, repairable, repair-accepted and bounded-exhaustion are expected to fail. `--outcome-budget=contended-defect` opts in to 310 s, so that the rest of the matrix can still be qualified. `evidence.json` echoes the choice as `budgetPolicy`. In both modes, each wait that includes O records `outcomeDispatchLatency`: the last child's acceptance time to the outcome Job's creation time, both API server times. Relay's Project acceptance records it on `fault-injected`, the check that follows it. Any latency over 60 s is an `outcome-dispatch-latency` event that lists every `teardown-delete` and `manager-restart` inside it. Both are placed by their API server time (the Project's `deletionTimestamp`, the new manager Pod's `creationTimestamp`), so the comparison stays on one clock; an event whose API server time could not be read is listed under `unplaced`, never placed by the driver's clock. `evidence.json` surfaces these events at top level even when every check passes.
 
@@ -184,12 +185,38 @@ Five Tasks: `blocked` (its check is held, then answers BLOCKED), `failed` (its e
 
 Every A07 procedure also ends with `no-duplicate-executions` and `exact-settlement`, as in A06.
 
+### `billing-halt`: provider out of credit
+
+The fixture answers one Task's executor with the response an OpenAI account without credit gives. No provider account is used and nothing is spent. The response is plain provider output: the real credproxy classifies it, the real worker reports it and the manager halts the Project. The fixture never sets `X-Tide-Billing-Halt` or the `billing-halt:` reason prefix.
+
+The root plans one child Stage, `lane`, with an executor limit of 2 and three equal independent Tasks. Whichever two take the slots become `exhausted` and `running`, and the third is `queued`. When the refused executor settles, its slot frees and only the halt still holds `queued`.
+
+| Check | Assertion |
+|---|---|
+| `work-in-flight` | Two lane executors run unsettled. The third Task has no execution and is held only by the lane's executor limit. The Project's executions and Jobs are recorded as the baseline |
+| `billing-halted` | `BillingHalt` is True with `CreditBalanceTooLow`. Its message names the refused execution and `tide resume billing-halt --billing --project-uid <Project UID>`. The other executor still runs |
+| `provider-exhausted` | The fixture logged one `credit-exhausted` refusal, the `tide-credproxy` log of that Pod has one classification line for `/openai` and status 429, and the worker's termination message starts with `billing-halt:` |
+| `running-settled` | Released under the halt, the running executor settles `Completed` as the same execution and Job with its own archived charge. The refused one settles `Failed`. All receipts sum to the Project charge |
+| `quiet-while-halted` | The settled Task's check and the queued executor both report `BillingHalt execution hold`. Over the quiet window no Job or execution outside the baseline exists, and the condition does not change |
+| `wrong-uid-refused` | `tide resume` with the lane Stage's UID exits nonzero with `which is not incarnation`. The halt is unchanged and no `tideproject.k8s/billing-resumed-at` annotation appears |
+| `exact-resume` | After the fixture is switched back, the command read from the condition message exits 0, `BillingHalt` is False with `BillingResumed` and the annotation is set |
+| `held-work-completed` | The held check and the queued executor and check start with new executions and Jobs, complete, and both Tasks are accepted. The running executor did not repeat |
+| `exhausted-attempt-final` | The refused execution is still the Task's only receipt and Job, sent no request after the switch back (which would have succeeded), and has no check. The Task reports `TaskExecutorFailed`, and the Task, both Stages and the Project are unaccepted |
+
+It also ends with `no-duplicate-executions` and `exact-settlement`. From the switch-off to the resume, every wait on the Project fails at once on an execution or Job outside the baseline. If the halt never appears, a `billing-halt-missing` event keeps what the fixture, credproxy and worker each reported before teardown removes the Pod.
+
+Rejected alternatives:
+
+- **Refuse every request**, as a real empty account would: the running executor would fail too, and nothing would show that running work completes and settles under the halt.
+- **A dependent Task as the undispatched work**: its missing prerequisite would hold it with or without the halt.
+- **A fixed refused Task**: the three Tasks race for two slots, so the named one might be the one without a slot.
+
 ## Overlay and fixture
 
 - The post-renderer, webhook scope and certificates are the ones from `../stage-rollback-qualification`, and the webhooks select only this run's namespace.
 - The values add `subagent.tournament.levels.stage` and turn on both Stage switches. Install checks that the manager runs with both switches and with this exact panel.
 - The reviewed fixture ConfigMap gains `fault_server.py`, and the inference Deployment runs that script instead of `launcher.py`. Its SHA-256 is in the `installed` event. Every fault it injects is logged as one `{"event": "fixture-fault", ...}` line.
-- Quiet windows (`unchanged`: A06 and A07-accept's status while denied and after the restart, A07-merge's conflicted Task) are 40 s only to outlast the controllers' 30 s poll; `--quiet-seconds` shrinks them once that backstop is gone. Requests the fault layer does not claim reach the reviewed endpoint without its pacing sleeps.
+- Quiet windows (`unchanged`: A06 and A07-accept's status while denied and after the restart, A07-merge's conflicted Task, billing-halt's Jobs and executions) are 40 s only to outlast the controllers' 30 s poll; `--quiet-seconds` shrinks them once that backstop is gone. Requests the fault layer does not claim reach the reviewed endpoint without its pacing sleeps.
 - Fault windows are holds, not fixed delays. A held request waits until the driver creates `/tmp/fixture-releases/<task>.<executor|check>` in the fixture container (`kubectl exec`, recorded as a `fixture-release` event), then every request of that hold answers at once. Each held request ends by itself after 45 s, below the worker client's 60 s timeout, so a lost release ends after the hold's rounds. Every held request logs one `fixture-hold` line.
 
 | Hold | Released when |
@@ -201,6 +228,11 @@ Every A07 procedure also ends with `no-duplicate-executions` and `exact-settleme
 | `right.check` | `left` is accepted and the manager has restarted (765 s) |
 | `early.executor` | `late`'s first check Pod runs, so that check starts on the base without `early` (765 s) |
 | `late.check` | `early` is accepted (765 s) |
+| `<exhausted>.executor` | both slots are taken and that Task's provider is switched off (765 s) |
+| `<running>.executor` | the Project is halted (765 s) |
+| `<queued>.executor` | the wrong resume was refused, just before the exact one, so it never waits |
+
+`/tmp/fixture-releases/<task>.exhausted` is a provider switch, not a hold. While it exists, that Task's executor requests get HTTP 429 with the `insufficient_quota` body and log one `credit-exhausted` fault each. The driver creates it before it releases the refused executor and removes it before it resumes. A test pins the served status and body to a row that `TestIsOpenAIQuotaExhaustion_Classifies429Bodies` accepts.
 
 ## Cleanup
 
@@ -226,3 +258,4 @@ Fixture assumptions that only a live run can confirm:
 - A TCP reset reaches the worker as `httpx.ReadError`, which is a `NetworkError`.
 - Tournament planner settlements are archived under `refs/tide/stage-planner-settlements/`.
 - The executor concurrency is high enough that the blocked check and the slow sibling run at the same time.
+- The 429 body reaches the worker as an SDK status error that keeps the credproxy's response header, and the failed Pod still serves its `tide-credproxy` log when the halt is observed.

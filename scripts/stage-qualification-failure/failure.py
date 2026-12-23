@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Live A06/A07 failure qualification through the shipping chart and the `tide` CLI.
+"""Live A06/A07 and billing-halt failure qualification through the shipping chart and the `tide` CLI.
 
 Import and the default command are inert. `execute` needs an explicit cluster
 identity and refuses to run when it does not match. No model is called: every
 role talks to the reviewed deterministic endpoint from ../stage-cpu-comparison,
 extended by fault_server.py in this directory. Faults are real: a Job deleted
 by UID, the manager Pod deleted by UID, rules removed from and restored to the
-manager ClusterRole this run installed, and a transport reset by the fixture.
-See README.md.
+manager ClusterRole this run installed, a transport reset and a provider's
+out-of-credit response by the fixture. See README.md.
 """
 import argparse
 import base64
 import calendar
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -58,8 +59,9 @@ TOURNAMENT = dict(enabled=True, n=2, panel=dict(k=2, seats=[dict(lens='scope'), 
 ROUND_JOBS = TOURNAMENT['n'] * (1 + TOURNAMENT['panel']['k']) + 1
 DEFAULT_INFRASTRUCTURE_ATTEMPTS = 3
 # A06 and A07-accept each withdraw a manager status permission that every other
-# Project's progress needs, so each runs alone. The rest run together.
-EXCLUSIVE = ('a06', 'a07-accept')
+# Project's progress needs, so each runs alone. billing-halt runs alone too: its quiet window
+# counts Jobs, and another procedure's restart would reach into it. The rest run together.
+EXCLUSIVE = ('a06', 'a07-accept', 'billing-halt')
 # Concurrent procedures share the fixture endpoint. Its reviewed 3 slots would
 # queue their Jobs behind held fault windows.
 ENDPOINT_SLOTS = 8
@@ -120,7 +122,7 @@ OUTCOME_POLICIES = {'alone': 'O_alone', 'contended-defect': 'O_contended'}
 # restart at retry-prepared with a recorded subPoint. Option B (a relay.check hold and a second, pre-bind
 # restart case) would need its own hold, restart case and budgets before it could be named here.
 RELAY_OPTIONS = ('A',)
-K = {'a07-relay': 2, 'a07-merge': 2, 'a07-stale': 3, 'a07-repair': 2}
+K = {'a07-relay': 2, 'a07-merge': 2, 'a07-stale': 3, 'a07-repair': 2, 'billing-halt': 0}
 
 
 def restarts(procedure, *components, own=False):
@@ -143,6 +145,8 @@ COMPONENTS = {
     ('a07-repair', 'repair acceptance'): restarts('a07-repair', 'T', 'S', 'S', 'S', 'A', 'A', 'O', own=True),
     ('a07-repair', 'repair exhaustion'): restarts('a07-repair', 'O', 'S', 'A'),
     ('a07-repair', 'quiet a07-repair'): restarts('a07-repair', 'S'),
+    ('billing-halt', 'billing fault window'): restarts('billing-halt', 'B', 'S', 'S', 'S'),
+    ('billing-halt', 'held work acceptance'): restarts('billing-halt', 'S', 'S', 'S', 'A'),
 }
 # Each procedure's own path, every restart counted once (its own and K others), then final accounting.
 PATHS = {
@@ -150,6 +154,7 @@ PATHS = {
     'a07-relay': ('B', 'S', 'S', 'S', 'S', 'A', 'O', 'S', 'A', 'S', 'R', 'R', 'R', 'F'),
     'a07-merge': ('B', 'S', 'S', 'S', 'S', 'X', 'A', 'X', 'S', 'S', 'R', 'R', 'R', 'F'),
     'a07-stale': ('B', 'S', 'S', 'S', 'S', 'X', 'A', 'X', 'S', 'S', 'R', 'R', 'R', 'F'),
+    'billing-halt': ('B', 'S', 'S', 'S', 'X', 'A', 'X', 'A', 'S', 'S', 'S', 'S', 'A', 'F'),
 }
 RESTARTING = ('a07-relay', 'a07-merge', 'a07-repair')
 # What each wait took in failure-1, which every concurrent budget must exceed by half.
@@ -173,9 +178,13 @@ def critical_path(procedure, policy='alone'):
     return 1.5 * measured(PATHS[procedure], policy) + (TURN_SECONDS + RESTART_SECONDS if procedure in RESTARTING else 0)
 
 
-def total_seconds(policy='alone'):
-    """The run deadline: preflight to the concurrent start, then repair's critical path and one full restart bound."""
-    return ceil30(MEASURED['P0'] + critical_path('a07-repair', policy))
+def total_seconds(policy='alone', procedures=()):
+    """The run deadline: preflight to the concurrent start, then repair's critical path and one full restart bound.
+
+    P0 was measured before billing-halt existed, so a run that selects it adds that procedure's own path.
+    """
+    alone = critical_path('billing-halt', policy) if 'billing-halt' in procedures else 0
+    return ceil30(MEASURED['P0'] + alone + critical_path('a07-repair', policy))
 
 
 TOTAL_SECONDS = total_seconds()
@@ -187,6 +196,7 @@ HOLDS = {
     'a07-stale': ('early.executor', 'late.check'),
     'a07-relay': (),
     'a07-repair': (),
+    'billing-halt': ('alpha.executor', 'beta.executor', 'gamma.executor'),
 }
 # What each concurrent hold's release waits on, as its procedure's snapshot shows it: an unheld
 # executor settled, an unheld check started or settled, a Task accepted, or the procedure's own
@@ -201,6 +211,14 @@ PREREQUISITE_HOLDS = ('task acceptance receipt absent', 'accepted Task requires 
 RECEIPT_FILES = {'stage-planner-settlements': 'planner-settlement.json', 'stage-outcome-settlements': 'outcome-settlement.json',
                  'task-settlements': 'settlement.json', 'task-check-settlements': 'check-settlement.json'}
 RESOLUTION = 'tideproject.k8s/stage-verify-resolution'
+BILLING_RESUMED_AT = 'tideproject.k8s/billing-resumed-at'
+# How a Task reports that an ancestor Stage's executor limit is full, and that the Project halt holds it.
+CAPACITY_FULL = 'executor concurrency is full'
+BILLING_HOLD = 'BillingHalt execution hold'
+# The marks credproxy and the worker each leave when the fixture's plain provider response crosses them.
+CREDPROXY_CONTAINER = 'tide-credproxy'
+CREDPROXY_MARK = 'billing-halt: /openai billing/quota exhaustion detected at credproxy (status=429)'
+WORKER_MARK = 'billing-halt:'
 
 PROCEDURES = {
     'a06': ('a06-failure', 'FAILURE_A06_ROOT', None, (
@@ -219,6 +237,9 @@ PROCEDURES = {
     'a07-accept': ('a07-accept', 'FAILURE_A07_ACCEPT_ROOT', None, (
         'status-denied', 'restart-while-denied', 'rbac-restored', 'accepted-once', 'project-accepted',
         'no-duplicate-executions', 'exact-settlement')),
+    'billing-halt': ('billing-halt', 'FAILURE_BILLING_ROOT', None, (
+        'work-in-flight', 'billing-halted', 'provider-exhausted', 'running-settled', 'quiet-while-halted', 'wrong-uid-refused',
+        'exact-resume', 'held-work-completed', 'exhausted-attempt-final', 'no-duplicate-executions', 'exact-settlement')),
 }
 
 
@@ -235,6 +256,8 @@ U = ('TaskExecutorFailed', 'TaskExecutorUnknown', 'TaskCheckUnknown', 'TaskCheck
      'TaskIntegrationRecheckExhausted', 'TaskCheckRepairable', 'StageOutcomeFailed', 'StageOutcomeUnknown', 'StageRepairExhausted',
      'StageRepairApprovalRequired', 'StageRepairDisabled', 'StageVerificationBlocked', 'TaskFailedHalt')
 TOUR, BOUND = 'FAILURE_A07_TOUR', 'FAILURE_A07_BOUND'
+LANE = 'FAILURE_BILLING_LANE'
+LANE_TASKS = tuple(fixture.GOALS[LANE][1])
 
 
 def on_task(key, *reasons):
@@ -270,6 +293,35 @@ def accepted_on_first(s, uid, key):
     return identity(e) if task_accepted(task_named(s, uid, key)) and e and e['attempt'] == 1 else None
 
 
+def owned_jobs(s, uid):
+    return {j['metadata']['uid'] for j in project_jobs(s, dict(metadata=dict(uid=uid)))}
+
+
+def started_since(s, uid, c):
+    """Executions and Jobs of the Project that did not exist when the driver switched the provider off."""
+    b = c['billing']
+    if 'jobs' not in b:
+        return None
+    found = dict(executions=sorted(set(base.executions(s, uid)) - set(b['executions'])), jobs=sorted(owned_jobs(s, uid) - set(b['jobs'])))
+    return found if any(found.values()) else None
+
+
+def halt_lifted(s, uid, c):
+    halt = next((status_of(p, 'BillingHalt') for p in s['Project'] if p['metadata']['uid'] == uid), {})
+    return halt if c['billing'].get('halted') and halt.get('status') != 'True' else None
+
+
+def ended_badly(s, uid, keys):
+    """The first of these Tasks whose executor settled without completing."""
+    return next((dict(task=k, **e) for k in keys for e in [settled(work_of(s, uid, k))] if e and e['state'] != 'Completed'), None)
+
+
+def refused_again(s, uid, c):
+    key = c['billing']['exhausted']
+    e = work_of(s, uid, key)
+    return identity(e) if e and e['id'] != c['billing']['before']['id'] or task_accepted(task_named(s, uid, key)) else None
+
+
 def admitted_first(stage):
     return stage_accepted(stage) and stage['status'].get('admittedRevision', {}).get('key', {}).get('revision') == 1
 
@@ -280,6 +332,11 @@ GLOBAL = (('project', None, ('StageAdmissionEnabled', 'StageDispatchEnabled'), (
           ('stages', None, ('Ready',), ('StageAdmissionDisabled', 'StageDispatchDisabled')),
           ('tasks', None, TASK_TYPES, ('StageDispatchDisabled',)))
 NOT_UNKNOWN = tuple(r for r in U if r != 'TaskExecutorUnknown')
+# One lane Task's executor is expected to fail, and which one is known only at run time; the state rules name the others.
+LANE_STOPPED = tuple(on_task(k, *(r for r in U if r != 'TaskExecutorFailed')) for k in LANE_TASKS)
+BILLING_HALTED = ('project', None, ('BillingHalt',), ('CreditBalanceTooLow',))
+NOTHING_STARTS = when('work started after the provider was switched off', started_since)
+HALT_STANDS = when('the billing halt ended before the resume', halt_lifted)
 CONTRADICTIONS = {
     ('a06', 'A06 fault windows'): (
         on_task('blocked', *U), on_task('sibling', *U), on_task('dependent', *U), on_task('unknown', *NOT_UNKNOWN),
@@ -386,6 +443,27 @@ CONTRADICTIONS = {
              lambda s, uid, c: (lambda p: identity(p) if p and p.get('targetRevision', 1) > 1 else None)(
                  execution(stage_goal(s, uid, BOUND), 'plannerExecution')))),
     ('a07-repair', 'quiet a07-repair'): (),
+    ('billing-halt', 'billing fault window'): tuple(on_task(k, *U) for k in LANE_TASKS) + (
+        BILLING_HALTED,
+        when('a lane executor settled before the provider was switched off',
+             lambda s, uid, c: next((e for k in LANE_TASKS for e in [settled(work_of(s, uid, k))] if e), None))),
+    ('billing-halt', 'billing halt'): LANE_STOPPED + (
+        NOTHING_STARTS,
+        when('the refused executor settled without failing',
+             lambda s, uid, c: (lambda e: e if e and e['state'] != 'Failed' else None)(settled(work_of(s, uid, c['billing']['exhausted'])))),
+        when('the running executor settled before its release',
+             lambda s, uid, c: settled(work_of(s, uid, c['billing']['running'])))),
+    ('billing-halt', 'running settlement'): LANE_STOPPED + (
+        NOTHING_STARTS, HALT_STANDS,
+        when('the running executor settled without completing', lambda s, uid, c: ended_badly(s, uid, [c['billing']['running']]))),
+    ('billing-halt', 'billing holds'): (NOTHING_STARTS, HALT_STANDS),
+    ('billing-halt', 'billing release'): (),
+    ('billing-halt', 'held work acceptance'): LANE_STOPPED + (
+        BILLING_HALTED,
+        when('independent work failed after the resume',
+             lambda s, uid, c: ended_badly(s, uid, [c['billing']['running'], c['billing']['queued']])),
+        when('the refused attempt was retried or accepted', refused_again)),
+    ('billing-halt', 'quiet billing-halt'): (),
 }
 # A planner that settled Unknown never redispatches, so its Stage can never publish a revision. Every wait but the
 # settlement waits fails on it; those still read its charge.
@@ -407,6 +485,9 @@ EXPECTED = {
                                   ('task', 'late', 'StageCheckReady', 'StageCheckHeld')),
     ('a07-repair', 'tournament repair'): (('stage', TOUR, 'Ready', 'StageRepairHeld'),),
     ('a07-repair', 'repair acceptance'): (('stage', TOUR, 'Ready', 'StageRepairPlanning'), ('stage', TOUR, 'Ready', 'StageRepairRequested')),
+    ('billing-halt', 'billing halt'): (('task', 'alpha', 'StageReady', 'TaskExecutorFailed'),),
+    ('billing-halt', 'running settlement'): (('task', 'alpha', 'StageReady', 'TaskExecutorFailed'),),
+    ('billing-halt', 'held work acceptance'): (('task', 'alpha', 'StageReady', 'TaskExecutorFailed'),),
 }
 # Transient holds that never fail a wait; the stall bound still covers each.
 NEVER = ('StageCheckHeld', 'StageRepairHeld', 'OutcomeIntentHeld', 'StageDispatchHeld', 'TaskAcceptancePending', 'StagePlanPending',
@@ -554,6 +635,23 @@ def terminated(snapshot, job_uid):
     return None
 
 
+def worker_stub(snapshot, job_uid):
+    """The worker's termination message from the Pod of one exact Job, which carries its failure reason."""
+    for pod in snapshot['Pod']:
+        if not job_uid or not any(o['uid'] == job_uid for o in pod['metadata'].get('ownerReferences', [])):
+            continue
+        for container in pod.get('status', {}).get('containerStatuses', []):
+            message = container.get('state', {}).get('terminated', {}).get('message')
+            if container['name'] == 'subagent' and message:
+                try:
+                    stub = json.loads(message)
+                except ValueError:
+                    return None
+                return dict(pod=pod['metadata']['name'], exitCode=stub.get('exitCode'), reason=stub.get('reason', ''),
+                            terminalReason=stub.get('terminalReason', '')) if isinstance(stub, dict) else None
+    return None
+
+
 def project_jobs(snapshot, project):
     owners = {project['metadata']['uid']} | {v['metadata']['uid'] for v in members(snapshot, project['metadata']['uid'])}
     return [j for j in snapshot['Job'] if any(o['uid'] in owners for o in j['metadata'].get('ownerReferences', []))]
@@ -668,6 +766,12 @@ def advertised_resume(message):
     return dict(address=match.group(1), namespace=match.group(2), flags=match.group(3).split(' '))
 
 
+def advertised_billing(message):
+    """The execution a billing halt names and the exact command it tells the operator to run."""
+    match = re.search(r' in execution (\S+)\. .* then run: (tide resume \S+ --billing --project-uid \S+)$', message or '')
+    return match and dict(execution=match.group(1), command=match.group(2).split(' '))
+
+
 def job_pod(snapshot, job_uid):
     """The UID and start time of the Pod one Job owns, whatever its state."""
     pod = next((p for p in snapshot['Pod'] if job_uid and any(o['uid'] == job_uid for o in p['metadata'].get('ownerReferences', []))), None)
@@ -698,7 +802,7 @@ class Qualification(base.Qualification):
         self.procedures = list(procedures or PROCEDURES)
         self.decisions = dict(relay=relay_option)
         # Fail closed by default: until outcome dispatch starvation is fixed, a wait that includes O is expected to fail.
-        self.policy, self.total = outcome_budget, total_seconds(outcome_budget)
+        self.policy, self.total = outcome_budget, total_seconds(outcome_budget, self.procedures)
         self.slow_outcomes = []
         self.checks, self.denials, self.project_uids = [], [], {}
         # self.seen also holds each thread's procedure and its contradiction context.
@@ -1054,17 +1158,37 @@ class Qualification(base.Qualification):
 
     def release(self, name, reason='driver', procedure=None):
         """Open one fixture hold. A lost release would only end at the fixture's own bound, so a failed exec is retried."""
-        command = fixture.release_command(name)
+        self.in_fixture('fixture release ' + name, fixture.release_command(name))
+        self.released.add(name)
+        self.event('fixture-release', hold=name, reason=reason, procedure=procedure or getattr(self.seen, 'procedure', None))
 
+    def in_fixture(self, label, command):
         def attempt():
             try:
                 self.kubectl('exec', '-n', self.target.namespace, 'deployment/inference', '--', *command)
             except Failure as error:
                 raise Unavailable(str(error)) from error
             return True
-        self.wait('fixture release ' + name, attempt, 60)
-        self.released.add(name)
-        self.event('fixture-release', hold=name, reason=reason, procedure=procedure or getattr(self.seen, 'procedure', None))
+        self.wait(label, attempt, 60)
+
+    def provider(self, task, exhausted):
+        """Switch one Task's provider to its out-of-credit response, or back to normal answers."""
+        switch = task + '.exhausted'
+        self.in_fixture('fixture provider ' + switch, (fixture.release_command if exhausted else fixture.close_command)(switch))
+        self.event('fixture-provider', task=task, exhausted=exhausted)
+
+    def credproxy_marks(self, pod):
+        """The billing classifications the credproxy container of one dispatch Pod logged."""
+        def read():
+            try:
+                return [self.kubectl('logs', '-n', self.target.namespace, pod, '-c', CREDPROXY_CONTAINER, '--tail=-1',
+                                     limit=8 * 1024**2).decode()]
+            except base.Stopped:
+                raise
+            except Failure as error:
+                raise Unavailable(str(error)) from error
+        log = self.wait('credproxy log', read, 60)[0]
+        return [CREDPROXY_MARK for line in log.splitlines() if line.endswith(CREDPROXY_MARK)]
 
     def fixture_lines(self, kind):
         output = self.kubectl('logs', '-n', self.target.namespace, 'deployment/inference', '--tail=-1', limit=8 * 1024**2).decode()
@@ -1622,6 +1746,167 @@ class Qualification(base.Qualification):
                     root=status_of(root_stage(s, uid), 'Ready'), project=status_of(self.project(name, s), 'StageReady'))
         self.final_accounting(P, name)
 
+    # -- provider billing halt
+
+    def billing_halt(self):
+        """One provider refuses for lack of credit while a second Task runs and a third waits for its slot."""
+        P = self.begin('billing-halt')
+        name, uid = self.apply(P)
+        state = self.seen.ctx['billing'] = {}
+
+        def window():
+            """Two lane executors run and the third Task has only the lane's executor limit between it and dispatch."""
+            s = self.snapshot()
+            lane, tasks = stage_goal(s, uid, LANE), {k: task_named(s, uid, k) for k in LANE_TASKS}
+            live = [k for k in LANE_TASKS if live_pod(s, (execution(tasks[k], 'stageExecution') or {}).get('jobUID'))]
+            full = lane and dict(status='False', reason='StageDispatchHeld', message=f'ancestor Stage {lane["metadata"]["name"]} {CAPACITY_FULL}')
+            waiting = [k for k in LANE_TASKS if not execution(tasks[k], 'stageExecution') and status_of(tasks[k], 'StageDispatchReady') == full]
+            return (s, live, waiting) if len(live) == 2 and len(waiting) == 1 else None
+        s, (exhausted, running), (queued,) = self.observe(
+            P, 'work-in-flight', 'two lane executors run while the third Task waits for a slot', 'billing fault window', window,
+            self.budget(P, 'billing fault window'), uid)
+        before = {k: identity(work_of(s, uid, k)) for k in (exhausted, running)}
+        # Everything the Project owns now. Until the resume, any other execution or Job started under the halt.
+        state.update(exhausted=exhausted, running=running, queued=queued, before=before[exhausted],
+                     executions=sorted(base.executions(s, uid)), jobs=sorted(owned_jobs(s, uid)))
+        self.record(P, 'work-in-flight', not any(e['settled'] for e in before.values()),
+                    'two independent executors run unsettled, and a third independent Task has no execution and is held only by the executor limit',
+                    exhausted=dict(task=exhausted, execution=before[exhausted]), running=dict(task=running, execution=before[running]),
+                    queued=dict(task=queued, dispatch=status_of(task_named(s, uid, queued), 'StageDispatchReady')),
+                    executions=state['executions'], jobs=state['jobs'])
+
+        self.provider(exhausted, exhausted=True)
+        self.release(exhausted + '.executor')
+
+        def crossing(s):
+            """What each process the refusal crossed says about it: the fixture, that Pod's credproxy and its worker."""
+            stub = worker_stub(s, before[exhausted]['jobUID'])
+            return dict(refusals=[v for v in self.fault_events() if v.get('kind') == 'credit-exhausted'],
+                        credproxy=self.credproxy_marks(stub['pod']) if stub else [], worker=stub)
+
+        def halted():
+            s = self.snapshot()
+            return s if status_of(self.project(name, s), 'BillingHalt')['status'] == 'True' else None
+        try:
+            s = self.observe(P, 'billing-halted', 'the Project halts on exhausted credit', 'billing halt', halted, OUTCOME_SECONDS)
+        except Failure:
+            # Teardown removes the Pod, so keep where the signal was lost first.
+            with contextlib.suppress(Failure):
+                self.event('billing-halt-missing', **crossing(self.snapshot()))
+            raise
+        state['halted'] = True
+        halt = status_of(self.project(name, s), 'BillingHalt')
+        advertised = advertised_billing(halt['message'])
+        in_flight = work_of(s, uid, running)
+        self.record(P, 'billing-halted', halt['reason'] == 'CreditBalanceTooLow'
+                    and advertised == dict(execution=before[exhausted]['id'], command=['tide', 'resume', name, '--billing', '--project-uid', uid])
+                    and in_flight['id'] == before[running]['id'] and not in_flight.get('settled') and bool(live_pod(s, before[running]['jobUID'])),
+                    'BillingHalt is True with CreditBalanceTooLow, names the refused execution and the resume command with this Project UID, '
+                    'and the other executor still runs',
+                    halt=halt, advertised=advertised, running=identity(in_flight))
+        seen = crossing(s)
+        stub = seen['worker']
+        requests = self.hold_watermark(exhausted + '.executor')
+        self.record(P, 'provider-exhausted', seen['refusals'] == [dict(event='fixture-fault', kind='credit-exhausted', task=exhausted)]
+                    and seen['credproxy'] == [CREDPROXY_MARK] and stub['exitCode'] == 1 and stub['reason'].startswith(WORKER_MARK),
+                    'the fixture refused one request, the credproxy of that Pod classified it, and the worker reported the billing marker',
+                    **seen, requests=requests)
+
+        self.release(running + '.executor')
+
+        def accounted():
+            """The refused and the running executor both settled, and the archive agrees with the Project charge."""
+            s = self.snapshot()
+            project = self.project(name, s)
+            if not quiet(s, project):
+                return None
+            receipts, _ = self.receipts(uid)
+            result = settlement(s, project, receipts)
+            return None if result['errors'] else (s, receipts, result)
+        s, receipts, result = self.observe(P, 'running-settled', 'the running executor settles its charge under the halt',
+                                           'running settlement', accounted, SETTLE_SECONDS)
+        after, refused = identity(work_of(s, uid, running)), identity(work_of(s, uid, exhausted))
+        archived = [r['execution'] for r in receipts if r['kind'] == 'task-settlements'
+                    and r['owner'].get('uid') == task_named(s, uid, running)['metadata']['uid']]
+        self.record(P, 'running-settled', after['state'] == 'Completed' and after['settled'] is True
+                    and (after['id'], after['jobUID']) == (before[running]['id'], before[running]['jobUID'])
+                    and type(after['settledCostCents']) is int and [(e['id'], e['settledCostCents']) for e in archived] == [(after['id'], after['settledCostCents'])]
+                    and refused['state'] == 'Failed' and refused['settled'] is True
+                    and status_of(self.project(name, s), 'BillingHalt') == halt,
+                    'the executor running at the halt completes as the same execution and archives its own charge while the halt stands',
+                    before=before[running], after=after, refused=refused, settlement=result)
+
+        def held():
+            """Both kinds of held work name the halt, so the quiet window is not merely idle."""
+            s = self.snapshot()
+            check, dispatch = status_of(task_named(s, uid, running), 'StageCheckReady'), status_of(task_named(s, uid, queued), 'StageDispatchReady')
+            expected = f'Project {name} has {BILLING_HOLD}'
+            return dict(check=check, dispatch=dispatch) if check['reason'] == 'StageCheckHeld' and dispatch['reason'] == 'StageDispatchHeld' \
+                and expected in check['message'] and expected in dispatch['message'] else None
+        holds = self.observe(P, 'quiet-while-halted', 'the settled Task check and the queued executor are held by the halt', 'billing holds', held, STEP_SECONDS)
+
+        def dispatched():
+            s = self.snapshot()
+            return dict(started=started_since(s, uid, self.context()), halt=status_of(self.project(name, s), 'BillingHalt'))
+        still = self.unchanged('dispatch under the billing halt', dispatched)
+        final = dispatched()
+        self.record(P, 'quiet-while-halted', still['unchanged'] and final == dict(started=None, halt=halt),
+                    'with a check and an executor ready and held by the halt, no Stage, Task, check or outcome Job or execution starts',
+                    holds=holds, quiet=still, final=final)
+
+        # A real UID of this run that is not the Project's.
+        wrong = stage_goal(self.snapshot(), uid, LANE)['metadata']['uid']
+        code, output = self.tide('resume', name, '--billing', '--project-uid', wrong)
+        after = self.project(name)
+        self.record(P, 'wrong-uid-refused', code != 0 and f'is {uid}, which is not incarnation {wrong}' in output
+                    and status_of(after, 'BillingHalt') == halt and BILLING_RESUMED_AT not in after['metadata'].get('annotations', {}),
+                    'resume naming another UID exits nonzero for that reason and leaves the halt and the annotations untouched',
+                    wrongUID=wrong, exit=code, output=output, halt=status_of(after, 'BillingHalt'))
+
+        # The refused Task would now succeed, so only the product keeps it from being retried.
+        self.provider(exhausted, exhausted=False)
+        self.release(queued + '.executor')
+        code, output = self.tide(*advertised['command'][1:])
+        self.event('billing-resume', exit=code, output=output[:2000])
+
+        def resumed():
+            project = self.project(name)
+            return project if is_reason(project, 'BillingHalt', 'False', 'BillingResumed') else None
+        project = self.observe(P, 'exact-resume', 'the advertised command releases the halt', 'billing release', resumed, STEP_SECONDS)
+        stamp = project['metadata'].get('annotations', {}).get(BILLING_RESUMED_AT)
+        self.record(P, 'exact-resume', code == 0 and 'released the billing hold' in output and bool(stamp),
+                    'the command from the condition message exits 0, BillingHalt becomes False with BillingResumed and the resume time is stamped',
+                    command=advertised['command'], exit=code, output=output, halt=status_of(project, 'BillingHalt'), resumedAt=stamp)
+
+        s = self.observe(P, 'held-work-completed', 'the held work dispatches and is accepted', 'held work acceptance',
+                         lambda: (lambda s: s if all(task_accepted(task_named(s, uid, k)) for k in (running, queued)) else None)(self.snapshot()),
+                         self.budget(P, 'held work acceptance'), uid)
+        new = {'check of ' + running: check_of(s, uid, running), 'executor of ' + queued: work_of(s, uid, queued), 'check of ' + queued: check_of(s, uid, queued)}
+        self.record(P, 'held-work-completed', work_of(s, uid, running)['id'] == before[running]['id']
+                    and all(e and e['state'] == 'Completed' and e['id'] not in state['executions'] and e.get('jobUID')
+                            and e['jobUID'] not in state['jobs'] for e in new.values()),
+                    'the held check and the queued Task start only after the resume, complete, and both independent Tasks are accepted',
+                    executor=identity(work_of(s, uid, running)), started={k: identity(e) for k, e in new.items()})
+
+        snapshot, receipts, refs = self.final_accounting(P, name)
+        task, project = task_named(snapshot, uid, exhausted), self.project(name, snapshot)
+        owner, e, ready = task['metadata']['uid'], work_of(snapshot, uid, exhausted), status_of(task, 'StageReady')
+        attempts = [(r['kind'], r['execution'].get('id')) for r in receipts if r['owner'].get('uid') == owner]
+        jobs = sorted(j['metadata']['uid'] for j in project_jobs(snapshot, project) if any(o['uid'] == owner for o in j['metadata']['ownerReferences']))
+        acceptances = [r for r in refs if r.startswith(owner_prefix('task-acceptances', owner))]
+        refusals = [v for v in self.fault_events() if v.get('kind') == 'credit-exhausted']
+        later = self.hold_watermark(exhausted + '.executor')
+        self.record(P, 'exhausted-attempt-final', e['id'] == before[exhausted]['id'] and e['state'] == 'Failed' and e['attempt'] == before[exhausted]['attempt']
+                    and attempts == [('task-settlements', e['id'])] and set(jobs) <= {e['jobUID']} and not acceptances
+                    and not execution(task, 'stageCheckExecution') and (ready['status'], ready['reason']) == ('False', 'TaskExecutorFailed')
+                    and len(refusals) == 1 and requests is not None and later == requests
+                    and not stage_accepted(stage_goal(snapshot, uid, LANE)) and not stage_accepted(root_stage(snapshot, uid))
+                    and not project_accepted(project) and is_reason(project, 'BillingHalt', 'False', 'BillingResumed'),
+                    'the refused attempt stays the Task\'s only one, sends no further request, and neither it, its Stages nor the Project is accepted',
+                    execution=identity(e), ready=ready, receipts=attempts, jobs=jobs, acceptanceRefs=acceptances, refusals=refusals,
+                    requests=dict(atHalt=requests, final=later), lane=status_of(stage_goal(snapshot, uid, LANE), 'Ready'),
+                    root=status_of(root_stage(snapshot, uid), 'Ready'), project=status_of(project, 'StageReady'))
+
     # -- protocol
 
     def execute(self):
@@ -1790,7 +2075,7 @@ def budget_policy(policy):
 
 
 def plan(policy='alone'):
-    return dict(mode='INERT', liveActions='NOT RUN', roles=list(ROLES), totalSeconds=total_seconds(policy), budgetPolicy=budget_policy(policy),
+    return dict(mode='INERT', liveActions='NOT RUN', roles=list(ROLES), totalSeconds=total_seconds(policy, PROCEDURES), budgetPolicy=budget_policy(policy),
                 budgets={f'{p}/{w}': budget(p, w, policy) for p, w in COMPONENTS},
                 procedures={k: dict(project=v[0], goal=v[1], maxInfrastructureAttempts=v[2], checks=list(v[3])) for k, v in PROCEDURES.items()},
                 tournament=TOURNAMENT, roundJobs=ROUND_JOBS,
