@@ -103,6 +103,9 @@ LIMITS = {
 # contested window already outlasted; the wait only absorbs one status write.
 LIMIT_REASONS = dict(stages='ProjectCapacityExceeded', tasks='ProjectCapacityExceeded', edges='ProjectGraphEdgeLimitExceeded')
 PARKED_SECONDS = 60
+# A04's squatter parks the foreign Stage the same way: its Waiting condition
+# carries this reason and names the squatter's UID.
+A04_FOREIGN_REASON = 'PendingChildCollision'
 # Every limit Project's roots plan together, through the one fixture endpoint.
 # It grants a freed slot to whichever waiter polls first, in no order, so with
 # the reviewed 3 slots adm-4's stages-exact/x waited eight minutes behind later
@@ -611,8 +614,7 @@ class Admission(base.Qualification):
         self.save_ledger()
         before = material(foreign)
         code, output, _ = self.approve_current('a04', 'foreign', view['plan']['revision'], view['plan']['digest'])
-        collision = self.wait('foreign collision', lambda: self.logged(
-            stage['metadata']['creationTimestamp'], 'pending child identity or ownership collision', stage['metadata']['name']))
+        collision = self.parked(stage, A04_FOREIGN_REASON, foreign['metadata']['uid'])
 
         def observe():
             s = self.snapshot()
@@ -807,7 +809,7 @@ class Admission(base.Qualification):
                    dict(limit=limit, observed=observed, changed=changed, winners=winners, refusal=reasons), passed)
 
     def parked(self, stage, reason, message):
-        """The losing Stage's Waiting condition naming its bound, or None when none appears within PARKED_SECONDS."""
+        """The Stage's Waiting condition under reason naming message, or None when none appears within PARKED_SECONDS."""
         uid = stage['metadata']['uid']
 
         def published():
@@ -816,7 +818,7 @@ class Admission(base.Qualification):
             met = waiting.get('status') == 'True' and waiting.get('reason') == reason and message in waiting.get('message', '')
             return met and {k: waiting[k] for k in ('status', 'reason', 'message')}
         try:
-            return self.wait('parked loser ' + stage['metadata']['name'], published, PARKED_SECONDS)
+            return self.wait('parked ' + stage['metadata']['name'], published, PARKED_SECONDS)
         except Failure as error:
             if not str(error).startswith('timed out: '):
                 raise
