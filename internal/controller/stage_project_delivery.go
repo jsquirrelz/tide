@@ -124,15 +124,14 @@ func (r *ProjectReconciler) reconcileStageDelivery(ctx context.Context, observed
 	if project.UID != observed.UID || !project.DeletionTimestamp.IsZero() {
 		return stageadmission.ObservationChanged("project changed before delivery")
 	}
-	branch := project.Status.Git.BranchName
-	ref := plumbing.NewBranchReferenceName(branch)
+	ref := plumbing.NewBranchReferenceName(project.Status.Git.BranchName)
 	if d := project.Status.Delivery; d != nil && d.Commit == commit && commit != "" {
 		if err := r.removeFinishedDeliveryJobs(ctx, &project, ""); err != nil {
 			return err
 		}
 		return r.setDeliveryCondition(ctx, &project, metav1.ConditionTrue, tidev1.ReasonDelivered, commit, "the remote "+ref.String()+" names the accepted commit")
 	}
-	if !plumbing.IsHash(commit) || project.Spec.Git == nil || project.Spec.Git.RepoURL == "" || branch == "" || ref.Validate() != nil || !plumbing.IsHash(project.Status.Git.BaseSHA) || r.Deps.TidePushImage == "" {
+	if !r.deliverable(&project, commit) {
 		return r.parkDelivery(ctx, &project, tidev1.ReasonDeliveryUnavailable, commit, "the Project lacks a repository, run branch, base commit, accepted commit or tide-push image to deliver")
 	}
 	name := deliveryJobName(project.UID, commit)
@@ -142,13 +141,7 @@ func (r *ProjectReconciler) reconcileStageDelivery(ctx context.Context, observed
 	var job batchv1.Job
 	err := r.Get(ctx, client.ObjectKey{Namespace: project.Namespace, Name: name}, &job)
 	if apierrors.IsNotFound(err) {
-		if !r.StageDispatchEnabled {
-			return r.parkDelivery(ctx, &project, tidev1.ReasonDeliveryPaused, commit, "this manager blocks new Stage Job dispatch; delivery starts when it is enabled")
-		}
-		if err := r.Create(ctx, r.buildDeliveryJob(&project, commit)); err != nil && !apierrors.IsAlreadyExists(err) {
-			return fmt.Errorf("create delivery Job: %w", err)
-		}
-		return r.waitDelivery(ctx, &project, commit, name)
+		return r.startDelivery(ctx, &project, commit, name)
 	}
 	if err != nil {
 		return err
@@ -159,37 +152,73 @@ func (r *ProjectReconciler) reconcileStageDelivery(ctx context.Context, observed
 	if !isJobSucceeded(&job) && !isJobFailed(&job) {
 		return r.waitDelivery(ctx, &project, commit, name)
 	}
+	return r.settleDeliveryJob(ctx, &project, &job, commit)
+}
+
+// deliverable reports whether the Project names everything a delivery Job
+// needs: a repository, a valid run branch, the base and accepted commits, and
+// a tide-push image.
+func (r *ProjectReconciler) deliverable(project *tidev1.Project, commit string) bool {
+	branch := project.Status.Git.BranchName
+	return plumbing.IsHash(commit) && project.Spec.Git != nil && project.Spec.Git.RepoURL != "" && branch != "" &&
+		plumbing.NewBranchReferenceName(branch).Validate() == nil && plumbing.IsHash(project.Status.Git.BaseSHA) && r.Deps.TidePushImage != ""
+}
+
+// startDelivery creates the delivery Job unless this manager blocks new Stage
+// Job dispatch.
+func (r *ProjectReconciler) startDelivery(ctx context.Context, project *tidev1.Project, commit, name string) error {
+	if !r.StageDispatchEnabled {
+		return r.parkDelivery(ctx, project, tidev1.ReasonDeliveryPaused, commit, "this manager blocks new Stage Job dispatch; delivery starts when it is enabled")
+	}
+	if err := r.Create(ctx, r.buildDeliveryJob(project, commit)); err != nil && !apierrors.IsAlreadyExists(err) {
+		return fmt.Errorf("create delivery Job: %w", err)
+	}
+	return r.waitDelivery(ctx, project, commit, name)
+}
+
+// settleDeliveryJob acts on a finished delivery Job. A failure parks with the
+// most specific reason its matching result supports; a success is recorded
+// only from a matching result, after which the Job is removed.
+func (r *ProjectReconciler) settleDeliveryJob(ctx context.Context, project *tidev1.Project, job *batchv1.Job, commit string) error {
+	name := job.Name
+	ref := plumbing.NewBranchReferenceName(project.Status.Git.BranchName)
 	envelope, read := readJobPushEnvelope(ctx, r.Client, project.Namespace, name)
-	matches := read && envelope.Kind == deliveryEnvelopeKind && envelope.ProjectUID == string(project.UID) && envelope.Branch == branch && envelope.HeadSHA == commit
-	if isJobFailed(&job) {
-		reason := tidev1.ReasonDeliveryFailed
-		for _, c := range job.Status.Conditions {
-			if c.Type == batchv1.JobFailed && c.Status == corev1.ConditionTrue && c.Reason == jobReasonDeadlineExceeded {
-				reason = tidev1.ReasonDeliveryTimedOut
-			}
-		}
-		if mapped, known := deliveryFailureReasons[envelope.Reason]; matches && known && reason != tidev1.ReasonDeliveryTimedOut {
-			reason = mapped
-		}
+	matches := read && envelope.Kind == deliveryEnvelopeKind && envelope.ProjectUID == string(project.UID) && envelope.Branch == project.Status.Git.BranchName && envelope.HeadSHA == commit
+	if isJobFailed(job) {
 		detail := "Job " + name + " failed"
 		if matches && envelope.Reason != "" {
 			detail += " (" + envelope.Reason + ")"
 		}
-		return r.parkDelivery(ctx, &project, reason, commit, detail+"; correct the cause, then delete the Job to retry")
+		return r.parkDelivery(ctx, project, deliveryFailureReason(job, envelope.Reason, matches), commit, detail+"; correct the cause, then delete the Job to retry")
 	}
 	if !matches || envelope.ExitCode != 0 || envelope.Reason != "" && envelope.Reason != deliveryAlreadyReason {
 		if !read && job.Status.CompletionTime != nil && time.Since(job.Status.CompletionTime.Time) < deliveryEnvelopeReadCutoff {
-			return r.waitDelivery(ctx, &project, commit, name)
+			return r.waitDelivery(ctx, project, commit, name)
 		}
-		return r.parkDelivery(ctx, &project, tidev1.ReasonDeliveryUnverified, commit, "Job "+name+" reported success without a matching delivery result; delete the Job to retry")
+		return r.parkDelivery(ctx, project, tidev1.ReasonDeliveryUnverified, commit, "Job "+name+" reported success without a matching delivery result; delete the Job to retry")
 	}
 	before := project.DeepCopy()
 	project.Status.Delivery = &tidev1.ProjectDelivery{Commit: commit, Ref: ref.String(), DeliveredAt: metav1.Now()}
-	setDeliveryConditionValue(&project, metav1.ConditionTrue, tidev1.ReasonDelivered, commit, "the remote "+ref.String()+" names the accepted commit")
-	if err := r.Status().Patch(ctx, &project, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
+	setDeliveryConditionValue(project, metav1.ConditionTrue, tidev1.ReasonDelivered, commit, "the remote "+ref.String()+" names the accepted commit")
+	if err := r.Status().Patch(ctx, project, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
 		return err
 	}
-	return client.IgnoreNotFound(r.Delete(ctx, &job, client.Preconditions{UID: &job.UID}, client.PropagationPolicy(metav1.DeletePropagationBackground)))
+	return client.IgnoreNotFound(r.Delete(ctx, job, client.Preconditions{UID: &job.UID}, client.PropagationPolicy(metav1.DeletePropagationBackground)))
+}
+
+// deliveryFailureReason is the Delivered reason for a failed delivery Job: a
+// deadline is DeliveryTimedOut, a known reason from a matching result maps
+// through deliveryFailureReasons, and anything else is DeliveryFailed.
+func deliveryFailureReason(job *batchv1.Job, envelopeReason string, matches bool) string {
+	for _, c := range job.Status.Conditions {
+		if c.Type == batchv1.JobFailed && c.Status == corev1.ConditionTrue && c.Reason == jobReasonDeadlineExceeded {
+			return tidev1.ReasonDeliveryTimedOut
+		}
+	}
+	if mapped, known := deliveryFailureReasons[envelopeReason]; matches && known {
+		return mapped
+	}
+	return tidev1.ReasonDeliveryFailed
 }
 
 func (r *ProjectReconciler) waitDelivery(ctx context.Context, project *tidev1.Project, commit, name string) error {

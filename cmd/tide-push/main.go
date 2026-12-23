@@ -358,6 +358,14 @@ const (
 	exitAuthFailed  = 12
 	exitNetwork     = 13
 
+	// Envelope reasons shared by push and deliver modes. The controller maps
+	// lease-rejected, leak-detected and auth-failed to condition reasons, so
+	// the wire values are fixed.
+	reasonInvalidBranch = "invalid-branch"
+	reasonLeakDetected  = "leak-detected"
+	reasonLeaseRejected = "lease-rejected"
+	reasonAuthFailed    = "auth-failed"
+
 	// Phase 34 D-06/D-09: new terminal outcomes for the integration-miss gate.
 	exitIntegrationMiss = 14
 	exitMergeConflict   = 15
@@ -506,7 +514,8 @@ func run(ctx context.Context, cfg pushConfig, _ io.Writer, stderr io.Writer) int
 		return runDeliver(ctx, cfg, stderr)
 	default:
 		fmt.Fprintf(stderr, "tide-push: unknown mode %q (want %s)\n", cfg.Mode,
-			"clone|push|worktree-checkout|task-attempt-checkout|task-check-checkout|stage-outcome-checkout|fetch-proposal|deliver")
+			"clone|push|worktree-checkout|task-attempt-checkout|task-check-checkout|"+
+				"stage-outcome-checkout|fetch-proposal|deliver")
 		return exitInvariant
 	}
 }
@@ -832,7 +841,7 @@ func runPush(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 		return exitGenericFail
 	}
 	if found {
-		writePushEnvelope(cfg, newHash.String(), exitLeakBlocked, "leak-detected", nil, 0, "")
+		writePushEnvelope(cfg, newHash.String(), exitLeakBlocked, reasonLeakDetected, nil, 0, "")
 		// IMPORTANT: do NOT log the diff or finding contents — they
 		// carry the matched secret value. Log only the count via the
 		// envelope reason field. The reconciler in plan 03-08 fires
@@ -916,6 +925,12 @@ func deleteNamedBranches(ctx context.Context, repo *gogit.Repository, branches [
 	return errors.Join(errs...)
 }
 
+// isProtectedBranch reports whether branch is a default branch no tide-push
+// mode may target (D-B6).
+func isProtectedBranch(branch string) bool {
+	return branch == "main" || branch == "master"
+}
+
 // validatePushInvariants checks the D-B6 never-targets-main guard, the
 // --branch presence invariant, and the W11 --commit-message presence
 // invariant. On any violation it writes the envelope + stderr message and
@@ -923,13 +938,13 @@ func deleteNamedBranches(ctx context.Context, repo *gogit.Repository, branches [
 func validatePushInvariants(cfg pushConfig, stderr io.Writer) (int, bool) {
 	// Invariant 1: D-B6 never-targets-main guard. The push Job is the
 	// policy enforcement point (per Phase 3 PATTERNS.md note).
-	if cfg.Branch == "main" || cfg.Branch == "master" {
-		writePushEnvelope(cfg, "", exitInvariant, "invalid-branch", nil, 0, "")
+	if isProtectedBranch(cfg.Branch) {
+		writePushEnvelope(cfg, "", exitInvariant, reasonInvalidBranch, nil, 0, "")
 		fmt.Fprintf(stderr, "tide-push: branch must not be %s (D-B6)\n", cfg.Branch)
 		return exitInvariant, true
 	}
 	if cfg.Branch == "" {
-		writePushEnvelope(cfg, "", exitInvariant, "invalid-branch", nil, 0, "")
+		writePushEnvelope(cfg, "", exitInvariant, reasonInvalidBranch, nil, 0, "")
 		fmt.Fprintf(stderr, "tide-push: push mode requires --branch\n")
 		return exitInvariant, true
 	}
@@ -1228,7 +1243,7 @@ func deriveEffectiveLease(
 		fmt.Fprintf(stderr,
 			"tide-push: observed remote tip %s for %s not found locally — external divergence, stale anchor %s rejected\n",
 			remoteTip, cfg.Branch, cfg.LastPushedSHA)
-		writePushEnvelope(cfg, newHash.String(), exitLeaseFailed, "lease-rejected", nil, 0, "")
+		writePushEnvelope(cfg, newHash.String(), exitLeaseFailed, reasonLeaseRejected, nil, 0, "")
 		return "", true, exitLeaseFailed
 	}
 
@@ -1251,7 +1266,7 @@ func deriveEffectiveLease(
 			"tide-push: observed remote tip %s for %s is not an ancestor of local HEAD — "+
 				"external divergence, stale anchor %s rejected\n",
 			remoteTip, cfg.Branch, cfg.LastPushedSHA)
-		writePushEnvelope(cfg, newHash.String(), exitLeaseFailed, "lease-rejected", nil, 0, "")
+		writePushEnvelope(cfg, newHash.String(), exitLeaseFailed, reasonLeaseRejected, nil, 0, "")
 		return "", true, exitLeaseFailed
 	}
 
@@ -1815,17 +1830,17 @@ func classifyPushError(err error) (int, string) {
 	// transport.ErrAuthorizationFailed (both wrapped by Push).
 	if errors.Is(err, transport.ErrAuthenticationRequired) ||
 		errors.Is(err, transport.ErrAuthorizationFailed) {
-		return exitAuthFailed, "auth-failed"
+		return exitAuthFailed, reasonAuthFailed
 	}
 	msg := strings.ToLower(err.Error())
 	switch {
 	case strings.Contains(msg, "stale info") ||
 		strings.Contains(msg, "non-fast-forward") ||
 		strings.Contains(msg, "force-with-lease"):
-		return exitLeaseFailed, "lease-rejected"
+		return exitLeaseFailed, reasonLeaseRejected
 	case strings.Contains(msg, "authentication") || strings.Contains(msg, "authorization") ||
 		strings.Contains(msg, "401") || strings.Contains(msg, "403"):
-		return exitAuthFailed, "auth-failed"
+		return exitAuthFailed, reasonAuthFailed
 	case strings.Contains(msg, "timeout") || strings.Contains(msg, "dial tcp") ||
 		strings.Contains(msg, "no such host"):
 		return exitNetwork, "network-timeout"

@@ -65,9 +65,14 @@ func DeliverCommit(ctx context.Context, repo *gogit.Repository, branch, commit, 
 		return true, nil
 	}
 	if found != (lease != "") || found && tip.String() != lease {
-		return false, fmt.Errorf("%w: origin %s is %s, lease %q", ErrDeliveryLeaseRejected, branch, tipName(tip, found), lease)
+		return false, fmt.Errorf("%w: origin %s is %s, lease %q",
+			ErrDeliveryLeaseRejected, branch, tipName(tip, found), lease)
 	}
-	opts := &gogit.PushOptions{RemoteName: "origin", RefSpecs: []config.RefSpec{config.RefSpec(commit + ":" + ref.String())}, Auth: basicAuth(pat)}
+	opts := &gogit.PushOptions{
+		RemoteName: "origin",
+		RefSpecs:   []config.RefSpec{config.RefSpec(commit + ":" + ref.String())},
+		Auth:       basicAuth(pat),
+	}
 	if lease != "" {
 		opts.RequireRemoteRefs = []config.RefSpec{config.RefSpec(lease + ":" + ref.String())}
 	}

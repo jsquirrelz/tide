@@ -132,7 +132,9 @@ func resumeSystem(ctx context.Context, c client.Client, ns, projectName, experim
 // from dispatches that started earlier, then sets the condition False. A
 // failure between the two writes leaves the hold in place; rerunning completes
 // it. Nothing is probed: the next exhausted dispatch halts the Project again.
-func resumeBilling(ctx context.Context, c client.Client, ns, projectName, projectUID string, now time.Time, out io.Writer) error {
+func resumeBilling(
+	ctx context.Context, c client.Client, ns, projectName, projectUID string, now time.Time, out io.Writer,
+) error {
 	if projectUID == "" {
 		return fmt.Errorf("billing resume requires --project-uid from the BillingHalt message")
 	}
@@ -149,7 +151,8 @@ func resumeBilling(ctx context.Context, c client.Client, ns, projectName, projec
 	if string(proj.UID) != projectUID {
 		return fmt.Errorf("tide: project %q is %s, which is not incarnation %s", projectName, proj.UID, projectUID)
 	}
-	if halt := meta.FindStatusCondition(proj.Status.Conditions, tidev1alpha3.ConditionBillingHalt); halt == nil || halt.Status == metav1.ConditionFalse {
+	halt := meta.FindStatusCondition(proj.Status.Conditions, tidev1alpha3.ConditionBillingHalt)
+	if halt == nil || halt.Status == metav1.ConditionFalse {
 		return fmt.Errorf("tide: project %q is not halted on billing; resume has nothing to do", projectName)
 	}
 	stamp := now.UTC().Format(time.RFC3339)
@@ -164,13 +167,16 @@ func resumeBilling(ctx context.Context, c client.Client, ns, projectName, projec
 	status := client.MergeFromWithOptions(proj.DeepCopy(), client.MergeFromWithOptimisticLock{})
 	meta.SetStatusCondition(&proj.Status.Conditions, metav1.Condition{
 		Type: tidev1alpha3.ConditionBillingHalt, Status: metav1.ConditionFalse, Reason: tidev1alpha3.ReasonBillingResumed,
-		ObservedGeneration: proj.Generation, Message: "Billing resumed by the operator at " + stamp + "; evidence from dispatches started earlier is ignored",
+		ObservedGeneration: proj.Generation,
+		Message: "Billing resumed by the operator at " + stamp +
+			"; evidence from dispatches started earlier is ignored",
 	})
 	if err := c.Status().Patch(ctx, &proj, status); err != nil {
 		return fmt.Errorf("release billing hold on project %s: %w", projectName, err)
 	}
 	if out != nil {
-		fmt.Fprintf(out, "tide: released the billing hold on project %q (%s); new dispatch may resume\n", projectName, projectUID)
+		fmt.Fprintf(out, "tide: released the billing hold on project %q (%s); new dispatch may resume\n",
+			projectName, projectUID)
 	}
 	return nil
 }
@@ -225,7 +231,8 @@ func newResumeCmd() *cobra.Command {
 	}
 	c.Flags().StringVar(&systemFlag, "system", "",
 		"Explicitly resume a halted SystemExperiment promotion by name (explicit target; never discovered)")
-	c.Flags().BoolVar(&billing, "billing", false, "Release the named Project's BillingHalt after refilling the provider account (requires --project-uid)")
+	c.Flags().BoolVar(&billing, "billing", false,
+		"Release the named Project's BillingHalt after refilling the provider account (requires --project-uid)")
 	c.Flags().StringVar(&target.ProjectUID, "project-uid", "", "Original Stage Project UID")
 	c.Flags().StringVar(&target.UID, "expected-uid", "", "Blocked verification owner UID")
 	c.Flags().StringVar(&target.StageUID, "stage-uid", "", "Stage UID for the admitted revision")

@@ -70,10 +70,12 @@ func runDeliverSteps(ctx context.Context, cfg pushConfig, pat string, stderr io.
 	case cfg.Workspace == "" || cfg.ProjectUID == "" || filepath.Base(cfg.ProjectUID) != cfg.ProjectUID:
 		fmt.Fprintf(stderr, "tide-push: deliver requires --workspace and --project-uid\n")
 		return exitInvariant, "invalid-request"
-	case cfg.Branch == "" || cfg.Branch == "main" || cfg.Branch == "master" || plumbing.NewBranchReferenceName(cfg.Branch).Validate() != nil:
+	case cfg.Branch == "" || isProtectedBranch(cfg.Branch) ||
+		plumbing.NewBranchReferenceName(cfg.Branch).Validate() != nil:
 		fmt.Fprintf(stderr, "tide-push: deliver requires a run --branch, got %q\n", cfg.Branch)
-		return exitInvariant, "invalid-branch"
-	case !plumbing.IsHash(cfg.DeliverCommit) || !plumbing.IsHash(cfg.BaseSHA) || cfg.LastPushedSHA != "" && !plumbing.IsHash(cfg.LastPushedSHA):
+		return exitInvariant, reasonInvalidBranch
+	case !plumbing.IsHash(cfg.DeliverCommit) || !plumbing.IsHash(cfg.BaseSHA) ||
+		cfg.LastPushedSHA != "" && !plumbing.IsHash(cfg.LastPushedSHA):
 		fmt.Fprintf(stderr, "tide-push: deliver requires --deliver-commit and --base-sha commits\n")
 		return exitInvariant, "invalid-request"
 	}
@@ -94,7 +96,7 @@ func runDeliverSteps(ctx context.Context, cfg pushConfig, pat string, stderr io.
 	if leaked {
 		// Never log the diff or finding: they carry the matched secret.
 		fmt.Fprintf(stderr, "tide-push: gitleaks: at least one finding in delivered history; refusing delivery\n")
-		return exitLeakBlocked, "leak-detected"
+		return exitLeakBlocked, reasonLeakDetected
 	}
 	already, err := pkggit.DeliverCommit(ctx, repo, cfg.Branch, cfg.DeliverCommit, cfg.LastPushedSHA, pat)
 	switch {
@@ -104,7 +106,7 @@ func runDeliverSteps(ctx context.Context, cfg pushConfig, pat string, stderr io.
 		return exitSuccess, ""
 	case errors.Is(err, pkggit.ErrDeliveryLeaseRejected):
 		fmt.Fprintf(stderr, "tide-push: deliver: %v\n", redactPAT(err.Error(), pat))
-		return exitLeaseFailed, "lease-rejected"
+		return exitLeaseFailed, reasonLeaseRejected
 	case errors.Is(err, pkggit.ErrDeliveryCommitNotOnBranch):
 		fmt.Fprintf(stderr, "tide-push: deliver: %v\n", err)
 		return exitInvariant, deliveryReasonNotOnBranch
