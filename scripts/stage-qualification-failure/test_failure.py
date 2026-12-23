@@ -993,7 +993,7 @@ class Budgets(unittest.TestCase):
         grace = const('internal/dispatch/podjob/jobspec.go', r'^\s*DefaultWallClockGraceSeconds = (\d+)$')
         activation = 60 * const('internal/controller/stage_job.go', r'^const stageJobActivationWindow = (\d+) \* time\.Minute$')
         iterations = const('internal/controller/stage_task_runtime.go', r'^\s*caps\.Iterations = (\d+)$')
-        recursion = const('cmd/tide-langgraph-verifier/verifier/agent.py', r'^RECURSION_LIMIT = (\d+)$')
+        rounds = const('cmd/tide-langgraph-verifier/verifier/agent.py', r'^MAX_MODEL_ROUNDS = (\d+)$')
         verification = failure.failure_project(target(), 'p', 'g')['spec']['stageDefaults']['verification']
         window = 60 * int(re.fullmatch(r'(\d+)m', verification['maxDuration']).group(1))
         lease = int(re.search(r'^  leaseDurationSeconds: (\d+)$', (repo / 'charts/tide/values.yaml').read_text(), re.M).group(1))
@@ -1007,8 +1007,8 @@ class Budgets(unittest.TestCase):
         tasks = failure.fixture.TASKS
         turns = max(max(tasks[k].executor_reads + 2 for k in ('left', 'early')), max(tasks[k].check_rounds + 2 for k in ('right', 'late')))
         self.assertLessEqual(turns, iterations)
-        # Each agent turn is a model step and a tool step, plus the graph's entry and exit.
-        self.assertLess(2 * turns + 2, recursion)
+        # The worker bounds model rounds, one per agent turn; its graph step limit derives from them.
+        self.assertLessEqual(turns, rounds)
         for hold, span in failure.HOLD_SPANS.items():
             with self.subTest(hold=hold):
                 self.assertLessEqual(span, lifetime)
