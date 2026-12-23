@@ -1,12 +1,18 @@
 """Offline checks for the default test loop's groups and tiering."""
 
+import argparse
 from pathlib import Path
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
+from unittest import mock
 
 if __package__:
-    from . import run_prelive, run_test_fast as fast
+    from . import run_driver_tests as drivers, run_prelive, run_test_fast as fast
 else:
+    import run_driver_tests as drivers
     import run_prelive
     import run_test_fast as fast
 
@@ -201,6 +207,61 @@ class Groups(unittest.TestCase):
         self.assertNotIn("label-filter", api)
         self.assertRegex(makefile, r"(?m)^test-stage-race:")
         self.assertRegex(makefile, r"(?m)^test-int-kind:")
+
+
+
+class Drivers(unittest.TestCase):
+    def test_every_shard_is_a_group(self):
+        commands = {name: command for name, command in by_name().items() if name.startswith("scripts-")}
+        self.assertEqual(len(commands), drivers.SHARDS)
+        for n in range(1, drivers.SHARDS + 1):
+            self.assertEqual(commands[f"scripts-{n}"][-2:], [str(fast.ROOT / "hack/scripts/run_driver_tests.py"),
+                                                            f"--shard={n}/{drivers.SHARDS}"])
+
+    def test_every_driver_directory_and_node_file_runs(self):
+        suites = drivers.python_suites()
+        stage = {path for path in (fast.ROOT / "scripts").glob("stage-*") if path.is_dir()}
+        self.assertLessEqual(stage, set(suites))
+        self.assertEqual(suites[-2:], [fast.ROOT / "hack/qualification", fast.ROOT / "hack/scripts"])
+        self.assertIn(fast.ROOT / "scripts/stage-workbench-qualification/test/contract.test.mjs", drivers.node_tests())
+
+    def test_a_driver_directory_without_tests_fails_closed(self):
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "scripts/stage-empty").mkdir(parents=True)
+            with mock.patch.object(drivers, "ROOT", Path(root)), self.assertRaises(SystemExit):
+                drivers.python_suites()
+
+    def test_shards_deal_each_test_once_from_any_offset(self):
+        items = list(range(23))
+        for offset in range(drivers.SHARDS):
+            shards = [drivers.dealt(items, shard, drivers.SHARDS, offset) for shard in range(drivers.SHARDS)]
+            self.assertEqual(sorted(sum(shards, [])), items)
+            self.assertLessEqual(max(map(len, shards)) - min(map(len, shards)), 1)
+            # The offset turns with the directory, so small suites start on different shards.
+            self.assertEqual([shard for shard in range(drivers.SHARDS)
+                              if drivers.dealt(["only"], shard, drivers.SHARDS, offset)], [offset])
+
+    def test_a_directory_runs_only_its_share_and_fails_on_a_failure_or_no_tests(self):
+        def run(source, shard):
+            with tempfile.TemporaryDirectory() as directory:
+                if source:
+                    (Path(directory) / "test_x.py").write_text(source)
+                return subprocess.run([sys.executable, "-B", str(fast.ROOT / "hack/scripts/run_driver_tests.py"),
+                                       f"--directory={directory}", f"--shard={shard}/2"],
+                                      capture_output=True, text=True)
+        source = ("import unittest\nclass T(unittest.TestCase):\n"
+                  "    def test_a(self): pass\n    def test_b(self): self.fail('b')\n")
+        passed, failed = run(source, 1), run(source, 2)
+        self.assertEqual((passed.returncode, failed.returncode), (0, 1))
+        self.assertIn("1 of 2 tests", passed.stdout)
+        self.assertIn("test_b", failed.stderr)
+        self.assertEqual(run("", 1).returncode, 1)
+
+    def test_shard_argument_is_bounded(self):
+        self.assertEqual(drivers.shard_argument("2/5"), (1, 5))
+        for value in ("0/5", "6/5", "x"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                drivers.shard_argument(value)
 
 
 class Shared(unittest.TestCase):

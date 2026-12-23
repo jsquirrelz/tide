@@ -189,11 +189,17 @@ jobs:
       # Regenerate the charts from kubebuilder Kustomize output to verify
       # `make helm` is reproducible — any drift between the committed charts/
       # tree and what helmify+augment produce fails the lint job.
-      - name: Check acceptance runner and release image inventory
-        run: python3 hack/scripts/test_acceptance_tools.py
+      - name: Setup Node (qualification driver tests)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
-      - name: Check the provider conformance driver offline
-        run: python3 -B hack/scripts/test_conformance_provider.py
+      # Every scripts/stage-* driver, hack/qualification and hack/scripts
+      # (acceptance runner, release image inventory, provider conformance
+      # driver, test-loop routing): the offline tests make test-fast runs as
+      # its scripts-* groups. They render the charts with the Helm installed above.
+      - name: Check the qualification drivers offline
+        run: python3 -B hack/scripts/run_driver_tests.py
 
       - name: Check pinned MCP qualification configuration and evidence
         run: |
