@@ -34,6 +34,7 @@ import (
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -519,6 +520,58 @@ func TestStagePlanningReportsProjectHaltAfterApproval(t *testing.T) {
 		}
 		if !reflect.DeepEqual(approved.Status.Approval, scope.Status.Approval) || !reflect.DeepEqual(approved.Status.PlannerExecution, scope.Status.PlannerExecution) || scope.Status.AdmittedRevision != nil || (attempt > 0 && scope.ResourceVersion != version) {
 			t.Fatal("hold changed authority or rewrote an unchanged observation")
+		}
+	}
+}
+
+func TestStagePlanningParksPendingChildCollisionAfterApproval(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	r, _, project, scope, tasks := configuredOutcomePreparation(t)
+	r.StageAdmissionEnabled = true
+	scope.Status.AdmittedRevision = nil
+	pending := scope.Status.PendingRevision
+	scope.Status.Approval = &tidev1.StageApprovalRecord{ProjectUID: string(project.UID), StageUID: string(scope.UID), Key: pending.Key, ArtifactHash: scope.Spec.Plan.Artifact.SHA256, EffectivePolicyDigest: pending.EffectivePolicyDigest, Actor: "reviewer", ApprovedAt: metav1.Now()}
+	meta.SetStatusCondition(&scope.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: "ApprovalRequired", ObservedGeneration: scope.Generation})
+	if err := r.Status().Update(ctx, scope); err != nil {
+		t.Fatal(err)
+	}
+	// A04's squatter: Stage-shaped, naming the pending revision and child key
+	// at the derived name, but controller-owned by nothing.
+	foreign := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: tasks[0].Namespace, Name: tasks[0].Name, UID: "foreign-task-uid"}, Spec: *tasks[0].Spec.DeepCopy()}
+	if err := r.Delete(ctx, tasks[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Create(ctx, foreign); err != nil {
+		t.Fatal(err)
+	}
+	squatted := foreign.DeepCopy()
+	for attempt := range 2 {
+		version := scope.ResourceVersion
+		err := r.publishRecoveredStagePlan(ctx, scope)
+		o, ok := stageadmission.OutcomeOf(err)
+		if !ok || o.Reason != stageadmission.PendingChildCollisionReason || o.After != 0 || !strings.Contains(err.Error(), "Task "+foreign.Name+" UID foreign-task-uid") {
+			t.Fatalf("squatted child is not a parked collision naming it: %v", err)
+		}
+		if result, exitErr := reconcileExit(ctrl.Result{}, err); exitErr != nil || result.RequeueAfter != parkedBackstop {
+			t.Fatalf("parked collision loops as an error: %+v %v", result, exitErr)
+		}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
+			t.Fatal(err)
+		}
+		ready := meta.FindStatusCondition(scope.Status.Conditions, "Ready")
+		if ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != stageadmission.PendingChildCollisionReason || !strings.Contains(ready.Message, "foreign-task-uid") {
+			t.Fatal("approved Stage still reports a stale hold", ready)
+		}
+		if scope.Status.AdmittedRevision != nil || (attempt > 0 && scope.ResourceVersion != version) {
+			t.Fatal("collision sealed or rewrote an unchanged observation")
+		}
+		var current tidev1.Task
+		if err := r.Get(ctx, client.ObjectKeyFromObject(foreign), &current); err != nil {
+			t.Fatal(err)
+		}
+		if current.UID != squatted.UID || current.ResourceVersion != squatted.ResourceVersion || len(current.OwnerReferences) != 0 {
+			t.Fatal("squatted child was adopted or changed", current.ObjectMeta)
 		}
 	}
 }

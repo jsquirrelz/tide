@@ -220,6 +220,10 @@ func TestContainingAdmissionChecksCompleteSeals(t *testing.T) {
 				if err == nil || view != nil {
 					t.Fatal("invalid containing admission returned a usable view")
 				}
+				if mutation == "owner" {
+					assertPendingChildCollision(t, err, "Stage "+stages[1].Name+" UID "+string(stages[1].UID))
+					return
+				}
 				requireObservationRace(t, err, mutation == "stale read" || mutation == "moved before list" || mutation == "moved Project")
 				return
 			}

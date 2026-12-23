@@ -60,7 +60,7 @@ func TestCurrentGraphSelectsRevisionAndRetainsHistory(t *testing.T) {
 
 func TestCurrentGraphRejectsCurrentMembershipCollisions(t *testing.T) {
 	t.Parallel()
-	for _, mutation := range []string{"digest", "future revision", "parent name", "owner UID", "duplicate key", "mode", "root conflict", "missing root binding"} {
+	for _, mutation := range []string{"digest", "future revision", "parent name", "owner UID", "unowned", "duplicate key", "mode", "root conflict", "missing root binding"} {
 		t.Run(mutation, func(t *testing.T) {
 			t.Parallel()
 			inventory := currentGraphFixture(t)
@@ -73,6 +73,8 @@ func TestCurrentGraphRejectsCurrentMembershipCollisions(t *testing.T) {
 				inventory.Tasks[0].Spec.StageRef.Name = "replaced"
 			case "owner UID":
 				inventory.Tasks[0].OwnerReferences[0].UID = "replaced"
+			case "unowned":
+				inventory.Tasks[0].OwnerReferences = nil
 			case "duplicate key":
 				other := inventory.Tasks[0].DeepCopy()
 				other.Name, other.UID = "other", "other-uid"
@@ -85,8 +87,14 @@ func TestCurrentGraphRejectsCurrentMembershipCollisions(t *testing.T) {
 			case "missing root binding":
 				inventory.Project.Status.StageRootPending = nil
 			}
-			if got, err := inventory.CurrentGraph(); got != nil || err == nil {
+			got, err := inventory.CurrentGraph()
+			if got != nil || err == nil {
 				t.Fatalf("invalid current membership accepted: %+v %v", got, err)
+			}
+			// A member claiming current membership without the parent's
+			// controller ownership parks under one reason naming both objects.
+			if mutation == "owner UID" || mutation == "unowned" {
+				assertPendingChildCollision(t, err, "Task "+inventory.Tasks[0].Name+" UID task-uid", "Stage "+inventory.Stages[0].Name+" UID root-uid")
 			}
 		})
 	}

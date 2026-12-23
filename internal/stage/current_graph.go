@@ -185,8 +185,8 @@ func (g *CurrentProjectGraph) appendCurrentChildren(parent currentGraphParent, m
 		if !member.object.GetDeletionTimestamp().IsZero() {
 			return nil, fmt.Errorf("current graph member is deleting")
 		}
-		if err := matchPendingOwner(member.object, parent.scope); err != nil {
-			return nil, err
+		if matchPendingOwner(member.object, parent.scope) != nil {
+			return nil, pendingChildCollision(member.object, parent.scope)
 		}
 		g.ResourceVersions[member.graph.Scope.UID] = member.object.GetResourceVersion()
 		graph := member.graph

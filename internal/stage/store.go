@@ -28,6 +28,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+// PendingChildCollisionReason is the Waiting reason of a parent whose pending
+// child name or current membership is held by an object it does not control.
+const PendingChildCollisionReason = "PendingChildCollision"
+
 // PendingChildStore provides guarded child creation, finalization and verification.
 // Reader must bypass
 // caches. CheckPending must revalidate the parent revision and the caller's
@@ -109,9 +113,32 @@ func matchPendingOwner(obj client.Object, ref tidev1alpha3.ScopeRef) error {
 	return nil
 }
 
+// pendingChildCollision parks admission on an object that holds a pending
+// child's name, or claims current membership, without the parent's controller
+// ownership. It is never adopted, changed or dispatched; only an operator
+// removing it clears the hold, which the parked backstop then observes.
+func pendingChildCollision(obj client.Object, parent tidev1alpha3.ScopeRef) error {
+	kind := "object"
+	switch obj.(type) {
+	case *tidev1alpha3.Stage:
+		kind = kindStage
+	case *tidev1alpha3.Task:
+		kind = kindTask
+	}
+	return Park(PendingChildCollisionReason, fmt.Errorf("pending child identity or ownership collision: %s %s UID %s is not controller-owned by %s %s UID %s",
+		kind, obj.GetName(), obj.GetUID(), parent.Kind, parent.Name, parent.UID))
+}
+
 func matchPendingChild(desired, current client.Object) error {
-	if current.GetName() != desired.GetName() || current.GetNamespace() != desired.GetNamespace() || current.GetUID() == "" || !current.GetDeletionTimestamp().IsZero() || !reflect.DeepEqual(current.GetOwnerReferences(), desired.GetOwnerReferences()) {
+	if current.GetName() != desired.GetName() || current.GetNamespace() != desired.GetNamespace() || current.GetUID() == "" || !current.GetDeletionTimestamp().IsZero() {
 		return fmt.Errorf("pending child identity or ownership collision")
+	}
+	if !reflect.DeepEqual(current.GetOwnerReferences(), desired.GetOwnerReferences()) {
+		owner := metav1.GetControllerOf(desired)
+		if owner == nil {
+			return fmt.Errorf("pending child identity or ownership collision")
+		}
+		return pendingChildCollision(current, tidev1alpha3.ScopeRef{Kind: owner.Kind, Name: owner.Name, UID: string(owner.UID)})
 	}
 	if task, ok := desired.(*tidev1alpha3.Task); ok {
 		observed, ok := current.(*tidev1alpha3.Task)
