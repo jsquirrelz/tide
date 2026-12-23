@@ -6,9 +6,11 @@ import tempfile
 import unittest
 
 if __package__:
-    from .run_stage_race import GO_CACHE_VOLUME, GO_MOD_VOLUME, STAGE_IMAGE, stage_command, summarize, watchdog_seconds
+    from .run_stage_race import (GO_CACHE_VOLUME, GO_MOD_VOLUME, STAGE_IMAGE, go_test_command, groups, summarize,
+                                 watchdog_seconds)
 else:
-    from run_stage_race import GO_CACHE_VOLUME, GO_MOD_VOLUME, STAGE_IMAGE, stage_command, summarize, watchdog_seconds
+    from run_stage_race import (GO_CACHE_VOLUME, GO_MOD_VOLUME, STAGE_IMAGE, go_test_command, groups, summarize,
+                                watchdog_seconds)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -65,9 +67,17 @@ class StageContainer(unittest.TestCase):
         self.assertIn(STAGE_IMAGE, builder)
         self.assertRegex(STAGE_IMAGE, r"@sha256:[0-9a-f]{64}$")
 
+    flags = ["-race", "-count=1", "-v", "-json", "-timeout=20m"]
+
+    def command(self, name, host=False):
+        _, args, extra = next(g for g in groups(12) if g[0] == name)
+        return go_test_command("/usr/bin/timeout", self.flags, args, Path("/repo"), "/mod", "stage-race-x", 12,
+                               extra, host=host)
+
     def test_runs_the_same_suite_offline_against_a_read_only_tree(self):
-        flags = ["-race", "-count=1", "-v", "-json", "-timeout=20m"]
-        command = stage_command("/usr/bin/timeout", flags, Path("/repo"), "/mod", "stage-race-x", 12)
+        flags = self.flags
+        command, env = self.command("stage")
+        self.assertEqual(env, {})
         joined = " ".join(command)
         self.assertEqual(command[:3], ["docker", "run", "--rm"])
         for part in ["--name stage-race-x", "--platform linux/amd64", "--network none", "--cpus 12",
@@ -86,10 +96,25 @@ class StageContainer(unittest.TestCase):
         with self.assertRaises(ValueError):
             watchdog_seconds(["-timeout=1.5m"])
 
-    def test_host_mode_keeps_the_local_command(self):
-        flags = ["-race", "-timeout=20m"]
-        command = stage_command("/usr/bin/timeout", flags, Path("/repo"), "/mod", "x", 12, host=True)
-        self.assertEqual(command, ["/usr/bin/timeout", "2400s", "go", "test", *flags, "./internal/stage/..."])
+    def test_controller_group_runs_in_the_same_container_without_envtest(self):
+        command, env = self.command("controller")
+        self.assertEqual(env, {})
+        joined = " ".join(command)
+        for part in ["--platform linux/amd64", "--network none", "--memory 4g", "-v /repo:/src:ro",
+                     "GOGC=250", STAGE_IMAGE]:
+            self.assertIn(part, joined)
+        self.assertNotIn("KUBEBUILDER_ASSETS", joined)
+        self.assertEqual(command[-11:], ["go", "test", *self.flags, "-parallel=12", "./internal/controller/...",
+                                         "-run", "^Test(Stage|Native)"])
+
+    def test_host_mode_keeps_the_local_commands(self):
+        command, env = self.command("stage", host=True)
+        self.assertEqual(command, ["/usr/bin/timeout", "2400s", "go", "test", *self.flags, "./internal/stage/..."])
+        self.assertEqual(env, {"GOMAXPROCS": "12", "GOFLAGS": "-p=12"})
+        command, env = self.command("controller", host=True)
+        self.assertEqual(command[:4], ["/usr/bin/timeout", "2400s", "go", "test"])
+        self.assertNotIn("docker", command)
+        self.assertEqual(env, {"GOMAXPROCS": "12", "GOFLAGS": "-p=12", "GOGC": "250"})
 
 
 if __name__ == "__main__":

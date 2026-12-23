@@ -1,13 +1,23 @@
 """Run both Stage race suites serially and retain each Go event stream.
 
-The Stage group runs in the shipping Go builder image on linux/amd64. The
-macOS race runtime intermittently crashes forked git children before exec,
-which fails tests without any race or assertion. Set STAGE_RACE_HOST=1 to run
-it on the host instead. The controller group needs host envtest binaries.
+Both groups run in the shipping Go builder image on linux/amd64, one after the
+other in their own container. The macOS race runtime intermittently crashes
+forked git children before exec, which fails tests without any race or
+assertion; the Stage and Stage/Native controller tests both fork git. Set
+STAGE_RACE_HOST=1 to run both groups on the host instead.
 
-The container keeps its Go build and module caches in named volumes, so only
-the first run pays for the cold race build. The module volume is filled
-offline from the host module cache. Remove both volumes to start cold.
+The controller group selects only plain Test(Stage|Native) functions. They use
+fake clients, not envtest; the envtest Ginkgo suite (TestAPIs) is not selected,
+so the container needs no KUBEBUILDER_ASSETS. Rejected: keeping the controller
+group on the host for envtest binaries it never loads, because two consecutive
+gate runs failed there with git segmentation faults.
+
+The containers share Go build and module caches in named volumes, so only the
+first run pays for the cold race build. The module volume is filled offline
+from the host module cache. Remove both volumes to start cold. Each container
+is limited to 4 GiB: the Docker VM on the reference host has under 8 GiB and
+other containers hold part of it. Rejected: running both groups at once, which
+would double the memory and split the CPUs that time-window tests rely on.
 """
 
 import json
@@ -106,12 +116,17 @@ def summarize(log, stderr, code, watchdog=1500):
     return status == "PASS", details
 
 
-def stage_command(timeout, flags, root, modcache, name, cpus, host=False):
-    suite = ["go", "test", *flags, "./internal/stage/..."]
+def go_test_command(timeout, flags, args, root, modcache, name, cpus, extra=None, host=False):
+    """Return the command and the environment to add to the caller's.
+
+    On the host the Go settings go to the child's environment; in the container
+    they are passed with -e and the host environment adds nothing.
+    """
+    suite = ["go", "test", *flags, *args]
     watchdog = f"{watchdog_seconds(flags)}s"
+    env = {**go_env(cpus), **(extra or {})}
     if host:
-        return [timeout, watchdog, *suite]
-    env = go_env(cpus)
+        return [timeout, watchdog, *suite], env
     env = {**env, "GOFLAGS": env["GOFLAGS"] + " -mod=readonly", "GOCACHE": "/gocache",
            "GOMODCACHE": "/gomod", "GOPROXY": "file:///mod/cache/download", "GOSUMDB": "off",
            "GOTOOLCHAIN": "local"}
@@ -123,7 +138,16 @@ def stage_command(timeout, flags, root, modcache, name, cpus, host=False):
         command += ["-e", f"{key}={value}"]
     # go.sum authenticates every module the offline download copies in.
     fill = "go mod download && exec \"$@\""
-    return [*command, STAGE_IMAGE, "timeout", watchdog, "sh", "-c", fill, "sh", *suite]
+    return [*command, STAGE_IMAGE, "timeout", watchdog, "sh", "-c", fill, "sh", *suite], {}
+
+
+def groups(cpus):
+    """Name, go test arguments after the shared flags, and extra Go settings."""
+    return [
+        ("stage", ["./internal/stage/..."], {}),
+        ("controller", [f"-parallel={cpus}", "./internal/controller/...", "-run", "^Test(Stage|Native)"],
+         {"GOGC": "250"}),
+    ]
 
 
 def container_cpus():
@@ -148,33 +172,26 @@ def main():
 
     host = os.environ.get("STAGE_RACE_HOST") == "1"
     if not host and not shutil.which("docker"):
-        raise SystemExit("Install Docker to run the Stage group on linux/amd64, or set STAGE_RACE_HOST=1.")
+        raise SystemExit("Install Docker to run the race groups on linux/amd64, or set STAGE_RACE_HOST=1.")
     flags = ["-race", "-count=1", "-v", "-json", f"-timeout={GO_TIMEOUT}"]
     modcache = "" if host else subprocess.check_output(["go", "env", "GOMODCACHE"], text=True).strip()
-    container = f"tide-{directory.name}"
-    cpus = os.cpu_count()
-    stage = stage_command(timeout, flags, Path.cwd(), modcache, container,
-                          cpus if host else container_cpus(), host=host)
+    cpus = os.cpu_count() if host else container_cpus()
     watchdog = watchdog_seconds(flags)
-    groups = [
-        ("stage", {} if host else None, stage),
-        ("controller", {"GOGC": "250"},
-         [timeout, f"{watchdog}s", "go", "test", f"-parallel={cpus}", *flags, "./internal/controller/...",
-          "-run", "^Test(Stage|Native)"]),
-    ]
     success = True
-    for name, extra, command in groups:
-        env = {} if extra is None else {**go_env(cpus), **extra}
+    for name, args, extra in groups(cpus):
+        container = f"tide-{directory.name}-{name}"
+        command, env = go_test_command(timeout, flags, args, Path.cwd(), modcache, container, cpus,
+                                       extra, host=host)
         log = directory / f"{name}.jsonl"
         stderr = directory / f"{name}.stderr"
         settings = " ".join(f"{k}={v}" for k, v in env.items())
-        report(f"{name}: {settings} {shlex.join(command)}")
+        report(f"{name}: " + " ".join(filter(None, [settings, shlex.join(command)])))
         start = time.monotonic()
         try:
             with log.open("w") as out, stderr.open("w") as err:
                 result = subprocess.run(command, env={**os.environ, **env}, stdout=out, stderr=err)
         finally:
-            if extra is None:
+            if not host:
                 subprocess.run(["docker", "rm", "-f", container], capture_output=True)
         ok, details = summarize(log, stderr, result.returncode, watchdog)
         report(f"{name}: {details}\n  elapsed: {time.monotonic() - start:.1f}s")
