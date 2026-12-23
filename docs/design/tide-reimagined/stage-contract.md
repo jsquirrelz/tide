@@ -224,7 +224,10 @@ Bounded status records hold pending/admitted revision bindings, current planner
 or verifier execution identity, current LoopStatus and current blockers/evidence
 refs. Retain history in artifacts/native records, not growing status arrays.
 Use existing condition vocabulary for billing/verification/budget/rescope holds
-and surface exact reasons. Failed children remain visible. Culling a required
+and surface exact reasons. Provider credit or quota exhaustion in any Stage
+dispatch role sets the Project's `BillingHalt`; only the operator's
+`tide resume <project> --billing --project-uid <uid>` clears it (stage-schema.md,
+"Provider billing halt"). Failed children remain visible. Culling a required
 child blocks the current acceptance until rescope explicitly changes the
 contract; it does not silently waive that child. Infrastructure retry, quality
 repair, integration retry and operator acceptance are distinct bounded actions.

@@ -1011,7 +1011,7 @@ Pure tests cover nested ceilings, historical unknown work, settlement, independe
 
 ### Inherited Task execution holds (2026-09-23)
 
-VerifyTaskExecutionHolds reads the Project, all containing Stages and the authoritative Task status. BillingHalt, FailureHalt, VerifyHalt, RescopeHold and Culled conditions block when True or Unknown; an older observed generation does not implicitly resume a hold. An explicit False (or absent condition) clears that condition. Project/Task VerifyHalted phase also blocks. Successful reads fence the complete ancestry before returning.
+See "Provider billing halt" below for what sets `BillingHalt`. VerifyTaskExecutionHolds reads the Project, all containing Stages and the authoritative Task status. BillingHalt, FailureHalt, VerifyHalt, RescopeHold and Culled conditions block when True or Unknown; an older observed generation does not implicitly resume a hold. An explicit False (or absent condition) clears that condition. Project/Task VerifyHalted phase also blocks. Successful reads fence the complete ancestry before returning.
 
 Normal Task reconciliation publishes ExecutionHoldsClear with the blocking scope and condition, separately from containing admission, approval and capacity. Task status supplied by a caller cannot hide a stored hold, even if it carries the current UID/resourceVersion. This checker does not mutate holds or implement operator resume. It does not check budget headroom, import completion, capabilities or accepted prerequisites; dispatch must recheck all gates under the Project Lease.
 
@@ -1942,3 +1942,58 @@ records with synthetic API charge acknowledgements and Job identities. They do
 not qualify live repair dispatch, original Project debit or Lease ownership,
 loop-wide financial admission, Stage acceptance or A01. The packet is
 [stage-verification-loop-repair-cohort.json](evidence/stage-verification-loop-repair-cohort.json).
+
+### Provider billing halt (2026-12-23)
+
+Provider credit or quota exhaustion sets `BillingHalt=True` (reason
+`CreditBalanceTooLow`) on the Project, holding every new Stage dispatch while
+running work settles. The signal crosses three boundaries, each reading only
+the one before it:
+
+1. credproxy's route classifier (`IsBillingExhaustion` in
+   `internal/credproxy/providers.go`) is the only reader of provider error
+   shapes. It marks the real classified response, and every response its
+   per-pod latch short-circuits afterwards, with `X-Tide-Billing-Halt: true`.
+2. The worker searches a failed model call's exception cause chain for that
+   header on the provider SDK's response and starts `EnvelopeOut.Reason` with
+   `billing-halt:`. `pkg/dispatch/testdata/billing_halt_golden.json` pins the
+   header and prefix for both languages.
+3. Each Stage completion path (planner, Task executor, Task check, Stage
+   outcome) passes its authenticated output, after the stopped-execution and
+   retained-input checks, to `haltProjectOnBillingExhaustion`. It re-reads the
+   Project, requires the UID the owner pins, and patches the condition with an
+   optimistic lock. A changed Project fails the completion step, which retries.
+   The failed attempt settles its own charge as before; the halt never
+   replaces settlement.
+
+Evidence from a dispatch that started before the Project's
+`tideproject.k8s/billing-resumed-at` annotation is stale and ignored. A missing
+dispatch time or an unparseable annotation stamps the halt. `tide resume
+<project> --billing --project-uid <uid>` stamps the annotation, then sets the
+condition False (`BillingResumed`). The existing hold readers treat True or
+Unknown as held and False as cleared. The annotation uses the operator's clock;
+a skew larger than the gap between resume and the next dispatch could hide one
+exhaustion, and the following dispatch halts again.
+
+Alternatives considered and rejected:
+
+- **Match provider wording in the reason** (the removed hierarchy's
+  `"credit balance"` substring). Provider messages change without notice, the
+  OpenAI quota and rate-limit errors share HTTP 429, and the match would put a
+  second provider-specific classifier in the controller.
+- **Add a `terminalReason` value.** The five-value enum is closed and
+  validated by both languages; a billing outcome is still a tool failure, and
+  the prefix is additive on a free-text field.
+- **Have credproxy write the halt.** credproxy runs inside the dispatch pod
+  with no Kubernetes credentials by design; giving it Project write access
+  would widen the pod's authority for one condition.
+- **Auto-clear by probing the provider balance.** A probe spends or needs
+  provider-specific endpoints, and a refilled account is an operator fact.
+
+`FailureHalt` still has no Stage setter. Its doc comments describe the removed
+hierarchy's trigger (first Task failure under a conservative Project
+`spec.failureProfile`), while Stage policy also carries
+`failure.profile: strict|conservative` resolved per leaf. Whether a Stage
+failure halt is Project-wide or scoped to the policy's subtree, and which
+failures count (executor, check, outcome, Unknown settlement), is unresolved, so
+no Stage path sets it.

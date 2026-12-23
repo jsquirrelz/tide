@@ -299,21 +299,25 @@ const (
 
 // Phase 13 condition + reason vocabulary — provider billing halt (HALT-01).
 const (
-	// ConditionBillingHalt — provider returned a credit-exhaustion 400;
+	// ConditionBillingHalt — a provider reported exhausted credit or quota;
 	// new dispatch is halted project-wide until the operator refills credits
-	// and runs `tide resume`. Set by reconciler billing classifier on Project;
-	// read by all five dispatch gates; cleared by tide resume. Phase 13 HALT-01.
+	// and runs `tide resume <project> --billing --project-uid <uid>`. Set on
+	// the Project from authenticated Stage dispatch output carrying the
+	// worker's billing marker (haltProjectOnBillingExhaustion); read by every
+	// Stage execution hold. Phase 13 HALT-01.
 	ConditionBillingHalt = "BillingHalt"
 
-	// ReasonCreditBalanceTooLow — Anthropic API returned HTTP 400 with
-	// "credit balance" in the error body. Set on Project by the reconciler
-	// billing classifier.
+	// ReasonCreditBalanceTooLow — a Stage dispatch failed on a provider
+	// response that credproxy classified as credit or quota exhaustion.
 	ReasonCreditBalanceTooLow = "CreditBalanceTooLow"
 
-	// AnnotationBillingResumedAt — RFC3339 timestamp stamped by `tide resume`
-	// when clearing the BillingHalt condition. Consumed by the reconciler
-	// backstop (setBillingHaltIfNeeded) to ignore billing evidence from Jobs
-	// created before the resume timestamp.
+	// ReasonBillingResumed — the operator released BillingHalt with
+	// `tide resume <project> --billing --project-uid <uid>`.
+	ReasonBillingResumed = "BillingResumed"
+
+	// AnnotationBillingResumedAt — RFC3339 timestamp stamped by `tide resume
+	// --billing` before clearing the BillingHalt condition. The controller
+	// ignores billing evidence from dispatches that started before it.
 	AnnotationBillingResumedAt = "tideproject.k8s/billing-resumed-at"
 )
 

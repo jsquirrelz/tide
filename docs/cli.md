@@ -342,6 +342,21 @@ A bare Project name resumes nothing — Stage recovery is always target-exact.
 `--system <experiment>` releases a SystemExperiment's sticky eval-budget halt
 instead.
 
+A `BillingHalt=True` condition on the Project means a provider reported
+exhausted credit or quota; new dispatch is held project-wide while running
+work settles. Refill the provider account, then run the command its message
+prints:
+
+```bash
+tide resume my-project --namespace team --billing --project-uid "$PROJECT_UID"
+```
+
+The command refuses a replaced Project (different UID) and a Project that is
+not halted. It stamps `tideproject.k8s/billing-resumed-at` before setting the
+condition False, so billing evidence from dispatches that started earlier
+cannot halt the Project again. Nothing probes the provider: the next exhausted
+dispatch halts it again.
+
 ### 3.10 `rescope` — replace a Stage revision
 
 Push the complete replacement Stage proposal to a branch of the Project

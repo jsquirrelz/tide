@@ -1217,7 +1217,7 @@ def main(
             )
         except Exception as exc:  # noqa: BLE001 — fail-closed: any other planner agent-loop failure is a structured, nonzero exit
             return _fail(
-                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage),
+                resolved_in_path, stub_path, _agent_error_reason(exc), usage=_assemble_usage(env, raw_usage),
                 terminal_reason=_loop_terminal_reason(exc), stage_env=env,
             )
         return _handle_planner_result(
@@ -1240,7 +1240,7 @@ def main(
             result_text = run_agent_fn(model, prompt, role=role, level=env.level, usage_sink=raw_usage)
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
             return _fail(
-                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage),
+                resolved_in_path, stub_path, _agent_error_reason(exc), usage=_assemble_usage(env, raw_usage),
                 terminal_reason=_loop_terminal_reason(exc), stage_env=env,
             )
         return _handle_executor_result(
@@ -1294,7 +1294,7 @@ def main(
             )
         except Exception as exc:  # noqa: BLE001 — fail-closed: any reduce agent-loop failure is a structured, nonzero exit
             return _fail(
-                resolved_in_path, stub_path, f"agent-error: {exc}", usage=_assemble_usage(env, raw_usage),
+                resolved_in_path, stub_path, _agent_error_reason(exc), usage=_assemble_usage(env, raw_usage),
                 terminal_reason=_loop_terminal_reason(exc), stage_env=env,
             )
         return _handle_reduce_result(
@@ -1322,7 +1322,7 @@ def main(
             # Preserve them and let settlement apply the reservation floor.
             usage["costUnknown"] = True
         return _fail(
-            resolved_in_path, stub_path, "inference transport failed" if failure else f"agent-error: {exc}",
+            resolved_in_path, stub_path, "inference transport failed" if failure else _agent_error_reason(exc),
             usage=usage, terminal_reason=_loop_terminal_reason(exc), stage_env=env, check_failure=failure,
         )
 
@@ -1452,6 +1452,41 @@ def main(
         usage=usage,
     )
     return 0
+
+
+# credproxy's route classifier marks a provider credit or quota exhaustion with
+# this response header; the controller halts the Project on a failure reason
+# that starts with the prefix. pkg/dispatch/testdata/billing_halt_golden.json
+# pins both against the Go side.
+BILLING_HALT_HEADER = "X-Tide-Billing-Halt"
+BILLING_HALT_REASON_PREFIX = "billing-halt:"
+
+
+def _billing_exhausted(exc: BaseException) -> bool:
+    """Provider SDK status errors keep their HTTP response; LangChain may wrap
+    them, so the whole cause chain is searched. Only the credproxy header
+    counts, never provider wording."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        headers = getattr(getattr(current, "response", None), "headers", None)
+        if headers is not None:
+            try:
+                value = headers.get(BILLING_HALT_HEADER) or headers.get(BILLING_HALT_HEADER.lower())
+            except Exception:  # noqa: BLE001 — an unreadable header is no evidence
+                value = None
+            if isinstance(value, str) and value.strip().lower() == "true":
+                return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
+def _agent_error_reason(exc: BaseException) -> str:
+    """The failure reason of a model-calling loop, marked when the provider
+    reported exhausted credit so the controller holds all new Project work."""
+    reason = f"agent-error: {exc}"
+    return f"{BILLING_HALT_REASON_PREFIX} {reason}" if _billing_exhausted(exc) else reason
 
 
 def _loop_terminal_reason(exc: BaseException) -> str:

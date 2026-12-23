@@ -62,6 +62,10 @@ ENVELOPE_OUT_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "
 # unit speed instead of silently drifting.
 ENVELOPE_IN_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "envelope_in_golden.json"
 
+# The credproxy billing marker and the EnvelopeOut.Reason prefix the controller
+# halts a Project on — pkg/dispatch/billing_test.go's TestBillingHaltGolden.
+BILLING_HALT_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "billing_halt_golden.json"
+
 # D-10: the redact-then-truncate golden fixture. Its Go reader went with
 # internal/reporter; only test_tracing.py reads it now.
 MESSAGE_REDACTION_GOLDEN_FIXTURE = (

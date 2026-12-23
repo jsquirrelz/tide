@@ -2,6 +2,28 @@
 
 Note 2026-12-22: the legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). Entries below are dated history and are not rewritten. Where one describes legacy coexistence, legacy execution under the switches, rollback to legacy mode or a legacy read adapter, none of that exists now: Stages are the only execution model and the switches are an operator pause. Stage CLI commands now fence with `--generation`; `--resource-version` is accepted and ignored.
 
+## December 23 — provider billing exhaustion halts the Project
+
+Gap: `BillingHalt` gated every Stage dispatch but nothing set it, so a
+Project whose provider ran out of credit kept dispatching into failures.
+credproxy now marks classified exhaustion responses with
+`X-Tide-Billing-Halt`, the worker prefixes the failure reason with
+`billing-halt:`, and every Stage completion path stamps `BillingHalt` on the
+UID-checked Project from authenticated output. `tide resume <project>
+--billing --project-uid <uid>` releases it (stage-schema.md, "Provider billing
+halt").
+
+RED first: `TestStageOutcomeCompletionHaltsProjectOnBillingExhaustion`
+(marked output; provider text alone and stale pre-resume evidence must not
+halt) failed with no halt before the wiring. Reverting the outcome call, or
+the executor call under `TestStageTaskExecutorBillingExhaustionHaltsProject`,
+turns each RED again. credproxy's `TestBillingLatch_ShortCircuitsAfterFirst400`
+failed before the real response carried the header; the worker's
+`billing-exhaustion` case failed before the cause-chain check and again with
+the check disabled. The planner and Task-check call sites have no dedicated
+test. No live proof yet: a real provider exhaustion through credproxy and the
+LangChain SDK error shape is unverified.
+
 ## December 23 final live sweep on `95bba873`
 
 Every active procedure and the representative coding workflow passed on

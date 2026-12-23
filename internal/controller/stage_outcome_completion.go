@@ -177,6 +177,10 @@ func (r *StageReconciler) completeStageOutcomeOutput(ctx context.Context, repo *
 	if err := check(ctx, terminal, out); err != nil {
 		return err
 	}
+	e := terminal.Status.VerificationExecution
+	if err := haltProjectOnBillingExhaustion(ctx, r.APIReader, r.Status(), terminal.Namespace, terminal.Spec.ProjectRef, e.ID, e.DispatchStartedAt, out); err != nil {
+		return err
+	}
 	if err := budget.RollUpVerifierUsage(ctx, r.Client, project, terminal, out.Usage, terminal.Status.VerificationExecution.ID); err != nil {
 		return err
 	}
