@@ -26,6 +26,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 // buildTestProxy constructs a Proxy wired to a fake upstream that captures
@@ -524,11 +526,16 @@ func TestBillingLatch_ShortCircuitsAfterFirst400(t *testing.T) {
 		return resp
 	}
 
-	// First request: hits upstream, gets billing 400, latch trips.
+	// First request: hits upstream, gets billing 400, latch trips. The real
+	// provider response carries the marker too, so the worker can classify
+	// the very first exhaustion without reading provider text.
 	resp1 := sendRequest()
 	resp1.Body.Close()
 	if resp1.StatusCode != http.StatusBadRequest {
 		t.Fatalf("first request: expected 400; got %d", resp1.StatusCode)
+	}
+	if resp1.Header.Get(dispatch.BillingHaltHeader) != "true" {
+		t.Errorf("expected %s: true on the classified upstream response; got %q", dispatch.BillingHaltHeader, resp1.Header.Get(dispatch.BillingHaltHeader))
 	}
 
 	// Second request: must NOT hit upstream (latch short-circuits).
@@ -848,6 +855,9 @@ func TestNonBilling400_DoesNotLatch(t *testing.T) {
 
 	r1 := sendRequest()
 	r1.Body.Close()
+	if r1.Header.Get(dispatch.BillingHaltHeader) != "" {
+		t.Errorf("a non-billing 400 carried %s=%q", dispatch.BillingHaltHeader, r1.Header.Get(dispatch.BillingHaltHeader))
+	}
 	r2 := sendRequest()
 	r2.Body.Close()
 

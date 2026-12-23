@@ -299,21 +299,25 @@ const (
 
 // Phase 13 condition + reason vocabulary — provider billing halt (HALT-01).
 const (
-	// ConditionBillingHalt — provider returned a credit-exhaustion 400;
+	// ConditionBillingHalt — a provider reported exhausted credit or quota;
 	// new dispatch is halted project-wide until the operator refills credits
-	// and runs `tide resume`. Set by reconciler billing classifier on Project;
-	// read by all five dispatch gates; cleared by tide resume. Phase 13 HALT-01.
+	// and runs `tide resume <project> --billing --project-uid <uid>`. Set on
+	// the Project from authenticated Stage dispatch output carrying the
+	// worker's billing marker (haltProjectOnBillingExhaustion); read by every
+	// Stage execution hold. Phase 13 HALT-01.
 	ConditionBillingHalt = "BillingHalt"
 
-	// ReasonCreditBalanceTooLow — Anthropic API returned HTTP 400 with
-	// "credit balance" in the error body. Set on Project by the reconciler
-	// billing classifier.
+	// ReasonCreditBalanceTooLow — a Stage dispatch failed on a provider
+	// response that credproxy classified as credit or quota exhaustion.
 	ReasonCreditBalanceTooLow = "CreditBalanceTooLow"
 
-	// AnnotationBillingResumedAt — RFC3339 timestamp stamped by `tide resume`
-	// when clearing the BillingHalt condition. Consumed by the reconciler
-	// backstop (setBillingHaltIfNeeded) to ignore billing evidence from Jobs
-	// created before the resume timestamp.
+	// ReasonBillingResumed — the operator released BillingHalt with
+	// `tide resume <project> --billing --project-uid <uid>`.
+	ReasonBillingResumed = "BillingResumed"
+
+	// AnnotationBillingResumedAt — RFC3339 timestamp stamped by `tide resume
+	// --billing` before clearing the BillingHalt condition. The controller
+	// ignores billing evidence from dispatches that started before it.
 	AnnotationBillingResumedAt = "tideproject.k8s/billing-resumed-at"
 )
 
@@ -433,6 +437,41 @@ const (
 	// commit under the Project's retained proposal reference, False with the
 	// fetch outcome otherwise. The message names the commit it describes.
 	ConditionStageProposalRetained = "StageProposalRetained"
+)
+
+// Stage result delivery vocabulary. After the Project is accepted, one
+// in-namespace tide-push Job per accepted commit pushes it to the Project
+// remote's run branch. Acceptance and delivery are distinct facts.
+const (
+	// ConditionDelivered — True when status.delivery names the accepted
+	// commit; False with the delivery outcome otherwise. Absent until the
+	// Project is accepted. The message names the commit it describes.
+	ConditionDelivered = "Delivered"
+
+	// ReasonDelivered — the remote run branch names the accepted commit.
+	ReasonDelivered = "Delivered"
+	// ReasonDeliveryPending — the delivery Job is running.
+	ReasonDeliveryPending = "DeliveryPending"
+	// ReasonDeliveryPaused — this manager blocks new Stage Job dispatch.
+	ReasonDeliveryPaused = "DeliveryPaused"
+	// ReasonDeliveryUnavailable — the Project lacks a repository, run branch,
+	// base commit or accepted commit to deliver.
+	ReasonDeliveryUnavailable = "DeliveryUnavailable"
+	// ReasonDeliveryLeaseRejected — the remote branch is not where the last
+	// delivery left it.
+	ReasonDeliveryLeaseRejected = "DeliveryLeaseRejected"
+	// ReasonDeliveryLeakDetected — the secret scan found a finding in the
+	// delivered history; nothing was pushed.
+	ReasonDeliveryLeakDetected = "DeliveryLeakDetected"
+	// ReasonDeliveryAuthFailed — the remote refused the Project credential.
+	ReasonDeliveryAuthFailed = "DeliveryAuthFailed"
+	// ReasonDeliveryTimedOut — the delivery Job exceeded its deadline.
+	ReasonDeliveryTimedOut = "DeliveryTimedOut"
+	// ReasonDeliveryFailed — the delivery Job failed for any other reason.
+	ReasonDeliveryFailed = "DeliveryFailed"
+	// ReasonDeliveryUnverified — the Job reported success without a matching
+	// result envelope.
+	ReasonDeliveryUnverified = "DeliveryUnverified"
 )
 
 // Phase 54 condition + reason vocabulary — recognized-but-not-enabled

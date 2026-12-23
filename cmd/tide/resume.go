@@ -17,7 +17,8 @@ limitations under the License.
 // resume.go — `tide resume` cobra command + testable seam.
 //
 // A stage/<name> or task/<name> target releases one exact Stage verification
-// hold (resume_stage.go) using the flags `tide watch` prints. --system writes
+// hold (resume_stage.go) using the flags `tide watch` prints. --billing with
+// --project-uid releases the Project's BillingHalt. --system writes
 // tideproject.k8s/resume-system=true on the named SystemExperiment. A bare
 // project name resumes nothing: Stage recovery is always target-exact.
 
@@ -28,10 +29,12 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -123,15 +126,67 @@ func resumeSystem(ctx context.Context, c client.Client, ns, projectName, experim
 	return nil
 }
 
+// resumeBilling releases BillingHalt on the exact Project incarnation the halt
+// message names, after the operator refilled the provider account. It first
+// stamps AnnotationBillingResumedAt so the controller ignores billing evidence
+// from dispatches that started earlier, then sets the condition False. A
+// failure between the two writes leaves the hold in place; rerunning completes
+// it. Nothing is probed: the next exhausted dispatch halts the Project again.
+func resumeBilling(ctx context.Context, c client.Client, ns, projectName, projectUID string, now time.Time, out io.Writer) error {
+	if projectUID == "" {
+		return fmt.Errorf("billing resume requires --project-uid from the BillingHalt message")
+	}
+	var proj tidev1alpha3.Project
+	if err := c.Get(ctx, types.NamespacedName{Namespace: ns, Name: projectName}, &proj); err != nil {
+		if apierrors.IsNotFound(err) {
+			return fmt.Errorf("tide: project %q not found in namespace %q", projectName, ns)
+		}
+		return fmt.Errorf("get project: %w", err)
+	}
+	if err := requireStageProject(&proj); err != nil {
+		return err
+	}
+	if string(proj.UID) != projectUID {
+		return fmt.Errorf("tide: project %q is %s, which is not incarnation %s", projectName, proj.UID, projectUID)
+	}
+	if halt := meta.FindStatusCondition(proj.Status.Conditions, tidev1alpha3.ConditionBillingHalt); halt == nil || halt.Status == metav1.ConditionFalse {
+		return fmt.Errorf("tide: project %q is not halted on billing; resume has nothing to do", projectName)
+	}
+	stamp := now.UTC().Format(time.RFC3339)
+	patch := client.MergeFromWithOptions(proj.DeepCopy(), client.MergeFromWithOptimisticLock{})
+	if proj.Annotations == nil {
+		proj.Annotations = map[string]string{}
+	}
+	proj.Annotations[tidev1alpha3.AnnotationBillingResumedAt] = stamp
+	if err := c.Patch(ctx, &proj, patch); err != nil {
+		return fmt.Errorf("stamp billing resume on project %s: %w", projectName, err)
+	}
+	status := client.MergeFromWithOptions(proj.DeepCopy(), client.MergeFromWithOptimisticLock{})
+	meta.SetStatusCondition(&proj.Status.Conditions, metav1.Condition{
+		Type: tidev1alpha3.ConditionBillingHalt, Status: metav1.ConditionFalse, Reason: tidev1alpha3.ReasonBillingResumed,
+		ObservedGeneration: proj.Generation, Message: "Billing resumed by the operator at " + stamp + "; evidence from dispatches started earlier is ignored",
+	})
+	if err := c.Status().Patch(ctx, &proj, status); err != nil {
+		return fmt.Errorf("release billing hold on project %s: %w", projectName, err)
+	}
+	if out != nil {
+		fmt.Fprintf(out, "tide: released the billing hold on project %q (%s); new dispatch may resume\n", projectName, projectUID)
+	}
+	return nil
+}
+
 // newResumeCmd constructs the cobra command for `tide resume`.
 func newResumeCmd() *cobra.Command {
 	var systemFlag string
+	var billing bool
 	var target stageadmission.VerificationTarget
 	c := &cobra.Command{
-		Use:   "resume <stage|task>/<name> | <project> --system <experiment>",
-		Short: "Release an exact Stage verification hold or resume a halted SystemExperiment",
+		Use:   "resume <stage|task>/<name> | <project> --billing --project-uid <uid> | <project> --system <experiment>",
+		Short: "Release an exact Stage verification hold, a Project billing hold, or a halted SystemExperiment",
 		Long: "For stage/<name> or task/<name>, review the retained verdict and use the exact flags " +
 			"from tide watch. Releasing the hold leaves independent acceptance pending.\n\n" +
+			"With --billing and the --project-uid from the BillingHalt message, release the Project's " +
+			"billing hold after refilling the provider account.\n\n" +
 			"With --system <experiment-name>, writes tideproject.k8s/resume-system=true " +
 			"on the named SystemExperiment — an explicit target, never discovered " +
 			"(55-08 hazard-fix). ConditionEvalBudgetHalt is STICKY: once a SystemExperiment " +
@@ -152,6 +207,12 @@ func newResumeCmd() *cobra.Command {
 			if ns == "" {
 				ns = "default"
 			}
+			if billing {
+				if systemFlag != "" || strings.Contains(args[0], "/") {
+					return fmt.Errorf("--billing takes a bare project name and cannot be combined with --system")
+				}
+				return resumeBilling(cmd.Context(), cl, ns, args[0], target.ProjectUID, time.Now(), cmd.OutOrStdout())
+			}
 			if strings.HasPrefix(args[0], "stage/") || strings.HasPrefix(args[0], "task/") ||
 				target != (stageadmission.VerificationTarget{}) {
 				if systemFlag != "" {
@@ -164,6 +225,7 @@ func newResumeCmd() *cobra.Command {
 	}
 	c.Flags().StringVar(&systemFlag, "system", "",
 		"Explicitly resume a halted SystemExperiment promotion by name (explicit target; never discovered)")
+	c.Flags().BoolVar(&billing, "billing", false, "Release the named Project's BillingHalt after refilling the provider account (requires --project-uid)")
 	c.Flags().StringVar(&target.ProjectUID, "project-uid", "", "Original Stage Project UID")
 	c.Flags().StringVar(&target.UID, "expected-uid", "", "Blocked verification owner UID")
 	c.Flags().StringVar(&target.StageUID, "stage-uid", "", "Stage UID for the admitted revision")

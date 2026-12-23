@@ -324,6 +324,9 @@ func (p *Proxy) Handler() (http.Handler, error) {
 			}
 			resp.Body = io.NopCloser(bytes.NewReader(body))
 			if classifier(resp.StatusCode, body) {
+				// The worker classifies its failed model call by this header,
+				// so the first exhaustion needs it as much as the latched ones.
+				resp.Header.Set(pkgdispatch.BillingHaltHeader, "true")
 				p.billingHalted.Store(true)
 				// stdlib log — credproxy must NOT import controller-runtime (providerfirewall boundary).
 				log.Printf("billing-halt: %s billing/quota exhaustion detected at credproxy (status=%d)", routePrefix, resp.StatusCode)
@@ -401,16 +404,15 @@ func (p *Proxy) Handler() (http.Handler, error) {
 		// BillingHalt Project condition (billing_halt.go), never this latch
 		// propagating between pods.
 		//
-		// WR-03 (Plan 13-05): the body DELIBERATELY carries no "credit
-		// balance" substring, so the REAL first 400/429 (which set this latch
-		// and whose message leads the subagent's stderr — EnvelopeOut.Reason
-		// is built from the head of stderr) stays the only billing evidence. A
-		// subagent container that restarts inside an already-latched pod sees
-		// this synthetic body as its first stderr error and must not read as a
-		// fresh credit exhaustion.
+		// The worker classifies by the BillingHaltHeader on this response and
+		// on the real classified one, never by body text, so the synthetic body
+		// carries no provider wording. A latched response is real evidence: an
+		// earlier response in this same pod was classified. The controller
+		// ignores evidence from a dispatch that started before the operator's
+		// last billing resume.
 		if p.billingHalted.Load() {
 			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("X-Tide-Billing-Halt", "true")
+			w.Header().Set(pkgdispatch.BillingHaltHeader, "true")
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = fmt.Fprint(w, `{"type":"error","error":{"type":"invalid_request_error",`+
 				`"message":"TIDE billing halt is active (cached at credproxy); upstream not contacted. `+

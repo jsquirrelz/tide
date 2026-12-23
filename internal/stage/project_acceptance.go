@@ -32,6 +32,10 @@ var ErrProjectAcceptancePending = errors.New("root Stage independent acceptance 
 // It grants no admission authority and creates no receipt or accounting entry.
 type ProjectAcceptance struct {
 	Roots []tidev1.StageArtifactRef
+	// Commit is the integration commit the root outcomes checked: the checked
+	// commit that contains every other root's. It is what delivery pushes,
+	// even if the integration branch has since moved.
+	Commit string
 }
 
 // ObserveAcceptedProject authenticates the root manifest and its complete UID
@@ -81,7 +85,7 @@ func ObserveAcceptedProject(ctx context.Context, reader client.Reader, repo *gog
 			if e == nil || e.State != plannerCompleted || !e.Settled || e.Output == nil {
 				return nil, ErrProjectAcceptancePending
 			}
-			ref, _, err := VerifyAcceptedStage(ctx, reader, observed, root)
+			ref, record, err := VerifyAcceptedStage(ctx, reader, observed, root)
 			// A settled outcome that did not accept (a repairable or blocked
 			// verdict) retains no receipt; the root has not been accepted yet.
 			if errors.Is(err, ErrStageAcceptanceMissing) {
@@ -91,6 +95,9 @@ func ObserveAcceptedProject(ctx context.Context, reader client.Reader, repo *gog
 				return nil, err
 			}
 			result.Roots = append(result.Roots, *ref)
+			if result.Commit, err = latestCheckedCommit(ctx, observed, result.Commit, record.CheckedCommit); err != nil {
+				return nil, err
+			}
 			if err := reads.observeCurrent(root); err != nil {
 				return nil, err
 			}
@@ -103,4 +110,20 @@ func ObserveAcceptedProject(ctx context.Context, reader client.Reader, repo *gog
 		}
 		return result, nil
 	})
+}
+
+// latestCheckedCommit returns whichever of two root checked commits contains
+// the other. Roots share one integration branch, so diverged checks are not
+// one accepted result and fail closed.
+func latestCheckedCommit(ctx context.Context, repo *gogit.Repository, current, next string) (string, error) {
+	if current == "" || current == next {
+		return next, nil
+	}
+	if contains, err := commitContains(ctx, repo, next, current); err != nil || contains {
+		return next, err
+	}
+	if contains, err := commitContains(ctx, repo, current, next); err != nil || contains {
+		return current, err
+	}
+	return "", fmt.Errorf("project acceptance root checks diverge: %s and %s", current, next)
 }

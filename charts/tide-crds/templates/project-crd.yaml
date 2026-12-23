@@ -1015,6 +1015,35 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              delivery:
+                description: |-
+                  Delivery records the accepted Stage result pushed to the Project remote.
+                  Acceptance and delivery stay distinct facts: StageReady reports
+                  acceptance; the Delivered condition and this record report the push. It
+                  is also the lease the next delivery requires the remote branch to match.
+                properties:
+                  commit:
+                    description: Commit is the accepted integration commit the remote
+                      branch names.
+                    pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                    type: string
+                  deliveredAt:
+                    description: DeliveredAt is when the controller verified the delivery
+                      Job's result.
+                    format: date-time
+                    type: string
+                  ref:
+                    description: 'Ref is the remote reference delivery updated: refs/heads/<run
+                      branch>.'
+                    maxLength: 255
+                    minLength: 12
+                    pattern: ^refs/heads/.+$
+                    type: string
+                required:
+                - commit
+                - deliveredAt
+                - ref
+                type: object
               git:
                 description: |-
                   Git records per-Project push state — branch name, last pushed SHA, and

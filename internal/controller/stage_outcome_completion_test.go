@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -316,5 +317,80 @@ func TestStageOutcomeCompletionAfterOriginalLoopExpiry(t *testing.T) {
 		if !e.Settled || e.SettledCostCents == nil || *e.SettledCostCents != 13 || p.Status.Budget.CostSpentCents != spent+13 || p.Status.Budget.PendingUsage != nil {
 			t.Fatal("original loop expiry blocked or duplicated completion charge")
 		}
+	}
+}
+
+// A provider that reports exhausted credit halts all new Project work until an
+// operator resumes it. Only the worker's billing marker on authenticated output
+// halts, never provider text, and evidence from a dispatch that started before
+// the last resume is stale. The failure settles its own charge either way.
+func TestStageOutcomeCompletionHaltsProjectOnBillingExhaustion(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name     string
+		reason   string
+		resumed  bool
+		wantHalt bool
+	}{
+		{name: "marked", reason: dispatch.BillingHaltReasonPrefix + " agent-error: Error code: 400", wantHalt: true},
+		{name: "provider text only", reason: "agent-error: Your credit balance is too low"},
+		{name: "resumed after dispatch", reason: dispatch.BillingHaltReasonPrefix + " agent-error: Error code: 400", resumed: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r, p, s, _ := terminalSyntheticOutcome(t)
+			ctx := context.Background()
+			path := filepath.Join(r.WorkspaceRoot, string(p.UID), "workspace", "envelopes", s.Status.VerificationExecution.ID, "out.json")
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out dispatch.EnvelopeOut
+			if err := json.Unmarshal(raw, &out); err != nil {
+				t.Fatal(err)
+			}
+			out.Reason = c.reason
+			if raw, err = json.Marshal(out); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if c.resumed {
+				p.Annotations = map[string]string{tidev1.AnnotationBillingResumedAt: s.Status.VerificationExecution.DispatchStartedAt.Add(time.Second).Format(time.RFC3339)}
+				if err := r.Update(ctx, p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			spent := p.Status.Budget.CostSpentCents
+			for range 2 {
+				if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(s), s); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(p), p); err != nil {
+				t.Fatal(err)
+			}
+			if e := s.Status.VerificationExecution; !e.Settled || e.State != stageExecutionFailed || p.Status.Budget.CostSpentCents != spent+13 {
+				t.Fatal("failed outcome did not settle its exact own charge")
+			}
+			halt := meta.FindStatusCondition(p.Status.Conditions, tidev1.ConditionBillingHalt)
+			if !c.wantHalt {
+				if halt != nil {
+					t.Fatalf("unmarked or stale evidence halted the Project: %+v", halt)
+				}
+				return
+			}
+			if halt == nil || halt.Status != metav1.ConditionTrue || halt.Reason != tidev1.ReasonCreditBalanceTooLow {
+				t.Fatalf("billing exhaustion did not halt the Project: %+v", halt)
+			}
+			for _, want := range []string{s.Status.VerificationExecution.ID, "tide resume " + p.Name + " --billing --project-uid " + string(p.UID)} {
+				if !strings.Contains(halt.Message, want) {
+					t.Fatalf("halt message %q lacks %q", halt.Message, want)
+				}
+			}
+		})
 	}
 }

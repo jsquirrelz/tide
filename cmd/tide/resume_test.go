@@ -15,6 +15,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -199,5 +200,56 @@ func TestResumeCmdRegistersSystemFlag(t *testing.T) {
 	}
 	if !strings.Contains(f.Usage, "SystemExperiment") {
 		t.Errorf("expected --system flag usage to mention SystemExperiment; got %q", f.Usage)
+	}
+}
+
+// A billing hold is released only for the exact Project incarnation named by
+// the halt message, and only while it holds. Release stamps the resume time
+// the controller fences older billing evidence with.
+func TestResumeBillingReleasesExactProject(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name, uid string
+		halted    bool
+		wantErr   string
+	}{
+		{name: "released", uid: "project-uid", halted: true},
+		{name: "replaced Project", uid: "other-uid", halted: true, wantErr: "is not incarnation other-uid"},
+		{name: "not halted", uid: "project-uid", wantErr: "not halted on billing"},
+		{name: "missing UID", halted: true, wantErr: "--project-uid"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := makeStageProject("my-project")
+			p.UID = "project-uid"
+			if c.halted {
+				meta.SetStatusCondition(&p.Status.Conditions, metav1.Condition{Type: tidev1alpha3.ConditionBillingHalt, Status: metav1.ConditionTrue, Reason: tidev1alpha3.ReasonCreditBalanceTooLow, Message: "held"})
+			}
+			cl := fake.NewClientBuilder().WithScheme(testScheme(t)).WithStatusSubresource(p).WithObjects(p).Build()
+			var out bytes.Buffer
+			err := resumeBilling(context.Background(), cl, "default", "my-project", c.uid, now, &out)
+			var got tidev1alpha3.Project
+			if getErr := cl.Get(context.Background(), client.ObjectKeyFromObject(p), &got); getErr != nil {
+				t.Fatal(getErr)
+			}
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("expected error containing %q; got %v", c.wantErr, err)
+				}
+				if _, stamped := got.Annotations[tidev1alpha3.AnnotationBillingResumedAt]; stamped {
+					t.Fatal("a refused resume stamped the Project")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Annotations[tidev1alpha3.AnnotationBillingResumedAt] != now.Format(time.RFC3339) {
+				t.Fatalf("resume time = %q", got.Annotations[tidev1alpha3.AnnotationBillingResumedAt])
+			}
+			halt := meta.FindStatusCondition(got.Status.Conditions, tidev1alpha3.ConditionBillingHalt)
+			if halt == nil || halt.Status != metav1.ConditionFalse || halt.Reason != tidev1alpha3.ReasonBillingResumed {
+				t.Fatalf("billing hold not released: %+v", halt)
+			}
+		})
 	}
 }

@@ -116,6 +116,9 @@ func (r *StageReconciler) settleStagePlannerOutput(ctx context.Context, expected
 	if err := check(ctx, terminal, next); err != nil {
 		return err
 	}
+	if err := haltProjectOnBillingExhaustion(ctx, r.APIReader, r.Status(), terminal.Namespace, terminal.Spec.ProjectRef, next.ID, next.DispatchStartedAt, out); err != nil {
+		return err
+	}
 	if err := budget.RollUpPlannerUsage(ctx, r.Client, project, terminal, out.Usage, next.ID); err != nil {
 		return err
 	}

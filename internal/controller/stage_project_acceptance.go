@@ -75,16 +75,31 @@ func (r *ProjectReconciler) setStageProjectConditions(project *tidev1.Project, r
 // this path; the original Project Lease serializes publication with writers.
 func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context, project *tidev1.Project) (ctrl.Result, error) {
 	result := ctrl.Result{RequeueAfter: 30 * time.Second}
-	if r.stageProjectAcceptanceCurrent(ctx, project) {
+	accepted, current := r.stageProjectAcceptanceCurrent(ctx, project)
+	if !current {
+		var err error
+		if accepted, err = r.publishStageProjectAcceptance(ctx, project); err != nil || accepted == nil {
+			return result, err
+		}
+	}
+	// Delivery follows acceptance and never feeds back into it.
+	if accepted == nil {
 		return result, nil
 	}
+	return result, r.reconcileStageDelivery(ctx, project, accepted.Commit)
+}
+
+// publishStageProjectAcceptance repeats the acceptance proof under the Project
+// Lease and publishes it. It returns the acceptance only when proven.
+func (r *ProjectReconciler) publishStageProjectAcceptance(ctx context.Context, project *tidev1.Project) (*stageadmission.ProjectAcceptance, error) {
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.SettlementReader, Writer: r.Client, Site: "project-acceptance"}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))
 	if errors.Is(err, stageadmission.ErrAdmissionLeaseBusy) {
-		return ctrl.Result{RequeueAfter: time.Second}, nil
+		return nil, stageadmission.Wait("LeaseContended", time.Second, err)
 	}
 	if err != nil {
-		return result, err
+		return nil, err
 	}
+	var accepted *stageadmission.ProjectAcceptance
 	err = lease.Run(ctx, func(ctx context.Context) error {
 		held, err := stageadmission.RepairVerificationHalt(ctx, r.SettlementReader, r.Status(), lease, project)
 		if err != nil {
@@ -94,8 +109,9 @@ func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context,
 			return r.observeStageVerificationHold(ctx, project, lease)
 		}
 		repo, proofErr := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
+		var acceptance *stageadmission.ProjectAcceptance
 		if proofErr == nil {
-			_, proofErr = stageadmission.ObserveAcceptedProject(ctx, r.SettlementReader, repo, project)
+			acceptance, proofErr = stageadmission.ObserveAcceptedProject(ctx, r.SettlementReader, repo, project)
 		}
 		var current tidev1.Project
 		if err := r.SettlementReader.Get(ctx, client.ObjectKeyFromObject(project), &current); err != nil {
@@ -116,9 +132,15 @@ func (r *ProjectReconciler) reconcileStageProjectAcceptance(ctx context.Context,
 		if errors.Is(proofErr, stageadmission.ErrProjectAcceptancePending) {
 			return nil
 		}
+		if proofErr == nil {
+			accepted = acceptance
+		}
 		return proofErr
 	})
-	return result, err
+	if err != nil {
+		return nil, err
+	}
+	return accepted, nil
 }
 
 func stageProjectReadiness(project *tidev1.Project, proofErr error) metav1.Condition {
@@ -135,26 +157,29 @@ func stageProjectReadiness(project *tidev1.Project, proofErr error) metav1.Condi
 // publication authority, so it must not contend with new work for the Project
 // Lease. Any halt, read failure, unverified proof or change takes the leased
 // path, which repeats every read before writing.
-func (r *ProjectReconciler) stageProjectAcceptanceCurrent(ctx context.Context, project *tidev1.Project) bool {
+func (r *ProjectReconciler) stageProjectAcceptanceCurrent(ctx context.Context, project *tidev1.Project) (*stageadmission.ProjectAcceptance, bool) {
 	if held, err := stageadmission.VerificationHaltPending(ctx, r.SettlementReader, project); err != nil || held {
-		return false
+		return nil, false
 	}
 	repo, err := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
 	if err != nil {
-		return false
+		return nil, false
 	}
-	_, proofErr := stageadmission.ObserveAcceptedProject(ctx, r.SettlementReader, repo, project)
+	accepted, proofErr := stageadmission.ObserveAcceptedProject(ctx, r.SettlementReader, repo, project)
 	if proofErr != nil && !errors.Is(proofErr, stageadmission.ErrProjectAcceptancePending) {
-		return false
+		return nil, false
 	}
 	var current tidev1.Project
 	if err := r.SettlementReader.Get(ctx, client.ObjectKeyFromObject(project), &current); err != nil {
-		return false
+		return nil, false
 	}
 	if current.UID != project.UID || current.ResourceVersion != project.ResourceVersion || !current.DeletionTimestamp.IsZero() || current.Status.Budget.PendingUsage != nil {
-		return false
+		return nil, false
 	}
-	return !r.setStageProjectConditions(&current, stageProjectReadiness(&current, proofErr))
+	if r.setStageProjectConditions(&current, stageProjectReadiness(&current, proofErr)) {
+		return nil, false
+	}
+	return accepted, true
 }
 
 // A held Project still observes both runtime switches after a manager restart.

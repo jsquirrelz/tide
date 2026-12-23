@@ -8,10 +8,26 @@ from datetime import datetime
 import pytest
 
 from verifier import __main__ as entrypoint
+from verifier.tests.conftest import BILLING_HALT_GOLDEN_FIXTURE
 from verifier.tests.test_executor_dispatch import _executor_envelope
 
+BILLING_HALT = json.loads(BILLING_HALT_GOLDEN_FIXTURE.read_text())
 
-@pytest.mark.parametrize("outcome", ["completed", "empty", "scope", "agent-error", "build-error"])
+
+class _ProviderResponse:
+    def __init__(self, headers):
+        self.headers = headers
+
+
+class _ProviderError(Exception):
+    """The shape provider SDK status errors share: the HTTP response rides along."""
+
+    def __init__(self, headers):
+        super().__init__("Error code: 400")
+        self.response = _ProviderResponse(headers)
+
+
+@pytest.mark.parametrize("outcome", ["completed", "empty", "scope", "agent-error", "build-error", "billing-exhaustion"])
 def test_stage_executor_terminal_identity_and_usage(
     tmp_path, monkeypatch, fixture_worktree, envelope_in_dict, outcome,
 ):
@@ -31,6 +47,9 @@ def test_stage_executor_terminal_identity_and_usage(
         kwargs["usage_sink"].update(input_tokens=7, output_tokens=3, iterations=1)
         if outcome == "agent-error":
             raise RuntimeError("fixture inference failure")
+        if outcome == "billing-exhaustion":
+            # LangChain may wrap the SDK error; the marker survives in the cause.
+            raise RuntimeError("model call failed") from _ProviderError({BILLING_HALT["header"]: BILLING_HALT["headerValue"]})
         if outcome in ("completed", "scope"):
             path = "EXECUTOR_WROTE_THIS.txt" if outcome == "completed" else "outside.txt"
             (fixture_worktree / path).write_text("fixture result")
@@ -48,8 +67,12 @@ def test_stage_executor_terminal_identity_and_usage(
     assert datetime.fromisoformat(out["completedAt"].replace("Z", "+00:00")).tzinfo
     assert out["terminalReason"] == {
         "completed": "completed", "empty": "blocked", "scope": "blocked",
-        "agent-error": "tool_failure", "build-error": "tool_failure",
+        "agent-error": "tool_failure", "build-error": "tool_failure", "billing-exhaustion": "tool_failure",
     }[outcome]
+    # The controller halts the Project only on this prefix (billing_halt_golden.json).
+    billing = out.get("reason", "").startswith(BILLING_HALT["reasonPrefix"])
+    assert billing == (outcome == "billing-exhaustion")
+    assert stub.get("reason", "").startswith(BILLING_HALT["reasonPrefix"]) == billing
     assert out["terminalReason"] == stub["terminalReason"]
     if outcome == "build-error":
         assert "usage" not in out and "usage" not in stub

@@ -490,6 +490,23 @@ type BoundaryPushStatus struct {
 	LastError string `json:"lastError,omitempty"`
 }
 
+// ProjectDelivery is the last accepted commit the controller verified on the
+// Project remote.
+type ProjectDelivery struct {
+	// Commit is the accepted integration commit the remote branch names.
+	// +kubebuilder:validation:Pattern="^([a-f0-9]{40}|[a-f0-9]{64})$"
+	Commit string `json:"commit"`
+
+	// Ref is the remote reference delivery updated: refs/heads/<run branch>.
+	// +kubebuilder:validation:MinLength=12
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern="^refs/heads/.+$"
+	Ref string `json:"ref"`
+
+	// DeliveredAt is when the controller verified the delivery Job's result.
+	DeliveredAt metav1.Time `json:"deliveredAt"`
+}
+
 // MCPRequest narrows an operator-owned gateway catalog. It cannot supply URLs or credentials.
 type MCPRequest struct {
 	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9-]{0,62}$`
@@ -740,6 +757,13 @@ type ProjectStatus struct {
 	// per-project tally object, NOT an aggregate schedule.
 	// +optional
 	Git GitStatus `json:"git,omitempty"`
+
+	// Delivery records the accepted Stage result pushed to the Project remote.
+	// Acceptance and delivery stay distinct facts: StageReady reports
+	// acceptance; the Delivered condition and this record report the push. It
+	// is also the lease the next delivery requires the remote branch to match.
+	// +optional
+	Delivery *ProjectDelivery `json:"delivery,omitempty"`
 
 	// BoundaryPush records the bounded auto-retry state of the project-level
 	// boundary push (debug defect #13b). NEVER gates Complete — surfaced via the

@@ -154,6 +154,10 @@ func (r *TaskReconciler) completeStageTaskCheckOutput(ctx context.Context, repo 
 	if err := check(ctx, terminal, out); err != nil {
 		return err
 	}
+	e := terminal.Status.StageCheckExecution
+	if err := haltProjectOnBillingExhaustion(ctx, r.Deps.CompletionReader, r.Status(), terminal.Namespace, *terminal.Spec.ProjectRef, e.ID, e.DispatchStartedAt, out); err != nil {
+		return err
+	}
 	if err := budget.RollUpTaskVerifierUsage(ctx, r.Client, project, terminal, out.Usage, terminal.Status.StageCheckExecution.ID); err != nil {
 		return err
 	}
