@@ -9,9 +9,10 @@ Every `95bba873` image is byte-identical to one already built: the
 manager and dashboard from `3ea65744`, the worker from `88faf355`, and
 the other four from earlier commits whose inputs are unchanged. The
 representative coding workflow passed on the same images. `d3465086`
-and `d3beb3ec` change only tests. The release is still unqualified: the
-full repository gates on `d3beb3ec`, the kind tier, `make test-prelive`
-and paid provider conformance are pending. The checklist counts each
+and `d3beb3ec` change only tests. The full repository gates, the kind
+tier and `make test-prelive` passed on `d3beb3ec`. Paid provider
+conformance is pending an operator decision: inference runs on the local
+DGX Spark, not paid providers. The checklist counts each
 procedure once. The evidence sections that follow distinguish completed
 substeps from outstanding work.
 
@@ -39,9 +40,9 @@ substeps from outstanding work.
 
 - [x] Pass both uncached race suites at `b7213899`.
 - [x] [Pass both uncached race suites in the Linux builder container](evidence/stage-race-95bba873/summary.txt) at `95bba873`: Stage 386 passed, 0 failed, 549.6 s; controller 234 passed, 0 failed, 527.1 s.
-- [ ] Pass the full repository gates on `d3beb3ec`. Running.
-- [ ] Pass the kind integration tier (`make test-int-kind`) on final source.
-- [ ] Pass `make test-prelive`.
+- [x] [Pass the full repository gates on `d3beb3ec`](evidence/stage-gates-d3beb3ec/summary.txt): `make test-fast` (398 s), `make test-drivers`, both race groups in Linux (Stage 386/0, controller 234/0), `make test-int-fast`, lint with a fresh cache (0 issues), the import firewall, the test tiers and the verifier suite.
+- [x] [Pass the kind integration tier](evidence/stage-gates-d3beb3ec/summary.txt) (`make test-int-kind`) on `d3beb3ec`: `MAKE_EXIT=0`, no failed test.
+- [x] [Pass `make test-prelive`](evidence/stage-gates-d3beb3ec/summary.txt) on `d3beb3ec` in 342 seconds.
 - [ ] Pass paid provider conformance for `anthropic` and `openai`.
 - [x] Rebuild and repeat affected workflows with all fixes together: every procedure on `3ea65744`.
 - [x] Repeat the full live sweep on the final images: every procedure and the representative coding workflow on `95bba873`.
@@ -63,7 +64,7 @@ substeps from outstanding work.
 - [x] [Load seven rebuilt images](evidence/stage-shipping-b3212dca.json) into the dedicated node, verify their config IDs and digests, and render all four Helm flag combinations with stable RBAC.
 - [x] Pass [16 archived cleanup cases under the race detector](evidence/stage-archived-cleanup-20261216.json). Repeat lint and unit tests after the test-only change. Verify that all 2,791 tests have exactly one assigned tier.
 - [x] [Pass full integration without the kind tier at `214f4bea`](evidence/stage-integration-214f4bea.json). All 83 API and 481 controller specs passed in 1,691 seconds. Generated files were unchanged.
-- [ ] Pass the kind integration tier.
+- [x] [Pass the kind integration tier](evidence/stage-gates-d3beb3ec/summary.txt) at `d3beb3ec`.
 - [x] [Pass the uncached Stage race suite at `4e2be41c`](evidence/stage-source-4e2be41c.json) in 924.7 seconds with 331 top-level passes and two existing optional skips.
 - [x] Pass [331 uncached Stage race tests](evidence/stage-race-b4896fd0.json) with two optional skips. Repeat both lint checks and 47 Go package checks after the dashboard change. Verify all 2,792 tests have exactly one assigned tier.
 - [x] [Pass both uncached race suites at `b7213899`](evidence/stage-race-b7213899.json). The controller group passed 212 tests in 765 seconds on macOS. The Stage group passed 335 tests with no races in a `linux/amd64` Go 1.26.3 container with the gate's flags. Two macOS Stage runs failed one and two tests when a forked `git` child crashed inside the race runtime before `exec`; no assertion or data race failed. Earlier history: at `b4896fd0`, 154 top-level tests passed and 37 failed before timeout. At `4e2be41c`, 98 top-level tests passed and six failed before the 20-minute timeout. Three focused recovery failures reproduced with zero Job creates. At `214f4bea`, [210 passed in 764 seconds and one failed](evidence/stage-race-214f4bea.json) when macOS crashed a forked test process before Git started.
@@ -207,9 +208,10 @@ Both uncached race groups now run in the pinned Linux builder container
 386 and controller 234 top-level tests, no failures. Prior real provider
 spend remains 62 of 2,000 cents.
 
-Pending: the full repository gates on `d3beb3ec` (running),
-`make test-int-kind`, `make test-prelive` and paid provider conformance
-for `anthropic` and `openai`.
+The [full repository gates, the kind tier and `make test-prelive`](evidence/stage-gates-d3beb3ec/summary.txt)
+passed on `d3beb3ec`. Pending: paid provider conformance for
+`anthropic` and `openai`, an operator decision because inference now
+runs on the local DGX Spark.
 
 ## 2026-12-23 — Every procedure passes on `3ea65744`; representative coding accepted on `88faf355`
 
