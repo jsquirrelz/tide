@@ -108,10 +108,9 @@ func synthesizeExperimentEvaluationSpan(
 		return false
 	}
 
-	// Remote:true — SystemExperiment has no {Level}TraceSpanID of its own
-	// (it lives at the project level, not nested under milestone/phase/
-	// plan/task), so every evaluation span parents directly on the
-	// Project's own persisted root span.
+	// Remote:true — SystemExperiment has no TraceSpanID of its own (it lives
+	// at the project level), so every evaluation span parents directly on
+	// the Project's own persisted root span.
 	parentSpanID := spanIDFromHexOrZero(project.Status.ProjectTraceSpanID)
 	sc := trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID:    traceID,

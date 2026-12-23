@@ -56,7 +56,10 @@ var templateFS embed.FS
 // v14: removed the project/milestone/phase/plan planner and verifier
 // templates of the removed hierarchy. The byte ratchet in
 // internal/eval/testdata/ratchets/ now covers task_executor.tmpl only.
-const PromptTemplateVersion = "v14"
+//
+// v15: removed system_shadow.tmpl, system_filter.tmpl and system_merge.tmpl,
+// the planner-rung judges no controller path loaded.
+const PromptTemplateVersion = "v15"
 
 // LoadPromptTemplate returns the compiled-in Go text/template for the given
 // (role, level) tuple:
@@ -67,14 +70,8 @@ const PromptTemplateVersion = "v14"
 //     56 FAN-01 D-04's judge reduce strategy)
 //   - role="verifier", level="system"     → templates/system_verifier.tmpl
 //     (the comparative System-loop evaluator)
-//   - role="shadow",   level="system"     → templates/system_shadow.tmpl
-//     (Phase 57 D-03's floor-semantics shadow-pair judge)
-//   - role="filter",   level="system"     → templates/system_filter.tmpl
-//     (Phase 59 FAN-04's generate-and-filter K=1 per-candidate judge)
 //   - role="shadow_executor", level="system" → templates/system_shadow_executor.tmpl
 //     (Phase 60 MIG-05's task-executor rung absolute-floor shadow-pair judge)
-//   - role="merge",   level="system"     → templates/system_merge.tmpl
-//     (Phase 61 FAN-05's tournament-selection graft merge stage)
 //
 // The Stage planner's prompt is built in internal/stage, not here.
 //

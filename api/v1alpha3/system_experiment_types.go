@@ -121,8 +121,9 @@ type SystemExperimentSpec struct {
 
 	// ShadowPair, when set, marks this experiment as a Phase-57 shadow-pair
 	// rung judgment: it renders the floor-semantics evaluator prompt
-	// (RenderShadowFloorPrompt / templates/system_shadow.tmpl) instead of
-	// the comparative candidate-vs-baseline one (D-03/D-04 — the gate is an
+	// (RenderExecutorShadowFloorPrompt /
+	// templates/system_shadow_executor.tmpl) instead of the comparative
+	// candidate-vs-baseline one (D-03/D-04 — the gate is an
 	// absolute floor, never a contest; the incumbent CLI runtime is
 	// disqualified on structural grounds a quality judge cannot measure).
 	// When unset, behavior is byte-identical to today.
