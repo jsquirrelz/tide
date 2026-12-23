@@ -48,7 +48,10 @@ func TestLeaseWakeQueueRequeuesContendedReconcilesOnRelease(t *testing.T) {
 			return c.Create(ctx, obj, opts...)
 		},
 	}).Build()
-	store := stageadmission.AdmissionLeaseStore{Reader: c, Writer: c, Duration: 10 * time.Second, Now: time.Now}
+	// A frozen clock keeps the holder's ten-second claim live however slowly
+	// the host reaches each contender; only Release frees the Lease.
+	now := time.Now()
+	store := stageadmission.AdmissionLeaseStore{Reader: c, Writer: c, Duration: 10 * time.Second, Now: func() time.Time { return now }}
 	holder, err := store.Acquire(context.Background(), project, "holder")
 	if err != nil {
 		t.Fatal(err)
