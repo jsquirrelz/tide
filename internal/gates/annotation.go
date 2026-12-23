@@ -21,51 +21,32 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// Annotation key constants — the operator's write-back surface (D-G3 / D-G4).
+// Annotation key constants — the operator's write-back surface.
 //
 // Threat-model notes:
-//   - T-04-G2 (replay): ConsumeApprove returns a NEW annotation map with the
+//   - Replay: ConsumeApprove returns a NEW annotation map with the
 //     approve-<level> key removed; caller patches once. Re-triggering the gate
 //     requires a fresh annotation write.
-//   - T-04-G3 (wave-skip): CheckWaveApprove keys the annotation off the
-//     integer wave index — approve-wave-3 does NOT approve wave 4.
-//   - T-04-G4 (rejection): tideproject.k8s/reject carries a human-readable
-//     reason as its VALUE; an empty value is NOT treated as rejection so a
-//     bare `kubectl annotate plan foo tideproject.k8s/reject-`-style clear
-//     does not accidentally halt the run.
+//   - Rejection: tideproject.k8s/reject carries a human-readable reason as
+//     its VALUE; an empty value is NOT treated as rejection so a clear via an
+//     empty annotate does not accidentally halt the object.
 const (
-	// AnnotationApprovePrefix — caller appends the level suffix
-	// ("milestone" | "phase" | "plan" | "task"). Value MUST be the literal
+	// AnnotationApprovePrefix — caller appends the level suffix (today only
+	// "system", for SystemExperiment promotion). Value MUST be the literal
 	// string "true" for approval to count (strict).
 	AnnotationApprovePrefix = "tideproject.k8s/approve-"
 
-	// AnnotationApproveWavePrefix — caller appends the integer wave index
-	// per D-G3 (e.g., "tideproject.k8s/approve-wave-3"). Value MUST be the
-	// literal string "true".
-	AnnotationApproveWavePrefix = "tideproject.k8s/approve-wave-"
-
 	// AnnotationReject — `tide reject` writes this annotation with a
-	// human-readable reason as the VALUE (D-G4). Reconciler halts dispatch
-	// and leaves resources in place for inspection. `tide resume` clears it.
+	// human-readable reason as the VALUE. The reconciler halts and leaves
+	// resources in place for inspection. `tide resume` clears it.
 	AnnotationReject = "tideproject.k8s/reject"
-
-	// AnnotationResetBoundaryPush — Phase 34 D-13. `tide resume` writes this
-	// annotation (value "true") when the Project shows boundary-push retry
-	// state (a sticky IntegrationIncomplete condition, or a non-zero
-	// Attempts tally). The ProjectReconciler consumes it once: resets
-	// Status.BoundaryPush.Attempts/LastError, clears any sticky
-	// ConditionIntegrationIncomplete, then removes the annotation.
-	// `kubectl annotate project <name> tideproject.k8s/reset-boundary-push=true`
-	// is the sanctioned escape hatch when the CLI is unavailable.
-	AnnotationResetBoundaryPush = "tideproject.k8s/reset-boundary-push"
 )
 
 // CheckApprove returns true iff obj.GetAnnotations()[approve-<level>] equals
 // the literal string "true" (strict). Any other value (including "TRUE",
 // "false", or empty) returns false.
 //
-// Threat T-04-G3 isolation: this function only matches the EXACT level key —
-// approve-phase does not approve milestone, etc.
+// It matches only the EXACT level key: approve-<a> never approves <b>.
 func CheckApprove(obj client.Object, level string) bool {
 	if obj == nil {
 		return false
@@ -75,7 +56,7 @@ func CheckApprove(obj client.Object, level string) bool {
 }
 
 // CheckRejected returns true iff obj carries the tideproject.k8s/reject
-// annotation with a NON-EMPTY value (D-G4). An empty value is treated as
+// annotation with a NON-EMPTY value. An empty value is treated as
 // no-rejection so a clear-via-empty kubectl annotate does not accidentally
 // halt the run.
 func CheckRejected(obj client.Object) bool {
@@ -98,7 +79,7 @@ func RejectedReason(obj client.Object) string {
 // ConsumeApprove returns a NEW map with the approve-<level> key removed and
 // all other annotations preserved. Does NOT mutate the object's Annotations
 // map — the caller is responsible for the Patch (mirrors
-// budget.ConsumeBypass exactly per T-04-G2 mitigation).
+// budget.ConsumeBypass).
 //
 // Returns a non-nil empty map when the object has no annotations (avoids the
 // caller having to nil-check before patching).
@@ -107,13 +88,12 @@ func ConsumeApprove(obj client.Object, level string) map[string]string {
 }
 
 // ConsumeReject returns a NEW map with the reject annotation removed; same
-// purity contract as ConsumeApprove. Used by the `tide resume` flow (D-G4).
+// purity contract as ConsumeApprove. Used by the `tide resume` flow.
 func ConsumeReject(obj client.Object) map[string]string {
 	return consumeKey(obj, AnnotationReject)
 }
 
-// consumeKey is the shared implementation used by all three Consume*
-// helpers. Returns a non-nil map with `key` removed.
+// consumeKey is the shared implementation of the Consume* helpers. Returns a non-nil map with `key` removed.
 func consumeKey(obj client.Object, key string) map[string]string {
 	if obj == nil {
 		return map[string]string{}

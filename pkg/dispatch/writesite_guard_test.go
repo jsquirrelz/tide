@@ -49,8 +49,9 @@ var writeSiteFiles = []string{
 // smaller file set. (Phase 63 D-02 re-baselined this floor from 15 across
 // three files to 17 across stub-subagent/main.go alone — the CLI-runtime
 // write sites this guard used to also cover were deliberately removed, not
-// silently shrunk; the new floor reflects the deliberate removal.)
-const minPopulatedLiteralInventory = 17
+// silently shrunk; the new floor reflects the deliberate removal. The stub's
+// removed legacy-level planner branches re-baselined it again from 17 to 10.)
+const minPopulatedLiteralInventory = 10
 
 // TestEnvelopeOutWriteSites_AlwaysSetTerminalReason is the EXEC-02 "never a
 // silent default" structural guard (D-02). Go's type system cannot make a

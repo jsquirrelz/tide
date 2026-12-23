@@ -54,7 +54,6 @@ import (
 func TestRegistry_AllMetricFamiliesPresent(t *testing.T) {
 	// Seed one observation for each so they emit a family on Gather().
 	// Using a sentinel project label keeps these out of any real bucket.
-	tidemetrics.WavesDispatchedTotal.WithLabelValues("__seed__", "ph", "pl").Add(0)
 	tidemetrics.TasksCompletedTotal.WithLabelValues("__seed__", "ph", "pl").Add(0)
 	tidemetrics.TasksFailedTotal.WithLabelValues("__seed__", "ph", "pl", "exit-1").Add(0)
 	tidemetrics.DispatchLatency.WithLabelValues("__seed__")
@@ -82,7 +81,6 @@ func TestRegistry_AllMetricFamiliesPresent(t *testing.T) {
 		seen[mf.GetName()] = true
 	}
 	want := []string{
-		"tide_waves_dispatched_total",
 		"tide_tasks_completed_total",
 		"tide_tasks_failed_total",
 		"tide_dispatch_latency_seconds",
@@ -107,16 +105,6 @@ func TestRegistry_AllMetricFamiliesPresent(t *testing.T) {
 	}
 }
 
-// TestRegistry_WavesDispatchedLabelArity asserts WavesDispatchedTotal accepts
-// exactly 3 labels {project, phase, plan}.
-func TestRegistry_WavesDispatchedLabelArity(t *testing.T) {
-	// WithLabelValues panics on arity mismatch — that panic IS the test.
-	tidemetrics.WavesDispatchedTotal.WithLabelValues("p", "ph", "pl").Inc()
-	if got := testutil.ToFloat64(tidemetrics.WavesDispatchedTotal.WithLabelValues("p", "ph", "pl")); got < 1 {
-		t.Errorf("WavesDispatchedTotal counter = %v, want >= 1", got)
-	}
-}
-
 // TestRegistry_TasksCompletedLabelArity asserts arity {project, phase, plan} = 3.
 func TestRegistry_TasksCompletedLabelArity(t *testing.T) {
 	tidemetrics.TasksCompletedTotal.WithLabelValues("p", "ph", "pl").Inc()
@@ -138,7 +126,7 @@ func TestRegistry_TasksFailedLabelArity(t *testing.T) {
 // client_golang API, but observing a value in the histogram and reading it
 // back via testutil.CollectAndCount confirms the registration succeeded.
 func TestRegistry_DispatchLatencyArity(t *testing.T) {
-	tidemetrics.DispatchLatency.WithLabelValues("milestone").Observe(2.5)
+	tidemetrics.DispatchLatency.WithLabelValues("stage").Observe(2.5)
 	count := testutil.CollectAndCount(tidemetrics.DispatchLatency)
 	if count < 1 {
 		t.Errorf("DispatchLatency series count = %d, want >= 1", count)

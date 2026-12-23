@@ -38,7 +38,7 @@ import (
 //     conformance suite passed live, test/conformance/records/openai.md,
 //     landed in this same commit per D-13). "amazon"/"google"/"xai" remain
 //     recognized-but-not-enabled — no conformance record exists for them
-//     yet, and Gemini is explicitly out of scope this milestone. Enabling a
+//     yet, and Gemini is explicitly out of scope. Enabling a
 //     new vendor is a registry edit, never a schema bump (D-05).
 //
 // This split is the resolution-time defense-in-depth leg: CRD admission
