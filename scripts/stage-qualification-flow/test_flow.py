@@ -25,6 +25,13 @@ def target():
     return qualify.Target('/fixture/kubeconfig', 'fixture', NODE, NS, images, '/fixture/tide')
 
 
+def scratch(test):
+    """An evidence directory of the test's own: concurrent runs must not share evidence.json."""
+    directory = tempfile.TemporaryDirectory()
+    test.addCleanup(directory.cleanup)
+    return directory.name
+
+
 def ref(kind, name, uid):
     return dict(kind=kind, name=name, uid=uid)
 
@@ -387,7 +394,7 @@ class LostJob:
 class A09Tests(unittest.TestCase):
     def trial(self, finish_after, always_unknown=False):
         world, lost = World(), LostJob(finish_after, always_unknown)
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), world, world.sleep)
+        f = flow.Flow(target(), scratch(self), ('A09',), world, world.sleep)
         f.snapshot = lost.snapshot
         f.contention = lambda uid, role: (lost.snapshot(), dict(owner='Task/b', occupiedBy=['Task/a']))
 
@@ -419,7 +426,7 @@ class A09Tests(unittest.TestCase):
         self.assertEqual(self.gated, [(dict(plain=True), True, 'Unknown')], 'the held sibling is released only after the holder settles lost')
 
     def test_the_holder_is_held_from_before_its_project_exists(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        f = flow.Flow(target(), scratch(self), ('A09',), World())
         order = []
         f.gates = lambda **states: order.append(states)
 
@@ -433,7 +440,7 @@ class A09Tests(unittest.TestCase):
 
     def test_the_verification_project_pairs_two_independent_branches(self):
         """A stages-mode root with verifier=1: one branch's outcome becomes ready while the other branch verifies."""
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        f = flow.Flow(target(), scratch(self), ('A09',), World())
         order = []
         f.gates = lambda **states: order.append(states)
 
@@ -457,7 +464,7 @@ class A09Tests(unittest.TestCase):
             ('seats', dict(check=True, outcome=True))])
 
     def test_the_held_check_answers_after_the_restart_and_outcomes_are_held_from_then(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        f = flow.Flow(target(), scratch(self), ('A09',), World())
         order = []
         holder = receipt(id='h', jobUID='j', state='Completed', settled=True, finishedAt='2026-01-01T00:01:00Z')
         held = receipt(id='g', jobUID='k', state='Completed', settled=True, dispatchStartedAt='2026-01-01T00:02:00Z')
@@ -471,7 +478,7 @@ class A09Tests(unittest.TestCase):
         self.assertEqual(order, ['kill', 'replacement', dict(outcome=False, check=True)])
 
     def test_an_unseen_outcome_contention_still_opens_the_seat(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        f = flow.Flow(target(), scratch(self), ('A09',), World())
         order = []
 
         def unseen(uid, role, seconds):
@@ -482,7 +489,7 @@ class A09Tests(unittest.TestCase):
         self.assertEqual([e['step'] for e in f.events], ['outcome-contention-unseen'])
 
     def test_both_branch_executors_are_released_together_once_bound(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        f = flow.Flow(target(), scratch(self), ('A09',), World())
         shallow = task('first', dict(stageExecution=receipt(id='s', jobUID='js')), stage_uid='shallow-uid')
         leaf = task('third', dict(stageExecution=receipt(id='l', jobUID='')), stage_uid='leaf-uid')
         bound = task('third', dict(stageExecution=receipt(id='l', jobUID='jl')), stage_uid='leaf-uid')
@@ -503,7 +510,7 @@ class A09Tests(unittest.TestCase):
         for frozen in (False, True):
             with self.subTest(frozen=frozen):
                 world = World()
-                f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), world, world.sleep)
+                f = flow.Flow(target(), scratch(self), ('A09',), world, world.sleep)
                 shallow = task('first', dict(stageExecution=receipt(id='s', jobUID='js')), stage_uid='shallow-uid')
 
                 def read():
@@ -702,7 +709,7 @@ class FailureRetentionTests(unittest.TestCase):
 
 class LoseJobTests(unittest.TestCase):
     def test_the_job_goes_first_then_its_pods_die_without_grace(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        f = flow.Flow(target(), scratch(self), ('A09',), World())
         pods = [dict(metadata=dict(name='j-1', uid='pod', ownerReferences=[dict(uid='J')])),
                 dict(metadata=dict(name='other', uid='o', ownerReferences=[dict(uid='K')]))]
         f.snapshot = lambda: dict(Job=[dict(metadata=dict(name='j', uid='J'))], Pod=pods)
@@ -917,7 +924,7 @@ class SettledTests(unittest.TestCase):
         self.assertNotIn('historyError', observed)
 
     def test_history_without_the_archive_names_the_coverage(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f = flow.Flow(target(), scratch(self), ('A08',), World())
         coverage = 'Current Jobs and Pods only. Retained settlement history is unavailable.'
         for inventory, expected in ((dict(projectUid='P', coverage=coverage, dispatches=[]), (None, coverage)),
                                     (dict(projectUid='other', coverage='', dispatches=[]), (None, 'dispatch inventory names another Project')),
@@ -966,7 +973,7 @@ class PlanDigestTests(unittest.TestCase):
             flow.main(['execute', '--plan-digest', 'relative/plandigest'])
 
     def test_a_digest_needs_the_built_helper(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f = flow.Flow(target(), scratch(self), ('A08',), World())
         with self.assertRaisesRegex(flow.Failure, 'not built'):
             f.plan_digest({})
 
@@ -979,7 +986,7 @@ class A08DrainHoldTests(unittest.TestCase):
     """The revision 1 executor is held until Draining is observed, and released however that wait ends."""
 
     def drain(self, state):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f = flow.Flow(target(), scratch(self), ('A08',), World())
         f.run_id = 'offline'
         pod = dict(metadata=dict(uid='pod', ownerReferences=[dict(uid='J')]),
                    status=dict(phase='Running', containerStatuses=[dict(containerID='c', state=dict(running=dict(startedAt='t')))]))
@@ -1014,7 +1021,7 @@ class A08DrainHoldTests(unittest.TestCase):
         self.assertGreater(order.index(dict(inspect=True)), order.index('read'))
 
     def test_the_first_executor_is_held_from_before_its_project_exists(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f = flow.Flow(target(), scratch(self), ('A08',), World())
         order = []
         f.gates = lambda **states: order.append(states)
 
@@ -1062,7 +1069,7 @@ class A08JoinTests(unittest.TestCase):
 
     def join(self, left_accepted, right_accepted=True, below=()):
         world = World()
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), world, world.sleep)
+        f = flow.Flow(target(), scratch(self), ('A08',), world, world.sleep)
         f.diagnose = lambda: dict(conditions={})
         f.retain_failure = lambda procedure: None
         snapshot = self.snapshot(left_accepted, right_accepted, below)
@@ -1138,7 +1145,7 @@ class A08JoinTests(unittest.TestCase):
 
 class FixtureLayerTests(unittest.TestCase):
     def test_the_flow_layer_serves_inference_beside_the_reviewed_endpoint(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f = flow.Flow(target(), scratch(self), ('A08',), World())
         config = next(v for v in f.support_resources() if v['kind'] == 'ConfigMap')
         self.assertEqual(config['data']['flow_server.py'], (flow.HERE / 'flow_server.py').read_text())
         self.assertEqual(config['data']['fault_server.py'], (flow.HERE.parent / 'stage-qualification-failure/fault_server.py').read_text())
@@ -1147,7 +1154,7 @@ class FixtureLayerTests(unittest.TestCase):
 
     def test_gates_release_and_close_each_named_executor_hold(self):
         world = World()
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), world, world.sleep)
+        f = flow.Flow(target(), scratch(self), ('A08',), world, world.sleep)
         f.gates(inspect=True, plain=False)
         f.gates(inspect=False, culled=False)
         self.assertEqual([(name, released) for _, name, released, _ in world.gate_log],
@@ -1157,7 +1164,7 @@ class FixtureLayerTests(unittest.TestCase):
 
 class A08AcceptanceTests(unittest.TestCase):
     def test_acceptance_is_not_awaited_once_the_join_cannot_recover(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f = flow.Flow(target(), scratch(self), ('A08',), World())
         f.settled = lambda *args, **kwargs: self.fail('an unrecoverable join cannot be accepted, so nothing is awaited')
         f.a08_accept('flow-a08', recovered=False)
         (check,) = f.checks
@@ -1165,7 +1172,7 @@ class A08AcceptanceTests(unittest.TestCase):
         self.assertIn('join-recovers', check['observed']['reason'])
 
     def test_a_recovered_join_awaits_exact_acceptance(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f = flow.Flow(target(), scratch(self), ('A08',), World())
         calls = []
         f.settled = lambda name, unknown: calls.append((name, unknown)) or (True, dict(accepted=True))
         f.a08_accept('flow-a08', recovered=True)
@@ -1309,7 +1316,7 @@ class JudgmentTests(unittest.TestCase):
         self.assertFalse(passed, 'an unsettled Job is not a receipt')
 
     def test_join_hold_needs_the_stale_pin_and_no_dispatch(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f = flow.Flow(target(), scratch(self), ('A08',), World())
         pin = [dict(target=ref('Stage', 'left', 'left-uid'), revision=1, evidence='accepted')]
         join = stage('join', key='join', parent='root', executionDependencies=pin)
         waiting = task('j', conditions=[held('StageDispatchReady', 'PrerequisiteRevisionChanged', 'Stage left is changing revision')],
@@ -1327,7 +1334,7 @@ class JudgmentTests(unittest.TestCase):
                 self.assertFalse(f.join_hold(value, 'P', 'left-uid', 1)['passed'])
 
     def test_limit_observer_records_every_violation(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A09',), World())
+        f = flow.Flow(target(), scratch(self), ('A09',), World())
         state = dict(snapshots=0, max={}, violations=[], holds={})
         observe = f.watch_limits('P', dict(executor=1), state)
         two = [task(n, dict(stageExecution=receipt(id=n, state='Running'))) for n in 'ab']
@@ -1470,11 +1477,11 @@ class InputTests(unittest.TestCase):
             def call(self, args, **kwargs):
                 assert args[:3] == ['sh', '-c', '"$@" 2>&1; echo "tide-exit=$?"'] and kwargs['allow_nonzero']
                 return b'Stage snapshot changed, inspect again\ntide-exit=1\n'
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), Shell())
+        f = flow.Flow(target(), scratch(self), ('A08',), Shell())
         self.assertEqual(f.tide_output('rescope', 'stage/x'), (1, 'Stage snapshot changed, inspect again\n'))
 
     def test_rescope_names_the_inspected_revision_exactly(self):
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f = flow.Flow(target(), scratch(self), ('A08',), World())
         calls = []
         f.tide_output = lambda *args: calls.append(args) or (0, 'stage/left revision 1 → 2 (drain) affects 1 Stage(s) and 1 Task(s).')
         scope = dict(metadata=dict(name='left', uid='L', resourceVersion='42', generation=3), spec=dict(projectRef=ref('Project', 'p', 'P')),
@@ -1499,7 +1506,7 @@ class InputTests(unittest.TestCase):
 
     def test_rescope_reports_a_refused_force_without_inspecting_again(self):
         """The CLI rereads through status churn itself; a refusal means the inspected spec or revision moved."""
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f = flow.Flow(target(), scratch(self), ('A08',), World())
         scope = dict(metadata=dict(name='left', uid='L', resourceVersion='42', generation=3), spec=dict(projectRef=ref('Project', 'p', 'P')),
                      status=dict(admittedRevision=dict(key=dict(revision=1, planDigest='a' * 64))))
         refused = (1, 'Error: tide: Stage spec changed since inspection (generation 4, inspected 3), inspect again\n')
@@ -1513,7 +1520,7 @@ class InputTests(unittest.TestCase):
 
     def test_a_refused_rescope_fails_its_check_at_once(self):
         """A08 once waited ten minutes for a cull the CLI never applied, and lost the refusal."""
-        f = flow.Flow(target(), tempfile.gettempdir(), ('A08',), World())
+        f = flow.Flow(target(), scratch(self), ('A08',), World())
         applied = dict(preview=dict(exit=0, output='affects'), force=dict(exit=0, output='requested'))
         f.applied('cull-terminates', applied)
         self.assertEqual(f.checks, [])
