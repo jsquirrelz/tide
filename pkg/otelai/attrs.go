@@ -274,8 +274,8 @@ func TokenCount(prompt, completion, cacheRead, cacheWrite int) []attribute.KeyVa
 //   - agent.name=<name>         (the dispatch span name — `tide.dispatch.<level>`)
 //   - tide.role=<role>          (planner|executor — matches POOL-01 vocabulary;
 //     D-05: no module counterpart)
-//   - tide.invocation.level=<level>  (milestone|phase|plan|task — the
-//     hierarchy level the dispatch represents; D-05: no module counterpart)
+//   - tide.invocation.level=<level>  (stage|task|system — the level the
+//     dispatch represents; D-05: no module counterpart)
 func AgentInvocation(system, name, role, level string) []attribute.KeyValue {
 	return []attribute.KeyValue{
 		attribute.String(semconv.OpenInferenceSpanKind, semconv.SpanKindAgent),
