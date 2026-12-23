@@ -3,7 +3,6 @@ from datetime import datetime, timezone
 
 import pytest
 
-from verifier.planner_prompt import render_planner_system_prompt
 
 
 def proposal():
@@ -30,9 +29,10 @@ def proposal():
 
 
 def test_stage_prompt_has_its_own_emission_contract():
-    prompt = render_planner_system_prompt("stage")
-    assert "StagePlannerEmission" in prompt
-    assert "planRef" not in prompt
+    from verifier.stage_emission import SYSTEM_PROMPT
+
+    assert "StagePlannerEmission" in SYSTEM_PROMPT
+    assert "planRef" not in SYSTEM_PROMPT
 
 
 # An exact-membership rejection names what differs; it reaches both the
@@ -203,6 +203,21 @@ def test_stage_agent_uses_read_tools_and_stage_response(monkeypatch):
     assert json.loads(raw) == proposal()
     assert captured["response_format"].schema is StagePlannerEmission
     assert {tool.name for tool in captured["tools"]} == {"git_read", "read_file"}
+    assert captured["system_prompt"] == agent.STAGE_PLANNER_SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize("level", ["plan", "phase", "milestone", "project", "task", ""])
+def test_planner_agent_refuses_every_level_but_stage(monkeypatch, level):
+    from verifier import agent
+
+    def build(model, **kwargs):
+        raise AssertionError("a non-stage planner reached create_agent")
+
+    monkeypatch.setattr(agent, "create_agent", build)
+    with pytest.raises(agent.UnsupportedPlannerLevelError):
+        agent.build_agent_for_role(object(), "planner", level=level)
+    with pytest.raises(agent.UnsupportedPlannerLevelError):
+        agent.run_agent(object(), "Deliver the outcome", role="planner", level=level)
 
 
 def test_empty_stage_proposal_requires_committed_no_work_evidence():

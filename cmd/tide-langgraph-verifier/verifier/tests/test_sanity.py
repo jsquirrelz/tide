@@ -60,9 +60,9 @@ def test_envelope_in_dict_builds_a_valid_task_envelope_in(
 def test_envelope_in_dict_accepts_overrides(
     envelope_in_dict: Callable[..., dict[str, Any]],
 ) -> None:
-    envelope = envelope_in_dict(role="planner", level="phase")
+    envelope = envelope_in_dict(role="planner", level="stage")
 
     assert envelope["role"] == "planner"
-    assert envelope["level"] == "phase"
+    assert envelope["level"] == "stage"
     # Overrides must not clobber the discriminator fields.
     assert envelope["apiVersion"] == API_VERSION

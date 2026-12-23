@@ -499,10 +499,6 @@ class Reduce(BaseModel):
 
 
 class Rung(Enum):
-    project = 'project'
-    milestone = 'milestone'
-    phase = 'phase'
-    plan = 'plan'
     task = 'task'
 
 
@@ -546,7 +542,7 @@ class Tidepool(BaseModel):
     )
     rung: Rung | None = Field(
         None,
-        description='Rung makes EVERY sibling in this group dispatch at the named rung\n(Phase 57 D-01 operator-approved extension, widened by Phase 60\nD-02) — but the resulting Role is rung-TYPED, not uniformly\nplanner: the four planner rungs (project/milestone/phase/plan)\ndispatch Role="planner", Level=<rung>, planner caps, so a\nshadow-pair sibling exercises the SHIPPED planner path rather than\nan executor look-alike; the "task" rung dispatches Role="executor",\nLevel="task" instead, so a task-rung shadow-pair sibling exercises\nthe SHIPPED executor path (the "wired but never ran the shipped\npath" defect class this milestone exists to stop repeating).\n\nThis field sits on the GROUP, deliberately, never on\nDispatchOverride: a shadow pair compares two runtimes at ONE rung, so\na cross-rung pair is structurally unrepresentable here rather than\nexpressible-then-rejected — which is why there is deliberately NO CEL\nuniformity rule, and adding one later would be a regression in the\nwrong direction.\n\nRung names the DISPATCH level, not the config key: a "plan" rung\nresolves through Levels.Plan, and a "project" rung through\nLevels.Milestone, per levelOverrideKey (internal/controller/\ndispatch_helpers.go) — adding a Levels.Project key is the tell that\nthis convention was misread. The "task" rung resolves through\nLevels.Task like an ordinary executor dispatch — no new config key.',
+        description='Rung makes EVERY sibling in this group dispatch at the named rung.\nOnly the "task" rung remains: siblings dispatch Role="executor",\nLevel="task" and resolve through Levels.Task, so a shadow-pair\nsibling exercises the shipped executor path.\n\nThis field sits on the GROUP, deliberately, never on\nDispatchOverride: a shadow pair compares two runtimes at ONE rung, so\na cross-rung pair is structurally unrepresentable here rather than\nexpressible-then-rejected.',
     )
     siblingOverrides: list[SiblingOverride] | None = Field(
         None,
@@ -652,7 +648,7 @@ class Spec1(BaseModel):
     )
     gate: Gate | None = Field(
         None,
-        description='GatePolicy is one of "auto" | "approve" | "pause" — per-level human gate.\nPhase 1 ships the field shape; Phase 4 consumes.',
+        description='GatePolicy is one of "auto" | "approve" | "pause" — a Task\'s human gate.',
     )
     executionDependencies: list[ExecutionDependency1] | None = Field(
         None, max_length=32

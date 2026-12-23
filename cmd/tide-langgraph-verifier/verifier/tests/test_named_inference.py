@@ -11,6 +11,27 @@ import pytest
 from verifier import __main__ as entrypoint, envelope, inference
 from .conftest import _repo_root, FIXTURE_BASE_BRANCH
 
+STAGE_PROPOSAL = {
+    "version": 1,
+    "planningMarkdown": "# Fixture plan",
+    "acceptance": [{"id": "done", "description": "result.txt exists"}],
+    "manifest": {
+        "manifestVersion": 1,
+        "childMode": "tasks",
+        "children": [
+            {
+                "childKey": "write-result",
+                "spec": {
+                    "promptPath": "prompts/write-result.md",
+                    "filesTouched": ["result.txt"],
+                    "declaredOutputPaths": ["result.txt"],
+                },
+            }
+        ],
+    },
+    "taskPrompts": {"prompts/write-result.md": "Write result.txt"},
+}
+
 
 def provider_fixture():
     return json.loads((_repo_root() / "pkg/dispatch/testdata/inference_endpoint_golden.json").read_text())
@@ -86,7 +107,7 @@ def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in
             name, args = ("write_file", {"path": "result.txt", "content": "fixture result"}) if role == "executor" else ("git_read", {"git_args": "show HEAD:README.md"})
             tool_call = (name, args)
         elif role == "planner":
-            tool_call = ("ChildCRDEmission", {"planning_markdown": "# Fixture plan\n", "children": [{"kind": "Task", "name": "fixture-task", "prompt": "write result", "spec": {"planRef": "fixture-plan", "promptPath": "children/task.json", "declaredOutputPaths": ["result.txt"], "filesTouched": ["result.txt"]}}]})
+            tool_call = ("StagePlannerEmission", STAGE_PROPOSAL)
         elif role == "verifier":
             tool_call = ("GateDecision", {"verdict": "APPROVED", "summary": "fixture passed", "findings": []})
         if tool_call:
@@ -106,7 +127,7 @@ def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in
         def construct(*args, **kwargs):
             return real_init(*args, **kwargs, http_client=client)
         monkeypatch.setattr(langchain.chat_models, "init_chat_model", construct)
-        source, _ = load_env(tmp_path, envelope_in_dict, role=role, level="plan" if role == "planner" else "task", branch=FIXTURE_BASE_BRANCH, declaredOutputPaths=["result.txt"], **({"verify": {"commands": ["test -f README.md"], "gateCommand": "test -f README.md"}} if role == "verifier" else {}))
+        source, _ = load_env(tmp_path, envelope_in_dict, role=role, level="stage" if role == "planner" else "task", branch=FIXTURE_BASE_BRANCH, declaredOutputPaths=["result.txt"], **({"verify": {"commands": ["test -f README.md"], "gateCommand": "test -f README.md"}} if role == "verifier" else {}))
         status = entrypoint.main(in_path=str(source), termination_message_path=str(tmp_path / "stub"))
     out = json.loads((tmp_path / "out.json").read_text())
     assert status == 0, json.dumps(out)
@@ -118,7 +139,7 @@ def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in
         assert (fixture_worktree / "result.txt").read_text() == "fixture result"
         assert out["git"]["headSHA"]
     elif role == "planner":
-        assert len(out["childCRDs"]) == 1
+        assert out["stageProposal"] == STAGE_PROPOSAL
     else:
         assert out["verdict"]["verdict"] == "APPROVED"
 

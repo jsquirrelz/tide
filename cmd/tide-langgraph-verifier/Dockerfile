@@ -59,7 +59,7 @@ RUN apt-get update \
 # hardcoded /tmp/go-build there hit `mkdir /tmp/go-build: read-only file
 # system` (relap-4: plan 60-07 Task 1's first real floor evaluation,
 # reproduced permanently by hack/scripts/test-verifier-readonly.sh probe
-# d). The write-capable executor/planner pod (opts.ReadOnly==false) sets no
+# d). The write-capable executor pod (opts.ReadOnly==false) sets no
 # HOME override, so HOME=/tmp below (the image-level default) provides a
 # uid-1000-writable location on that pod's writable rootfs (probe e). USER
 # 1000 below has no /etc/passwd home entry, so without an explicit HOME,
@@ -111,15 +111,11 @@ COPY cmd/tide-langgraph-verifier/verifier/sandbox.py \
      cmd/tide-langgraph-verifier/verifier/envelope.py \
      cmd/tide-langgraph-verifier/verifier/tools.py \
      cmd/tide-langgraph-verifier/verifier/agent.py \
-     cmd/tide-langgraph-verifier/verifier/planner_prompt.py \
      cmd/tide-langgraph-verifier/verifier/executor_prompt.py \
      cmd/tide-langgraph-verifier/verifier/verdict.py \
      cmd/tide-langgraph-verifier/verifier/redact.py \
      cmd/tide-langgraph-verifier/verifier/tracing.py \
-     cmd/tide-langgraph-verifier/verifier/childcrd.py \
      cmd/tide-langgraph-verifier/verifier/commit.py \
-     cmd/tide-langgraph-verifier/verifier/shadow_evidence.py \
-     cmd/tide-langgraph-verifier/verifier/filter_evidence.py \
      cmd/tide-langgraph-verifier/verifier/executor_evidence.py \
      cmd/tide-langgraph-verifier/verifier/params.py \
      cmd/tide-langgraph-verifier/verifier/reduce_prompt.py \
@@ -128,12 +124,12 @@ COPY cmd/tide-langgraph-verifier/verifier/sandbox.py \
      /app/verifier/
 
 # verifier/models/ is a directory COPY — the one deliberate exception to
-# this file's per-file discipline above. The generated *_spec.py package
-# (Phase 57 D-12, `make gen-langgraph-models`) has no independent existence
-# outside childcrd.py's import of it and is regenerated as a unit, never
+# this file's per-file discipline above. The generated package (Phase 57
+# D-12, `make gen-langgraph-models`) has no independent existence outside
+# stage_emission.py's import of it and is regenerated as a unit, never
 # hand-edited file-by-file, so copying it as a unit mirrors how it is
-# authored rather than hand-listing five filenames that must be kept in
-# sync with codegen output.
+# authored rather than hand-listing filenames that must be kept in sync
+# with codegen output.
 COPY cmd/tide-langgraph-verifier/verifier/models/ /app/verifier/models/
 
 # `python -m verifier` resolves the package from sys.path, and `-m` prepends the
@@ -158,13 +154,10 @@ USER 1000
 # this Dockerfile (make targets, test-int-kind-prep, readonly script, release).
 # Extended (OBS-05/Pitfall 7) to also import the two new instrumentation
 # modules above, so a future COPY-list omission fails the BUILD, not a live
-# cluster run. Extended again (Phase 57 D-12/D-14) for verifier.childcrd,
-# verifier.commit, and verifier.models — verifier.models is imported only
-# indirectly (by childcrd.py), so an omitted COPY of it would ship a broken
-# image that only fails at live planner dispatch without this direct import.
-# Extended again (Phase 59 FAN-04) for verifier.filter_evidence — the
-# generate-and-filter sibling of verifier.shadow_evidence above, same
-# forgotten-COPY class this guard exists to catch (57-20's own incident).
+# cluster run. Extended again (Phase 57 D-12/D-14) for verifier.commit and
+# verifier.models — verifier.models is imported only indirectly (by
+# stage_emission.py), so an omitted COPY of it would ship a broken image
+# that only fails at live planner dispatch without this direct import.
 # Extended again (Phase 60 MIG-05) for verifier.executor_prompt — the new
 # executor role's compiled-in system prompt, same forgotten-COPY class.
 # Extended again (Phase 60 MIG-05 plan 05) for verifier.executor_evidence —
@@ -180,7 +173,7 @@ USER 1000
 # Extended again (Phase 64 D-1) for verifier.pricing — the hand-ported
 # price table + cost formulas the envelope assembly site imports to
 # populate usage.estimatedCostCents, same forgotten-COPY class.
-RUN cd / && python -c "import verifier.mcp_client, verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.childcrd, verifier.commit, verifier.models, verifier.planner_prompt, verifier.executor_prompt, verifier.shadow_evidence, verifier.filter_evidence, verifier.executor_evidence, verifier.params, verifier.reduce_prompt, verifier.pricing, verifier.stage_task_check, verifier.stage_outcome_check, verifier.stage_emission"
+RUN cd / && python -c "import verifier.mcp_client, verifier, verifier.__main__, verifier.tracing, verifier.redact, verifier.commit, verifier.models, verifier.executor_prompt, verifier.executor_evidence, verifier.params, verifier.reduce_prompt, verifier.pricing, verifier.stage_task_check, verifier.stage_outcome_check, verifier.stage_emission"
 
 # Build-time bytecode guard: as uid 1000 (which cannot write a cache), fail
 # when the entrypoint's import chain or a provider package loads any source

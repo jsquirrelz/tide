@@ -143,7 +143,7 @@ def _workspace(root: Path, role: str, vendor: str) -> Path:
     envelope = {
         "apiVersion": "dispatch.tideproject.k8s/v1alpha1", "kind": "TaskEnvelopeIn",
         "taskUID": "00000000-0000-0000-0000-000000000001", "role": role,
-        "level": "plan" if role == "planner" else "task", "branch": "tide/run-base",
+        "level": "stage" if role == "planner" else "task", "branch": "tide/run-base",
         "prompt": "Profile the dispatch startup.", "filesTouched": [], "declaredOutputPaths": [],
         "caps": {"wallClockSeconds": 60, "iterations": 10, "inputTokens": 100000, "outputTokens": 20000},
         "proxyEndpoint": "https://127.0.0.1:8443", "signedToken": "profile-token",

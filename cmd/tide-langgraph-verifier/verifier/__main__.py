@@ -205,7 +205,7 @@ class _DeferredInitFinder:
 
 sys.meta_path.insert(0, _DeferredInitFinder)
 
-from verifier import agent, inference, sandbox, childcrd, commit, envelope, executor_evidence, filter_evidence, params, pricing, redact, reduce_prompt, shadow_evidence, tools, verdict
+from verifier import agent, inference, sandbox, commit, envelope, executor_evidence, params, pricing, redact, reduce_prompt, stage_emission, tools, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 from verifier import stage_task_check, stage_outcome_check
@@ -225,8 +225,8 @@ PRICING_OVERRIDES_ENV = "TIDE_PRICING_OVERRIDES_JSON"
 
 # Phase 54 D-01/D-04: langgraph is the FRAMEWORK this image embeds, never a
 # vendor — the image tag itself is what proves correct runtime routing (the
-# manager selects this image via Levels.<level>.Image / resolveImage, and
-# pkg/dispatch.SelfInstruments keys off that same image ref, not Vendor).
+# manager selects this image via Levels.<level>.Image / resolveImage, not by
+# Vendor).
 # provider.vendor carries the real LLM provider entity, matching every
 # other dispatch.
 #
@@ -254,9 +254,9 @@ DEFAULT_WORKSPACE_ROOT = "/workspace"
 # T-57-08-02: the ONE reason string both structured-output-miss classes route
 # through (RESEARCH.md Pitfall 1) — a run that never calls the emission tool
 # at all (structured_response stays unset, no exception raised) and a run
-# whose call validates to zero children are indistinguishable from a
+# whose call fails Stage proposal validation are indistinguishable from a
 # refusal, and both must fail closed identically rather than reading as a
-# legitimate (if childless) leaf planner. `detail` strings passed to
+# legitimate proposal. `detail` strings passed to
 # [_fail_emission_miss] are prefixed with this constant so the evaluator
 # feedback plan 57-10's bounded re-emit loop shows the next attempt is
 # machine-greppable back to this exact failure class.
@@ -311,10 +311,6 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
-def _children_dir_for(in_path: str | os.PathLike[str]) -> Path:
-    return Path(in_path).parent / "children"
-
-
 def _workspace_root() -> str:
     return os.environ.get(WORKSPACE_ROOT_ENV, DEFAULT_WORKSPACE_ROOT)
 
@@ -339,14 +335,10 @@ def _resolve_prompt_artifact_content(raw_content: str) -> tuple[str | None, bool
     """Interpret the content read from a resolved promptPath (Phase 63 plan
     63-14).
 
-    internal/reporter/materialize.go now writes an inline-Prompt Task
-    child's artifact in the SAME promptArtifact shape
-    (`{"spec":{"prompt":"..."}}`) WriteRoundPrompt already produces for
-    every generate-filter/tournament round prompt, and the shape the CLI's
-    readPromptArtifact (internal/subagent/anthropic/subagent.go) strictly
-    decodes. Before this fix, this module read promptPath as raw text
-    unconditionally — which would feed the model a literal JSON wrapper
-    instead of the executor instruction inside it.
+    A promptPath file may hold the promptArtifact shape
+    (`{"spec":{"prompt":"..."}}`) rather than raw text. Reading such a file
+    as raw text would feed the model a literal JSON wrapper instead of the
+    instruction inside it.
 
     Returns (text, is_artifact):
       - When raw_content parses as a JSON object carrying a dict-valued
@@ -405,17 +397,15 @@ def _fail_emission_miss(
     """Fail-closed helper for BOTH structured-output-miss classes
     (T-57-08-02): the model never called the emission tool at all
     (`structured_response` stays unset, no exception — RESEARCH.md
-    Pitfall 1) and a `ToolStrategy` validation failure (`childcrd.
-    EmissionError`). Both route here identically — a run that never calls
-    the tool is indistinguishable from a refusal, and a silent
-    zero-children "success" could read as a legitimate leaf planner.
+    Pitfall 1) and a Stage proposal that fails
+    `stage_emission.parse_emission`. Both route here identically — a run
+    that never calls the tool is indistinguishable from a refusal.
 
     Writes exitCode=1 + terminalReason="invalid_output" to BOTH out.json
     and the termination stub — the exact closed-enum value
-    (pkg/dispatch.TerminalReason) plan 57-10's bounded re-emit routes on —
-    and writes NO children/ files and NO childCRDs array: a partial
-    emission is a poisoned batch, matching MaterializeChildCRDs' own
-    reject-the-whole-batch posture (T-57-08-03).
+    (pkg/dispatch.TerminalReason) the controller routes on — and writes NO
+    stageProposal: a partially valid proposal is rejected whole
+    (T-57-08-03).
 
     `detail` is a bounded, actionable string beginning with
     EMISSION_MISS_REASON naming what to fix (absent vs invalid, and for a
@@ -454,11 +444,23 @@ def _fail_emission_miss(
     return 1
 
 
-def _handle_stage_planner_result(in_path, stub_path, env, result_text, *, usage=None):
-    from verifier import stage_emission
+def _handle_planner_result(
+    in_path: str,
+    stub_path: str,
+    env: EnvelopeIn,
+    result_text: str,
+    *,
+    usage: dict[str, Any] | None = None,
+) -> int:
+    """The planner branch: validate the agent's structured Stage proposal and
+    write it to out.json as stageProposal, or fail closed via
+    [_fail_emission_miss] when the model emitted nothing valid. Admission of
+    the proposal stays controller-owned.
+
+    usage (D-1, plan 64-06): the caller's already-assembled usage dict
+    (see [_assemble_usage]), threaded onto BOTH terminal writes below.
+    """
     try:
-        if env.rung:
-            raise ValueError("Stage planners cannot use legacy rung dispatch")
         emission = stage_emission.parse_emission(result_text)
     except (ValueError, TypeError) as exc:
         return _fail_emission_miss(in_path, stub_path,
@@ -469,107 +471,6 @@ def _handle_stage_planner_result(in_path, stub_path, env, result_text, *, usage=
                                 **_stage_output_identity(env))
     envelope.write_termination_stub(stub_path, exit_code=0, reason="Stage proposal emitted",
                                     terminal_reason="completed", usage=usage)
-    return 0
-
-
-def _handle_planner_result(
-    in_path: str,
-    stub_path: str,
-    env: EnvelopeIn,
-    result_text: str,
-    *,
-    usage: dict[str, Any] | None = None,
-) -> int:
-    """The planner branch (MIG-01/MIG-02, D-13's pod-side half): validate the
-    agent's structured child-CRD emission, persist it to BOTH out.json and
-    children/*.json from ONE serialization (D-14), commit the worktree
-    deterministically, and stamp the tidepool-expanded childCount onto the
-    termination stub (T-57-08-07) — or fail closed via [_fail_emission_miss]
-    when the model never emitted.
-
-    usage (D-1, plan 64-06): the caller's already-assembled usage dict
-    (see [_assemble_usage]), threaded onto BOTH terminal writes below —
-    None on this success path only if the caller passed None, which never
-    happens from main()'s own call site.
-    """
-    if env.level == "stage":
-        return _handle_stage_planner_result(in_path, stub_path, env, result_text, usage=usage)
-    try:
-        emission = childcrd.parse_emission(result_text)
-    except childcrd.EmissionError as exc:
-        return _fail_emission_miss(
-            in_path, stub_path, f"{EMISSION_MISS_REASON}: validation failed: {exc}", usage=usage
-        )
-
-    if not emission.children:
-        return _fail_emission_miss(
-            in_path,
-            stub_path,
-            f"{EMISSION_MISS_REASON}: no children in the structured emission "
-            "(the model never called the emission tool, or called it with an "
-            "empty children list)",
-            usage=usage,
-        )
-
-    # 63-14 relap gap-closure: an ORDINARY planner (env.rung=="") has no
-    # file-write tool at all (D-A4) and so no other way to satisfy
-    # internal/controller/artifact_push.go's plannerMaterialized invariant —
-    # its emission MUST also carry a non-empty planning_markdown, or this
-    # dispatch's planning artifact would never exist anywhere on the PVC. A
-    # rung-marked write-capable planner sibling (env.rung != "") already
-    # writes its own real *.md via its worktree and is exempt (mirrors
-    # planner_prompt.render_planner_system_prompt's own rung-gated
-    # instruction — the two must stay in lockstep).
-    if not env.rung and not emission.planning_markdown:
-        return _fail_emission_miss(
-            in_path,
-            stub_path,
-            f"{EMISSION_MISS_REASON}: no planning_markdown in the structured "
-            "emission (an ordinary planner must author its own planning "
-            "artifact inline — see render_planner_system_prompt)",
-            usage=usage,
-        )
-
-    children = childcrd.serialize_children(emission)
-
-    # Between serialization and the envelope write: the ONE non-agentic
-    # post-loop commit (verifier/commit.py) — an empty diff is not a failure
-    # for a planner whose only output is the children directory, but a
-    # CommitError is. Gated on env.rung (D-G1's write-capability
-    # discriminant, matching the ensure_worktree gate in main()): an
-    # ORDINARY hierarchy planner (rung=="") never materialized a worktree,
-    # is read-only-of-repo (D-A4), and hands its children off via the
-    # envelope below — committing would fail on the missing worktree (found
-    # live: the 57-15 post-promotion dispatch).
-    if env.rung:
-        try:
-            _, is_empty = commit.commit_worktree(tools._worktree_dir(), env.task_uid)
-        except commit.CommitError as exc:
-            return _fail(in_path, stub_path, f"commit-failed: {exc}", usage=usage)
-        if is_empty:
-            print(
-                "planner worktree diff is empty; continuing without a commit "
-                "(the only output was the children directory)",
-                file=sys.stderr,
-            )
-
-    envelope.write_children_dir(_children_dir_for(in_path), children=children)
-    envelope.write_envelope_out(
-        _out_path_for(in_path),
-        exit_code=0,
-        result=_one_line(result_text),
-        terminal_reason="completed",
-        child_crds=children,
-        planning_artifact=emission.planning_markdown,
-        usage=usage,
-    )
-    envelope.write_termination_stub(
-        stub_path,
-        exit_code=0,
-        terminal_reason="completed",
-        child_count=envelope.expanded_child_count(children),
-        usage=usage,
-    )
     return 0
 
 
@@ -603,8 +504,7 @@ def _empty_diff_blocked(
     wire shape (ExitCode=1, Result="empty-diff", TerminalReason=blocked) so
     both dispatch runtimes report an unproductive executor attempt
     identically. An empty diff is a FAILURE here, never a soft-continue —
-    unlike an ordinary planner's optional commit, an executor's only
-    product IS its worktree diff.
+    an executor's only product IS its worktree diff.
 
     usage (D-1, plan 64-06): every call site of this helper is reached
     AFTER the model already ran — an executor whose loop produced no
@@ -642,13 +542,11 @@ def _handle_executor_result(
     BEFORE any commit lands, commit the worktree deterministically (never
     model-invoked, D-12), fail an empty diff as blocked (wire-parity with
     the CLI executor), and on a valid non-empty commit stamp
-    git.headSHA/artifacts/runEvidence — never child_crds (an executor's
-    product is a git diff, not child CRDs).
+    git.headSHA/artifacts/runEvidence (an executor's product is a git diff).
 
-    Unlike [_handle_planner_result]'s commit (gated on env.rung, optional
-    for an ordinary hierarchy planner), an executor's commit is ALWAYS
-    attempted: an executor dispatch is unconditionally write-capable
-    (env.is_repo_write_capable()), and its diff IS the product of record.
+    The commit is ALWAYS attempted: an executor dispatch is unconditionally
+    write-capable (env.is_repo_write_capable()), and its diff IS the
+    product of record.
 
     usage (D-1, plan 64-06): the caller's already-assembled usage dict
     (see [_assemble_usage]), threaded onto the valid-commit terminal write
@@ -1036,10 +934,8 @@ def _apply_executor_floor_gate_dominance(
     FAIL/unavailable (60-VERIFICATION.md human item 2).
 
     `gate_evidence is None` means this system-level dispatch is NOT an
-    executor-floor evaluation — plain SYS-01 or a planner-rung shadow-pair
-    (both share the SAME TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID
-    transport env vars but never render any of the 8 executor-floor
-    tokens) — so `decision` is returned UNCHANGED, preserving the
+    executor-floor evaluation — plain SYS-01, which renders none of the 8
+    executor-floor tokens — so `decision` is returned UNCHANGED, preserving the
     T-57-08-04 mixed-fleet byte-for-byte guarantee for every non-
     executor-floor path.
 
@@ -1178,27 +1074,25 @@ def main(
     role = env.role
     if role not in agent.ROLE_REGISTRY:
         return _fail(resolved_in_path, stub_path, f"unknown-role: {role!r}", stage_env=env)
+    # The controller dispatches planners only at level "stage"
+    # (internal/stage/planner_input.go); the Stage proposal is the only
+    # planner contract. Any other level fails closed here, before a worktree
+    # or model exists.
+    if role == "planner" and env.level != "stage":
+        return _fail(resolved_in_path, stub_path, f"unsupported-planner-level: {env.level!r}", stage_env=env)
     if build_model is None:
         _prewarm_provider(env.provider_vendor)
 
-    # T-57-14 (plan 57-14 Task 2 live-lap defect): a write-capable planner
-    # dispatch (agent.ROLE_REGISTRY grants write_file/edit_file to
-    # role="planner") needs its worktree materialized BEFORE the agent loop
-    # runs — write_file/edit_file confine to it during the loop, and
-    # commit_worktree assumes it exists afterward. See commit.ensure_worktree's
-    # docstring for why this can't be a model-invoked tool call.
+    # T-57-14: a write-capable dispatch needs its worktree materialized
+    # BEFORE the agent loop runs — write_file/edit_file confine to it during
+    # the loop, and commit_worktree assumes it exists afterward. See
+    # commit.ensure_worktree's docstring for why this can't be a
+    # model-invoked tool call.
     #
-    # Gated on env.is_repo_write_capable() (Phase 60 D-G1, widened from the
-    # narrower `role == "planner" and env.rung` check plan 57-16 shipped):
-    # an ORDINARY executor dispatch (role=="executor", rung=="") is
-    # UNCONDITIONALLY write-capable, unlike a planner, which needs the rung
-    # discriminant — the narrower check would silently skip worktree
-    # materialization for every ordinary executor. An ORDINARY hierarchy
-    # planner (rung=="") stays read-only-of-repo (D-A4), carries NO branch,
-    # and emits children via the envelope — calling ensure_worktree for it
-    # fails on "empty branch" (found live: the 57-15 post-promotion
-    # dispatch, the first ordinary-planner run this image ever had on a
-    # promoted config).
+    # Gated on env.is_repo_write_capable(): an executor dispatch is
+    # unconditionally write-capable. A Stage planner and every verifier stay
+    # read-only-of-repo (D-A4) and carry no branch — calling ensure_worktree
+    # for them fails on "empty branch".
     if env.is_repo_write_capable():
         try:
             commit.ensure_worktree(env.task_uid, env.raw.get("branch", ""), tools._worktree_dir())
@@ -1244,37 +1138,14 @@ def main(
         if is_artifact and not prompt:
             return _fail(resolved_in_path, stub_path, f"prompt-unresolved: {prompt_path}: empty .spec.prompt in promptArtifact", stage_env=env)
 
-    # Quick task 260729-lge2: a deterministic, non-agentic pre-step —
-    # substitutes __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__
-    # in the resolved prompt with each shadow-pair sibling's real child
-    # evidence, read from THIS pod's own mounted project-namespace PVC
-    # (/workspace/envelopes/<uid>/out.json) rather than the manager's
-    # cross-namespace read. A single guarded call, not a role/level branch:
-    # TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID presence already
-    # gates it, so this is a true no-op (byte-identical prompt) on every
-    # dispatch shape that doesn't carry either env var — plain SYS-01
-    # included.
-    prompt = shadow_evidence.substitute_shadow_evidence(prompt, _workspace_root())
-
-    # Phase 59 FAN-04 (D-05): the generate-and-filter sibling of the same
-    # deterministic pre-step above — substitutes __CANDIDATE_CHILD_EVIDENCE__
-    # with the ONE candidate this K=1 filter-verifier is judging, read from
-    # THIS pod's own mounted project-namespace PVC. Guarded by its own env
-    # var (TIDE_FILTER_CANDIDATE_UID) so this is a true no-op — byte-identical
-    # prompt — on every dispatch shape that doesn't carry it, including plain
-    # shadow-pair and SYS-01 dispatches.
-    prompt = filter_evidence.substitute_filter_evidence(prompt, _workspace_root())
-
-    # Phase 60 MIG-05 plan 05 (D-07): the executor-rung sibling of the two
-    # deterministic pre-steps above — substitutes the 8 executor-floor
-    # evidence tokens (diff/gate-result/run-evidence/tool-loop-trace per
+    # Phase 60 MIG-05 plan 05 (D-07): a deterministic, non-agentic pre-step —
+    # substitutes the 8 executor-floor evidence tokens
+    # (diff/gate-result/run-evidence/tool-loop-trace per shadow-pair
     # sibling) with REAL content read from each sibling's own worktree/
-    # envelope, pod-side. Shares TIDE_SHADOW_CANDIDATE_UID/
-    # TIDE_SHADOW_REFERENCE_UID with shadow_evidence.py above (a task-rung
-    # dispatch is still a shadow-pair dispatch); executor_evidence.py's own
-    # token-presence check is what keeps this a true no-op — no subprocess
-    # runs at all — for a planner-rung shadow-pair prompt, which carries
-    # neither of the 8 tokens.
+    # envelope, pod-side, keyed by TIDE_SHADOW_CANDIDATE_UID/
+    # TIDE_SHADOW_REFERENCE_UID. executor_evidence.py's own token-presence
+    # check keeps this a true no-op — no subprocess runs at all — for any
+    # prompt that carries none of the 8 tokens.
     prompt, executor_floor_gate_evidence = executor_evidence.substitute_executor_evidence(prompt, _workspace_root())
 
     # D-06: TIDE_GATE_COMMAND is set from the canonical gateCommand BEFORE
@@ -1332,9 +1203,7 @@ def main(
         # takes precedence over any broader catch; any OTHER planner
         # agent-loop exception still falls through to agent-error, unchanged.
         try:
-            result_text = run_agent_fn(
-                model, prompt, role=role, level=env.level, rung=env.rung, usage_sink=raw_usage
-            )
+            result_text = run_agent_fn(model, prompt, role=role, level=env.level, usage_sink=raw_usage)
         except agent.EmissionExhaustedError as exc:
             # D-1 (plan 64-06): the model ran (and burned real tokens)
             # before exhausting the recursion limit without a schema-valid
@@ -1357,7 +1226,7 @@ def main(
 
     if role == "executor":
         # An executor's recursion exhaustion is a different failure shape
-        # from the planner's (no child-emission contract to miss — see
+        # from the planner's (no emission contract to miss — see
         # agent.run_agent's own role=="planner"-gated except clause), so it
         # falls straight through to the generic agent-error path below,
         # unchanged.
@@ -1396,8 +1265,7 @@ def main(
         # VERIFIER agent with git_read/run_gate_command tools — the exact
         # opposite of Phase 56 D-06's zero-tool reducer. This branch removes
         # reduce from that path entirely (a defect closed, not merely a
-        # feature added — mirroring the planner-role fall-through defect
-        # T-57-14 already closed for the planner role).
+        # feature added).
         reduce_context = env.reduce
         reduce_siblings = (reduce_context or {}).get("siblings") or []
         if not reduce_context or not reduce_siblings:
@@ -1460,9 +1328,7 @@ def main(
 
     # Everything below is the verifier/system path — Phase 51's T-51-02
     # command-dominance verdict assembly and the Phase 55 System-loop
-    # pure-judgment branch (keyed on env.level below) — and stays
-    # BYTE-UNCHANGED for any role other than "planner" (T-57-08-04's
-    # mixed-fleet guarantee).
+    # pure-judgment branch (keyed on env.level below).
     verdict_out: dict[str, Any] | None = None
     if proposal_review:
         verdict_out = verdict.parse_gate_decision(result_text).model_dump(by_alias=True)
@@ -1496,8 +1362,7 @@ def main(
         # previously never applied (the exact gap relap-5 hit live: an
         # APPROVED narrated over a gate that could only have read
         # FAIL/unavailable). A non-executor-floor level=="system" dispatch
-        # (plain SYS-01, or a planner-rung shadow-pair —
-        # executor_floor_gate_evidence is None for both) is unaffected:
+        # (plain SYS-01 — executor_floor_gate_evidence is None) is unaffected:
         # _apply_executor_floor_gate_dominance returns the baseline
         # decision UNCHANGED.
         baseline_decision = verdict.parse_gate_decision(result_text)

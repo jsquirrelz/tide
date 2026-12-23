@@ -958,7 +958,7 @@ gen-langgraph-models: ## Regenerate cmd/tide-langgraph-verifier/verifier/models/
 		.venv/bin/python scripts/gen_models.py
 
 .PHONY: verify-langgraph-schema
-verify-langgraph-schema: ## Gate: regenerate the Pydantic child-spec models into a temp dir and diff -rq against the committed verifier/models/ tree (D-12; a CRD change that is not regenerated must fail this target, not a live run).
+verify-langgraph-schema: ## Gate: regenerate the Pydantic Stage planner emission model into a temp dir and diff -rq against the committed verifier/models/ tree (D-12; a CRD change that is not regenerated must fail this target, not a live run).
 	@echo "verifying cmd/tide-langgraph-verifier/verifier/models/ matches a fresh regeneration from config/crd/bases/*.yaml..."
 	@cd cmd/tide-langgraph-verifier; \
 	work=$$(mktemp -d "$${TMPDIR:-/tmp}/tide-schema.XXXXXXXX"); \

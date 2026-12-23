@@ -2,18 +2,16 @@
 `executor` role (Phase 60 MIG-05, plan 60-04).
 
 Deliberately a compiled-in Python string, NOT a render of the Go
-`task_executor.tmpl` template — mirrors the existing `plan_planner.tmpl` vs
-`render_planner_system_prompt` divide (see `planner_prompt.py`'s own module
-doc comment): the Go template is the CLI executor's own contract (it
+`task_executor.tmpl` template: the Go template is the CLI executor's own
+contract (it
 directs an `EnvelopeOut` emission with `result`/`usage`/`git.headSHA`/
 `artifacts` fields the model itself narrates) and would misdirect this
 image's executor dispatch, whose commit and `git.headSHA`/`artifacts`
 stamping is a DETERMINISTIC POST-LOOP step (`__main__.py`'s
 `_handle_executor_result`, D-12/D-13) the model never touches directly.
 
-Unlike `render_planner_system_prompt`, this prompt has no per-level
-branching — there is exactly one executor contract, so
-`render_executor_system_prompt` takes no `level` parameter.
+This prompt has no per-level branching — there is exactly one executor
+contract, so `render_executor_system_prompt` takes no `level` parameter.
 """
 
 from __future__ import annotations

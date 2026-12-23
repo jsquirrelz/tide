@@ -15,9 +15,9 @@ from langgraph.errors import GraphRecursionError
 from verifier import __main__ as entrypoint
 from verifier import agent
 from verifier import envelope
-from verifier.childcrd import ChildCRDEmission
 from verifier.envelope import EnvelopeIn
 from verifier.params import ParamsError
+from verifier.stage_emission import StagePlannerEmission
 
 
 class FakeToolCallingModel(GenericFakeChatModel):
@@ -447,15 +447,13 @@ def test_fail_closed_registry_verify_role_has_no_write_tool(monkeypatch) -> None
     assert "edit_file" not in tool_names
 
 
-def test_planner_role_has_write_tools_and_emission_schema(monkeypatch) -> None:
+def test_planner_role_has_read_tools_and_stage_emission_schema(monkeypatch) -> None:
     calls = _install_create_agent_spy(monkeypatch)
 
-    agent.build_agent_for_role(_fake_model(["unused"]), "planner")
+    agent.build_agent_for_role(_fake_model(["unused"]), "planner", level="stage")
 
-    tool_names = {t.name for t in calls[0]["tools"]}
-    assert "write_file" in tool_names
-    assert "edit_file" in tool_names
-    assert calls[0]["response_format"].schema is ChildCRDEmission
+    assert {t.name for t in calls[0]["tools"]} == {"git_read", "read_file"}
+    assert calls[0]["response_format"].schema is StagePlannerEmission
 
 
 def test_reduce_role_has_no_tools(monkeypatch) -> None:
@@ -539,18 +537,17 @@ def test_run_agent_planner_role_gets_emission_contract_system_prompt(monkeypatch
     monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
 
     raw_prompt = "the raw fixture prompt text"
-    result = agent.run_agent(_fake_model(["unused"]), raw_prompt, role="planner")
+    result = agent.run_agent(_fake_model(["unused"]), raw_prompt, role="planner", level="stage")
 
     assert result == "final answer"
-    assert captured["system_prompt"] == agent.render_planner_system_prompt()
+    assert captured["system_prompt"] == agent.STAGE_PLANNER_SYSTEM_PROMPT
     assert captured["system_prompt"] != raw_prompt
     assert captured["messages"][0]["content"] == raw_prompt
 
 
-def test_run_agent_planner_role_threads_level_to_emission_contract(monkeypatch) -> None:
-    """Phase 57.1 plan 03: run_agent's `level` param must reach
-    render_planner_system_prompt unchanged, so a phase-rung dispatch gets
-    the Plan-kind contract, not the plan-rung's Task-kind default."""
+def test_run_agent_planner_role_threads_level_to_build_agent_for_role(monkeypatch) -> None:
+    """run_agent's `level` must reach build_agent_for_role for a planner at
+    every level, so the factory can refuse every level but "stage"."""
     captured: dict[str, Any] = {}
 
     class _FakeCompiledGraph:
@@ -558,41 +555,14 @@ def test_run_agent_planner_role_threads_level_to_emission_contract(monkeypatch) 
             return {"messages": [AIMessage(content="final answer")]}
 
     def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
-        captured["system_prompt"] = kwargs.get("system_prompt")
+        captured["level"] = kwargs.get("level")
         return _FakeCompiledGraph()
 
     monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
 
-    agent.run_agent(_fake_model(["unused"]), "decompose this phase", role="planner", level="phase")
+    agent.run_agent(_fake_model(["unused"]), "author the Stage", role="planner", level="plan")
 
-    assert captured["system_prompt"] == agent.render_planner_system_prompt("phase")
-    assert captured["system_prompt"] != agent.render_planner_system_prompt("plan")
-    assert '"Plan"' in captured["system_prompt"]
-    assert '"Task"' not in captured["system_prompt"]
-
-
-def test_run_agent_planner_role_threads_rung_to_emission_contract(monkeypatch) -> None:
-    """63-14 relap gap-closure: run_agent's `rung` param must reach
-    render_planner_system_prompt unchanged, so a rung-marked write-capable
-    planner sibling's system prompt omits the ordinary-planner-only
-    planning_markdown instruction."""
-    captured: dict[str, Any] = {}
-
-    class _FakeCompiledGraph:
-        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
-            return {"messages": [AIMessage(content="final answer")]}
-
-    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
-        captured["system_prompt"] = kwargs.get("system_prompt")
-        return _FakeCompiledGraph()
-
-    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
-
-    agent.run_agent(_fake_model(["unused"]), "decompose this plan", role="planner", level="plan", rung="plan")
-
-    assert captured["system_prompt"] == agent.render_planner_system_prompt("plan", "plan")
-    assert captured["system_prompt"] != agent.render_planner_system_prompt("plan")
-    assert "planning_markdown" not in captured["system_prompt"]
+    assert captured["level"] == "plan"
 
 
 def test_run_agent_non_planner_role_keeps_raw_prompt_as_system_prompt(monkeypatch) -> None:

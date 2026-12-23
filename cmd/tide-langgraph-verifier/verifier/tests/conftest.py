@@ -1,9 +1,7 @@
 """Shared pytest fixtures for the tide-langgraph-verifier test suite.
 
-Both fixtures below exist to keep Wave 2/3 plans from re-deriving this
-scaffolding: every test that needs a git worktree or a wire-shape envelope
-should consume `fixture_worktree` / `envelope_in_dict` rather than building
-its own.
+Every test that needs a git worktree or a wire-shape envelope should consume
+`fixture_worktree` / `envelope_in_dict` rather than building its own.
 """
 
 from __future__ import annotations
@@ -59,14 +57,13 @@ GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "gate_decision
 ENVELOPE_OUT_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "envelope_out_golden.json"
 
 # Phase 57 D-G1/T-57-16-03: the shared Go-emitted EnvelopeIn golden carrying
-# "rung":"plan" — a Go test AND a Python test both read this ONE file, so a
+# a "rung" — a Go test AND a Python test both read this ONE file, so a
 # rename of the "rung" wire key on either side turns the other side red at
 # unit speed instead of silently drifting.
 ENVELOPE_IN_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "envelope_in_golden.json"
 
-# D-10: the shared redact-then-truncate golden fixture — the Go side is
-# internal/reporter/tracesynth_test.go's TestRedactTruncateGolden, reading
-# this SAME file.
+# D-10: the redact-then-truncate golden fixture. Its Go reader went with
+# internal/reporter; only test_tracing.py reads it now.
 MESSAGE_REDACTION_GOLDEN_FIXTURE = (
     _repo_root() / "pkg" / "dispatch" / "testdata" / "message_redaction_golden.json"
 )
@@ -164,14 +161,11 @@ def envelope_in_dict() -> Callable[..., dict[str, Any]]:
             "apiVersion": API_VERSION,
             "kind": KIND_TASK_ENVELOPE_IN,
             "taskUID": "00000000-0000-0000-0000-000000000001",
-            # D-11 (plan 57-08): __main__.main() now resolves Role once,
+            # D-11 (plan 57-08): __main__.main() resolves Role once,
             # fail-closed against agent.ROLE_REGISTRY, before any model is
-            # built. This image only ever dispatches verifier/planner/reduce
-            # roles (agent.py's ROLE_REGISTRY comment — the task-executor
-            # rung is deliberately NOT a registry entry this phase); the
-            # default envelope here must be a registry-valid role or every
-            # test that doesn't explicitly override role fails closed at
-            # that gate before reaching the behavior under test.
+            # built; the default envelope here must be a registry-valid role
+            # or every test that doesn't explicitly override role fails
+            # closed at that gate before reaching the behavior under test.
             "role": "verifier",
             "level": "task",
             "prompt": "Run the declared read-only gate command and report the result.",

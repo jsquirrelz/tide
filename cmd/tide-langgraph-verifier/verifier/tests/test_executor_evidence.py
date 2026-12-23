@@ -1,10 +1,9 @@
 """Tests for verifier.executor_evidence — Phase 60 MIG-05 plan 05's
 deterministic, non-agentic pod-side executor-rung evidence pre-step.
 
-Mirrors test_shadow_evidence.py's structure (env-var-gate no-op,
-malformed-source degrade, truncation-boundary) — this module's DATA SOURCE
-differs (a sibling's real git worktree + events.jsonl, not just out.json),
-so the fixtures are worktree-shaped, not out.json-shaped.
+Covers the env-var-gate no-op, malformed-source degrade and truncation
+boundary. The data source is a sibling's real git worktree + events.jsonl
+as well as its out.json, so the fixtures are worktree-shaped.
 """
 
 from __future__ import annotations
@@ -75,8 +74,7 @@ def _write_events_jsonl(workspace_root: Path, uid: str, lines: list[dict]) -> No
 
 def _executor_prompt() -> str:
     """A prompt shaped like system_shadow_executor.tmpl's rendered output —
-    every one of the 8 evidence tokens present, mirroring
-    test_shadow_evidence.py's _shadow_prompt() convention."""
+    every one of the 8 evidence tokens present."""
     return (
         "Candidate under review (the LangGraph sibling):\n"
         f"  Fixture gate-command result: {executor_evidence.CANDIDATE_GATE_RESULT_TOKEN}\n"
@@ -125,24 +123,21 @@ def test_both_env_vars_absent_returns_prompt_unchanged(tmp_path: Path, monkeypat
 
 
 def test_env_vars_present_but_no_executor_tokens_is_a_no_op(tmp_path: Path, monkeypatch) -> None:
-    """A planner-rung shadow-pair dispatch carries the SAME
-    TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID env vars
-    (deriveShadowFloorContext threads them for every rung), but its prompt
-    (the planner floor template) never carries any of the 8 executor
-    tokens — must stay a true no-op, no subprocess ever attempted (no
+    """A dispatch carrying the TIDE_SHADOW_CANDIDATE_UID/
+    TIDE_SHADOW_REFERENCE_UID env vars whose prompt carries none of the 8
+    executor tokens must stay a true no-op, no subprocess ever attempted (no
     worktree fixture is created for this test; if a subprocess DID run
     against a nonexistent worktree it would still degrade gracefully, but
     the assertion below proves it never even tried)."""
     _set_shadow_env(monkeypatch)
 
-    planner_floor_prompt = (
+    tokenless_prompt = (
         "Candidate under review (the LangGraph sibling):\n"
         "  Branch: tide/wt-candidate-uid\n"
-        "  __CANDIDATE_CHILD_EVIDENCE__\n"
     )
-    out, gate_evidence = executor_evidence.substitute_executor_evidence(planner_floor_prompt, str(tmp_path))
+    out, gate_evidence = executor_evidence.substitute_executor_evidence(tokenless_prompt, str(tmp_path))
 
-    assert out == planner_floor_prompt
+    assert out == tokenless_prompt
     assert gate_evidence is None
 
 
