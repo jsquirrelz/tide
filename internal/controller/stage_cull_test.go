@@ -109,7 +109,7 @@ func TestStageCullUnstartedTaskCheck(t *testing.T) {
 			if original.Reservation != nil {
 				f.r.Deps.Reservations.ReserveForProject(f.project, original.ID, original.Reservation.Cents)
 			}
-			store := stageadmission.AdmissionLeaseStore{Reader: f.api, Writer: f.api}
+			store := testAdmissionLeaseStore(f.api, f.api)
 			lease, err := store.AcquireForCleanup(ctx, f.project, "withdraw-check")
 			if err != nil {
 				t.Fatal(err)
@@ -173,7 +173,7 @@ func TestStageCullUnstartedPlanner(t *testing.T) {
 			if err := r.Create(ctx, parent); err != nil {
 				t.Fatal(err)
 			}
-			lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).AcquireForCleanup(ctx, p, "withdraw-planner")
+			lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).AcquireForCleanup(ctx, p, "withdraw-planner")
 			if err != nil {
 				t.Fatal(err)
 			}

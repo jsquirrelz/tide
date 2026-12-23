@@ -68,7 +68,7 @@ var _ = Describe("Stage Task Job binding through the API", Label("envtest", "sta
 			original := task.Status.StageExecution.DeepCopy()
 			repo, err := gogit.PlainInit(GinkgoT().TempDir(), true)
 			Expect(err).NotTo(HaveOccurred())
-			lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "native-reference-retry")
+			lease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "native-reference-retry")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(lease.Run(ctx, func(ctx context.Context) error {
 				changes, callbacks, inside := 0, 0, false
@@ -171,7 +171,7 @@ var _ = Describe("Stage Task Job binding through the API", Label("envtest", "sta
 		task.Status.StageExecution = record
 		Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
 
-		lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "task-binding-fixture")
+		lease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "task-binding-fixture")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(lease.Run(ctx, func(ctx context.Context) error {
 			admission := budget.StageTaskReservationAdmission{Reader: k8sClient, Client: k8sClient, Store: budget.NewReservationStore(), Check: func(ctx context.Context, p *tidev1.Project, _ *tidev1.Task) error { return lease.CheckProject(ctx, p) }}

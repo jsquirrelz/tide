@@ -24,7 +24,6 @@ import (
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
-	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -65,7 +64,7 @@ func TestStageDeletionSettlesBeforeRemovingProtection(t *testing.T) {
 			c := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(stageDeletionTestInterceptors()).WithStatusSubresource(project, scope).WithObjects(project, scope).Build()
 			r := &StageReconciler{Client: c, APIReader: c, Deps: PlannerReconcilerDeps{Reservations: store}}
 			if scenario == "unknown reservation" {
-				lease, err := (stageadmission.AdmissionLeaseStore{Reader: c, Writer: c}).Acquire(ctx, project, "in-flight-admission")
+				lease, err := testAdmissionLeaseStore(c, c).Acquire(ctx, project, "in-flight-admission")
 				if err != nil {
 					t.Fatal(err)
 				}

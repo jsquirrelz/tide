@@ -112,7 +112,7 @@ func TestStageBlockedOutcomeProjectWriteInterruption(t *testing.T) {
 				}
 			}
 			// The manager briefly holds the Project Lease while the operator resumes.
-			worker, err := (stageadmission.AdmissionLeaseStore{Reader: api, Writer: api}).Acquire(ctx, p, "manager-worker")
+			worker, err := testAdmissionLeaseStore(api, api).Acquire(ctx, p, "manager-worker")
 			if err != nil {
 				t.Fatal(err)
 			}

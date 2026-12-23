@@ -156,7 +156,7 @@ func assertStageTaskCheckNormalDispatch(ctx context.Context, r *TaskReconciler, 
 	// share native evidence, with uncached final object/reference fences; an
 	// identical guard before the next write reuses that validation behind a
 	// fresh API fence and receives its own copy.
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client}).Acquire(ctx, project, "task-check-read-work")
+	lease, err := testAdmissionLeaseStore(r.Deps.CompletionReader, r.Client).Acquire(ctx, project, "task-check-read-work")
 	Expect(err).NotTo(HaveOccurred())
 	Expect(lease.Run(ctx, func(ctx context.Context) error {
 		original := repo.Storer

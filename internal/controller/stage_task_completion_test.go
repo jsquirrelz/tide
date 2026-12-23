@@ -76,7 +76,7 @@ func assertStageTaskCompletionReconcile(ctx context.Context, parent *StageReconc
 	project.Spec.Budget.AbsoluteCapCents += 1000
 	Expect(k8sClient.Update(ctx, project)).To(Succeed())
 	store := budget.NewReservationStore()
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "task-completion-fixture")
+	lease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "task-completion-fixture")
 	Expect(err).NotTo(HaveOccurred())
 	var job *batchv1.Job
 	Expect(lease.Run(ctx, func(ctx context.Context) error {
@@ -184,7 +184,7 @@ func assertStageTaskCompletionReconcile(ctx context.Context, parent *StageReconc
 			Expect(*job.Spec.Suspend).To(Equal(!recoverStarted), "identity recovery must preserve suspension")
 			Expect(job.Annotations[stageJobActivatedAnnotation]).To(BeEmpty())
 			if !recoverStarted && !recoverDeleting {
-				activationLease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "recovered-task-activation-fixture")
+				activationLease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "recovered-task-activation-fixture")
 				Expect(err).NotTo(HaveOccurred())
 				Expect(activationLease.Run(ctx, func(ctx context.Context) error {
 					started, err := (stageTaskJobStarter{Reader: k8sClient, Writer: k8sClient, Check: func(ctx context.Context, _ *tidev1.Task, p *tidev1.Project, _ *batchv1.Job) error {

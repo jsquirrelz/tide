@@ -33,7 +33,7 @@ import (
 func assertStageTaskReplacementArchiveAPI(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, project *tidev1.Project) {
 	previous := task.Status.StageExecution.DeepCopy()
 	beforeCost := project.Status.Budget.CostSpentCents
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "task-replacement-fixture")
+	lease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "task-replacement-fixture")
 	Expect(err).NotTo(HaveOccurred())
 	Expect(lease.Run(ctx, func(ctx context.Context) error {
 		next, err := stageadmission.NewTaskExecution(task, previous.Input, previous.Attempt+1, metav1.NewTime(time.Now()))

@@ -296,7 +296,7 @@ func contendedNativeTask(t *testing.T) (*TaskReconciler, client.Client, *tidev1.
 	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: "second", Namespace: "test", UID: "second-uid"}, Spec: tidev1.TaskSpec{ProjectRef: &projectRef, StageRef: &tidev1.TaskStageRef{Name: parent.Name, UID: string(parent.UID), Revision: 1, PlanDigest: digest, ChildKey: "second"}}}
 	hash := sha256.Sum256([]byte(project.UID))
 	stamp := metav1.NewMicroTime(time.Now())
-	lease := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Name: "stage-admission-" + hex.EncodeToString(hash[:])[:40], Namespace: "test", UID: "lease-uid", OwnerReferences: []metav1.OwnerReference{{APIVersion: tidev1.GroupVersion.String(), Kind: "Project", Name: project.Name, UID: project.UID, Controller: new(true), BlockOwnerDeletion: new(true)}}}, Spec: coordinationv1.LeaseSpec{HolderIdentity: new("other-worker"), LeaseDurationSeconds: new(int32(30)), RenewTime: &stamp, AcquireTime: &stamp, LeaseTransitions: new(int32(1))}}
+	lease := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Name: "stage-admission-" + hex.EncodeToString(hash[:])[:40], Namespace: "test", UID: "lease-uid", OwnerReferences: []metav1.OwnerReference{{APIVersion: tidev1.GroupVersion.String(), Kind: "Project", Name: project.Name, UID: project.UID, Controller: new(true), BlockOwnerDeletion: new(true)}}}, Spec: coordinationv1.LeaseSpec{HolderIdentity: new("other-worker"), LeaseDurationSeconds: new(int32(300)), RenewTime: &stamp, AcquireTime: &stamp, LeaseTransitions: new(int32(1))}}
 	scheme := runtime.NewScheme()
 	for _, register := range []func(*runtime.Scheme) error{tidev1.AddToScheme, coordinationv1.AddToScheme, batchv1.AddToScheme} {
 		if err := register(scheme); err != nil {

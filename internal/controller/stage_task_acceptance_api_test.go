@@ -183,7 +183,7 @@ func assertStageTaskAcceptedAPI(ctx context.Context, r *TaskReconciler, task *ti
 // must not turn that observation into one-second admission contention retries.
 func assertStageTaskAcceptedObservationWithoutLeaseAPI(ctx context.Context, r *TaskReconciler, task *tidev1.Task, project *tidev1.Project) {
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).AcquireForCleanup(ctx, project, "accepted-observation-fixture")
+	lease, err := testAdmissionLeaseStore(k8sClient, k8sClient).AcquireForCleanup(ctx, project, "accepted-observation-fixture")
 	Expect(err).NotTo(HaveOccurred())
 	defer func() { Expect(lease.Release(ctx)).To(Succeed()) }()
 	var before coordinationv1.LeaseList

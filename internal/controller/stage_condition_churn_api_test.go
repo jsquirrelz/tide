@@ -57,7 +57,7 @@ var _ = Describe("Stage and Task held condition stability", Label("envtest", "st
 		Expect(objects.ForEach(func(obj plumbing.EncodedObject) error { _, err := repo.Storer.SetEncodedObject(obj); return err })).To(Succeed())
 		project.Status.Git.CloneComplete, project.Status.Git.BaseSHA, project.Status.Git.BranchName = true, base.Commit, "tide/held-fixture"
 		Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
-		lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "held-root-fixture")
+		lease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "held-root-fixture")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(lease.Run(ctx, func(ctx context.Context) error {
 			writer := stageadmission.RootIntentWriter{Reader: k8sClient, Status: k8sClient.Status(), Repository: repo, Author: func(*tidev1.Project) (string, string) { return "Fixture", "fixture@example.invalid" }, CheckExclusive: lease.Check,
@@ -111,7 +111,7 @@ var _ = Describe("Stage and Task held condition stability", Label("envtest", "st
 		Expect(outcome.Message).NotTo(Equal(stageadmission.ErrAdmissionLeaseBusy.Error()))
 		before = scope.DeepCopy()
 		observed.writes = nil
-		competitor, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "held-outcome-competitor")
+		competitor, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "held-outcome-competitor")
 		Expect(err).NotTo(HaveOccurred())
 		released := false
 		DeferCleanup(func() {
@@ -214,7 +214,7 @@ var _ = Describe("Stage and Task held condition stability", Label("envtest", "st
 			GinkgoWriter.Printf("Task %s held publication UID=%s generation=%d RV=%s conditions=%+v\n", lane, task.UID, task.Generation, task.ResourceVersion, task.Status.Conditions)
 			budgetBefore := project.Status.Budget.DeepCopy()
 			observed.writes = nil
-			lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "held-competitor")
+			lease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "held-competitor")
 			Expect(err).NotTo(HaveOccurred())
 			released := false
 			DeferCleanup(func() {

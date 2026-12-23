@@ -188,7 +188,7 @@ func TestStageHeldConditionChurn(t *testing.T) {
 		}
 		before := scope.DeepCopy()
 		observed.writes = nil
-		lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "held-outcome-competitor")
+		lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "held-outcome-competitor")
 		if err != nil {
 			t.Fatal(err)
 		}

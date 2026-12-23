@@ -26,7 +26,6 @@ import (
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
-	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -60,7 +59,7 @@ var _ = Describe("Stage Task independent check accounting through the API", Labe
 			task.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{ID: id, JobName: id, OwnerUID: string(task.UID), Parent: *task.Spec.StageRef, ExecutorID: e.ID, ExecutorJobUID: e.JobUID, ExecutorInput: e.Input, Input: input, Attempt: 1, State: stageExecutionRequested, RequestedAt: metav1.NewTime(time.Now().UTC().Truncate(time.Second))}
 			Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
 			executor := task.Status.StageExecution.DeepCopy()
-			lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "check-accounting-fixture")
+			lease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "check-accounting-fixture")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(lease.Run(ctx, func(ctx context.Context) error {
 				admission := budget.StageTaskCheckReservationAdmission{Reader: k8sClient, Client: k8sClient, Store: budget.NewReservationStore(), Check: func(ctx context.Context, p *tidev1.Project, _ *tidev1.Task) error { return lease.CheckProject(ctx, p) }}

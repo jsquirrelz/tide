@@ -35,7 +35,7 @@ func TestStagePlannerRecoveryRetriesLeaseContention(t *testing.T) {
 	t.Parallel()
 	r, _, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "task-settlement")
+	lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "task-settlement")
 	if err != nil {
 		t.Fatal(err)
 	}

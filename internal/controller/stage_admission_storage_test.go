@@ -73,7 +73,7 @@ func runAdmissionStorageFixture(ctx context.Context, work func(context.Context, 
 	project := &tidev1alpha3.Project{ObjectMeta: metav1.ObjectMeta{GenerateName: "admission-storage-project-", Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}}, Spec: tidev1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://github.com/example/repo.git", TopologyMode: tidev1alpha3.TopologyModeStages}}
 	Expect(k8sClient.Create(ctx, project)).To(Succeed())
 	DeferCleanup(func() { Expect(k8sClient.Delete(cleanupCtx, project)).To(Succeed()) })
-	leaseStore := stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient, Duration: time.Minute}
+	leaseStore := testAdmissionLeaseStore(k8sClient, k8sClient)
 	lease, leaseErr := leaseStore.Acquire(ctx, project, "storage-worker-a")
 	Expect(leaseErr).NotTo(HaveOccurred())
 	other, busyErr := leaseStore.Acquire(ctx, project, "storage-worker-b")

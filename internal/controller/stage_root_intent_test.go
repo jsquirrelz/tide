@@ -516,7 +516,7 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 					Expect(child.Status.PlannerExecution).To(BeNil())
 					meta.RemoveStatusCondition(&child.Status.Conditions, tidev1.ConditionVerifyHalt)
 					Expect(k8sClient.Status().Update(ctx, &child)).To(Succeed())
-					heldLease, leaseErr := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, &current, "other-planner-fixture")
+					heldLease, leaseErr := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, &current, "other-planner-fixture")
 					Expect(leaseErr).NotTo(HaveOccurred())
 					_, heldErr = observer.Reconcile(ctx, stageRequest)
 					Expect(heldErr).NotTo(HaveOccurred())
@@ -577,7 +577,7 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 				if failure == rootLostSealResponse {
 					observer.Deps.Reservations = budget.NewReservationStore()
 					observer.Deps.ReserveEstimateCents = 250
-					heldLease, leaseErr := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, &current, "reservation-holder-fixture")
+					heldLease, leaseErr := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, &current, "reservation-holder-fixture")
 					Expect(leaseErr).NotTo(HaveOccurred())
 					_, reserveErr := observer.reserveStagePlannerIntent(ctx, &child)
 					Expect(errors.Is(reserveErr, stageadmission.ErrAdmissionLeaseBusy)).To(BeTrue())
@@ -602,7 +602,7 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 					assertStagePlannerJobContract(observer, recovered, &current, inputSnapshot, pvc.Name, repoPath)
 					current.Spec.Budget.AbsoluteCapCents = 400
 					Expect(k8sClient.Update(ctx, &current)).To(Succeed())
-					dispatchLease, leaseErr := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, &current, "reserved-headroom-fixture")
+					dispatchLease, leaseErr := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, &current, "reserved-headroom-fixture")
 					Expect(leaseErr).NotTo(HaveOccurred())
 					Expect(dispatchLease.Run(ctx, func(workCtx context.Context) error {
 						_, _, err := observer.stagePlannerInput(workCtx, repo, recovered)

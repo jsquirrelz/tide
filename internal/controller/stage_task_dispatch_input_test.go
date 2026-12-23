@@ -106,7 +106,7 @@ func assertStageTaskDispatchInput(ctx context.Context, repo *gogit.Repository, t
 	Expect(k8sClient.Update(ctx, &project)).To(Succeed())
 	other := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: project.Name + "-lease-other", Namespace: project.Namespace, Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}}, Spec: *project.Spec.DeepCopy()}
 	Expect(k8sClient.Create(ctx, other)).To(Succeed())
-	otherLease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, other, "wrong-project-fixture")
+	otherLease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, other, "wrong-project-fixture")
 	Expect(err).NotTo(HaveOccurred())
 	_, err = r.verifyStageTaskDispatchInput(ctx, repo, task, &project, otherLease, 250)
 	Expect(err).To(HaveOccurred(), "another Project's live Lease must not authorize this Task")

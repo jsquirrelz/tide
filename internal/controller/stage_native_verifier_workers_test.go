@@ -80,7 +80,7 @@ func TestStageOutcomePreparationRejectsLateWorkers(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, p, "late-worker-test")
+			lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, p, "late-worker-test")
 			if err != nil {
 				t.Fatal(err)
 			}

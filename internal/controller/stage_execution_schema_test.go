@@ -242,7 +242,7 @@ var _ = Describe("Stage durable planner execution schema", Label("envtest", "sta
 		scope.Status.PlannerExecution.State = "Unknown"
 		scope.Status.PlannerExecution.FinishedAt = &metav1.Time{Time: scope.Status.PlannerExecution.DispatchStartedAt.Add(time.Second)}
 		Expect(k8sClient.Status().Update(ctx, scope)).To(Succeed())
-		held, leaseErr := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "in-flight-fixture")
+		held, leaseErr := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "in-flight-fixture")
 		Expect(leaseErr).NotTo(HaveOccurred())
 		Expect(k8sClient.Delete(ctx, project)).To(Succeed())
 		pr := &ProjectReconciler{Client: k8sClient, SettlementReader: k8sClient}

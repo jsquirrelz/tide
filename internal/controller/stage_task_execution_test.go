@@ -60,7 +60,7 @@ func assertStageTaskExecutionStorage(ctx context.Context, r *StageReconciler, ta
 	Expect(err).NotTo(HaveOccurred())
 	input, err := stageadmission.NewTaskInput(ctx, k8sClient, repo, task, provider, image, caps)
 	Expect(err).NotTo(HaveOccurred())
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "task-storage-fixture")
+	lease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "task-storage-fixture")
 	Expect(err).NotTo(HaveOccurred())
 	Expect(lease.Run(ctx, func(ctx context.Context) error {
 		fault := &stageTaskExecutionFault{SubResourceWriter: k8sClient.Status(), lost: errors.New("lost Task intent response")}

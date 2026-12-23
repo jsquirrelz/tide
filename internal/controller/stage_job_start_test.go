@@ -25,7 +25,6 @@ import (
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
-	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
@@ -213,7 +212,7 @@ func assertStageJobStartAPI(ctx context.Context, scope *tidev1.Stage, project *t
 			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, job, client.Preconditions{UID: &job.UID}, client.PropagationPolicy(metav1.DeletePropagationBackground)))).To(Succeed())
 		}
 	}()
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "job-start-fixture")
+	lease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "job-start-fixture")
 	Expect(err).NotTo(HaveOccurred())
 	Expect(lease.Run(ctx, func(workCtx context.Context) error {
 		starter := stagePlannerJobStarter{Reader: k8sClient, Writer: k8sClient, Check: func(ctx context.Context, _ *tidev1.Stage, _ *tidev1.Project, _ *batchv1.Job) error {

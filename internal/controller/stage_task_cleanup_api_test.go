@@ -170,7 +170,7 @@ var _ = Describe("Stage Task cleanup through the API", Label("envtest", "stage-t
 		task.Status.StageExecution = record
 		Expect(k8sClient.Status().Update(ctx, task)).To(Succeed())
 		store := budget.NewReservationStore()
-		lease, err := (stageadmission.AdmissionLeaseStore{Reader: k8sClient, Writer: k8sClient}).Acquire(ctx, project, "task-reservation-fixture")
+		lease, err := testAdmissionLeaseStore(k8sClient, k8sClient).Acquire(ctx, project, "task-reservation-fixture")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(lease.Run(ctx, func(ctx context.Context) error {
 			admission := budget.StageTaskReservationAdmission{Reader: k8sClient, Client: k8sClient, Store: store, Check: func(ctx context.Context, _ *tidev1.Project, _ *tidev1.Task) error { return lease.Check(ctx) }}

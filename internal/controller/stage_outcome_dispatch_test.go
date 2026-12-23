@@ -102,7 +102,7 @@ func TestStageOutcomePendingChildAvoidsLease(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	r, project, parent, api := configuredSyntheticOutcomeDispatch(t)
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: api, Writer: api}).Acquire(ctx, project, "other-eligible-worker")
+	lease, err := testAdmissionLeaseStore(api, api).Acquire(ctx, project, "other-eligible-worker")
 	if err != nil {
 		t.Fatal(err)
 	}

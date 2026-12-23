@@ -73,7 +73,7 @@ func TestStageTaskAdmissionRetriesSuspendedLeaseContention(t *testing.T) {
 				if err := s.Create(ctx, job); err != nil {
 					t.Fatal(err)
 				}
-				lease, err := (stageadmission.AdmissionLeaseStore{Reader: s.APIReader, Writer: s.Client}).Acquire(ctx, project, "sibling-admission")
+				lease, err := testAdmissionLeaseStore(s.APIReader, s.Client).Acquire(ctx, project, "sibling-admission")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -146,7 +146,7 @@ func TestStageTaskHeldConditionChurn(t *testing.T) {
 			}
 			before := task.DeepCopy()
 			observed.writes = nil
-			lease, err := (stageadmission.AdmissionLeaseStore{Reader: s.APIReader, Writer: s.Client}).Acquire(ctx, project, "condition-churn-competitor")
+			lease, err := testAdmissionLeaseStore(s.APIReader, s.Client).Acquire(ctx, project, "condition-churn-competitor")
 			if err != nil {
 				t.Fatal(err)
 			}

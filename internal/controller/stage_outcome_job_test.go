@@ -41,7 +41,7 @@ func stageOutcomeJobFixture(t *testing.T) (*StageReconciler, *tidev1.Stage, *tid
 	r, repo, p, s, _ := configuredOutcomePreparation(t)
 	configureSyntheticOutcomeTransport(t, r, p)
 	ctx := context.Background()
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, p, "outcome-job-fixture")
+	lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, p, "outcome-job-fixture")
 	if err != nil {
 		t.Fatal(err)
 	}

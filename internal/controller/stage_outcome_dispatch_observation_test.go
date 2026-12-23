@@ -114,7 +114,7 @@ func TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries(t *testing.T) {
 			operations[event.Operation]++
 		}
 	})
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "complete-admission-boundaries")
+	lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "complete-admission-boundaries")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestStageOutcomeDispatchInputSharesOnlyReadOnlyObservation(t *testing.T) {
 	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "dispatch-observation-test")
+	lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "dispatch-observation-test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestStageOutcomeDispatchObservationFencesGitChanges(t *testing.T) {
 			t.Parallel()
 			r, repo, project, scope, _ := configuredOutcomePreparation(t)
 			ctx := context.Background()
-			lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "dispatch-observation-fence")
+			lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "dispatch-observation-fence")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -268,7 +268,7 @@ func TestStageOutcomeDispatchObservationFencesGitChanges(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			next, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "dispatch-observation-fence-next")
+			next, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "dispatch-observation-fence-next")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -314,7 +314,7 @@ func TestStageOutcomeExistingIntentReadWork(t *testing.T) {
 			mu.Unlock()
 		}
 	})
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "existing-intent-read-work")
+	lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "existing-intent-read-work")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +364,7 @@ func TestStageOutcomeExistingIntentReadWork(t *testing.T) {
 func BenchmarkStageOutcomeExistingIntentPreparation(b *testing.B) {
 	r, repo, project, scope, _ := configuredOutcomePreparation(b)
 	ctx := context.Background()
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "benchmark-existing-intent")
+	lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "benchmark-existing-intent")
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -410,7 +410,7 @@ func TestStageOutcomeExistingIntentPreparationFences(t *testing.T) {
 			t.Parallel()
 			r, repo, project, scope, tasks := configuredOutcomePreparation(t)
 			ctx := context.Background()
-			lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "existing-intent-fence")
+			lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "existing-intent-fence")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -546,7 +546,7 @@ func TestStageOutcomeExistingIntentRecoversMissingLoop(t *testing.T) {
 	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
-	store := stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}
+	store := testAdmissionLeaseStore(r.APIReader, r.Client)
 	lease, err := store.Acquire(ctx, project, "missing-loop-recovery")
 	if err != nil {
 		t.Fatal(err)

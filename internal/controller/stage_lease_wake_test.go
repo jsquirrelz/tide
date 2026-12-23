@@ -32,6 +32,17 @@ import (
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 )
 
+// testAdmissionLeaseStore is the store a test holds a Project admission Lease
+// through. Its clock is frozen at construction, so the holder's own ownership
+// checks never see its claim expire however slowly the host runs, and its
+// duration is the maximum, so a reconciler on the wall clock observes the
+// claim live for five minutes. Only Release frees the Lease. A test that
+// exercises expiry injects its own stepped clock instead.
+func testAdmissionLeaseStore(reader client.Reader, writer client.Writer) stageadmission.AdmissionLeaseStore {
+	now := time.Now()
+	return stageadmission.AdmissionLeaseStore{Reader: reader, Writer: writer, Duration: 300 * time.Second, Now: func() time.Time { return now }}
+}
+
 func TestLeaseWakeQueueRequeuesContendedReconcilesOnRelease(t *testing.T) {
 	scheme := runtime.NewScheme()
 	if err := tidev1.AddToScheme(scheme); err != nil {

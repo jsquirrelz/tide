@@ -101,7 +101,7 @@ func TestStageAcceptanceObservationDoesNotAcquireWriterLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	originalReader := r.APIReader
-	foreign, err := (stageadmission.AdmissionLeaseStore{Reader: originalReader, Writer: r.Client}).AcquireForCleanup(ctx, p, "foreign-accepted-stage-writer")
+	foreign, err := testAdmissionLeaseStore(originalReader, r.Client).AcquireForCleanup(ctx, p, "foreign-accepted-stage-writer")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -294,7 +294,7 @@ func TestStageOutcomeEndpointPreflightRunsOncePerPreparation(t *testing.T) {
 	ctx := context.Background()
 	counter := &endpointInventoryCounter{Reader: r.APIReader}
 	r.Deps.EndpointAdmission = &podjob.EndpointAdmission{Reader: counter, ReadyForDispatch: func() bool { return true }}
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "endpoint-preflight-once")
+	lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "endpoint-preflight-once")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestStageOutcomePreparationUsesOriginalLeaseAndAcceptedChildren(t *testing.
 	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "preparation-test")
+	lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "preparation-test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestStageOutcomePreparationHoldsChangedAuthority(t *testing.T) {
 			t.Parallel()
 			r, repo, project, scope, tasks := configuredOutcomePreparation(t)
 			ctx := context.Background()
-			lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "held-fixture")
+			lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "held-fixture")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -456,7 +456,7 @@ func TestStageOutcomePreparationEstimateEquality(t *testing.T) {
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	r.Deps.ReserveEstimateCents = 20
 	ctx := context.Background()
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "equal-budget")
+	lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "equal-budget")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -584,7 +584,7 @@ func TestStageOutcomePreparationLeavesRoomForJobGrace(t *testing.T) {
 	t.Parallel()
 	r, repo, project, scope, _ := configuredOutcomePreparation(t)
 	ctx := context.Background()
-	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.APIReader, Writer: r.Client}).Acquire(ctx, project, "duration-test")
+	lease, err := testAdmissionLeaseStore(r.APIReader, r.Client).Acquire(ctx, project, "duration-test")
 	if err != nil {
 		t.Fatal(err)
 	}

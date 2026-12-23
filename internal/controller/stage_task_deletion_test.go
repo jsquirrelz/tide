@@ -140,7 +140,7 @@ func TestStageTaskDeletionSettlesBeforeRemovingProtection(t *testing.T) {
 			c := fake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(stageDeletionTestInterceptors()).WithStatusSubresource(project, scope).WithObjects(project, scope).Build()
 			r := &TaskReconciler{Client: c, StageWorkspaceRoot: root, Deps: TaskReconcilerDeps{CompletionReader: c, Reservations: store}}
 			if scenario == "unknown reservation" {
-				lease, err := (stageadmission.AdmissionLeaseStore{Reader: c, Writer: c}).Acquire(ctx, project, "in-flight-admission")
+				lease, err := testAdmissionLeaseStore(c, c).Acquire(ctx, project, "in-flight-admission")
 				if err != nil {
 					t.Fatal(err)
 				}
