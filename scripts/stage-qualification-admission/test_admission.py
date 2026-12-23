@@ -297,7 +297,8 @@ class Cluster(base.Runner):
             if admission_on:
                 error = self.materialize(stage, project)
                 reason = error and self.bound(error)
-                if reason and 'capacity-unpublished' not in self.faults:
+                unpublished = 'collision-unpublished' if reason == admission.A04_FOREIGN_REASON else 'capacity-unpublished'
+                if reason and unpublished not in self.faults:
                     self.park(stage, reason, error)
                 elif error:
                     self.log(stage['metadata']['name'], error)
@@ -322,11 +323,13 @@ class Cluster(base.Runner):
 
     @staticmethod
     def bound(error):
-        """The reason an exhausted Project-wide bound parks under; other refusals stay errors."""
+        """The reason an exhausted Project-wide bound or a squatted child parks under; other refusals stay errors."""
         if error.startswith('project active capacity exceeded'):
             return 'ProjectCapacityExceeded'
         if error.startswith('expanded Project dependency graph exceeds'):
             return 'ProjectGraphEdgeLimitExceeded'
+        if error.startswith('pending child identity or ownership collision: '):
+            return admission.A04_FOREIGN_REASON
         return None
 
     def park(self, stage, reason, error):
@@ -395,7 +398,9 @@ class Cluster(base.Runner):
                     if 'label-foreign' in self.faults:
                         existing['metadata'].setdefault('labels', {})['tideproject.k8s/stage-uid'] = stage['metadata']['uid']
                         self.touch(existing)
-                    return 'pending child identity or ownership collision'
+                    return (f'pending child identity or ownership collision: {existing["kind"]} {existing["metadata"]["name"]} '
+                            f'UID {existing["metadata"]["uid"]} is not controller-owned by Stage {stage["metadata"]["name"]} '
+                            f'UID {stage["metadata"]["uid"]}')
                 continue
             quota = self.objects.get(('ResourceQuota', admission.QUOTA))
             if value['kind'] == 'Task' and quota:
@@ -793,6 +798,7 @@ class ProtocolTests(Fixture):
                 'reseal-after-restart': 'A04.restart-after-seal',
                 'adopt-foreign': 'A04.foreign-child-refused',
                 'label-foreign': 'A04.foreign-child-refused',
+                'collision-unpublished': 'A04.foreign-child-refused',
                 'decode-records-pending': 'A03.invalid-root.duplicate-key',
                 'over-limit-admitted': 'A03.limit.stages.over',
                 'partial-over-limit': 'A03.limit.stages.over',

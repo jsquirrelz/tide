@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -124,15 +125,18 @@ func TestPendingStoreRejectsCollisionsWithoutWriting(t *testing.T) {
 	cases := []struct {
 		name   string
 		change func(*tidev1alpha3.Task)
+		// parked: the name is held by an object this parent does not control.
+		parked bool
 	}{
-		{"owner", func(obj *tidev1alpha3.Task) { obj.OwnerReferences[0].UID = "foreign-parent" }},
-		{"Project", func(obj *tidev1alpha3.Task) { obj.Spec.ProjectRef.UID = "foreign-project" }},
-		{"revision", func(obj *tidev1alpha3.Task) { obj.Spec.StageRef.Revision++ }},
-		{"prompt", func(obj *tidev1alpha3.Task) { obj.Spec.PromptPath = "envelopes/unrelated.json" }},
+		{"owner", func(obj *tidev1alpha3.Task) { obj.OwnerReferences[0].UID = "foreign-parent" }, true},
+		{"unowned", func(obj *tidev1alpha3.Task) { obj.OwnerReferences = nil }, true},
+		{"Project", func(obj *tidev1alpha3.Task) { obj.Spec.ProjectRef.UID = "foreign-project" }, false},
+		{"revision", func(obj *tidev1alpha3.Task) { obj.Spec.StageRef.Revision++ }, false},
+		{"prompt", func(obj *tidev1alpha3.Task) { obj.Spec.PromptPath = "envelopes/unrelated.json" }, false},
 		{"deleting", func(obj *tidev1alpha3.Task) {
 			obj.DeletionTimestamp = new(metav1.Now())
 			obj.Finalizers = []string{"test.tideproject.k8s/hold"}
-		}},
+		}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -142,13 +146,35 @@ func TestPendingStoreRejectsCollisionsWithoutWriting(t *testing.T) {
 			existing.UID = "existing-child"
 			tc.change(existing)
 			store, writer, _ := pendingStoreFixture(t, existing)
-			if got, err := store.Ensure(context.Background(), desired); got != nil || err == nil {
+			got, err := store.Ensure(context.Background(), desired)
+			if got != nil || err == nil {
 				t.Fatal("adopted unrelated child")
 			}
 			if writer.creates != 0 {
 				t.Fatal("collision performed a write")
 			}
+			if tc.parked {
+				owner := desired.OwnerReferences[0]
+				assertPendingChildCollision(t, err, "Task "+existing.Name+" UID existing-child", "Stage "+owner.Name+" UID "+string(owner.UID))
+			} else if o, ok := OutcomeOf(err); ok {
+				t.Fatalf("content or lifecycle collision declared outcome %q", o.Reason)
+			}
 		})
+	}
+}
+
+// assertPendingChildCollision requires a parked PendingChildCollision whose
+// message names every given object, so an operator can find and remove it.
+func assertPendingChildCollision(t *testing.T, err error, names ...string) {
+	t.Helper()
+	o, ok := OutcomeOf(err)
+	if !ok || o.Reason != PendingChildCollisionReason || o.After != 0 {
+		t.Fatalf("collision is not a parked %s outcome: %v", PendingChildCollisionReason, err)
+	}
+	for _, name := range names {
+		if !strings.Contains(err.Error(), name) {
+			t.Fatalf("collision message %q does not name %q", err.Error(), name)
+		}
 	}
 }
 

@@ -87,6 +87,13 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 		if errors.Is(err, stageadmission.ErrNoApprovedProposal) {
 			return r.recordStagePublicationHold(ctx, &current, "NoApprovedProposal", "No proposal cleared independent review. Inspect the planning receipts before rescoping.")
 		}
+		// A collision outlasts any earlier hold, such as ApprovalRequired, so
+		// Ready names the object an operator must remove.
+		if o, ok := stageadmission.OutcomeOf(err); ok && o.Reason == stageadmission.PendingChildCollisionReason {
+			if patchErr := r.recordStagePublicationHold(ctx, &current, o.Reason, err.Error()); patchErr != nil {
+				return errors.Join(err, patchErr)
+			}
+		}
 		return err
 	})
 }

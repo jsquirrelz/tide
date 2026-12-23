@@ -45,7 +45,7 @@ Cleanup removes the namespace, so the driver keeps what a diagnosis needs in the
 
 A `preserved` event lists the files kept for a failed procedure. A part that cannot be read is a `preserve-failed` event (an outgoing log a `manager-log-lost` event); neither replaces the procedure's own failure. Each read is bounded at 32 MiB: a longer log fails that read and is recorded, never kept truncated.
 
-Log checks (`first-child-held`, `foreign-child-refused` and the refusals) need the message and the object's name on one log line. They search the kept outgoing logs and the current manager — its previous container's log too after an in-place restart — from the creation time of the object they name, so a long log's older lines neither hide a refusal nor exceed the read bound.
+Log checks (`first-child-held` and the refusals) need the message and the object's name on one log line. They search the kept outgoing logs and the current manager — its previous container's log too after an in-place restart — from the creation time of the object they name, so a long log's older lines neither hide a refusal nor exceed the read bound.
 
 ## What it checks
 
@@ -63,7 +63,7 @@ Project `a04` has two root Stages: `replay` (automatic approval, two Tasks) and 
 | `restart-before-seal` | Manager Pod deleted again | The observation is unchanged for the quiet window |
 | `sealed-after-restore` | Rules restored | Rules equal the originals, the admitted key equals the pending key, the same two child UIDs |
 | `restart-after-seal` | Manager Pod deleted a third time | Seal, `admittedAt`, children and planner unchanged; one planner Job; at most one Job per child |
-| `foreign-child-refused` | An unowned Stage-shaped Task, naming the pending revision and child key `solo`, pre-created at the name the controller derives for `foreign/solo` | The exact approval records; the log shows `pending child identity or ownership collision`; the foreign Task keeps its UID, generation, spec, owners, labels, annotations and finalizers; the batch stays unsealed with no children but the foreign Task and no Jobs |
+| `foreign-child-refused` | An unowned Stage-shaped Task, naming the pending revision and child key `solo`, pre-created at the name the controller derives for `foreign/solo` | The exact approval records; within 60 s the `foreign` Stage's `Waiting` condition is `True` with reason `PendingChildCollision` and a message naming the foreign Task's UID (a parked hold, never a reconciler error); the foreign Task keeps its UID, generation, spec, owners, labels, annotations and finalizers; the batch stays unsealed with no children but the foreign Task and no Jobs |
 
 ### A03 — admission negatives and limits
 
