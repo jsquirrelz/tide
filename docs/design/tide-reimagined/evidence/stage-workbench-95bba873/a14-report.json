@@ -1,0 +1,364 @@
+{
+  "procedure": "A14",
+  "verdict": "PASS",
+  "passed": 40,
+  "failed": 0,
+  "startedFrom": {
+    "origin": "http://127.0.0.1:18080",
+    "relay": "http://127.0.0.1:65303",
+    "project": {
+      "name": "wb-replaced",
+      "namespace": "tide-rb-95bba873",
+      "uid": "5c563f0e-1965-4607-b1da-d0cffa67f827"
+    }
+  },
+  "checks": [
+    {
+      "id": "late:held-project-a",
+      "verdict": "PASS",
+      "observed": [
+        "/api/v1/projects/wb-replaced",
+        "/api/v1/projects/wb-replaced/dispatches",
+        "/api/v1/projects/wb-replaced/budget"
+      ],
+      "expected": ">= 2 delayed Project A reads"
+    },
+    {
+      "id": "late:switched-to-b",
+      "verdict": "PASS",
+      "observed": {
+        "switched": true,
+        "loaded": true
+      },
+      "expected": {
+        "switched": true,
+        "loaded": true
+      }
+    },
+    {
+      "id": "late:held-reads-resolved",
+      "verdict": "PASS",
+      "observed": [
+        "canceled",
+        "canceled",
+        "canceled"
+      ],
+      "expected": "each canceled or delivered after the switch"
+    },
+    {
+      "id": "late:run-summary",
+      "verdict": "PASS",
+      "observed": "tide-rb-95bba873/stage-imported",
+      "expected": "tide-rb-95bba873/stage-imported"
+    },
+    {
+      "id": "late:selection-identity",
+      "verdict": "PASS",
+      "observed": {
+        "projectUid": "4d44ba19-440a-4dcc-a2fd-e23d59487a87",
+        "status": "tide-rb-95bba873/stage-imported · Project/stage-imported · Accepted · Project UID 4d44ba19-440a-4dcc-a2fd-e23d59487a87 · Resource UID 4d44ba19-440a-4dcc-a2fd-e23d59487a87"
+      },
+      "expected": {
+        "projectUid": "4d44ba19-440a-4dcc-a2fd-e23d59487a87",
+        "status": "Project UID 4d44ba19-440a-4dcc-a2fd-e23d59487a87"
+      }
+    },
+    {
+      "id": "late:activity-identity",
+      "verdict": "PASS",
+      "observed": "Following · tide-rb-95bba873/stage-imported · Project UID 4d44ba19-440a-4dcc-a2fd-e23d59487a87",
+      "expected": "Project UID 4d44ba19-440a-4dcc-a2fd-e23d59487a87"
+    },
+    {
+      "id": "late:roster-no-project-a-sources",
+      "verdict": "PASS",
+      "observed": {
+        "rows": 4,
+        "sharedPodUids": []
+      },
+      "expected": {
+        "sharedPodUids": []
+      }
+    },
+    {
+      "id": "late:no-cross-run-error",
+      "verdict": "PASS",
+      "observed": {
+        "alert": null,
+        "budgetStatus": []
+      },
+      "expected": "no 'another run'/'different run' error"
+    },
+    {
+      "id": "late:back-to-a",
+      "verdict": "PASS",
+      "observed": {
+        "projectUid": "5c563f0e-1965-4607-b1da-d0cffa67f827",
+        "run": "tide-rb-95bba873/wb-replaced",
+        "rosterRows": 2
+      },
+      "expected": {
+        "projectUid": "5c563f0e-1965-4607-b1da-d0cffa67f827",
+        "run": "tide-rb-95bba873/wb-replaced",
+        "rosterRows": ">= 1"
+      }
+    },
+    {
+      "id": "abort:roster:surfaced",
+      "verdict": "PASS",
+      "observed": "Failed to fetch",
+      "expected": "an unavailable state, not stale success"
+    },
+    {
+      "id": "abort:roster:recovered",
+      "verdict": "PASS",
+      "observed": true,
+      "expected": true
+    },
+    {
+      "id": "abort:activity:surfaced",
+      "verdict": "PASS",
+      "observed": "Unavailable · Failed to fetch · tide-rb-95bba873/wb-replaced · Project UID 5c563f0e-1965-4607-b1da-d0cffa67f827",
+      "expected": "an unavailable state, not stale success"
+    },
+    {
+      "id": "abort:activity:recovered",
+      "verdict": "PASS",
+      "observed": true,
+      "expected": true
+    },
+    {
+      "id": "delay:budget-retained",
+      "verdict": "PASS",
+      "observed": {
+        "held": 1,
+        "before": {
+          "Project recorded charges": "$0.01",
+          "Project reserved": "$0.10",
+          "Explicit Project cap": "$2.00",
+          "Headroom against explicit cap": "$1.89",
+          "Unknown-cost dispatches": "0",
+          "Tokens charged": "20"
+        },
+        "during": {
+          "Project recorded charges": "$0.01",
+          "Project reserved": "$0.10",
+          "Explicit Project cap": "$2.00",
+          "Headroom against explicit cap": "$1.89",
+          "Unknown-cost dispatches": "0",
+          "Tokens charged": "20"
+        },
+        "status": []
+      },
+      "expected": "last accounting stays rendered while the next read is delayed"
+    },
+    {
+      "id": "sse:live-before-disconnect",
+      "verdict": "PASS",
+      "observed": "tide-stage-task-bdf85fe739ba59c73c8a558d596360f152c81564-9slnl/subagent · connected · Project UID 5c563f0e-1965-4607-b1da-d0cffa67f827 · Job UID c6ccc085-abd6-4a7a-9c51-2d0e101d5416 · Pod UID 8cc76d62-7662-4c4b-aca2-69c1243f3606",
+      "expected": "connected (the Pod must be running)"
+    },
+    {
+      "id": "sse:disconnect-surfaced",
+      "verdict": "PASS",
+      "observed": "tide-stage-task-bdf85fe739ba59c73c8a558d596360f152c81564-9slnl/subagent · reconnecting · Project UID 5c563f0e-1965-4607-b1da-d0cffa67f827 · Job UID c6ccc085-abd6-4a7a-9c51-2d0e101d5416 · Pod UID 8cc76d62-7662-4c4b-aca2-69c1243f3606",
+      "expected": "reconnecting or offline",
+      "note": "5 connections reset at the loopback relay"
+    },
+    {
+      "id": "sse:auto-reconnected",
+      "verdict": "PASS",
+      "observed": {
+        "status": 200
+      },
+      "expected": {
+        "status": 200
+      }
+    },
+    {
+      "id": "sse:no-duplicate-lines-after-reconnect",
+      "verdict": "PASS",
+      "observed": {
+        "retained": 5,
+        "duplicates": 0
+      },
+      "expected": {
+        "duplicates": 0
+      },
+      "note": "the server re-sends its 200-line tail on every new stream"
+    },
+    {
+      "id": "sse:manual-reconnect-retails",
+      "verdict": "PASS",
+      "observed": {
+        "pressed": true,
+        "retained": 5,
+        "frames": 5
+      },
+      "expected": "retained lines equal frames on the new stream"
+    },
+    {
+      "id": "missing-pod:source-error",
+      "verdict": "PASS",
+      "observed": "tide-stage-plan-2db2167dd297aa20fb061e0a65725a1938f7ad8b-vhpdz/subagent · Source error · job identity unavailable or changed · Project UID 5c563f0e-1965-4607-b1da-d0cffa67f827 · Job UID ef9ed68f-d090-4850-8d95-25602609d305 · Pod UID eb894dfb-0d2a-414f-8baf-295ec898d7e3",
+      "expected": "Source error · … identity unavailable or changed"
+    },
+    {
+      "id": "missing-pod:no-retry-loop",
+      "verdict": "PASS",
+      "observed": 1,
+      "expected": 1
+    },
+    {
+      "id": "missing-pod:workbench-usable",
+      "verdict": "PASS",
+      "observed": {
+        "podUid": "eb894dfb-0d2a-414f-8baf-295ec898d7e3",
+        "status": "tide-rb-95bba873/wb-replaced · Stage/stage-23d9efd04c630eed60e8c4509904aec24d2e40874da339df3720 · Resource absent from this snapshot · Pod tide-stage-plan-2db2167dd297aa20fb061e0a65725a1938f7ad8b-vhpdz/subagent · Project UID 5c563f0e-1965-4607-b1da-d0cffa67f827 · Resource UID a98a8e25-6529-4098-af44-36d2f80cf79e · Pod UID eb894dfb-0d2a-414f-8baf-295ec898d7e3"
+      },
+      "expected": {
+        "podUid": "eb894dfb-0d2a-414f-8baf-295ec898d7e3"
+      }
+    },
+    {
+      "id": "missing-pod:replaced-uid-refused",
+      "verdict": "PASS",
+      "observed": "tide-stage-task-bdf85fe739ba59c73c8a558d596360f152c81564-9slnl/subagent · Source error · pod identity unavailable or changed · Project UID 5c563f0e-1965-4607-b1da-d0cffa67f827 · Job UID c6ccc085-abd6-4a7a-9c51-2d0e101d5416 · Pod UID 258a2090-87f8-43b0-8047-9880e94322b5",
+      "expected": "Source error · pod identity unavailable or changed"
+    },
+    {
+      "id": "scroll:1440:workflow",
+      "verdict": "PASS",
+      "observed": {
+        "before": 28,
+        "after": 28,
+        "range": 56
+      },
+      "expected": "within 2px across Refresh and one 5s poll"
+    },
+    {
+      "id": "scroll:1280:workflow",
+      "verdict": "PASS",
+      "observed": {
+        "before": 73,
+        "after": 73,
+        "range": 146
+      },
+      "expected": "within 2px across Refresh and one 5s poll"
+    },
+    {
+      "id": "scroll:390:activity",
+      "verdict": "PASS",
+      "observed": {
+        "before": 2702,
+        "after": 2702,
+        "range": 5404
+      },
+      "expected": "within 2px across Refresh and one 5s poll"
+    },
+    {
+      "id": "scroll:log-viewport",
+      "verdict": "PASS",
+      "observed": {
+        "pod": "tide-stage-task-bdf85fe739ba59c73c8a558d596360f152c81564-9slnl",
+        "scrollable": 140,
+        "set": 0,
+        "after": 0,
+        "follow": false
+      },
+      "expected": {
+        "after": 0,
+        "follow": false
+      }
+    },
+    {
+      "id": "read-only:setup",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:setup",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:late-cross-project",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:late-cross-project",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:abort-and-delay",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:abort-and-delay",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:sse-disconnect",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:sse-disconnect",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:missing-pod",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:missing-pod",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:scroll",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:scroll",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "exceptions",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    }
+  ],
+  "screenshots": [
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a14/late-cross-project.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a14/sse-reconnected.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a14/missing-pod.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a14/scroll-1440.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a14/scroll-1280.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a14/scroll-390.png"
+  ],
+  "mutations": [],
+  "httpErrors": [],
+  "exceptions": 0
+}

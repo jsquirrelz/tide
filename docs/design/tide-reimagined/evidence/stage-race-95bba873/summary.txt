@@ -1,0 +1,8 @@
+stage: docker run --rm --name tide-stage-race-7qdwh0vy-stage --platform linux/amd64 --network none --cpus 12 --memory 4g -v <worktree at 95bba873>:/src:ro -v <GOMODCACHE>:/mod:ro -v tide-stage-race-gocache:/gocache -v tide-stage-race-gomod:/gomod -w /src -e GOMAXPROCS=12 -e 'GOFLAGS=-p=12 -mod=readonly' -e GOCACHE=/gocache -e GOMODCACHE=/gomod -e GOPROXY=file:///mod/cache/download -e GOSUMDB=off -e GOTOOLCHAIN=local golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786 timeout 2400s sh -c 'go mod download && exec "$@"' sh go test -race -count=1 -v -json -timeout=20m ./internal/stage/...
+stage: PASS exit=0 top-level passes=386 failures=0 skipped tests/subtests=2
+  skipped: TestExportStageCPUFullFixture, TestOutcomeOutputWorkerWireRoundTrip
+  elapsed: 549.6s
+controller: docker run --rm --name tide-stage-race-7qdwh0vy-controller --platform linux/amd64 --network none --cpus 12 --memory 4g -v <worktree at 95bba873>:/src:ro -v <GOMODCACHE>:/mod:ro -v tide-stage-race-gocache:/gocache -v tide-stage-race-gomod:/gomod -w /src -e GOMAXPROCS=12 -e 'GOFLAGS=-p=12 -mod=readonly' -e GOGC=250 -e GOCACHE=/gocache -e GOMODCACHE=/gomod -e GOPROXY=file:///mod/cache/download -e GOSUMDB=off -e GOTOOLCHAIN=local golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786 timeout 2400s sh -c 'go mod download && exec "$@"' sh go test -race -count=1 -v -json -timeout=20m -parallel=12 ./internal/controller/... -run '^Test(Stage|Native)'
+controller: PASS exit=0 top-level passes=234 failures=0 skipped tests/subtests=3
+  skipped: TestStageOutcomeAdmissionProfile, TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection, TestStageTaskExecutorAdmissionCapturedDiagnostic
+  elapsed: 527.1s

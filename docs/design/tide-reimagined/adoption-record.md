@@ -2,6 +2,67 @@
 
 Note 2026-12-22: the legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). Entries below are dated history and are not rewritten. Where one describes legacy coexistence, legacy execution under the switches, rollback to legacy mode or a legacy read adapter, none of that exists now: Stages are the only execution model and the switches are an operator pause. Stage CLI commands now fence with `--generation`; `--resource-version` is accepted and ignored.
 
+## December 23 final live sweep on `95bba873`
+
+Every active procedure and the representative coding workflow passed on
+the `95bba873` images, pinned by digest and imported onto the dedicated
+kind node (4 CPUs, 6 GiB). The build reused all seven images byte for
+byte, so these are the images that passed on `3ea65744` and
+`88faf355`: manager and dashboard from `3ea65744`, worker from
+`88faf355`, credproxy and stub from `c885b618`, push and git-http from
+`66da4702`. Commits after `88faf355` change only tests, drivers, test tooling
+and docs. Each driver bound its run to the node UID
+`9a7540b2-4f31-443a-b214-591ce1d551ec`, ran in its own namespace and Helm
+release, and removed its namespace and cluster objects afterwards.
+Fixture charges are fixed-rate accounting, not money.
+
+- **A01.** [`tide apply` to acceptance](evidence/stage-a01-95bba873/run.json)
+  took 176 seconds. The collector replayed all eight Jobs; six paid
+  dispatches settled 6 fixture cents and 120 tokens.
+- **A02.** The [different-depth run](evidence/stage-a02-95bba873/terminal-result.json)
+  overlapped executors at depths two and four for
+  [27 seconds](evidence/stage-a02-95bba873/overlap.json) before the join
+  and settled 18 fixture cents and 420 tokens. The
+  [nested run](evidence/stage-a02-nested-95bba873/terminal-result.json)
+  kept both depth-four executors running together across six
+  [monitor cuts](evidence/stage-a02-nested-95bba873/monitor.txt), about 134
+  seconds, and settled 15 fixture cents and 420 tokens. The browser checks
+  that A11, A12 and A17 repeat recorded no errors, exceptions or writes.
+- **A03–A05.** The [admission driver](evidence/stage-admission-95bba873/evidence.json)
+  passed 32 checks. This was its first live run since it began writing
+  every fixture manifest commit with one `git fast-import`.
+- **A06–A07.** The [failure driver](evidence/stage-failure-95bba873/evidence.json)
+  passed 43 checks, each fault with a manager restart.
+- **A08–A10.** The [flow driver](evidence/stage-flow-95bba873/evidence.json)
+  passed 24 checks.
+- **A13–A16.** The [workbench driver](evidence/stage-workbench-95bba873/)
+  passed 103, 40, 39 and 49 checks against the Projects the A19 run held
+  for it.
+- **A19.** The [import and pause driver](evidence/stage-rollback-95bba873/evidence.json)
+  imported a reviewed Project and restarted the manager with admission
+  off, dispatch off and both off; the source Project was accepted at 4
+  fixture cents and 140 tokens after re-enabling.
+- **Coding.** Project `duplicate-dag` was [accepted](evidence/stage-coding-95bba873/record.json)
+  in 1,034 seconds with the DGX Spark local model `coder-next-abliterated`:
+  47 calls, 0 cents debited, prior recorded spend still 62 of the
+  2,000-cent limit. The operator reviewed the
+  [diff](evidence/stage-coding-95bba873/candidate.diff) (SHA-256
+  `e5e5c7a3…6a3af5`); it passed the frozen regression, package tests,
+  import listing and firewall [in a fresh checkout](evidence/stage-coding-95bba873/independent.json).
+- **Race.** Both uncached race groups ran in the pinned Linux builder
+  container and [passed](evidence/stage-race-95bba873/summary.txt): Stage
+  386 tests in 549.6 seconds, controller 234 in 527.1 seconds. `95bba873`
+  moved the controller group off the macOS host, whose race runtime had
+  crashed a forked git child in two consecutive gate runs.
+
+Excluded from the copied evidence: kubeconfigs, webhook and inference
+certificates, `overlay.json` (webhook CA bundles), Chrome profiles,
+screenshots, Git fixture repositories and bundles, manager logs, pod
+logs and the A02 observation trees. Host paths in the race summary are
+replaced with placeholders. A credential scan of every copied file found
+no keys, tokens or client certificates; its only matches were Secret
+reference names.
+
 ## December 23 live sweep on `3ea65744`
 
 Every active procedure passed on images built from a `git archive` of
