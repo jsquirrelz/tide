@@ -10,9 +10,12 @@ import unittest
 from unittest import mock
 
 if __package__:
-    from . import run_driver_tests as drivers, run_prelive, run_test_fast as fast
+    from . import check_test_tiers as tiers, run_driver_tests as drivers, run_int_fast as integration, run_prelive
+    from . import run_test_fast as fast
 else:
+    import check_test_tiers as tiers
     import run_driver_tests as drivers
+    import run_int_fast as integration
     import run_prelive
     import run_test_fast as fast
 
@@ -202,12 +205,69 @@ class Groups(unittest.TestCase):
     def test_full_gate_targets_still_run_the_excluded_tiers(self):
         makefile = (fast.ROOT / "Makefile").read_text()
         api = re.search(r"^test-controller-api:[^\n]*\n\t([^\n]*)", makefile, re.M).group(1)
-        self.assertIn("-run '^TestControllers$$'", api)
+        self.assertIn("-test.run '^TestControllers$$'", api)
         self.assertNotIn("-short", api)
         self.assertNotIn("label-filter", api)
         self.assertRegex(makefile, r"(?m)^test-stage-race:")
         self.assertRegex(makefile, r"(?m)^test-int-kind:")
 
+
+
+class IntFast(unittest.TestCase):
+    """make test-int-fast: the nine TEST-02 targets, concurrently."""
+
+    MAKEFILE = (fast.ROOT / "Makefile").read_text()
+
+    def selected(self):
+        return integration.groups("timeout")
+
+    def test_every_target_runs_once_through_its_own_make_recipe(self):
+        targets = [command[-1] for _, _, _, command in self.selected()]
+        self.assertEqual(sorted(targets), sorted(tiers.TARGETS))
+        for name, kind, _, command in self.selected():
+            self.assertEqual(command[:2], ["timeout", run_prelive.WATCHDOG], name)
+            self.assertEqual(command[2:4], ["make", "--no-print-directory"], name)
+            ginkgo = "$(GINKGO) " in tiers.recipe(self.MAKEFILE, command[-1])
+            self.assertEqual(kind, "ginkgo" if ginkgo else "go-verbose", name)
+
+    def test_both_parents_run_the_script_and_the_ginkgo_suites_run_in_processes(self):
+        for parent in ("test-int-fast", "test-int"):
+            self.assertIn("python3 hack/scripts/run_int_fast.py", tiers.recipe(self.MAKEFILE, parent))
+        for target in ("test-envtest", "test-controller-api"):
+            self.assertIn("$(GINKGO) --procs=$(GINKGO_PROCS) ", tiers.recipe(self.MAKEFILE, target))
+        procs = subprocess.run(["make", "-s", "--no-print-directory", "-f", "-", "procs"], cwd=fast.ROOT,
+                               input=re.search(r"(?m)^GINKGO_PROCS \?= .*$", self.MAKEFILE).group(0)
+                               + "\nprocs:\n\t@echo $(GINKGO_PROCS)\n", capture_output=True, text=True).stdout
+        self.assertGreaterEqual(int(procs), 2)
+        self.assertEqual(set(integration.GINKGO_GROUPS), {"envtest", "controller-api"})
+
+    def test_the_build_step_covers_every_target_package_and_runs_no_test(self):
+        compile_step = dict((name, command) for name, _, _, command in
+                            integration.steps("timeout", self.MAKEFILE, 12))["compile"]
+        self.assertEqual(compile_step[compile_step.index("-run") + 1], "^$")
+        self.assertEqual(set(integration.packages(self.MAKEFILE)),
+                         {"./internal/controller/...", "./internal/stage/...", "./pkg/git/...",
+                          "./internal/budget/...", "./test/integration/envtest/..."})
+        for package in integration.packages(self.MAKEFILE):
+            self.assertIn(package, compile_step)
+
+    def test_every_group_waits_for_the_build_and_starts_longest_first(self):
+        names = [name for name, *_ in self.selected()]
+        needs = integration.needs()
+        self.assertEqual(set(needs), set(names))
+        self.assertEqual(set(names), set(integration.MEASURED))
+        for name in names:
+            self.assertIn("compile", needs[name])
+            self.assertEqual("ginkgo-cli" in needs[name], name in integration.GINKGO_GROUPS, name)
+        self.assertEqual(names[0], "controller-api")
+        walls = [integration.MEASURED[name] for name in names]
+        self.assertEqual(walls, sorted(walls, reverse=True))
+        self.assertEqual(integration.LANES, 2)
+
+    def test_choose_by_prefix(self):
+        chosen = {g[0] for g in run_prelive.choose(self.selected(), ["controller"], "test-int-fast")}
+        self.assertEqual(chosen, {"controller-stage-protocol", "controller-outcome-protocol",
+                                  "controller-outcome-completion", "controller-task-protocol", "controller-api"})
 
 
 class Drivers(unittest.TestCase):

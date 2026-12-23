@@ -109,6 +109,21 @@ class ToolSummary(unittest.TestCase):
         self.assertIn("failed: Default root [It] handles Stage quality tournament [envtest]\n", details + "\n")
         self.assertIn("Ran 50 of 484 Specs", details)
         self.assertFalse(self.summary("ginkgo", "Ran 0 of 484 Specs\nSUCCESS!\n", 0)[0])
+        colored = "\x1b[38;5;10m\x1b[1mRan 50 of 484 Specs in 97.2 seconds\x1b[0m\n\x1b[38;5;10m\x1b[1mSUCCESS!\x1b[0m\n"
+        self.assertTrue(self.summary("ginkgo", colored, 0)[0])
+
+    def test_go_verbose(self):
+        passed = "=== RUN   TestStage\n--- PASS: TestStage (0.1s)\nPASS\nok  \tgithub.com/x/stage\t9.1s\n"
+        ok, details = self.summary("go-verbose", passed, 0)
+        self.assertTrue(ok)
+        self.assertIn("ok  \tgithub.com/x/stage\t9.1s", details)
+        failed = "    --- FAIL: TestStage/cut (0.1s)\n--- FAIL: TestStage (0.1s)\nFAIL\nFAIL\tgithub.com/x/stage\t9.1s\n"
+        ok, details = self.summary("go-verbose", failed, 2)
+        self.assertFalse(ok)
+        self.assertIn("failed: TestStage/cut, TestStage", details)
+        # A selector that matches nothing, or a make failure before go test, fails closed.
+        self.assertFalse(self.summary("go-verbose", "ok  \tgithub.com/x/stage\t0.1s [no tests to run]\n", 0)[0])
+        self.assertFalse(self.summary("go-verbose", "make: *** No rule to make target\n", 2)[0])
 
     def test_command(self):
         self.assertTrue(self.summary("command", "", 0)[0])

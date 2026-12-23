@@ -179,15 +179,7 @@ test-int: manifests generate fmt vet setup-envtest test-int-kind-prep ## Run ful
 	@set -e; \
 	export KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)"; \
 	export TIDE_BINARY="$$(pwd)/bin/tide"; \
-	$(MAKE) test-envtest; \
-	$(MAKE) test-stage-protocol; \
-	$(MAKE) test-native-git-protocol; \
-	$(MAKE) test-financial-protocol; \
-	$(MAKE) test-controller-stage-protocol; \
-	$(MAKE) test-controller-outcome-protocol; \
-	$(MAKE) test-controller-outcome-completion; \
-	$(MAKE) test-controller-task-protocol; \
-	$(MAKE) test-controller-api; \
+	python3 hack/scripts/run_int_fast.py; \
 	echo "=== Layer B (kind: Ginkgo specs + plain go-test contract tests, no retries) ==="; \
 	timeout $(INTEGRATION_TIMEOUT) go test ./test/integration/kind/... -v -timeout=$(KIND_GO_TEST_TIMEOUT) -ginkgo.v
 
@@ -207,21 +199,19 @@ test-int-kind: manifests generate fmt vet setup-envtest test-int-kind-prep ## Ru
 # TEST-02 owns native Git/financial protocols and the complete controller API
 # suite. These are separate, non-overlapping invocations so the original 20m
 # protocol watchdog applies to each semantic group. No retries or omitted tail.
+# The two Ginkgo suites run under the ginkgo CLI in parallel processes, each
+# with its own envtest API server and manager. On a 6-core, 12-thread Mac the
+# controller suite took 625 s in one process, 413 s in four and 278 s in six.
+# GINKGO_PROCS defaults to half the logical CPUs, at least two.
+GINKGO ?= go run github.com/onsi/ginkgo/v2/ginkgo
+GINKGO_PROCS ?= $(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4); echo $$(( n > 3 ? n / 2 : 2 )))
 .PHONY: test-envtest test-stage-protocol test-controller-stage-protocol test-controller-outcome-protocol test-controller-task-protocol test-controller-api
 
-test-int-fast: manifests generate fmt vet setup-envtest ## Run all TEST-02 groups serially without Docker/kind or flake retries.
-	$(MAKE) test-envtest
-	$(MAKE) test-stage-protocol
-	$(MAKE) test-native-git-protocol
-	$(MAKE) test-financial-protocol
-	$(MAKE) test-controller-stage-protocol
-	$(MAKE) test-controller-outcome-protocol
-	$(MAKE) test-controller-outcome-completion
-	$(MAKE) test-controller-task-protocol
-	$(MAKE) test-controller-api
+test-int-fast: manifests generate fmt vet setup-envtest ## Run all TEST-02 groups, two at a time (INT_FAST_LANES), without Docker/kind or flake retries; see hack/scripts/run_int_fast.py.
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" python3 hack/scripts/run_int_fast.py $(INT_FAST_GROUPS)
 
-test-envtest: ## Run the existing Layer A integration package with its original 10m watchdog (prepare first).
-	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./test/integration/envtest/... -count=1 -v -timeout=10m -ginkgo.v --ginkgo.label-filter='envtest'
+test-envtest: ## Run the existing Layer A integration package with its original 10m watchdog in GINKGO_PROCS processes (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" $(GINKGO) --procs=$(GINKGO_PROCS) --timeout=10m -v --label-filter='envtest' ./test/integration/envtest/...
 
 test-stage-protocol: ## Run every Stage contract/Git protocol test with the existing TEST-02 20m watchdog (prepare first).
 	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/stage/... -count=1 -v -timeout=20m
@@ -246,8 +236,8 @@ test-controller-outcome-completion: ## Run all outcome completion/settlement/del
 test-controller-task-protocol: ## Run all native Stage Task controller protocols with the existing 20m watchdog (prepare first).
 	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestStageTask'
 
-test-controller-api: ## Run the complete controller Ginkgo suite, including heavy and leader-election specs (prepare first).
-	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestControllers$$' -ginkgo.v
+test-controller-api: ## Run the complete controller Ginkgo suite, including heavy and leader-election specs, in GINKGO_PROCS processes (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" $(GINKGO) --procs=$(GINKGO_PROCS) --timeout=20m -v ./internal/controller/... -- -test.run '^TestControllers$$'
 
 test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push Docker images and load them into the tide-test kind cluster. Also builds bin/tide for the kind E2E (D-10, 29-04).
 	# Phase 29 plan 29-04 (D-10): build the tide CLI binary so the kind E2E can
