@@ -66,28 +66,20 @@ type EnvelopeIn struct {
 	// or "verifier".
 	Role string `json:"role"`
 
-	// Level is the hierarchy level this task operates at:
-	// "project" | "milestone" | "phase" | "plan" | "task". "project" was
-	// missing from this list pre-Phase-52 even though it was already a live
-	// dispatch value (project_controller.go's own project-level planner
-	// dispatch sets Level: "project") and podjob.BuildOptions.Level's own doc
-	// comment correctly lists all five — this comment was simply stale.
+	// Level is the dispatch level: "stage" (Stage planner and Stage outcome
+	// verifier), "task" (Stage Task executor and Task check) or "system"
+	// (System-loop evaluator).
 	Level string `json:"level"`
 
-	// Rung carries the shadow-pair DISPATCH level ("project" | "milestone" |
-	// "phase" | "plan"), sourced verbatim from TaskSpec.Rung (D-G1). It is
-	// empty on every ordinary hierarchy-planner, executor, verifier, and
-	// reduce dispatch — populated ONLY at the rung-sibling dispatch site in
-	// task_controller.go's buildEnvelopeIn. This is the discriminator that
-	// tells a write-capable rung sibling apart from an ordinary read-only
-	// hierarchy planner, which Role/Level alone cannot do: both dispatch
-	// shapes carry Role=="planner" and, once a rung sibling is stamped, the
-	// SAME Level value — Role/Level are byte-identical for both. D-G1's
-	// rejected alternatives (do not re-open): a separate WriteCapable bool
-	// (a second source of truth that can drift from Rung); redefining
-	// Role=="planner" as write-capable system-wide (provisions a worktree
-	// for every project/milestone/phase/plan planner dispatch and breaks
-	// D-A4 everywhere).
+	// Rung carries the shadow-pair DISPATCH level, sourced from TaskSpec.Rung
+	// (D-G1). It is the discriminator that tells a write-capable rung planner
+	// sibling apart from an ordinary read-only planner, which Role/Level alone
+	// cannot do. D-G1's rejected alternatives (do not re-open): a separate
+	// WriteCapable bool (a second source of truth that can drift from Rung);
+	// redefining Role=="planner" as write-capable system-wide (provisions a
+	// worktree for every planner dispatch and breaks D-A4 everywhere).
+	// No controller path sets it; it stays in the wire contract pinned by the
+	// Go-emitted golden (pkg/dispatch/testdata).
 	Rung string `json:"rung,omitempty"`
 
 	// Prompt is the full prompt body the subagent should act on.
@@ -178,16 +170,11 @@ type EnvelopeIn struct {
 	// build child-CRD refs lives in [EnvelopeIn.Dispatch], not here.
 	Provider ProviderSpec `json:"provider"`
 
-	// Dispatch carries orchestrator-side dispatch metadata the planner subagent
-	// reads to build child-CRD references (e.g. parentName → projectRef /
-	// milestoneRef / phaseRef / planRef) without querying the K8s API. It is
-	// distinct from Provider.Params, which is model-parameters-only: overloading
-	// Provider.Params with dispatch metadata tripped the anthropic runner's
-	// strict param allow-list. Pointer + omitempty so executor-level and
-	// real-Claude dispatches that don't consume it don't serialize a
-	// "dispatch: null" placeholder. Real Claude-backed subagent images may
-	// ignore this struct entirely — the real planner authors from the outcome
-	// prompt, not canned parent refs.
+	// Dispatch carries orchestrator-side dispatch metadata. It is distinct
+	// from Provider.Params, which is model-parameters-only. Pointer +
+	// omitempty so dispatches that don't carry it don't serialize a
+	// "dispatch: null" placeholder. No controller path sets it; it stays in
+	// the wire contract pinned by the Go-emitted golden (pkg/dispatch/testdata).
 	Dispatch *DispatchMeta `json:"dispatch,omitempty"`
 
 	// Dev carries test-fixture-only metadata injected by integration tests.
@@ -211,38 +198,25 @@ type EnvelopeIn struct {
 	// It is absent from planner, executor, Task-check and legacy inputs.
 	StageOutcomeCheck *StageOutcomeCheckContext `json:"stageOutcomeCheck,omitempty"`
 
-	// SharedContext is the wave-scoped shared context string emitted by the
-	// parent planner and stamped byte-identically onto all wave siblings by
-	// the controller at child dispatch time (Phase 20 CACHE-02/D-05). Grows
+	// SharedContext is the shared context string a Stage proposal declares
+	// for a Task (TaskSpec.SharedContext), copied byte-identically into the
+	// Task's executor envelope (Phase 20 CACHE-02/D-05). Grows
 	// the stable prefix toward the provider's cacheable minimum (≥1,024 tokens
 	// for Sonnet/Opus; 4,096 for Haiku — see PROJECT.md provider floor table).
-	//
-	// Planner templates reference {{.SharedContext}} in the D-07 reserved slot.
-	// Executor dispatches (role="executor") never populate this field (CACHE-02
-	// lock) — the executor template does not reference it.
 	SharedContext string `json:"sharedContext,omitempty"`
 
-	// RepairFindings carries a prior plan-check verdict's findings, condensed
-	// to severity/confidence/summary, when this dispatch is a Phase 52 D-04
-	// re-plan attempt (Role=="planner", Level=="plan"). Nil/empty on every
-	// other dispatch — which today is every dispatch, since the plan-check
-	// loop that populates this field lands in a later plan; plan_planner.tmpl
-	// renders its {{if .RepairFindings}} block as nothing until then,
-	// byte-identical to its pre-D-04 output. Omitted from JSON when empty,
-	// mirroring SharedContext/Dispatch/Dev.
+	// RepairFindings carries a prior verdict's findings, condensed to
+	// severity/confidence/summary, when this dispatch is a Stage planner
+	// repair attempt (internal/stage/planner_input.go). Nil/empty on every
+	// other dispatch. Omitted from JSON when empty, mirroring
+	// SharedContext/Dispatch/Dev.
 	RepairFindings []RepairFinding `json:"repairFindings,omitempty"`
 
-	// FanoutMaxShape is the resolved per-shape fan-out ceiling (Phase 56
-	// FAN-02, D-11) a "plan"-level planner dispatch is bound by when it MAY
-	// emit a Task child carrying a tidepool block — sourced from
-	// ResolveTidepoolRails(project, "task", ...).MaxShape, the SAME resolved
-	// value stamped as the reporter's TIDE_FANOUT_MAXSHAPE_TASK enforcement
-	// env at the same dispatch site (T-56-04-03: one resolution point, so
-	// the prompt's promise and the reporter's enforcement can never drift).
-	// Zero/omitted when fan-out rails are dark for this dispatch (D-11:
-	// fan-out dark means the prompt is unchanged) — plan_planner.tmpl's
-	// {{if .FanoutMaxShape}} block renders nothing. Every other dispatch
-	// (executor, non-plan planners) leaves this unset.
+	// FanoutMaxShape is the per-shape fan-out ceiling (Phase 56 FAN-02, D-11)
+	// a planner is told it may give a Task tidepool block. Zero/omitted means
+	// fan-out is dark and the prompt is unchanged. No controller path sets
+	// it; it stays in the wire contract pinned by the Go-emitted golden
+	// (pkg/dispatch/testdata).
 	FanoutMaxShape int `json:"fanoutMaxShape,omitempty"`
 
 	// Reduce carries the sibling table + shape context a tidepool judge
@@ -254,48 +228,19 @@ type EnvelopeIn struct {
 	// data; the controller never renders the template itself — it resolves
 	// the DATA orchestrator-side (the sibling table, D-06: refs only, never
 	// blobs) and injects it as this field, matching the RepairFindings/
-	// FanoutMaxShape precedent above.
+	// precedent above.
 	Reduce *ReduceDispatchContext `json:"reduce,omitempty"`
 
-	// GenerateFilterN is the resolved per-child-level generate-and-filter
-	// ceiling (Phase 59 D-04/D-18's SECOND trigger leg) an EMITTER planner
-	// dispatch is told it MAY request a child carry — mirrors FanoutMaxShape's
-	// guarded-injection shape exactly: zero/omitted means the emitter
-	// template's {{if .GenerateFilterN}} block renders nothing (dark = the
-	// prompt stays byte-identical). Populated ONLY when the CHILD level's own
-	// config gate is open (Deps.GenerateFilterDefaults[childLevel].Enabled,
-	// D-02's "the config gate is the authority" rule) — a closed gate leaves
-	// this unset regardless of what the emitter might otherwise author. The
-	// three emitter sites: phase_controller.go (child level "plan"),
-	// milestone_controller.go (child level "phase"), project_controller.go
-	// (child level "milestone") — plan_controller.go emits Task children,
-	// which use the tidepool block, not generateFilter, so it never sets
-	// this field. The resolved value is the SAME ResolveTidepoolRails(...).
-	// MaxShape ceiling triggerGenerateFilterRound checks a config-declared
-	// request against (hosting_chain.go) — one resolution point, so the
-	// prompt's promise and the round-trigger's admission check can never
-	// drift.
+	// GenerateFilterN is the generate-and-filter ceiling (Phase 59 D-04) a
+	// planner is told it may request for a child. Zero/omitted means the
+	// prompt stays byte-identical. No controller path sets it; it stays in
+	// the wire contract pinned by the Go-emitted golden (pkg/dispatch/testdata).
 	GenerateFilterN int `json:"generateFilterN,omitempty"`
 
-	// TournamentN is the resolved per-child-level tournament-selection
-	// ceiling (Phase 61 FAN-05 D-10's SECOND trigger leg) an EMITTER planner
-	// dispatch is told it MAY request a child carry — mirrors
-	// GenerateFilterN's guarded-injection shape exactly: zero/omitted means
-	// the emitter template's {{if .TournamentN}} block renders nothing
-	// (dark = the prompt stays byte-identical). Populated ONLY when the
-	// CHILD level's own config gate is open
-	// (Deps.TournamentDefaults[childLevel].Enabled, mirroring D-02's "the
-	// config gate is the authority" rule) — a closed gate leaves this unset
-	// regardless of what the emitter might otherwise author. The three
-	// emitter sites mirror GenerateFilterN's own: phase_controller.go
-	// (child level "plan"), milestone_controller.go (child level "phase"),
-	// project_controller.go (child level "milestone") — plan_controller.go
-	// emits Task children, which use the tidepool block, not tournament, so
-	// it never sets this field. The resolved value is the SAME
-	// ResolveTidepoolRails(...).MaxShape ceiling triggerTournamentRound
-	// checks a config-declared request against (hosting_chain.go) — one
-	// resolution point, so the prompt's promise and the round-trigger's
-	// admission check can never drift.
+	// TournamentN is the tournament-selection ceiling (Phase 61 FAN-05 D-10)
+	// a planner is told it may request for a child, mirroring GenerateFilterN.
+	// No controller path sets it; it stays in the wire contract pinned by the
+	// Go-emitted golden (pkg/dispatch/testdata).
 	TournamentN int `json:"tournamentN,omitempty"`
 }
 
@@ -303,7 +248,7 @@ type EnvelopeIn struct {
 // materialized git worktree (D-G1): true for an executor Task
 // (Role=="executor", D-B4) and true for a Phase-57 rung-marked shadow-pair
 // PLANNER sibling (Role=="planner" && Rung != "", D-G1). False for an
-// ordinary hierarchy planner (Role=="planner", Rung=="") and for a
+// ordinary planner (Role=="planner", Rung=="") and for a
 // verifier dispatch — both keep the D-A4 zero-repo-write invariant.
 //
 // Phase 61 61-08 live-lap regression (fixed here): the prior predicate was
@@ -377,8 +322,8 @@ type ReduceDispatchContext struct {
 	Strategy string `json:"strategy"`
 }
 
-// RepairFinding is a single finding rendered into a re-plan planner prompt's
-// D-04 findings block (plan_planner.tmpl). Its shape is the compact,
+// RepairFinding is a single finding carried to a Stage planner repair attempt
+// (EnvelopeIn.RepairFindings, D-04). Its shape is the compact,
 // human-readable one-liner condensed FOR the fresh planner attempt —
 // deliberately NOT [Finding] itself, whose Dimension/Evidence/SuggestedFix
 // fields are the verifier's own wire format, not a planner-prompt summary.
@@ -454,15 +399,10 @@ type EnvelopeOut struct {
 	// CompletedAt is the wall-clock time the harness wrote this envelope.
 	CompletedAt time.Time `json:"completedAt"`
 
-	// ChildCRDs is the slice of typed child-CRD declarations a planner
-	// subagent emits for the orchestrator to materialize server-side (D-A1).
-	// MilestoneReconciler reads Phase entries here; PhaseReconciler reads
-	// Plan entries; PlanReconciler reads Task + Wave entries; TaskReconciler
-	// (executor level) emits no ChildCRDs. Omitted from JSON when empty so
-	// executor-level EnvelopeOut documents stay small. Consumers MUST
-	// validate ChildCRDSpec.Kind against an allowlist before server-side
-	// create — threat T-308 mitigation lives at the consumer site (plan
-	// 03-08), not in this type.
+	// ChildCRDs is the slice of typed child-CRD declarations a planner may
+	// emit (D-A1). Stage planners author a StageProposal instead, and every
+	// Stage consumer refuses an envelope with a non-empty ChildCRDs (fail
+	// closed). Omitted from JSON when empty.
 	ChildCRDs []ChildCRDSpec `json:"childCRDs,omitempty"`
 
 	// Git carries git-side output a push Job or a harness produces, in
@@ -472,21 +412,16 @@ type EnvelopeOut struct {
 	// child-CRD materialization) don't serialize a "git: null" placeholder.
 	Git *GitOutput `json:"git,omitempty"`
 
-	// ChildCount is the number of child CRDs the planner authored. When
-	// reading the tiny termination-message status (PodStatusEnvelopeReader),
-	// this field is populated from the TerminationStub.ChildCount JSON key so
-	// planner controllers can perform race-free succession gating without also
-	// carrying the full ChildCRDs payloads (plan 09-08 Defect B). Zero for
-	// executor-level dispatches and genuine leaf planners. When reading a full
-	// out.json via FilesystemEnvelopeReader the field falls back to
-	// len(ChildCRDs) in the planner controllers (non-Option-C path).
+	// ChildCount is the number of child CRDs the planner authored, also
+	// populated from the TerminationStub.ChildCount JSON key when reading the
+	// termination-message status (PodStatusEnvelopeReader). Every Stage
+	// consumer refuses a non-zero value (fail closed).
 	ChildCount int `json:"childCount,omitempty"`
 
-	// SharedContext is the curated wave-scoped shared context string the
-	// parent planner emits for the orchestrator to stamp byte-identically onto
-	// each sibling child's EnvelopeIn.SharedContext at dispatch time (D-05).
-	// Empty for executor-level dispatches and genuine leaf planners (no
-	// children to annotate). omitempty keeps executor out.json documents small.
+	// SharedContext is a shared context string a planner may emit (D-05).
+	// Stage planners declare shared context per Task inside the StageProposal
+	// instead; no Stage consumer reads this field. omitempty keeps out.json
+	// documents small.
 	SharedContext string `json:"sharedContext,omitempty"`
 
 	// Verdict carries the verifier's gate_decision. Populated only by
@@ -514,27 +449,10 @@ type EnvelopeOut struct {
 	// serialize a "reduce: null" placeholder.
 	Reduce *ReduceOutcome `json:"reduce,omitempty"`
 
-	// PlanningArtifact is the model-authored planning-artifact Markdown
-	// content (the MILESTONE.md/phase-brief/PLAN.md-equivalent document
-	// ChildCRDSpec's own doc comment already calls "the human-review
-	// surface") an ORDINARY (non-rung) LangGraph planner emits inline on its
-	// envelope (63-14 relap gap-closure — see .planning/phases/
-	// 63-multi-provider-endgame-cli-deprecation-decision/63-14-relap/
-	// RESULT.md). That dispatch shape has no file-write tool at all (D-A4:
-	// structurally read-only of the repo), so unlike the CLI-dispatched
-	// planner (which authors its *.md directly via a real worktree) it has
-	// no other channel to satisfy internal/controller/artifact_push.go's
-	// plannerMaterialized invariant. The SAME author/write split
-	// ChildCRDSpec.Prompt already established (Phase 63 plan 63-14) applies
-	// here: the model AUTHORS the content; the orchestrator (never the
-	// model) decides WHERE it lands on disk and performs the write
-	// (internal/reporter.WritePlanningArtifact, called by cmd/tide-reporter
-	// at materialization). Empty for every executor/verifier dispatch, for a
-	// rung-marked write-capable planner sibling (which already writes its
-	// own *.md via its worktree), and for the CLI-dispatched planner
-	// (unaffected — this field would duplicate, never substitute, its
-	// existing file write). omitempty so non-planner and CLI-planner
-	// out.json documents stay byte-identical.
+	// PlanningArtifact is model-authored planning Markdown an ordinary
+	// (non-rung) planner may emit inline (Phase 63 plan 63-14). The Stage
+	// planner refuses an envelope that carries it (fail closed);
+	// omitempty keeps out.json documents byte-identical when empty.
 	PlanningArtifact string `json:"planningArtifact,omitempty"`
 
 	// StageProposal is the bounded versioned Stage authoring transport. It is
@@ -563,30 +481,6 @@ type ReduceOutcome struct {
 	// controller's fail-closed validation treats this identically to a
 	// missing reduce.json: the group fails, never a guessed winner).
 	Winner string `json:"winner"`
-}
-
-// IsEnvelopeComplete reports whether env represents a fully-completed dispatch.
-// A complete envelope has ExitCode==0 AND len(ChildCRDs)==ChildCount.
-//
-// The equality is strict by design:
-//   - A legitimate executor-level envelope has ChildCount==0 and no ChildCRDs
-//     (0==0, passes) — the leaf/executor case.
-//   - A planner envelope that authored children must have ChildCount stamped to
-//     len(ChildCRDs). A ChildCRDs slice with ChildCount==0 is MALFORMED for
-//     import and is rejected — the count is the validation invariant that
-//     guards against planner output truncation (WR-02).
-//
-// This is the single source of truth shared by the tide-import Job and the
-// export tooling (RESUME-PARTIAL-01). Both callers must call this function;
-// no caller should re-implement the check inline.
-func IsEnvelopeComplete(env EnvelopeOut) bool {
-	if env.ExitCode != 0 {
-		return false
-	}
-	if len(env.ChildCRDs) != env.ChildCount {
-		return false
-	}
-	return true
 }
 
 // GitOutput carries git-side output fields a dispatch produces, populated by
@@ -679,18 +573,12 @@ type Usage struct {
 	CacheCreationTokens int64 `json:"cacheCreationTokens"`
 }
 
-// DispatchMeta carries orchestrator-side dispatch metadata the planner subagent
-// reads to build child-CRD references without querying the K8s API. It is kept
-// separate from [ProviderSpec.Params] (model-parameters-only) so the anthropic
-// runner's strict param allow-list is not tripped by dispatch metadata. Real
-// Claude-backed subagent images may ignore this struct — the real planner
-// authors child CRDs from the outcome prompt, not canned parent refs.
+// DispatchMeta carries orchestrator-side dispatch metadata, kept separate
+// from [ProviderSpec.Params] (model-parameters-only). No controller path sets
+// it; it stays in the wire contract pinned by the Go-emitted golden.
 type DispatchMeta struct {
-	// ParentName is the up-stack CRD's metadata.name. The stub planner stamps
-	// it into the child CRD's parent-spec ref (projectRef / milestoneRef /
-	// phaseRef / planRef) so the controller can wire ownership without the
-	// subagent holding a K8s client (T-07-03-03: parentName is metadata, not a
-	// secret).
+	// ParentName is the parent object's metadata.name (T-07-03-03: metadata,
+	// not a secret).
 	ParentName string `json:"parentName,omitempty"`
 }
 
@@ -767,11 +655,7 @@ type VerifyContext struct {
 // the HeadSHA the run-branch was advanced to (if any), and ChildCount — the
 // count of child CRDs the planner authored. ChildCRDs payloads and the verbose
 // Result are intentionally excluded — they stay on the namespace-local PVC in
-// out.json, which the in-namespace reporter Job reads (plan 09-05).
-//
-// ChildCount enables race-free succession gating (plan 09-08 Defect B): the
-// controller compares observed owned children against this expected count and
-// requeues until observed >= expected before declaring the level Succeeded.
+// out.json.
 //
 // By construction this type MUST stay < 4 KB when marshalled; the test
 // TestNewTerminationStub_StaysSmall enforces this invariant.
@@ -858,13 +742,10 @@ type tidepoolNProbe struct {
 
 // childExpansionCount returns the number of child CRs child will materialize
 // into: N+1 (N siblings + 1 reduce) for a Task child carrying a well-formed
-// tidepool block (N>=2 — anything else is malformed/rejected upstream by
-// internal/reporter.MaterializeChildCRDs's pre-flight, so this generically-
-// decoded probe treats N<2 as "not a real tidepool" and falls back to the
-// ordinary count), else 1 for every other child — exactly the pre-Phase-56
-// count. Malformed Spec.Raw JSON also falls back to 1: this is a best-effort
-// expected-count projection for succession gating, never a validation gate
-// (validation lives at materialization, not here).
+// tidepool block (N>=2 — this generically-decoded probe treats N<2 as "not a
+// real tidepool" and falls back to the ordinary count), else 1 for every other
+// child. Malformed Spec.Raw JSON also falls back to 1: this is a best-effort
+// count projection, never a validation gate.
 func childExpansionCount(child ChildCRDSpec) int {
 	if child.Kind != "Task" {
 		return 1
@@ -888,35 +769,6 @@ func expandedChildCount(children []ChildCRDSpec) int {
 	return count
 }
 
-// generateFilterProbe generically decodes a ChildCRDSpec.Spec.Raw's
-// "generateFilter.n" field without importing api/v1alpha3 — pkg/dispatch
-// must stay import-clean of the API package (childcrd.go's own doc:
-// RawExtension exists precisely so this package never inverts the
-// dependency arrow). Mirrors tidepoolNProbe's minimal-probe shape (Phase 59
-// plan 02, D-02/D-14): hasGenerateFilterRequest only needs N, never Reduce/
-// Strategy.
-type generateFilterProbe struct {
-	GenerateFilter *struct {
-		N int32 `json:"n"`
-	} `json:"generateFilter,omitempty"`
-}
-
-// hasGenerateFilterRequest reports whether child's Spec.Raw JSON carries a
-// well-formed generate-and-filter request: the "generateFilter" key present
-// AND N >= 2 (the CEL floor). A below-floor N is treated as absent — this
-// probe never elevates a malformed request into a real one; the real
-// ceiling is rails-resolved downstream (59-06/59-07), never trusted from
-// here (T-59-02-03). Malformed or absent Spec.Raw JSON also returns
-// (false, 0), mirroring childExpansionCount's fail-closed fallback.
-func hasGenerateFilterRequest(child ChildCRDSpec) (bool, int32) {
-	var probe generateFilterProbe
-	if err := json.Unmarshal(child.Spec.Raw, &probe); err != nil ||
-		probe.GenerateFilter == nil || probe.GenerateFilter.N < 2 {
-		return false, 0
-	}
-	return true, probe.GenerateFilter.N
-}
-
 // NewTerminationStub builds a TerminationStub from a full EnvelopeOut by
 // copying the tiny-status subset: ExitCode, Reason, Usage, Git.HeadSHA,
 // ChildCount (tidepool-expanded — see [expandedChildCount] and the
@@ -930,11 +782,7 @@ func hasGenerateFilterRequest(child ChildCRDSpec) (bool, int32) {
 // is safe and produces an empty ReduceWinner (Phase 56 D-06: a name, never a
 // blob).
 //
-// The expansion lives ONLY here, never in EnvelopeOut.ChildCount itself —
-// [IsEnvelopeComplete]'s len(ChildCRDs)==ChildCount invariant must keep
-// holding on the producer/reporter side, where the full ChildCRDs slice is
-// still present (tide-import / export tooling, verified by grep: no
-// IsEnvelopeComplete call site runs against a stub-populated envelope).
+// The expansion lives ONLY here, never in EnvelopeOut.ChildCount itself.
 func NewTerminationStub(out EnvelopeOut) TerminationStub {
 	headSHA := ""
 	if out.Git != nil {

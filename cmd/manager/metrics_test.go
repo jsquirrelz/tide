@@ -70,7 +70,6 @@ func TestMetricsBlankImportPresent(t *testing.T) {
 // production binary loads it.
 func TestMetricsRegistered(t *testing.T) {
 	// Seed one labeled child per metric so Gather emits the family.
-	tidemetrics.WavesDispatchedTotal.WithLabelValues("__seed__", "ph", "pl").Add(0)
 	tidemetrics.TasksCompletedTotal.WithLabelValues("__seed__", "ph", "pl").Add(0)
 	tidemetrics.TasksFailedTotal.WithLabelValues("__seed__", "ph", "pl", "exit-1").Add(0)
 	tidemetrics.DispatchLatency.WithLabelValues("__seed__")
@@ -79,7 +78,6 @@ func TestMetricsRegistered(t *testing.T) {
 	tidemetrics.BudgetOverrunsTotal.WithLabelValues("__seed__").Add(0)
 
 	want := []string{
-		"tide_waves_dispatched_total",
 		"tide_tasks_completed_total",
 		"tide_tasks_failed_total",
 		"tide_dispatch_latency_seconds",

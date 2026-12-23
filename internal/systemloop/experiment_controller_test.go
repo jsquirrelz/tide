@@ -676,7 +676,7 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 		envIn := decodeShadowEnvelopeIn(&job)
 		Expect(envIn.Role).To(Equal("verifier"))
 		Expect(envIn.Level).To(Equal("system"))
-		// The floor template's own marker text (system_shadow.tmpl).
+		// The floor template's own marker text (system_shadow_executor.tmpl).
 		Expect(envIn.Prompt).To(ContainSubstring("FLOOR judge"))
 		// The comparative template's marker text (system_verifier.tmpl,
 		// D-04's explicitly-wrong semantic for a shadow-pair) must be absent.

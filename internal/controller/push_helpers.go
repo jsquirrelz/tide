@@ -22,97 +22,12 @@ import (
 	"github.com/jsquirrelz/tide/internal/owner"
 )
 
-// PushOptions carries everything the ProjectReconciler (plan 03-08) supplies
-// when constructing a per-Project push Job.
-//
-// Branch + LastPushedSHA flow into the tide-push --branch / --last-pushed-sha
-// args (D-B6 — the lease anchor that protects against external pushes per
-// Pitfall 13). LeaksConfigMap is the optional per-Project gitleaks override
-// (D-B3); when empty, tide-push uses its embedded default ruleset.
-//
-// CommitMessage + ArtifactPaths carry the W11 boundary-commit contract
-// (D-B2 — one of 4 fixed message shapes — and the CSV list of
-// workspace-relative artifact paths to stage). Each push at a level boundary
-// commits with the W11 message and the fixed TIDE-bot author signature.
-type PushOptions struct {
-	// TidePushImage is the image ref for the tide-push container
-	// (Helm value images.tidePush.repository:tag).
-	TidePushImage string
-
-	// Branch is the per-run branch (D-B6 format `tide/run-<project>-<unix>`).
-	Branch string
-
-	// LastPushedSHA is the lease anchor for --force-with-lease (D-B6).
-	// Empty on first push; subsequent pushes carry the prior successful
-	// HEAD SHA so the remote rejects external mutations (Pitfall 13).
-	LastPushedSHA string
-
-	// CommitMessage is the W11 boundary commit message string (one of 4
-	// fixed shapes per D-B2). Required; empty triggers tide-push's
-	// missing-commit-message invariant.
-	CommitMessage string
-
-	// ArtifactPaths is the CSV-passed list of workspace-relative paths
-	// the push Job stages into the per-run worktree before committing.
-	// Defensive empty-list semantics: tide-push still creates a commit
-	// (even if there's nothing new staged) so every level boundary
-	// records a commit per D-B2.
-	ArtifactPaths []string
-
-	// LeaksConfigMap is the optional ConfigMap name carrying a gitleaks
-	// override TOML mounted into the Job at /etc/tide/gitleaks-config.toml.
-	// When empty, tide-push falls back to its embedded default ruleset.
-	LeaksConfigMap string
-
-	// IntegrateTaskBranches is the ordered list of per-task branch names to merge
-	// into the run branch before staging planner artifacts (D-04/D-02). The push job
-	// receives these as --integrate-task-branches=<CSV>.
-	// Empty means no integration step is run (milestone/phase boundaries).
-	IntegrateTaskBranches []string
-
-	// IntegrationOnly marks a per-wave integration Job: tide-push merges +
-	// verifies the branches into the LOCAL run branch and exits without
-	// committing or pushing (--integration-only). Boundary pushes leave this
-	// false — they carry the same cumulative branch set but MUST push the
-	// run branch to the remote.
-	IntegrationOnly bool
-	// StageEnvelopes is the cumulative <uid>:<destPrefix> map of planner-completed
-	// levels whose planning *.md + children/*.json are staged into
-	// .tide/planning/<destPrefix>/ on the run branch (37-06 / DASH-02). Rendered as
-	// a single --stage-envelopes=<CSV> arg (parsed by cmd/tide-push, plan 37-02) and
-	// appended only when non-empty. EVERY push — boundary or artifact-triggered —
-	// carries the full cumulative map (R-05): one push writer class, no second
-	// force-with-lease anchor path.
-	StageEnvelopes []string
-
-	// AgentName / AgentEmail are the resolved committer/author identity
-	// (SIGN-01 / D-03) injected as TIDE_AGENT_NAME/TIDE_AGENT_EMAIL on the push
-	// container. Both in-pod commit sites read them: IntegrateTaskBranches merge
-	// commits and the tide-push boundary-commit signature (one injection covers
-	// both). The controller stamps resolved values here (never empty — compiled
-	// default backstops), so the Env injection is unconditional.
-	AgentName  string
-	AgentEmail string
-
-	// DeleteBranches is the CSV of branch names tide-push deletes via
-	// pkg/git.DeleteBranch (Phase 59 FAN-04 D-11), rendered as a single
-	// --delete-branches=<CSV> arg and appended only when non-empty (59-04).
-	// tide-push's own runPush sequencing runs the delete ACTION only after a
-	// successful stage/push (T-59-04-02/T-59-10-01) — never inline with
-	// staging. The caller (generate_filter_salvage.go's round-close
-	// orchestration) is responsible for the branch set and for never
-	// dispatching a delete-carrying Job until it has independently confirmed
-	// a prior stage Job succeeded (defense in depth on top of tide-push's own
-	// internal ordering).
-	DeleteBranches []string
-}
-
 // CloneOptions carries the clone-mode arguments. Clone is a one-time op
 // at Project creation; no Branch/SHA, no commit message — the push Job
 // binary handles cloning into <workspace>/repo.git.
 type CloneOptions struct {
-	// TidePushImage is the image ref for the tide-push container (same
-	// image as push-mode — the binary dispatches on --mode).
+	// TidePushImage is the image ref for the tide-push container (the binary
+	// dispatches on --mode).
 	TidePushImage string
 
 	// RunBranch is the per-run branch name (D-B6 format `tide/run-<project>-<unix>`).
@@ -135,8 +50,8 @@ type CloneOptions struct {
 // project.Spec.Git.CredsSecretRef ONLY (D-B1 least-privilege).
 const pushSAName = "tide-push"
 
-// pushContainerName is the single container's name in both push- and
-// clone-mode Job specs.
+// pushContainerName is the single container's name in the clone-mode Job
+// spec.
 const pushContainerName = "push"
 
 // pushWorkspaceVolume is the volume name for the per-Project PVC mount.
@@ -149,15 +64,13 @@ const pushWorkspaceVolume = "project-workspace"
 // Identity:
 //
 //   - Name: fmt.Sprintf("tide-clone-%s", project.UID). Clone is a
-//     one-time op; not strictly serialization-keyed like push, but
-//     keeping a deterministic-per-Project name lets the reconciler
+//     one-time op; keeping a deterministic-per-Project name lets the reconciler
 //     idempotently detect "clone already attempted" via Get on the
 //     known name.
 //
-// Pod spec mirrors buildPushJob: same SA (tide-push), same envFrom for
-// the PAT (private repo clones need it; public repos ignore it), same
-// PVC mount at /workspace. Args differ: --mode=clone --repo-url=...
-// and no branch/sha/message/artifacts.
+// Pod spec: the tide-push SA, envFrom for the PAT (private repo clones need
+// it; public repos ignore it), and the PVC mounted at /workspace, with args
+// --mode=clone --repo-url=....
 func buildCloneJob(project *tideprojectv1alpha3.Project, pvcName string, opts CloneOptions, scheme *runtime.Scheme) *batchv1.Job {
 	args := []string{
 		"--mode=clone",
@@ -171,7 +84,7 @@ func buildCloneJob(project *tideprojectv1alpha3.Project, pvcName string, opts Cl
 	if opts.RunBranch != "" {
 		// B6: pass --run-branch so tide-push calls EnsureRunBranch + provisions
 		// the run worktree during the clone phase (B5). This ensures the run
-		// worktree exists before any executor wave is dispatched.
+		// worktree exists before any executor is dispatched.
 		args = append(args, "--run-branch="+opts.RunBranch)
 	}
 	if opts.BaseRef != "" {
@@ -240,8 +153,7 @@ func buildCloneJob(project *tideprojectv1alpha3.Project, pvcName string, opts Cl
 									SubPath:   fmt.Sprintf("%s/workspace", project.UID),
 								},
 							},
-							// Phase 35 D-05: mirror buildPushJob's termination-message
-							// wiring (push_helpers.go:284-285). tide-push writes the
+							// Phase 35 D-05: termination-message wiring. tide-push writes the
 							// CloneResult envelope to /dev/termination-log; the
 							// ProjectReconciler reads it off the pod's
 							// Terminated.Message to classify baseref-unresolvable and

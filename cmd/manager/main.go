@@ -636,25 +636,18 @@ func main() {
 		AgentEmail: helmProviderDefaults.AgentEmail,
 	}
 
-	// 7. Register all six reconcilers (CTRL-01).
-	//    Phase 3 plan 03-09: TidePushImage (Project) + HelmProviderDefaults
-	//    (Milestone/Phase/Plan) are wired from Helm env vars (D-C4 / D-B5).
+	// 7. Register the reconcilers (CTRL-01). TidePushImage and
+	//    HelmProviderDefaults are wired from Helm env vars (D-C4 / D-B5).
 	//
 	// dispatchRecorder is the shared EventRecorder for dispatch chokepoints
-	// that have no reconciler-receiver of their own to lazily wire one from
-	// (PlanReconciler, TaskReconciler, and level_verify.go's shared
-	// dispatchLevelVerifier — unlike Milestone/Phase/Project, which each wire
-	// their own top-level r.Recorder in SetupWithManager). Built once here
-	// and reused everywhere so vendorGateCheck's Warning event actually
-	// fires at every dispatch chokepoint, not just the three that happen to
-	// have a top-level Recorder field (Phase 54 WR-01).
+	// that have no reconciler-receiver of their own to lazily wire one from.
+	// Built once here and reused everywhere (Phase 54 WR-01).
 	//nolint:staticcheck // SA1019: GetEventRecorderFor returns record.EventRecorder (the Recorder field type).
 	dispatchRecorder := mgr.GetEventRecorderFor("tide-manager")
 
-	// plannerDeps carries the dispatch-tier deps shared by the four
-	// planner-tier reconcilers (Milestone/Phase/Plan/Project), built once and
-	// assigned four times below (plan 41-06 consolidation). A forgotten
-	// wiring is now a one-place mistake instead of a per-reconciler one — the
+	// plannerDeps carries the dispatch-tier deps shared by the Project and
+	// Stage reconcilers, built once (plan 41-06 consolidation). A forgotten
+	// wiring is a one-place mistake instead of a per-reconciler one — the
 	// cascade-8 class (never-assigned Dispatcher field; see
 	// .planning/debug/credproxy-backoff-suppression.md) this closes.
 	plannerDeps := controller.PlannerReconcilerDeps{
@@ -669,8 +662,7 @@ func main() {
 		PricingOverridesJSON: pricingOverridesJSON,
 		OTLPEndpoint:         otlpEndpoint,
 		OTLPHeadersSecret:    otlpHeadersSecret,
-		// Phase 52 D-03/D-07/D-10: plan-check + phase/milestone/project
-		// level-verify dispatch through the SAME verifier image and the SAME
+		// Phase 52 D-03/D-07/D-10: the SAME verifier image and the SAME
 		// ReservationStore instance TaskReconciler receives below — one
 		// project-wide budget pool, no second counter (T-52-10).
 		VerifierImage:        verifierImage,
@@ -680,19 +672,12 @@ func main() {
 		// the VerifierImage dual-wiring onto TaskReconcilerDeps below.
 		VerifyDefaults: verifyDefaults,
 		// Phase 59 D-02/D-14/D-15: chart-supplied generate-and-filter
-		// per-level defaults, the config trigger surface the dispatch-
-		// admission chain (59-06/59-07) reads. Planner-tier-only — no
-		// TaskReconcilerDeps twin (generate-filter is not a Task-level
-		// concept).
+		// per-level defaults.
 		GenerateFilterDefaults: generateFilterLevelDefaults,
 		// Phase 61 D-03/D-11: chart-supplied tournament-selection per-level
-		// defaults, mirroring GenerateFilterDefaults' wiring exactly
-		// (planner-tier-only — no TaskReconcilerDeps twin, task-seam
-		// tournament is out of scope this phase).
+		// defaults, mirroring GenerateFilterDefaults' wiring.
 		TournamentDefaults: tournamentLevelDefaults,
-		// Phase 54 WR-01: powers vendorGateCheck's Warning event at the Plan
-		// planner-tier gate, the Plan plan-check verifier gate, and the
-		// shared Phase/Milestone/Project level-verify gate.
+		// Phase 54 WR-01: the shared dispatch EventRecorder.
 		Recorder: dispatchRecorder,
 		// Phase 56 FAN-02: the SAME FanoutDefaults instance TaskReconcilerDeps
 		// receives below — one resolved-rails source (ResolveTidepoolRails),
@@ -735,7 +720,6 @@ func main() {
 		// writes to (WR-03).
 		SharedPVCName: sharedPVCName,
 		// Phase 04.1 P3.2 — dispatch-tier deps consolidated into a carrier struct.
-		// Mirrors HelmProviderDefaults precedent on Milestone/Phase/Plan reconcilers.
 		Deps: controller.TaskReconcilerDeps{
 			EndpointAdmission: endpointAdmission,
 			CompletionReader:  mgr.GetAPIReader(),
@@ -793,11 +777,10 @@ func main() {
 		os.Exit(1)
 	}
 	// Phase 55 SYS-01/SYS-04: System loop (CandidateReconciler +
-	// ExperimentReconciler) registration. Mirrors the WaveReconciler block's
-	// exact idiom above (Client/Scheme/WatchNamespace/MaxConcurrentReconciles
-	// + SetupWithManager + os.Exit(1) on error). No new config knob is
-	// introduced — CandidateReconciler reuses the Wave concurrency default
-	// (a pure identity/status reconciler with no dispatch, like Wave);
+	// ExperimentReconciler) registration, in the same idiom as the blocks
+	// above (Client/Scheme/WatchNamespace/MaxConcurrentReconciles +
+	// SetupWithManager + os.Exit(1) on error). CandidateReconciler is a pure
+	// identity/status reconciler with no dispatch;
 	// ExperimentReconciler is deliberately SERIAL (MaxConcurrentReconciles
 	// 1): the System loop's stated model is exactly one evaluator dispatch
 	// in flight namespace-wide, and both its in-flight gate (a cached-
@@ -998,7 +981,7 @@ func managerMetricsOptions(addr string) metricsserver.Options {
 // cmd/dashboard/main.go. readyz was healthz.Ping, so the manager reported
 // Ready before its caches synced and before the webhook server loaded certs —
 // and with failurePolicy: Fail on all three webhooks at replicas: 1, every
-// Project/Plan/Wave write cluster-wide was rejected during that window,
+// Project/Stage/Task write cluster-wide was rejected during that window,
 // including the manager's own child-CR creates. healthz stays Ping so the
 // kubelet can still tell "starting" from "deadlocked".
 func cacheSyncHealthz(mgr ctrl.Manager) healthz.Checker {

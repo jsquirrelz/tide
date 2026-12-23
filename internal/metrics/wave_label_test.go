@@ -24,11 +24,8 @@ limitations under the License.
 //  2. No metric in this package carries a "task" label (Pitfall 17 /
 //     metriccardinality analyzer).
 //
-// The `wave` label value sources from the global Wave CRD (via the Task's Wave
-// owner-ref name in task_controller.go:resolveWave) — the resemanticization from
-// per-plan layer index to global wave index (D-08 / SCHEMA-02) happens in the
-// controller, not in the registry. The registry's locked {project,phase,plan,wave}
-// arity is the stable contract this test enforces.
+// The locked {project,phase,plan,wave} arity is the published series contract
+// this test enforces; no Stage path writes these series yet.
 package metrics_test
 
 import (
@@ -102,26 +99,6 @@ func TestWaveLabel(t *testing.T) {
 				count := testutil.CollectAndCount(tidemetrics.TokensInputTotal)
 				_ = count // side-effect confirmation is enough
 			})
-		}
-	})
-
-	t.Run("wave label sources from global Wave owner-ref (documented in task_controller.go)", func(t *testing.T) {
-		// The wave label value is resolved by task_controller.go:resolveWave, which
-		// reads the Wave owner-ref name from the Task. After Plan 23-02's
-		// materializeWaves re-ownership (Wave.ProjectRef replaces PlanRef), the
-		// Wave name is the global wave identifier. This test asserts the
-		// documentation comment is present in the source file (D-08 / SCHEMA-02).
-		root := findMetricsRepoRoot(t)
-		data, err := os.ReadFile(filepath.Join(root, "internal", "controller", "task_controller.go"))
-		if err != nil {
-			t.Fatalf("read task_controller.go: %v", err)
-		}
-		src := string(data)
-		// The resolveWave function comment must reference the global wave index.
-		// Accept any of several equivalent phrasings: "global", "SCHEMA-02", "D-08".
-		if !strings.Contains(src, "global") && !strings.Contains(src, "SCHEMA-02") && !strings.Contains(src, "D-08") {
-			t.Errorf("task_controller.go:resolveWave does not document global wave resemantics (D-08/SCHEMA-02); " +
-				"add a comment mentioning 'global', 'SCHEMA-02', or 'D-08' near resolveWave")
 		}
 	})
 

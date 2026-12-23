@@ -4,7 +4,8 @@ Audited 2026-06-10 against [260610-vcp-RESEARCH.md](../../.planning/quick/260610
 Classification: **PASS** (meets practice) / **DRIFT** (accidental gap) / **DEVIATION** (deliberate, documented).
 
 > This audit is a snapshot of the v1.0.0 baseline. Its Milestone, Phase,
-> Plan and Wave findings cite code that has since been removed; see
+> Plan and Wave findings, and its reporter Job findings, cite code that has
+> since been removed; see
 > [legacy-hierarchy-removal.md](../design/tide-reimagined/legacy-hierarchy-removal.md).
 
 ---

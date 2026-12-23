@@ -44,13 +44,13 @@ const (
 // cold cluster (Phase 2 WR-01; hoisted from internal/controller/task_controller.go
 // by Phase 04.1 P1.3).
 //
-// Raised 300→480 after the wave1-executor-failure debug session: on the live
-// medium run a caps-unset dependent executor task (write a test against the
-// just-committed wave-0 function) ran its real-LLM tool loop past the 300s
+// Raised 300→480 after a live medium run: a caps-unset dependent executor
+// task (write a test against a just-committed function) ran its real-LLM
+// tool loop past the 300s
 // floor and was killed by the Job's activeDeadlineSeconds (=floor+grace=360s)
 // with reason DeadlineExceeded, never writing out.json — surfacing downstream
-// as EnvelopeReadFailed / exitCode=-1. The quick wave-0 task (~163s) fit under
-// 360s, which is why the failure was intermittent and wave-dependent. 480s
+// as EnvelopeReadFailed / exitCode=-1. The quick upstream task (~163s) fit
+// under 360s, which is why the failure was intermittent. 480s
 // (+60s grace = 540s deadline) gave a real executor task ~50% headroom over
 // the old cap while staying below plannerCapsFloorSeconds (the drift guard in
 // caps_test.go requires planner > executor). Token-mint validity tracks this
@@ -66,18 +66,16 @@ const (
 const executorCapsFloorSeconds int32 = 1200
 
 // plannerCapsFloorSeconds is the minimum wall-clock budget applied to planner
-// Jobs (milestone/phase/plan dispatch) when caps is nil or
+// Jobs (Stage planner dispatch) when caps is nil or
 // caps.WallClockSeconds <= 0. Sized to cover executor floor + Anthropic API
 // call latency on planner pods (RESEARCH.md §P1.3).
 //
 // Raised 600→1800 after dogfood run 1 (2026-06-11, verified live): heavyweight
 // Opus plan-planner sessions ran ~11+ min, well past the 600s floor, and were
 // killed by the Job's activeDeadlineSeconds (=floor+grace=660s) — exitCode -1,
-// partial envelope flush, EnvelopeReadFailed → Plan CR marked Failed. 8 plans
-// were lost this way in one run (alongside 10+ tasks on the executor floor).
-// Token-mint validity tracks the same floor via DefaultCaps (phase/plan
-// controllers' credproxy.Sign use plannerCaps.WallClockSeconds + grace), so
-// no other change is needed.
+// partial envelope flush, EnvelopeReadFailed. 8 planner dispatches were lost
+// this way in one run (alongside 10+ tasks on the executor floor). Token-mint
+// validity tracks the same floor via DefaultCaps.
 const plannerCapsFloorSeconds int32 = 1800
 
 // verifierCapsFloorSeconds is the minimum wall-clock budget applied to
@@ -104,10 +102,8 @@ const verifierCapsFloorSeconds int32 = 900
 // operator-set caps on other dimensions are NOT clobbered).
 //
 // Used by:
-//   - internal/controller/task_controller.go (token mint — credproxy.Sign validity, JobKindExecutor)
-//   - internal/dispatch/podjob/jobspec.go    (activeDeadlineSeconds derivation, Kind from BuildOptions)
-//   - internal/controller/milestone_controller.go / phase / plan (planner dispatch via Plan 04.1-05, JobKindPlanner)
-//   - Plan 06's verifier dispatch site (JobKindVerifier; this plan only builds the surface)
+//   - internal/dispatch/podjob/jobspec.go (activeDeadlineSeconds derivation, Kind from BuildOptions)
+//   - the Stage dispatch sites' token mint (credproxy.Sign validity)
 //
 // A nil-caps unit test (caps_test.go) asserts that both consumers' derived
 // deadlines match within DefaultWallClockGraceSeconds for EACH Kind, which the

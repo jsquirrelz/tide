@@ -33,8 +33,8 @@ const TaskBranchPrefix = "tide/wt-"
 // TaskBranchName returns the per-Task branch name for taskUID. Each executor
 // Task authors on its OWN branch off the run branch; a distinct branch per
 // task is required because a single branch cannot be checked out in two linked
-// worktrees at once (D-B4 wave parallelism). The per-task branches are merged
-// into the run branch at the integration/push boundary (Phase 10 Option B).
+// worktrees at once (D-B4: sibling Tasks run in parallel). The per-task
+// branches are merged into the run branch at integration (Phase 10 Option B).
 func TaskBranchName(taskUID string) string {
 	return TaskBranchPrefix + taskUID
 }
@@ -44,7 +44,7 @@ func TaskBranchName(taskUID string) string {
 // runBranch, and returns the absolute filesystem path of the new working tree.
 //
 // D-B4 (CONTEXT.md): each executor Task pod's harness needs an independent
-// working tree so two Tasks in the same wave can commit concurrently without
+// working tree so two parallel Tasks can commit concurrently without
 // racing on a shared .git/index. This uses the real `git worktree add -b` CLI:
 // go-git/v5 does not expose linked worktrees (RESEARCH.md §"Pitfall 1"). A
 // linked worktree shares repoPath's object database but owns an independent
@@ -90,8 +90,7 @@ func AddWorktree(repoPath, taskUID, runBranch string) (string, error) {
 // shared bare repo at repoPath, checked out at runBranch's current tip, and
 // returns the absolute filesystem path of the new working tree.
 //
-// Phase 52 D-07 (RESEARCH.md §"The missing worktree" — Assumption A1, the
-// no-analog new-build): a level-verify dispatch (Phase/Milestone/Project)
+// Phase 52 D-07: a read-only dispatch (tide-push --mode=worktree-checkout)
 // never commits, so it must NOT mint a branch the way [AddWorktree] does for
 // an executor Task. AddWorktree's `-b tide/wt-<uid>` shape is deliberately
 // avoided here for two reasons:
@@ -101,13 +100,11 @@ func AddWorktree(repoPath, taskUID, runBranch string) (string, error) {
 //     (RESEARCH's anti-pattern) since nothing ever merges or deletes it.
 //  2. No branch-claim collision: `git worktree add --detach` does not claim
 //     runBranch the way a plain (non-detached) checkout would, so two
-//     different level UIDs can both check out the SAME runBranch
-//     concurrently — a real scenario when a Phase and a Milestone verify at
-//     the same run-branch tip in the same wave. A `-b`-style or plain-branch
+//     different UIDs can both check out the SAME runBranch concurrently.
+//     A `-b`-style or plain-branch
 //     checkout would fail the second call with "already checked out".
 //
-// uid is the worktree subdirectory name — the checked level's own UID
-// (mirrors envelopeUID: phase/milestone/project/plan UID, not a task UID).
+// uid is the worktree subdirectory name — the dispatching object's UID.
 // runBranch must already exist on the bare repo. Directory convention
 // mirrors [AddWorktree]: <parent-of-repoPath>/worktrees/<uid>/.
 //

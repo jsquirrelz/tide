@@ -26,7 +26,7 @@ that an execution happened.
 | --- | --- |
 | tiny, nested, parallel | Direct Task ownership, depth four, independent branches and a join |
 | gated, failed, rescoped | Reviewable revision/hold/failure/supersession scenarios; require runtime oracles |
-| legacy | Historical: the removed fixed hierarchy with native kind/UID provenance ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)); no runtime reads it |
+| reject-legacy-topology | A stored Project of the removed fixed hierarchy is refused, never read ([legacy-hierarchy-removal.md](../legacy-hierarchy-removal.md)) |
 | no-work, reject-empty | Explicit no-work intent vs accidental empty decomposition; evidence is simulated |
 | boundary-tasks, boundary-stages | 256 active Tasks and 64 active Stages within direct-child/depth bounds |
 | reject-self, reject-cycle, reject-ancestor-completion | Impossible completion dependency shapes |

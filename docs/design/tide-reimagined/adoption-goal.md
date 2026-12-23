@@ -57,7 +57,7 @@ Deliver the following surfaces:
 | Shell and scope | Project/namespace selection, search, connection state, snapshot freshness, meaningful run totals and stable deep links |
 | Stage explorer | Outcome titles, optional nesting, flat Active Stages view, descendant counts, states, gates and executor-budget coverage; keyboard navigation |
 | Workflow | Distinct containment, planning prerequisites and execution dependencies; derived waves, parallel branches, supported reducer/winner and verification state; accessible dependency list |
-| Agents | Deduplicated dispatch identities across planner, executor, verifier, reducer and reporter roles; Activity, owner, attempt, state, timing and source availability |
+| Agents | Deduplicated dispatch identities across planner, executor, verifier and reducer roles; Activity, owner, attempt, state, timing and source availability |
 | Logs | Exact dispatch/pod source, one-click binding, explicit pins, follow/pause/search, bounded buffers and correct reconnect/end/error states |
 | Activity | Domain events independent of logs; source and time, scope filters, pause/follow, bounded retention and honest session/history coverage |
 | Budget | Settled, reserved, applicable limits and derivable headroom; executor-envelope scope; ancestor constraints; attributable role/model/scope detail without invented or duplicated spend |
@@ -73,9 +73,9 @@ All unpinned panes follow one scoped selection; pins remain visibly labeled. Bro
 
 ### 3. Implement the Stage runtime and preserve invariants
 
-Scaffold the versioned API through Kubebuilder. Implement Stage-aware Task references, controllers, watches, CLI resolution, planners, reporters, dependency assembly, authorization, metrics and artifact readers. Introduce immutable new-project topology mode; prevent both controller families from owning the same logical work.
+Scaffold the versioned API through Kubebuilder. Implement Stage-aware Task references, controllers, watches, CLI resolution, planners, child materialization, dependency assembly, authorization, metrics and artifact readers. Introduce immutable new-project topology mode; prevent both controller families from owning the same logical work.
 
-Enforce same-Project/namespace ownership and immutable parent UID validation, acyclic containment and expanded dependencies, finite admission limits, revision-bound approval, and exclusive child mode. Reject invalid decompositions before partial dispatch. Preserve idempotent reporter materialization and complete interrupted batches.
+Enforce same-Project/namespace ownership and immutable parent UID validation, acyclic containment and expanded dependencies, finite admission limits, revision-bound approval, and exclusive child mode. Reject invalid decompositions before partial dispatch. Preserve idempotent child materialization and complete interrupted batches.
 
 Stage success requires the current revision's permitted child dispositions, required integration and acceptance evidence. Empty children, planner exit, an artifact or approval cannot independently imply success. Failed children remain visible with a recovery path; culling cannot waive acceptance implicitly.
 
@@ -85,7 +85,7 @@ Resolve holds, concurrency ceilings and budgets across the full applicable ances
 
 ### 4. Qualify bounded execution and connect every workbench surface
 
-Run isolated Kind workflows through production CLI/API, planner, reporter and dispatch paths for one-level and nested Stage Projects. Use deterministic inference fixtures for structural qualification. Verify parallel progression, gates, failures, repair, rescope, budget constraints and restart recovery with observed Jobs, resource status and accounting.
+Run isolated Kind workflows through production CLI/API, planner, materialization and dispatch paths for one-level and nested Stage Projects. Use deterministic inference fixtures for structural qualification. Verify parallel progression, gates, failures, repair, rescope, budget constraints and restart recovery with observed Jobs, resource status and accounting.
 
 Exercise those real runs from the production workbench. Verify that selection, agents, logs, events, gates, budgets and artifact evidence agree on immutable scope/revision/attempt identity. Retest legacy projects through the same UI.
 

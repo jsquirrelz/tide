@@ -8,7 +8,7 @@ Before committing, the executor checks its complete Git delta (committed changes
 since the checkout base plus uncommitted changes) against declared output paths.
 An undeclared write fails even if it was committed during the agent loop. The
 controller honors that runtime failure; it does not attribute recent writes
-elsewhere on the shared Project PVC to the Task. Reporter artifacts, sibling
+elsewhere on the shared Project PVC to the Task. Planning artifacts, sibling
 worktrees and Git transport metadata are separate from the Task's output delta.
 Custom runtimes must enforce the same declared-output contract.
 

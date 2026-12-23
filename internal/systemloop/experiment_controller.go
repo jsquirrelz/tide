@@ -126,16 +126,15 @@ const (
 	// prompt (T-57-13-03): this string derives from an
 	// orchestrator-assembled CRD field (Baseline.Summary, already
 	// CRD-bounded at 4096 bytes) — bounded here too, defense in depth. The
-	// candidate/reference child-evidence bound moved pod-side (quick task
-	// 260729-lge2's MAX_EVIDENCE_BLOCK_BYTES in shadow_evidence.py).
+	// candidate/reference evidence bound lives pod-side
+	// (executor_evidence.py).
 	maxShadowFixturePromptBytes = 4096
 
 	// executorCandidateDiffToken .. executorReferenceToolLoopTraceToken are
 	// the pod-side-substitution placeholder tokens the executor floor
 	// template's (system_shadow_executor.tmpl) evidence fields render
-	// literally (Phase 60 D-07) — mirrors the planner floor's
-	// __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__ token
-	// convention (quick task 260729-lge2). newExecutorShadowFloorContext
+	// literally (Phase 60 D-07, quick task 260729-lge2's token
+	// convention). newExecutorShadowFloorContext
 	// below sets these as the literal string VALUE of
 	// ExecutorShadowFloorContext's evidence fields, so Go's template engine
 	// renders them into the prompt as-is; the pod-side deterministic
@@ -599,7 +598,7 @@ func (r *ExperimentReconciler) dispatch(
 	}
 	// Quick task 260729-lge2: a shadow-pair dispatch threads the two sibling
 	// UIDs onto the evaluator Job's env so the pod-side deterministic
-	// pre-step (shadow_evidence.py) can read each sibling's real out.json
+	// pre-step (executor_evidence.py) can read each sibling's evidence
 	// from its OWN mounted project PVC — the manager itself reads no
 	// sibling envelope.
 	if floorCtx != nil {
@@ -761,16 +760,14 @@ func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp
 	}, gateCommand, ctrl.Result{}, nil
 }
 
-// newExecutorShadowFloorContext converts a resolved ShadowFloorContext —
-// deriveShadowFloorContext resolves the SAME two siblings regardless of
-// rung — into the executor floor's richer ExecutorShadowFloorContext
+// newExecutorShadowFloorContext converts a resolved ShadowFloorContext into
+// the executor floor's richer ExecutorShadowFloorContext
 // (Phase 60 D-01), filling the D-07 evidence fields with the pod-side-
 // substitution placeholder tokens declared above. executor_evidence.py
 // (Phase 60 plan 05 Task 2) replaces each token with that sibling's REAL
 // diff/gate-result/run-evidence/tool-loop-trace content, read from the
-// evaluator pod's own mounted project PVC — the same discipline the
-// planner floor's __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__
-// tokens use (quick task 260729-lge2). The tokens are rendered as literal
+// evaluator pod's own mounted project PVC (quick task 260729-lge2). The
+// tokens are rendered as literal
 // template output; the sibling UIDs themselves are never converted onto
 // this context's transport-only CandidateUID/ReferenceUID fields via the
 // template — those are read straight off fc, matching
@@ -1070,9 +1067,8 @@ func (r *ExperimentReconciler) reconcileSucceeded(ctx context.Context, exp *tide
 }
 
 // patchRejected stamps the SYS-01 reject path: Status.Phase =
-// SystemExperimentPhaseRejected (TERMINAL — distinct from the D-05
-// resumable-pause reject model Milestone/Phase/Plan use, since a
-// SystemExperiment's evidence packet is never re-evaluated in place) with
+// SystemExperimentPhaseRejected (TERMINAL — a SystemExperiment's evidence
+// packet is never re-evaluated in place) with
 // ExitReason set to the operator's own reject-annotation reason text, and
 // the reject annotation consumed one-shot. No promotion is ever applied on
 // this path — the candidate's evidence packet stays exactly as recorded by
@@ -1255,8 +1251,7 @@ func isSystemVerifierJobTerminal(job *batchv1.Job) bool {
 // SetupWithManager wires the watch with Owns(&batchv1.Job{}) (the
 // dispatched evaluator Job's completion re-triggers reconciliation), the
 // AnnotationChangedPredicate self-watch (approve/reject/rollback
-// annotations, landing in 55-05/55-06, must re-trigger reconcile — mirrors
-// wave_controller.go's identical self-watch shape), the nsPred
+// annotations, landing in 55-05/55-06, must re-trigger reconcile), the nsPred
 // WatchNamespace predicate (AUTH-02), and MaxConcurrentReconciles.
 func (r *ExperimentReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	nsPred := predicate.NewPredicateFuncs(func(obj client.Object) bool {

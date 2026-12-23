@@ -45,8 +45,8 @@ const reservedCostLabel = "tideproject.k8s/estimated-cost"
 const taskUIDLabel = "tideproject.k8s/task-uid"
 
 // levelLabel is the K8s label key naming a dispatch Job's level
-// ("milestone"/"phase"/"plan"/"task" for production dispatches, "system" for
-// System-loop evaluator Jobs, Phase 55). RederiveReservations reads it to
+// ("stage"/"task" for production dispatches, "system" for System-loop
+// evaluator Jobs, Phase 55). RederiveReservations reads it to
 // keep the production and eval-budget reservation pools apart on restart.
 const levelLabel = "tideproject.k8s/level"
 

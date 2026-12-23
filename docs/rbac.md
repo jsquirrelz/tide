@@ -191,7 +191,7 @@ ClusterRoleBinding need nothing more. The per-namespace template
 exists for multi-Project installs that want each Project's reconcile
 authority limited to that Project's own namespace.
 
-The template ships in Plan 05-13 (Wave 3) along with the
+The template ships with the
 `projectNamespaces` Helm value in `hack/helm/tide-values.yaml` (the
 chart-values source-of-truth — per CLAUDE.md's chart-is-fixed-contract
 rule, the value is added to the SOT then propagated to

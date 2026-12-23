@@ -70,13 +70,8 @@ verify that the cluster's worker-node IAM / service principal grants
 permission to access the file-system resource. The CSI controller's logs
 surface mount failures with the underlying cloud-API error.
 
-## Phase 04.1 deferral note
+## Scope
 
-This document was authored during Phase 04.1 Plan 13 (Wave 7 UAT closeout)
-to close Phase 03 UAT item 5 / ROADMAP SC-13 second clause "docs enumerate
-the matrix" requirement. The matrix is informational — TIDE does NOT bundle
-any of these CSI drivers in the Helm chart; operators install the driver
-appropriate to their cluster before applying the TIDE chart.
-
-Phase 5 (`DIST-04` distribution docs) may extend this with cloud-specific
-install recipes per driver; the matrix itself is the Phase 04.1 deliverable.
+The matrix is informational. TIDE does not bundle any of these CSI drivers in
+the Helm chart; operators install the driver appropriate to their cluster
+before applying the TIDE chart.

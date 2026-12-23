@@ -41,7 +41,7 @@ Non-goals for this adoption: implementing the entire WSI analytics corpus; repla
 | Plan | Versioned artifact proposing how a Stage will achieve its outcome; no mandatory container |
 | Milestone | Optional named achievement/checkpoint bound to outcomes; no required hierarchy level |
 | Activity | Planning, implementation, review, repair, verification, integration, etc. |
-| Role | Planner, executor, verifier, reducer, reporter, etc.; independent of Activity |
+| Role | Planner, executor, verifier, reducer, etc.; independent of Activity |
 | Attempt | A specific try; infrastructure retry and quality iteration stay distinguishable |
 | State | Observed lifecycle state; block reasons are explicit conditions |
 | Wave | Derived execution grouping; not a user-authored container or sequence |
@@ -109,7 +109,7 @@ Initial Stage envelopes preserve this metered scope and label it **Executor budg
 
 Display settled, reserved, limit and remaining headroom with coverage. Unknown settlement remains unknown/reserved according to the existing conservative contract. Never release a reservation merely because an object has been renamed, adapted or migrated. Attribute one execution once; ancestor rollups are views over that attribution, not additional spend.
 
-Preserve durable identity, atomic settlement/acknowledgement, restart reservation reconstruction, authoritative concurrency admission, exact-once effects under repeated reconciliation, and recovery after reporter/Job TTL cleanup. The current findings regressions are mandatory protection for this work.
+Preserve durable identity, atomic settlement/acknowledgement, restart reservation reconstruction, authoritative concurrency admission, exact-once effects under repeated reconciliation, and recovery after Job TTL cleanup. The current findings regressions are mandatory protection for this work.
 
 ## 5. Workbench contract
 
@@ -155,7 +155,7 @@ Stages are the only execution model. The decision record for the removal is [leg
 
 Every new Project declares `topologyMode: stages`; admission rejects any other value, absence included. Topology mode is immutable. The Stage, Stage Task and Stage outcome reconcilers are the only controllers that claim work; no legacy reconciler exists, so no two controller families can own the same logical work.
 
-New APIs, CLI resolution, planners, reporters, dependency assembly, ownership watches, authorization, metrics and artifact readers recognize Stage. Keep the browser read-only. Stage-targeted CLI commands resolve an exact object and revision; ambiguous project-level approval returns candidates rather than approving an arbitrary nested Stage.
+New APIs, CLI resolution, planners, child materialization, dependency assembly, ownership watches, authorization, metrics and artifact readers recognize Stage. Keep the browser read-only. Stage-targeted CLI commands resolve an exact object and revision; ambiguous project-level approval returns candidates rather than approving an arbitrary nested Stage.
 
 ### Stored legacy objects
 
@@ -180,7 +180,7 @@ Rejected alternatives:
 | 0. Patch baseline | Verified current findings checkpoint | Commit and required integration results recorded; outstanding gates explicit |
 | 1. Contract and fixtures | Source-to-Stage mapping, policy precedence, identity/schema design, depth/fan-out defaults | Reviewed examples for tiny, nested, parallel and blocked projects (the legacy fixture is historical) |
 | 2. Workbench adoption | Shared Stage read model, prototype and production read UI, updated site map/components | Visual and interaction checks; all panes work; differences disclosed |
-| 3. Runtime core | Versioned Stage/Task ownership, planner/reporter contracts, dependency resolution, completion and accounting | Unit/envtest evidence for invariants and interrupted writes; existing regressions pass |
+| 3. Runtime core | Versioned Stage/Task ownership, planner and child-materialization contracts, dependency resolution, completion and accounting | Unit/envtest evidence for invariants and interrupted writes; existing regressions pass |
 | 4. Bounded execution | New-project topology mode, CLI targeting and isolated integration fixtures | One-level and nested workflows pass through production entry points; no duplicate dispatch/spend |
 | 5. Adoption tooling | Reviewed import mapping, operator pause procedure, operator docs | Import and pause rehearsal; retained historical lineage verified |
 

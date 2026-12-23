@@ -111,9 +111,8 @@ func resolveFanoutDefaults() controller.FanoutDefaults {
 // (CLAUDE_SUBAGENT_IMAGE env var); per-level models come from
 // resolvePerLevelModels (TIDE_DEFAULT_MODEL_* env vars).
 //
-// Called once at Manager startup; the result is stamped onto each up-stack
-// reconciler's HelmProviderDefaults field (MilestoneReconciler /
-// PhaseReconciler / PlanReconciler).
+// Called once at Manager startup; the result is stamped onto
+// PlannerReconcilerDeps.HelmProviderDefaults (Project and Stage reconcilers).
 func tideHelmProviderDefaults(claudeImage string) controller.ProviderDefaults {
 	return controller.ProviderDefaults{
 		Image:           claudeImage,

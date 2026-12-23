@@ -95,8 +95,7 @@ type pushResultEnvelope struct {
 // reason="leak-detected" so the leak-blocked metric fires.
 func (r *ProjectReconciler) readPushEnvelope(ctx context.Context, namespace, pushJobName string) (pushResultEnvelope, bool) {
 	// Phase 34 plan 34-02: delegate to the package-level helper (git_writer.go)
-	// so PlanReconciler can reuse the identical termination-log-only read path
-	// (Pitfall 2) to classify wave-integration Job failures.
+	// shared with the rescope proposal fetch (termination-log-only, Pitfall 2).
 	return readJobPushEnvelope(ctx, r.Client, namespace, pushJobName)
 }
 
@@ -164,10 +163,8 @@ type ProjectReconciler struct {
 	// leaves it unwired.
 	ExecutorPool *pool.Pool
 
-	// Deps carries the dispatch-tier dependencies shared with the
-	// Milestone/Phase/Plan reconcilers (plan 41-06 consolidation; RESEARCH
-	// Pitfall 2 — Project is included to avoid repeating the forgotten-
-	// Dispatcher bug class).
+	// Deps carries the dispatch-tier dependencies shared with the Stage
+	// reconciler (plan 41-06 consolidation).
 	Deps PlannerReconcilerDeps
 
 	// WatchNamespace narrows the watch (AUTH-02). Empty = watch-all-namespaces.

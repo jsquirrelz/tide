@@ -90,31 +90,27 @@ const (
 )
 
 // BuildOptions carries all inputs required to build a Job spec.
-// Supports both executor (task) and planner (milestone/phase/plan) Kinds.
+// Supports executor, planner and verifier Kinds.
 // Phase 04.1 P1.2: extended with Kind, ParentObj, Level, and Caps so planner
 // Jobs share the full Phase 2 dispatch contract.
 type BuildOptions struct {
 	// Kind discriminates planner from executor Jobs. Required.
 	// JobKindExecutor: task dispatch (Task reconciler).
-	// JobKindPlanner: planner dispatch (Milestone/Phase/Plan reconcilers).
+	// JobKindPlanner: Stage planner dispatch (Stage reconciler).
 	Kind JobKind
 
 	// Task is the Task CRD being dispatched (executor Kind only).
 	Task *tidev1alpha3.Task
 
 	// ParentObj is the parent CRD for both Kinds. For JobKindExecutor this is
-	// the Task; for JobKindPlanner this is the Milestone, Phase, or Plan.
+	// the Task; for JobKindPlanner this is the Stage.
 	// Used for Job name + label derivation (Phase 04.1 P1.2).
 	ParentObj metav1.Object
 
-	// Level is the dispatch level string: "project"|"milestone"|"phase"|"plan"|"task".
-	// Drives the planner Job name format + level label (Phase 04.1 P1.2). "project"
-	// predates this phase (project-level planner dispatch that authors
-	// MILESTONE.md) and is documented here rather than left out-of-spec; the D-02
-	// subagent.levels rename (internal/controller/dispatch_helpers.go
-	// levelOverrideKey) remaps which Levels.<X> override slot each of these five
-	// values resolves against — this Level string itself is unchanged by that
-	// rename.
+	// Level is the dispatch level string: "stage"|"task"|"system". Drives the
+	// planner Job name format + level label (Phase 04.1 P1.2).
+	// internal/controller/dispatch_helpers.go levelOverrideKey maps it to the
+	// Levels.<X> override slot it resolves against.
 	Level string
 
 	// Project is the owning Project (for namespace + ProviderSecretRef).
@@ -224,13 +220,9 @@ type BuildOptions struct {
 
 	// WorktreeCheckoutImage is the tide-push image ref used for a SECOND init
 	// container on a JobKindVerifier Job, provisioning a read-only, detached
-	// worktree checkout for a level that never runs an executor Job
-	// (Phase/Milestone/Project — Phase 52 D-07, RESEARCH.md §"The missing
-	// worktree"). Empty → no checkout init container: Task-level verifiers
-	// inherit the SAME-Task-UID executor's worktree (harness.EnsureWorktree)
-	// and never set this. Set together with WorktreeBranch by non-task
-	// verifier dispatch sites (52-07 plan-check / 52-08 level-verify); Task
-	// dispatch never sets either field.
+	// worktree checkout at an exact commit (Phase 52 D-07). Set together with
+	// WorktreeBranch by the Stage planner, Stage outcome, Stage Task and
+	// Stage Task check dispatch sites. Empty → no checkout init container.
 	WorktreeCheckoutImage string
 
 	// WorktreeBranch is the run branch (project.Status.Git.BranchName) the
@@ -281,26 +273,13 @@ type BuildOptions struct {
 	// JobKindVerifier Job; empty on every other Job. Non-empty →
 	// TIDE_SHADOW_CANDIDATE_UID / TIDE_SHADOW_REFERENCE_UID are stamped on
 	// the subagent container so the pod-side deterministic pre-step
-	// (cmd/tide-langgraph-verifier/verifier/shadow_evidence.py) can read
-	// each sibling's out.json from its OWN mounted project PVC — the
+	// (cmd/tide-langgraph-verifier/verifier/executor_evidence.py) can read
+	// each sibling's evidence from its OWN mounted project PVC — the
 	// manager itself no longer reads sibling envelopes cross-namespace.
 	// Empty = off, mirrors GateCommand/EgressProxyEndpoint's "empty = off"
 	// doc voice.
 	ShadowCandidateUID string
 	ShadowReferenceUID string
-
-	// FilterCandidateUID is the generate-and-filter dispatch's ONE candidate
-	// Task UID (Phase 59 FAN-04) — empty = off, the one candidate this
-	// filter-verifier judges blind — no reference leg, unlike shadow-pair.
-	// Set ONLY by the generate-filter dispatch when it builds a per-candidate
-	// K=1 verifier Job; empty on every other Job. Non-empty ->
-	// TIDE_FILTER_CANDIDATE_UID is stamped on the subagent container so the
-	// pod-side deterministic pre-step
-	// (cmd/tide-langgraph-verifier/verifier/filter_evidence.py) can read that
-	// ONE candidate's out.json from its own mounted project PVC. Independent
-	// of ShadowCandidateUID/ShadowReferenceUID — setting one does not affect
-	// the other.
-	FilterCandidateUID string
 
 	// EnvelopeSeatSuffix, when non-empty, is appended to the parentUID
 	// used for the /workspace/envelopes/<uid> PVC directory
@@ -712,10 +691,6 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// mirrors GateCommand/TraceParent above). Extracted to its own function
 	// (mirrors buildOTLPEnv below) to keep BuildJobSpec under gocyclo's limit.
 	subagentEnv = append(subagentEnv, buildShadowEnv(opts)...)
-	// Phase 59 FAN-04: stamp TIDE_FILTER_CANDIDATE_UID only when a
-	// generate-and-filter dispatch has set the one candidate UID. Absent on
-	// every non-filter dispatch (empty = off, mirrors buildShadowEnv above).
-	subagentEnv = append(subagentEnv, buildFilterEnv(opts)...)
 	// D-11 (Plan 54-04): stamp OTLP env only when the manager has an OTLP
 	// endpoint configured. Extracted to its own function (mirrors
 	// buildWorktreeCheckoutContainer's extraction below) to keep this
@@ -922,8 +897,7 @@ func applyTidepoolLabels(labels map[string]string, opts BuildOptions) {
 }
 
 // buildOTLPEnv returns the subagent container env vars for D-11 (Plan 54-04)
-// OTLP export wiring — mirrors the controller package's
-// reporter_jobspec.go:373-396 env-block shape exactly:
+// OTLP export wiring:
 // OTEL_EXPORTER_OTLP_ENDPOINT (plain value) + the hardcoded
 // OTEL_BSP_MAX_EXPORT_BATCH_SIZE=6 literal (NOT a Helm value — values.yaml is
 // a FIXED contract) when OTLPEndpoint is non-empty, plus an optional
@@ -952,23 +926,6 @@ func buildShadowEnv(opts BuildOptions) []corev1.EnvVar {
 		})
 	}
 	return env
-}
-
-// buildFilterEnv returns the TIDE_FILTER_CANDIDATE_UID env var for a
-// generate-and-filter dispatch (Phase 59 FAN-04), or nil for every
-// non-filter dispatch (empty = off, mirrors buildShadowEnv's identical
-// no-op convention). Unlike buildShadowEnv, FilterCandidateUID carries no
-// reference leg — generate-filter judges the one candidate blind against
-// the seam spec, never against a baseline sibling. Extracted from
-// BuildJobSpec to keep its cyclomatic complexity under gocyclo's limit
-// (same discipline as buildShadowEnv/buildOTLPEnv).
-func buildFilterEnv(opts BuildOptions) []corev1.EnvVar {
-	if opts.FilterCandidateUID == "" {
-		return nil
-	}
-	return []corev1.EnvVar{
-		{Name: "TIDE_FILTER_CANDIDATE_UID", Value: opts.FilterCandidateUID},
-	}
 }
 
 // buildEnvelopeSeatEnv returns the TIDE_ENVELOPE_PATH override that points

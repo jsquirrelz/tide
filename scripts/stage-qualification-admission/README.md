@@ -9,7 +9,7 @@ Install, overlay, identity checks and cleanup are imported from `../stage-rollba
 - `python3` with PyYAML, `helm` 3, `kubectl`, `git` and `openssl` on `PATH`.
 - A single-node cluster that already has the CRDs from this checkout. The script compares them and never installs or changes them.
 - No other TIDE webhook may select the new namespace.
-- Every image present on the node by digest: `manager`, `dashboard`, `worker` (LangGraph), `credproxy`, `push`, `reporter`, `import`, `stub` (stub-subagent), `git-http`.
+- Every image present on the node by digest: `manager`, `dashboard`, `worker` (LangGraph), `credproxy`, `push`, `stub` (stub-subagent), `git-http`.
 
 ## Run
 

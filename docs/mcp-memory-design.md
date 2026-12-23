@@ -48,7 +48,7 @@ The gateway spike must verify both client→gateway and gateway→third-party au
 
 | Existing mechanism | Reuse / extension |
 | --- | --- |
-| `pkg/dispatch/envelope.go`: input/output envelopes and wave-scoped `SharedContext` | Add versioned context references, snapshot digests and bounded handoff/proposal references; retain `SharedContext` compatibility. Do not put a transcript in CRD status. |
+| `pkg/dispatch/envelope.go`: input/output envelopes | Add versioned context references, snapshot digests and bounded handoff/proposal references. Do not put a transcript in CRD status. |
 | `verifier/agent.py`: `ROLE_REGISTRY`, fail-closed role tool selection | Construct the base role once, then attach only the resolved intersection of approved context capabilities. Reducer stays tool-free; verifier starts without external tools. |
 | `internal/dispatch/podjob/jobspec.go`: per-dispatch Job, Project workspace mounts | Add a narrowly scoped context credential and service destination. Do not mount the memory store or MCP upstream Secrets here. |
 | `internal/systemloop/`: candidates, experiments, human promotion | Evaluate changes to retrieval policy, prompts and procedural lessons through the existing experiment contract. Memory must not self-approve policy changes. |

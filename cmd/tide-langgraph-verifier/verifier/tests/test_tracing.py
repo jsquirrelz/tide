@@ -32,8 +32,7 @@ def _load_golden_cases() -> list[dict[str, str]]:
 
 def test_redact_truncate_golden() -> None:
     """D-10: redact.redact_truncate(case.input) == case.expected for every
-    case in the SAME golden fixture internal/reporter/tracesynth_test.go's
-    TestRedactTruncateGolden reads — the cross-language byte-identity proof.
+    case in the message_redaction golden fixture.
     """
     cases = _load_golden_cases()
     assert len(cases) >= 8

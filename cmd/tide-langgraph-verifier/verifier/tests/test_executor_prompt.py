@@ -14,8 +14,8 @@ def test_returns_non_empty_string() -> None:
 
 
 def test_takes_no_level_parameter() -> None:
-    """Unlike render_planner_system_prompt, there is exactly one executor
-    contract — calling with a level kwarg must fail."""
+    """There is exactly one executor contract — calling with a level kwarg
+    must fail."""
     import pytest
 
     with pytest.raises(TypeError):

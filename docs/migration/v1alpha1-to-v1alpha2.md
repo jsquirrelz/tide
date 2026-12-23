@@ -1,5 +1,11 @@
 # v1alpha1 → v1alpha2 Migration Guide
 
+> Note 2026-12-23: this guide is historical. The Milestone, Phase, Plan and Wave
+> kinds and the `milestone`, `phase` and `plan` level slots it describes were
+> later removed ([legacy-hierarchy-removal.md](../design/tide-reimagined/legacy-hierarchy-removal.md)).
+> A Project now needs `topologyMode: stages`; see [project-authoring.md](../project-authoring.md).
+> v1alpha2 is no longer served; the steps below no longer apply.
+
 **Breaking change** — v1.0.2 "Spring Tide" introduces v1alpha2 as the sole served and storage
 version for all six TIDE CRDs. v1alpha1 objects already in etcd are **not auto-migrated**;
 they must be deleted and re-applied under v1alpha2. This guide covers what changed, why, and

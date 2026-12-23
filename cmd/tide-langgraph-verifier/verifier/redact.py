@@ -1,13 +1,12 @@
 """Python re-implementation of the TIDE redact-then-truncate chokepoint.
 
 Character-for-character port of internal/harness/redact/patterns.go's 6
-secret regexes plus internal/reporter/tracesynth.go's constants and
-truncate_head_tail/redact_truncate ordering (D-09/D-10). The Python image
-cannot import the Go packages (import-firewalled), so this module
-independently re-implements the pattern set and truncation shape — the
-shared golden fixture (pkg/dispatch/testdata/message_redaction_golden.json)
-is the cross-language proof this re-implementation stays byte-identical to
-the Go source of truth.
+secret regexes plus the truncate_head_tail/redact_truncate ordering
+(D-09/D-10). The Python image cannot import the Go packages
+(import-firewalled), so this module independently re-implements the pattern
+set and truncation shape. The golden fixture
+(pkg/dispatch/testdata/message_redaction_golden.json) pins its output; its
+Go reader went with internal/reporter, so only this suite reads it now.
 
 D-09 (locked, non-negotiable): callers MUST call [string] BEFORE any
 truncation step — see [redact_truncate], the sole sanctioned ordering.

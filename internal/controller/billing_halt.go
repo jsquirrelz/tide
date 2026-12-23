@@ -16,27 +16,18 @@ limitations under the License.
 
 // billing_halt.go — BillingHalt condition helpers for HALT-01 (Phase 13).
 //
-// D-04: When a reconciler observes a billing-failure class Job envelope, it
-// calls setBillingHaltIfNeeded to stamp BillingHalt=True on the Project. All
-// five dispatch gates (milestone/phase/plan/project/task reconcilers) call
-// checkBillingHalt before dispatching; if halted they park with a 30s requeue.
+// D-04: checkDispatchHolds calls checkBillingHalt before dispatching; while
+// the Project carries BillingHalt=True it parks with a 30s requeue.
 //
-// D-05: No Job is killed; the running session exits non-zero on its own. The
-// halt prevents NEW dispatch; in-flight sessions complete (or fail) naturally.
+// D-05: No Job is killed. The halt prevents NEW dispatch; in-flight sessions
+// complete (or fail) naturally.
 //
-// D-06: Recovery is via `tide resume` (cmd/tide/resume.go), which calls
-// meta.RemoveStatusCondition unconditionally and stamps AnnotationBillingResumedAt
-// (RFC3339) on the Project metadata. No auto-probe of provider balance.
-// setBillingHaltIfNeeded checks this annotation: if the failing Job's
-// CreationTimestamp predates the resume timestamp the evidence is stale and the
-// halt is not re-stamped. Zero or unparseable annotation values are fail-closed
-// (BillingHalt is stamped) to avoid burning credits on a bad annotation. Only a
-// fresh post-resume 400 from a Job created AFTER the resume may initiate a halt.
+// D-06: Recovery is via `tide resume` (cmd/tide/resume.go), which removes the
+// condition and stamps AnnotationBillingResumedAt (RFC3339) on the Project
+// metadata. No auto-probe of provider balance.
 //
-// Provider-firewall note: isBillingFailureReason performs pure string ops with
-// no SDK import. The Anthropic-specific classification at the HTTP boundary
-// lives in internal/credproxy/server.go (isCreditExhaustion). This file
-// classifies at the envelope/reason level and is legal in package controller.
+// No Stage path stamps BillingHalt today; a Project that still carries it is
+// released by `tide resume`.
 package controller
 
 import (

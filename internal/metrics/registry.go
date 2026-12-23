@@ -57,14 +57,6 @@ var ProjectsBlocked = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 	Help: "Projects currently holding dispatch, by reason (billing_halt, failure_halt, verify_halt, budget_blocked).",
 }, []string{"reason"})
 
-// WavesDispatchedTotal counts the number of Waves the orchestrator dispatched
-// to the executor pool, surfaced by Project / Phase / Plan (D-O2).
-//
-// Label arity: {project, phase, plan} = 3. The Wave name is intentionally
-// elided — wave count rolls up to the parent Plan for at-a-glance triage in
-// Grafana, and per-wave detail lives in Wave.Status.Phase + the OTel trace.
-var WavesDispatchedTotal *prometheus.CounterVec
-
 // TasksCompletedTotal counts Tasks that reached terminal success, surfaced
 // by Project / Phase / Plan (D-O2). NO `task` label — Pitfall 17.
 var TasksCompletedTotal *prometheus.CounterVec
@@ -84,14 +76,14 @@ var TasksCompletedTotal *prometheus.CounterVec
 var TasksFailedTotal *prometheus.CounterVec
 
 // DispatchLatency observes the wall-clock latency of a dispatch round trip,
-// broken down by level. `level` ∈ {milestone, phase, plan, task}. The locked
+// broken down by dispatch level (`stage`, `task`, `system`). The locked
 // bucket slice [0.1, 0.5, 1, 5, 10, 30, 60, 300, 1800] is sized for the
 // full planner-vs-executor latency spread (planning calls take minutes;
 // task executions can run for tens of minutes on Sonnet 4.6).
 var DispatchLatency *prometheus.HistogramVec
 
-// SecretLeakBlockedTotal — W-1 / D-W1. Increments when ProjectReconciler
-// observes a push Job exit code of 10 (envelope.reason="leak-detected").
+// SecretLeakBlockedTotal — W-1 / D-W1. Counts push Jobs that exit with code
+// 10 (envelope.reason="leak-detected").
 // Distinct from PushJobsTotal{outcome="leak"} because operators correlate
 // secret-leak incidents to Project / Phase / Plan, not to the per-push
 // outcome buckets. Label arity {project, phase, plan} = 3.
@@ -120,7 +112,7 @@ var BudgetOverrunsTotal *prometheus.CounterVec
 var PricingFallbackTotal *prometheus.CounterVec
 
 // IntegrationOutcomesTotal counts terminal integration/verify outcomes for
-// wave-integration Jobs and boundary-push Jobs, with `outcome` ∈ {success,
+// integration Jobs and boundary-push Jobs, with `outcome` ∈ {success,
 // miss, conflict, transient, stamp-skip} (Phase 34 D-12). Diagnosable
 // alongside PushJobsTotal from a Prometheus query; the sibling
 // ConditionIntegrationIncomplete condition covers the kubectl-describe path
@@ -128,9 +120,9 @@ var PricingFallbackTotal *prometheus.CounterVec
 var IntegrationOutcomesTotal *prometheus.CounterVec
 
 // Six locked metrics for token, cost, and duration telemetry (Phase 16 TELEM-03).
-// Label set: {project, phase, plan, wave} — D-10. The wave and plan labels are
-// permitted by the metriccardinality analyzer; the task label is forbidden
-// (Pitfall 17 / metriccardinality analyzer in tools/analyzers/metriccardinality/).
+// Label set: {project, phase, plan, wave} — D-10, fixed by the published
+// series names. The task label is forbidden (Pitfall 17 / metriccardinality
+// analyzer in tools/analyzers/metriccardinality/).
 
 // TokensInputTotal counts input tokens consumed by Tasks.
 var TokensInputTotal *prometheus.CounterVec
@@ -166,14 +158,6 @@ var TaskDurationSeconds *prometheus.HistogramVec
 var ProviderRateLimitHitsTotal *prometheus.CounterVec
 
 func init() {
-	WavesDispatchedTotal = prometheus.NewCounterVec(
-		prometheus.CounterOpts{
-			Name: "tide_waves_dispatched_total",
-			Help: "Count of Waves dispatched to the executor pool, surfaced by Project, Phase, and Plan (Phase 4 D-O2).",
-		},
-		[]string{"project", "phase", "plan"},
-	)
-
 	TasksCompletedTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "tide_tasks_completed_total",
@@ -193,7 +177,7 @@ func init() {
 	DispatchLatency = prometheus.NewHistogramVec(
 		prometheus.HistogramOpts{
 			Name:    "tide_dispatch_latency_seconds",
-			Help:    "Wall-clock latency of a dispatch round trip, with level ∈ {milestone, phase, plan, task}. Buckets sized for LLM-inference reality (Phase 4 D-O2).",
+			Help:    "Wall-clock latency of a dispatch round trip, with level ∈ {stage, task, system}. Buckets sized for LLM-inference reality (Phase 4 D-O2).",
 			Buckets: dispatchLatencyBuckets,
 		},
 		[]string{"level"},
@@ -293,7 +277,6 @@ func init() {
 	)
 
 	metrics.Registry.MustRegister(
-		WavesDispatchedTotal,
 		TasksCompletedTotal,
 		TasksFailedTotal,
 		DispatchLatency,

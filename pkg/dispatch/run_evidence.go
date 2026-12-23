@@ -46,7 +46,7 @@ type ChangedFile struct {
 // Every field here is bounded by construction; writers MUST call [RunEvidence.Bounded]
 // before marshalling a RunEvidence built from untrusted or pathological input
 // (T-50-01 — DoS via an unbounded manifest/command list blowing the 4KB
-// TerminationStub budget or the reporter's OTLP export batch).
+// TerminationStub budget or an OTLP export batch).
 type RunEvidence struct {
 	// SpecID is the Task-contract spec ID this attempt targets. Defined now;
 	// populated by Phase 51's locked Task contract.

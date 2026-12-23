@@ -8,10 +8,10 @@ You may obtain a copy of the License at
     http://www.apache.org/licenses/LICENSE-2.0
 */
 
-// Package gates unit tests for annotation.go: CheckApprove / CheckWaveApprove
-// / CheckRejected / RejectedReason / ConsumeApprove / ConsumeWaveApprove /
-// ConsumeReject. Pure-func tests modeled on internal/budget/cap_test.go.
-// Grep-test asserts the three annotation key constants are exported.
+// Package gates unit tests for annotation.go: CheckApprove / CheckRejected /
+// RejectedReason / ConsumeApprove / ConsumeReject. Pure-func tests modeled on
+// internal/budget/cap_test.go. Grep-test asserts the annotation key constants
+// are exported.
 package gates
 
 import (
@@ -63,13 +63,12 @@ func TestCheckApprove(t *testing.T) {
 		level string
 		want  bool
 	}{
-		{"approve-milestone=true", map[string]string{"tideproject.k8s/approve-milestone": "true"}, "milestone", true},
-		{"empty annotations", nil, "milestone", false},
-		{"approve-milestone=false (strict)", map[string]string{"tideproject.k8s/approve-milestone": "false"}, "milestone", false},
-		{"approve-milestone=TRUE (case-sensitive: strict)", map[string]string{"tideproject.k8s/approve-milestone": "TRUE"}, "milestone", false},
-		{"approve-phase=true on milestone level -> false (level isolation)", map[string]string{"tideproject.k8s/approve-phase": "true"}, "milestone", false},
+		{"approve-system=true", map[string]string{"tideproject.k8s/approve-system": "true"}, "system", true},
+		{"empty annotations", nil, "system", false},
+		{"approve-system=false (strict)", map[string]string{"tideproject.k8s/approve-system": "false"}, "system", false},
+		{"approve-system=TRUE (case-sensitive: strict)", map[string]string{"tideproject.k8s/approve-system": "TRUE"}, "system", false},
+		{"approve-task=true on system level -> false (level isolation)", map[string]string{"tideproject.k8s/approve-task": "true"}, "system", false},
 		{"approve-task=true", map[string]string{"tideproject.k8s/approve-task": "true"}, "task", true},
-		{"approve-plan=true", map[string]string{"tideproject.k8s/approve-plan": "true"}, "plan", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -80,8 +79,6 @@ func TestCheckApprove(t *testing.T) {
 		})
 	}
 }
-
-// ---- CheckWaveApprove ----
 
 // ---- CheckRejected + RejectedReason ----
 
@@ -104,7 +101,7 @@ func TestCheckRejectedAndReason(t *testing.T) {
 		t.Errorf("RejectedReason(nil) = %q; want empty", got)
 	}
 
-	// Reject with empty value -> NOT rejected (D-G4: reason is required
+	// Reject with empty value -> NOT rejected (a reason is required
 	// for the annotation to count; otherwise an empty kubectl-annotate
 	// could accidentally halt the project).
 	emptyVal := mkProject(map[string]string{"tideproject.k8s/reject": ""})
@@ -113,25 +110,25 @@ func TestCheckRejectedAndReason(t *testing.T) {
 	}
 }
 
-// ---- ConsumeApprove / ConsumeWaveApprove / ConsumeReject — purity tests ----
+// ---- ConsumeApprove / ConsumeReject — purity tests ----
 
 // Test 6: ConsumeApprove returns NEW map with approve-level key removed,
 // original Annotations map NOT mutated. Mirrors budget.ConsumeBypass
 // purity contract.
 func TestConsumeApprovePurity(t *testing.T) {
 	originalAnnotations := map[string]string{
-		"tideproject.k8s/approve-milestone": "true",
-		"some-other-key":                    "preserved",
+		"tideproject.k8s/approve-system": "true",
+		"some-other-key":                 "preserved",
 	}
 	originalCopy := map[string]string{}
 	maps.Copy(originalCopy, originalAnnotations)
 
 	ms := mkTask(originalAnnotations)
-	got := ConsumeApprove(ms, "milestone")
+	got := ConsumeApprove(ms, "system")
 
 	// Returned map: approve key removed, other keys preserved.
-	if _, ok := got["tideproject.k8s/approve-milestone"]; ok {
-		t.Errorf("ConsumeApprove returned map still contains approve-milestone key")
+	if _, ok := got["tideproject.k8s/approve-system"]; ok {
+		t.Errorf("ConsumeApprove returned map still contains approve-system key")
 	}
 	if got["some-other-key"] != "preserved" {
 		t.Errorf("ConsumeApprove dropped unrelated annotation; got %v", got)
@@ -170,7 +167,7 @@ func TestConsumeRejectPurity(t *testing.T) {
 // existing map (or an empty map for nil annotations).
 func TestConsumeHandlesNilAndMissing(t *testing.T) {
 	// nil annotations -> empty non-nil map.
-	got := ConsumeApprove(mkTask(nil), "milestone")
+	got := ConsumeApprove(mkTask(nil), "system")
 	if got == nil {
 		t.Errorf("ConsumeApprove(nil annotations, ...) returned nil; want empty map")
 	}
@@ -179,7 +176,7 @@ func TestConsumeHandlesNilAndMissing(t *testing.T) {
 	}
 	// Missing key in non-nil map: returns a copy preserving all keys.
 	ms := mkTask(map[string]string{"other": "x"})
-	got = ConsumeApprove(ms, "milestone")
+	got = ConsumeApprove(ms, "system")
 	if got["other"] != "x" {
 		t.Errorf("ConsumeApprove copy missing 'other' key; got %v", got)
 	}
@@ -190,9 +187,6 @@ func TestConsumeHandlesNilAndMissing(t *testing.T) {
 func TestAnnotationConstantsExported(t *testing.T) {
 	if AnnotationApprovePrefix != "tideproject.k8s/approve-" {
 		t.Errorf("AnnotationApprovePrefix = %q; want %q", AnnotationApprovePrefix, "tideproject.k8s/approve-")
-	}
-	if AnnotationApproveWavePrefix != "tideproject.k8s/approve-wave-" {
-		t.Errorf("AnnotationApproveWavePrefix = %q; want %q", AnnotationApproveWavePrefix, "tideproject.k8s/approve-wave-")
 	}
 	if AnnotationReject != "tideproject.k8s/reject" {
 		t.Errorf("AnnotationReject = %q; want %q", AnnotationReject, "tideproject.k8s/reject")
@@ -211,9 +205,6 @@ func TestAnnotationKeysSourceGrep(t *testing.T) {
 	body := string(src)
 	if !strings.Contains(body, "tideproject.k8s/approve-") {
 		t.Errorf("annotation.go missing literal %q", "tideproject.k8s/approve-")
-	}
-	if !strings.Contains(body, "tideproject.k8s/approve-wave-") {
-		t.Errorf("annotation.go missing literal %q", "tideproject.k8s/approve-wave-")
 	}
 	if !strings.Contains(body, "tideproject.k8s/reject") {
 		t.Errorf("annotation.go missing literal %q", "tideproject.k8s/reject")

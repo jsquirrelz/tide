@@ -25,17 +25,12 @@ import (
 )
 
 // AddPath stages a single file at relpath (relative to the worktree root)
-// for the next commit. Thin wrapper around go-git's Worktree.Add — exists
-// to give cmd/tide-push (plan 03-06) a stable seam for D-B2 / W11 staging
-// of planner-emitted Markdown artifacts before the boundary commit.
+// for the next commit. Thin wrapper around go-git's Worktree.Add, giving
+// cmd/tide-push a stable seam for staging artifacts before a commit.
 //
 // D-B4 (CONTEXT.md): the worktree is the per-Task working tree whose
 // index is independent of any sibling Task's index. Per-call staging is
-// safe under wave parallelism.
-//
-// D-B2 (CONTEXT.md): the push Job authors a single commit per level
-// boundary; AddPath is called once per artifact file that flows into
-// that commit (MILESTONE.md / phase brief / PLAN.md / per-Task diffs).
+// safe when sibling Tasks run in parallel.
 func AddPath(wt *gogit.Worktree, relpath string) error {
 	if wt == nil {
 		return fmt.Errorf("git add %s: nil worktree", relpath)
@@ -49,9 +44,7 @@ func AddPath(wt *gogit.Worktree, relpath string) error {
 // Commit creates a commit on wt's current branch with msg and the given
 // author signature. Returns the new commit's hash.
 //
-// D-B2 (CONTEXT.md): the boundary commit at every level (plan / phase /
-// milestone / project) is authored by the push Job via this function;
-// the structured commit message is the caller's responsibility (per W11).
+// The structured commit message is the caller's responsibility (per W11).
 //
 // The author signature is supplied per-call rather than baked into this
 // package because the TIDE-bot identity (name + email) is a runtime

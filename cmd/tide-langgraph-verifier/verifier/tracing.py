@@ -6,7 +6,8 @@ to an OTLP gRPC exporter, extracts the already-stamped `TRACEPARENT` env var
 (Phase 43 PROP-01, podjob/jobspec.go:538) so native spans parent under the
 manager's dispatch-span tree, and applies the D-10 redact-then-truncate
 chokepoint (verifier/redact.py, a character-for-character port of
-internal/harness/redact + internal/reporter/tracesynth.go) to every
+internal/harness/redact's secret patterns and the redact-then-truncate
+shape) to every
 exported span's string attribute content before it ever leaves the pod.
 
 # No-op posture (D-11)

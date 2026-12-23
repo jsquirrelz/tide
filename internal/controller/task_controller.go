@@ -121,9 +121,8 @@ type TaskReconcilerDeps struct {
 	CredproxyImage string
 	EnvReader      podjob.EnvelopeReader
 	Recorder       record.EventRecorder
-	// HelmProviderDefaults carry Helm-chart provider/model defaults, mirroring
-	// the Milestone/Phase/Plan reconcilers. buildEnvelopeIn uses them to resolve
-	// the executor task's ProviderSpec (Vendor "anthropic" + the task-level model).
+	// HelmProviderDefaults carry Helm-chart provider/model defaults used to
+	// resolve the executor task's ProviderSpec.
 	HelmProviderDefaults ProviderDefaults
 
 	// Reservations is the in-process D-05 pre-charge store (nil-safe; wired in
@@ -153,8 +152,8 @@ type TaskReconcilerDeps struct {
 	OTLPEndpoint string
 
 	// OTLPHeadersSecret carries the per-project-namespace headers-Secret NAME
-	// (never the decoded value) forwarded into the trace-only reporter Job
-	// env as a secretKeyRef, so its TracerProvider authenticates to the same
+	// (never the decoded value) forwarded into the dispatch Job env as a
+	// secretKeyRef, so its TracerProvider authenticates to the same
 	// auth-enabled collector the manager uses (Phase 47 PHX-02/D-08); empty =
 	// no headers env, mirrors OTLPEndpoint.
 	OTLPHeadersSecret string
@@ -174,12 +173,8 @@ type TaskReconcilerDeps struct {
 	// changes in this plan — the AND gates land in 53-06.
 	VerifyDefaults VerifyDefaults
 
-	// TidePushImage is the image ref for the tide-push container; empty =
-	// trigger skipped — mirrors ProjectReconciler's field (main.go:454) /
-	// PlannerReconcilerDeps.TidePushImage. Consumed by plan 53-10's Task
-	// verdict-final findings-push trigger (maybeTriggerTaskFindingsPush),
-	// which reuses the SAME triggerArtifactPush machinery the planner tier
-	// already dispatches through — no second push mechanism.
+	// TidePushImage is the image ref for the tide-push container, mirroring
+	// ProjectReconciler's field and PlannerReconcilerDeps.TidePushImage.
 	TidePushImage string
 
 	// FanoutDefaults carry the Helm-chart-supplied fan-out/reduce (tidepool)
@@ -190,20 +185,9 @@ type TaskReconcilerDeps struct {
 	FanoutDefaults FanoutDefaults
 
 	// TournamentDefaults carries the Helm-chart-supplied tournament-selection
-	// per-level defaults (Phase 61 D-03/D-11), keyed by plan|phase|milestone|
-	// project. Unlike GenerateFilterDefaults (which has NO TaskReconcilerDeps
-	// twin, since a K=1 filter round needs no config lookup at dispatch
-	// time), a tournament round's K is DELIBERATELY never carried on the
-	// CRD (61-CONTEXT D-02: TournamentRequest has no K field) — it resolves
-	// exclusively from this map at the TaskReconciler's own dispatch time
-	// (ensureTidepoolGroupReservation's reservation formula and
-	// dispatchTournamentReduce/dispatchTournamentPanel's panel-seat
-	// resolution both need it here, not just at the seam's trigger-time
-	// config gate on PlannerReconcilerDeps). Assigned from the SAME
+	// per-level defaults (Phase 61 D-03/D-11), assigned from the same
 	// --tournament-levels-json-parsed map PlannerReconcilerDeps.
-	// TournamentDefaults receives in main.go — one config chokepoint, two
-	// dispatch tiers, mirroring VerifyDefaults'/FanoutDefaults' own
-	// dual-wiring precedent.
+	// TournamentDefaults receives in main.go.
 	TournamentDefaults map[string]pkgdispatch.TournamentLevelDefault
 
 	// EgressProxyEndpoint is the resolved egress-proxy Service URL (Phase 57
@@ -215,8 +199,8 @@ type TaskReconcilerDeps struct {
 	EgressProxyEndpoint string
 }
 
-// TaskReconciler reconciles a Task object at Standard depth (D-C1).
-// Task is owned by Plan; the parent ref is set via internal/owner.EnsureOwnerRef.
+// TaskReconciler reconciles Stage-owned Tasks and refuses Tasks of the removed
+// hierarchy.
 type TaskReconciler struct {
 	// StageTaskDispatchEnabled remains false in production until Stage runtime
 	// qualification passes. Completion and deletion recovery are independent.
@@ -234,7 +218,7 @@ type TaskReconciler struct {
 
 	MaxConcurrentReconciles int
 
-	// ExecutorPool — Task reconcile dispatches executor-pool subagents in Phase 2.
+	// ExecutorPool is the executor parallelism budget (POOL-01).
 	ExecutorPool *pool.Pool
 
 	// WatchNamespace narrows the watch (AUTH-02). Empty = watch-all-namespaces.
@@ -245,8 +229,7 @@ type TaskReconciler struct {
 	// --workspaces-pvc-name flag on the manager (Blocker #2/#3 architecture).
 	SharedPVCName string
 
-	// Deps carries the dispatch-tier dependencies. Phase 04.1 P3.2 — mirrors the
-	// HelmProviderDefaults precedent on Milestone/Phase/Plan reconcilers.
+	// Deps carries the dispatch-tier dependencies.
 	Deps TaskReconcilerDeps
 }
 

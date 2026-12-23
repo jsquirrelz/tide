@@ -3,6 +3,10 @@
 Audited 2026-06-10 against [260610-vcp-RESEARCH.md](../../.planning/quick/260610-vcp-audit-codebase-against-k8s-helm-best-pra/260610-vcp-RESEARCH.md).
 Classification: **PASS** (meets practice) / **DRIFT** (accidental gap) / **DEVIATION** (deliberate, documented).
 
+> This audit is a snapshot of the v1.0.0 baseline. Its `tide-reporter` image
+> findings cite an image since removed with the legacy hierarchy; see
+> [legacy-hierarchy-removal.md](../design/tide-reimagined/legacy-hierarchy-removal.md).
+
 ---
 
 ## Section 5: Helm Chart Conventions

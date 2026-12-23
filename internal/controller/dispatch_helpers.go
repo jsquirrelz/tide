@@ -14,26 +14,16 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package controller — dispatch_helpers.go consolidates the three planner
-// dispatch helpers that all three up-stack reconcilers (Milestone, Phase,
-// Plan) share (Phase 3 D-A1 / D-A2 / D-A4). The helpers exist to keep the
-// reconciler bodies from drifting in lockstep — each reconciler is ~80-150
-// LOC of NEW code instead of ~230 LOC because the shared bits live here.
+// Package controller — dispatch_helpers.go holds the dispatch configuration
+// shared by the Stage, Stage Task and Project reconcilers: the chart-default
+// carriers (ProviderDefaults, FanoutDefaults, VerifyDefaults), the
+// PlannerReconcilerDeps dependency carrier, the per-level provider, image,
+// vendor, endpoint and tidepool-rail resolvers, and the project-scoped
+// dispatch-hold chain.
 //
 //   - ResolveProvider walks the Project.Spec.Subagent precedence chain
 //     per D-C2: levels.{level}.{model,params} → Project default →
 //     Helm-chart default.
-//
-//   - BuildPlannerEnvelope mirrors task_controller.go buildEnvelopeIn for
-//     planner-level dispatch — sets Role="planner", Level=<level>,
-//     populates Provider via ResolveProvider, and marshals to []byte.
-//
-//   - MaterializeChildCRDs server-side-creates child CRDs from
-//     EnvelopeOut.ChildCRDs. Enforces the Kind allowlist
-//     (T-308 mitigation): only {Milestone, Phase, Plan, Task, Wave} pass.
-//     Each child gets a controller-style owner ref pointing at the parent.
-//     AlreadyExists is treated as idempotent success (mirrors Phase 2
-//     SUB-03 / Pitfall F).
 package controller
 
 import (
@@ -93,7 +83,7 @@ const (
 // last fallback in ResolveProvider's precedence chain (D-C2).
 //
 // Image is the default subagent image ref (vendor selection). Models maps
-// level name ("milestone"|"phase"|"plan"|"task") to the per-level default
+// level name ("task", the only key the manager fills) to the per-level default
 // model identifier. Both are filled at Manager startup from Helm values.
 type ProviderDefaults struct {
 	Endpoints map[string]pkgdispatch.InferenceEndpoint
@@ -107,7 +97,7 @@ type ProviderDefaults struct {
 	// that level".
 	Models map[string]string
 
-	// PerLevelVendors maps level name ("milestone"|"phase"|"plan"|"task")
+	// PerLevelVendors maps level name ("task", the only key the manager fills)
 	// to the chart-default vendor identifier (Phase 54 MIG-03 D-02),
 	// filled at Manager startup from TIDE_DEFAULT_VENDOR_* env vars
 	// (cmd/manager/env.go resolvePerLevelVendors). Missing key means "no
@@ -192,9 +182,8 @@ type VerifyDefaults struct {
 }
 
 // PlannerReconcilerDeps carries the dispatch-related dependencies shared by
-// the four planner-tier reconcilers (Milestone/Phase/Plan/Project). Mirrors
-// TaskReconcilerDeps (task_controller.go:90-119) for the up-stack
-// reconcilers — plan 41-06 consolidation.
+// the Stage and Project reconcilers. Mirrors TaskReconcilerDeps
+// (task_controller.go) — plan 41-06 consolidation.
 //
 // Fields are populated at Manager wiring time (cmd/manager/main.go) and never
 // mutated thereafter — copying a small struct at construction is cheaper than
@@ -205,9 +194,9 @@ type VerifyDefaults struct {
 // conceptually separate from "what to dispatch with" — they're concurrency
 // limiters and per-reconciler config, not dispatch-tier deps.
 //
-// Project is included here, not just Milestone/Phase/Plan, per RESEARCH
-// Pitfall 2: leaving it out would repeat exactly the "forgotten Dispatcher
-// field" bug class (cascade-8) this carrier exists to prevent.
+// Both reconcilers take the same carrier: leaving one out would repeat the
+// "forgotten Dispatcher field" bug class (cascade-8) this carrier exists to
+// prevent.
 type PlannerReconcilerDeps struct {
 	// CompletionReader authoritatively binds missing-receipt estimates to Jobs.
 	// Also used by verifier admission: production uses the API reader so newly
@@ -240,21 +229,20 @@ type PlannerReconcilerDeps struct {
 	PricingOverridesJSON string
 
 	// OTLPEndpoint is the manager's own OTEL_EXPORTER_OTLP_ENDPOINT, forwarded
-	// into reporter Job env so the reporter's TracerProvider resolves the same
-	// collector (Phase 44 TRACE-03/D-06); empty = tracing dark, reporter env
-	// omitted.
+	// into dispatch Job env so the in-pod TracerProvider resolves the same
+	// collector (Phase 44 TRACE-03/D-06); empty = tracing dark, env omitted.
 	OTLPEndpoint string
 
 	// OTLPHeadersSecret carries the per-project-namespace headers-Secret NAME
-	// (never the decoded value) forwarded into reporter Jobs as a
-	// secretKeyRef, so the reporter's TracerProvider authenticates to the
+	// (never the decoded value) forwarded into dispatch Jobs as a
+	// secretKeyRef, so the in-pod TracerProvider authenticates to the
 	// same auth-enabled collector the manager uses (Phase 47 PHX-02/D-08);
 	// empty = no headers env, mirrors OTLPEndpoint's dark-cluster default.
 	OTLPHeadersSecret string
 
 	// VerifierImage is the image ref for the tide-langgraph-verifier
-	// subagent used by every non-Task verifier dispatch site (plan-check and
-	// phase/milestone/project level-verify, Phase 52 D-03/D-07). Mirrors
+	// subagent used by the Stage outcome and Stage Task check dispatch
+	// sites. Mirrors
 	// TaskReconcilerDeps.VerifierImage exactly — same env var
 	// (TIDE_VERIFIER_IMAGE), same "empty = skip Job creation, park benignly
 	// in Verifying" semantics.
@@ -315,11 +303,9 @@ type PlannerReconcilerDeps struct {
 	ReserveEstimateCents int64
 
 	// Recorder is the event recorder used by dispatch chokepoints that have
-	// no reconciler-receiver of their own (level_verify.go's shared
-	// dispatchLevelVerifier) and by PlanReconciler (which has no top-level
-	// Recorder field, unlike Milestone/Phase/Project). Nil-safe — every use
-	// is guarded by a nil check, mirroring the existing r.Recorder != nil
-	// convention on the other reconcilers (Phase 54 D-06).
+	// no reconciler-receiver of their own. Nil-safe — every use is guarded
+	// by a nil check, mirroring the r.Recorder != nil convention on the
+	// reconcilers (Phase 54 D-06).
 	Recorder record.EventRecorder
 
 	// FanoutDefaults carry the Helm-chart-supplied fan-out/reduce (tidepool)
@@ -721,9 +707,8 @@ func resolveVerifierVendor(project *tideprojectv1alpha3.Project, level string, c
 //
 // An empty return means no image was configured; callers must surface this
 // as a config error rather than dispatching a Job with an empty image field.
-// Post-D-02, every dispatch level maps to a real Levels.<overrideKey> slot —
-// the "project" level's prior silent fall-through (the CRD had no
-// Levels.Project) is dead: it now resolves via the Levels.Milestone slot.
+// Levels without a slot (see levelConfigForDispatch) fall through to the
+// Project and chart defaults.
 func resolveImage(project *tideprojectv1alpha3.Project, level string, helmDefaults ProviderDefaults) string {
 	levelCfg := levelConfigForDispatch(project, level)
 	switch {
@@ -837,25 +822,14 @@ func resolveAgentIdentity(project *tideprojectv1alpha3.Project, helmDefaults Pro
 	return name, email
 }
 
-// checkDispatchHolds centralizes the planner-tier project-scoped dispatch-holds
-// gate chain shared by MilestoneReconciler, PhaseReconciler, PlanReconciler,
-// and (as of Phase 51 D-09) TaskReconciler's gateChecks (item 7, Phase 41 D-07
-// — the seed's "finish an extraction the codebase already started"). The
-// order — Billing(30s) → Failure(30s) → Verify(30s) → Budget(30s) → Import(5s)
-// — and the requeue literals are load-bearing: this is the enforcement point
-// that stops dispatch Job creation (and therefore LLM spend) on BillingHalt /
-// FailureHalt / VerifyHalt / BudgetBlocked / import-pending. A swap in order
-// or interval is a spend-gate bypass or an over-holding regression, not a
-// cosmetic change (T-41-05a/b).
-//
-// Phase 51 D-09 folds two carried-forward todos: TaskReconciler's gateChecks
-// now DELEGATES to this helper (previously it checked Import SECOND,
-// immediately after parent-approval, before Billing/Failure/Budget — see
-// .planning/todos/pending/2026-07-12-task-dispatch-gate-order-divergence.md,
-// closed). Task still adds two task-only holds with no planner-tier
-// counterpart here — the legacy BudgetExceeded phase fallback and the
-// BUDGET-03 reservation-headroom check — both applied by gateChecks AFTER
-// calling this helper.
+// checkDispatchHolds centralizes the project-scoped dispatch-holds gate
+// chain shared by Stage planning and the Project workspace clone. The
+// order — Billing(30s) → Failure(30s) → Verify(30s) → Budget(30s) — and the
+// requeue literals are load-bearing: this is the enforcement point that
+// stops dispatch Job creation (and therefore LLM spend) on BillingHalt /
+// FailureHalt / VerifyHalt / BudgetBlocked. A swap in order or interval is a
+// spend-gate bypass or an over-holding regression, not a cosmetic change
+// (T-41-05a/b).
 //
 // nil-safe: a nil project is not a hold (matches checkBillingHalt /
 // checkFailureHalt / checkVerifyHalt / checkBudgetBlocked's own nil-safe

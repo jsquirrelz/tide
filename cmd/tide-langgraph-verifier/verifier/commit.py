@@ -84,20 +84,13 @@ def ensure_worktree(task_uid: str, branch: str, worktree_dir: str) -> None:
     before the agent loop starts (not a LangChain tool, same non-agentic
     discipline as commit_worktree above).
 
-    internal/harness/worktree.go's EnsureWorktree short-circuits (no
-    worktree) for any envelope Role other than "executor" — a D-A4
-    invariant from plan 03-07, when planners only ever emitted
-    children/*.json and never touched the repo. That invariant no longer
-    holds for THIS image: agent.ROLE_REGISTRY grants write_file/edit_file
-    to role="planner" unconditionally (plan 57-06 D-08), so a planner
-    dispatch here is write-capable and needs a real worktree before any
-    tool call, not just at the final commit. The CLI subagent's own
-    harness-side EnsureWorktree is untouched (a separate Go binary) —
-    Claude Code's bash tool access lets it create a worktree ad hoc as an
-    agentic action if its prompt calls for one; this image has no such
-    escape hatch by design (git "worktree" is deliberately never in
-    tools.ALLOWED_GIT_SUBCOMMANDS — Pitfall D), so materialization MUST
-    happen here, deterministically.
+    __main__.main calls it only for a write-capable dispatch
+    (EnvelopeIn.is_repo_write_capable, i.e. an executor), which needs a
+    real worktree before any tool call, not just at the final commit. A
+    Stage planner and every verifier stay read-only-of-repo (D-A4). This
+    image has no agentic way to create a worktree by design (git
+    "worktree" is deliberately never in tools.ALLOWED_GIT_SUBCOMMANDS —
+    Pitfall D), so materialization MUST happen here, deterministically.
 
     Idempotent: a re-call for a task_uid whose worktree_dir already has a
     `.git` entry is a no-op, mirroring EnsureWorktree's own idempotency

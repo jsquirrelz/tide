@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Regenerates Pydantic v2 models for the Milestone/Phase/Plan/Task/Wave spec
-shapes directly from config/crd/bases/*.yaml (Phase 57 D-12 / MIG-02).
+"""Regenerates the Pydantic v2 StagePlannerEmission model — the Stage
+planner's structured-output schema — directly from the Stage and Task CRDs
+in config/crd/bases/*.yaml (Phase 57 D-12).
 
-Never hand-mirror these models — a CRD schema change that is not
+Never hand-mirror this model — a CRD schema change that is not
 regenerated must fail `make verify-langgraph-schema`, not a live planner
-run (closing the Phase-10 malformed-child cascade class). Invoke via
-`make gen-langgraph-models` (regenerate cmd/tide-langgraph-verifier/verifier/
-models/ in place, then commit the result) or `make verify-langgraph-schema`
+run. Invoke via `make gen-langgraph-models` (regenerate
+cmd/tide-langgraph-verifier/verifier/models/ in place, then commit the
+result) or `make verify-langgraph-schema`
 (regenerate into a temp dir and diff -rq against the committed tree) — both
 targets bootstrap the pinned cmd/tide-langgraph-verifier dev lockfile
 before running this script, so it never executes against a host Python.
@@ -25,17 +26,6 @@ from pathlib import Path
 
 import yaml
 from datamodel_code_generator import DataModelType, Formatter, InputFileType, generate
-
-# (Kind, CRD base filename, output module stem, generated class name) — the
-# five TIDE CRD Kinds this phase's ChildCRDEmission can represent (mirrors
-# internal/reporter/materialize.go's ChildKindAllowlist).
-CRD_KINDS: tuple[tuple[str, str, str, str], ...] = (
-    ("Milestone", "tideproject.k8s_milestones.yaml", "milestone_spec", "MilestoneSpec"),
-    ("Phase", "tideproject.k8s_phases.yaml", "phase_spec", "PhaseSpec"),
-    ("Plan", "tideproject.k8s_plans.yaml", "plan_spec", "PlanSpec"),
-    ("Task", "tideproject.k8s_tasks.yaml", "task_spec", "TaskSpec"),
-    ("Wave", "tideproject.k8s_waves.yaml", "wave_spec", "WaveSpec"),
-)
 
 # The sole served+storage API version since the v1.0.7 Phase 40 crank.
 TARGET_VERSION = "v1alpha3"
@@ -93,36 +83,6 @@ def _extract_spec_schema(crd_path: Path, kind: str) -> dict:
         ) from exc
 
     return spec_schema
-
-
-def _generate_one(
-    kind: str,
-    crd_filename: str,
-    module_stem: str,
-    class_name: str,
-    crd_dir: Path,
-    output_dir: Path,
-) -> None:
-    crd_path = crd_dir / crd_filename
-    spec_schema = dict(_extract_spec_schema(crd_path, kind))
-    spec_schema["title"] = class_name
-
-    result = generate(
-        json.dumps(spec_schema),
-        input_file_type=InputFileType.JsonSchema,
-        output_model_type=DataModelType.PydanticV2BaseModel,
-        class_name=class_name,
-        disable_timestamp=True,
-        custom_file_header=FILE_HEADER,
-        formatters=[Formatter.BLACK, Formatter.ISORT],
-    )
-    if not isinstance(result, str) or not result.strip():
-        raise SchemaExtractionError(
-            f"{crd_path}: datamodel-code-generator produced no code for Kind {kind!r}"
-        )
-
-    output_path = output_dir / f"{module_stem}.py"
-    output_path.write_text(result if result.endswith("\n") else result + "\n")
 
 
 def _stage_emission_schema(crd_dir: Path) -> dict:
@@ -290,18 +250,21 @@ def _generate_stage_emission(crd_dir: Path, output_dir: Path) -> None:
 
 
 def _write_init(output_dir: Path) -> None:
-    """Write __init__.py re-exporting exactly the five *Spec classes —
-    never a bare `import *`, so nested helper classes each generated
-    module produces (enums, sub-object models) stay module-private."""
-    lines = [FILE_HEADER, "", "from __future__ import annotations", ""]
-    for _kind, _crd_filename, module_stem, class_name in CRD_KINDS:
-        lines.append(f"from .{module_stem} import {class_name}")
-    lines.append("")
-    lines.append("__all__ = [")
-    for _kind, _crd_filename, _module_stem, class_name in CRD_KINDS:
-        lines.append(f'    "{class_name}",')
-    lines.append("]")
-    lines.append("")
+    """Write __init__.py re-exporting exactly StagePlannerEmission — never a
+    bare `import *`, so the nested helper classes the generated module
+    produces (enums, sub-object models) stay module-private."""
+    lines = [
+        FILE_HEADER,
+        "",
+        "from __future__ import annotations",
+        "",
+        "from .stage_planner_emission import StagePlannerEmission",
+        "",
+        "__all__ = [",
+        '    "StagePlannerEmission",',
+        "]",
+        "",
+    ]
     (output_dir / "__init__.py").write_text("\n".join(lines))
 
 
@@ -327,10 +290,6 @@ def main(argv: list[str] | None = None) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        for kind, crd_filename, module_stem, class_name in CRD_KINDS:
-            _generate_one(
-                kind, crd_filename, module_stem, class_name, crd_dir, output_dir
-            )
         _generate_stage_emission(crd_dir, output_dir)
         _write_init(output_dir)
     except SchemaExtractionError as exc:

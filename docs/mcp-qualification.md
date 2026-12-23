@@ -292,8 +292,8 @@ remain open. Production remains **BLOCKED**.
 
 ## Combined manager and Job follow-up
 
-The checked local runner now drives four actual planner SDK calls, four reporter
-Jobs, an MCP-enabled executor and an independent verifier through the shipped
+The checked local runner drove four actual planner SDK calls, four reporter
+Jobs (the reporter Job was later removed with the legacy hierarchy), an MCP-enabled executor and an independent verifier through the shipped
 manager. It uses the named endpoint/credential sidecar/Squid path, verified TLS,
 Cilium default-deny policies, agentgateway and the authenticated Kubernetes
 ledger. Two upstream fixtures expose overlapping names and require different
