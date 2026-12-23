@@ -2,6 +2,120 @@
 
 Note 2026-12-22: the legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). Entries below are dated history and are not rewritten. Where one describes legacy coexistence, legacy execution under the switches, rollback to legacy mode or a legacy read adapter, none of that exists now: Stages are the only execution model and the switches are an operator pause. Stage CLI commands now fence with `--generation`; `--resource-version` is accepted and ignored.
 
+## December 23 live sweep on `3ea65744`
+
+Every active procedure passed on images built from a `git archive` of
+`3ea65744`, pinned by digest and imported onto the dedicated kind node
+(4 CPUs, 6 GiB). Each driver bound its run to the node
+UID `9a7540b2-4f31-443a-b214-591ce1d551ec`, ran in its
+own namespace and Helm release, and removed its namespace and cluster
+objects afterwards. No run reached a paid provider; fixture charges are
+fixed-rate accounting.
+
+- **A01.** [`tide apply` to acceptance](evidence/stage-a01-3ea65744/run.json)
+  took 124 seconds. The collector replayed initialization, clone, the
+  planner, two executors, two Task checks and the root outcome against all
+  eight Jobs. Six paid dispatches settled 6 fixture cents and 120 tokens.
+- **A02.** The [different-depth run](evidence/stage-a02-3ea65744/terminal-result.json)
+  overlapped executors at depths two and four for
+  [28 seconds](evidence/stage-a02-3ea65744/overlap.json) before the join;
+  its authority, history, finance and timing audits passed at 18 fixture
+  cents and 420 tokens. The [nested run](evidence/stage-a02-nested-3ea65744/terminal-result.json)
+  kept both depth-four executors running together across six
+  [monitor cuts](evidence/stage-a02-nested-3ea65744/monitor.txt), about 135
+  seconds, and settled 15 fixture cents and 420 tokens. Both accepted every
+  ancestor, root and Project inside the original window. The browser
+  checks that A11, A12 and A17 repeat recorded no errors, exceptions or
+  writes.
+- **A03–A05.** The [admission driver](evidence/stage-admission-3ea65744/evidence.json)
+  passed 32 checks. The A04 foreign child now parks as
+  `PendingChildCollision` with the squatter's UID in the message instead
+  of looping in error backoff.
+- **A06–A07.** The [failure driver](evidence/stage-failure-3ea65744/evidence.json)
+  passed 43 checks across six procedures, each with a manager restart
+  inside the fault. This replaces the `425900b6` pass, which preceded parallel
+  Stage reconciles and one-second contention retries.
+- **A08–A10.** The [flow driver](evidence/stage-flow-3ea65744/evidence.json)
+  passed 24 checks: drain, cull and join re-pin with running workers;
+  role limits through restart; and four manager interruptions that each
+  settled once.
+- **A13–A16.** The [workbench driver](evidence/stage-workbench-3ea65744/)
+  passed 103, 40, 39 and 49 checks against the Projects the A19 run held
+  for it. Screenshots stayed in the scratch run directory.
+- **A19.** The [import and pause driver](evidence/stage-rollback-3ea65744/evidence.json)
+  imported a reviewed Project with zero inherited spend, then restarted the
+  manager with admission off, dispatch off and both off while an executor
+  ran. Each case reported the pause in capability conditions and
+  `tide watch`; with dispatch off, new dispatch held. The running work
+  settled exactly and the Project was accepted after re-enabling. The pause never returns work to
+  a removed model; there is none.
+
+Excluded from the copied evidence: kubeconfigs, webhook and inference
+certificates, `overlay.json` (webhook CA bundles), Chrome profiles,
+screenshots, Git fixture repositories and bundles, and the A02 observation
+trees (22 and 16 MB). The failure driver's five manager logs (14–314 KB)
+were not copied; their SHA-256 digests are `71aa42eb…`, `30f5c24f…`,
+`6b39ccae…`, `eac1994c…` and `8e3f7c1a…` in run order of their Pod
+UIDs `0bfb9b95`, `7631e42b`, `763825ae`, `767fa7c2` and `77ad309a`.
+A credential scan of every copied file found no keys, tokens or client
+certificates.
+
+## December 23 representative coding on the Spark local model
+
+Both cases froze the duplicate-node regression, ran Project
+`duplicate-dag` against an isolated Git repository and used the DGX Spark
+model `coder-next-abliterated` through its OpenAI-compatible endpoint at
+a zero fixed rate. Neither candidate touched the development checkout.
+
+- **`3ea65744`, failed closed.** The executor and independent Task check
+  completed and the [Task was accepted](evidence/stage-coding-3ea65744/run.txt).
+  The Stage outcome check rejected the model's decision with "Stage
+  outcome decision omitted or changed an exact criterion" and terminal
+  reason `invalid_output`; with `maxRepairAttempts: 0` the Stage settled
+  `StageOutcomeFailed` and the Project stayed unaccepted when the driver
+  stopped at 2,400 seconds. 25 calls, 0 cents. The refusal was correct,
+  but the reason did not say which ID differed, and the prompt never
+  listed the exact IDs: they sat inside the pinned subject JSON. The
+  [manager log](evidence/stage-coding-3ea65744/manager.txt) is retained.
+- **Fix.** `cc083666` lists the exact criterion IDs and entry shape in the
+  prompt, names expected, missing, unexpected, duplicate and blank-reason
+  IDs in the rejection, and binds the decision schema to the exact
+  criteria so the agent loop returns one violation to the model. A second
+  invalid decision fails closed as `invalid_output`, and usage sums both
+  calls. `88faf355` names the differing keys in proposal membership
+  errors.
+- **`88faf355`, accepted.** The [run](evidence/stage-coding-88faf355/record.json)
+  took 646 seconds. The executor, the independent Task check and the
+  Stage outcome all completed with APPROVED checks, and Task, root and
+  Project were accepted. 28 model calls debited 0 cents; [prior recorded
+  spend](evidence/stage-coding-88faf355/prior-spend.json) stayed at 62 of
+  the 2,000-cent limit. The [reviewed diff](evidence/stage-coding-88faf355/candidate.diff)
+  (SHA-256 `48a5bba1…c5deaf5c010`) makes `pkg/dag/kahn.go` reject a
+  duplicate node declaration. It passed the frozen regression, package
+  tests, import listing and firewall [in a fresh checkout](evidence/stage-coding-88faf355/independent.json).
+  The driver's first proof step [failed](evidence/stage-coding-88faf355/08-proof.txt)
+  reading `costSpentCents`, which status omits at zero; the scratch kit
+  now defaults it to zero, and the [rerun verification](evidence/stage-coding-88faf355/12-verify.txt)
+  passed. The coding kit is not in the repository.
+
+Why the outcome check repairs once. Never repairing turns a formatting
+slip in a criterion ID, not a quality judgment, into a failed Stage, as on
+`3ea65744`. Unbounded repair has no spend bound and would let a model
+keep rewriting criteria until one passes. Accepting a near match or a
+subset was rejected because the exact IDs bind the decision to the
+reviewed subject; anything looser fails open. One repair with the precise
+error matches how the loop already treats any structured-output
+violation, and the second failure stays fail-closed.
+
+Why the Spark local model. The workflow qualifies TIDE's loop closure on a
+real code change, not provider quality, and the local model runs it at no
+marginal cost, so repeated attempts after each fix needed no spend
+decision. Fixture inference was rejected because it cannot author a real
+diff. Repeating OpenAI `gpt-5.4-mini` was rejected because that path
+already reached Task acceptance on `b3212dca` and paid provider
+conformance is a separate gate. That gate, for `anthropic` and
+`openai`, is pending.
+
 ## December 16 second nested execution
 
 The [second nested run](evidence/stage-a02-nested2-b3212dca/record.json)

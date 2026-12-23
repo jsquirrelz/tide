@@ -1,0 +1,1 @@
+{"manifestVersion":1,"childMode":"stages","children":[{"childKey":"replay","spec":{"title":"replay","goal":"A04_PAIR"}},{"childKey":"foreign","spec":{"title":"foreign","goal":"A04_SINGLE","policy":{"approval":{"mode":"required"}}}}]}

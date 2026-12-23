@@ -1,40 +1,48 @@
 # Current adoption acceptance
 
-## Qualification checklist · December 16
+## Qualification checklist · December 23
 
-**5 of 18 procedures passed; A18 is retired.** A01, A11, A12 and A17 passed on the
-integrated `b3212dca` images and must be repeated on the `b7213899`
-images. A02 passed on the `b7213899` images. The final integrated
-release is unqualified. The checklist below counts
-each procedure once. The evidence sections that follow distinguish
-completed substeps from outstanding work.
+**All 18 procedures passed on the `3ea65744` images; A18 is retired.**
+Every procedure ran live on the dedicated kind node (4 CPUs, 6 GiB, node
+UID `9a7540b2-4f31-443a-b214-591ce1d551ec`) with images built from a
+`git archive` of `3ea65744` and pinned by digest. The final commit
+`88faf355` changes only the worker image; the representative coding
+workflow passed on it. The release is still unqualified: the full
+repository gates on `88faf355`, the kind tier, `make test-prelive`,
+paid provider conformance and a final live sweep on the final commit are
+pending. The checklist counts each procedure once. The evidence sections
+that follow distinguish completed substeps from outstanding work.
 
-- [x] **A01** Two Tasks, root and Project accepted. All eight Jobs reconciled.
-- [x] **A02** [Different-depth](evidence/stage-a02-b7213899/run.json) and [nested same-depth](evidence/stage-a02-nested-b7213899/run.json) concurrency passed on the `b7213899` images, with every ancestor, root and Project accepted in the original window.
-- [ ] **A03** Complete pending and concurrent admission negatives on the deployed controller.
-- [ ] **A04** Recover creation and sealing faults with a manager restart and reporter replay.
-- [ ] **A05** Exercise stale, ambiguous and exact approvals on one material plan revision.
-- [ ] **A06** Verify failure holds and sibling progress across restart and exact resume.
-- [ ] **A07** Complete tournament, repair, integration and retry fault tests.
-- [ ] **A08** Demonstrate live rescope, drainage and join recovery.
-- [ ] **A09** Verify role budgets and ancestor contention through restart.
-- [ ] **A10** Finish interruption coverage. Six-dispatch expiry and recovery passed.
+- [x] **A01** [Two Tasks, root and Project accepted](evidence/stage-a01-3ea65744/run.json) on the `3ea65744` images in 124 seconds. All eight Jobs reconciled.
+- [x] **A02** [Different-depth](evidence/stage-a02-3ea65744/terminal-result.json) and [nested same-depth](evidence/stage-a02-nested-3ea65744/terminal-result.json) concurrency passed on the `3ea65744` images, with every ancestor, root and Project accepted in the original window.
+- [x] **A03** [Pending and concurrent admission negatives](evidence/stage-admission-3ea65744/evidence.json) passed against the deployed controller.
+- [x] **A04** Creation and sealing faults recovered across three manager restarts; a squatted child parks as `PendingChildCollision`.
+- [x] **A05** Stale, ambiguous and exact approvals passed on one material plan revision.
+- [x] **A06** [Failure holds, sibling progress, restart and exact resume](evidence/stage-failure-3ea65744/evidence.json) passed.
+- [x] **A07** Tournament repair, relay retry, merge conflict, stale base and interrupted acceptance passed with restarts.
+- [x] **A08** [Live drain, cull and join recovery](evidence/stage-flow-3ea65744/evidence.json) passed with running workers.
+- [x] **A09** Role limits and ancestor contention held through restart; both Projects reconciled exactly.
+- [x] **A10** Reservation, bind, completion and TTL interruptions each settled once.
 - [x] **A11** Inspect running and accepted layouts at desktop and mobile widths.
 - [x] **A12** Verify persistent panel changes and selection across reloads.
-- [ ] **A13** Complete selection, identity and history navigation cases.
-- [ ] **A14** Verify late responses, disconnects, missing Pods and scroll retention together.
-- [ ] **A15** Repeat the live inventory and every stream with the new handler.
-- [ ] **A16** Complete accounting, attribution and artifact handoff scenarios.
+- [x] **A13** [Selection, identity and history navigation](evidence/stage-workbench-3ea65744/a13-report.json) passed 103 checks.
+- [x] **A14** [Late responses, disconnects, missing Pods and scroll retention](evidence/stage-workbench-3ea65744/a14-report.json) passed 40 checks together.
+- [x] **A15** [Live inventory and every stream](evidence/stage-workbench-3ea65744/a15-report.json) passed 39 checks with the new handler.
+- [x] **A16** [Accounting, attribution and artifact handoff](evidence/stage-workbench-3ea65744/a16-report.json) passed 49 checks.
 - [x] **A17** Verify keyboard navigation and Chrome accessibility semantics.
 - **A18** Retired 2026-12-22. It existed only to prove legacy and Stage coexistence, and the legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)).
-- [ ] **A19** Complete reviewed import and the operator pause: restart under each paused configuration and settle admitted Stage work. All four live switch checks passed.
+- [x] **A19** [Reviewed import and the operator pause](evidence/stage-rollback-3ea65744/evidence.json) passed: the manager restarted under each paused configuration and admitted Stage work settled and was accepted.
 
 **Remaining release gates**
 
 - [x] Pass both uncached race suites at `b7213899`.
-- [ ] Pass the full integration suite including the kind tier on final source.
-- [ ] Rebuild and repeat affected workflows with all fixes together.
-- [ ] Obtain root and Project acceptance for the representative code change.
+- [ ] Pass the full repository gates on `88faf355`, including both uncached race suites. Running.
+- [ ] Pass the kind integration tier (`make test-int-kind`) on final source.
+- [ ] Pass `make test-prelive`.
+- [ ] Pass paid provider conformance for `anthropic` and `openai`.
+- [x] Rebuild and repeat affected workflows with all fixes together: every procedure on `3ea65744`.
+- [ ] Repeat the full live sweep on the final commit.
+- [x] [Obtain root and Project acceptance for the representative code change](evidence/stage-coding-88faf355/record.json) on `88faf355`.
 
 ### Source and build
 
@@ -62,6 +70,7 @@ completed substeps from outstanding work.
 - [x] **A01** Accept two Tasks, their root and the Project with six settlements on the [October build](evidence/stage-clean-a01-direct-two.json).
 - [x] **A01** [Apply through the candidate CLI and reconcile all eight Jobs](evidence/stage-a01-candidate-20261216/run.json). Both Tasks, the root and the Project accepted. No legacy resources or planners appeared.
 - [x] **A01** [Verify the integrated CLI and eight Jobs](evidence/stage-a01-b3212dca/run.json) in 458.1 seconds. Two setup Jobs and six settled dispatches were accounted for separately.
+- [x] **A01** [Accept both Tasks, the root and the Project on the `3ea65744` images](evidence/stage-a01-3ea65744/run.json) 124 seconds after `tide apply`. The collector replayed all eight Jobs; six paid dispatches settled 6 fixture cents and 120 tokens at fixed rates, with no provider spend.
 - [x] **A02** Demonstrate same-depth overlap and [35 seconds of depth-two and depth-four overlap](evidence/stage-a02-primary-20261215/run.json) with an accepted join.
 - [x] **A02** Pass the candidate's [native audit controls and canonical collector replay](evidence/stage-candidate-20261216.json), including unrelated overlap, missing prerequisites and sidecar-only overlap.
 - [x] **A02** Pass 21 native and 100 Python checks at `4e2be41c`. Both audit binaries accepted the recorded positive case and rejected stale acceptance.
@@ -79,30 +88,32 @@ completed substeps from outstanding work.
 - [x] **A02** [Cut the nested intent step from 2,671 to 347 API reads](evidence/stage-nested-admission-reads-20261217.json) in a replay of the captured run, with every shared read fenced before success. Resample a capture whose producer loses its exit status. Both fixes still need the rebuilt images.
 - [x] **A02** [Accept the nested root and Project in one window on the `b7213899` images](evidence/stage-a02-nested-b7213899/run.json), 946 seconds into the original 2,400. The two executors [overlapped for 130 seconds](evidence/stage-a02-nested-b7213899/overlap.json) at depth four on distinct Jobs. All four Stages, three Tasks and the Project were accepted, and 15 receipts reconciled exactly to 15 fixture cents and 420 tokens. The earlier run's suspended root expired and settled as Unknown.
 - [x] **A02** [Accept all ten scopes of the different-depth run on the `b7213899` images](evidence/stage-a02-b7213899/run.json) 883 seconds into the original 2,400. Executors at depths two and four [overlapped for 28 seconds](evidence/stage-a02-b7213899/overlap.json) before the join. 18 receipts reconciled to 18 fixture cents and 420 tokens. Five browser checks recorded no errors, exceptions or mutations, and the mobile budget matched the receipts.
+- [x] **A02** [Accept all ten scopes of the different-depth run on the `3ea65744` images](evidence/stage-a02-3ea65744/terminal-result.json). Executors at depths two and four [overlapped for 28 seconds](evidence/stage-a02-3ea65744/overlap.json) before the join. The authority, history, finance and timing audits passed with 18 fixture cents and 420 tokens, and [five browser checks](evidence/stage-a02-3ea65744/browser-reconciled.json) recorded no errors, exceptions or mutations.
+- [x] **A02** [Accept the nested root and Project on the `3ea65744` images](evidence/stage-a02-nested-3ea65744/terminal-result.json). Both depth-four executors ran together in six consecutive monitor cuts, about 135 seconds. The audits passed with 15 fixture cents and 420 tokens.
 - [x] **A02** Account for the repeated check in the nested run. The `first` Task's check passed on base `ac537a1`, then `third` was integrated as `befdba7`, so a second check covered `first` merged onto `befdba7`. Both attempts settled at one cent and are retained.
 - [ ] **A06** Stop returning holds as reconcile errors. A held Task reached the maximum controller backoff, so its deletion retry ran about 17 minutes late.
 - [ ] **A07** Decide whether a stale-base recheck should count against `MaxInfrastructureAttempts`. The Task check window counts every paid check of one executor, so repeated sibling integrations could exhaust the infrastructure retry budget without an infrastructure failure.
 - [x] **A03** Reject invalid identities and cycles and enforce limits under competing admissions in API tests.
 - [x] **A03** [Verify 11 sealed API controls](evidence/stage-a01-b3212dca/sealed.json) with unchanged membership, seal and charges.
 - [x] **A03** [Pass 10 selected envtest specs](evidence/stage-source-followup-20261216.json), including three admission races, replaced identity, expanded cycles, approval and import.
-- [ ] **A03** Run the complete negative and concurrent admission suite against the deployed controller.
+- [x] **A03** [Run 17 negative and concurrent admission checks against the deployed controller](evidence/stage-admission-3ea65744/evidence.json) on the `3ea65744` images. Six invalid root manifests were refused as `RootManifestRefused`; racing batches at the Stage, Task and edge limits admitted exactly to the bound; five webhook mutations of sealed or foreign objects were refused with the admitted objects unchanged.
 - [x] **A04** Recover both Task UIDs and the same seal after six interrupted writes.
-- [ ] **A04** Restart the manager and replay the same reporter across creation and sealing faults.
+- [x] **A04** Restart the manager after the first child, before the seal with Stage status writes denied, and after the seal. The same child UIDs, one seal and one planner Job survived. An unowned same-name Task was never adopted or dispatched and the Stage parked as `PendingChildCollision` naming its UID (`1df3eb36`).
 - [x] **A05** Hold revision two after stale approvals and demonstrate exact approval in a live run.
 - [x] **A05** Reject the wrong digest and record both [exact revision approvals](evidence/stage-a02-4e2be41c/overlap.json) through the rebuilt CLI.
-- [ ] **A05** Repeat stale, ambiguous and exact CLI approvals in the same shipping run.
+- [x] **A05** Repeat stale revision, stale digest, stale snapshot, ambiguous and exact CLI approvals in one shipping run. Revision two created no child or Job until its exact approval.
 - [x] **A06** Recover a halt after restart, reject stale resume and accept the sibling in a live diagnostic.
 - [x] **A06** [Refuse a stale Task resume and release the exact binding](evidence/stage-coding-blocked-b3212dca/record.json). The blocked verdict stayed unaccepted.
-- [ ] **A06** Verify terminal executor failure, separate executor and verifier holds, and exact resume under shipping images.
+- [x] **A06** [Verify terminal executor failure, Unknown settlement of a deleted Job, a denied status write across a restart, stale resume refusal and exact resume](evidence/stage-failure-3ea65744/evidence.json) on the `3ea65744` images. The sibling progressed and was accepted; the dependent of the failed Task never dispatched; the blocked Task gained no acceptance.
 - [x] **A07** Exercise bounded repair, infrastructure retries and [filter repair acceptance for 328 fixture cents](evidence/stage-qualification-progress-20261216.json).
-- [ ] **A07** Finish tournament repair after the 20-minute timeout. Inject infrastructure, quality, integration and acceptance faults with restarts.
+- [x] **A07** Inject a relay reset, a REPAIRABLE outcome, a merge conflict, a stale base and a denied acceptance write, each with a manager restart. The tournament Stage was accepted on revision two; zero allowed repairs ended in `StageRepairExhausted`; all 43 checks passed and every receipt settled exactly once.
 - [x] **A08** Cull one branch, preserve its sibling, block the stale join and revalidate it through the CLI and test API.
-- [ ] **A08** Repeat rescope, drainage and join recovery with running workers.
+- [x] **A08** [Drain a running branch, cull its replacement and re-pin the join through the CLI](evidence/stage-flow-3ea65744/evidence.json). The sibling never lost a Job; root and Project were accepted with 20 receipts reconciling to 29 fixture cents and one expected Unknown.
 - [x] **A09** Verify ancestor concurrency, budget boundaries and single settlement of lost Jobs in API tests.
-- [ ] **A09** Reconcile every role through live contention and restart.
+- [x] **A09** Hold a second planner, executor, Task check and Stage outcome at their ancestor limits, with no snapshot over a limit. A lost executor settled Unknown once, and held work started after a restart only once its holder finished.
 - [x] **A10** Recover one suspended Job after losing its create response and retain exact spend after expiry.
 - [x] **A10** [Expire six dispatch Jobs and restart the manager](evidence/stage-a01-b3212dca/ttl.json) after observing both setup Jobs expire. Acceptance, references, charges and outputs stayed unchanged.
-- [ ] **A10** Complete interruption tests at every write, acknowledgement, refund and acceptance boundary.
+- [x] **A10** Kill the manager with a receipt reserved but undispatched and with a Job bound; complete a Job while no manager runs; remove a completed Job before any manager observes it. Each settled once with no second Job or changed charge. Status-write interruption at acceptance is covered by A07 and A04.
 
 ### Read-only workbench
 
@@ -116,21 +127,22 @@ completed substeps from outstanding work.
 - [x] **A12** Complete the [running layout sequence](evidence/stage-a02-b3212dca/running-refresh.json) with one Project UID through resizing, focus, move, type changes, hide and restore, presets, persistence, invalid layouts and all six mobile panes. All 41 API responses were HTTP 200.
 - [x] **A12** Repeat all 22 steps [later in the run](evidence/stage-a02-b3212dca/running-late.json) and [after acceptance](evidence/stage-a02-b3212dca/layout.json). The Project UID, pinned selection and named layout survived reload. Neither repeat recorded errors or writes.
 - [x] **A13** Verify Task and join selection, pinned evidence, deep links and history navigation.
-- [ ] **A13** Cover every role and event, title changes, identity collisions and Back navigation together.
+- [x] **A13** [Cover deep links, roles, 48 event checks, title changes, a replaced Project UID and Back navigation together](evidence/stage-workbench-3ea65744/a13-report.json) on the `3ea65744` images. 103 checks passed with no HTTP errors, exceptions or writes.
 - [x] **A14** Observe a growing executor stream and 18 terminal sources. Verify reconnect in a separate run.
 - [x] **A14** Capture a [live stream growing from three to five frames](evidence/stage-a02-4e2be41c/running.json) during the overlap and replay 16 lines from the same Pod after exit.
 - [x] **A14** Pause, resume and reconnect to the [running join](evidence/stage-a02-4e2be41c/join-reconnect.json). Keep Follow enabled through a new frame and the Ended state.
 - [x] **A14** Observe [one to three live frames](evidence/stage-a02-b3212dca/overlap.json) and [reconnect with nine matching lines](evidence/stage-a02-b3212dca/reconnect.json) on the integrated executor. The browser recorded no writes.
-- [ ] **A14** Include late cross-Project responses, missing Pods, disconnects and scroll retention in the same live procedure.
+- [x] **A14** [Include late cross-Project responses, aborted reads, SSE reconnect, a missing Pod and scroll retention in one live procedure](evidence/stage-workbench-3ea65744/a14-report.json). 40 checks passed.
 - [x] **A15** Match 18 sources to Kubernetes Jobs and Pods. Test independent Job and Pod events with fixtures.
 - [x] **A15** [Match all 18 dispatches](evidence/stage-a02-b3212dca/inventory-again-3.json) to their owners, Jobs and Pods. Observe 326 independent events and 17 matching terminal streams.
 - [x] **A15** [Recover all 18 charges twice in a handler replay](evidence/stage-dispatch-replay-20261216.json) after the original handler timed out twice. The updated handler still needs an image run.
-- [ ] **A15** Resolve the [dispatch inventory conflict](evidence/stage-a02-b3212dca/inventory-again-3-failed.png), verify all 18 streams, retries and expiry across roles, including reducers and reporters.
+- [x] **A15** [Match the live inventory to the cluster with no conflict](evidence/stage-workbench-3ea65744/a15-report.json), including roles, retries and expired archived dispatches, and verify every executor, planner and verifier stream at three widths. 39 checks passed. The reporter role no longer exists.
 - [x] **A16** Reconcile role totals and verify exact artifact commits and digests.
-- [ ] **A16** Exercise unknown costs, overlapping budgets, stale gates, missing attribution and read-only handoffs together.
+- [x] **A16** [Match recorded, reserved, unknown and capped amounts in the DOM and API, per-role attribution, artifacts and read-only handoffs](evidence/stage-workbench-3ea65744/a16-report.json). 49 checks passed.
 - [x] **A17** Navigate the tree, dependencies and named separators by keyboard.
 - [x] **A17** Verify reduced motion, announcement toggles, ten accessible tree items, both dependency edges and three named separators in the [running browser](evidence/stage-a02-4e2be41c/running-activity-walk.json). The first separator required 410 Tabs from the Activity announcement checkbox.
 - [x] **A17** Verify the Chrome accessibility tree, keyboard traversal, both dependency descriptions, reduced motion, focus and announcement controls [while running](evidence/stage-a02-b3212dca/running-access.json) and [after acceptance](evidence/stage-a02-b3212dca/access.json).
+- [x] **A11**, **A12**, **A17** Repeat the [reconciled](evidence/stage-a02-3ea65744/browser-reconciled.json), [inventory](evidence/stage-a02-3ea65744/browser-inventory.json), [join](evidence/stage-a02-3ea65744/browser-join.json), [accessibility](evidence/stage-a02-3ea65744/browser-access.json) and [layout](evidence/stage-a02-3ea65744/browser-layout.json) browser checks on the `3ea65744` images. Desktop, accounting and mobile budgets matched the 18 receipts; none recorded errors, exceptions or writes.
 
 ### Import and operator pause
 
@@ -142,16 +154,70 @@ Note 2026-12-22: the legacy hierarchy is removed ([legacy-hierarchy-removal.md](
 - [x] **A19** Exercise review, explicit creation, duplicate refusal and seven unsafe inputs with committed Git evidence and a fake API client. Render all four Helm switch combinations with the candidate image digests.
 - [x] **A19** Repeat all four [shipping Helm renders](evidence/stage-shipping-4e2be41c.json) with the rebuilt images. Each produced 57 resources with matching RBAC.
 - [x] **A19** [Verify all four live Helm settings](evidence/stage-helm-5ebced79.json), stable RBAC, gate conditions, Stage admission and legacy server dry-runs on the corrected chart. The second Task settled as Unknown.
-- [ ] **A19** Restart under each paused configuration and settle admitted Stage work under the shipping chart. Continued legacy execution is retired with A18.
+- [x] **A19** [Import a reviewed Project with zero inherited spend, then restart the manager with admission off, dispatch off and both off](evidence/stage-rollback-3ea65744/evidence.json) on the `3ea65744` images. In each case an executor was running at the switch; capability conditions and `tide watch` reported the pause, new dispatch held whenever dispatch was off, the running work settled exactly, and the Project was accepted at 4 fixture cents and 140 tokens after re-enabling. Continued legacy execution is retired with A18.
 
 ### Representative coding
 
 - [x] [Freeze the duplicate-node regression](evidence/stage-coding-20261214.json) and prepare the combined $20 spending limit.
 - [x] Run the integrated worker with OpenAI `gpt-5.4-mini`. Independently verify the [blocked candidate](evidence/stage-coding-blocked-b3212dca/record.json) and [accepted Task](evidence/stage-coding-recheck-b3212dca/record.json) in fresh checkouts.
 - [x] Reconcile all 23 provider calls across both runs. Metered token usage cost $0.04751175. TIDE recorded $0.12 after fixed pricing and per-execution rounding.
-- [ ] Obtain independent root and Project acceptance. The root returned invalid output on a nonempty Stage. [All 76 outcome tests](evidence/stage-source-followup-20261216.json) passed after clarifying the prompt. The worker image predates that change.
+- [x] Obtain independent root and Project acceptance. On `b3212dca` the root returned invalid output on a nonempty Stage; [all 76 outcome tests](evidence/stage-source-followup-20261216.json) passed after clarifying the prompt.
+- [x] [Refuse a changed criterion ID fail-closed on `3ea65744`](evidence/stage-coding-3ea65744/record.json). The Task was accepted, but the Stage outcome check rejected the model's decision as `invalid_output` and the Project stayed unaccepted after 2,400 seconds. 25 local model calls, 0 cents.
+- [x] [Accept Project `duplicate-dag` on `88faf355`](evidence/stage-coding-88faf355/record.json) with the DGX Spark local model `coder-next-abliterated`. The executor, independent Task check and Stage outcome completed in 646 seconds over 28 model calls with 0 cents debited; prior recorded spend stayed at 62 of 2,000 cents. The [reviewed diff](evidence/stage-coding-88faf355/candidate.diff) passed the regression, package tests, imports and firewall [in a fresh checkout](evidence/stage-coding-88faf355/independent.json).
 
 Production rollout remains a separate decision. The legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)); deleting its retained CRDs is a separate, irreversible operator step.
+
+## 2026-12-23 — Every procedure passes on `3ea65744`; representative coding accepted on `88faf355`
+
+All live runs used the dedicated kind node, node UID `9a7540b2-4f31-443a-b214-591ce1d551ec`, and images built from a
+`git archive` of the commit and pinned by digest. Each driver removed its
+namespace and cluster objects afterwards.
+
+| Procedure | Driver | Result on `3ea65744` |
+| --- | --- | --- |
+| A01 | [host A01](evidence/stage-a01-3ea65744/run.json) | PASS, 124 s, 8 Jobs, 6 fixture cents |
+| A02 | [different-depth](evidence/stage-a02-3ea65744/terminal-result.json), [nested](evidence/stage-a02-nested-3ea65744/terminal-result.json) | PASS, 28 s and about 135 s of overlap |
+| A03–A05 | [admission](evidence/stage-admission-3ea65744/evidence.json) | PASS, 32 checks |
+| A06–A07 | [failure](evidence/stage-failure-3ea65744/evidence.json) | PASS, 43 checks |
+| A08–A10 | [flow](evidence/stage-flow-3ea65744/evidence.json) | PASS, 24 checks |
+| A11, A12, A17 | A02 browser checks | PASS, no errors or writes |
+| A13–A16 | [workbench](evidence/stage-workbench-3ea65744/) | PASS, 231 checks |
+| A19 | [import and operator pause](evidence/stage-rollback-3ea65744/evidence.json) | PASS |
+
+`88faf355` changes only the worker image (`cc083666`, `88faf355`).
+The [representative coding workflow](evidence/stage-coding-88faf355/record.json)
+passed on it with the DGX Spark local model. The same workflow on
+`3ea65744` [failed closed](evidence/stage-coding-3ea65744/record.json)
+when the Stage outcome check refused a changed criterion ID; the
+[adoption record](adoption-record.md#december-23-representative-coding-on-the-spark-local-model)
+gives the history and the fix.
+
+Defects found and fixed during this qualification:
+
+- **Read races reported as lost membership.** A status write between the
+  parent Stage read and the inventory list made an accepted Task flip to
+  pending for two seconds; the same comparison took error backoff at every
+  other membership site. A member at a newer version is now an
+  `ObservationChanged` race everywhere (`dd120996`, `3270091f`).
+- **Squatted pending child.** An unowned same-name Task put every graph
+  reader in the Project into error backoff. It now parks as
+  `PendingChildCollision` (`1df3eb36`; driver `67f35408`).
+- **Duplicate CRD validation rule.** The Stage CRD repeated one CEL rule,
+  which server-side apply rejects (`7c5c8e00`).
+- **Outcome criterion diagnostics.** The outcome check now names the
+  exact criterion IDs and allows one repair (`cc083666`); proposal
+  membership errors name the differing keys (`88faf355`).
+- **Drivers:** the audit fixture decoded leniently (`96faf347`,
+  `b547c92d`), the workbench driver still imported the removed A18 probe
+  (`fa6d8b13`), the CPU comparison pinned the removed reporter image
+  (`52a0543a`), the failure driver read a derived step limit
+  (`982f14cf`) and flow tests shared one evidence path (`fe07db75`).
+  Driver offline tests now run in `make test-fast` and CI (`e676d628`).
+
+Pending: the full repository gates on `88faf355` (running),
+`make test-int-kind`, `make test-prelive`, paid provider conformance
+for `anthropic` and `openai`, and a final live sweep on the final
+commit.
 
 ## 2026-12-18 — A06–A07 pass on shipping images
 

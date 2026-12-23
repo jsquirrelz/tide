@@ -1,0 +1,41 @@
+{
+  "base": "70b9729e20d644a084e29325c1a3ae48264c4300",
+  "budget": null,
+  "candidateDiffSHA256": null,
+  "combined": {
+    "calls": 25,
+    "caseDebitedCents": 0,
+    "combinedDebitedCents": 62,
+    "limitCents": 2000,
+    "priorDebitedCents": 62,
+    "remainingCents": 1938
+  },
+  "conditions": [],
+  "executions": null,
+  "independent": {
+    "status": "pending human review of candidate.diff, then coding-run.sh 3ea65744 verify <sha>"
+  },
+  "model": "coder-next-abliterated",
+  "namespace": "tide-coding-3ea65744",
+  "project": null,
+  "provider": null,
+  "receipt": null,
+  "retired": {
+    "deployments": {
+      "dashboard": "a8af8fa1-2f92-4409-9f78-89a6a616289c",
+      "inference": "8611ce1b-4bc2-4429-aeac-d3779e77e1e3",
+      "manager": "fea926a2-f912-47de-9361-745095a39d17",
+      "repo": "41c77639-3686-45c8-ae39-16e941eb8ec6"
+    },
+    "namespace": "tide-coding-3ea65744",
+    "webhooks": [
+      "tide-coding-3ea65744-mutate",
+      "tide-coding-3ea65744-validate"
+    ]
+  },
+  "runtimeAccepted": false,
+  "seconds": null,
+  "shippingSource": "3ea65744",
+  "stage": null,
+  "task": null
+}

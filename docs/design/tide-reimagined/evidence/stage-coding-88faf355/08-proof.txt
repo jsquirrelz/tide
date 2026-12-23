@@ -1,0 +1,9 @@
+Traceback (most recent call last):
+  File "/private/tmp/tide-a02-20261215.3l8TUNlU/kit-coding/fixture/independent.py", line 161, in <module>
+    receipt=proof()
+  File "/private/tmp/tide-a02-20261215.3l8TUNlU/kit-coding/fixture/independent.py", line 103, in proof
+    financial=accounting(records,list(map(json.loads,(D/'provider.jsonl').read_bytes().splitlines())),budget)
+  File "/private/tmp/tide-a02-20261215.3l8TUNlU/kit-coding/fixture/independent.py", line 62, in accounting
+    assert budget['costSpentCents']==sum(r['cost'] for r in records)<=1900
+           ~~~~~~^^^^^^^^^^^^^^^^^^
+KeyError: 'costSpentCents'
