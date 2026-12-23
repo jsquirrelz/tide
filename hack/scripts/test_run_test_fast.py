@@ -211,12 +211,12 @@ class Groups(unittest.TestCase):
 
 
 class Drivers(unittest.TestCase):
-    def test_every_shard_is_a_group(self):
-        commands = {name: command for name, command in by_name().items() if name.startswith("scripts-")}
-        self.assertEqual(len(commands), drivers.SHARDS)
-        for n in range(1, drivers.SHARDS + 1):
-            self.assertEqual(commands[f"scripts-{n}"][-2:], [str(fast.ROOT / "hack/scripts/run_driver_tests.py"),
-                                                            f"--shard={n}/{drivers.SHARDS}"])
+    def test_drivers_run_apart_from_the_edit_loop(self):
+        # Their real children hold deadlines a saturated host exhausts; make test-drivers runs them alone.
+        self.assertFalse([name for name in by_name() if name.startswith("scripts-")])
+        makefile = (fast.ROOT / "Makefile").read_text()
+        self.assertRegex(makefile, r"(?m)^test-drivers:")
+        self.assertIn("hack/scripts/run_driver_tests.py", makefile)
 
     def test_every_driver_directory_and_node_file_runs(self):
         suites = drivers.python_suites()

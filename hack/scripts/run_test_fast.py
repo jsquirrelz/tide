@@ -4,10 +4,9 @@ Build steps run beside the groups as groups of their own. The compile step
 compiles every Go package and test variant once, so the Go groups share its
 cache instead of compiling the same packages side by side; each Ginkgo suite
 links once it is done. A group waits only for the steps it needs: the Python
-workers, the dashboard tests, the qualification drivers' offline tests and the
-Go tests that import no Stage or controller package (git, unit-base) start at
-once and overlap the compilation, and each Ginkgo suite starts as soon as its
-own binary is linked.
+workers, the dashboard tests and the Go tests that import no Stage or controller
+package (git, unit-base) start at once and overlap the compilation, and each
+Ginkgo suite starts as soon as its own binary is linked.
 Each group starts once the measured cores of the running groups leave
 room for its own, longest measured wall first, within a budget of twice the
 host's logical CPUs (TEST_FAST_CPUS overrides it). Every group prints its wall time, the loop
@@ -16,8 +15,9 @@ prints the overall total, and the exit status is the gate.
 The controller Ginkgo suite (TestControllers) and the envtest integration suite
 run under ginkgo --procs, each process with its own envtest API server; the
 plain controller tests run apart, so they never wait behind the specs. Python workers run in
-shards over the whole verifier suite, and the drivers' tests in shards of their own
-(hack/scripts/run_driver_tests.py).
+shards over the whole verifier suite. The qualification drivers' offline tests run apart as
+make test-drivers: their real helm, git and go children hold deadlines that a host saturated by
+this loop exhausts.
 
 The loop leaves out what the full gate keeps: race-detector runs (make
 test-stage-race), the kind tier (make test-int-kind), controller specs labelled
@@ -35,9 +35,8 @@ import sys
 import time
 
 if __package__:
-    from . import run_driver_tests as drivers, run_prelive as runner
+    from . import run_prelive as runner
 else:
-    import run_driver_tests as drivers
     import run_prelive as runner
 
 ROOT = runner.ROOT
@@ -86,9 +85,6 @@ MEASURED = {
     "unit-base": (2.0, 200),
     "web": (2.4, 112),
     **{f"worker-{n}": (1.0, 45) for n in range(1, WORKER_SHARDS + 1)},
-    # Measured beside the full gates (load 70 to 105): 41 to 58 CPU seconds a shard over 100 to 134 s.
-    # Alone a shard keeps about one core busy, so its wall is about its CPU seconds.
-    **{f"scripts-{n}": (1.0, 50) for n in range(1, drivers.SHARDS + 1)},
     "vet": (1.3, 12),
 }
 COSTS = {name: cores for name, (cores, _) in MEASURED.items()}
@@ -210,11 +206,6 @@ def groups(timeout, python, npm, ginkgo, directory, units, fail_fast=False):
         ("vet", "command", ROOT, [*watchdog, "go", "vet", "./..."]),
         ("web", "vitest", ROOT / "dashboard/web", [*watchdog, npm, "exec", "--", "vitest", "run"]),
     ]
-    # The qualification drivers' offline tests run on the interpreter running this loop.
-    for n in range(1, drivers.SHARDS + 1):
-        result.append((f"scripts-{n}", "command", ROOT, [*watchdog, sys.executable, "-B",
-                                                         str(ROOT / "hack/scripts/run_driver_tests.py"),
-                                                         f"--shard={n}/{drivers.SHARDS}"]))
     return sorted(result, key=lambda group: -MEASURED[group[0]][1])
 
 
