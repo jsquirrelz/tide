@@ -2,6 +2,7 @@
 import io
 import json
 import pathlib
+import re
 import socket
 import subprocess
 import sys
@@ -140,6 +141,18 @@ class Decisions(unittest.TestCase):
         # The manager admits a repair only when it keeps the original acceptance criteria.
         self.assertEqual(second['acceptance'], first['acceptance'])
 
+    def test_the_billing_lane_is_a_child_stage_with_fewer_slots_than_equal_tasks(self):
+        root = self.decide(planner_messages('FAILURE_BILLING_ROOT'), tools('StagePlannerEmission')).call[1]
+        (lane,) = root['manifest']['children']
+        self.assertEqual((lane['spec']['goal'], lane['spec']['concurrency']), ('FAILURE_BILLING_LANE', {'executor': 2}))
+        tasks = self.decide(planner_messages('FAILURE_BILLING_LANE'), tools('StagePlannerEmission')).call[1]['manifest']['children']
+        self.assertEqual([t['childKey'] for t in tasks], ['alpha', 'beta', 'gamma'])
+        self.assertEqual(len(tasks), fs.LANE_EXECUTORS + 1)
+        self.assertEqual([t['spec'].get('executionDependencies') for t in tasks], [None] * 3)
+        self.assertEqual({len({t['spec']['declaredOutputPaths'][0] for t in tasks}), len(tasks)}, {3})
+        # Whichever two run first, each offers the driver the same window to act in.
+        self.assertEqual([self.held_requests(k + '.executor') * fs.HOLD_SECONDS for k in ('alpha', 'beta', 'gamma')], [765] * 3)
+
     def test_merge_preserves_the_ranked_winner(self):
         winner = fs.emission('FAILURE_A07_TOUR', 2)
         pinned = {'scope': {'goal': 'FAILURE_A07_TOUR'}, 'targetRevision': 2,
@@ -164,7 +177,7 @@ class Decisions(unittest.TestCase):
                 self.assertTrue(set(keys) <= set(fs.TASKS), goal)
         holds = {k + '.executor' for k, t in fs.TASKS.items() if t.executor_hold} | {k + '.check' for k, t in fs.TASKS.items() if t.check_hold}
         self.assertEqual(holds, {'blocked.check', 'unknown.executor', 'sibling.executor', 'left.executor', 'right.check',
-                                 'early.executor', 'late.check', 'gate.check'})
+                                 'early.executor', 'late.check', 'gate.check', 'alpha.executor', 'beta.executor', 'gamma.executor'})
         self.assertTrue(all(fs.HOLD_NAME.fullmatch(h) for h in holds))
 
     def held_requests(self, name):
@@ -282,6 +295,14 @@ class Holds(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fs.close_command(name)
 
+    def test_the_provider_switch_is_a_file_of_its_own(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for command, exhausted in ((fs.release_command('alpha.exhausted'), True), (fs.close_command('alpha.exhausted'), False)):
+                command[3] = directory
+                subprocess.run([sys.executable] + command[1:], check=True)
+                holds = fs.Holds(directory)
+                self.assertEqual((holds.released('alpha.exhausted'), holds.released('alpha.executor')), (exhausted, False))
+
 
 class Connection:
     def __init__(self):
@@ -295,7 +316,7 @@ class Connection:
 
 
 class Handler(unittest.TestCase):
-    def serve(self, payload, path=fs.PATH, auth=AUTH):
+    def serve(self, payload, path=fs.PATH, auth=AUTH, switched=()):
         namespace = reviewed()
         events, sleeps = [], []
 
@@ -303,6 +324,11 @@ class Handler(unittest.TestCase):
             def wait(self, name):
                 sleeps.append(name)
                 return dict(hold=name, released=True, seconds=3.0)
+
+            def released(self, name):
+                # The switch is read only once the hold has ended, so the driver's release decides what it meets.
+                sleeps.append(name)
+                return name in switched
         cls = fs.handler(namespace, fs.Faults(namespace), AUTH, holds=Held(), emit=lambda line, flush: events.append(json.loads(line)))
         h = cls.__new__(cls)
         raw = json.dumps(payload).encode()
@@ -336,6 +362,48 @@ class Handler(unittest.TestCase):
         self.assertEqual(h.wfile.getvalue(), b'')
         self.assertTrue(h.close_connection)
         self.assertEqual(events, [dict(event='fixture-fault', kind='transport-reset', task='relay')])
+
+    def refused(self, messages, switched=('alpha.exhausted',)):
+        h, events, sleeps = self.serve(body(messages, EXECUTOR_TOOLS), switched=switched)
+        head, _, data = h.wfile.getvalue().partition(b'\r\n\r\n')
+        return head.decode(), data, events, sleeps
+
+    def test_an_exhausted_provider_refuses_only_its_own_task_until_it_is_switched_back(self):
+        alpha, beta = [user('FAILURE_TASK:alpha Write')], [user('FAILURE_TASK:beta Write')]
+        for messages in (alpha, alpha + [tool('x')] * 3):
+            head, data, events, sleeps = self.refused(messages)
+            self.assertEqual((head.split('\r\n')[0].split(' ')[1], data), ('429', fs.EXHAUSTED_BODY))
+            self.assertEqual(sleeps, ['alpha.executor', 'alpha.exhausted'])
+            self.assertEqual(events, [dict(event='fixture-hold', hold='alpha.executor', released=True, seconds=3.0),
+                                      dict(event='fixture-fault', kind='credit-exhausted', task='alpha')])
+        for messages, switched in ((beta, ['alpha.exhausted']), (alpha, [])):
+            head, data, events, _ = self.refused(messages, switched)
+            self.assertIn(' 200 ', head.split('\r\n')[0])
+            self.assertEqual(json.loads(data)['choices'][0]['message']['tool_calls'][0]['function']['name'], 'git_read')
+            self.assertNotIn('credit-exhausted', json.dumps(events))
+        # A Task check of the refused Task is answered: the switch belongs to its executor's requests.
+        self.assertEqual(self.response(self.serve(body(check_messages('alpha', 1), CHECK_TOOLS), switched=['alpha.exhausted'])[0])[0], b'HTTP/1.0 200 OK')
+
+    def test_the_refusal_is_a_response_the_go_classifier_accepts(self):
+        """The served status and body are, byte for byte, a row TestIsOpenAIQuotaExhaustion_Classifies429Bodies classifies as billing."""
+        repo = HERE.parent.parent
+        source = (repo / 'internal/credproxy/billing_openai_test.go').read_text()
+        rows = re.findall(r'statusCode: http\.(\w+),\s*body:\s*`([^`]*)`,\s*want:\s*(true|false)', source)
+        self.assertGreater(len(rows), 5)
+        accepted = {(status, text.encode()) for status, text, want in rows if want == 'true'}
+        head, data, _, _ = self.refused([user('FAILURE_TASK:alpha Write')])
+        self.assertEqual(int(head.split(' ')[1]), 429)
+        self.assertIn(('StatusTooManyRequests', data), accepted)
+        # The kit's endpoint profile puts its traffic on the route that classifier serves.
+        self.assertIn('Prefix:    "/openai"', (repo / 'internal/credproxy/providers.go').read_text())
+        self.assertIn('IsBillingExhaustion: isOpenAIQuotaExhaustion', (repo / 'internal/credproxy/providers.go').read_text())
+        self.assertIn("protocol='openai-chat'", (repo / 'scripts/stage-cpu-comparison/run.py').read_text())
+
+    def test_the_refusal_carries_no_mark_of_the_product(self):
+        golden = json.loads((HERE.parent.parent / 'pkg/dispatch/testdata/billing_halt_golden.json').read_text())
+        head, data, _, _ = self.refused([user('FAILURE_TASK:alpha Write')])
+        self.assertNotIn(golden['header'].lower(), head.lower())
+        self.assertNotIn(golden['reasonPrefix'].encode(), data)
 
     def test_unclaimed_request_reaches_the_reviewed_endpoint_with_its_body(self):
         h, events, _ = self.serve(body([user('PARALLEL_FIRST_TASK: write')], EXECUTOR_TOOLS))

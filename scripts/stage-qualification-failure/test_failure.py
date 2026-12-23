@@ -1,4 +1,4 @@
-"""Offline checks of the A06/A07 driver. Fakes stand in for the cluster; no process is started."""
+"""Offline checks of the A06/A07 and billing-halt driver. Fakes stand in for the cluster; no process is started."""
 import ast
 import contextlib
 import hashlib
@@ -120,10 +120,11 @@ class Scripted(failure.Qualification):
         clock = Clock()
         super().__init__(target(), root, clock, lambda seconds: setattr(clock, 'now', clock.now + seconds), [procedure])
         self.scene, self.phase, self.calls, self.actions = scene, set(), 0, []
-        self.fixed_receipts, self.fixed_refs, self.fixed_events = list(receipts), list(refs), list(events)
+        self.fixed_receipts, self.fixed_refs, self.fixed_events = receipts if callable(receipts) else list(receipts), list(refs), list(events)
         self.tide_answers = tide or {}
         self.pod, self.transitions = 'm1', 4
         self.release_log, self.holds_log = [], []
+        self.marks, self.tide_calls = [failure.CREDPROXY_MARK], []
 
     def list_objects(self):
         self.calls += 1
@@ -169,12 +170,22 @@ class Scripted(failure.Qualification):
         self.released.add(name)
         self.release_log.append((name, reason, procedure))
 
+    def provider(self, task, exhausted):
+        action = ('exhaust:' if exhausted else 'refill:') + task
+        self.phase.add(action)
+        self.actions.append(action)
+
+    def credproxy_marks(self, pod):
+        if pod != 'pod-ja':
+            raise AssertionError('the credproxy log of another Pod was read: ' + pod)
+        return self.marks
+
     def delete_job(self, value):
         self.phase.add('deleted:' + value['metadata']['uid'])
         return dict(jobUID=value['metadata']['uid'])
 
     def receipts(self, uid):
-        return self.fixed_receipts, self.fixed_refs
+        return self.fixed_receipts(self) if callable(self.fixed_receipts) else self.fixed_receipts, self.fixed_refs
 
     def fault_events(self):
         return self.fixed_events
@@ -184,6 +195,8 @@ class Scripted(failure.Qualification):
 
     def tide(self, *args):
         self.phase.add('tide:' + args[-1])
+        self.tide_calls.append(args)
+        self.actions.append('tide:' + args[-1])
         return self.tide_answers[args[-1]]
 
 
@@ -627,7 +640,7 @@ class A06Procedure(unittest.TestCase):
         q = self.run_a06(a06_scene())
         self.assertEqual([c['name'] for c in q.checks if c['state'] != 'PASS'], [])
         # Both held Jobs are released only once the denial is in force; the deleted executor never is.
-        self.assertEqual(q.actions, ['deny', 'release:blocked.check', 'release:sibling.executor', 'restart'])
+        self.assertEqual(q.actions, ['deny', 'release:blocked.check', 'release:sibling.executor', 'restart', 'tide:exec-b', 'tide:check-b'])
         self.assertEqual(len(q.complete()), len(failure.PROCEDURES['a06'][3]))
         self.assertEqual(q.checks[[c['name'] for c in q.checks].index('stale-resume-refused')]['observed']['exit'], 1)
 
@@ -674,6 +687,345 @@ class A06Procedure(unittest.TestCase):
         self.assertEqual(states(q)['failed-executor'], 'FAIL')
 
 
+# --------------------------------------------------------------- billing halt
+
+def go_text(path, pattern):
+    """The product's own string literal, its concatenated parts joined."""
+    found = re.search(pattern, (base.REPO / path).read_text(), re.S)
+    return ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', found.group(1)))
+
+
+HALT_FORMAT = go_text('internal/controller/billing_halt.go', r'Message: fmt\.Sprintf\((.*?), executionID, project\.Name, project\.UID\)')
+LANE_UID = 'uid-' + failure.LANE
+BILLING_TIDE = {LANE_UID: (1, f'Error: tide: project "billing-halt" is {PROJECT_UID}, which is not incarnation {LANE_UID}'),
+                PROJECT_UID: (0, f'tide: released the billing hold on project "billing-halt" ({PROJECT_UID}); new dispatch may resume')}
+REFUSED = dict(event='fixture-fault', kind='credit-exhausted', task='alpha')
+FULL = f'ancestor Stage stage-{failure.LANE.lower()} {failure.CAPACITY_FULL}'
+
+
+def billing_work(q):
+    """Every execution at this point of the procedure, by Task key and slot. The refused Task is alpha."""
+    halted, settled_, resumed = 'released:alpha.executor' in q.phase, 'released:beta.executor' in q.phase, 'tide:' + PROJECT_UID in q.phase
+    work = {('alpha', 'work'): exe('exec-a', 'ja', 'Failed', True, 10) if halted else exe('exec-a', 'ja'),
+            ('beta', 'work'): exe('exec-b', 'jb', 'Completed', True, 1) if settled_ else exe('exec-b', 'jb')}
+    if resumed:
+        work.update({('beta', 'check'): check_exe('check-b', 'jcb', state='Completed', settled=True, cents=1),
+                     ('gamma', 'work'): exe('exec-g', 'jg', 'Completed', True, 1),
+                     ('gamma', 'check'): check_exe('check-g', 'jcg', state='Completed', settled=True, cents=1)})
+    return work
+
+
+def billing_scene(change=lambda q, value: None):
+    def scene(q):
+        halted, settled_, resumed = 'released:alpha.executor' in q.phase, 'released:beta.executor' in q.phase, 'tide:' + PROJECT_UID in q.phase
+        work, conditions, annotations = billing_work(q), {k: [] for k in failure.LANE_TASKS}, {}
+        hold = f'ExecutionHeld: Project billing-halt has {failure.BILLING_HOLD}'
+        halt = []
+        if halted:
+            halt = [cond('BillingHalt', 'True', 'CreditBalanceTooLow', HALT_FORMAT.replace('%s', '{}').format('exec-a', 'billing-halt', PROJECT_UID))]
+            conditions['alpha'] = [cond('StageReady', 'False', 'TaskExecutorFailed', 'Executor exec-a failed with tool_failure.')]
+        if resumed:
+            halt = [cond('BillingHalt', 'False', 'BillingResumed')]
+            annotations = {failure.BILLING_RESUMED_AT: '2026-12-17T10:06:00Z'}
+            conditions['beta'] = conditions['gamma'] = [cond('StageReady', 'True', 'TaskAccepted')]
+        else:
+            conditions['gamma'] = [cond('StageDispatchReady', 'False', 'StageDispatchHeld', hold if halted else FULL)]
+            if settled_:
+                conditions['beta'] = [cond('StageCheckReady', 'False', 'StageCheckHeld', hold)]
+        pods = [pod('ja', running=not halted), pod('jb', running=not settled_)]
+        pods[0]['metadata']['name'], pods[1]['metadata']['name'] = 'pod-ja', 'pod-jb'
+        if halted:
+            pods[0]['status']['containerStatuses'][0]['state']['terminated'].update(exitCode=1, message=json.dumps(
+                dict(exitCode=1, reason='billing-halt: agent-error: Error code: 429', terminalReason='tool_failure')))
+        value = snapshot([project('billing-halt', halt, sum(e.get('settledCostCents', 0) for e in work.values()), annotations)],
+                         [stage('FAILURE_BILLING_ROOT', [cond('Ready', 'False', 'StageAcceptancePending')], parent='Project'),
+                          stage(failure.LANE, [cond('Ready', 'False', 'StageAcceptancePending')])],
+                         [task(k, conditions[k], work.get((k, 'work')), work.get((k, 'check'))) for k in failure.LANE_TASKS],
+                         [job(e['jobUID'], 'uid-' + k, active=int(not e.get('settled'))) for (k, _), e in work.items()], pods)
+        change(q, value)
+        return value
+    return scene
+
+
+def billing_receipts(q):
+    return [receipt('task-settlements' if slot == 'work' else 'task-check-settlements', 'uid-' + k, e)
+            for (k, slot), e in billing_work(q).items() if e.get('settled')]
+
+
+def in_window(q):
+    """Mark the quiet window, so a scene can change only inside it."""
+    original = q.unchanged
+
+    def unchanged(*args):
+        q.phase.add('window')
+        return original(*args)
+    q.unchanged = unchanged
+
+
+def halt_of(value):
+    return value['Project'][0]['status']['conditions'][0]
+
+
+class BillingHaltProcedure(unittest.TestCase):
+    def run_billing(self, change=lambda q, value: None, setup=lambda q: None, **fields):
+        fields.setdefault('receipts', billing_receipts)
+        fields.setdefault('events', [REFUSED])
+        with scripted('billing-halt', billing_scene(change), **dict(dict(tide=BILLING_TIDE), **fields)) as q:
+            q.holds_log = [dict(event='fixture-hold', hold='alpha.executor', released=True, seq=1)]
+            in_window(q)
+            setup(q)
+            try:
+                q.billing_halt()
+            except Failure:
+                pass
+            return q
+
+    def assertStopsAt(self, name, q):
+        self.assertEqual([c['name'] for c in q.checks if c['state'] == 'FAIL'], [name])
+        self.assertEqual(q.checks[-1]['name'] if q.checks[-1]['state'] == 'FAIL' else None, name)
+
+    def test_halt_settlement_quiet_and_exact_resume_pass(self):
+        q = self.run_billing()
+        self.assertEqual([c['name'] for c in q.checks if c['state'] != 'PASS'], [])
+        self.assertEqual([c['name'] for c in q.complete()], list(failure.PROCEDURES['billing-halt'][3]))
+        self.assertEqual({c['state'] for c in q.complete()}, {'PASS'})
+        # The provider is switched off before the refused request is let go, and back on before the operator resumes.
+        self.assertEqual(q.actions, ['exhaust:alpha', 'release:alpha.executor', 'release:beta.executor', 'tide:' + LANE_UID,
+                                     'refill:alpha', 'release:gamma.executor', 'tide:' + PROJECT_UID])
+        # The resume is the condition message's own command, not one the driver builds.
+        self.assertEqual(q.tide_calls[-1], ('resume', 'billing-halt', '--billing', '--project-uid', PROJECT_UID))
+
+    def test_the_roles_follow_whichever_two_executors_took_the_slots(self):
+        def change(q, value):
+            for v in value['Task']:
+                key = v['spec']['stageRef']['childKey']
+                v['spec']['stageRef']['childKey'] = dict(alpha='beta', beta='gamma', gamma='alpha')[key]
+        q = self.run_billing(change)
+        observed = q.checks[0]['observed']
+        self.assertEqual((observed['exhausted']['task'], observed['running']['task'], observed['queued']['task']), ('beta', 'gamma', 'alpha'))
+        self.assertEqual(q.actions[:2], ['exhaust:beta', 'release:beta.executor'])
+
+    def test_the_trigger_waits_for_two_running_executors_and_a_third_without_a_slot(self):
+        def one(q, value):
+            value['Pod'].pop()
+
+        def not_full(q, value):
+            value['Task'][2]['status']['conditions'] = [cond('StageDispatchReady', 'False', 'StageDispatchHeld', 'containing approval is absent')]
+        for change in (one, not_full):
+            with self.subTest(change=change.__name__):
+                q = self.run_billing(change)
+                self.assertStopsAt('work-in-flight', q)
+                self.assertEqual(q.actions, [])
+
+    def test_a_halt_that_names_anything_else_fails(self):
+        def message(old, new):
+            def change(q, value):
+                if 'released:alpha.executor' in q.phase:
+                    halt_of(value)['message'] = halt_of(value)['message'].replace(old, new)
+            return change
+
+        def reason(q, value):
+            if 'released:alpha.executor' in q.phase:
+                halt_of(value)['reason'] = 'Other'
+
+        def running_ended(q, value):
+            if 'released:alpha.executor' in q.phase:
+                value['Pod'].pop()
+        for name, change in (('execution', message('exec-a', 'exec-b')), ('project UID', message(PROJECT_UID, NODE_UID)),
+                             ('project', message('resume billing-halt', 'resume other')), ('no command', message('tide resume', 'ask')),
+                             ('reason', reason), ('running', running_ended)):
+            with self.subTest(changed=name):
+                self.assertStopsAt('billing-halted', self.run_billing(change))
+
+    def test_the_refusal_must_cross_credproxy_and_the_worker_exactly_once(self):
+        def stub(**fields):
+            def change(q, value):
+                state = value['Pod'][0]['status']['containerStatuses'][0]['state'].get('terminated')
+                if state:
+                    state['message'] = json.dumps(dict(json.loads(state['message']), **fields))
+            return change
+
+        def unread(q, value):
+            value['Pod'][0]['status']['containerStatuses'][0]['state'].get('terminated', {}).pop('message', None)
+        mark = failure.CREDPROXY_MARK
+        for name, fields in (('unclassified', dict(setup=lambda q: q.marks.clear())), ('classified twice', dict(setup=lambda q: q.marks.append(mark))),
+                             ('never refused', dict(events=[])), ('refused twice', dict(events=[REFUSED] * 2)),
+                             ('another Task', dict(events=[dict(REFUSED, task='beta')])),
+                             ('worker reason', dict(change=stub(reason='agent-error: Error code: 429'))),
+                             ('worker exit', dict(change=stub(exitCode=0))), ('no worker message', dict(change=unread))):
+            with self.subTest(changed=name):
+                self.assertStopsAt('provider-exhausted', self.run_billing(**fields))
+
+    def test_a_refusal_that_never_halts_keeps_where_the_signal_was_lost(self):
+        def unhalted(q, value):
+            value['Project'][0]['status']['conditions'] = []
+        q = self.run_billing(unhalted, setup=lambda q: q.marks.clear())
+        self.assertStopsAt('billing-halted', q)
+        self.assertIn('timed out: billing halt', q.checks[-1]['observed']['unobservable'])
+        lost = next(e for e in q.events if e['step'] == 'billing-halt-missing')
+        self.assertEqual((lost['refusals'], lost['credproxy'], lost['worker']['exitCode']), ([REFUSED], [], 1))
+
+    def test_the_running_executor_must_settle_its_own_charge_under_the_halt(self):
+        def beta(**fields):
+            def change(q, value):
+                if 'released:beta.executor' in q.phase:
+                    value['Task'][1]['status']['stageExecution'].update(fields)
+            return change
+
+        def lifted(q, value):
+            if 'released:beta.executor' in q.phase:
+                halt_of(value)['status'] = 'False'
+        for name, change in (('failed', beta(state='Failed')), ('another charge', beta(settledCostCents=2)), ('another Job', beta(jobUID='jb2')),
+                             ('unsettled', beta(settled=False)), ('halt lifted', lifted)):
+            with self.subTest(changed=name):
+                self.assertStopsAt('running-settled', self.run_billing(change))
+        self.assertStopsAt('running-settled', self.run_billing(receipts=lambda q: billing_receipts(q)[:1]))
+        # The sum alone would still be exact if the charge were archived under another Task.
+        misfiled = lambda q: [dict(r, owner=dict(uid='uid-gamma')) if r['owner']['uid'] == 'uid-beta' else r for r in billing_receipts(q)]
+        self.assertStopsAt('running-settled', self.run_billing(receipts=misfiled))
+
+    def test_nothing_may_start_while_the_halt_stands(self):
+        def after(phase, act):
+            def change(q, value):
+                if phase in q.phase and 'tide:' + LANE_UID not in q.phase:
+                    act(value)
+            return change
+
+        def a_job(owner):
+            return lambda value: value['Job'].append(job('jx', owner))
+
+        def an_intent(value):
+            value['Task'][2]['status']['stageExecution'] = exe('exec-g', None, 'Requested')
+        for name, act in (('Stage Job', a_job(LANE_UID)), ('Task Job', a_job('uid-gamma')), ('check Job', a_job('uid-beta')),
+                          ('Project Job', a_job(PROJECT_UID)), ('execution', an_intent)):
+            with self.subTest(started=name, when='the quiet window'):
+                self.assertStopsAt('quiet-while-halted', self.run_billing(after('window', act)))
+            with self.subTest(started=name, when='the running work settles'):
+                q = self.run_billing(after('released:beta.executor', act))
+                self.assertStopsAt('running-settled', q)
+                self.assertEqual(q.checks[-1]['observed']['contradiction']['reason'], 'work started after the provider was switched off')
+
+    def test_a_quiet_window_needs_work_that_only_the_halt_holds(self):
+        for index, kind, reason in ((1, 'StageCheckReady', 'StageCheckHeld'), (2, 'StageDispatchReady', 'StageDispatchHeld')):
+            def change(q, value, index=index, kind=kind, reason=reason):
+                if 'released:beta.executor' in q.phase:
+                    value['Task'][index]['status']['conditions'] = [cond(kind, 'False', reason, 'project admission lease is held by another worker')]
+            with self.subTest(held=kind):
+                self.assertStopsAt('quiet-while-halted', self.run_billing(change))
+
+    def test_a_wrong_uid_must_be_refused_and_change_nothing(self):
+        def stamped(q, value):
+            if 'tide:' + LANE_UID in q.phase:
+                value['Project'][0]['metadata']['annotations'] = {failure.BILLING_RESUMED_AT: 'x'}
+
+        def released(q, value):
+            if 'tide:' + LANE_UID in q.phase:
+                halt_of(value).update(status='False', reason='BillingResumed')
+        refusal = BILLING_TIDE[LANE_UID][1]
+        for name, fields in (('accepted', dict(tide=dict(BILLING_TIDE, **{LANE_UID: (0, refusal)}))),
+                             ('refused for another reason', dict(tide=dict(BILLING_TIDE, **{LANE_UID: (1, 'Error: connection refused')}))),
+                             ('annotation', dict(change=stamped)), ('halt', dict(change=released))):
+            with self.subTest(changed=name):
+                q = self.run_billing(**fields)
+                self.assertStopsAt('wrong-uid-refused', q)
+                self.assertNotIn('refill:alpha', q.actions)
+
+    def test_the_resume_must_exit_zero_and_leave_both_marks(self):
+        def after_resume(act):
+            return lambda q, value: act(value) if 'tide:' + PROJECT_UID in q.phase else None
+        for name, fields in (
+                ('exit', dict(tide=dict(BILLING_TIDE, **{PROJECT_UID: (1, BILLING_TIDE[PROJECT_UID][1])}))),
+                ('still halted', dict(change=after_resume(lambda value: halt_of(value).update(status='True')))),
+                ('reason', dict(change=after_resume(lambda value: halt_of(value).update(reason='Other')))),
+                ('no stamp', dict(change=after_resume(lambda value: value['Project'][0]['metadata']['annotations'].clear())))):
+            with self.subTest(changed=name):
+                self.assertStopsAt('exact-resume', self.run_billing(**fields))
+
+    def test_the_held_work_must_start_anew_and_be_accepted(self):
+        def after_resume(act):
+            return lambda q, value: act(value) if 'tide:' + PROJECT_UID in q.phase else None
+
+        def halted_again(value):
+            value['Project'][0]['status']['conditions'].append(cond('BillingHalt', 'True', 'CreditBalanceTooLow', 'again'))
+        for name, act in (
+                ('queued unaccepted', lambda value: value['Task'][2]['status'].update(conditions=[])),
+                ('running unaccepted', lambda value: value['Task'][1]['status'].update(conditions=[])),
+                ('running executor repeated', lambda value: value['Task'][1]['status']['stageExecution'].update(id='exec-b2')),
+                ('check reused a Job', lambda value: value['Task'][1]['status']['stageCheckExecution'].update(jobUID='jb')),
+                ('queued failed', lambda value: value['Task'][2]['status']['stageExecution'].update(state='Failed')),
+                ('refused attempt retried', lambda value: value['Task'][0]['status']['stageExecution'].update(id='exec-a2')),
+                ('refused attempt accepted', lambda value: value['Task'][0]['status'].update(conditions=[cond('StageReady', 'True', 'TaskAccepted')])),
+                ('halted again', halted_again)):
+            with self.subTest(changed=name):
+                self.assertStopsAt('held-work-completed', self.run_billing(after_resume(act)))
+
+    def test_the_refused_attempt_stays_the_only_one_and_is_never_accepted(self):
+        def finally_(act):
+            return lambda q, value: act(value) if 'settling' in q.phase else None
+
+        def settling(q):
+            original = q.final_accounting
+            q.final_accounting = lambda *args: q.phase.add('settling') or original(*args)
+        for name, act in (
+                ('second Job', lambda value: value['Job'].append(job('ja2', 'uid-alpha'))),
+                ('accepted', lambda value: value['Task'][0]['status'].update(conditions=[cond('StageReady', 'True', 'TaskAccepted')])),
+                ('lane accepted', lambda value: value['Stage'][1]['status'].update(conditions=[cond('Ready', 'True', 'StageAccepted')])),
+                ('root accepted', lambda value: value['Stage'][0]['status'].update(conditions=[cond('Ready', 'True', 'StageAccepted')])),
+                ('Project accepted', lambda value: value['Project'][0]['status']['conditions'].append(cond('StageReady', 'True', 'StageProjectAccepted'))),
+                ('halted again', lambda value: halt_of(value).update(status='True', reason='CreditBalanceTooLow'))):
+            with self.subTest(changed=name):
+                self.assertStopsAt('exhausted-attempt-final', self.run_billing(finally_(act), settling))
+
+        def later_request(q):
+            q.holds_log = lambda q: [dict(hold='alpha.executor', seq=2 if 'refill:alpha' in q.phase else 1)]
+
+        def unread(q):
+            q.hold_watermark = lambda name: None
+        for name, setup in (('later request', later_request), ('requests unread', unread)):
+            with self.subTest(changed=name):
+                self.assertStopsAt('exhausted-attempt-final', self.run_billing(setup=setup))
+        accepted = [failure.owner_prefix('task-acceptances', 'uid-alpha') + 'abc']
+        self.assertStopsAt('exhausted-attempt-final', self.run_billing(refs=accepted))
+        checked = lambda q: billing_receipts(q) + ([receipt('task-check-settlements', 'uid-alpha', check_exe('check-a', 'jca', settled=True, cents=0))]
+                                                   if 'settling' in q.phase else [])
+        self.assertStopsAt('exhausted-attempt-final', self.run_billing(receipts=checked, setup=settling))
+
+    def test_the_provider_switch_and_the_credproxy_log_use_the_named_containers(self):
+        with tempfile.TemporaryDirectory() as root:
+            q, calls = failure.Qualification(target(), root, Clock(), lambda seconds: None, ['billing-halt']), []
+            lines = [b'2026/12/17 10:00:00 ' + failure.CREDPROXY_MARK.encode(), b'2026/12/17 10:00:01 credproxy listening', b'']
+
+            def kubectl(*args, **kwargs):
+                calls.append(args)
+                return b'\n'.join(lines)
+            q.kubectl = kubectl
+            q.provider('alpha', exhausted=True)
+            q.provider('alpha', exhausted=False)
+            self.assertEqual(q.credproxy_marks('pod-ja'), [failure.CREDPROXY_MARK])
+            exec_ = ('exec', '-n', NS, 'deployment/inference', '--')
+            self.assertEqual(calls[0], exec_ + tuple(failure.fixture.release_command('alpha.exhausted')))
+            self.assertEqual(calls[1], exec_ + tuple(failure.fixture.close_command('alpha.exhausted')))
+            self.assertEqual(calls[2], ('logs', '-n', NS, 'pod-ja', '-c', 'tide-credproxy', '--tail=-1'))
+            # A provider switch is not a hold: teardown never needs to open it.
+            self.assertEqual(q.released, set())
+
+    def test_every_text_the_billing_checks_read_is_the_products_own(self):
+        read = lambda path: (base.REPO / path).read_text()
+        self.assertEqual(failure.advertised_billing(HALT_FORMAT.replace('%s', '{}').format('e-1', 'p', PROJECT_UID)),
+                         dict(execution='e-1', command=['tide', 'resume', 'p', '--billing', '--project-uid', PROJECT_UID]))
+        self.assertIsNone(failure.advertised_billing('credit is exhausted'))
+        classified = go_text('internal/credproxy/server.go', r'log\.Printf\(("billing-halt: .*?"), routePrefix, resp\.StatusCode\)')
+        self.assertEqual(failure.CREDPROXY_MARK, classified % ('/openai', failure.fixture.EXHAUSTED_STATUS))
+        self.assertIn(f'ContainerNameCredproxy = "{failure.CREDPROXY_CONTAINER}"', read('internal/dispatch/podjob/jobspec.go'))
+        self.assertEqual(failure.WORKER_MARK, json.loads(read('pkg/dispatch/testdata/billing_halt_golden.json'))['reasonPrefix'])
+        held = go_text('internal/stage/task_holds.go', r'fmt\.Errorf\(("%w: %s %s has %s execution hold"), ErrExecutionHeld')
+        self.assertTrue(held.replace('%w: ', '').replace('%s', '{}').format('Project', 'p', 'BillingHalt').endswith('Project p has ' + failure.BILLING_HOLD))
+        self.assertIn(f'errors.New("{failure.CAPACITY_FULL}")', read('internal/stage/task_capacity.go'))
+        self.assertIn('ancestor Stage %s %w', read('internal/stage/task_capacity.go'))
+        resume = read('cmd/tide/resume.go')
+        self.assertIn('is %s, which is not incarnation %s', resume)
+        self.assertIn('released the billing hold', resume)
+
 
 # ------------------------------------------------------------- contradictions
 
@@ -702,7 +1054,8 @@ def quiet_ctx():
     """Driver records under which no state rule holds in the universe."""
     return dict(unknown=dict(deleted=True), denial=dict(check=dict(id='check-blocked', jobUID='jc-blocked'),
                                                         sibling=dict(id='exec-sibling', jobUID='j-sibling')),
-                before=dict(id='check-gate'))
+                before=dict(id='check-gate'),
+                billing=dict(exhausted='alpha', running='beta', queued='gamma', before=dict(id='exec-alpha')))
 
 
 def settle(e, state='Completed'):
@@ -759,6 +1112,17 @@ STATE_SCENES = {
         lambda v: find(v, 'stage', failure.TOUR)['status'].update(verificationExecution=exe('eval-2', 'jv', 'Completed', True, 1, targetRevision=2)), {}),
     'a bound repair planner targets a later revision': (
         lambda v: find(v, 'stage', failure.BOUND)['status'].update(plannerExecution=exe('plan-2', 'jp', targetRevision=2)), {}),
+    'a lane executor settled before the provider was switched off': (lambda v: settle(find(v, 'task', 'gamma')['status']['stageExecution'], 'Failed'), {}),
+    'work started after the provider was switched off': (
+        lambda v: None, dict(billing=dict(quiet_ctx()['billing'], executions=[], jobs=[]))),
+    'the refused executor settled without failing': (lambda v: settle(find(v, 'task', 'alpha')['status']['stageExecution']), {}),
+    'the running executor settled before its release': (lambda v: settle(find(v, 'task', 'beta')['status']['stageExecution']), {}),
+    'the billing halt ended before the resume': (
+        lambda v: find(v, 'project', None)['status']['conditions'].append(cond('BillingHalt', 'False', 'BillingResumed')),
+        dict(billing=dict(quiet_ctx()['billing'], halted=True))),
+    'the running executor settled without completing': (lambda v: settle(find(v, 'task', 'beta')['status']['stageExecution'], 'Unknown'), {}),
+    'independent work failed after the resume': (lambda v: settle(find(v, 'task', 'gamma')['status']['stageExecution'], 'Failed'), {}),
+    'the refused attempt was retried or accepted': (lambda v: find(v, 'task', 'alpha')['status']['stageExecution'].update(id='exec-alpha-2'), {}),
     'a Stage planner settled Unknown': (
         lambda v: find(v, 'stage', failure.TOUR)['status'].update(plannerExecution=exe('plan-tour', None, 'Unknown', True, 10)), {}),
 }
@@ -912,7 +1276,8 @@ class Budgets(unittest.TestCase):
             ('a07-stale', 'early acceptance'): ('B+4S+X+A+3R', 1500, 1500), ('a07-stale', 'stale base'): ('X+S+3R', 720, 720),
             ('a07-stale', 'quiet a07-stale'): ('S+3R', 720, 720),
             ('a07-repair', 'tournament repair'): ('B+4S+T+2A+O+S+2R', 2610, 3060), ('a07-repair', 'repair acceptance'): ('T+3S+2A+O+3R', 2310, 2760),
-            ('a07-repair', 'repair exhaustion'): ('O+S+A+2R', 660, 1110), ('a07-repair', 'quiet a07-repair'): ('S+2R', 540, 540)}
+            ('a07-repair', 'repair exhaustion'): ('O+S+A+2R', 660, 1110), ('a07-repair', 'quiet a07-repair'): ('S+2R', 540, 540),
+            ('billing-halt', 'billing fault window'): ('B+3S', 690, 690), ('billing-halt', 'held work acceptance'): ('3S+A', 750, 750)}
         self.assertEqual(set(failure.COMPONENTS), set(expected))
 
         def total(formula, o):
@@ -926,7 +1291,8 @@ class Budgets(unittest.TestCase):
                 self.assertEqual(failure.budget(procedure, label, 'contended-defect'), contended)
                 self.assertEqual(alone, -(-1.5 * total(formula, m['O_alone']) // 30) * 30)
         # Each restarting procedure's waits carry the other restarters' R, and the first wait after its own restart one more.
-        self.assertEqual(failure.K, {'a07-relay': 2, 'a07-merge': 2, 'a07-stale': 3, 'a07-repair': 2})
+        # billing-halt runs alone and restarts nothing.
+        self.assertEqual(failure.K, {'a07-relay': 2, 'a07-merge': 2, 'a07-stale': 3, 'a07-repair': 2, 'billing-halt': 0})
         after_own = {('a07-relay', 'relay acceptance'), ('a07-merge', 'integration conflict'), ('a07-repair', 'repair acceptance')}
         for (procedure, label), components in failure.COMPONENTS.items():
             with self.subTest(restarts=label):
@@ -945,6 +1311,9 @@ class Budgets(unittest.TestCase):
     def test_the_run_deadline_is_the_repair_critical_path(self):
         self.assertEqual((failure.total_seconds('alone'), failure.total_seconds('contended-defect')), (6210, 7560))
         self.assertEqual(failure.TOTAL_SECONDS, 6210)
+        # billing-halt runs alone first, so only a run that selects it adds its path.
+        self.assertEqual((failure.total_seconds('alone', ['a07-merge']), failure.total_seconds('alone', ['billing-halt'])), (6210, 8190))
+        self.assertGreaterEqual(8190, failure.MEASURED['P0'] + failure.critical_path('billing-halt') + failure.critical_path('a07-repair'))
         for policy in failure.OUTCOME_POLICIES:
             for procedure in ('a07-relay', 'a07-merge', 'a07-stale'):
                 with self.subTest(policy=policy, procedure=procedure):
@@ -956,8 +1325,9 @@ class Budgets(unittest.TestCase):
                          for c in ast.walk(tree) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
                          and c.func.attr in ('wait', 'observe') and isinstance(c.func.value, ast.Name) and c.func.value.id == 'self'
                          and len(c.args) > (3 if c.func.attr == 'wait' else 6))
-        # As in 87f2057a.
+        # As in 87f2057a, plus billing-halt's two waits on moving work. Its waits under the halt are frozen on purpose.
         self.assertEqual(stalled, sorted([
+            ('observe', "'billing fault window'", 'uid'), ('observe', "'held work acceptance'", 'uid'),
             ('observe', "'quiet ' + name", 'self.project_uids[procedure]'), ('wait', "'A06 fault windows'", 'uid'),
             ('observe', "'relay retry'", 'uid'), ('observe', "'tournament repair'", 'uid'), ('observe', "'repair acceptance'", 'uid'),
             ('observe', "'repair exhaustion'", 'uid'), ('observe', "'first sibling acceptance'", 'uid'),
@@ -1653,9 +2023,13 @@ class Schedule(unittest.TestCase):
         held = {k + '.executor' for k, t in failure.fixture.TASKS.items() if t.executor_hold} | \
             {k + '.check' for k, t in failure.fixture.TASKS.items() if t.check_hold}
         self.assertEqual(set(owners), held)
+
+        def planned(goal):
+            mode, keys = failure.fixture.GOALS.get(goal, ('tasks', []))
+            return set(keys) if mode == 'tasks' else set().union(*(planned(failure.fixture.STAGE_GOALS[k]) for k in keys))
         for hold, (procedure,) in owners.items():
             # The hold's Task is planned only under its procedure's goal.
-            self.assertIn(hold.split('.')[0], failure.fixture.GOALS[failure.PROCEDURES[procedure][1]][1], hold)
+            self.assertIn(hold.split('.')[0], planned(failure.PROCEDURES[procedure][1]), hold)
         self.assertEqual(failure.HOLDS['a07-relay'], ())
         self.assertEqual(set(failure.fixture.CONCURRENT_HOLDS),
                          {h for p in failure.PROCEDURES if p not in failure.EXCLUSIVE for h in failure.HOLDS[p]})

@@ -1,4 +1,4 @@
-"""Deterministic fault fixture for A06 and A07. It never forwards a request or calls a model.
+"""Deterministic fault fixture for A06, A07 and the billing halt. It never forwards a request or calls a model.
 
 The reviewed endpoint in ../stage-cpu-comparison/testdata/parent-reviewed-server.py
 is loaded unchanged and still answers every request this module does not claim.
@@ -15,6 +15,11 @@ after it in RELEASES, then answers at once. Every later request of a released ho
 answers at once too. A lost release ends each request at HOLD_SECONDS. Each
 `fixture-hold` line carries `seq`, the hold's own request count, because the
 lines carry no time and the fixture Pod's clock is the node's.
+
+A file named `<task>.exhausted` in RELEASES is a provider switch, not a hold. While
+it exists, that Task's executor gets the provider's own out-of-credit response, and
+once it is removed the same requests are answered normally again. The response carries
+no TIDE marker: credproxy classifies it and the worker reports it, as with a provider.
 """
 import io
 import json
@@ -40,9 +45,14 @@ PLANNING = ('StagePlannerEmission', 'StageOutcomeDecision', 'GateDecision', 'Chi
 # The worker's client times out a single request after 60 seconds.
 HOLD_SECONDS = 45
 RELEASES = '/tmp/fixture-releases'
-HOLD_NAME = re.compile(r'[a-z]+\.(executor|check|seat)')
+HOLD_NAME = re.compile(r'[a-z]+\.(executor|check|seat|exhausted)')
 # How often a held request looks for its release file.
 RELEASE_POLL_SECONDS = .1
+# What an OpenAI account without credit answers on the /openai route this kit's endpoint uses. The bytes are
+# a row credproxy's own classifier test accepts (internal/credproxy/billing_openai_test.go), which a test pins.
+EXHAUSTED_STATUS = 429
+EXHAUSTED_BODY = (b'{"error":{"type":"insufficient_quota","code":"insufficient_quota",'
+                  b'"message":"You exceeded your current quota"}}')
 
 
 class Task:
@@ -82,6 +92,10 @@ TASKS = dict([
     _task('draft'),
     _task('final'),
     _task('bounded'),
+    # Three equal executors for two slots (LANE_EXECUTORS). The driver picks which running one the provider refuses.
+    _task('alpha', executor_hold=True, executor_reads=15),
+    _task('beta', executor_hold=True, executor_reads=15),
+    _task('gamma', executor_hold=True, executor_reads=15),
 ])
 CONCURRENT_HOLDS = ('left.executor', 'right.check', 'early.executor', 'late.check')
 # Checks whose transport is reset once, before any verdict exists.
@@ -95,7 +109,13 @@ GOALS = {
     'FAILURE_A07_ACCEPT_ROOT': ('tasks', ['gate']),
     'FAILURE_A07_REPAIR_ROOT': ('stages', ['tour', 'bound']),
     'FAILURE_A07_BOUND': ('tasks', ['bounded']),
+    'FAILURE_BILLING_ROOT': ('stages', ['lane']),
+    'FAILURE_BILLING_LANE': ('tasks', ['alpha', 'beta', 'gamma']),
 }
+STAGE_GOALS = {'tour': 'FAILURE_A07_TOUR', 'bound': 'FAILURE_A07_BOUND', 'lane': 'FAILURE_BILLING_LANE'}
+# Only a Stage proposal carries an executor limit, so the lane is a child of its root. The third Task has no slot
+# until the refused executor settles, and by then only the billing halt can hold it.
+LANE_EXECUTORS = 2
 DEPENDENCIES = {'dependent': ['failed']}
 # A plan carrying this criterion is repairable only at its first revision; a
 # repair keeps the criterion, as the manager requires.
@@ -139,7 +159,10 @@ def stage_child(key):
     policy = {'verification': verification}
     if key == 'tour':
         policy['planning'] = {'enabled': True, 'strategy': 'tournament', 'candidates': 2}
-    return {'childKey': key, 'spec': {'title': key, 'goal': 'FAILURE_A07_' + key.upper(), 'policy': policy}}
+    spec = {'title': key, 'goal': STAGE_GOALS[key], 'policy': policy}
+    if key == 'lane':
+        spec['concurrency'] = {'executor': LANE_EXECUTORS}
+    return {'childKey': key, 'spec': spec}
 
 
 def emission(goal, revision):
@@ -176,8 +199,9 @@ def tool_text(messages):
 
 
 class Action:
-    def __init__(self, kind, call=None, hold=None, event=None):
-        self.kind, self.call, self.hold, self.event = kind, call, hold, event
+    def __init__(self, kind, call=None, hold=None, event=None, payer=None):
+        # payer: the Task whose provider switch decides whether this request is answered.
+        self.kind, self.call, self.hold, self.event, self.payer = kind, call, hold, event, payer
 
     def __repr__(self):
         return f'Action({self.kind!r}, {self.call!r}, {self.hold!r}, {self.event!r})'
@@ -220,7 +244,7 @@ class Faults:
         task = TASKS[key]
         steps = [('git_read', {'git_args': 'show HEAD:README.md'})] * task.executor_reads
         steps.append(('write_file', {'path': task.written, 'content': 'fixture ' + key}))
-        return Action('reply', steps[rounds] if rounds < len(steps) else None, key + '.executor' if task.executor_hold else None)
+        return Action('reply', steps[rounds] if rounds < len(steps) else None, key + '.executor' if task.executor_hold else None, payer=key)
 
     def check(self, messages, rounds):
         if rounds == 0:
@@ -350,14 +374,20 @@ def handler(reviewed, faults, authorization, holds=None, emit=print):
                 return self.reset()
             if action.hold:
                 emit(json.dumps(dict(event='fixture-hold', **holds.wait(action.hold)), sort_keys=True), flush=True)
+            # Read after the hold, so a switch thrown before the release decides the released request.
+            if action.payer and holds.released(action.payer + '.exhausted'):
+                emit(json.dumps(dict(event='fixture-fault', kind='credit-exhausted', task=action.payer), sort_keys=True), flush=True)
+                return self.answer(EXHAUSTED_STATUS, EXHAUSTED_BODY)
             rounds = sum(m.get('role') == 'tool' for m in body.get('messages', []))
-            data = json.dumps(completion(action.call, rounds)).encode()
-            self.send_response(200)
+            self.answer(200, json.dumps(completion(action.call, rounds)).encode())
+            emit(json.dumps({'event': 'fixture-request', 'tool': action.call[0] if action.call else 'final', 'tokens': 10, 'scenario': 'failure'}), flush=True)
+
+        def answer(self, status, data):
+            self.send_response(status)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(data)))
             self.end_headers()
             self.wfile.write(data)
-            emit(json.dumps({'event': 'fixture-request', 'tool': action.call[0] if action.call else 'final', 'tokens': 10, 'scenario': 'failure'}), flush=True)
 
         def reset(self):
             """Abort the accepted request with a TCP reset, so the client sees a connection error."""
