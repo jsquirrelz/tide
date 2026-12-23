@@ -219,6 +219,11 @@ func configuredOutcomePreparation(t testing.TB) (*StageReconciler, *gogit.Reposi
 		}
 	}
 	r := &StageReconciler{Client: api, APIReader: api, WorkspaceRoot: root, SharedPVCName: "workspace", OutcomeDispatchEnabled: true, Deps: PlannerReconcilerDeps{SigningKey: key, Reservations: budget.NewReservationStore(), ReserveEstimateCents: 10, VerifierImage: "example.invalid/outcome@sha256:" + strings.Repeat("b", 64), HelmProviderDefaults: ProviderDefaults{Endpoints: map[string]dispatch.InferenceEndpoint{e.Name: *e}}, VerifyDefaults: VerifyDefaults{Vendor: "openai", Model: "outcome-fixture"}}}
+	// The fixture's original loop is two minutes and its worker and Job grace
+	// take ninety seconds, so wall time on a loaded or racing host can spend
+	// the rest before dispatch admits the worker. Tests on this fixture keep
+	// the stepped clock; a test of expiry sets OutcomeNow past the deadline.
+	r.OutcomeNow = steppedOutcomeClock()
 	return r, repo, project, scope, tasks
 }
 func TestStageOutcomeRepairNeedsFreshEndpointSlot(t *testing.T) {

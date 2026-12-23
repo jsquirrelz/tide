@@ -88,9 +88,6 @@ func configuredSyntheticOutcomeDispatch(t *testing.T) (*StageReconciler, *tidev1
 	t.Helper()
 	r, _, p, s, _ := configuredOutcomePreparation(t)
 	configureSyntheticOutcomeTransport(t, r, p)
-	// The fixture's original loop is two minutes. A lost response and its
-	// recovery must fit it however long a loaded or racing host takes.
-	r.OutcomeNow = steppedOutcomeClock()
 	api := &outcomeDispatchAPI{Client: r.Client}
 	r.Client = api
 	r.APIReader = api
