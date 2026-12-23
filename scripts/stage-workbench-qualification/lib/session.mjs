@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { createRecorder, isMutatingMethod, missingObservations, openEventStreams, parseArgs, VIEWPORTS } from "./checks.mjs";
+import { createRecorder, isMutatingMethod, missingObservations, parseArgs, VIEWPORTS } from "./checks.mjs";
 import { startProxy } from "./proxy.mjs";
 
 export { delay };
@@ -124,10 +124,6 @@ async function openSession({ origin, debugPort }) {
         } catch { /* evicted from the buffer; try an older one */ }
       }
       return undefined;
-    },
-    /** Paths of the event streams the current document holds open. */
-    openStreams() {
-      return openEventStreams([...requests.values()], doc);
     },
     streams(match) {
       return [...requests.values()].filter(r => r.type === "EventSource" && match(r.url));

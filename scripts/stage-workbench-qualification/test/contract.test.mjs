@@ -9,6 +9,10 @@ import * as probes from "../lib/probes.mjs";
 const repo = new URL("../../../", import.meta.url);
 const source = file => readFileSync(new URL(file, repo), "utf8");
 
+test("every driver library module resolves its imports", async () => {
+  for (const lib of ["checks", "probes", "proxy", "session"]) await import(`../lib/${lib}.mjs`);
+});
+
 test("every relied-on token exists in its source file", () => {
   const missing = probes.SOURCE_CONTRACT.filter(({ file, token }) => !source(file).includes(token));
   assert.deepEqual(missing, []);
