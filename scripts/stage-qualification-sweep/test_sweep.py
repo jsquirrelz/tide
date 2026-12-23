@@ -1,3 +1,4 @@
+import importlib.util
 import io
 import pathlib
 import subprocess
@@ -34,9 +35,17 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(group['procedures'], ['a07-relay', 'a07-repair', 'a07-merge', 'a07-stale'])
         named = sweep.plan('tide-q', {'failure:a07-merge', 'failure:a07-stale'})
         self.assertEqual([(s['namespace'], s['procedures']) for s in named], [('tide-q-fail-a07-group', ['a07-merge', 'a07-stale'])])
-        for exclusive in ('a06', 'a07-accept'):
+        for exclusive in ('a06', 'a07-accept', 'billing-halt'):
             self.assertEqual(sweep.plan('tide-q', {'failure:' + exclusive})[0]['procedures'], [exclusive],
-                             'a procedure that withdraws manager rules keeps its own release')
+                             'a procedure failure.py runs alone keeps its own release')
+
+    def test_every_failure_procedure_has_a_shard(self):
+        path = pathlib.Path(sweep.__file__).parents[1] / sweep.DRIVERS['failure'][0]
+        spec = importlib.util.spec_from_file_location('sweep_failure_driver', path)
+        driver = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(driver)
+        planned = [p for s in sweep.plan('tide-q', {'failure'}) for p in s['procedures']]
+        self.assertEqual(sorted(planned), sorted(driver.PROCEDURES))
 
     def test_a_prefix_that_breaks_the_namespace_rule_is_refused(self):
         with self.assertRaises(ValueError):

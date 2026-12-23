@@ -27,11 +27,12 @@ HERE = pathlib.Path(__file__).resolve().parent
 SCRIPTS = HERE.parent
 
 # Measured seconds per shard on a 4 CPU / 6 GiB node, install and cleanup
-# included (evidence of b8f91126 and 30796346). They order the queue only;
+# included (evidence of b8f91126 and 30796346; billing-halt of b33d01ed). They order the queue only;
 # every driver keeps its own deadlines. A tuple of procedures is one shard:
 # failure.py runs a07-relay, -repair, -merge and -stale together in one release
 # by design (its README, Schedule), so they share one install and one teardown.
 # a06 and a07-accept withdraw manager RBAC rules and keep releases of their own.
+# billing-halt counts every Job over a quiet window and keeps its own too.
 SHARDS = (
     ('failure', ('a07-relay', 'a07-repair', 'a07-merge', 'a07-stale'), 1400),
     ('flow', 'A08', 820),
@@ -43,6 +44,7 @@ SHARDS = (
     ('admission', 'A04', 500),
     ('admission', 'A03', 450),
     ('admission', 'A05', 400),
+    ('failure', 'billing-halt', 190),
 )
 # The label a group of procedures gives its namespace: the members' common prefix.
 GROUP_SUFFIX = 'group'
