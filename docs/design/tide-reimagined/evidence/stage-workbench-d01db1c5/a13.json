@@ -1,0 +1,35 @@
+{
+ "project": {
+  "name": "wb-replaced",
+  "namespace": "tide-rb-d01db1c5",
+  "uid": "b41a1c01-5c76-4839-8b0b-cd3aa270717a"
+ },
+ "a13": {
+  "targets": [
+   {
+    "kind": "Stage",
+    "name": "stage-1530fd4f25e0b5eb19523db09e709805abf3cbc35c21afde12de",
+    "uid": "25a98447-3f98-484c-9cdd-3774c2a0c48a",
+    "title": "Project outcome"
+   },
+   {
+    "kind": "Task",
+    "name": "task-5f1a00c9670bd850f6d4df77b18d229c7ff0f2480159c1ecc435",
+    "uid": "33801707-3c82-4e80-a586-d83b24dd870b"
+   }
+  ],
+  "replaced": {
+   "kind": "Project",
+   "name": "wb-replaced",
+   "oldUid": "57356a8a-e839-4413-96cc-2c3312375b46",
+   "newUid": "b41a1c01-5c76-4839-8b0b-cd3aa270717a"
+  },
+  "maxEvents": 40
+ },
+ "capture": {
+  "procedure": "A13",
+  "at": "2026-12-24T20:53:11Z",
+  "namespace": "tide-rb-d01db1c5",
+  "context": "kind-tide-isolated-uix-20261215-a02"
+ }
+}

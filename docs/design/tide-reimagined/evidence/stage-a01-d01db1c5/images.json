@@ -1,0 +1,54 @@
+{
+ "rev": "d01db1c5ab9941fcbb06121a2c3271ac67949473",
+ "roles": {
+  "credproxy": {
+   "builtFrom": "b33d01ed81bcd522385edfa3982336c1dd8601c3",
+   "configID": "sha256:e026afd28a9042c6ee65137ad12e3302fa8a8a50b74fbdfe8c40601f384b4a0c",
+   "image": "docker.io/library/tide-candidate-credproxy@sha256:5659c6fab0178d80306197ba1ae841ea25aaa6e64c4bd186fc0fc57ead41b4f2",
+   "inputHash": "f8cc604a7b5415d445ef964226861c55400e34ad8d345f48904c9bce2de36509",
+   "reused": true
+  },
+  "dashboard": {
+   "builtFrom": "137b68414ab710e2b1b813b8a73c4cfc0fb18bcf",
+   "configID": "sha256:9ee6703ee84e70c8cea05c80958d633365053cac729991044c456424aed8f474",
+   "image": "docker.io/library/tide-candidate-dashboard@sha256:3979759f29f7b3180c4a21d8409999e1656834c0d12025f72a33d18e348c43d1",
+   "inputHash": "3aee22b5cf626f81192d0267ffd76084184bb6bc193d8869ddd8c8d0859f0dc6",
+   "reused": true
+  },
+  "git-http": {
+   "builtFrom": "66da4702fe8c61ba65c54cde231b74777cb33edc",
+   "configID": "sha256:18f013aa9a03e8d18baf4a9e244a904f8d4f47985e5d4e044cc28ec6a5a8100e",
+   "image": "docker.io/library/tide-candidate-git-http@sha256:91e95a7ac41caec7f2fbe3abb14e78096ea809751844dee2b672216a5d341184",
+   "inputHash": "e0d41a2ee8c91a04dda347895e811759e7130044e99d54e87cf6497552c604a3",
+   "reused": true
+  },
+  "manager": {
+   "builtFrom": "d01db1c5ab9941fcbb06121a2c3271ac67949473",
+   "configID": "sha256:b951e54f36562b234deabf06cdfd578e4c01cb82ef5fb13a3d1251597b3d4d38",
+   "image": "docker.io/library/tide-candidate-manager@sha256:5d948bdc5fb4a6641e1f3e4a8533b1af2d3a6d42704ca382811b9be64af3ca62",
+   "inputHash": "54fa6805d8fca47dbfc53e8a88609912a9d5ef4403d1520239527131156e17c9",
+   "reused": false
+  },
+  "push": {
+   "builtFrom": "b33d01ed81bcd522385edfa3982336c1dd8601c3",
+   "configID": "sha256:7d755fe6cbff6d897b8da5a0b27076def9207f82a6d2c76b3a7a0cdaa607e703",
+   "image": "docker.io/library/tide-candidate-push@sha256:b3f29ca6b2b9bd21df1527f89fe091819f2c8200dd808a1934bb41d12207abb3",
+   "inputHash": "635b09546ea4a2584aefe9787ae6a95e668a727e423a9bff43b00213e6e244dc",
+   "reused": true
+  },
+  "stub": {
+   "builtFrom": "b33d01ed81bcd522385edfa3982336c1dd8601c3",
+   "configID": "sha256:97ed6fa101fbee80f21e55689d9dde7000a348f32de669bd28707fabbde57911",
+   "image": "docker.io/library/tide-candidate-stub@sha256:5f653c39d1e7ad408208cdc1ab63164f81dd227130d05f55d2276c2988f54921",
+   "inputHash": "acd4e18796ce2c7470f29ae15964b212cbe8978fe802223a89c18e67d60957b3",
+   "reused": true
+  },
+  "worker": {
+   "builtFrom": "d01db1c5ab9941fcbb06121a2c3271ac67949473",
+   "configID": "sha256:3a130eb34de9299f756a8487e73395749e2ca3b56298b181cbf175249554dc6c",
+   "image": "docker.io/library/tide-candidate-worker@sha256:10a11fb3a7eec7a0a3a5e4695e14d1d7fb22ef8419928862ecc19770679da04c",
+   "inputHash": "4ff9b5ccb3a3b7de87082f5919de1b62bd746bc38f1961717ad5df6631153f64",
+   "reused": false
+  }
+ }
+}

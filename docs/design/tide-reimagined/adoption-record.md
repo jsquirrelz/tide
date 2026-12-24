@@ -2,6 +2,50 @@
 
 Note 2026-12-22: the legacy hierarchy is removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). Entries below are dated history and are not rewritten. Where one describes legacy coexistence, legacy execution under the switches, rollback to legacy mode or a legacy read adapter, none of that exists now: Stages are the only execution model and the switches are an operator pause. Stage CLI commands now fence with `--generation`; `--resource-version` is accepted and ignored.
 
+## December 24 live sweep on `d01db1c5`
+
+Every active procedure and the representative coding workflow passed on
+the `d01db1c5` images, [pinned by digest](evidence/stage-a01-d01db1c5/images.json) on the dedicated kind node
+(4 CPUs, 6 GiB). The manager and worker were built from `d01db1c5`; the
+other five images were reused because their inputs are unchanged. The
+results table is in [current-acceptance.md](current-acceptance.md).
+
+This sweep replaces the `95bba873` one as the qualification of the shipped
+images. Since then the runtime gained result delivery and the provider
+billing halt, lost `failureProfile` and `FailureHalt`, and changed the
+verifier (`a4410c2f`), which now judges the recorded test run instead of
+running it twice.
+
+**The first admission run failed.** `A04.restart-after-seal`
+[found two check Jobs](evidence/stage-admission-d01db1c5/first-run-evidence.json) for one Task and the driver allowed one;
+`A04.foreign-child-refused` was then never observed. The Task's first
+check ran from 20:23:26 to 20:23:35, its sibling was accepted at 20:23:32,
+and the second check followed at 20:23:37 as attempt 2. Accepting a sibling
+moves the integration base, so an unintegrated check settles and its Task
+is checked again (`stage_task_integration_recheck.go`). A transport retry
+is ruled out because `StageCheckReady` stayed `True`. The base commits
+were not retained, so the cause rests on that timing and elimination.
+
+RED first: `CheckJobTests` reproduces those timings and failed before
+`checks_explained` existed. A second check Job passes only when a sibling's
+acceptance falls between the first check's pinned base and the second Job,
+the first Job finished before the second was created, and the Task's current
+attempt names the last Job. Seven altered cases are still judged
+duplicates, and a `duplicate-check` fault fails `A04.restart-after-seal`.
+Rejected: allowing any two check Jobs, which would hide a real duplicate
+dispatch. The [second run](evidence/stage-admission-d01db1c5/evidence.json) met the same recheck and passed all 32
+checks.
+
+**Coding.** Project `duplicate-dag` was [accepted](evidence/stage-coding-d01db1c5/record.json) in 824 seconds with
+the DGX Spark local model, 47 calls and 0 cents debited, and its commit was
+[delivered](evidence/stage-coding-d01db1c5/delivery.json) to the run branch. Not yet done: a human review of the
+[diff](evidence/stage-coding-d01db1c5/candidate.diff) and the fresh-checkout verification that follows it.
+
+Excluded from the copied evidence: kubeconfigs, certificates,
+`overlay.json`, Chrome profiles, screenshots, Git repositories and bundles,
+manager and pod logs and the A02 observation trees. A credential scan of
+every copied file found no keys, tokens or certificates.
+
 ## December 23 — accepted Projects deliver their result
 
 Gap: an accepted Project's work stayed in the manager-local repository; no
