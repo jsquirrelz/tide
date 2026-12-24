@@ -198,10 +198,10 @@ func TestReadOutcomeSubjectRetainsAcceptedChildrenWithoutAcceptingStage(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(subject.Children) != 2 || subject.BaseCommit != "6e21677fb6988efc55cec62f1a77b57ba21b5a8c" || subject.Stage.UID != string(scope.UID) || subject.Scope.ProjectRef != projectScope(project) || subject.Admission.Seal != scope.Status.AdmittedRevision.Seal {
+	if len(subject.Children) != 2 || subject.BaseCommit != "03fddf4cc2d2302bf2c87a5e13ec5a3540a17cbc" || subject.Stage.UID != string(scope.UID) || subject.Scope.ProjectRef != projectScope(project) || subject.Admission.Seal != scope.Status.AdmittedRevision.Seal {
 		t.Fatalf("outcome input lost exact acceptance or integration bindings: %+v", subject)
 	}
-	if subject.Children[0].Binding.ChildKey != "first" || subject.Children[0].IntegratedCommit != "adc96d7c540c29258b01cd6df8b03512894d772a" || subject.Children[1].Binding.ChildKey != "second" {
+	if subject.Children[0].Binding.ChildKey != "first" || subject.Children[0].IntegratedCommit != "a0f983bf8564676623f79336791697a5442b6778" || subject.Children[1].Binding.ChildKey != "second" {
 		t.Fatal("accepted child inputs lost deterministic identity or ancestry")
 	}
 	for _, child := range subject.Children {

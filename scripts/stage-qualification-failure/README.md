@@ -194,7 +194,7 @@ The root plans one child Stage, `lane`, with an executor limit of 2 and three eq
 | Check | Assertion |
 |---|---|
 | `work-in-flight` | Two lane executors run unsettled. The third Task has no execution and is held only by the lane's executor limit. The Project's executions and Jobs are recorded as the baseline |
-| `billing-halted` | `BillingHalt` is True with `CreditBalanceTooLow`. Its message names the refused execution and `tide resume billing-halt --billing --project-uid <Project UID>`. The other executor still runs |
+| `billing-halted` | `BillingHalt` is True with `CreditBalanceTooLow`. Its message names the refused execution and `tide resume billing-halt --namespace <namespace> --billing --project-uid <Project UID>`. The other executor still runs |
 | `provider-exhausted` | The fixture logged one `credit-exhausted` refusal, the `tide-credproxy` log of that Pod has one classification line for `/openai` and status 429, and the worker's termination message starts with `billing-halt:` |
 | `running-settled` | Released under the halt, the running executor settles `Completed` as the same execution and Job with its own archived charge. The refused one settles `Failed`. All receipts sum to the Project charge |
 | `quiet-while-halted` | The settled Task's check and the queued executor both report `BillingHalt execution hold`. Over the quiet window no Job or execution outside the baseline exists, and the condition does not change |

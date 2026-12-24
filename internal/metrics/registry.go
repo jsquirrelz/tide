@@ -54,7 +54,7 @@ var taskDurationBuckets = []float64{30, 60, 120, 300, 600, 1200, 1800, 3600, 720
 // Cardinality stays bounded: one series per blocked reason, never per object.
 var ProjectsBlocked = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 	Name: "tide_projects_blocked",
-	Help: "Projects currently holding dispatch, by reason (billing_halt, failure_halt, verify_halt, budget_blocked).",
+	Help: "Projects currently holding dispatch, by reason (billing_halt, verify_halt, budget_blocked).",
 }, []string{"reason"})
 
 // TasksCompletedTotal counts Tasks that reached terminal success, surfaced

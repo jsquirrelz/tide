@@ -452,7 +452,7 @@ func TestStageWakeBudget(t *testing.T) {
 	c := withStageIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, root, done, running, dependent, nested, task)).Build()
 	reads := &apiReads{Reader: nativeDependentListReader{Reader: c}, scheme: scheme, counts: map[string]int{}}
 	r := &StageReconciler{Client: c, APIReader: reads}
-	held := metav1.Condition{Type: tidev1.ConditionFailureHalt, Status: metav1.ConditionTrue, Reason: "Halted"}
+	held := metav1.Condition{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionTrue, Reason: "Halted"}
 
 	waiting := metav1.Condition{Type: stageWaitingCondition, Status: metav1.ConditionTrue, Reason: "LeaseContended", Message: "Project admission Lease is held"}
 	onProject := func(edit func(*tidev1.Project)) (client.Object, client.Object) {
@@ -668,7 +668,7 @@ func TestStageTaskWakeBudget(t *testing.T) {
 		{name: "Project trace recorded", old: project, next: onProject(func(p *tidev1.Project) { p.Status.ProjectTraceSpanID = "span" })},
 		{name: "root hold published", old: root, next: onStage(root, func(s *tidev1.Stage) { s.Status.Conditions = []metav1.Condition{waiting} })},
 		{name: "root execution hold", want: all, old: root, next: onStage(root, func(s *tidev1.Stage) {
-			s.Status.Conditions = []metav1.Condition{{Type: tidev1.ConditionFailureHalt, Status: metav1.ConditionTrue, Reason: "Halted"}}
+			s.Status.Conditions = []metav1.Condition{{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionTrue, Reason: "Halted"}}
 		})},
 		// The containing Stage's outcome and accounting progress: its outcome
 		// starts only after every contained Task is accepted, and no Task
@@ -818,7 +818,7 @@ func TestStageTaskWakeFields(t *testing.T) {
 		{name: "cleared hold reason", edit: func(s *tidev1.Stage) {
 			s.Status.Conditions[0].Reason, s.Status.Conditions[0].Message = "Resumed", "operator"
 		}, base: func(s *tidev1.Stage) {
-			s.Status.Conditions = []metav1.Condition{{Type: tidev1.ConditionFailureHalt, Status: metav1.ConditionFalse, Reason: "Halted"}}
+			s.Status.Conditions = []metav1.Condition{{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionFalse, Reason: "Halted"}}
 		}},
 		{name: "accounting protection", edit: func(s *tidev1.Stage) { s.Finalizers = []string{"tideproject.k8s/stage-accounting"} }},
 		{name: "annotation", edit: func(s *tidev1.Stage) { s.Annotations = map[string]string{"note": "x"} }},
@@ -982,7 +982,7 @@ func TestAcceptedStageRevalidatesThroughWake(t *testing.T) {
 		change func(t *testing.T, c client.Client, scope *tidev1.Stage) (old, next client.Object)
 	}{
 		{name: "Project execution hold", change: func(t *testing.T, c client.Client, scope *tidev1.Stage) (client.Object, client.Object) {
-			return holdProject(t, c, scope.Namespace, scope.Spec.ProjectRef.Name, tidev1.ConditionFailureHalt)
+			return holdProject(t, c, scope.Namespace, scope.Spec.ProjectRef.Name, tidev1.ConditionVerifyHalt)
 		}},
 		{name: "Stage created in its containing revision", change: func(t *testing.T, c client.Client, scope *tidev1.Stage) (client.Object, client.Object) {
 			return nil, createForeignSibling(t, c, scope)
@@ -1043,7 +1043,7 @@ func TestAcceptedStageTaskRevalidatesThroughWake(t *testing.T) {
 				t.Fatal(err)
 			}
 			next := parent.DeepCopy()
-			meta.SetStatusCondition(&next.Status.Conditions, metav1.Condition{Type: tidev1.ConditionFailureHalt, Status: metav1.ConditionTrue, Reason: "Halted"})
+			meta.SetStatusCondition(&next.Status.Conditions, metav1.Condition{Type: tidev1.ConditionVerifyHalt, Status: metav1.ConditionTrue, Reason: "Halted"})
 			if err := c.Status().Update(ctx, next); err != nil {
 				t.Fatal(err)
 			}

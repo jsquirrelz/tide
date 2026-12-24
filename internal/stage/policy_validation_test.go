@@ -29,7 +29,7 @@ import (
 
 func TestProposalPolicyValidation(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"inherit", "explicit disables", "strategy", "candidates", "prompt", "approval", "gate", "commands", "empty command", "artifacts", "empty artifact", "repairs negative", "repairs high", "duration zero", "duration high", "budget", "exhaustion", "integration gate", "integration attempts", "failure", "concurrency low", "concurrency high"} {
+	for _, scenario := range []string{"inherit", "explicit disables", "strategy", "candidates", "prompt", "approval", "gate", "commands", "empty command", "artifacts", "empty artifact", "repairs negative", "repairs high", "duration zero", "duration high", "budget", "exhaustion", "integration gate", "integration attempts", "concurrency low", "concurrency high"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			policy := ResolvePolicy().Policy
@@ -77,8 +77,6 @@ func TestProposalPolicyValidation(t *testing.T) {
 				policy.Integration.GateCommand = new("")
 			case "integration attempts":
 				policy.Integration.MaxInfrastructureAttempts = new(int32(4))
-			case "failure":
-				policy.Failure.Profile = new("ignore")
 			case "concurrency low":
 				child.Concurrency = &tidev1.StageConcurrency{Planner: new(int32(0))}
 			case "concurrency high":

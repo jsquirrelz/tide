@@ -64,14 +64,12 @@ func ResolvePolicy(layers ...PolicyLayer) ResolvedPolicy {
 	out := ResolvedPolicy{Policy: &tidev1alpha3.StagePolicy{
 		Planning: &tidev1alpha3.StagePlanningPolicy{}, Approval: &tidev1alpha3.StageApprovalPolicy{},
 		Verification: &tidev1alpha3.StageVerificationPolicy{}, Integration: &tidev1alpha3.StageIntegrationPolicy{},
-		Failure: &tidev1alpha3.StageFailurePolicy{},
 	}, Sources: map[string]PolicySource{}}
 	defaults := &tidev1alpha3.StagePolicy{
 		Planning:     &tidev1alpha3.StagePlanningPolicy{Enabled: new(true), Strategy: new("single")},
 		Approval:     &tidev1alpha3.StageApprovalPolicy{Mode: new("automatic")},
 		Verification: &tidev1alpha3.StageVerificationPolicy{Enabled: new(true), Commands: new([]string{}), RequiredArtifacts: new([]string{}), MaxRepairAttempts: new(int32(0)), MaxDuration: &metav1.Duration{Duration: time.Hour}, OnExhaustion: new("escalate")},
 		Integration:  &tidev1alpha3.StageIntegrationPolicy{Enabled: new(true), MaxInfrastructureAttempts: new(int32(3))},
-		Failure:      &tidev1alpha3.StageFailurePolicy{Profile: new("strict")},
 	}
 	applyPolicy(&out, PolicyLayer{Source: PolicySource{Kind: "builtin"}, Policy: defaults})
 	for _, layer := range layers {
@@ -103,9 +101,6 @@ func applyPolicy(out *ResolvedPolicy, layer PolicyLayer) {
 	}
 	if p := layer.Policy.Integration; p != nil {
 		applyIntegration(out, p, layer.Source)
-	}
-	if p := layer.Policy.Failure; p != nil {
-		override(out, &out.Policy.Failure.Profile, p.Profile, "failure.profile", layer.Source)
 	}
 }
 

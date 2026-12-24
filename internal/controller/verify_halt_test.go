@@ -15,10 +15,8 @@ limitations under the License.
 */
 
 // Plan 51-05 Task 1 — tests for VerifyHalt condition vocabulary + shared helpers.
-// Tests: checkVerifyHalt, setVerifyHaltIfNeeded. Mirrors failure_halt_test.go,
-// diverging only where setVerifyHaltIfNeeded's trigger diverges from
-// setFailureHaltIfNeeded's (no FailureProfile gate — the exhaustion trigger
-// lives at the Plan 07 call site, not inside this helper).
+// Tests: checkVerifyHalt, setVerifyHaltIfNeeded. The exhaustion trigger lives
+// at the call site, not inside this helper.
 package controller
 
 import (
@@ -64,17 +62,13 @@ func TestCheckVerifyHalt_FalseForNilProject(t *testing.T) {
 
 // ---------- setVerifyHaltIfNeeded ----------
 
-// Divergence from setFailureHaltIfNeeded: there is no FailureProfile gate.
-// Exhaustion stamps the halt regardless of profile — the exhaustion trigger
-// lives at the Plan 07 call site, not inside this helper.
-func TestSetVerifyHaltIfNeeded_NoFailureProfileGate_StampsUnderStrictProfile(t *testing.T) {
+func TestSetVerifyHaltIfNeeded_StampsCondition(t *testing.T) {
 	s := fakeSchemeWithAll(t)
 	project := &tideprojectv1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{Name: "strict-project", Namespace: "default"},
+		ObjectMeta: metav1.ObjectMeta{Name: "stamped-project", Namespace: "default"},
 		Spec: tideprojectv1alpha3.ProjectSpec{
 			SchemaRevision: "v1alpha3",
 			TargetRepo:     "https://example.com/repo.git",
-			FailureProfile: tideprojectv1alpha3.FailureProfileStrict,
 		},
 	}
 	c := fake.NewClientBuilder().WithScheme(s).
@@ -87,12 +81,12 @@ func TestSetVerifyHaltIfNeeded_NoFailureProfileGate_StampsUnderStrictProfile(t *
 	}
 
 	var got tideprojectv1alpha3.Project
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "strict-project"}, &got); err != nil {
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "stamped-project"}, &got); err != nil {
 		t.Fatalf("get project: %v", err)
 	}
 	cond := meta.FindStatusCondition(got.Status.Conditions, tideprojectv1alpha3.ConditionVerifyHalt)
 	if cond == nil || cond.Status != metav1.ConditionTrue {
-		t.Errorf("expected VerifyHalt=True even under strict profile (no FailureProfile gate); got %v", cond)
+		t.Errorf("expected VerifyHalt=True; got %v", cond)
 	}
 	if cond.Reason != tideprojectv1alpha3.ReasonVerifyExhausted {
 		t.Errorf("expected Reason=%q; got %q", tideprojectv1alpha3.ReasonVerifyExhausted, cond.Reason)

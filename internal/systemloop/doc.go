@@ -48,8 +48,8 @@ limitations under the License.
 //
 // ConditionEvalBudgetHalt (SYS-04) is deliberately NOT part of
 // internal/controller/dispatch_helpers.go's checkDispatchHolds. That
-// function is the shared dispatch-hold chokepoint for BillingHalt,
-// FailureHalt, and VerifyHalt across every planner-tier reconciler and
+// function is the shared dispatch-hold chokepoint for BillingHalt
+// and VerifyHalt across every planner-tier reconciler and
 // TaskReconciler; folding the eval-budget halt in would stop PRODUCTION
 // dispatch whenever the (unrelated) eval-budget pool is exhausted, violating
 // SC4's "exhausting it halts experiments without touching production

@@ -687,8 +687,9 @@ class Qualification:
                     raise
 
     def tide_args(self, *args):
-        return [self.target.tide, '--kubeconfig', self.target.kubeconfig, '--context', self.target.context,
-                '--namespace', self.target.namespace, *args]
+        # A command the product printed already names its namespace.
+        namespace = [] if '--namespace' in args else ['--namespace', self.target.namespace]
+        return [self.target.tide, '--kubeconfig', self.target.kubeconfig, '--context', self.target.context, *namespace, *args]
 
     def helm(self, action, *args, **kwargs):
         return self.call('helm ' + action, [

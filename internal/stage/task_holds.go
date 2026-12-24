@@ -102,7 +102,7 @@ func CheckAncestryExecutionHolds(ancestry *Ancestry) error {
 
 // ExecutionHoldConditions are the condition types that hold execution and
 // withdraw current acceptance until explicitly False.
-var ExecutionHoldConditions = []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionRescopeHold, tidev1.ConditionCulled}
+var ExecutionHoldConditions = []string{tidev1.ConditionBillingHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionRescopeHold, tidev1.ConditionCulled}
 
 // A stale generation does not implicitly resume a durable hold. Unknown hold
 // status is unavailable authority; only explicit False (or no hold) is clear.

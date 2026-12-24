@@ -22,7 +22,7 @@ limitations under the License.
 // D-05: No Job is killed. The halt prevents NEW dispatch; in-flight sessions
 // complete (or fail) naturally.
 //
-// D-06: Recovery is via `tide resume <project> --billing --project-uid <uid>`
+// D-06: Recovery is via `tide resume <project> --namespace <namespace> --billing --project-uid <uid>`
 // (cmd/tide/resume.go), which stamps AnnotationBillingResumedAt (RFC3339) on
 // the Project metadata and sets the condition False. No auto-probe of provider
 // balance.
@@ -92,7 +92,7 @@ func haltProjectOnBillingExhaustion(ctx context.Context, reader client.Reader, s
 		Reason:             tideprojectv1alpha3.ReasonCreditBalanceTooLow,
 		ObservedGeneration: project.Generation,
 		Message: fmt.Sprintf("The provider reported exhausted credit or quota in execution %s. New dispatch is held project-wide; running work settles. "+
-			"Refill the provider account, then run: tide resume %s --billing --project-uid %s", executionID, project.Name, project.UID),
+			"Refill the provider account, then run: tide resume %s --namespace %s --billing --project-uid %s", executionID, project.Name, project.Namespace, project.UID),
 	})
 	return status.Patch(ctx, &project, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 }

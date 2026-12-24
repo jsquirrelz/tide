@@ -11,8 +11,8 @@
   "generationEnvironment": "TIDE_UPDATE_NESTED_OUTCOME_WIRE_GOLDEN=1",
   "archive": {
     "path": "repo.tar.gz",
-    "bytes": 31673,
-    "sha256": "69c3fec67d203a541a03dd14ea16aca558eaf1b28b83dbcdc30748fe19d395b7",
+    "bytes": 31519,
+    "sha256": "27f975358da62f162c5df39a3db08503cda1ddc574a036fc44740e7526fa29de",
     "objects": 66,
     "blobs": 23,
     "nativeReferences": {
@@ -31,8 +31,8 @@
   },
   "wire": {
     "path": "../../../../pkg/dispatch/testdata/stage_nested_outcome_check_wire.json",
-    "bytes": 7811,
-    "sha256": "cf9e8b116713cda090ee544b004a19f417a9a04a3c72fd4ea7cc23bd2688a16a"
+    "bytes": 7669,
+    "sha256": "d50a457ae9559e9c8959e3103ea8d3cff77a6d27b7948e7d00bdfc6b76ca16fa"
   },
   "privateRuntimePacket": "No contents from the earlier blocked private runtime/source publication packet"
 }

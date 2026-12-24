@@ -59,7 +59,7 @@ func TestStagePlanningRequiresContainingApproval(t *testing.T) {
 
 func TestStagePlanningAncestorHoldsAndBudgetHeadroom(t *testing.T) {
 	t.Parallel()
-	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionBudgetBlocked, tidev1.ConditionRescopeHold, tidev1.ConditionCulled, "budget headroom"} {
+	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionBudgetBlocked, tidev1.ConditionRescopeHold, tidev1.ConditionCulled, "budget headroom"} {
 		t.Run(hold, func(t *testing.T) {
 			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "ns", UID: "project-uid"}}
 			outer := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer"}}
@@ -85,7 +85,7 @@ func TestStagePlanningAncestorHoldsAndBudgetHeadroom(t *testing.T) {
 func TestStagePlanningUnknownHolds(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt,
+	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionVerifyHalt,
 		tidev1.ConditionRescopeHold, tidev1.ConditionCulled, tidev1.ConditionBudgetBlocked} {
 		t.Run(hold, func(t *testing.T) {
 			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", UID: "p", Generation: 2}}

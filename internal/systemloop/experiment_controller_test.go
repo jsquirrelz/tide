@@ -242,7 +242,7 @@ var _ = Describe("ExperimentReconciler", func() {
 		Expect(cond).NotTo(BeNil())
 		Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 		Expect(cond.Reason).To(Equal(tideprojectv1alpha3.ReasonEvalBudgetExceeded))
-		Expect(cond.Message).To(ContainSubstring("tide resume proj-exp-exceeded --system exp-exceeded"))
+		Expect(cond.Message).To(ContainSubstring("tide resume proj-exp-exceeded --namespace default --system exp-exceeded"))
 		assertNoEvaluatorJob(string(got.UID))
 
 		// Raise the cap and reconcile repeatedly (simulating the 30s poll
@@ -264,7 +264,7 @@ var _ = Describe("ExperimentReconciler", func() {
 		Expect(stillHalted).NotTo(BeNil())
 		Expect(stillHalted.Status).To(Equal(metav1.ConditionTrue))
 		Expect(stillHalted.Reason).To(Equal(tideprojectv1alpha3.ReasonEvalBudgetExceeded))
-		Expect(stillHalted.Message).To(ContainSubstring("tide resume proj-exp-exceeded --system exp-exceeded"))
+		Expect(stillHalted.Message).To(ContainSubstring("tide resume proj-exp-exceeded --namespace default --system exp-exceeded"))
 
 		assertNoEvaluatorJob(string(got.UID))
 	})

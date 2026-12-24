@@ -539,16 +539,6 @@ spec:
                         - required
                         type: string
                     type: object
-                  failure:
-                    description: StageFailurePolicy governs failure handling, not
-                      accepted child dispositions.
-                    properties:
-                      profile:
-                        enum:
-                        - strict
-                        - conservative
-                        type: string
-                    type: object
                   integration:
                     description: StageIntegrationPolicy does not waive independently
                       required acceptance evidence.

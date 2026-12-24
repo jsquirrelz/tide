@@ -331,6 +331,9 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 			project.Spec.Subagent.Levels.Stage = &tidev1.LevelConfig{Vendor: "openai", Model: "fixture-stage", Image: "example.invalid/planner@sha256:" + strings.Repeat("a", 64)}
 			project.Spec.Subagent.Levels.Task = &tidev1.LevelConfig{Vendor: "openai", Model: "fixture-task"}
 			project.Spec.StageLimits = &tidev1.StageLimits{MaxActiveTasks: new(int32(2)), MaxActiveStages: new(int32(1))}
+			if scenario == "Task executor failed" {
+				project.Spec.StageLimits.MaxActiveTasks = new(int32(3))
+			}
 			if stageRepairScenario(scenario) {
 				v := &tidev1.StageVerificationPolicy{MaxRepairAttempts: new(int32(0)), BudgetCents: new(int64(1000)), Commands: new([]string{"test -s children.json"})}
 				if lateRepairWindowScenario(scenario) || scenario == "Stage quality task" || scenario == "Stage quality bounded" || round {
@@ -370,7 +373,7 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 				}
 			}
 			if scenario == "nested stages" {
-				project.Spec.StageLimits.MaxActiveStages = new(int32(3))
+				project.Spec.StageLimits.MaxActiveStages = new(int32(4))
 			}
 			if round {
 				project.Namespace, project.Labels = filterAdmissionNamespace, nil

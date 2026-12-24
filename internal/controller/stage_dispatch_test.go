@@ -308,11 +308,19 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 	if scenario == "missing Task acceptance contract" {
 		manifest.Children[1].Spec.Verification.GateCommand = ""
 	}
+	if scenario == "Task executor failed" {
+		manifest.Children = append(manifest.Children, stageadmission.ManifestChild[stageadmission.TaskProposal]{ChildKey: "apart", Spec: &stageadmission.TaskProposal{PromptPath: "prompts/apart.md", FilesTouched: []string{"apart.txt"}, DeclaredOutputPaths: []string{"apart.txt"}}})
+		manifest.Children[2].Spec.Verification.GateCommand = "test -f apart.txt"
+	}
+	proposedChildren := len(manifest.Children)
 	wire["manifest"], err = json.Marshal(manifest)
 	Expect(err).NotTo(HaveOccurred())
 	var prompts map[string]string
 	Expect(json.Unmarshal(wire["taskPrompts"], &prompts)).To(Succeed())
 	prompts["prompts/check.md"] = "Check the produced output"
+	if scenario == "Task executor failed" {
+		prompts["prompts/apart.md"] = "Produce unrelated output"
+	}
 	wire["taskPrompts"], err = json.Marshal(prompts)
 	Expect(err).NotTo(HaveOccurred())
 	nested := scenario == "nested stages"
@@ -320,7 +328,9 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 		nestedManifest := stageadmission.ChildManifest[stageadmission.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stageadmission.ManifestChild[stageadmission.StageProposal]{
 			{ChildKey: "work", Spec: &stageadmission.StageProposal{Title: "Build", Goal: "Produce the requested output"}},
 			{ChildKey: "check", Spec: &stageadmission.StageProposal{Title: "Check", Goal: "Check the output", PlanningPrerequisites: []stageadmission.ProposalPrerequisite{{ChildKey: "work", Evidence: "plan"}}, ExecutionDependencies: []stageadmission.ProposalPrerequisite{{ChildKey: "work", Evidence: "accepted"}}}},
+			{ChildKey: "apart", Spec: &stageadmission.StageProposal{Title: "Document", Goal: "Describe the unrelated part"}},
 		}}
+		proposedChildren = len(nestedManifest.Children)
 		wire["manifest"], err = json.Marshal(nestedManifest)
 		Expect(err).NotTo(HaveOccurred())
 		delete(wire, "taskPrompts")
@@ -418,16 +428,16 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 		fault.loseDependencies = true
 		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
 		Expect(errors.Is(err, errStageDependencyLostResponse)).To(BeTrue(), "dependency finalization should expose lost response: %v", err)
-		Expect(fault.childCreates).To(Equal(2))
+		Expect(fault.childCreates).To(Equal(proposedChildren))
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
 		Expect(observed.Status.AdmittedRevision).To(BeNil())
 	}
 	var sealed *tidev1.StageAdmissionRecord
 	if validProposal {
 		if nested {
-			assertPendingNestedStages(ctx, r, observed, fault, false)
+			assertPendingNestedStages(ctx, r, observed, fault, proposedChildren, nil)
 		} else {
-			assertStageTasksPending(ctx, r, observed)
+			assertStageTasksPending(ctx, r, observed, proposedChildren)
 		}
 		fault.loseSeal = true
 		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
@@ -473,10 +483,13 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 		Expect(observed.Status.PendingRevision.Seal).To(BeEmpty())
 		Expect(observed.Spec.Plan.Artifact.ExecutionID).To(Equal(observed.Status.PlannerExecution.ID))
 		Expect(fault.planPatches).To(Equal(1), "lost response retry must not rewrite the plan")
-		Expect(fault.childCreates).To(Equal(2), "lost response retry must not recreate children")
+		Expect(fault.childCreates).To(Equal(proposedChildren), "lost response retry must not recreate children")
 		Expect(fault.dependencyUpdates).To(Equal(1), "lost response retry must not rewrite dependencies")
 		if nested {
-			assertPendingNestedStages(ctx, r, observed, fault, true)
+			assertPendingNestedStages(ctx, r, observed, fault, proposedChildren, func(children map[string]*tidev1.Stage) {
+				r.Deps.SigningKey = key
+				assertStageFailureHoldsOnlyDependents(ctx, r, project, children)
+			})
 		} else {
 			var tasks tidev1.TaskList
 			Expect(k8sClient.List(ctx, &tasks, client.InNamespace(observed.Namespace))).To(Succeed())
@@ -501,7 +514,7 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 
 				}
 			}
-			Expect(matched).To(Equal(2))
+			Expect(matched).To(Equal(proposedChildren))
 			if scenario == "Task hop latency" {
 				assertStageTaskHopLatency(ctx, r, observed, project)
 			} else if scenario == "Task dispatch" || scenario == "Task executor failed" || scenario == "Task integration failure" || scenario == "Task verifier blocked" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) {
@@ -524,16 +537,17 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 }
 
 // Qualify the pending hold, then verify the committed nested seal before cleanup.
-func assertPendingNestedStages(ctx context.Context, r *StageReconciler, parent *tidev1.Stage, fault *stageDispatchLostCreate, admitted bool) {
+// admitted runs against the sealed children by child key; nil means unsealed.
+func assertPendingNestedStages(ctx context.Context, r *StageReconciler, parent *tidev1.Stage, fault *stageDispatchLostCreate, want int, admitted func(map[string]*tidev1.Stage)) {
 	var children tidev1.StageList
 	Expect(k8sClient.List(ctx, &children, client.InNamespace(parent.Namespace))).To(Succeed())
-	matched := 0
+	matched := map[string]*tidev1.Stage{}
 	for n := range children.Items {
 		child := &children.Items[n]
 		if child.Spec.ParentRef.UID != string(parent.UID) {
 			continue
 		}
-		matched++
+		matched[child.Spec.ParentAdmission.ChildKey] = child
 		Expect(string(child.UID)).To(Equal(fault.childUIDs[child.Spec.ParentAdmission.ChildKey]))
 		Expect(child.Spec.ParentAdmission.PlanDigest).To(Equal(parent.Spec.Plan.Digest))
 		Expect(child.Spec.Plan).To(BeNil())
@@ -551,7 +565,7 @@ func assertPendingNestedStages(ctx context.Context, r *StageReconciler, parent *
 			Expect(child.Spec.PlanningPrerequisites).To(BeEmpty())
 			Expect(child.Spec.ExecutionDependencies).To(BeEmpty())
 		}
-		if admitted {
+		if admitted != nil {
 			Expect(r.verifyContainingAdmission(ctx, child)).To(Succeed())
 		} else {
 			request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(child)}
@@ -562,19 +576,51 @@ func assertPendingNestedStages(ctx context.Context, r *StageReconciler, parent *
 			Expect(child.Status.PlannerExecution).To(BeNil())
 		}
 	}
-	if admitted {
-		for n := range children.Items {
-			child := &children.Items[n]
-			if child.Spec.ParentRef.UID != string(parent.UID) {
-				continue
-			}
+	Expect(matched).To(HaveLen(want))
+	Expect(fault.calls).To(Equal(1), "pending children must not create planner Jobs")
+	if admitted != nil {
+		admitted(matched)
+		for _, child := range matched {
 			Expect(k8sClient.Delete(ctx, child)).To(Succeed())
 			_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(child)})
 			Expect(err).NotTo(HaveOccurred())
 		}
 	}
-	Expect(matched).To(Equal(2))
-	Expect(fault.calls).To(Equal(1), "pending children must not create planner Jobs")
+}
+
+// A Stage whose planner Job fails holds the Stage that depends on it. An
+// independent sibling under the same parent still starts its own planner Job.
+func assertStageFailureHoldsOnlyDependents(ctx context.Context, r *StageReconciler, project *tidev1.Project, children map[string]*tidev1.Stage) {
+	GinkgoHelper()
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	project.Spec.Budget.AbsoluteCapCents = 10000
+	Expect(k8sClient.Update(ctx, project)).To(Succeed())
+	reconcile := func(child *tidev1.Stage) {
+		GinkgoHelper()
+		for range 3 {
+			_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(child)})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(child), child)).To(Succeed())
+		}
+	}
+	// Each planner Job must start before it can fail without output.
+	startAndFail := func(child *tidev1.Stage) {
+		GinkgoHelper()
+		reconcile(child)
+		Expect(child.Status.PlannerExecution).NotTo(BeNil(), "Stage %s must plan: %+v", child.Spec.ParentAdmission.ChildKey, child.Status.Conditions)
+		var job batchv1.Job
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: child.Namespace, Name: child.Status.PlannerExecution.JobName}, &job)).To(Succeed())
+		Expect(job.Annotations[stageJobActivatedAnnotation]).To(Equal(string(job.UID)))
+		failStageTaskJobFixture(&job, child.Status.PlannerExecution.DispatchStartedAt, metav1.NewTime(time.Now().UTC().Truncate(time.Second)))
+		reconcile(child)
+		Expect(child.Status.PlannerExecution.State).To(Equal(stageExecutionFailed))
+		Expect(child.Status.PlannerExecution.Settled).To(BeTrue())
+		Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &job, client.PropagationPolicy(metav1.DeletePropagationBackground)))).To(Succeed())
+	}
+	startAndFail(children["work"])
+	reconcile(children["check"])
+	Expect(children["check"].Status.PlannerExecution).To(BeNil(), "a dependent Stage must hold after its prerequisite fails")
+	startAndFail(children["apart"])
 }
 
 // Observe the seal published by normal reconciliation; Task execution remains held.
@@ -677,7 +723,7 @@ func assertStageTaskApprovalTransitions(ctx context.Context, parent *tidev1.Stag
 	Expect(meta.IsStatusConditionTrue(task.Status.Conditions, "ContainingApprovalReady")).To(BeTrue(), "automatic policy ignores historical approval")
 }
 
-func assertStageTasksPending(ctx context.Context, r *StageReconciler, parent *tidev1.Stage) {
+func assertStageTasksPending(ctx context.Context, r *StageReconciler, parent *tidev1.Stage, want int) {
 	tr := &TaskReconciler{Client: k8sClient, StageWorkspaceRoot: r.WorkspaceRoot, Deps: TaskReconcilerDeps{CompletionReader: k8sClient}}
 	// Dispatch of a Task whose parent has not sealed its revision holds without
 	// the Project Lease. Siblings that took it to learn this re-took it on every
@@ -718,7 +764,7 @@ func assertStageTasksPending(ctx context.Context, r *StageReconciler, parent *ti
 		Expect(waiting.Reason).To(Equal("ParentRevisionUnsealed"))
 		Expect(task.Status.StageExecution).To(BeNil())
 	}
-	Expect(matched).To(Equal(2))
+	Expect(matched).To(Equal(want))
 	Expect(projectLeaseVersion(ctx, GinkgoT(), k8sClient, &project)).To(Equal(leaseVersion), "a Task of an unsealed parent claimed the Project Lease")
 	Expect(testutil.ToFloat64(acquisitions)).To(Equal(acquired), "a Task of an unsealed parent acquired the Project Lease")
 }

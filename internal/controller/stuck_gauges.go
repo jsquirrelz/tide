@@ -42,7 +42,6 @@ const stuckRefreshInterval = 30 * time.Second
 // blockedReason labels, kept in one place so the gauge and its alerts agree.
 const (
 	reasonBillingHalt = "billing_halt"
-	reasonFailureHalt = "failure_halt"
 	reasonVerifyHalt  = "verify_halt"
 	reasonBudgetBlock = "budget_blocked"
 )
@@ -57,7 +56,7 @@ func newStuckTally() stuckTally {
 	// rather than vanishing. A disappearing series leaves the last value on
 	// the alerting side, which would keep a resolved block firing forever.
 	tally := stuckTally{projectsBlocked: map[string]int{}}
-	for _, reason := range []string{reasonBillingHalt, reasonFailureHalt, reasonVerifyHalt, reasonBudgetBlock} {
+	for _, reason := range []string{reasonBillingHalt, reasonVerifyHalt, reasonBudgetBlock} {
 		tally.projectsBlocked[reason] = 0
 	}
 	return tally
@@ -72,7 +71,6 @@ func (t stuckTally) countProjectHolds(projects []tideprojectv1alpha3.Project) {
 		project := &projects[i]
 		for condition, reason := range map[string]string{
 			tideprojectv1alpha3.ConditionBillingHalt:   reasonBillingHalt,
-			tideprojectv1alpha3.ConditionFailureHalt:   reasonFailureHalt,
 			tideprojectv1alpha3.ConditionVerifyHalt:    reasonVerifyHalt,
 			tideprojectv1alpha3.ConditionBudgetBlocked: reasonBudgetBlock,
 		} {

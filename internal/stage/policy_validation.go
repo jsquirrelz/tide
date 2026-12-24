@@ -60,9 +60,6 @@ func ValidatePolicy(policy *tidev1.StagePolicy) error {
 			return fmt.Errorf("integration.maxInfrastructureAttempts must be one through three")
 		}
 	}
-	if p := policy.Failure; p != nil {
-		return policyEnum("failure.profile", p.Profile, "strict", "conservative")
-	}
 	return nil
 }
 

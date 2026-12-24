@@ -33,11 +33,11 @@ func TestDecodeAuthoredProposalsExcludeRuntimeFields(t *testing.T) {
 	if _, err := DecodeTaskProposals([]byte(task), func(*TaskProposal) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{`"projectRef":{}`, `"parentRef":{}`, `"parentAdmission":{}`, `"metadata":{}`, `"status":{}`, `"culled":{}`} {
+	for _, field := range []string{`"projectRef":{}`, `"parentRef":{}`, `"parentAdmission":{}`, `"metadata":{}`, `"status":{}`, `"culled":{}`, `"policy":{"failure":{"profile":"strict"}}`} {
 		t.Run("stage "+field, func(t *testing.T) {
 			raw := strings.Replace(stage, `"title":"Ship"`, `"title":"Ship",`+field, 1)
 			if got, err := DecodeStageProposals([]byte(raw), func(*StageProposal) error { return nil }); got != nil || err == nil {
-				t.Fatal("accepted planner-authored runtime identity")
+				t.Fatal("accepted a removed or planner-authored runtime field")
 			}
 		})
 	}

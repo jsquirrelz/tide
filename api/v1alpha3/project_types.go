@@ -656,17 +656,6 @@ type ProjectSpec struct {
 	// +optional
 	Git *GitConfig `json:"git,omitempty"`
 
-	// FailureProfile controls how a task execution failure affects non-dependent
-	// work in later waves. strict (default): non-dependents continue dispatching
-	// (enforced automatically by the indegree model — a failed task never reaches
-	// Succeeded, so only its dependents are blocked). conservative: first failure
-	// stamps ConditionFailureHalt and halts all new dispatch project-wide until
-	// `tide resume --retry-failed` is run.
-	// +kubebuilder:validation:Enum=strict;conservative
-	// +kubebuilder:default=strict
-	// +optional
-	FailureProfile FailureProfileType `json:"failureProfile,omitempty"`
-
 	// Fanout declares the cost/OOM rails for the tidepool fan-out primitive
 	// (Phase 56 FAN-02) — the precedence-chain source every fan-out
 	// dispatch site resolves against, mirroring how Subagent/Verification

@@ -93,7 +93,7 @@ func assertTaskInputDecoding(t *testing.T, input *TaskInput) {
 			case "revision":
 				copy.Spec.StageRef.Revision++
 			case "policy":
-				copy.Policy.Policy.Failure.Profile = new("conservative")
+				copy.Policy.Policy.Integration.Enabled = new(false)
 			case "image":
 				copy.Image = "example.invalid/executor:latest"
 			case "caps":
