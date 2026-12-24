@@ -260,5 +260,10 @@ jobs:
       - name: Build tide-langgraph-verifier image (D-05/D-10)
         run: make docker-build-langgraph-verifier
 
+      # Ubuntu 24.04 denies unprivileged user namespaces through AppArmor; the
+      # image's command sandbox requires them (docs/command-isolation.md).
+      - name: Permit unprivileged user namespaces on this runner
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Adversarial read-only behavioral test (EVAL-01 / D-09b)
         run: make test-verifier-readonly

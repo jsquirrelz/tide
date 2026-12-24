@@ -341,7 +341,7 @@ class AbsoluteBackendBounds(unittest.TestCase):
  def test_all_constituents_share_one_deadline(self):
   from unittest.mock import patch
   class Transport(run.Processes):
-   def __init__(self):super().__init__();self.now=time.monotonic();self.bounds=[];self.actions=[]
+   def __init__(self):super().__init__();self.now=int(time.monotonic());self.bounds=[];self.actions=[]
    def clock(self):return self.now
    def call(self,args,**kw):
     self.check();self.bounds.append(self.deadline);self.actions.append(args)

@@ -18,6 +18,8 @@ The image includes Bubblewrap. Linux and the container runtime must permit unpri
 
 Docker's default seccomp policy blocks namespace creation in the tested environment. The local proof below relaxes seccomp for that disposable container only. Production needs a reviewed runtime/seccomp policy permitting the required namespace operations; do not copy `seccomp=unconfined` into a deployment as an installation default. TIDE does not modify node policy or chart security defaults. Prove startup and command isolation on the intended worker nodes before upgrading the runtime image.
 
+Nodes with AppArmor add two conditions. Ubuntu 24.04 denies unprivileged user namespaces while `kernel.apparmor_restrict_unprivileged_userns` is 1, and a container runtime's default AppArmor profile can deny the sandbox's mounts. The startup probe fails closed in both cases; the node administrator decides whether to permit them.
+
 `/proc` is hidden because mounting a new proc filesystem beneath a container runtime's masked proc paths can fail. Programs requiring proc introspection are currently unsupported. Git and a standard-library Go test pass the container probe; this is not a compatibility claim for every build system. Go gets an explicit GOROOT. Temporary directories and build caches are private to each command and disappear afterward; account for repeated builds in workload measurements.
 
 The PID namespace is torn down when the command ends or times out, including background children. Filesystem isolation does not authenticate model claims: verify outputs independently, and keep accepted memory and trusted receipts outside agent-controlled storage. Custom runtime images require their own equivalent isolation proof.

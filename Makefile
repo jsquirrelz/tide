@@ -353,6 +353,12 @@ conformance-provider: ## Live three-leg provider conformance (verifier golden ve
 .PHONY: lint
 lint: demo-fixture golangci-lint verify-dag-imports verify-dispatch-imports verify-import-firewall ## Run golangci-lint linter + import firewalls
 	"$(GOLANGCI_LINT)" run
+	@# A non-Linux host never type-checks the _linux.go files, which CI does lint.
+	@if [ "$$(go env GOOS)" != linux ]; then \
+		dirs="$$(git ls-files '*_linux.go' | xargs -n1 dirname | sort -u | sed 's|^|./|')"; \
+		echo "GOOS=linux golangci-lint run $$dirs"; \
+		GOOS=linux "$(GOLANGCI_LINT)" run $$dirs; \
+	fi
 
 .PHONY: lint-fix
 lint-fix: demo-fixture golangci-lint ## Run golangci-lint linter and perform fixes

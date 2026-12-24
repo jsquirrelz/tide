@@ -31,7 +31,7 @@ func stampOf(info os.FileInfo) (nativeStamp, bool) {
 	if !ok {
 		return nativeStamp{}, false
 	}
-	return nativeStamp{dev: uint64(st.Dev), ino: uint64(st.Ino), mode: uint32(st.Mode), size: info.Size(), mtime: st.Mtim.Nano(), ctime: st.Ctim.Nano()}, true
+	return nativeStamp{dev: st.Dev, ino: st.Ino, mode: st.Mode, size: info.Size(), mtime: st.Mtim.Nano(), ctime: st.Ctim.Nano()}, true
 }
 
 // nativeSettleWindowFor is the settle window of the filesystem holding root.
