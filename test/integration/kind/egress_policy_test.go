@@ -141,7 +141,7 @@ func TestEgressPolicyBoundary(t *testing.T) {
 	// fail for the wrong reason, and a test that cannot distinguish
 	// "blocked by policy" from "proxy not up" proves nothing.
 	if err := egressWaitDeploymentReady(ctx, kubeconfig, kindControllerNamespace, egressDeploymentName, 90*time.Second); err != nil {
-		t.Fatalf("%s Deployment did not become Ready: %v", egressDeploymentName, err)
+		t.Fatalf("%s Deployment did not become Ready: %v\n%s", egressDeploymentName, err, egressProxyDiagnostics(kubeconfig))
 	}
 
 	egressCreateProbePod(t, ctx, kubeconfig)
@@ -235,6 +235,61 @@ func TestEgressPolicyBoundary(t *testing.T) {
 			t.Fatalf("expected the loopback sidecar's response body %q, got %q", egressLoopbackOKResponse, stdout)
 		}
 	})
+}
+
+// egressProxyDiagnostics describes the proxy pods and returns their logs,
+// including a crashed container's previous run. The suite deletes the cluster
+// before a workflow's own log collection step runs.
+func egressProxyDiagnostics(kubeconfig string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	selector := "control-plane=egress-proxy"
+	var b strings.Builder
+	for _, args := range [][]string{
+		{"describe", "pods", "-l", selector},
+		{"logs", "-l", selector, "--tail=50"},
+		{"logs", "-l", selector, "--tail=50", "--previous"},
+	} {
+		args = append([]string{"--kubeconfig", kubeconfig, "-n", kindControllerNamespace}, args...)
+		out, err := exec.CommandContext(ctx, "kubectl", args...).CombinedOutput()
+		fmt.Fprintf(&b, "=== kubectl %s (err=%v)\n%s\n", strings.Join(args[4:], " "), err, out)
+	}
+	return b.String()
+}
+
+// TestEgressProxyBoundsItsDescriptorTable runs the image under a high open-file
+// limit. Squid reserves memory per permitted descriptor, so inheriting a
+// runtime's limit near 2^30 kills it before it listens.
+func TestEgressProxyBoundsItsDescriptorTable(t *testing.T) {
+	if os.Getenv("SKIP_KIND_TESTS") == "true" || testing.Short() {
+		t.Skip("skipping Docker-backed proxy image test")
+	}
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker not found in PATH")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "docker", "run", "-d", "--ulimit", "nofile=1048576:1048576",
+		"ghcr.io/jsquirrelz/tide-egress-proxy:test").Output()
+	if err != nil {
+		t.Fatalf("start the proxy image: %v", err)
+	}
+	id := strings.TrimSpace(string(out))
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", id).Run() })
+
+	const available = "file descriptors available"
+	var logs string
+	for !strings.Contains(logs, available) {
+		if ctx.Err() != nil {
+			t.Fatalf("squid never reported its descriptor limit:\n%s", logs)
+		}
+		time.Sleep(200 * time.Millisecond)
+		raw, _ := exec.CommandContext(ctx, "docker", "logs", id).CombinedOutput()
+		logs = string(raw)
+	}
+	if !strings.Contains(logs, "With 65536 "+available) {
+		t.Fatalf("squid must cap its descriptor table at 65536 under a 1048576 limit:\n%s", logs)
+	}
 }
 
 // egressEnsureKindCluster creates the shared kind cluster if it does not

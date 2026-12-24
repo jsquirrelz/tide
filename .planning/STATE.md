@@ -1,11 +1,11 @@
 ---
 gsd_state_version: 1.0
 milestone: v1.0.10
-milestone_name: King Tide
-status: Paused after verified reduce settlement; receipt completeness and shared recovery classification remain open
-stopped_at: User-requested pause after 971f260e; resume from HANDOFF.json and .continue-here.md
-last_updated: "2026-09-10T22:21:35Z"
-last_activity: 2026-09-10 — Reduce settlement committed as 971f260e; Go/race/lint/chart checks passed; handoff preserves F-67/F-68/F-70 and M0–M3
+milestone_name: milestone
+status: completed
+stopped_at: context exhaustion at 75% (2026-09-12)
+last_updated: "2026-09-12T21:00:39.811Z"
+last_activity: 2026-09-12 — combined negative/limit matrix (29 records), stale-registrar fencing + cold trust replacement with a second full dispatch (27 records), and the approved public documentation server live through the shipped path (19 records) all passed on owned Kind/Cilium clusters
 progress:
   total_phases: 13
   completed_phases: 13
@@ -16,11 +16,26 @@ progress:
 
 # Project State
 
-User requested a pause after wrapping up the current work. The verified code
-checkpoint is `971f260e`; resume context is in
-[.continue-here.md](.continue-here.md) and the local, Git-ignored `HANDOFF.json`.
-Continue implementation when the user
-resumes. The long-horizon goal is incomplete and production remains BLOCKED.
+## Latest continuation — 2026-10-20
+
+Quick task 261020-ssx delivers bounded canonical Task proof reuse within one synchronous native observation, with measured admission of 26.818 → 18.237 seconds and fresh authority checks preserved. Required lint-fix and normal make test pass; the unchanged acceptance regression passes. Both exact full race groups ran on final source. Both groups timed out: Stage left 21 tests unstarted and controller left 140. Full race qualification remains incomplete. See [source delivery](quick/261020-ssx-measure-and-reduce-outcome-admission-lat/261020-ssx-SUMMARY.md) and [current qualification](../docs/design/tide-reimagined/development-qualification.md). No acceptance requirement is completed. Next work must close remaining source qualification and local runtime/workbench requirements without increasing original watchdogs or weakening authority. No runtime change was made; unrelated work is preserved. Runtime images have not been updated to this source.
+
+All continuation blocks below are historical. Historical milestone percentages do not describe Stage adoption completion.
+
+## Latest continuation — 2026-09-13
+
+F-92 verifier admission is fixed and passed mutation, race, unit, lint and the
+live Kind cap/panel/tournament/filter checks. Full integration lap 18 is RED:
+MAKE_EXIT=2, Kind 36/37, with the chaos-resume release-writer helper failure
+tracked as F-93. Next action is to preserve that Job's terminal status before
+TTL/namespace cleanup and diagnose it. Read [.continue-here.md](.continue-here.md)
+and [F-93](debug/chaos-release-writer.md). Production remains BLOCKED.
+The older milestone/accounting status below is historical.
+
+F-68 now binds single-executor/planner receipts to original dispatch Jobs,
+preserves usage independently of outcome parsing and retries ambiguous/API
+evidence. F-67 shared obligation accounting and retained acknowledgements remain. The active task and production qualification remain incomplete.
+Continue from [.continue-here.md](.continue-here.md).
 
 ## Project Reference
 
@@ -31,20 +46,20 @@ See: .planning/PROJECT.md (updated 2026-08-14)
 
 Active accounting prerequisite: [260910-jvl](quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-SUMMARY.md). All production charge sites now use recoverable acknowledgements; no additive `RollUpUsage` caller remains. Child planners, Task executor/verifier, higher-level verifiers and judge/filter/tournament paths are migrated. Judge Jobs share executor settlement; filter/tournament aggregates have a finite reduce marker separate from merge execution. Latest evidence: 38 reduce handler cases, 12 interrupted-write cases, legacy/attempt fences, actual API pending recovery, required Go lint/unit-envtest, race checks and generated Helm CRDs passed. Legacy winner markers without billing acknowledgement and missing persisted panel usage stop for reconciliation. F-63 remains open for complete recovery, not charge-site migration.
 
-F-67 remains open. Startup gates all five reconcilers and shared admission until an uncached reservation snapshot is published; failed reads stop startup. F-69 fixed partial group snapshots with a locked map. Recovery still uses the insufficient active-Job filter. One shared classifier must represent queued/completed-unsettled Jobs, acknowledged charges, derived keys and original Project scope across startup, endpoint admission and subtree views.
+F-67 shared obligation classification is implemented across startup, endpoint admission and subtree accounting. Original Project scope and derived keys survive atomic publication; queued/completed-unsettled Jobs remain reserved and acknowledged Jobs are excluded. Failed reads and ambiguous legacy evidence keep recovery closed. Local verification is recorded in the active task; combined restart qualification remains open.
 
-F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Remaining planner/reduce receipt collection, unbound single/tournament readers, changed panel configuration and Job/receipt retention can still lose evidence before settlement. Historical Project attribution remains an unconfirmed risk.
+F-68 remains open. Task panels bind current terminal Job UIDs to controlling Pods and preserve each readable usage; 54 handler cases and ownership/overflow checks passed. Higher-level missing verifier receipts retain the uncached original Job estimate, and transport failures retry. Filter/tournament collectors now have 30 passing receipt, ownership, transport, known-zero and dissent cases; required lint and full Go checks pass. Single-executor/planner and single-verifier readers now bind original Jobs; Task verifier cohort configuration is now pinned and locally verified; source-lifetime receipt retention is now implemented and locally verified. Shared panel metadata/ownership completeness is also verified. Tournament configuration is now pinned and locally verified. Filter/tournament runtime qualification is COMPLETE on the F-73 manager: both happy-path baselines and both `--round-recovery` fault matrices passed on owned clusters (held panel-landing, interrupted settlement, receipt loss with the missing seat as one unknown estimate, blocked unavailable-outcome candidate, restart-no-recharge). Historical Project attribution remains an unconfirmed risk.
 
-F-70 records a source-level filter-regeneration recovery gap: parent iteration, next-round creation and old-reduce parking need a bounded decision checkpoint and interrupted-write qualification. Higher-level terminal/loop/halt recovery remains separately open. Combined runtime recovery still needs qualification with rebuilt images. Turbovec remains an optional future memory-index experiment.
+F-70 is FIXED and RUNTIME-QUALIFIED: filter regeneration persists a bounded per-attempt decision checkpoint (regenerate-with-round or exhaust) on the reduce CR before the seam iteration advances; recovery replays it idempotently, adopts demonstrable legacy rounds, and holds only ambiguous legacy evidence. Four interrupted-write regressions proved RED against the prior permanent hold, and the owned-cluster `--regen-recovery` lap proved the full cycle live (held decision across a manager restart, replayed round, regeneration winner, no-change final restart). Higher-level terminal/loop/halt recovery remains separately open. Turbovec remains an optional future memory-index experiment.
 
-Combined qualification remains active in [260910-hvk](quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-SUMMARY.md). Previous 47-check component evidence remains recorded in [260910-gsp](quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/260910-gsp-SUMMARY.md). See [qualification](../docs/mcp-qualification.md), [findings](../docs/development-findings.md) and [M0–M3](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
+Combined qualification is COMPLETE in [260910-hvk](quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-SUMMARY.md). Previous 47-check component evidence remains recorded in [260910-gsp](quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/260910-gsp-SUMMARY.md). See [qualification](../docs/mcp-qualification.md), [findings](../docs/development-findings.md) and [M0–M3](../docs/mcp-memory-design.md). Gateway policy and memory retain separate lifecycles.
 
 ## Current Position
 
 Phase: Milestone v1.0.10 complete
 Plan: —
-Status: Paused in quick task 260910-jvl, Task 2 of 3; combined qualification, M0–M3 and production recovery remain open
-Last activity: 2026-09-10 — Verified reduce migration committed; user-requested handoff records receipt completeness, shared classifier and outcome/combined recovery
+Status: Stage adoption INCOMPLETE; quick261020-ssx source improvement delivered; normal/lint PASS; complete race qualification remains INCOMPLETE; production gates remain separate.
+Last activity: 2026-10-20 — quick261020-ssx source optimization delivered; normal/lint pass; complete race qualification and full Stage adoption remain incomplete.
 
 ## Performance Metrics
 
@@ -123,6 +138,45 @@ Decisions are logged in PROJECT.md Key Decisions table.
 
 | # | Description | Date | Commit | Directory | Status |
 |---|-------------|------|--------|-----------|--------|
+| 261020-ssx | Reduce measured outcome admission with bounded immutable Task proof reuse | 2026-10-20 | 8efeb56f;22c48b3a;bb745a43;be544f8e | [261020-ssx](quick/261020-ssx-measure-and-reduce-outcome-admission-lat/) | SOURCE DELIVERED; measured 26.818 → 18.237s; normal/lint PASS; complete race qualification and adoption INCOMPLETE |
+| 261020-m9s | Qualify Linux race environment and reproduce original outcome admission failure | 2026-10-20 | 8288821f source; dated evidence | [261020-m9s](quick/261020-m9s-qualify-the-complete-stage-race-groups-o/) | COMPLETE diagnostic; Linux control PASS, reference FAIL, both full groups NOT RUN; full adoption open |
+| 261020-ls3 | Profile one native outcome admission test without changing timing or authority semantics | 2026-10-20 | 199bb40e source; dated evidence | [261020-ls3](quick/261020-ls3-profile-the-reproducible-native-outcome-/) | COMPLETE profile; selected test PASS, cumulative hotspots measured; original full-race failures and boundary uncertainty retained |
+| 261020-kfn | Requalify complete Stage and Stage/Native controller race groups with corrected Go temp environment | 2026-10-20 | 7d83fa3b source; dated evidence | [261020-kfn](quick/261020-kfn-diagnose-and-requalify-full-stage-and-co/) | COMPLETE diagnostic; both race gates INCOMPLETE at original watchdogs, controller timing assertions; full adoption open |
+| 261020-jo7 | Verify normal test environment and preserve actual Go1.26 TempDir permission provenance | 2026-10-20 | 1d19e64d source; dated evidence | [261020-jo7](quick/261020-jo7-verify-the-normal-test-gate-outside-sand/) | COMPLETE scoped normal gate PASS; 47 packages (24 new/23 cached), both recipes/coverage merge; full adoption open |
+| 261019-uix | Instrument admission and qualify an isolated local fixture; preserve stopped resources and failed capture | 2026-10-20 | e88a060e timing; fc6f4f2a source; dated evidence | [261019-uix](quick/261019-uix-instrument-admission-latency-and-qualify/) | COMPLETE scoped diagnostic; two native PASS, corrected timing PASS; same-depth only; normal/full adoption INCOMPLETE |
+| 261008-8ld | Approved capacity/recovery; canonical parser build/install and original runtime/browser qualification | 2026-10-12 | b214e39b plan; a3a8f132 build; dated terminal receipt | [261008-8ld](quick/261008-8ld-build-canonical-changed-stage-parser-man/) | COMPLETE delivery; runtime/native FAIL, scoped browser PASS; full adoption INCOMPLETE |
+| 261012-f97 | Measure and reduce full dependent Task-check admission with fresh native fencing | 2026-10-12 | 9b1b0efb RED; 810b3c8a GREEN; 5b1cab3f integration | [261012-f97](quick/261012-f97-measure-and-reduce-full-dependent-task-c/) | COMPLETE source; deployment NOT RUN; full adoption INCOMPLETE |
+| 261012-ie2 | Canonical dependent Task-check build and sole original runtime/browser qualification | 2026-10-12 | fd0924aa plan;13291c28 leader clarification;6bd320bf RUNNING receipt;dated terminal receipt | [261012-ie2](quick/261012-ie2-build-canonical-dependent-task-check-can/) | COMPLETE delivery; runtime/native FAIL; full browser session failures retained; full adoption INCOMPLETE |
+| 261012-l54 | Recover original expired suspended Task executors and diagnose complete admission | 2026-10-12 | 4bdbe7eb RED;1379b674 GREEN;3046d614 integration | [261012-l54](quick/261012-l54-measure-complete-stage-task-executor-adm/) | COMPLETE source delivery; per-callback measurement partial; runtime/A02 FAIL unchanged; full adoption INCOMPLETE |
+| 261012-o6q | Suppress proven held Stage and Task condition churn with native authority preserved | 2026-10-12 | fc039d54 RED;63741d1d GREEN;2204bbce integration | [261012-o6q](quick/261012-o6q-prove-and-suppress-self-induced-stage-an/) | COMPLETE source delivery; two required race groups FAIL, exact-base reproduced; runtime/browser unqualified; full adoption INCOMPLETE |
+| 261012-s7o | Canonical expiry/condition candidate and sole original runtime/native/browser qualification | 2026-10-13 | 5b972c98 plan; a11096fa RUNNING receipt; dated terminal receipt | [261012-s7o](quick/261012-s7o-build-canonical-expiry-and-condition-sta/) | COMPLETE delivery; original runtime/native FAIL; scoped browser PASS and failures retained; full adoption INCOMPLETE |
+| 261019-ovw | Execute approved CPU diagnostic; preserve baseline failure and fix observed collector defects | 2026-10-19 | 39c7d34a source; dated runtime receipt | [261019-ovw](quick/261019-ovw-execute-approved-exact-two-fresh-serial-/) | Baseline FAIL; comparison NOT RUN, no canonical quiet; full adoption INCOMPLETE |
+| 261019-7q1 | Deliver executable canonical native audit and guarded fresh CPU comparison preparation | 2026-10-19 | 3b8a58ac source;8a2f3399 integration;dated receipt | [261019-7q1](quick/261019-7q1-prepare-executable-fresh-canonical-cpu-c/) | COMPLETE preparation; bounded diagnostic ready pending CPU approval; broad gates outstanding; runtime/quota NOT RUN; adoption INCOMPLETE |
+| 261019-754 | Recover current retained cluster and safe fixture/effective-config inputs | 2026-10-19 | 6e7698a8 plan; current recovery evidence | [261019-754](quick/261019-754-revalidate-retained-local-tide-cluster-r/) | COMPLETE scoped read-only recovery; effective/runtime gates open; quota NOT RUN; adoption INCOMPLETE |
+| 261013-582 | Guard phase evidence writes and preserve exact reconstruction | 2026-10-19 | 1d845900 plan; offline receiver evidence | [261013-582](quick/261013-582-correct-fresh-qualification-phase-eviden/) | PARTIAL historical proof; offline34-test contribution DELIVERED; runtime/quota NOT RUN; adoption INCOMPLETE |
+| 261013-4gw | Prepare exact fresh serial CPU comparison and identify gating gaps | 2026-10-13 | 38a073cd plan; preparation receipt | [261013-4gw](quick/261013-4gw-prepare-exact-two-fresh-serial-2cpu-vers/) | COMPLETE evidence/gap delivery; operational preparation BLOCKED; quota/runtime NOT RUN; adoption INCOMPLETE |
+| 261013-3cm | Measure shared cluster API/native reads and resource limits | 2026-10-13 | b3f0c7c5 plan; diagnostic receipt | [261013-3cm](quick/261013-3cm-measure-shared-local-cluster-api-and-nat/) | COMPLETE diagnostic delivery; production unchanged; full adoption INCOMPLETE; separate quota approval required |
+| 261012-ux8 | Complete Task executor/check admission diagnostics with unchanged production | 2026-10-13 | a9a4e9ec plan;749a4af1 tests;f4385185 integration | [261012-ux8](quick/261012-ux8-prove-complete-stage-task-executor-and-i/) | COMPLETE diagnostic delivery; production unchanged; required race/runtime/browser FAIL retained; full adoption INCOMPLETE |
+| 261008-324 | Measure complete outcome admission and combine fresh-payload Stage JSON inspection; preserve independent financial/Job authority | 2026-10-08 | c9052519, 1e39a5ab; merge fe5d047b | [261008-324](quick/261008-324-measure-and-correct-the-complete-stage-o/) | COMPLETE source qualification delivery; controller race FAIL, source not deployed, A02/adoption unqualified |
+| 261007-wzl | Build/import changed canonical manager/dashboard; parent-owned unchanged bounded runtime, deployed browser and preservation | 2026-10-08 | cfb97890 plan; runtime/browser receipt | [261007-wzl](quick/261007-wzl-build-canonical-changed-stage-manager-in/) | COMPLETE qualification delivery; original runtime FAIL, full A02/adoption unqualified |
+| 261007-syg | Diagnose measured retained outcome preparation; preserve current authority, clocks and conservative recovery; qualify affected source | 2026-10-08 | 0c8163cf, 4e5185dd; merge 483b92b3 | [261007-syg](quick/261007-syg-diagnose-and-correct-stage-admission-pre/) | COMPLETE source slice; broader race FAIL, source not deployed, A02/adoption unqualified |
+| 261007-qdh | Build/import clean canonical candidates and observe unchanged original concurrent acceptance with deployed browser/preservation | 2026-10-07 | 0c4d897d plan; runtime/browser receipt | [261007-qdh](quick/261007-qdh-build-and-install-clean-stage-candidates/) | COMPLETE qualification delivery; original runtime FAIL, full A02/adoption unqualified |
+| 261007-pkc | Qualify isolated host-backed Kind containerd/PVC storage and one bounded restart without shared Docker changes | 2026-10-07 | 978636e7 plan; storage receipt | [261007-pkc](quick/261007-pkc-qualify-a-bounded-host-backed-kind-stora/) | COMPLETE infrastructure only; candidate/A02/adoption unqualified |
+| 261007-ok6 | Preserve keyboard tree collapse across polling and control selection/log/activity announcements | 2026-10-07 | 435b8899, f65f1f9b | [261007-ok6](quick/261007-ok6-preserve-workbench-keyboard-tree-collaps/) | COMPLETE scoped fix/browser; full A17/adoption unqualified |
+| 261007-myf | Resolve legacy Workbench Project links through authoritative inventory without identity reassignment | 2026-10-07 | c066afd2, 2ff3fa12 | [261007-myf](quick/261007-myf-resolve-legacy-workbench-project-links-t/) | COMPLETE scoped fix/browser; full adoption unqualified |
+| 260910-jvl | Harden cross-object usage settlement; F-66..F-73 fixes; filter/tournament + regen runtime qualification | 2026-09-12 | e5929136, 9cfc99c4, b73730a5, 67ffd860 | [260910-jvl](quick/260910-jvl-harden-cross-object-usage-settlement-and/) | COMPLETE; production BLOCKED |
+| 260910-hvk | Combined manager/MCP qualification: negative/limit matrix, trust replacement, public third-party | 2026-09-12 | f35f38ab, 4009d249, f0696b61, be8eb591 | [260910-hvk](quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/) | COMPLETE; production BLOCKED |
+| 260912-kzu | Memory M2: independent scoped service, deterministic handoff, executor recall, 31-record lap | 2026-09-12 | aa45b298, 2593a383, 5ac56fd3, 00f0fed6, 2aea16c1 | [260912-kzu](quick/260912-kzu-implement-memory-m2-handoff-and-recall/) | COMPLETE; production BLOCKED |
+| 260912-mq2 | Physical etcd recovery drill (27 records) + M3 comparison harness dry run | 2026-09-12 | 4145c14a, a51b95b3, 879be0b8 | [260912-mq2](quick/260912-mq2-etcd-recovery-drill-and-m3-harness-dry-run/) | COMPLETE; production BLOCKED |
+| 260912-jgn | Root-fix ascent wedge (completion-Job absence retryable-forever) + integration tier green end-to-end | 2026-09-12 | 1f66c156, d96cf2b4, 9211df9a | [260912-jgn](quick/260912-jgn-completion-job-gone-ascent-wedge/) | COMPLETE; production BLOCKED |
+| 260912-att | Ancestor identity fence (F-74): project-uid anchor + fenced resolvers + CEL parent-ref immutability | 2026-09-13 | 6738e57b | [260912-att](quick/260912-att-ancestor-identity-fence/) | COMPLETE; production BLOCKED |
+| 260912-mwr | Atomic exhaustion writes (F-75): phase + ConditionFailed + ExitReason in one status patch at every level | 2026-09-13 | b2d186c3 | [260912-mwr](quick/260912-mwr-atomic-exhaustion-writes/) | COMPLETE; production BLOCKED |
+| 260913-pyl | Kind import specs no longer leak project.yaml into the repo tree (CLI CWD write contract preserved) | 2026-09-13 | b716654a | [260913-pyl](quick/260913-pyl-import-envelopes-cwd-leak/) | COMPLETE; production BLOCKED |
+| 260913-ppr | Production posture (F-76/F-77): chart budget caps enforced, metrics TLS, watchNamespace cache scoping, readyz cache-sync, completion-absence terminal at reader boundary | 2026-09-13 | c053c6a8 | [260913-ppr](quick/260913-ppr-production-posture/) | COMPLETE; backlog recorded in [posture-backlog-260913](posture-backlog-260913.md); production BLOCKED |
+| 260913-vhl | Blocked level-verify verdicts held, never laundered into Complete/published (F-78) + planner-level `tide resume` recovery | 2026-09-13 | 569177ad | [260913-vhl](quick/260913-vhl-verify-halt-laundering/) | COMPLETE; production BLOCKED |
+| 260913-wav | Interrupted wave approval self-heals instead of stranding Tasks (F-79) | 2026-09-13 | ff99f3ce | [260913-wav](quick/260913-wav-wave-approval-strand/) | COMPLETE; production BLOCKED |
+| 260913-jdg | Reduce judge re-adopts its in-flight Job instead of double-dispatching (F-80) | 2026-09-13 | c324c616 | [260913-jdg](quick/260913-jdg-duplicate-judge-dispatch/) | COMPLETE; production BLOCKED |
+| 260913-est | Receipt reads tolerate the absent reservation label disabled pre-charge produces (F-81) | 2026-09-13 | f852476b | (folded into posture backlog) | COMPLETE; production BLOCKED |
 | 260910-fr2 | Refresh evidence and qualify checked MCP configuration/collector lifecycle | 2026-09-10 | 440845f5, 7d3ef131 | [260910-fr2](quick/260910-fr2-refresh-mcp-evidence-and-harden-reusable/) | PASSED; production BLOCKED |
 | 260910-gsp | Qualify cold MCP recovery/trust and HTTP2; fix F-58–F-60 | 2026-09-10 | c4abfa27 | Verified; production BLOCKED | [260910-gsp](quick/260910-gsp-qualify-mcp-recovery-fencing-trust-rotat/) |
 | 260910-bqs | Pin output schemas, qualify actual protocol and implement authenticated finite ledger | 2026-09-10 | 83bfa1be, 6a6f33dd, 61236c04, 0e1b4956 | [260910-bqs](quick/260910-bqs-pin-mcp-output-schemas-and-qualify-gatew/) | PASSED; production BLOCKED |
@@ -172,13 +226,12 @@ Historical advisories awaiting a fresh source audit: verifier-dispatch timing pa
 
 ## Session Continuity
 
-Last session: 2026-09-10
-Stopped at: Migrate remaining F-63 accounting families and verify Project attribution, then combined qualification
-Resume file: .planning/quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-SUMMARY.md
+Last session: 2026-09-12T21:00:39.789Z
+Stopped at: context exhaustion at 75% (2026-09-12)
+Resume file: None
 
 ## Operator Next Steps
 
-- Continue 260910-jvl with the shared outstanding-reservation classifier (F-67; startup publication barriers are implemented), the remaining F-68 receipt-binding/retention cases and the eight higher-level verifier/reduce sites, including stable Project attribution and terminal/leaf/reservation ordering. F-66, child planners and Task executor/verifier settlement plus halt recovery (`31c15669`) are committed and verified. Then resume 260910-hvk's combined negative/recovery/trust and public third-party cases. The local happy path does not pass M0–M1.
-- Reuse the checked profile and 47-check component runner; requalify every contract change. Cold trust replacement/logical rollback and HTTP/2 processing limits passed. Keep physical etcd recovery, external fencing, clock skew, production resource enforcement and representative controller load as explicit gates. Keep the five-minute credential interval and distinguish gateway slots, durable debits, forwards and successful responses.
-- Qualify the complete manager → executor Job → gateway → approved third-party route with the authenticated policy service and Kubernetes ledger under Cilium. Combine live admission, expiry/revocation, proxy bypass denial, raw argument/budget enforcement and actual upstream contents/counts. Use deterministic inference first and preserve mandatory sandbox/Git/evidence boundaries. Do not promote a catalog or runtime image until M0–M1 passes.
-- Implement independent memory M2, then M3 workload/network gates and live inference qualification. No paid calls or cloud/account operations are authorized. Keep deployment configuration and associations outside the public repository.
+- Combined M0-M1 evidence is COMPLETE (260910-hvk): negative/limit matrix incl. foreign-scope denials and Job-create retries (29 records), stale-registrar fencing + cold trust replacement with a second full dispatch under only new trust (27 records), and the approved anonymous public documentation server driven live through the shipped manager/executor/gateway path with per-run pinned schemas and an independent structural receipt (19 records). Evidence hashes and lap histories are in 260910-hvk-VERIFICATION.md; docs/mcp-qualification.md carries the follow-ups.
+- Memory M2 is COMPLETE (260912-kzu: service + deterministic handoff + executor recall, 31-record owned-cluster lap covering the full gate list). Next is M3: read-only MCP plus memory on representative coding work through actual inference/egress, baseline/no-memory comparison at fixed versions, independent receipts and the quality/cost gates — paid model calls and any cloud use need their own explicit authorization before that lap. Chart integration of the memory service is a separate reviewed change.
+- Keep the deployment gates explicit: physical etcd recovery with an external fence, clock skew, replica/resource enforcement, representative controller load, and operator catalog trust decisions with the R3 requalification interval. Do not promote a catalog or runtime image from qualification laps. Keep deployment configuration and associations outside the public repository.

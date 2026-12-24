@@ -34,8 +34,9 @@ import (
 	"github.com/jsquirrelz/tide/internal/gates"
 )
 
-// rejectRun is the testable seam. Fetches the Project, writes the reject
-// annotation with the supplied reason, and Patches via MergeFrom.
+// rejectRun is the testable seam. Fetches the Project, refuses one of the
+// removed fixed hierarchy, writes the reject annotation with the supplied
+// reason, and Patches via MergeFrom.
 //
 // Empty reason defaults to "rejected by operator" so a bare `tide reject foo`
 // still carries a meaningful value (D-G4: empty value is treated as
@@ -51,6 +52,9 @@ func rejectRun(ctx context.Context, c client.Client, ns, projectName, reason str
 			return fmt.Errorf("tide: project %q not found in namespace %q", projectName, ns)
 		}
 		return fmt.Errorf("get project: %w", err)
+	}
+	if err := requireStageProject(&proj); err != nil {
+		return err
 	}
 
 	patch := client.MergeFrom(proj.DeepCopy())

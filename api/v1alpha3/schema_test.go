@@ -40,6 +40,8 @@ limitations under the License.
 //     pointer nil marshals to {} — chain falls through to chart defaults
 //   - TestFanoutConfigJSONTags — Phase 56 FAN-02: FanoutConfig/
 //     FanoutLevelOverrides/FanoutLevelConfig field/json-tag shape
+//   - TestGeneratedCRDValidationRulesUnique — every generated CRD keeps each
+//     CEL rule once per x-kubernetes-validations list (server-side apply)
 //
 // CEL XValidation (minSuccess<=n, tidepool immutability) and OpenAPI-schema
 // Minimum/Enum admission rejection do NOT run under this package's plain Go
@@ -52,11 +54,15 @@ package v1alpha3_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/yaml"
 )
 
 // TestProjectSpecV1alpha3 asserts D-10: ProjectSpec no longer carries a
@@ -69,35 +75,31 @@ func TestProjectSpecV1alpha3(t *testing.T) {
 	}
 }
 
-// TestLevelOverridesShape asserts D-02: LevelOverrides retains the Go field
-// names Milestone/Phase/Plan/Task and their JSON tags. D-02 is a semantic
-// rename of what each key MEANS, not a struct/field rename — this test proves
-// the shape survived the reshape.
+// TestLevelOverridesShape pins LevelOverrides to the Stage and Task slots
+// with their JSON tags; no slot for a removed hierarchy level survives.
 func TestLevelOverridesShape(t *testing.T) {
 	overrides := tidev1alpha3.LevelOverrides{
-		Milestone: &tidev1alpha3.LevelConfig{Model: "claude-fable-5"},
-		Phase:     &tidev1alpha3.LevelConfig{Model: "claude-opus-4-8"},
-		Plan:      &tidev1alpha3.LevelConfig{Model: "claude-sonnet-5"},
-		Task:      &tidev1alpha3.LevelConfig{Model: "claude-haiku-4-5"},
+		Stage: &tidev1alpha3.LevelConfig{Model: "claude-opus-4-8"},
+		Task:  &tidev1alpha3.LevelConfig{Model: "claude-haiku-4-5"},
 	}
 
-	if overrides.Milestone.Model != "claude-fable-5" {
-		t.Errorf("Milestone.Model = %q, want %q", overrides.Milestone.Model, "claude-fable-5")
+	if overrides.Stage.Model != "claude-opus-4-8" {
+		t.Errorf("Stage.Model = %q, want %q", overrides.Stage.Model, "claude-opus-4-8")
 	}
 
 	levelOverridesType := reflect.TypeFor[tidev1alpha3.LevelOverrides]()
+	if got := levelOverridesType.NumField(); got != 2 {
+		t.Errorf("LevelOverrides has %d fields, want 2 (Stage, Task)", got)
+	}
 
-	// Assert json tags are unchanged from the prior schema revision (lowercase, singular).
 	wantTags := map[string]string{
-		"Milestone": "milestone,omitempty",
-		"Phase":     "phase,omitempty",
-		"Plan":      "plan,omitempty",
-		"Task":      "task,omitempty",
+		"Stage": "stage,omitempty",
+		"Task":  "task,omitempty",
 	}
 	for field, wantTag := range wantTags {
 		f, ok := levelOverridesType.FieldByName(field)
 		if !ok {
-			t.Errorf("LevelOverrides missing field %s — D-02 is a semantic rename, not a struct rename", field)
+			t.Errorf("LevelOverrides missing field %s", field)
 			continue
 		}
 		if got := f.Tag.Get("json"); got != wantTag {
@@ -317,5 +319,56 @@ func TestFanoutConfigJSONTags(t *testing.T) {
 	}
 	if got := f.Tag.Get("json"); got != "maxShape,omitempty" {
 		t.Errorf("FanoutLevelConfig.MaxShape json tag = %q, want %q", got, "maxShape,omitempty")
+	}
+}
+
+// TestGeneratedCRDValidationRulesUnique asserts every generated CRD keeps each
+// CEL rule once per x-kubernetes-validations list. The apiserver treats the list
+// as a map keyed by rule, so server-side apply rejects a CRD that repeats one;
+// an inline embed that inherits a rule its parent type also declares does that.
+func TestGeneratedCRDValidationRulesUnique(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "..", "config", "crd", "bases", "*.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) == 0 {
+		t.Fatal("no generated CRDs found under config/crd/bases")
+	}
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var crd map[string]any
+		if err := yaml.Unmarshal(raw, &crd); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		walkValidationLists(crd, "", func(at string, rules []any) {
+			seen := map[string]bool{}
+			for _, entry := range rules {
+				rule, _ := entry.(map[string]any)["rule"].(string)
+				if seen[rule] {
+					t.Errorf("%s: %s repeats rule %q", filepath.Base(path), at, rule)
+				}
+				seen[rule] = true
+			}
+		})
+	}
+}
+
+func walkValidationLists(node any, at string, visit func(string, []any)) {
+	switch n := node.(type) {
+	case map[string]any:
+		for key, child := range n {
+			if rules, ok := child.([]any); ok && key == "x-kubernetes-validations" {
+				visit(at+"."+key, rules)
+				continue
+			}
+			walkValidationLists(child, at+"."+key, visit)
+		}
+	case []any:
+		for i, child := range n {
+			walkValidationLists(child, fmt.Sprintf("%s[%d]", at, i), visit)
+		}
 	}
 }

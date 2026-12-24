@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "result": "PASS scoped source qualification: lint/unit/complete Task protocols/native acceptance/focused API/routing; clean build/live NOT RUN",
+  "recordedAt": "2026-10-05T04:40:12.264708+00:00",
+  "sourceBaseCommit": "afc2fdfbd6ed241c90b7640645f8b58b51bb9014",
+  "sourceCheckpoint": "7f712273c619e12b7305b2fb736d2d7674a2e851",
+  "sourceManifestSHA256": "014df0309e4cf157a24f3a1cb76cc910a887fb4161c26bdf28658fcab4084d7d",
+  "qualifiedSourceFileCount": 1652,
+  "changedSourceFiles": {
+    "internal/controller/stage_task_acceptance_api_test.go": "3b46e9293330e9d8ae7402baacc40b003fb4d040fe7e60d5080138b3718a7e32",
+    "internal/controller/stage_task_acceptance_condition.go": "f5bdecaf6c94352bf9ba87343a1b804c34315526fe30e5b55c4d8762177f36e0",
+    "internal/controller/stage_task_admission.go": "a9cb8702af62f2ab2c01630855ef0a660e86813ab4cd039b4d32c8900e6689da",
+    "internal/controller/stage_task_check_condition.go": "45e141411792ad0c623de8fa7e966f4f97235732d900e6df2e45f2f79dafce8d"
+  },
+  "observedFailure": "Original clean A02 third Task Ready returned to pending despite retained native acceptance; actual API regression reproduces a cleanup writer overwriting TaskAccepted",
+  "behavior": "Preserve the existing accepted condition only after fresh read-only ObserveAcceptedTask verifies native proof, current membership, approvals, holds and integration; all status patches retain optimistic Task-version fencing",
+  "diagnosticChecks": {
+    "red": {
+      "exit": 1,
+      "elapsedSeconds": 135.54246953409165,
+      "finishedAt": "2026-10-05T04:11:54.018034+00:00",
+      "logSHA256": "b715079d21ab80552a003633ff88e1f36ed06b3c85af92863e85be5e931e7669",
+      "ginkgoSummary": "Ran 1 of 457 Specs in 81.585 seconds",
+      "apiSpecsExecuted": 1,
+      "apiSpecsExcluded": 456
+    },
+    "green": {
+      "exit": 0,
+      "elapsedSeconds": 137.95184456184506,
+      "finishedAt": "2026-10-05T04:16:09.035624+00:00",
+      "sourceExact": true,
+      "logSHA256": "6a1ef2ee39a4a6eb5c2df84f989015783924daad201164bca0d2daf3fc93caf4",
+      "ginkgoSummary": "Ran 1 of 457 Specs in 87.564 seconds",
+      "apiSpecsExecuted": 1,
+      "apiSpecsExcluded": 456
+    }
+  },
+  "apiContractCases": {
+    "preservedConditionAndTransitionTime": 4,
+    "failedProofFenceRead": 1,
+    "unreadableNativeRepository": 1,
+    "currentTaskVerificationHold": 1,
+    "restoredAcceptanceAfterInvalidation": 3
+  },
+  "requiredQualification": "All six required targets pass on the exact captured source; API scope remains one affected spec",
+  "limits": [
+    "Focused real envtest API/Lease/native Git and synthetic worker/Job terminal evidence; one API spec executes, 456 remain excluded",
+    "Prior accepted condition is a read-path hint and grants no admission or acceptance-publication authority",
+    "Extra current proof reads are required before retention; read-amplification or Kind speedup is not measured",
+    "No concurrency, browser, complete A02/A07, production or representative coding/cost acceptance claim",
+    "Source qualification is complete; clean image/CLI rebuild and live Ready stability are NOT RUN; isolated manager remains afc2fdfb"
+  ],
+  "privatePacket": "/tmp/tide-stage-accepted-condition-20261005",
+  "qualification": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 283.3231857949868,
+      "finishedAt": "2026-10-05T04:27:13.784047+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 220.35948561038822,
+      "finishedAt": "2026-10-05T04:30:57.634768+00:00",
+      "topLevelPasses": 2117,
+      "subtestPasses": 2358,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 13.410 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 9.230 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "09c08d9460700386601637ed05f94b444906ef2e5664f74cd7de72362bc34374",
+      "ownedServers": 2,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 197.09517005831003,
+      "ci300sWallPassed": true,
+      "allNestedSubtestPasses": 2373
+    },
+    "test-controller-task-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 76.29206160455942,
+      "finishedAt": "2026-10-05T04:32:17.276685+00:00",
+      "topLevelPasses": 53,
+      "subtestPasses": 244,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "0917e9979812523f6f36080c9653fa17ed2403d8b8cb56fd5857704345398be6",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "native-acceptance": {
+      "exit": 0,
+      "elapsedSeconds": 13.92025247681886,
+      "finishedAt": "2026-10-05T04:32:34.538808+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 8,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "8acbf189c330417f9e54fab8949d601e5c94ab6217a4c9807bcdfa801230bb22",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "api-final": {
+      "exit": 0,
+      "elapsedSeconds": 105.87463714554906,
+      "finishedAt": "2026-10-05T04:34:23.906457+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 1 of 457 Specs in 84.900 seconds\u001b[0m",
+        "1 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m456 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "541dc6cc490995f8a6945aec79bbfd887c82a5aa0ae95e2870f5724580531789",
+      "ownedServers": 2,
+      "ownedServersAbsent": true,
+      "apiSpecsExecuted": 1,
+      "apiSpecsExcluded": 456,
+      "completeAPIGate": false
+    },
+    "verify-test-tiers": {
+      "exit": 0,
+      "elapsedSeconds": 130.69924541469663,
+      "finishedAt": "2026-10-05T04:36:38.226811+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "6566a02529926023f133c3695f7ea0c97ff970c10ada9d5d02f38c2fba72e462",
+      "ownedServers": 0,
+      "ownedServersAbsent": true,
+      "inventory": {
+        "total": 2644,
+        "counts": {
+          "test-controller-api": 1,
+          "test-controller-outcome-completion": 21,
+          "test-controller-outcome-protocol": 22,
+          "test-controller-stage-protocol": 60,
+          "test-controller-task-protocol": 53,
+          "test-envtest": 1,
+          "test-financial-protocol": 9,
+          "test-native-git-protocol": 76,
+          "test-stage-protocol": 284,
+          "unit": 2117
+        },
+        "completeAndDisjoint": true
+      }
+    }
+  },
+  "checkpointLimits": "Local source checkpoint 7f712273 passes recorded scoped source qualification; clean repository builds and live stability/concurrency remain NOT RUN; no remote publication",
+  "subsequentQualification": {
+    "recordedAt": "2026-10-05T05:27:55Z",
+    "receipt": "stage-accepted-condition-repository-build.json",
+    "cleanRepositoryBuilds": "PASS all seven images plus CLI",
+    "liveAcceptedConditionStability": "PASS scoped 65s / 12 captures",
+    "completeA02Acceptance": false
+  }
+}

@@ -27,6 +27,7 @@ import (
 )
 
 func TestCommitWritesNewCommit(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -85,6 +86,7 @@ func TestCommitWritesNewCommit(t *testing.T) {
 }
 
 func TestAddPathStagesSingleFile(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -129,6 +131,7 @@ func TestAddPathStagesSingleFile(t *testing.T) {
 }
 
 func TestCommitNilWorktreeReturnsError(t *testing.T) {
+	t.Parallel()
 	_, err := Commit(nil, "msg", object.Signature{Name: "x", Email: "x@x", When: time.Now()})
 	if err == nil {
 		t.Fatal("Commit(nil worktree) returned nil error")
@@ -136,6 +139,7 @@ func TestCommitNilWorktreeReturnsError(t *testing.T) {
 }
 
 func TestAddPathNilWorktreeReturnsError(t *testing.T) {
+	t.Parallel()
 	if err := AddPath(nil, "foo.txt"); err == nil {
 		t.Fatal("AddPath(nil worktree) returned nil error")
 	}

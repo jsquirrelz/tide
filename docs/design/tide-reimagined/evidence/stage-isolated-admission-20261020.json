@@ -1,0 +1,1823 @@
+{
+  "authorization": "Proceed. Stop any resources in Docker/kind you deem necessary.",
+  "correctedValidation": {
+    "executorChronology": [
+      {
+        "claimToJobSeconds": 8.0,
+        "claimToPodSeconds": 29.0,
+        "dependent": true,
+        "dispatchStartedAt": "2026-10-20T04:22:59Z",
+        "jobCreatedAt": "2026-10-20T04:23:07Z",
+        "jobUID": "dddd1d4e-e211-4aed-96a3-7d58e41ba2a0",
+        "podCreatedAt": "2026-10-20T04:23:28Z",
+        "podToWorkerSeconds": 5.0,
+        "podUID": "4b4406b1-0532-4ec9-b01c-04a63b33affe",
+        "requestedAt": "2026-10-20T04:22:42Z",
+        "taskUID": "6da45f43-9cac-48c1-b55c-5441bb5ffe45",
+        "workerFinished": 1792470242.0,
+        "workerSeconds": 29.0,
+        "workerStarted": 1792470213.0
+      },
+      {
+        "claimToJobSeconds": 2.0,
+        "claimToPodSeconds": 7.0,
+        "dependent": false,
+        "dispatchStartedAt": "2026-10-20T04:17:35Z",
+        "jobCreatedAt": "2026-10-20T04:17:37Z",
+        "jobUID": "f4ca7816-6c72-45be-8642-37d324a4e4de",
+        "podCreatedAt": "2026-10-20T04:17:42Z",
+        "podToWorkerSeconds": 4.0,
+        "podUID": "411e8067-72bf-44ee-a817-58570da82d07",
+        "requestedAt": "2026-10-20T04:17:31Z",
+        "taskUID": "29e3c4c5-8ddd-4042-b6ac-b1442556ea57",
+        "workerFinished": 1792469895.0,
+        "workerSeconds": 29.0,
+        "workerStarted": 1792469866.0
+      },
+      {
+        "claimToJobSeconds": 2.0,
+        "claimToPodSeconds": 5.0,
+        "dependent": false,
+        "dispatchStartedAt": "2026-10-20T04:17:56Z",
+        "jobCreatedAt": "2026-10-20T04:17:58Z",
+        "jobUID": "c2496f90-c5a1-4b55-8cd0-47e78134b865",
+        "podCreatedAt": "2026-10-20T04:18:01Z",
+        "podToWorkerSeconds": 5.0,
+        "podUID": "b0682fac-a593-4125-ac9e-c4b5fe6dcb77",
+        "requestedAt": "2026-10-20T04:17:52Z",
+        "taskUID": "47c486f9-b8c5-418b-8306-d85c7243b371",
+        "workerFinished": 1792469915.0,
+        "workerSeconds": 29.0,
+        "workerStarted": 1792469886.0
+      }
+    ],
+    "independentOverlapSeconds": 9.0,
+    "operationsObserved": [
+      "activate",
+      "ancestry-read",
+      "claim",
+      "current-read",
+      "dispatch",
+      "input-read",
+      "job-bind",
+      "job-build",
+      "job-check",
+      "job-create",
+      "lease-acquire",
+      "lease-initial-read",
+      "lease-initial-refresh",
+      "lease-release",
+      "lease-renew",
+      "lease-session",
+      "lease-work",
+      "native-observation",
+      "native-revalidation",
+      "prepare",
+      "repository-open",
+      "reservation-check",
+      "reserve",
+      "verify-input"
+    ],
+    "processSeconds": 936.1331843049265,
+    "result": {
+      "fullGoalComplete": false,
+      "requirementsCompleted": [],
+      "rollback": "verified4CPU6GiB",
+      "state": "PASS",
+      "windows": [
+        {
+          "authority": true,
+          "collectionComplete": true,
+          "collectionFinishedAt": 1068249.666817014,
+          "costCents": 15,
+          "errors": [],
+          "finance": true,
+          "history": true,
+          "lastAuditFinishedAt": 1068249.666814081,
+          "observerBudgetExhausted": false,
+          "originalDeadline": 1069727.816614791,
+          "pass": true,
+          "publicationOrdering": "canonical-source-bound exact immutable prerequisite causal evidence",
+          "publicationWallClockAvailable": false,
+          "roleCounts": {
+            "executor": 3,
+            "outcome": 4,
+            "planner": 4,
+            "taskcheck": 4
+          },
+          "temporal": true,
+          "terminalDisposition": true,
+          "tokens": 300
+        }
+      ]
+    },
+    "rolesObserved": [
+      "check",
+      "executor",
+      "outcome",
+      "planner"
+    ],
+    "timingBatches": 41,
+    "timingCollector": "COMPLETE",
+    "timingRows": 4314,
+    "timingStats": [
+      {
+        "count": 4,
+        "maxSeconds": 1.953587618,
+        "medianSeconds": 0.60056698,
+        "minSeconds": 0.558358368,
+        "operation": "activate",
+        "p95Seconds": 1.953587618,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 24,
+        "maxSeconds": 0.057791033,
+        "medianSeconds": 0.0203189665,
+        "minSeconds": 0.015062971,
+        "operation": "ancestry-read",
+        "p95Seconds": 0.03429075,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 1.38550411,
+        "medianSeconds": 0.515740361,
+        "minSeconds": 0.394859742,
+        "operation": "claim",
+        "p95Seconds": 1.38550411,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 24,
+        "maxSeconds": 0.005499591,
+        "medianSeconds": 0.003308102,
+        "minSeconds": 0.002582444,
+        "operation": "current-read",
+        "p95Seconds": 0.005390171,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 15,
+        "maxSeconds": 0.066415937,
+        "medianSeconds": 0.032024413,
+        "minSeconds": 0.025451117,
+        "operation": "dispatch",
+        "p95Seconds": 0.066415937,
+        "role": "check",
+        "status": "busy"
+      },
+      {
+        "count": 5,
+        "maxSeconds": 24.330617294,
+        "medianSeconds": 7.446010754,
+        "minSeconds": 1.409804161,
+        "operation": "dispatch",
+        "p95Seconds": 24.330617294,
+        "role": "check",
+        "status": "error"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 5.676965548,
+        "medianSeconds": 3.063810169,
+        "minSeconds": 2.880385291,
+        "operation": "dispatch",
+        "p95Seconds": 5.676965548,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 9,
+        "maxSeconds": 0.032493727,
+        "medianSeconds": 0.023732323,
+        "minSeconds": 0.018854235,
+        "operation": "input-read",
+        "p95Seconds": 0.032493727,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 5,
+        "maxSeconds": 10.267685212,
+        "medianSeconds": 3.735690504,
+        "minSeconds": 1.33188222,
+        "operation": "job-bind",
+        "p95Seconds": 10.267685212,
+        "role": "check",
+        "status": "error"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 3.625559938,
+        "medianSeconds": 2.3722123330000002,
+        "minSeconds": 2.238354787,
+        "operation": "job-bind",
+        "p95Seconds": 3.625559938,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 1.444989506,
+        "medianSeconds": 0.511544082,
+        "minSeconds": 0.44247837,
+        "operation": "job-build",
+        "p95Seconds": 1.444989506,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 5,
+        "maxSeconds": 1.5263895079999998,
+        "medianSeconds": 0.500590221,
+        "minSeconds": 0.336914213,
+        "operation": "job-check",
+        "p95Seconds": 1.5263895079999998,
+        "role": "check",
+        "status": "error"
+      },
+      {
+        "count": 40,
+        "maxSeconds": 1.9200975310000001,
+        "medianSeconds": 0.5656959365,
+        "minSeconds": 0.431933218,
+        "operation": "job-check",
+        "p95Seconds": 1.656277066,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.038737188,
+        "medianSeconds": 0.0276289945,
+        "minSeconds": 0.025251529,
+        "operation": "job-create",
+        "p95Seconds": 0.038737188,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 15,
+        "maxSeconds": 0.032707526,
+        "medianSeconds": 0.005282161,
+        "minSeconds": 0.00386076,
+        "operation": "lease-acquire",
+        "p95Seconds": 0.032707526,
+        "role": "check",
+        "status": "busy"
+      },
+      {
+        "count": 9,
+        "maxSeconds": 0.014206289,
+        "medianSeconds": 0.010941711,
+        "minSeconds": 0.008868848,
+        "operation": "lease-acquire",
+        "p95Seconds": 0.014206289,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 9,
+        "maxSeconds": 0.002472391,
+        "medianSeconds": 0.001792799,
+        "minSeconds": 0.001527136,
+        "operation": "lease-initial-read",
+        "p95Seconds": 0.002472391,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 9,
+        "maxSeconds": 0.008432708,
+        "medianSeconds": 0.006213275,
+        "minSeconds": 0.0044501,
+        "operation": "lease-initial-refresh",
+        "p95Seconds": 0.008432708,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 9,
+        "maxSeconds": 0.012012338,
+        "medianSeconds": 0.007796275,
+        "minSeconds": 0.00507687,
+        "operation": "lease-release",
+        "p95Seconds": 0.012012338,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 2,
+        "maxSeconds": 0.007673035,
+        "medianSeconds": 0.0069184375,
+        "minSeconds": 0.00616384,
+        "operation": "lease-renew",
+        "p95Seconds": 0.007673035,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 5,
+        "maxSeconds": 24.301897613,
+        "medianSeconds": 7.414737013,
+        "minSeconds": 1.3766250580000001,
+        "operation": "lease-session",
+        "p95Seconds": 24.301897613,
+        "role": "check",
+        "status": "error"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 5.640349995,
+        "medianSeconds": 3.024779189,
+        "minSeconds": 2.845901773,
+        "operation": "lease-session",
+        "p95Seconds": 5.640349995,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 5,
+        "maxSeconds": 24.288191281,
+        "medianSeconds": 7.400849264,
+        "minSeconds": 1.3608015820000001,
+        "operation": "lease-work",
+        "p95Seconds": 24.288191281,
+        "role": "check",
+        "status": "error"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 5.620496464,
+        "medianSeconds": 3.0078989055000003,
+        "minSeconds": 2.827243164,
+        "operation": "lease-work",
+        "p95Seconds": 5.620496464,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 1,
+        "maxSeconds": 0.336895827,
+        "medianSeconds": 0.336895827,
+        "minSeconds": 0.336895827,
+        "operation": "native-observation",
+        "p95Seconds": 0.336895827,
+        "role": "check",
+        "status": "error"
+      },
+      {
+        "count": 60,
+        "maxSeconds": 1.72799191,
+        "medianSeconds": 0.43047499499999997,
+        "minSeconds": 0.323369192,
+        "operation": "native-observation",
+        "p95Seconds": 1.390555689,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 1,
+        "maxSeconds": 0.004491423,
+        "medianSeconds": 0.004491423,
+        "minSeconds": 0.004491423,
+        "operation": "native-revalidation",
+        "p95Seconds": 0.004491423,
+        "role": "check",
+        "status": "error"
+      },
+      {
+        "count": 102,
+        "maxSeconds": 0.016796169,
+        "medianSeconds": 0.0046620895,
+        "minSeconds": 0.002851557,
+        "operation": "native-revalidation",
+        "p95Seconds": 0.011806118,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 9,
+        "maxSeconds": 9.970705593,
+        "medianSeconds": 7.74e-07,
+        "minSeconds": 5.53e-07,
+        "operation": "prepare",
+        "p95Seconds": 9.970705593,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 9,
+        "maxSeconds": 0.000295483,
+        "medianSeconds": 0.000141259,
+        "minSeconds": 0.00012813,
+        "operation": "repository-open",
+        "p95Seconds": 0.000295483,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 12,
+        "maxSeconds": 1.375152091,
+        "medianSeconds": 0.455045038,
+        "minSeconds": 0.367131316,
+        "operation": "reservation-check",
+        "p95Seconds": 1.375152091,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 9,
+        "maxSeconds": 2.635797751,
+        "medianSeconds": 0.010709042,
+        "minSeconds": 0.006307094,
+        "operation": "reserve",
+        "p95Seconds": 2.635797751,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 1,
+        "maxSeconds": 0.336908587,
+        "medianSeconds": 0.336908587,
+        "minSeconds": 0.336908587,
+        "operation": "verify-input",
+        "p95Seconds": 0.336908587,
+        "role": "check",
+        "status": "error"
+      },
+      {
+        "count": 60,
+        "maxSeconds": 1.8081592290000001,
+        "medianSeconds": 0.48539092500000003,
+        "minSeconds": 0.367077116,
+        "operation": "verify-input",
+        "p95Seconds": 1.4609125889999999,
+        "role": "check",
+        "status": "success"
+      },
+      {
+        "count": 3,
+        "maxSeconds": 2.2727892929999998,
+        "medianSeconds": 0.573168738,
+        "minSeconds": 0.537691749,
+        "operation": "activate",
+        "p95Seconds": 2.2727892929999998,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 254,
+        "maxSeconds": 0.081156843,
+        "medianSeconds": 0.019017467500000003,
+        "minSeconds": 0.014100278,
+        "operation": "ancestry-read",
+        "p95Seconds": 0.027939445,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 3,
+        "maxSeconds": 1.803640851,
+        "medianSeconds": 0.463577592,
+        "minSeconds": 0.457928209,
+        "operation": "claim",
+        "p95Seconds": 1.803640851,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 254,
+        "maxSeconds": 0.011860888,
+        "medianSeconds": 0.0028484030000000002,
+        "minSeconds": 0.00189977,
+        "operation": "current-read",
+        "p95Seconds": 0.005314469,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 199,
+        "maxSeconds": 0.100462565,
+        "medianSeconds": 0.028267877,
+        "minSeconds": 0.020930988,
+        "operation": "dispatch",
+        "p95Seconds": 0.042617077,
+        "role": "executor",
+        "status": "busy"
+      },
+      {
+        "count": 52,
+        "maxSeconds": 28.565772675,
+        "medianSeconds": 0.124468672,
+        "minSeconds": 0.028998862,
+        "operation": "dispatch",
+        "p95Seconds": 7.211407642,
+        "role": "executor",
+        "status": "error"
+      },
+      {
+        "count": 3,
+        "maxSeconds": 10.105828473,
+        "medianSeconds": 2.979910152,
+        "minSeconds": 1.839990964,
+        "operation": "dispatch",
+        "p95Seconds": 10.105828473,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 6,
+        "maxSeconds": 0.00265956,
+        "medianSeconds": 0.0024673835,
+        "minSeconds": 0.001957252,
+        "operation": "input-read",
+        "p95Seconds": 0.00265956,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 3,
+        "maxSeconds": 13.352280282,
+        "medianSeconds": 4.105268833,
+        "minSeconds": 3.767708975,
+        "operation": "job-bind",
+        "p95Seconds": 13.352280282,
+        "role": "executor",
+        "status": "error"
+      },
+      {
+        "count": 3,
+        "maxSeconds": 7.7544362289999995,
+        "medianSeconds": 2.374785609,
+        "minSeconds": 1.204989092,
+        "operation": "job-bind",
+        "p95Seconds": 7.7544362289999995,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 3,
+        "maxSeconds": 1.7996206670000001,
+        "medianSeconds": 0.593957789,
+        "minSeconds": 0.479791097,
+        "operation": "job-build",
+        "p95Seconds": 1.7996206670000001,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 3,
+        "maxSeconds": 1.899956902,
+        "medianSeconds": 0.521052176,
+        "minSeconds": 0.498819282,
+        "operation": "job-check",
+        "p95Seconds": 1.899956902,
+        "role": "executor",
+        "status": "error"
+      },
+      {
+        "count": 28,
+        "maxSeconds": 2.227029286,
+        "medianSeconds": 0.5921926865,
+        "minSeconds": 0.457023923,
+        "operation": "job-check",
+        "p95Seconds": 1.967891235,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 3,
+        "maxSeconds": 7.805091077,
+        "medianSeconds": 2.546171184,
+        "minSeconds": 2.111453751,
+        "operation": "job-create",
+        "p95Seconds": 7.805091077,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 199,
+        "maxSeconds": 0.025973951,
+        "medianSeconds": 0.005874325,
+        "minSeconds": 0.003708186,
+        "operation": "lease-acquire",
+        "p95Seconds": 0.00942195,
+        "role": "executor",
+        "status": "busy"
+      },
+      {
+        "count": 1,
+        "maxSeconds": 0.010192545,
+        "medianSeconds": 0.010192545,
+        "minSeconds": 0.010192545,
+        "operation": "lease-acquire",
+        "p95Seconds": 0.010192545,
+        "role": "executor",
+        "status": "error"
+      },
+      {
+        "count": 54,
+        "maxSeconds": 0.016678259,
+        "medianSeconds": 0.0108575655,
+        "minSeconds": 0.009275987,
+        "operation": "lease-acquire",
+        "p95Seconds": 0.015445057,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 54,
+        "maxSeconds": 0.003859032,
+        "medianSeconds": 0.0017461655,
+        "minSeconds": 0.001281092,
+        "operation": "lease-initial-read",
+        "p95Seconds": 0.003109356,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 54,
+        "maxSeconds": 0.017497695,
+        "medianSeconds": 0.0054366975,
+        "minSeconds": 0.004347475,
+        "operation": "lease-initial-refresh",
+        "p95Seconds": 0.009787141,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 54,
+        "maxSeconds": 0.011195015,
+        "medianSeconds": 0.006045215499999999,
+        "minSeconds": 0.004421242,
+        "operation": "lease-release",
+        "p95Seconds": 0.008872216,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 3,
+        "maxSeconds": 0.007645687,
+        "medianSeconds": 0.006550865,
+        "minSeconds": 0.006205795,
+        "operation": "lease-renew",
+        "p95Seconds": 0.007645687,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 51,
+        "maxSeconds": 28.532111565,
+        "medianSeconds": 0.092894619,
+        "minSeconds": 0.079227319,
+        "operation": "lease-session",
+        "p95Seconds": 7.17694888,
+        "role": "executor",
+        "status": "error"
+      },
+      {
+        "count": 3,
+        "maxSeconds": 10.054976423,
+        "medianSeconds": 2.943974942,
+        "minSeconds": 1.808099421,
+        "operation": "lease-session",
+        "p95Seconds": 10.054976423,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 51,
+        "maxSeconds": 28.514994756,
+        "medianSeconds": 0.077807384,
+        "minSeconds": 0.065338014,
+        "operation": "lease-work",
+        "p95Seconds": 7.165632771,
+        "role": "executor",
+        "status": "error"
+      },
+      {
+        "count": 3,
+        "maxSeconds": 10.037982694,
+        "medianSeconds": 2.925163002,
+        "minSeconds": 1.78711983,
+        "operation": "lease-work",
+        "p95Seconds": 10.037982694,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 172,
+        "maxSeconds": 0.016824513,
+        "medianSeconds": 0.006568032499999999,
+        "minSeconds": 0.002452748,
+        "operation": "native-revalidation",
+        "p95Seconds": 0.011682744,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 48,
+        "maxSeconds": 0.249740302,
+        "medianSeconds": 0.075288173,
+        "minSeconds": 0.065104483,
+        "operation": "prepare",
+        "p95Seconds": 0.134600957,
+        "role": "executor",
+        "status": "error"
+      },
+      {
+        "count": 6,
+        "maxSeconds": 9.840537933,
+        "medianSeconds": 0.95342107,
+        "minSeconds": 5.84e-07,
+        "operation": "prepare",
+        "p95Seconds": 9.840537933,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 54,
+        "maxSeconds": 0.000440236,
+        "medianSeconds": 0.0001386655,
+        "minSeconds": 0.000120781,
+        "operation": "repository-open",
+        "p95Seconds": 0.000404165,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 9,
+        "maxSeconds": 1.795887759,
+        "medianSeconds": 0.473194137,
+        "minSeconds": 0.427211553,
+        "operation": "reservation-check",
+        "p95Seconds": 1.795887759,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 6,
+        "maxSeconds": 3.515566229,
+        "medianSeconds": 0.5015885745,
+        "minSeconds": 0.006013723,
+        "operation": "reserve",
+        "p95Seconds": 3.515566229,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 43,
+        "maxSeconds": 2.128810031,
+        "medianSeconds": 0.524074916,
+        "minSeconds": 0.410787799,
+        "operation": "verify-input",
+        "p95Seconds": 1.882448484,
+        "role": "executor",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 4.041615382,
+        "medianSeconds": 1.4838182574999998,
+        "minSeconds": 1.249417961,
+        "operation": "activate",
+        "p95Seconds": 4.041615382,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 91,
+        "maxSeconds": 0.023738109,
+        "medianSeconds": 0.010504044,
+        "minSeconds": 0.00587216,
+        "operation": "ancestry-read",
+        "p95Seconds": 0.017697735,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 4.143741482,
+        "medianSeconds": 1.346444801,
+        "minSeconds": 0.944933288,
+        "operation": "claim",
+        "p95Seconds": 4.143741482,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 91,
+        "maxSeconds": 0.012966514,
+        "medianSeconds": 0.003832899,
+        "minSeconds": 0.002918661,
+        "operation": "current-read",
+        "p95Seconds": 0.005943298,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.025355339,
+        "medianSeconds": 0.0200802055,
+        "minSeconds": 0.016700749,
+        "operation": "dispatch",
+        "p95Seconds": 0.025355339,
+        "role": "outcome",
+        "status": "busy"
+      },
+      {
+        "count": 83,
+        "maxSeconds": 1.771960725,
+        "medianSeconds": 0.397718328,
+        "minSeconds": 0.022297854,
+        "operation": "dispatch",
+        "p95Seconds": 1.310426665,
+        "role": "outcome",
+        "status": "error"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 90.856422547,
+        "medianSeconds": 33.009821881,
+        "minSeconds": 25.709291376,
+        "operation": "dispatch",
+        "p95Seconds": 90.856422547,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 64,
+        "maxSeconds": 0.329904643,
+        "medianSeconds": 0.048571805999999995,
+        "minSeconds": 0.011570756,
+        "operation": "input-read",
+        "p95Seconds": 0.275967664,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 43.91908896,
+        "medianSeconds": 15.724736855,
+        "minSeconds": 12.429815713,
+        "operation": "job-bind",
+        "p95Seconds": 43.91908896,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 4.053389139,
+        "medianSeconds": 1.303684586,
+        "minSeconds": 0.977852355,
+        "operation": "job-build",
+        "p95Seconds": 4.053389139,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 4.378199863,
+        "medianSeconds": 1.4326106845,
+        "minSeconds": 1.148642579,
+        "operation": "job-check",
+        "p95Seconds": 4.378199863,
+        "role": "outcome",
+        "status": "error"
+      },
+      {
+        "count": 40,
+        "maxSeconds": 4.124473571,
+        "medianSeconds": 1.3632692105,
+        "minSeconds": 0.957393718,
+        "operation": "job-check",
+        "p95Seconds": 3.98948134,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.041780421,
+        "medianSeconds": 0.0316185695,
+        "minSeconds": 0.025899117,
+        "operation": "job-create",
+        "p95Seconds": 0.041780421,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.004837156,
+        "medianSeconds": 0.0043518915,
+        "minSeconds": 0.004175604,
+        "operation": "lease-acquire",
+        "p95Seconds": 0.004837156,
+        "role": "outcome",
+        "status": "busy"
+      },
+      {
+        "count": 1,
+        "maxSeconds": 0.00923237,
+        "medianSeconds": 0.00923237,
+        "minSeconds": 0.00923237,
+        "operation": "lease-acquire",
+        "p95Seconds": 0.00923237,
+        "role": "outcome",
+        "status": "error"
+      },
+      {
+        "count": 86,
+        "maxSeconds": 0.02594419,
+        "medianSeconds": 0.011664315000000001,
+        "minSeconds": 0.008962597,
+        "operation": "lease-acquire",
+        "p95Seconds": 0.015931317,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 86,
+        "maxSeconds": 0.003560899,
+        "medianSeconds": 0.001986288,
+        "minSeconds": 0.001290701,
+        "operation": "lease-initial-read",
+        "p95Seconds": 0.002988827,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 86,
+        "maxSeconds": 0.017309888,
+        "medianSeconds": 0.0060460785,
+        "minSeconds": 0.004312661,
+        "operation": "lease-initial-refresh",
+        "p95Seconds": 0.009173082,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 86,
+        "maxSeconds": 0.011278647,
+        "medianSeconds": 0.0065537115,
+        "minSeconds": 0.004390701,
+        "operation": "lease-release",
+        "p95Seconds": 0.009635724,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 16,
+        "maxSeconds": 0.009949747,
+        "medianSeconds": 0.0074394025,
+        "minSeconds": 0.005162903,
+        "operation": "lease-renew",
+        "p95Seconds": 0.009949747,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 82,
+        "maxSeconds": 1.740324679,
+        "medianSeconds": 0.37447344,
+        "minSeconds": 0.061354792,
+        "operation": "lease-session",
+        "p95Seconds": 1.285149997,
+        "role": "outcome",
+        "status": "error"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 90.829696947,
+        "medianSeconds": 32.9842314225,
+        "minSeconds": 25.680337119,
+        "operation": "lease-session",
+        "p95Seconds": 90.829696947,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 82,
+        "maxSeconds": 1.7217065969999998,
+        "medianSeconds": 0.361693911,
+        "minSeconds": 0.043285446,
+        "operation": "lease-work",
+        "p95Seconds": 1.268439793,
+        "role": "outcome",
+        "status": "error"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 90.81075779,
+        "medianSeconds": 32.968201525,
+        "minSeconds": 25.660756709,
+        "operation": "lease-work",
+        "p95Seconds": 90.81075779,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 180,
+        "maxSeconds": 2.6484363159999997,
+        "medianSeconds": 0.4660165905,
+        "minSeconds": 0.128527068,
+        "operation": "native-observation",
+        "p95Seconds": 2.268822877,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 268,
+        "maxSeconds": 0.023805401,
+        "medianSeconds": 0.007934545000000001,
+        "minSeconds": 0.005461422,
+        "operation": "native-revalidation",
+        "p95Seconds": 0.017818652,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 82,
+        "maxSeconds": 1.721036032,
+        "medianSeconds": 0.36145577799999995,
+        "minSeconds": 0.043031089,
+        "operation": "prepare",
+        "p95Seconds": 1.267994066,
+        "role": "outcome",
+        "status": "error"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 30.99392171,
+        "medianSeconds": 11.793504496499999,
+        "minSeconds": 9.070594401,
+        "operation": "prepare",
+        "p95Seconds": 30.99392171,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 86,
+        "maxSeconds": 0.000575124,
+        "medianSeconds": 0.0001445555,
+        "minSeconds": 0.000119884,
+        "operation": "repository-open",
+        "p95Seconds": 0.000358403,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 72,
+        "maxSeconds": 4.131863421,
+        "medianSeconds": 0.002695396,
+        "minSeconds": 0.001916926,
+        "operation": "reservation-check",
+        "p95Seconds": 1.504181656,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 7.489621662,
+        "medianSeconds": 2.572034758,
+        "minSeconds": 1.920118145,
+        "operation": "reserve",
+        "p95Seconds": 7.489621662,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 60,
+        "maxSeconds": 4.311749996,
+        "medianSeconds": 1.28629162,
+        "minSeconds": 0.893308174,
+        "operation": "verify-input",
+        "p95Seconds": 4.010357068,
+        "role": "outcome",
+        "status": "success"
+      },
+      {
+        "count": 19,
+        "maxSeconds": 0.434300351,
+        "medianSeconds": 0.014355381,
+        "minSeconds": 0.012578418,
+        "operation": "activate",
+        "p95Seconds": 0.434300351,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 36,
+        "maxSeconds": 0.019166381,
+        "medianSeconds": 0.010743487999999999,
+        "minSeconds": 0.005053063,
+        "operation": "ancestry-read",
+        "p95Seconds": 0.017246089,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.326327134,
+        "medianSeconds": 0.30943202,
+        "minSeconds": 0.270460451,
+        "operation": "claim",
+        "p95Seconds": 0.326327134,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 36,
+        "maxSeconds": 0.00510021,
+        "medianSeconds": 0.0028711805,
+        "minSeconds": 0.002293724,
+        "operation": "current-read",
+        "p95Seconds": 0.004936209,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 13,
+        "maxSeconds": 0.027270492,
+        "medianSeconds": 0.020056924,
+        "minSeconds": 0.013662539,
+        "operation": "dispatch",
+        "p95Seconds": 0.027270492,
+        "role": "planner",
+        "status": "busy"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.058740921,
+        "medianSeconds": 0.0543006835,
+        "minSeconds": 0.048863692,
+        "operation": "dispatch",
+        "p95Seconds": 0.058740921,
+        "role": "planner",
+        "status": "error"
+      },
+      {
+        "count": 19,
+        "maxSeconds": 5.95188323,
+        "medianSeconds": 0.075106521,
+        "minSeconds": 0.068274777,
+        "operation": "dispatch",
+        "p95Seconds": 5.95188323,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.008189247,
+        "medianSeconds": 0.007897611499999999,
+        "minSeconds": 0.007388645,
+        "operation": "job-bind",
+        "p95Seconds": 0.008189247,
+        "role": "planner",
+        "status": "error"
+      },
+      {
+        "count": 19,
+        "maxSeconds": 4.581587519,
+        "medianSeconds": 0.01519768,
+        "minSeconds": 0.012405511,
+        "operation": "job-bind",
+        "p95Seconds": 4.581587519,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.44497977,
+        "medianSeconds": 0.2887234105,
+        "minSeconds": 0.241613902,
+        "operation": "job-build",
+        "p95Seconds": 0.44497977,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.390056835,
+        "medianSeconds": 0.36490435499999996,
+        "minSeconds": 0.333199805,
+        "operation": "job-check",
+        "p95Seconds": 0.390056835,
+        "role": "planner",
+        "status": "error"
+      },
+      {
+        "count": 40,
+        "maxSeconds": 0.55034561,
+        "medianSeconds": 0.3258996515,
+        "minSeconds": 0.224933162,
+        "operation": "job-check",
+        "p95Seconds": 0.424116836,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.025053865,
+        "medianSeconds": 0.020006099,
+        "minSeconds": 0.017963167,
+        "operation": "job-create",
+        "p95Seconds": 0.025053865,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 13,
+        "maxSeconds": 0.007154398,
+        "medianSeconds": 0.005076961,
+        "minSeconds": 0.004370904,
+        "operation": "lease-acquire",
+        "p95Seconds": 0.007154398,
+        "role": "planner",
+        "status": "busy"
+      },
+      {
+        "count": 23,
+        "maxSeconds": 0.01621955,
+        "medianSeconds": 0.010512647,
+        "minSeconds": 0.008708143,
+        "operation": "lease-acquire",
+        "p95Seconds": 0.013188367,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 23,
+        "maxSeconds": 0.004072559,
+        "medianSeconds": 0.001947584,
+        "minSeconds": 0.001352552,
+        "operation": "lease-initial-read",
+        "p95Seconds": 0.003968284,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 23,
+        "maxSeconds": 0.020780241,
+        "medianSeconds": 0.005624151,
+        "minSeconds": 0.004448675,
+        "operation": "lease-initial-refresh",
+        "p95Seconds": 0.008490761,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 23,
+        "maxSeconds": 0.00891472,
+        "medianSeconds": 0.006208896,
+        "minSeconds": 0.004329275,
+        "operation": "lease-release",
+        "p95Seconds": 0.008449205,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.02927087,
+        "medianSeconds": 0.028396473999999998,
+        "minSeconds": 0.027570454,
+        "operation": "lease-session",
+        "p95Seconds": 0.02927087,
+        "role": "planner",
+        "status": "error"
+      },
+      {
+        "count": 19,
+        "maxSeconds": 5.92377535,
+        "medianSeconds": 0.050877236,
+        "minSeconds": 0.04546229,
+        "operation": "lease-session",
+        "p95Seconds": 5.92377535,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 4,
+        "maxSeconds": 0.015341692,
+        "medianSeconds": 0.0143553195,
+        "minSeconds": 0.013392918,
+        "operation": "lease-work",
+        "p95Seconds": 0.015341692,
+        "role": "planner",
+        "status": "error"
+      },
+      {
+        "count": 19,
+        "maxSeconds": 5.909296395,
+        "medianSeconds": 0.036720802,
+        "minSeconds": 0.032870562,
+        "operation": "lease-work",
+        "p95Seconds": 5.909296395,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 12,
+        "maxSeconds": 0.318604146,
+        "medianSeconds": 0.24237398599999999,
+        "minSeconds": 0.156802888,
+        "operation": "reservation-check",
+        "p95Seconds": 0.318604146,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 23,
+        "maxSeconds": 0.566661767,
+        "medianSeconds": 0.006211395,
+        "minSeconds": 0.005421714,
+        "operation": "reserve",
+        "p95Seconds": 0.486053308,
+        "role": "planner",
+        "status": "success"
+      },
+      {
+        "count": 60,
+        "maxSeconds": 0.489541084,
+        "medianSeconds": 0.26807834350000004,
+        "minSeconds": 0.154319357,
+        "operation": "verify-input",
+        "p95Seconds": 0.346920961,
+        "role": "planner",
+        "status": "success"
+      }
+    ],
+    "verifiedCASPhases": 39
+  },
+  "date": "2026-10-20",
+  "fullGoalComplete": false,
+  "interpretation": {
+    "controlledCPUComparisonPerformed": false,
+    "inclusiveDurationsAreNonAdditive": true,
+    "independentTasksHaveDifferentDepth": false,
+    "latenciesAreElapsedWallTimeNotServerCPU": true,
+    "oldFailedRunsUnchanged": true,
+    "resourceBundleChanged": [
+      "competing retained workloads stopped",
+      "dedicated cluster",
+      "CPU2 to4",
+      "memory3GiB to6GiB"
+    ],
+    "soleCPUAttribution": false
+  },
+  "invariants": {
+    "admissionsPerProject": 1,
+    "artifactBudgetBytesPerRun": 2147483648,
+    "canonicalCapsPricesTokensAndClocksUnchanged": true,
+    "dispatchReserveCents": 10,
+    "executorConcurrency": 2,
+    "fixtureSleepSeconds": 12,
+    "guestFloorBytes": 625229824,
+    "hostFloorBytes": 7516192768,
+    "inferenceMaxConcurrent": 3,
+    "marginBytes": 625229824,
+    "maxRepairAttempts": 0,
+    "observerSeconds": 2400,
+    "plannerConcurrency": 1,
+    "projectBudgetCents": 200,
+    "setupSeconds": 300,
+    "timingSubBudgetBytes": 33554432,
+    "verificationBudgetCents": 20,
+    "verificationMaxMinutes": 12
+  },
+  "originalRun": {
+    "executorChronology": [
+      {
+        "claimToJobSeconds": 2.0,
+        "claimToPodSeconds": 11.0,
+        "dependent": false,
+        "dispatchStartedAt": "2026-10-20T03:56:58Z",
+        "jobCreatedAt": "2026-10-20T03:57:00Z",
+        "jobUID": "2fbf480e-f915-44ae-b6b4-babd524da4fd",
+        "podCreatedAt": "2026-10-20T03:57:09Z",
+        "podToWorkerSeconds": 5.0,
+        "podUID": "5b9ea332-fb40-4e23-a955-f154ef2783e1",
+        "requestedAt": "2026-10-20T03:56:53Z",
+        "taskUID": "04d180dd-8e46-442a-8c59-5dea13543827",
+        "workerFinished": 1792468665.0,
+        "workerSeconds": 31.0,
+        "workerStarted": 1792468634.0
+      },
+      {
+        "claimToJobSeconds": 2.0,
+        "claimToPodSeconds": 21.0,
+        "dependent": false,
+        "dispatchStartedAt": "2026-10-20T03:56:44Z",
+        "jobCreatedAt": "2026-10-20T03:56:46Z",
+        "jobUID": "dcb5be9d-ac9a-4855-b59d-3062dbe66e2b",
+        "podCreatedAt": "2026-10-20T03:57:05Z",
+        "podToWorkerSeconds": 5.0,
+        "podUID": "c7e0e54d-2ce6-4c73-a3e9-9f6c616fe0c0",
+        "requestedAt": "2026-10-20T03:56:40Z",
+        "taskUID": "388b311c-7e66-41b4-9ede-0c57fa8deb03",
+        "workerFinished": 1792468659.0,
+        "workerSeconds": 29.0,
+        "workerStarted": 1792468630.0
+      },
+      {
+        "claimToJobSeconds": 7.0,
+        "claimToPodSeconds": 27.0,
+        "dependent": true,
+        "dispatchStartedAt": "2026-10-20T04:02:04Z",
+        "jobCreatedAt": "2026-10-20T04:02:11Z",
+        "jobUID": "800736f7-7251-4bdb-b73d-de935e7d9129",
+        "podCreatedAt": "2026-10-20T04:02:31Z",
+        "podToWorkerSeconds": 5.0,
+        "podUID": "a5e97041-7aa0-4472-9645-cbd8b157f08b",
+        "requestedAt": "2026-10-20T04:01:48Z",
+        "taskUID": "a8cd65fd-2b84-4a3f-9074-b9db0d451323",
+        "workerFinished": 1792468984.0,
+        "workerSeconds": 28.0,
+        "workerStarted": 1792468956.0
+      }
+    ],
+    "independentOverlapSeconds": 25.0,
+    "nativeAccepted": true,
+    "processSeconds": 839.471970776096,
+    "result": {
+      "fullGoalComplete": false,
+      "requirementsCompleted": [],
+      "rollback": "verified4CPU6GiB",
+      "state": "PASS",
+      "windows": [
+        {
+          "authority": true,
+          "collectionComplete": true,
+          "collectionFinishedAt": 1066973.597271076,
+          "costCents": 15,
+          "errors": [],
+          "finance": true,
+          "history": true,
+          "lastAuditFinishedAt": 1066973.597268513,
+          "observerBudgetExhausted": false,
+          "originalDeadline": 1068549.909087944,
+          "pass": true,
+          "publicationOrdering": "canonical-source-bound exact immutable prerequisite causal evidence",
+          "publicationWallClockAvailable": false,
+          "roleCounts": {
+            "executor": 3,
+            "outcome": 4,
+            "planner": 4,
+            "taskcheck": 4
+          },
+          "temporal": true,
+          "terminalDisposition": true,
+          "tokens": 300
+        }
+      ]
+    },
+    "supplementalTimingsDoNotPromoteOriginalCollector": true,
+    "timingCollector": "INCOMPLETE",
+    "timingFailure": "actual logger uses ISO timestamps; original numeric-only parser failed closed",
+    "verifiedCASPhases": 35
+  },
+  "preservation": {
+    "allFiveOriginalContainersPreservedStopped": true,
+    "currentCompatibleLinterPreserved": true,
+    "defaultKubeconfigAndDockerDesktopSettingsUnchanged": true,
+    "descendantExitStatuses": "UNKNOWN unless separately observed; no blanket descendant-success claim",
+    "fullGoalComplete": false,
+    "historicallyLostOriginalLinterRecovered": false,
+    "noRetainedContainerVolumeImageDeletionOrPrune": true,
+    "originalOwnedManifestUnchanged": true,
+    "ownedWorktreeAndBranchRemoved": true,
+    "passed": true,
+    "protectedFiles": {
+      ".planning/.continue-here.md": {
+        "mode": "0o600",
+        "sha256": "43d2cff1c8b17e387ab0a1d41626ddc4953aec8111fff641d255884a2f1c8535",
+        "symlinkTarget": null,
+        "toolMtimePreserved": null
+      },
+      ".planning/debug/chaos-release-writer.md": {
+        "mode": "0o600",
+        "sha256": "fa1521144a9b4a62389261fa49d8db09a9c02ddc0249bc1da899b27ca69ecf06",
+        "symlinkTarget": null,
+        "toolMtimePreserved": null
+      },
+      ".planning/debug/verifier-cap-race.md": {
+        "mode": "0o600",
+        "sha256": "9f7ac7a0069d9ca1b2ffee063cdc24fe0ae38a240c355243e712e9e211c5b22d",
+        "symlinkTarget": null,
+        "toolMtimePreserved": null
+      },
+      "/Users/justinsearles/.kube/config": {
+        "mode": "0o600",
+        "sha256": "cbbad86eb6a40699769f724ca8fed7673d8f31c3bef0505c06dc1c3fb954e7d4",
+        "symlinkTarget": null,
+        "toolMtimePreserved": null
+      },
+      "/Users/justinsearles/Library/Group Containers/group.com.docker/settings-store.json": {
+        "mode": "0o644",
+        "sha256": "02dadb5b0b4f70e7f53ce1ae693a5e0a5fd6b98d385af1dc76269f30f9d6c3e2",
+        "symlinkTarget": null,
+        "toolMtimePreserved": null
+      },
+      "bin/controller-gen": {
+        "mode": "0o755",
+        "sha256": "d4e0fa5f938e9290fb00bf600bc818018eb745ff2ccb42a2359638813985513b",
+        "symlinkTarget": "/Users/justinsearles/Projects/tide/bin/controller-gen-v0.20.1",
+        "toolMtimePreserved": true
+      },
+      "bin/golangci-lint": {
+        "mode": "0o700",
+        "sha256": "cf399063e5ecd0e0b7177037fe2f8a156d960ed2a9522d7e9bd9efd69838a89f",
+        "symlinkTarget": null,
+        "toolMtimePreserved": true
+      },
+      "bin/golangci-lint-v2.11.4": {
+        "mode": "0o700",
+        "sha256": "46b5036696375421bb45c5c05d89d19479ad8f253e6243e21cdcb281e90fd1d6",
+        "symlinkTarget": null,
+        "toolMtimePreserved": true
+      },
+      "bin/setup-envtest": {
+        "mode": "0o755",
+        "sha256": "59dcb0a0df49c2afd6ec060cb497634008d37f96efc7cd719fe09e54601f0fb9",
+        "symlinkTarget": "/Users/justinsearles/Projects/tide/bin/setup-envtest-release-0.24",
+        "toolMtimePreserved": true
+      }
+    },
+    "unrelatedHeads": {
+      ".claude/worktrees/agent-ad4d8739e7daff291": "2b718f1f2a34c650c8dc437015db159519e8b629",
+      ".claude/worktrees/phase-43-discuss": "f6fbda6de178a5932144541698ccf6b2bf029dc7",
+      ".worktrees/pr3-debug": "03568938b0de8876b1e750fee520c4cb704b398e"
+    }
+  },
+  "proofReferences": [
+    {
+      "bytes": 539,
+      "path": "/tmp/tide-isolated-admission-20261020/authorization.json",
+      "sha256": "bebd78e0b7b671a140ad4738089c7a6d646019a20c6e0de29b1fa17f4111b3df"
+    },
+    {
+      "bytes": 7506,
+      "path": "/tmp/tide-isolated-admission-20261020/resource-inventory-before.json",
+      "sha256": "bcf87b6574517f72c94c3b2139599e4cd859e6b9dc0154c4a1ef6e974a7c2af5"
+    },
+    {
+      "bytes": 3111,
+      "path": "/tmp/tide-isolated-admission-20261020/resource-isolation.json",
+      "sha256": "4c68b28f23fecb77fa1f1ea2a988821a5254363c482cc4fe7735c91752b6c096"
+    },
+    {
+      "bytes": 16082,
+      "path": "/tmp/tide-isolated-admission-20261020/image-closure.json",
+      "sha256": "6f72ebad090837bb234dea4f674f1ef648dfadf23effde60dd29010c153ff935"
+    },
+    {
+      "bytes": 1149,
+      "path": "/tmp/tide-isolated-admission-20261020/image-export/manager-base-tag-adaptation.json",
+      "sha256": "1a2dffca7f07ab9327e80fabb42cce0d5d21fabc01d25e93166a602370b21147"
+    },
+    {
+      "bytes": 2775,
+      "path": "/tmp/tide-isolated-admission-20261020/fresh-image-validation.json",
+      "sha256": "3ec46721202da51d3bcfeb2a6d47afa16db9d85cf43a50e5eb10da9a1023b4c2"
+    },
+    {
+      "bytes": 1114,
+      "path": "/tmp/tide-isolated-admission-20261020/manager-image-closure.json",
+      "sha256": "75183642e15cd4d3735abe045b01c1402267288f5676d2770e14385b3f0b03cd"
+    },
+    {
+      "bytes": 2457,
+      "path": "/tmp/tide-isolated-admission-20261020/instrumented-manager-runtime-image.json",
+      "sha256": "ecaeea2e01b28e373c84a98f99d1656899fc1b833c8bd3f467bd10729c358f9a"
+    },
+    {
+      "bytes": 8148,
+      "path": "/tmp/tide-isolated-admission-20261020/bound-reader-provenance.json",
+      "sha256": "5405ce2d85bd3f6cda519f8d50124f39a6a803568863f9b6c80b539fb9080a9c"
+    },
+    {
+      "bytes": 5789,
+      "path": "/tmp/tide-isolated-admission-20261020/source-build/source-freeze.json",
+      "sha256": "6caacd1561f86f8ac4252a7ab90c3d735e5e38b8257166032ed64124b6d02723"
+    },
+    {
+      "bytes": 69262,
+      "path": "/tmp/tide-isolated-admission-20261020/task2-checks/final-source-handoff.json",
+      "sha256": "5e22bad3dfd20fdc3359d184d3466ebd9c93d603b93697f129ce89d900e2294b"
+    },
+    {
+      "bytes": 767,
+      "path": "/tmp/tide-isolated-admission-20261020/sdk-integration.json",
+      "sha256": "adb2eb3a7016aa59d5febf5f492e6c5a4364e5ce1fd40736897754a24121f12d"
+    },
+    {
+      "bytes": 248,
+      "path": "/tmp/tide-isolated-admission-20261020/summary-rescue-receipt.json",
+      "sha256": "7ac2f6cd8256b2b17a2ddcaf401044b4fae4e083154beb6e32980d97de50faaa"
+    },
+    {
+      "bytes": 79,
+      "path": "/tmp/tide-isolated-admission-20261020/executor-artifacts-authenticated.json",
+      "sha256": "29f41f690820e0829fa2753ca0deeae05cbfff04ad94b6e6020b5aa2b3b1c9c4"
+    },
+    {
+      "bytes": 1536,
+      "path": "/tmp/tide-isolated-admission-20261020/task2-checks/make-test-process.json",
+      "sha256": "4f571c8a6159b76676338b9bfb443781c9165800683a34d03062d7c5f82578c6"
+    },
+    {
+      "bytes": 1111,
+      "path": "/tmp/tide-isolated-admission-20261020/parent-checks/parent-lint-corrected-process.json",
+      "sha256": "554097d469259f63a4efc3169d86af20a44f536e12bbe86f055d8b5579ae1127"
+    },
+    {
+      "bytes": 1143,
+      "path": "/tmp/tide-isolated-admission-20261020/parent-checks/parent-make-test-process.json",
+      "sha256": "7785eec56aa7e7119ce7a9ed23b313305367838cb2b8509f118e5172790d7212"
+    },
+    {
+      "bytes": 1099,
+      "path": "/tmp/tide-isolated-admission-20261020/parent-checks/python-offline-qualified-process.json",
+      "sha256": "4379b86f3fbf411f7c046074f04b48a6c81d853d2a543f172416ee3de4ec3019"
+    },
+    {
+      "bytes": 14936,
+      "path": "/tmp/tide-isolated-admission-20261020/parent-checks/offline-isolated-proof.json",
+      "sha256": "e20ec2056a9a4b5862a1d0b03ca6b26b2b80d41c250492625e8cd3491d49cebb"
+    },
+    {
+      "bytes": 1229,
+      "path": "/tmp/tide-isolated-admission-20261020/bound-reader-cli-controls/processes.json",
+      "sha256": "ac534cca43eb4d3d1492980d9020c8968b8290d31d597e02a9883b5b636c5f6d"
+    },
+    {
+      "bytes": 21546,
+      "path": "/tmp/tide-isolated-admission-20261020/original-parent-cas-verification.json",
+      "sha256": "0a021202746913b5856c160c77f14c181bcd826e190bf238c7f4b3e0a4888bc8"
+    },
+    {
+      "bytes": 340,
+      "path": "/tmp/tide-isolated-admission-20261020/original-parent-cli-replay.json",
+      "sha256": "11931222c9bd38fde6e2cd8907f3382a2c336db1ca7bbe3b4a748eedb9634dd9"
+    },
+    {
+      "bytes": 6460,
+      "path": "/tmp/tide-isolated-admission-20261020/original-run-quiet-process.json",
+      "sha256": "4bff74e48abc97d5838181e693bcca0fb00290a4953b313d23be465f6aa6bb0f"
+    },
+    {
+      "bytes": 1697,
+      "path": "/tmp/tide-isolated-admission-20261020/original-fixture-stop.json",
+      "sha256": "6ca902d28aaf14e4c9d759c97464363e94fb509fb416803b0c863a8363e25610"
+    },
+    {
+      "bytes": 1337,
+      "path": "/tmp/tide-isolated-admission-20261020/isolated-execution-process.json",
+      "sha256": "7b76c34cc330ec492dc86eaf6a8119251e61b157c3e6891d5499a0af54c93e2b"
+    },
+    {
+      "bytes": 21645,
+      "path": "/tmp/tide-isolated-admission-20261020/isolated-validation-execution-process.json",
+      "sha256": "25d793474d46fd102de975d8af75ba75292c22935fad9f90639c3f3000f5088f"
+    },
+    {
+      "bytes": 876,
+      "path": "/tmp/tide-isolated-admission-20261020/validation-sequence-binding.json",
+      "sha256": "0b7aa0a46f9858258dc7dc823c494a7fdb6ec612715e65a9527dd81286dec47c"
+    },
+    {
+      "bytes": 24414,
+      "path": "/tmp/tide-isolated-admission-20261020/validation-parent-cas-verification.json",
+      "sha256": "048e8b548617c3f35e524cad4ba38b0b880f90bf8e70502ce813ced47774a49b"
+    },
+    {
+      "bytes": 340,
+      "path": "/tmp/tide-isolated-admission-20261020/validation-parent-cli-replay.json",
+      "sha256": "11931222c9bd38fde6e2cd8907f3382a2c336db1ca7bbe3b4a748eedb9634dd9"
+    },
+    {
+      "bytes": 3887,
+      "path": "/tmp/tide-isolated-admission-20261020/pre-admission-environment.json",
+      "sha256": "2df3cb22ebf72ebebb45932bd74d0d07404b4b70918c23540791c8dac9692ad0"
+    },
+    {
+      "bytes": 3887,
+      "path": "/tmp/tide-isolated-admission-20261020/pre-validation-environment.json",
+      "sha256": "a55be1a205411ca9c19cf99fbf67f0ca0c9044bbc203622debd5c1a492ce5550"
+    },
+    {
+      "bytes": 2896,
+      "path": "/tmp/tide-isolated-admission-20261020/final-preservation.json",
+      "sha256": "f364f0467f7114de93d63615c16bf10c4fee054b212b74f6a6a578f50572e23e"
+    },
+    {
+      "bytes": 356,
+      "path": "/tmp/tide-isolated-admission-20261020/plan-validation-receipt.json",
+      "sha256": "70fa3283bdf0cfd98c131b0b32c4e171ea048a8993c098c2a59c42cb48879e8a"
+    },
+    {
+      "bytes": 1867,
+      "path": "/tmp/tide-isolated-admission-20261020/parent-checks/timing-parser-red.log",
+      "sha256": "7b2c82127ef3ab6f88ebf294edfcfee50882a935b90dcc71f6ce01669503249d"
+    },
+    {
+      "bytes": 480,
+      "path": "/tmp/tide-isolated-admission-20261020/parent-checks/timing-parser-green.log",
+      "sha256": "17444a31ab7f10ce76e21e8ad531aadc0d7ecfcea49db81c7263413f32415b41"
+    }
+  ],
+  "qualification": {
+    "APITestsPassed": 23,
+    "focusedRaceSubcasesPassed": 64,
+    "focusedRaceTopLevelPassed": 43,
+    "historicalFullRaceFailuresUnwaived": true,
+    "newTimingTestsPassed": 10,
+    "normalFailedPackages": [
+      "github.com/jsquirrelz/tide/cmd/dashboard/api",
+      "github.com/jsquirrelz/tide/cmd/tide-import"
+    ],
+    "normalFailure": "host shared-permission/setgid checks",
+    "normalMakeGate": "FAIL",
+    "normalPassedPackages": 44,
+    "parentLint": "PASS zero issues",
+    "pythonTestsPassed": 91,
+    "pythonTestsSkipped": 0,
+    "timingParserControlsPassed": 4
+  },
+  "remaining": [
+    "genuine different-depth accepted concurrency",
+    "complete A01-A19 procedures",
+    "accepted browser/session/growing streams and accessibility",
+    "representative coding",
+    "all unwaived normal/native/full-race gates"
+  ],
+  "requirementsCompleted": [],
+  "runtime": {
+    "actualCPU": 4,
+    "actualMemoryBytes": 6442450944,
+    "baseNodeImage": "sha256:292f54007d435c6d0ec6e62f12bf50873e58de33f652066aa609aeab00b5ae22",
+    "defaultKubeconfigUnchanged": true,
+    "dockerDesktopSettingsUnchanged": true,
+    "filesystemUUID": "3715acde-0ff0-49da-b96d-e76e783c0130",
+    "hostBackedFilesystemBytes": 6442450944,
+    "nodeImage": "sha256:134ad657acdda23aceacf98328f0dd0e67dac394882780730a8ddd5b9fd096f8",
+    "originalContainersStoppedPreserved": 5,
+    "target": {
+      "applicationSource": "fc6f4f2acb49b59b3ff2cafbee27ed640a758f34",
+      "containerID": "5b90a7ef139d999e8c4041583d82215ba991ca50844890527babf3d7b7b645d7",
+      "context": "kind-tide-isolated-uix-20261020-r1",
+      "cpu": 4,
+      "dataDirectory": "/tmp/tide-isolated-admission-20261020/isolated-data",
+      "kubeconfig": "/tmp/tide-isolated-admission-20261020/kubeconfig",
+      "managerConfigID": "sha256:e6dd47bcfb415b6c1a335e4c51d3962f3859bfcb8c7f8120c6e7106f4e98296f",
+      "managerImage": "docker.io/library/tide-candidate-manager@sha256:cce04d84a3e24b0b4fc1b8c465e3f98e2eac0dfa1190f30785e31179ece42c95",
+      "memoryBytes": 6442450944,
+      "namespaces": [
+        "stage-isolated-uix-20261020-v1a",
+        "stage-isolated-uix-20261020-v1b"
+      ],
+      "node": "tide-isolated-uix-20261020-r1-control-plane",
+      "nodeUID": "03e98edc-bf18-40d2-a7f1-61c81f0fa7a5",
+      "projects": [
+        "repository-a02-isolated-uix-20261020-v1a",
+        "repository-a02-isolated-uix-20261020-v1b"
+      ],
+      "startedAt": "2026-10-20T03:13:45.986818695Z"
+    }
+  },
+  "schemaVersion": 1,
+  "scope": "isolated same-depth finite admission/performance diagnostic",
+  "source": {
+    "applicationCommit": "fc6f4f2acb49b59b3ff2cafbee27ed640a758f34",
+    "applicationTree": "bf65c6d7288fce264a97301edda5b6cb0b7d8111",
+    "auditSHA256": "3f8473b6514dd6df1c85de64417350b333fe20ebc4ca3af674c27860d935c4e0",
+    "canonicalAuthorityFiles": {
+      "internal/controller/stage_task_preparation.go": "f6ccf9e2940b291692cd80465ebef63ed33879851e12a39480a6a11ec26b498e",
+      "internal/stage/stage_acceptance_artifact.go": "7c799058b2a645d9da511eb34412ee97f3c85cb6a7e4685f7dbcc267e497be83",
+      "internal/stage/task_acceptance_artifact.go": "91ce571c758fbc2d60af7d34603a111196b967c90369ca558b983ced5563c9f0",
+      "internal/stage/task_input.go": "0e30bc637c3ed6a473979eb507c069d6f7fdbef1de641dd857354dee4ceee1f5",
+      "internal/stage/task_input_artifact.go": "2be1287ee3160e135af5e417a7c9d37f8c20a7069a30a584de0cfbd651718136",
+      "internal/stage/task_intent.go": "00f67cdaadf0c5cbcfcee172df7f5f3ea5f046457aad33a122f2d2b5533ec034",
+      "internal/stage/task_prerequisites.go": "29985766f41c1c992fc2bb40b57d768c758f77f42b8b9391d0c5e0235194e0eb"
+    },
+    "integrationCommit": "fd8fc4625428ef69e2eca0dd01361f4319522796",
+    "managerBinarySHA256": "6e11d67aca3c053a8a85e08502172257e1acfbf8e5049463faf8e1c369c4b24f",
+    "managerConfigID": "sha256:e6dd47bcfb415b6c1a335e4c51d3962f3859bfcb8c7f8120c6e7106f4e98296f",
+    "managerImage": "docker.io/library/tide-candidate-manager@sha256:cce04d84a3e24b0b4fc1b8c465e3f98e2eac0dfa1190f30785e31179ece42c95",
+    "observabilityCommits": [
+      "2f827a1ba61f5bffc05669fac842b1ebe77abeca",
+      "e88a060e206ddac4269ca9d723c4cde8871b868f"
+    ],
+    "parentSourceCommits": [
+      "b50eecf300f2a6c28d1eedd6af8e0f37bf4cc991",
+      "fc6f4f2acb49b59b3ff2cafbee27ed640a758f34"
+    ],
+    "sourceArchiveSHA256": "26860fc36dcd31b3eba94a9f00185eb1940e39777dd3d4f959d1dae700e8660e"
+  },
+  "state": "PASS_SCOPED_DIAGNOSTIC"
+}

@@ -61,6 +61,7 @@ func addTaskBranch(t *testing.T, bareDir, runBranch, taskUID, filename, content 
 // touching different files both appear in the run-branch commit log after
 // IntegrateTaskBranches is called.
 func TestIntegrateTaskBranches(t *testing.T) {
+	t.Parallel()
 	bareDir, runBranch := setupIntegrateFixture(t)
 
 	branchA, _ := addTaskBranch(t, bareDir, runBranch, "uid-task-a", "task-a.txt", "task a output\n")
@@ -121,6 +122,7 @@ func TestIntegrateTaskBranchesMergeIdentity(t *testing.T) {
 // TestIntegrateTaskBranchesIdempotent ensures a second call on already-integrated
 // branches is a no-op and returns nil. The integration worktree already exists.
 func TestIntegrateTaskBranchesIdempotent(t *testing.T) {
+	t.Parallel()
 	bareDir, runBranch := setupIntegrateFixture(t)
 
 	branchA, _ := addTaskBranch(t, bareDir, runBranch, "uid-idempotent-a", "idem-a.txt", "idem a\n")
@@ -140,6 +142,7 @@ func TestIntegrateTaskBranchesIdempotent(t *testing.T) {
 // TestIntegrateTaskBranchesEmptyList verifies that an empty taskBranches list
 // returns nil without touching the bare repo or provisioning any worktree.
 func TestIntegrateTaskBranchesEmptyList(t *testing.T) {
+	t.Parallel()
 	bareDir, runBranch := setupIntegrateFixture(t)
 
 	if err := IntegrateTaskBranches(bareDir, runBranch, []string{}); err != nil {
@@ -157,6 +160,7 @@ func TestIntegrateTaskBranchesEmptyList(t *testing.T) {
 // modified the same line in the same file surface as a non-nil error (the merge
 // conflict is not silently discarded).
 func TestIntegrateTaskBranchesConflictFails(t *testing.T) {
+	t.Parallel()
 	bareDir, runBranch := setupIntegrateFixture(t)
 
 	// Both tasks write to the same file with conflicting content.
@@ -175,6 +179,7 @@ func TestIntegrateTaskBranchesConflictFails(t *testing.T) {
 // (MERGE_HEAD cleared) so a subsequent IntegrateTaskBranches call on the same
 // worktree does not fail with "You have not concluded your merge".
 func TestIntegrateTaskBranchesConflictClassifiedAndWorktreeClean(t *testing.T) {
+	t.Parallel()
 	bareDir, runBranch := setupIntegrateFixture(t)
 
 	branchA, _ := addTaskBranch(t, bareDir, runBranch, "uid-conflict-c1", "conflict2.txt", "side A\n")
@@ -210,6 +215,7 @@ func TestIntegrateTaskBranchesConflictClassifiedAndWorktreeClean(t *testing.T) {
 // in-progress merge state (leftover MERGE_HEAD, as if a prior Job crashed
 // mid-merge) does not break a fresh IntegrateTaskBranches call.
 func TestIntegrateTaskBranchesSelfHealsLeftoverMerge(t *testing.T) {
+	t.Parallel()
 	bareDir, runBranch := setupIntegrateFixture(t)
 
 	branchA, _ := addTaskBranch(t, bareDir, runBranch, "uid-selfheal-a", "selfheal-a.txt", "a\n")
@@ -241,6 +247,7 @@ func TestIntegrateTaskBranchesSelfHealsLeftoverMerge(t *testing.T) {
 // returns a plain wrapped error, not *MergeConflictError — D-09's
 // classify-don't-retry split must not misclassify infra/ref failures.
 func TestIntegrateTaskBranchesTransientFailureNotClassifiedAsConflict(t *testing.T) {
+	t.Parallel()
 	bareDir, runBranch := setupIntegrateFixture(t)
 
 	err := IntegrateTaskBranches(bareDir, runBranch, []string{"tide/wt-does-not-exist"})

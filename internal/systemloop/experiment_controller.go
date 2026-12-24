@@ -126,16 +126,15 @@ const (
 	// prompt (T-57-13-03): this string derives from an
 	// orchestrator-assembled CRD field (Baseline.Summary, already
 	// CRD-bounded at 4096 bytes) — bounded here too, defense in depth. The
-	// candidate/reference child-evidence bound moved pod-side (quick task
-	// 260729-lge2's MAX_EVIDENCE_BLOCK_BYTES in shadow_evidence.py).
+	// candidate/reference evidence bound lives pod-side
+	// (executor_evidence.py).
 	maxShadowFixturePromptBytes = 4096
 
 	// executorCandidateDiffToken .. executorReferenceToolLoopTraceToken are
 	// the pod-side-substitution placeholder tokens the executor floor
 	// template's (system_shadow_executor.tmpl) evidence fields render
-	// literally (Phase 60 D-07) — mirrors the planner floor's
-	// __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__ token
-	// convention (quick task 260729-lge2). newExecutorShadowFloorContext
+	// literally (Phase 60 D-07, quick task 260729-lge2's token
+	// convention). newExecutorShadowFloorContext
 	// below sets these as the literal string VALUE of
 	// ExecutorShadowFloorContext's evidence fields, so Go's template engine
 	// renders them into the prompt as-is; the pod-side deterministic
@@ -366,8 +365,8 @@ func (r *ExperimentReconciler) reconcilePending(ctx context.Context, exp *tidepr
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("sum settled eval spend: %w", err)
 	}
-	resumeHint := fmt.Sprintf(" Once resolved, the operator must explicitly resume: tide resume %s --system %s (annotation %s=true).",
-		project.Name, exp.Name, tideprojectv1alpha3.AnnotationSystemResume)
+	resumeHint := fmt.Sprintf(" Once resolved, the operator must explicitly resume: tide resume %s --namespace %s --system %s (annotation %s=true).",
+		project.Name, project.Namespace, exp.Name, tideprojectv1alpha3.AnnotationSystemResume)
 
 	// Self-exclusion: a crash between dispatch()'s Job create and its
 	// Running status patch re-runs this whole pipeline while the
@@ -512,21 +511,10 @@ func (r *ExperimentReconciler) dispatch(
 	var pErr error
 	if floorCtx != nil {
 		// The absolute-floor shadow-pair judgment (D-03/D-04) — never
-		// replaces the comparative renderer below; both coexist permanently
-		// (see RenderShadowFloorPrompt's own doc comment).
-		//
-		// Phase 60 D-01/D-06: a THIRD arm one level deeper — the task rung
-		// renders the executor floor template (a real evidence packet
-		// judging the four D-05 agent-loop dimensions), never the planner
-		// floor. deriveShadowFloorContext resolves the SAME two siblings
-		// for every rung; only which renderer runs, and the richer context
-		// type newExecutorShadowFloorContext converts floorCtx into,
-		// diverges for the task rung.
-		if floorCtx.Rung == "task" {
-			prompt, pErr = RenderExecutorShadowFloorPrompt(newExecutorShadowFloorContext(*floorCtx))
-		} else {
-			prompt, pErr = RenderShadowFloorPrompt(*floorCtx)
-		}
+		// replaces the comparative renderer below; both coexist permanently.
+		// The task rung renders the executor floor template: a real
+		// evidence packet judging the four D-05 agent-loop dimensions.
+		prompt, pErr = RenderExecutorShadowFloorPrompt(newExecutorShadowFloorContext(*floorCtx))
 	} else {
 		prompt, pErr = RenderSystemEvaluatorPrompt(SystemEvalContext{
 			CandidateKind:        candidate.Spec.Kind,
@@ -610,7 +598,7 @@ func (r *ExperimentReconciler) dispatch(
 	}
 	// Quick task 260729-lge2: a shadow-pair dispatch threads the two sibling
 	// UIDs onto the evaluator Job's env so the pod-side deterministic
-	// pre-step (shadow_evidence.py) can read each sibling's real out.json
+	// pre-step (executor_evidence.py) can read each sibling's evidence
 	// from its OWN mounted project PVC — the manager itself reads no
 	// sibling envelope.
 	if floorCtx != nil {
@@ -772,16 +760,14 @@ func (r *ExperimentReconciler) deriveShadowFloorContext(ctx context.Context, exp
 	}, gateCommand, ctrl.Result{}, nil
 }
 
-// newExecutorShadowFloorContext converts a resolved ShadowFloorContext —
-// deriveShadowFloorContext resolves the SAME two siblings regardless of
-// rung — into the executor floor's richer ExecutorShadowFloorContext
+// newExecutorShadowFloorContext converts a resolved ShadowFloorContext into
+// the executor floor's richer ExecutorShadowFloorContext
 // (Phase 60 D-01), filling the D-07 evidence fields with the pod-side-
 // substitution placeholder tokens declared above. executor_evidence.py
 // (Phase 60 plan 05 Task 2) replaces each token with that sibling's REAL
 // diff/gate-result/run-evidence/tool-loop-trace content, read from the
-// evaluator pod's own mounted project PVC — the same discipline the
-// planner floor's __CANDIDATE_CHILD_EVIDENCE__/__REFERENCE_CHILD_EVIDENCE__
-// tokens use (quick task 260729-lge2). The tokens are rendered as literal
+// evaluator pod's own mounted project PVC (quick task 260729-lge2). The
+// tokens are rendered as literal
 // template output; the sibling UIDs themselves are never converted onto
 // this context's transport-only CandidateUID/ReferenceUID fields via the
 // template — those are read straight off fc, matching
@@ -1000,39 +986,70 @@ func (r *ExperimentReconciler) reconcileAwaitingApproval(ctx context.Context, ex
 // stays Succeeded; this arm never inspects the approve annotation (a stray
 // or replayed approve-system=true against an already-Succeeded experiment is
 // silently ignored, satisfying the T-04-G2 replay-defense behavior row).
+// rollbackAlreadyAppliedMessage describes a rollback recovered by the resume
+// detector — the revert is durable, only its terminal write was outstanding.
+func rollbackAlreadyAppliedMessage(exp *tideprojectv1alpha3.SystemExperiment) string {
+	when := ""
+	if exp.Status.RolledBackAt != nil {
+		when = exp.Status.RolledBackAt.UTC().Format(time.RFC3339)
+	}
+	return fmt.Sprintf("rollback already applied at %s; completing the terminal status write", when)
+}
+
 func (r *ExperimentReconciler) reconcileSucceeded(ctx context.Context, exp *tideprojectv1alpha3.SystemExperiment) (ctrl.Result, error) {
-	if exp.GetAnnotations()[tideprojectv1alpha3.AnnotationSystemRollback] != "true" {
+	requested := exp.GetAnnotations()[tideprojectv1alpha3.AnnotationSystemRollback] == "true"
+	// Rollback-in-flight resume detector, mirroring the approve arm's
+	// exp.Status.Promotion check above. ApplyRollback persists RolledBackAt
+	// BEFORE the one-shot annotation is consumed, so a non-nil RolledBackAt
+	// on a still-Succeeded experiment means the revert already landed and
+	// only the terminal write is outstanding. Gating solely on the
+	// annotation made this arm unreachable after the consume: the Project
+	// stayed genuinely reverted while the experiment reported Succeeded and
+	// "promotion approved and applied" forever, with no signal anything was
+	// pending. The detector existed and simply had no readers.
+	if !requested && exp.Status.RolledBackAt == nil {
 		return ctrl.Result{}, nil
 	}
 
-	var project tideprojectv1alpha3.Project
-	if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.ProjectRef}, &project); err != nil {
-		if apierrors.IsNotFound(err) {
-			return r.patchParentUnresolved(ctx, exp, reasonProjectNotFound,
-				fmt.Sprintf("Project %q not found", exp.Spec.ProjectRef))
+	message := rollbackAlreadyAppliedMessage(exp)
+	if exp.Status.RolledBackAt == nil {
+		var project tideprojectv1alpha3.Project
+		if err := r.Get(ctx, client.ObjectKey{Namespace: exp.Namespace, Name: exp.Spec.ProjectRef}, &project); err != nil {
+			if apierrors.IsNotFound(err) {
+				return r.patchParentUnresolved(ctx, exp, reasonProjectNotFound,
+					fmt.Sprintf("Project %q not found", exp.Spec.ProjectRef))
+			}
+			return ctrl.Result{}, err
 		}
-		return ctrl.Result{}, err
-	}
 
-	// ApplyRollback persists project's spec revert AND exp.Status.RolledBackAt
-	// via its own status patch (self-contained, mirrors ApplyPromotion) —
-	// so exp already correctly reflects RolledBackAt server-side before the
-	// annotation-consume patch below runs.
-	message, err := ApplyRollback(ctx, r.Client, exp, &project)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("apply rollback: %w", err)
+		// ApplyRollback persists project's spec revert AND
+		// exp.Status.RolledBackAt via its own status patch (self-contained,
+		// mirrors ApplyPromotion) — so exp already correctly reflects
+		// RolledBackAt server-side before the annotation-consume patch below.
+		var err error
+		message, err = ApplyRollback(ctx, r.Client, exp, &project)
+		if err != nil {
+			return ctrl.Result{}, fmt.Errorf("apply rollback: %w", err)
+		}
 	}
+	// On the resume path the revert is already durable: re-running it would
+	// re-derive against a spec that is no longer the promoted one and would
+	// re-stamp RolledBackAt, losing when the rollback actually happened.
+	// Idempotency guard in the same spirit as the approve arm's
+	// skip-ApplyPromotion-once-recorded rule.
 
 	// Consume the one-shot rollback annotation via its OWN patch BEFORE the
 	// terminal status write — same T-04-G2 ordering as the approve arm
 	// above, via the local consumeAnnotation purity-contract helper (gates
 	// package's own consumeKey is unexported; this mirrors its shape
 	// exactly rather than duplicating a public export for one call site).
-	newAnno := consumeAnnotation(exp, tideprojectv1alpha3.AnnotationSystemRollback)
-	annoBase := exp.DeepCopy()
-	exp.SetAnnotations(newAnno)
-	if pErr := r.Patch(ctx, exp, client.MergeFrom(annoBase)); pErr != nil {
-		return ctrl.Result{}, pErr
+	if requested {
+		newAnno := consumeAnnotation(exp, tideprojectv1alpha3.AnnotationSystemRollback)
+		annoBase := exp.DeepCopy()
+		exp.SetAnnotations(newAnno)
+		if pErr := r.Patch(ctx, exp, client.MergeFrom(annoBase)); pErr != nil {
+			return ctrl.Result{}, pErr
+		}
 	}
 
 	patch := client.MergeFrom(exp.DeepCopy())
@@ -1050,9 +1067,8 @@ func (r *ExperimentReconciler) reconcileSucceeded(ctx context.Context, exp *tide
 }
 
 // patchRejected stamps the SYS-01 reject path: Status.Phase =
-// SystemExperimentPhaseRejected (TERMINAL — distinct from the D-05
-// resumable-pause reject model Milestone/Phase/Plan use, since a
-// SystemExperiment's evidence packet is never re-evaluated in place) with
+// SystemExperimentPhaseRejected (TERMINAL — a SystemExperiment's evidence
+// packet is never re-evaluated in place) with
 // ExitReason set to the operator's own reject-annotation reason text, and
 // the reject annotation consumed one-shot. No promotion is ever applied on
 // this path — the candidate's evidence packet stays exactly as recorded by
@@ -1235,8 +1251,7 @@ func isSystemVerifierJobTerminal(job *batchv1.Job) bool {
 // SetupWithManager wires the watch with Owns(&batchv1.Job{}) (the
 // dispatched evaluator Job's completion re-triggers reconciliation), the
 // AnnotationChangedPredicate self-watch (approve/reject/rollback
-// annotations, landing in 55-05/55-06, must re-trigger reconcile — mirrors
-// wave_controller.go's identical self-watch shape), the nsPred
+// annotations, landing in 55-05/55-06, must re-trigger reconcile), the nsPred
 // WatchNamespace predicate (AUTH-02), and MaxConcurrentReconciles.
 func (r *ExperimentReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	nsPred := predicate.NewPredicateFuncs(func(obj client.Object) bool {

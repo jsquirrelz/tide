@@ -1,0 +1,397 @@
+{
+  "date": "2026-12-16",
+  "scope": "Source candidate. Checks cover builds, immutable contents and focused tests. Live acceptance, full gates and final integrated rebuild remain open.",
+  "source": {
+    "base": "0d0f8e8d32ce62617517ea08cdf7d49ae9907ef5",
+    "patchSHA256": "5624015a37505f75aa780cae7012fc563a0ea2637f621ebeabf48a4aa683ed86",
+    "modified": [
+      "internal/controller/stage_dispatch_test.go",
+      "internal/controller/stage_plan_publication.go",
+      "internal/controller/stage_planning.go",
+      "internal/controller/stage_repair.go",
+      "internal/controller/stage_repair_api_test.go",
+      "internal/controller/stage_root_intent_test.go",
+      "internal/controller/stage_supplied_plan.go",
+      "internal/stage/containing_admission.go",
+      "internal/stage/containing_admission_test.go",
+      "internal/stage/planner_publication.go",
+      "internal/stage/planner_round.go",
+      "internal/stage/revision_intent.go",
+      "internal/stage/task_admission_test.go",
+      "internal/stage/verification_loop_membership.go",
+      "internal/stage/verification_loop_plan.go",
+      "internal/stage/verification_loop_storage.go",
+      "internal/stage/verification_repair.go"
+    ],
+    "files": 2226,
+    "sha256": "41a76409068c0d65c3f1adec639bcbe61141ee08dd091df097c6b4da233dae8b"
+  },
+  "build": {
+    "platform": "linux/amd64",
+    "watchdogPerImageSeconds": 1800,
+    "cliCommand": "go build -ldflags='-s -w' -o tide ./cmd/tide",
+    "cliSHA256": "0d8ed1fcb014c6623b1ff3d3233cffb167fd0156a448e73d050b4c7d9b4f500a",
+    "images": [
+      {
+        "role": "manager",
+        "tag": "manager-b",
+        "indexDigest": "sha256:beee5e504aeeab57a62c701e6ebe5cb6e2553bf0f0bd13490bd2c90c6c45de0c",
+        "configID": "sha256:74edba6ff363a872032d81f1e3855e299b434f9a51e4c926b5d2c15ecfc1e852",
+        "image": "docker.io/library/tide-candidate-manager@sha256:beee5e504aeeab57a62c701e6ebe5cb6e2553bf0f0bd13490bd2c90c6c45de0c",
+        "archiveSHA256": "4a5637be8c400b7b5b52ba4a9dff15af2e8aef49e3c9e629afbb47f1205cbd91",
+        "buildLogSHA256": "e66fc21a80ebec758ad23d12c46c1ae2ad62c0f31b48b6ac0d6580be4f9bb519"
+      },
+      {
+        "role": "dashboard",
+        "tag": "dashboard-b",
+        "indexDigest": "sha256:3e1ce07467db95e46af21962819ec91a684dd3752caa6de42c7daa6f0589db6f",
+        "configID": "sha256:e49ec9ce0e90c3607c9d09e056414adf402fb7f7abf0be53262a45f2d4cfc526",
+        "image": "docker.io/library/tide-candidate-dashboard@sha256:3e1ce07467db95e46af21962819ec91a684dd3752caa6de42c7daa6f0589db6f",
+        "archiveSHA256": "7a8b7658dbe7c8fc4d1404fea478654ce4ad3b30646bc030a28c6526a5d9c9d4",
+        "buildLogSHA256": "adf1822d1d647dc56b83986099369167df271caa14de8d1cb4d1f399dd81d513"
+      },
+      {
+        "role": "worker",
+        "tag": "worker-c",
+        "indexDigest": "sha256:535e6711e604b83b1f05d9a2396ae6815ac300a68143b3bbcad0437286233620",
+        "configID": "sha256:98d39c3d1aef3356f770987311a96482794fde111753780c664fa5cd2283dd3d",
+        "image": "docker.io/library/tide-candidate-worker@sha256:535e6711e604b83b1f05d9a2396ae6815ac300a68143b3bbcad0437286233620",
+        "archiveSHA256": "284463f21714b0495eca651f61128276423d3c7c56876033604903112d6f4ee9",
+        "buildLogSHA256": "5a9fa68b63c300150621586a6329919d1bd5c94de9099bc6f1aac75498308e70"
+      },
+      {
+        "role": "credproxy",
+        "tag": "credproxy",
+        "indexDigest": "sha256:0ea42e2fc948a92952b17618d7ec1794744d59d8e93fc046f8628de86d464c15",
+        "configID": "sha256:c0e7e7e9189e8e2ab73faa0ec2b0c4fa006f1d03bb096be5725015c030dcc4c8",
+        "image": "docker.io/library/tide-candidate-credproxy@sha256:0ea42e2fc948a92952b17618d7ec1794744d59d8e93fc046f8628de86d464c15",
+        "archiveSHA256": "df0b8876da38b1318581515039cbab554f24011fe9001930e104ebf3e340cb83",
+        "buildLogSHA256": "a8c83c3b8f42a8c58d6c04bdbee7192034b8015036e8194e403c3fc4e3f27a15"
+      },
+      {
+        "role": "push",
+        "tag": "push",
+        "indexDigest": "sha256:d353aaab55feb2e90bdee9cbee338c3b39736667f0e93f7997f823465e5573f0",
+        "configID": "sha256:ad0daf56692dcf83feb3fe14e5377e8fcfe2758285e792dcec1ca5e3424c421b",
+        "image": "docker.io/library/tide-candidate-push@sha256:d353aaab55feb2e90bdee9cbee338c3b39736667f0e93f7997f823465e5573f0",
+        "archiveSHA256": "49b2b880dd41a67f04f8f24523a1d7e1bdeaef39cc4ff5c1786e84dea82ad374",
+        "buildLogSHA256": "3f79e446696a3ec4feb8bdcbe27a4fe7fe7becc94df829d5e66fe0b5b4b3eb8b"
+      },
+      {
+        "role": "reporter",
+        "tag": "reporter",
+        "indexDigest": "sha256:ec5470bcef539d422a1606756419bec3451ba40f9b9d8843f865e86d618fd272",
+        "configID": "sha256:1f97b17b7f02d49ab9d228830ac3ff5add04cb02f0595ef25fdad2b9087f75e3",
+        "image": "docker.io/library/tide-candidate-reporter@sha256:ec5470bcef539d422a1606756419bec3451ba40f9b9d8843f865e86d618fd272",
+        "archiveSHA256": "438c2dfdb66122ac695f14b140db72e996ffaec8572f87dfe4cf94b40b27de69",
+        "buildLogSHA256": "71bd465b55874acf48110f460b4b35d5265a73b17888f278513c7aeb9d1aff9e"
+      },
+      {
+        "role": "git-http",
+        "tag": "git-http-c",
+        "indexDigest": "sha256:4110b04cb7ab2df5e01f066d1e483533e6c23ac9cf6246a71d3aa260484292c1",
+        "configID": "sha256:83a7639318a009cdd43996cd18d9736f6b9fa7856732e6ea5e004468e72894da",
+        "image": "docker.io/library/tide-candidate-git-http@sha256:4110b04cb7ab2df5e01f066d1e483533e6c23ac9cf6246a71d3aa260484292c1",
+        "archiveSHA256": "cffc5add818f42e64c121dadcae73446d86084460542e4bda0ab2d606969917b",
+        "buildLogSHA256": "03601afc37bc97d970719b7aac230533fce24f4186e47588303d1bdd00573ac1"
+      }
+    ]
+  },
+  "attempts": [
+    {
+      "name": "manager",
+      "exitCode": 124,
+      "detail": "Initial uncached build timed out compiling Go. Same watchdog on cached build.",
+      "logSHA256": "8b05d2364ea4039b3c453022195e7b54f8e36c7dea755ac9ce8d1b847cbf9097"
+    },
+    {
+      "name": "worker-b",
+      "exitCode": 1,
+      "detail": "Build-time UID 1000 import failed on archive permissions. Recreated build directory with Git file modes. All 2226 file contents matched the original input hash.",
+      "logSHA256": "785e5dc105db2cba5bf6f514dc97d72c856a5f3078ba1b1715109eab485caad3"
+    },
+    {
+      "name": "git-http",
+      "exitCode": 0,
+      "detail": "Replaced with git-http-c from the corrected archive so nonroot nginx can read its configuration.",
+      "logSHA256": "4c8b7cbfdfad2f293c557b2abe0efbe813339713b09358f15005174b43fb2b57"
+    }
+  ],
+  "embedded": {
+    "assets": {
+      "assets/index-B_EK0r55.js": "bac3e5237bcc32a1c41e1d1995584836440f59fef54991e879c3812b42b7bb0c",
+      "assets/index-DHoebbFA.css": "35bfc91786661160b0f49579ea6cf5b2027f4d80655dd42764c695c291062e1b",
+      "index.html": "5746f7535c4772bb5761e50b6964df28887b087795593e7f1c76918240509d9c"
+    },
+    "binary": "75391577ce11dec32dff738e0a855858dc36be92553aa3b19474de51a2e2e5a7"
+  },
+  "workerFiles": {
+    "requirements.txt": "b966c853db5b108fdcf9eb4c4b70b6a7ecced7ff8e7fcb9bf235ca45f7fa107e",
+    "verifier/__init__.py": "1cb8f6834d056e1ea6b00f215644df63d3a5b7122bbabb929dbbd958699ac281",
+    "verifier/__main__.py": "b5394b5ebabfb8c4770222ebf698b6afe806c6d2545dcbb3d271833710275c91",
+    "verifier/agent.py": "677fbdcf91584382c54132497d6658f2675cdfc4d331c480fccaeef328406996",
+    "verifier/childcrd.py": "6f84f03a91b908de65da1f45aaa866ea8eb0debf1dc56f6d35ed04974a5cee99",
+    "verifier/command_capture.py": "dc57b0feef08b369d79aa6d576a0871dda11e1ae40038f4bbaf4830f2d796405",
+    "verifier/commit.py": "43dffcb855979dfb0c5d21a62b92933e3afe34531a05f1e991fb871503a00a56",
+    "verifier/envelope.py": "3dc70a61c26f466954088d1cd95bdc8da199635288490f24312ab163f62d58ab",
+    "verifier/executor_evidence.py": "a24e4a0b7b9927e8424d4efe55a573ae5cfc0146bbaaa539e770115bc31aae2c",
+    "verifier/executor_prompt.py": "e5ffcd8d7f8578b6a2aa14950fce124633bccb8e357d52d1bc43614727f286a5",
+    "verifier/filter_evidence.py": "a4e75346852761791e62189d712fc9d009ee9753172b22641b2dde8baf1f4d4b",
+    "verifier/inference.py": "f8d6f5d9a3bd52d0bdb4865e355d53d825adf42fd24747f0530363016a91e8fa",
+    "verifier/mcp_client.py": "8804a94d9036a940d12934ce5e3e8c70938a60302f63e23550795f504e3c72aa",
+    "verifier/memory_client.py": "c15c97178295f5032615a200f1c703a70bfe9250031682e278aaf6e3bd664a5a",
+    "verifier/models/__init__.py": "4b3acc9926dca2ad58e2a6dafed98a718c00ddb1f93dbc0e15be333beeec8d0e",
+    "verifier/models/milestone_spec.py": "f9bb3b2a30d44b5c2e000c35701969b2ce2304eba6d44405b431a00b62f6e7e0",
+    "verifier/models/phase_spec.py": "9e11190d65648c92648bdae2284b6c595cadc07eaa9b20b0e7003a12259a2196",
+    "verifier/models/plan_spec.py": "db08002cf2286cd139c9d00e2d1d6734501f0bf7026ef0d457d8bd02e6c4e6d9",
+    "verifier/models/stage_planner_emission.py": "7ef8aa0887d5956a5b3ffafa86651afcf97aefa61901156ba2ec5b920a19eec6",
+    "verifier/models/task_spec.py": "6e471a7a3702ba06b8173f93f159f3d4c09f1fc51a786f132f11b911ab030aee",
+    "verifier/models/wave_spec.py": "43010e16bfea2dd8f59f2a4f83d68a6ddd2d9dd244e962029ab52964d59dacc8",
+    "verifier/params.py": "4b84d76a86a770fedaf100712647780da7c2a2e6eb7f6bec38b5580a6e5245c4",
+    "verifier/planner_prompt.py": "8781d7e03c98aa938d51bab4f284dc32d080ab1e7027e1dad8c983144560b190",
+    "verifier/pricing.py": "2ffbddc685e7f92f55f12640341350dab76ba090af05158f048e2b5a2e25e49d",
+    "verifier/redact.py": "660e667b01c3ec6f008ddb2596517eac98806fd23fd90b6d5f2438b28ca9b0b2",
+    "verifier/reduce_prompt.py": "8bef1d1db1696fbd67c44a5708a9005efd442d9bb0a9490cbcfabc4c10850bc2",
+    "verifier/sandbox.py": "4012097a292ffcaefc150a34ae6b54c9597ca65d0db23c02eaf8ef45ac20ffcd",
+    "verifier/shadow_evidence.py": "7b6e93c2553737e54741b4300805805db243387d11c1cc751455ad51346fec5b",
+    "verifier/stage_emission.py": "29a138a06ca5850c02fab141e5fac5d3ab084684cc6917f55df009b17b85c2e3",
+    "verifier/stage_outcome_check.py": "9cb52aca260e623e7376062d04c7c079357d1f6b29859462a06439fac59f3324",
+    "verifier/stage_task_check.py": "a1e32c099415c5556a02d8694350ae4e5f89695049a7d7631b2c3662a46b2982",
+    "verifier/tools.py": "f818b9987bdb4592e90bc039bb7116519de278a4523f6c975479e0ab43c7b70c",
+    "verifier/tracing.py": "7c3329d694adaf8a8b36490744ed5aee0ed19fb8541d3ca7a213c590083a42de",
+    "verifier/verdict.py": "7ad852f840ed5dee8230a225cc69d9b11c06984b15c70523eb7dfe74135f5b9d"
+  },
+  "chart": [
+    {
+      "switches": "11",
+      "resources": 57,
+      "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+      "settings": "1c996982c09c578e7319e6284ea9053ad81b4d430121d2abf41a19dfd81f79f5",
+      "manager": "docker.io/library/tide-candidate-manager@sha256:beee5e504aeeab57a62c701e6ebe5cb6e2553bf0f0bd13490bd2c90c6c45de0c"
+    },
+    {
+      "switches": "10",
+      "resources": 57,
+      "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+      "settings": "84a1a6325cd0217cfd7497ca59b777d6e652c68630f27392cefff268663f211c",
+      "manager": "docker.io/library/tide-candidate-manager@sha256:beee5e504aeeab57a62c701e6ebe5cb6e2553bf0f0bd13490bd2c90c6c45de0c"
+    },
+    {
+      "switches": "01",
+      "resources": 57,
+      "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+      "settings": "d282c62b3b816c38a962b62409bee8aae40c98885b857ac9f25779750de4ccad",
+      "manager": "docker.io/library/tide-candidate-manager@sha256:beee5e504aeeab57a62c701e6ebe5cb6e2553bf0f0bd13490bd2c90c6c45de0c"
+    },
+    {
+      "switches": "00",
+      "resources": 57,
+      "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+      "settings": "4264b9172bafa0595b3f339515674a5e43765de97d79a2b98fab714cd286b580",
+      "manager": "docker.io/library/tide-candidate-manager@sha256:beee5e504aeeab57a62c701e6ebe5cb6e2553bf0f0bd13490bd2c90c6c45de0c"
+    }
+  ],
+  "tests": {
+    "scope": "Focused uncached tests on macOS with one Go CPU, in a private copy. The import test runs the CLI handler against local Git and a fake Kubernetes client. Live Helm and new execution identities remain open.",
+    "input": {
+      "base": "0d0f8e8d32ce62617517ea08cdf7d49ae9907ef5",
+      "sourceWith17Changes": "41a76409068c0d65c3f1adec639bcbe61141ee08dd091df097c6b4da233dae8b",
+      "patchSHA256": "5624015a37505f75aa780cae7012fc563a0ea2637f621ebeabf48a4aa683ed86",
+      "additionalTestFiles": {
+        "internal/stage/task_check_retention_test.go": "3178a746aa2c7de4dc0dc77f55b14a0de6aef68fbab20686ae7c565e01e3d17b",
+        "cmd/tide/stage_import_test.go": "5351f5f1823db58cf500450ab6d928dcb9784783f7ffa43ccbc3c409cfe2649a"
+      }
+    },
+    "baseline": {
+      "log": "recovery-quality-55-stage.log",
+      "sha256": "9f8b521fc7f2800b7f431bd771f929b3905418f4381c367da0daaea5806b5b97",
+      "topLevel": [
+        "TestContainingAdmissionChecksCompleteSeals",
+        "TestStageImportCommittedReview",
+        "TestPlannerPlanPublication",
+        "TestPlannerRoundInputIsBoundToAuthoringScope",
+        "TestPlannerRoundRequiresExactSettlementPrefix",
+        "TestPlannerRoundLastReviewRequiresExactSettlement",
+        "TestPlannerRoundTournamentMergeBoundToPanel",
+        "TestVerificationLoopTaskInputNativeReferenceScan",
+        "TestVerificationLoopReadBoundsRepeatedObjects",
+        "TestTaskContainingAdmission",
+        "TestVerificationLoopNativeTaskProposalKeepsAcceptedDependencies",
+        "TestVerificationLoopTaskMembersRequireNativeExecutorInput",
+        "TestVerificationLoopRepairPlanRequiresExactNativeProposal",
+        "TestVerificationLoopRejectsMalformedRetainedEvents",
+        "TestVerificationLoopRecoversLostRetentionResponse",
+        "TestVerificationLoopHoldsMissingOrLateAuthority",
+        "TestVerificationLoopProjectsOnlyExactMemberCharge",
+        "TestVerificationLoopRetainsFirstIndependentIntent",
+        "TestVerificationLoopRefencesNewMemberAfterAuthority",
+        "TestVerificationLoopRepairMemberRetryPreservesChargedHistory",
+        "TestVerificationLoopRejectsLateRepairMembership",
+        "TestVerificationLoopOriginalZeroRepairLimitHoldsPlanner",
+        "TestVerificationLoopRepairCohortHoldsEachMissingCharge",
+        "TestVerificationLoopRepairTaskMustMatchPlannerProposal",
+        "TestVerificationLoopNoWorkEvidenceRetainsBytes",
+        "TestVerificationLoopRepairCohortRetainsAllRoleCharges"
+      ],
+      "parentSeconds": 155.39,
+      "command": "go test -ldflags='-s -w' -p=1 -count=1 ./internal/stage -run '^Test(ContainingAdmission|TaskContainingAdmission|VerificationLoop|PlannerRound|PlanningRound|PlannerPlan|Repair|RevisionIntent|StageImport)' -timeout=20m -v"
+    },
+    "after": {
+      "log": "fixture-shared-55.log",
+      "sha256": "51cca88a1016dcc711f07b796c488d79ddc5fafeaf6f981131f456b6cdb187b5",
+      "topLevel": [
+        "TestStageImportReviewAndCreate",
+        "TestTaskContainingAdmission"
+      ],
+      "parentSeconds": 72.11,
+      "command": "go test -ldflags='-s -w' -p=1 -count=1 ./cmd/tide ./internal/stage -run '^Test(StageImportReviewAndCreate|TaskContainingAdmission)$' -timeout=20m -v"
+    },
+    "observation": {
+      "independentReads": 2,
+      "uniqueObjectsPerRead": 74,
+      "objectRequestsPerRead": 74
+    },
+    "retention": {
+      "before": {
+        "durationSeconds": 88.04,
+        "faults": 26
+      },
+      "after": {
+        "durationSeconds": 43.11,
+        "faults": 26
+      },
+      "samePassingPaths": [
+        "Unknown",
+        "approved",
+        "approved/output_holds/Git",
+        "approved/output_holds/Job_UID",
+        "approved/output_holds/Stage_proposal",
+        "approved/output_holds/Task_UID",
+        "approved/output_holds/attempt",
+        "approved/output_holds/base",
+        "approved/output_holds/cancelled",
+        "approved/output_holds/candidate",
+        "approved/output_holds/children",
+        "approved/output_holds/completion_time",
+        "approved/output_holds/endpoint_attribution",
+        "approved/output_holds/executor_UID",
+        "approved/output_holds/executor_input",
+        "approved/output_holds/held_authority",
+        "approved/output_holds/missing_authority",
+        "approved/output_holds/missing_result",
+        "approved/output_holds/negative_cost",
+        "approved/output_holds/run_UID",
+        "approved/output_holds/terminal_reason",
+        "approved/output_holds/token_overflow",
+        "approved/output_holds/transport_marker",
+        "approved/output_holds/verdict",
+        "approved/runtime_output/cancelled",
+        "approved/runtime_output/case_alias",
+        "approved/runtime_output/duplicate_key",
+        "approved/runtime_output/missing_usage",
+        "approved/runtime_output/null_cost",
+        "approved/runtime_output/oversized",
+        "approved/runtime_output/symlink",
+        "approved/runtime_output/trailing",
+        "approved/runtime_output/valid",
+        "approved/runtime_output/wrong_attempt",
+        "approved/runtime_output/wrong_original_input",
+        "changed_owner",
+        "conflicting_charge",
+        "deleted_owner",
+        "deleting_owner",
+        "executor_replacement",
+        "fractional_completion",
+        "intent_replacement",
+        "inventory_changed",
+        "lost_archive_response",
+        "lost_output_response",
+        "lost_publication_response",
+        "lost_replacement_response",
+        "missing_authority",
+        "missing_charge",
+        "missing_executor_archive",
+        "missing_output",
+        "repairable",
+        "replacement",
+        "stale_owner",
+        "symbolic_archive",
+        "tool_failure",
+        "unarchived_acknowledged",
+        "union_bound",
+        "unstarted_failure"
+      ],
+      "timing": "Sum of the 26 direct scenario durations, excluding nested durations to avoid double counting. The shared setup now runs in the parent. Host load varied during the builds."
+    },
+    "importRefusals": [
+      "new_UID",
+      "moved_commit",
+      "changed_credentials",
+      "copied_status",
+      "existing_UID",
+      "legacy_target",
+      "wrong_digest"
+    ]
+  },
+  "nativeControls": {
+    "logSHA256": "c43ed7aab7396e63f1011473622710c1eaa0c7a335df73da4f9937ec110f4c61",
+    "passed": [
+      "TestMissingEvidenceCannotPass",
+      "TestTemporalRequiresOriginalPodOverlapAndJoin",
+      "TestTemporalRejectsSidecarOnlyInterval",
+      "TestTemporalRequiresSealedDepthAndExactBranchReceipts",
+      "TestFullNativeAcceptedPositive",
+      "TestFullNativeMaterialNegatives",
+      "TestFullNativeRetainedPlannerSlotHistory",
+      "TestFullNativeAllowsUnpricedCloneReporterJobs",
+      "TestCompiledSourceBindingIsExactAndIndependent",
+      "TestSourceBindingMismatchCannotPassTemporal"
+    ],
+    "controls": [
+      "TestTemporalRequiresOriginalPodOverlapAndJoin/missing_pod",
+      "TestTemporalRequiresOriginalPodOverlapAndJoin/zero_overlap",
+      "TestTemporalRequiresOriginalPodOverlapAndJoin/early_join",
+      "TestTemporalRequiresOriginalPodOverlapAndJoin/same_pod",
+      "TestTemporalRequiresOriginalPodOverlapAndJoin/missing_prerequisite_identity",
+      "TestTemporalRequiresOriginalPodOverlapAndJoin/one-sided_join",
+      "TestTemporalRequiresOriginalPodOverlapAndJoin/unrelated_overlap",
+      "TestFullNativeMaterialNegatives/deleted_historical_role",
+      "TestFullNativeMaterialNegatives/forged_accepted_condition",
+      "TestFullNativeMaterialNegatives/wrong_loop",
+      "TestFullNativeMaterialNegatives/wrong_charge",
+      "TestFullNativeMaterialNegatives/wrong_count",
+      "TestFullNativeMaterialNegatives/missing_Pod",
+      "TestFullNativeMaterialNegatives/zero_overlap",
+      "TestFullNativeMaterialNegatives/early_join",
+      "TestFullNativeMaterialNegatives/missing_intent",
+      "TestFullNativeMaterialNegatives/pending_accounting",
+      "TestFullNativeMaterialNegatives/missing_acceptance",
+      "TestFullNativeMaterialNegatives/changed_acceptance",
+      "TestFullNativeMaterialNegatives/stale_acceptance_identity",
+      "TestFullNativeMaterialNegatives/changed_integrated_commit",
+      "TestFullNativeMaterialNegatives/orphan_output",
+      "TestFullNativeMaterialNegatives/missing_output",
+      "TestFullNativeMaterialNegatives/unknown_accounting",
+      "TestFullNativeMaterialNegatives/wrong_source_contract",
+      "TestSourceBindingMismatchCannotPassTemporal/source",
+      "TestSourceBindingMismatchCannotPassTemporal/image",
+      "TestSourceBindingMismatchCannotPassTemporal/file"
+    ]
+  },
+  "offlineControls": {
+    "tests": 100,
+    "skipped": [
+      "canonical reader replay",
+      "image-bound reader replay"
+    ],
+    "offlineLogSHA256": "13e6fa69a5ac719357b4eda6a82360c1c058f47f7a7b64563a11e1d54c660670",
+    "canonicalReader": {
+      "result": "PASS on separate invocation including canonical reader replay. The image-bound replay remains open.",
+      "tested": "test_runtime.ConcreteBackendIntegration",
+      "tests": 4,
+      "auditSHA256": "c5e5cf2a521b32311b9abd3850da6d2470450a36577d8d57fcf003e4319ac2e1",
+      "logSHA256": "b8e2b57d6ae3f7908d3031ca5ee3a36c457dab31b6c275d01bd9d2da74b14280",
+      "proofSHA256": "956a1d956b865ee2c2be61b065cfbd025df88d4b15b8f7aa4f8e7d6b814c780c"
+    }
+  }
+}

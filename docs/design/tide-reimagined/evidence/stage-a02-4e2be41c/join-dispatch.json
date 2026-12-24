@@ -1,0 +1,43 @@
+{
+  "source": "4e2be41ce694cca0a0f37bbdf1bb6493008b7c77",
+  "project": {
+    "kind": "Project",
+    "uid": "eb8de92b-b870-4407-a958-55ff2a190d97",
+    "name": "repository-a02-isolated-uix-4e2be41c-g"
+  },
+  "before": 38,
+  "acceptedBeforeJoin": [
+    "shallow",
+    "inner",
+    "deep",
+    "leaf"
+  ],
+  "beforeJoinExecutionIntent": false,
+  "beforeSHA256": "3b95c3880d0b9ca2a4311f02d7e1f639ddbbb32eb40a00b0fbaa519c17571e29",
+  "observed": 39,
+  "inputSHA256": "7b32b3ddc41e34a75fa6c377db621287300bd851b07410aa7ea7b6719ccb6e5b",
+  "archiveSHA256": "a2d7cd508502b762d8910afa343581cb934c0e6575818a8bdc5deaa2e00bb37f",
+  "prerequisitesSHA256": "577209ff762bdfbfdfce8144062198334c403aa20c7611601224dcd36b88db59",
+  "parentOutcomes": {
+    "deep": {
+      "id": "tide-stage-outcome-666978c0378cf2cd8c8870b2cf6347430bfaf807",
+      "state": "Completed",
+      "jobUID": "dbf010d9-2a0c-4685-98ec-c4b3bf37dfae",
+      "finishedAt": "2026-12-16T22:59:23Z",
+      "settled": true
+    },
+    "shallow": {
+      "id": "tide-stage-outcome-a010b93aa7476c76a641cca642a016b6793fac88",
+      "state": "Completed",
+      "jobUID": "f54c716c-949f-437f-b8a2-2a8d655a0d93",
+      "finishedAt": "2026-12-16T22:56:54Z",
+      "settled": true
+    }
+  },
+  "join": {
+    "id": "tide-stage-task-f3d0fb67da18548b0c6b831a7bfab02828eea6c4",
+    "state": "Requested",
+    "requestedAt": "2026-12-16T23:00:15Z",
+    "ownerUID": "e45293c3-d593-499f-a2a8-5ee2caf21a64"
+  }
+}

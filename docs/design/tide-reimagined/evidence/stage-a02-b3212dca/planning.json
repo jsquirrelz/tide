@@ -1,0 +1,161 @@
+{
+  "desktop": {
+    "ready": "complete",
+    "title": "TIDE Dashboard",
+    "width": 1440,
+    "scroll": 1440,
+    "identity": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+    "levels": [
+      "1",
+      "2",
+      "3",
+      "3",
+      "3"
+    ],
+    "selected": "▾ repository-a02-isolated-uix-b3212dca-g\nProject · RootStagesPending ·",
+    "focus": [
+      "BODY",
+      null,
+      null
+    ],
+    "buttons": [
+      "Refresh",
+      "Layout",
+      "explorer",
+      "workflow",
+      "agents",
+      "logs",
+      "activity",
+      "budget",
+      "Pin explorer scope",
+      "Move explorer earlier",
+      "Focus explorer",
+      "Hide explorer",
+      "▾ repository-a02-isolated-uix-b3212dca-gProject · ",
+      "▾ Project outcomeStage · PlanningCompleted · 3 des",
+      "shallowStage · Pending",
+      "joinStage · Pending",
+      "deepStage · Pending",
+      "Pin workflow scope",
+      "Move workflow earlier",
+      "Focus workflow",
+      "Hide workflow",
+      "Containment",
+      "Planning",
+      "Execution",
+      "Zoom In"
+    ],
+    "status": [
+      "Scope selection",
+      null,
+      "Log stream state",
+      "Activity state"
+    ]
+  },
+  "tab": [
+    "A",
+    null,
+    null
+  ],
+  "compact": {
+    "ready": "complete",
+    "title": "TIDE Dashboard",
+    "width": 1280,
+    "scroll": 1280,
+    "identity": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+    "levels": [
+      "1",
+      "2",
+      "3",
+      "3",
+      "3"
+    ],
+    "selected": "▾ repository-a02-isolated-uix-b3212dca-g\nProject · RootStagesPending ·",
+    "focus": [
+      "A",
+      null,
+      null
+    ],
+    "buttons": [
+      "Refresh",
+      "Layout",
+      "explorer",
+      "workflow",
+      "agents",
+      "logs",
+      "activity",
+      "budget",
+      "Pin explorer scope",
+      "Move explorer earlier",
+      "Focus explorer",
+      "Hide explorer",
+      "▾ repository-a02-isolated-uix-b3212dca-gProject · ",
+      "▾ Project outcomeStage · PlanningCompleted · 3 des",
+      "shallowStage · Pending",
+      "joinStage · Pending",
+      "deepStage · Pending",
+      "Pin workflow scope",
+      "Move workflow earlier",
+      "Focus workflow",
+      "Hide workflow",
+      "Containment",
+      "Planning",
+      "Execution",
+      "Zoom In"
+    ],
+    "status": [
+      "Scope selection",
+      null,
+      "Log stream state",
+      "Activity state"
+    ]
+  },
+  "mobile": {
+    "ready": "complete",
+    "title": "TIDE Dashboard",
+    "width": 390,
+    "scroll": 390,
+    "identity": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+    "levels": [
+      "1",
+      "2",
+      "3",
+      "3",
+      "3"
+    ],
+    "selected": "▾ repository-a02-isolated-uix-b3212dca-g\nProject · RootStagesPending ·",
+    "focus": [
+      "A",
+      null,
+      null
+    ],
+    "buttons": [
+      "Refresh",
+      "Layout",
+      "explorer",
+      "workflow",
+      "agents",
+      "logs",
+      "activity",
+      "budget",
+      "Pin explorer scope",
+      "Move explorer earlier",
+      "Focus explorer",
+      "Hide explorer",
+      "▾ repository-a02-isolated-uix-b3212dca-gProject · ",
+      "▾ Project outcomeStage · PlanningCompleted · 3 des",
+      "shallowStage · Pending",
+      "joinStage · Pending",
+      "deepStage · Pending"
+    ],
+    "status": [
+      "Scope selection",
+      null,
+      "Log stream state",
+      "Activity state"
+    ]
+  },
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}

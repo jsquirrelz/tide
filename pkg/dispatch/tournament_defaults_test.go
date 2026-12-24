@@ -27,6 +27,19 @@ import (
 // generate_filter_defaults_test.go and reusing VerifyPanel/validateVerifyPanel
 // (Phase 58) verbatim for the K-panel sub-block.
 func TestParseTournamentLevelDefaults(t *testing.T) {
+	t.Run("stage requires an explicit independent panel", func(t *testing.T) {
+		cfg := `{"stage":{"enabled":true,"n":3,"panel":{"k":2,
+			"seats":[{"model":"m1"},{"model":"m2"}],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
+		got, err := ParseTournamentLevelDefaults(cfg)
+		stage := got["stage"]
+		if err != nil || !stage.Enabled || stage.N != 3 || stage.Panel == nil || stage.Panel.K != 2 || len(got) != 1 {
+			t.Fatalf("unexpected Stage tournament defaults: %+v, %v", got, err)
+		}
+		if _, err := ParseTournamentLevelDefaults(`{"stage":{"enabled":true,"n":3}}`); err == nil {
+			t.Fatal("enabled a Stage tournament without a panel")
+		}
+	})
+
 	t.Run("empty_string", func(t *testing.T) {
 		got, err := ParseTournamentLevelDefaults("")
 		if err != nil {
@@ -64,7 +77,7 @@ func TestParseTournamentLevelDefaults(t *testing.T) {
 	})
 
 	t.Run("malformed_json_rejected", func(t *testing.T) {
-		_, err := ParseTournamentLevelDefaults(`{"plan":invalid}`)
+		_, err := ParseTournamentLevelDefaults(`{"stage":invalid}`)
 		if err == nil {
 			t.Fatal("malformed JSON: want error, got nil")
 		}
@@ -81,8 +94,20 @@ func TestParseTournamentLevelDefaults(t *testing.T) {
 		if !strings.Contains(err.Error(), "task") {
 			t.Errorf("error should name the offending key 'task', got: %v", err)
 		}
-		if !strings.Contains(err.Error(), "plan|phase|milestone|project") {
+		if !strings.Contains(err.Error(), "must be stage") {
 			t.Errorf("error should name the allowed set, got: %v", err)
+		}
+	})
+
+	t.Run("removed_level_keys_rejected", func(t *testing.T) {
+		for _, level := range []string{"plan", "phase", "milestone", "project"} {
+			_, err := ParseTournamentLevelDefaults(`{"` + level + `":{"enabled":false,"n":3}}`)
+			if err == nil {
+				t.Fatalf("level %q: want error, got nil", level)
+			}
+			if !strings.Contains(err.Error(), level) || !strings.Contains(err.Error(), "must be stage") {
+				t.Errorf("level %q: error should name the key and the allowed set, got: %v", level, err)
+			}
 		}
 	})
 
@@ -97,12 +122,12 @@ func TestParseTournamentLevelDefaults(t *testing.T) {
 	})
 
 	t.Run("n_below_floor_rejected", func(t *testing.T) {
-		_, err := ParseTournamentLevelDefaults(`{"plan":{"enabled":false,"n":1}}`)
+		_, err := ParseTournamentLevelDefaults(`{"stage":{"enabled":false,"n":1}}`)
 		if err == nil {
 			t.Fatal("n=1: want error, got nil")
 		}
-		if !strings.Contains(err.Error(), "plan") {
-			t.Errorf("error should name the offending level 'plan', got: %v", err)
+		if !strings.Contains(err.Error(), "stage") {
+			t.Errorf("error should name the offending level 'stage', got: %v", err)
 		}
 		if !strings.Contains(err.Error(), "1") {
 			t.Errorf("error should name the offending value '1', got: %v", err)
@@ -110,34 +135,34 @@ func TestParseTournamentLevelDefaults(t *testing.T) {
 	})
 
 	t.Run("disabled_with_valid_n_and_no_panel_accepted", func(t *testing.T) {
-		got, err := ParseTournamentLevelDefaults(`{"milestone":{"enabled":false,"n":3}}`)
+		got, err := ParseTournamentLevelDefaults(`{"stage":{"enabled":false,"n":3}}`)
 		if err != nil {
 			t.Fatalf("disabled with n=3: want nil error, got %v", err)
 		}
-		milestone, ok := got["milestone"]
+		stage, ok := got["stage"]
 		if !ok {
-			t.Fatal("disabled with n=3: expected milestone key in result")
+			t.Fatal("disabled with n=3: expected stage key in result")
 		}
-		if milestone.Enabled {
+		if stage.Enabled {
 			t.Error("disabled with n=3: Enabled = true, want false")
 		}
-		if milestone.N != 3 {
-			t.Errorf("disabled with n=3: N = %d, want 3", milestone.N)
+		if stage.N != 3 {
+			t.Errorf("disabled with n=3: N = %d, want 3", stage.N)
 		}
-		if milestone.Panel != nil {
-			t.Errorf("disabled with n=3: Panel = %+v, want nil", milestone.Panel)
+		if stage.Panel != nil {
+			t.Errorf("disabled with n=3: Panel = %+v, want nil", stage.Panel)
 		}
 	})
 
 	// D-03: an enabled tournament MUST declare its K-panel — no silent
 	// degrade to K=1 (Task 1 behavior block).
 	t.Run("enabled_without_panel_rejected", func(t *testing.T) {
-		_, err := ParseTournamentLevelDefaults(`{"plan":{"enabled":true,"n":3}}`)
+		_, err := ParseTournamentLevelDefaults(`{"stage":{"enabled":true,"n":3}}`)
 		if err == nil {
 			t.Fatal("enabled without panel: want error, got nil")
 		}
-		if !strings.Contains(err.Error(), "plan") {
-			t.Errorf("error should name the offending level 'plan', got: %v", err)
+		if !strings.Contains(err.Error(), "stage") {
+			t.Errorf("error should name the offending level 'stage', got: %v", err)
 		}
 		if !strings.Contains(err.Error(), "panel") {
 			t.Errorf("error should mention the missing panel, got: %v", err)
@@ -147,18 +172,18 @@ func TestParseTournamentLevelDefaults(t *testing.T) {
 	// Pitfall 2 / validateVerifyPanel reuse: K>1 with byte-identical seats
 	// must fail closed exactly as it does for the verify-tier panel.
 	t.Run("panel_k2_cloned_seats_rejected", func(t *testing.T) {
-		s := `{"plan":{"enabled":true,"n":3,"panel":{"k":2,"seats":[{"vendor":"anthropic","model":"m1"},{"vendor":"anthropic","model":"m1"}],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
+		s := `{"stage":{"enabled":true,"n":3,"panel":{"k":2,"seats":[{"vendor":"anthropic","model":"m1"},{"vendor":"anthropic","model":"m1"}],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
 		_, err := ParseTournamentLevelDefaults(s)
 		if err == nil {
 			t.Fatal("panel k=2 with 2 identical seats: want error, got nil")
 		}
-		if !strings.Contains(err.Error(), "plan") {
-			t.Errorf("error should name the offending level 'plan', got: %v", err)
+		if !strings.Contains(err.Error(), "stage") {
+			t.Errorf("error should name the offending level 'stage', got: %v", err)
 		}
 	})
 
 	t.Run("panel_k_seats_length_mismatch_rejected", func(t *testing.T) {
-		s := `{"plan":{"enabled":true,"n":3,"panel":{"k":2,"seats":[{"vendor":"anthropic"}],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
+		s := `{"stage":{"enabled":true,"n":3,"panel":{"k":2,"seats":[{"vendor":"anthropic"}],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
 		_, err := ParseTournamentLevelDefaults(s)
 		if err == nil {
 			t.Fatal("panel k=2/seats=1: want error, got nil")
@@ -166,36 +191,36 @@ func TestParseTournamentLevelDefaults(t *testing.T) {
 	})
 
 	t.Run("well_formed_enabled_level_accepted", func(t *testing.T) {
-		s := `{"plan":{"enabled":true,"n":3,"panel":{"k":2,"seats":[{"vendor":"anthropic","model":"m1"},{"vendor":"openai","model":"m2"}],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
+		s := `{"stage":{"enabled":true,"n":3,"panel":{"k":2,"seats":[{"vendor":"anthropic","model":"m1"},{"vendor":"openai","model":"m2"}],"reduce":{"strategy":"dominance","minSuccess":1}}}}`
 		got, err := ParseTournamentLevelDefaults(s)
 		if err != nil {
 			t.Fatalf("well-formed enabled level: want nil error, got %v", err)
 		}
-		plan, ok := got["plan"]
+		stage, ok := got["stage"]
 		if !ok {
-			t.Fatal("well-formed enabled level: expected plan key in result")
+			t.Fatal("well-formed enabled level: expected stage key in result")
 		}
-		if !plan.Enabled {
+		if !stage.Enabled {
 			t.Error("well-formed enabled level: Enabled = false, want true")
 		}
-		if plan.N != 3 {
-			t.Errorf("well-formed enabled level: N = %d, want 3", plan.N)
+		if stage.N != 3 {
+			t.Errorf("well-formed enabled level: N = %d, want 3", stage.N)
 		}
-		if plan.Panel == nil {
+		if stage.Panel == nil {
 			t.Fatal("well-formed enabled level: Panel = nil, want non-nil")
 		}
-		if plan.Panel.K != 2 {
-			t.Errorf("well-formed enabled level: Panel.K = %d, want 2", plan.Panel.K)
+		if stage.Panel.K != 2 {
+			t.Errorf("well-formed enabled level: Panel.K = %d, want 2", stage.Panel.K)
 		}
-		if len(plan.Panel.Seats) != 2 {
-			t.Errorf("well-formed enabled level: len(Panel.Seats) = %d, want 2", len(plan.Panel.Seats))
+		if len(stage.Panel.Seats) != 2 {
+			t.Errorf("well-formed enabled level: len(Panel.Seats) = %d, want 2", len(stage.Panel.Seats))
 		}
-		if plan.Panel.Reduce.Strategy != ReducePanelStrategyDominance {
+		if stage.Panel.Reduce.Strategy != ReducePanelStrategyDominance {
 			t.Errorf("well-formed enabled level: Panel.Reduce.Strategy = %q, want %q",
-				plan.Panel.Reduce.Strategy, ReducePanelStrategyDominance)
+				stage.Panel.Reduce.Strategy, ReducePanelStrategyDominance)
 		}
-		if plan.Panel.Reduce.MinSuccess != 1 {
-			t.Errorf("well-formed enabled level: Panel.Reduce.MinSuccess = %d, want 1", plan.Panel.Reduce.MinSuccess)
+		if stage.Panel.Reduce.MinSuccess != 1 {
+			t.Errorf("well-formed enabled level: Panel.Reduce.MinSuccess = %d, want 1", stage.Panel.Reduce.MinSuccess)
 		}
 	})
 }

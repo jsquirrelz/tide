@@ -65,8 +65,8 @@ spec:
           - --watch-namespace=$(WATCH_NAMESPACE)
           - --leader-elect
         env:
-          # WATCH_NAMESPACE is empty by default = watch-all-namespaces (AUTH-02).
-          # The Helm chart's values.yaml exposes this for per-namespace install.
+          # The Stage runtime needs one namespace; empty leaves its switches off.
+          # The Helm chart defaults this to the release namespace.
           - name: WATCH_NAMESPACE
             value: ""
         image: controller:latest
@@ -103,7 +103,7 @@ spec:
         # More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
         resources:
           limits:
-            cpu: 500m
+            cpu: "2"
             memory: 128Mi
           requests:
             cpu: 10m

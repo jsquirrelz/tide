@@ -58,14 +58,11 @@ RESOURCE_NAMES_INEFFECTIVE_VERBS = {"list", "watch"}
 # against a resource not in this map means the map is now stale.
 REQUIRED_RULES = {
     ("tideproject.k8s", "projects"): {"get", "list", "watch"},
-    ("tideproject.k8s", "milestones"): {"get", "list", "watch"},
-    ("tideproject.k8s", "phases"): {"get", "list", "watch"},
-    ("tideproject.k8s", "plans"): {"get", "list", "watch"},
+    ("tideproject.k8s", "stages"): {"get", "list", "watch"},
     ("tideproject.k8s", "tasks"): {"get", "list", "watch"},
-    ("tideproject.k8s", "waves"): {"get", "list", "watch"},
     ("", "pods"): {"get", "list", "watch"},
     ("", "pods/log"): {"get"},
-    ("", "secrets"): {"get"},
+    ("", "events"): {"list"},
     ("batch", "jobs"): {"get", "list", "watch"},
 }
 

@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-17",
+  "source": "214f4bea9f489f40861b57cadf45550bf32c6473",
+  "gatePassed": false,
+  "command": "GOMAXPROCS=4 GOFLAGS=-p=2 GOGC=250 go test -parallel=3 -race -count=1 -v -json -timeout=20m ./internal/controller/... -run '^Test(Stage|Native)'",
+  "quietHost": {
+    "elapsedSeconds": 764,
+    "exit": 1,
+    "topLevelPasses": 210,
+    "failures": [
+      "TestStageOutcomeUnstartedDeletionArchivesZeroCharge"
+    ],
+    "skipped": [
+      "TestStageOutcomeAdmissionProfile",
+      "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+      "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+    ],
+    "dataRaceWarnings": 0,
+    "timeout": false,
+    "logSHA256": "ac73c8292dd27c2639e5a951ab4f32371cfff128067798c441af2da6aef42a2b"
+  },
+  "failure": {
+    "error": "task check Git command failed: signal: segmentation fault",
+    "cause": "The forked race test process crashed before exec. Git never started.",
+    "evidence": "Seven macOS crash reports from 2026-12-15 to 2026-12-17 share the fault address 0x8 and the note \"crashed on child side of fork pre-exec\". Two earlier Stage race logs record the same failure.",
+    "focusedRepeat": "The failed test passed eight consecutive uncached race repeats.",
+    "change": "None. Product code and tests do not retry or tolerate it."
+  },
+  "contention": {
+    "observation": "An earlier run overlapped other test builds and failed three outcome dispatch tests at the original worker cutoff after about 31 seconds. The run was stopped.",
+    "quiet": "The same tests completed dispatch in about 14 seconds with nothing else running.",
+    "logSHA256": "578bbea938a97325c943bd8e0e76cb0b9fb6103f8a3028c604d21d1111694cf2"
+  },
+  "previous": "At b4896fd0 the group passed 154 tests, failed 37 and reached its 20-minute timeout.",
+  "remaining": "Repeat both race groups on the final source and require zero failures."
+}

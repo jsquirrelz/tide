@@ -71,8 +71,13 @@ fi
 # is a coverage gap; we list them all so the operator can see the full
 # delta in one shot rather than fixing them one at a time.
 # ---------------------------------------------------------------------------
+# The two upstream ExtMCP stubs must remain byte-for-byte identical to
+# agentgateway. Verify them and their Apache 2.0 license against the pins.
+python3 "${REPO_ROOT}/hack/update-extmcp.py" --check
 MISSING=$(
   find "${REPO_ROOT}" -name '*.go' \
+    -not -path "${REPO_ROOT}/internal/mcp/extmcp/ext_mcp.pb.go" \
+    -not -path "${REPO_ROOT}/internal/mcp/extmcp/ext_mcp_grpc.pb.go" \
     -not -path '*/vendor/*' \
     -not -path '*/testdata/*' \
     -not -path '*/.git/*' \
@@ -89,7 +94,7 @@ if [ -n "${MISSING}" ]; then
   echo "${MISSING}" | sed 's/^/  /'
   FAILS=$((FAILS+1))
 else
-  echo "OK: every *.go file under api/, cmd/, internal/, pkg/, test/, tools/ carries the Apache-2.0 header"
+  echo "OK: every first-party *.go file under api/, cmd/, internal/, pkg/, test/, tools/ carries the Apache-2.0 header"
 fi
 
 # ---------------------------------------------------------------------------
@@ -102,4 +107,4 @@ if [ "${FAILS}" -gt 0 ]; then
 fi
 
 echo ""
-echo "PASS: LICENSE + NOTICE present + all Go files carry Apache-2.0 header"
+echo "PASS: LICENSE + NOTICE present + first-party Go headers and pinned ExtMCP license verified"

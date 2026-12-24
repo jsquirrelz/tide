@@ -50,7 +50,6 @@ describe("useProjects (plan 04-17)", () => {
         name: "p1",
         namespace: "default",
         phase: "Running",
-        activeMilestoneCount: 1,
         budget: { capCents: 0, currentSpend: 0, withinBudget: true },
       },
     ]);
@@ -89,7 +88,6 @@ describe("useProjects (plan 04-17)", () => {
         name: "p1",
         namespace: "default",
         phase: "Running",
-        activeMilestoneCount: 0,
         budget: { capCents: 0, currentSpend: 0, withinBudget: true },
       },
     ]);

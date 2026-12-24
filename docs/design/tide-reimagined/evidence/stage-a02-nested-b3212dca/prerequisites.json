@@ -1,0 +1,64 @@
+{
+  "task": {
+    "kind": "Task",
+    "name": "task-313c07640f3af1a787dd9191fe07f6dc761c44aa589b00b4a5a9",
+    "uid": "fd05a743-5ef6-497e-9733-f6cad4a1cdd4"
+  },
+  "source": {
+    "commit": "63ae7e3e50302b7b19127247f11a97389265dae4",
+    "path": "task-input.json",
+    "sha256": "b1cdbba7dc15a26c54fceec9a4a480e7384b01b29933075c83f92174ed270746",
+    "sourceUID": "fd05a743-5ef6-497e-9733-f6cad4a1cdd4"
+  },
+  "prerequisites": [
+    {
+      "acceptance": {
+        "commit": "a591c34c09e87a0a2e4daa2322cf0e220ce61bda",
+        "executionID": "tide-stage-task-c31c5bb097da7d15a3990fd22aab694c23164425",
+        "path": "acceptance.json",
+        "sha256": "42eb9ea3e049feb330949a862f3c8ebc1c9a565346099ccbfa4d3158ac4dcbae",
+        "sourceUID": "12652687-77bc-4299-8613-0a2caf3ab069"
+      },
+      "integratedCommit": "35e25002750475f1138dc93b66b092d5c1c0caf3",
+      "prerequisite": {
+        "evidence": "accepted",
+        "revision": 1,
+        "target": {
+          "kind": "Task",
+          "name": "task-a175e1cd46df6372427b66b398838760af4aa11763d9451524b1",
+          "uid": "12652687-77bc-4299-8613-0a2caf3ab069"
+        }
+      },
+      "scope": {
+        "kind": "Task",
+        "name": "task-313c07640f3af1a787dd9191fe07f6dc761c44aa589b00b4a5a9",
+        "uid": "fd05a743-5ef6-497e-9733-f6cad4a1cdd4"
+      }
+    },
+    {
+      "acceptance": {
+        "commit": "2b27595f3ce8240f5e6ae30133716230f4ee4a5e",
+        "executionID": "tide-stage-task-f02f97f9898328498a70f961939c943df1a30f3e",
+        "path": "acceptance.json",
+        "sha256": "692d66658d85f370a477fd654861f339e9242ed5431e24ec00a2a5d6720a73e6",
+        "sourceUID": "d4ab4d11-1e7c-4d32-b4c1-92a8eabe480b"
+      },
+      "integratedCommit": "08d7d4683f15dd54bde588f6414ea9a6a7094b7d",
+      "prerequisite": {
+        "evidence": "accepted",
+        "revision": 1,
+        "target": {
+          "kind": "Task",
+          "name": "task-5699877360fac66cec68f889c12df0b9dd12b27ed572fad2d929",
+          "uid": "d4ab4d11-1e7c-4d32-b4c1-92a8eabe480b"
+        }
+      },
+      "scope": {
+        "kind": "Task",
+        "name": "task-313c07640f3af1a787dd9191fe07f6dc761c44aa589b00b4a5a9",
+        "uid": "fd05a743-5ef6-497e-9733-f6cad4a1cdd4"
+      }
+    }
+  ],
+  "baseCommit": "08d7d4683f15dd54bde588f6414ea9a6a7094b7d"
+}

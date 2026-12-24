@@ -1,3 +1,19 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
 package podjob
 
 import (
@@ -6,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -31,11 +48,11 @@ func (r *PodStatusEnvelopeReader) ReadCompletedVerifierPanelOut(ctx context.Cont
 		if job == nil || job.UID == "" || job.Name == "" || !isJobTerminal(job) {
 			return nil, errors.New("completed panel requires identified terminal Jobs")
 		}
-		if job.Namespace != jobs[0].Namespace {
+		if job.Namespace == "" || job.Namespace != jobs[0].Namespace {
 			return nil, errors.New("completed panel crosses namespaces")
 		}
-		if job.Labels["tideproject.k8s/task-uid"] == "" || job.Labels["tideproject.k8s/task-uid"] != jobs[0].Labels["tideproject.k8s/task-uid"] || job.Labels["tideproject.k8s/role"] != string(JobKindVerifier) {
-			return nil, errors.New("completed panel has inconsistent source or role")
+		if !completedPanelMetadataMatches(job, jobs[0]) {
+			return nil, errors.New("completed panel has incomplete or inconsistent dispatch metadata")
 		}
 		if _, exists := byUID[job.UID]; exists {
 			return nil, errors.New("completed panel repeats a Job UID")
@@ -48,23 +65,20 @@ func (r *PodStatusEnvelopeReader) ReadCompletedVerifierPanelOut(ctx context.Cont
 		results[i] = blockedPanelReceipt(usage)
 	}
 	var pods corev1.PodList
-	if err := r.Client.List(ctx, &pods, client.InNamespace(jobs[0].Namespace), client.MatchingLabels{
-		"tideproject.k8s/task-uid": jobs[0].Labels["tideproject.k8s/task-uid"],
-		"tideproject.k8s/role":     string(JobKindVerifier),
-	}); err != nil {
+	if err := r.Client.List(ctx, &pods, client.InNamespace(jobs[0].Namespace)); err != nil {
 		return nil, fmt.Errorf("%w: list completed panel Pods: %w", ErrPanelSeatsUnreadable, err)
 	}
 	seen := make(map[types.UID]bool, len(jobs))
 	for _, pod := range pods.Items {
 		owner := metav1.GetControllerOf(&pod)
-		if owner == nil || owner.APIVersion != "batch/v1" || owner.Kind != "Job" {
+		if owner == nil {
 			continue
 		}
 		i, belongs := byUID[owner.UID]
 		if !belongs {
 			continue
 		}
-		if owner.Name != jobs[i].Name || seen[owner.UID] {
+		if owner.APIVersion != "batch/v1" || owner.Kind != "Job" || owner.Name != jobs[i].Name || seen[owner.UID] {
 			return nil, errors.New("completed panel has ambiguous Pod ownership")
 		}
 		seen[owner.UID] = true
@@ -81,10 +95,20 @@ func (r *PodStatusEnvelopeReader) ReadCompletedVerifierPanelOut(ctx context.Cont
 			}
 		}
 	}
-	if err := validateCompletedPanelUsage(results); err != nil {
+	if err := ValidateCompletedPanelUsage(results); err != nil {
 		return nil, err
 	}
 	return results, nil
+}
+
+// Labels describe the original Jobs; Pod label changes cannot hide ownership.
+func completedPanelMetadataMatches(job, first *batchv1.Job) bool {
+	attempt, err := strconv.Atoi(job.Labels["tideproject.k8s/attempt"])
+	return err == nil && attempt > 0 && strconv.Itoa(attempt) == job.Labels["tideproject.k8s/attempt"] &&
+		job.Labels["tideproject.k8s/attempt"] == first.Labels["tideproject.k8s/attempt"] &&
+		job.Labels["tideproject.k8s/task-uid"] != "" && job.Labels["tideproject.k8s/task-uid"] == first.Labels["tideproject.k8s/task-uid"] &&
+		job.Labels["tideproject.k8s/project-uid"] != "" && job.Labels["tideproject.k8s/project-uid"] == first.Labels["tideproject.k8s/project-uid"] &&
+		job.Labels["tideproject.k8s/estimated-cost"] != "" && job.Labels["tideproject.k8s/role"] == string(JobKindVerifier)
 }
 
 func blockedPanelReceipt(usage dispatch.Usage) PanelSeatResult {
@@ -104,6 +128,12 @@ func decodeCompletedPanelReceipt(message string, fallback dispatch.Usage) PanelS
 		return blockedPanelReceipt(fallback)
 	}
 	result := blockedPanelReceipt(receipt.Usage)
+	var exit struct {
+		Code *int `json:"exitCode"`
+	}
+	if json.Unmarshal([]byte(message), &exit) != nil || exit.Code == nil || *exit.Code != 0 {
+		return result
+	}
 	var out dispatch.EnvelopeOut
 	if err := json.Unmarshal([]byte(message), &out); err != nil || out.ExitCode != 0 {
 		return result
@@ -128,7 +158,8 @@ func decodeCompletedPanelReceipt(message string, fallback dispatch.Usage) PanelS
 	return result
 }
 
-func validateCompletedPanelUsage(results []PanelSeatResult) error {
+// ValidateCompletedPanelUsage rejects invalid or overflowing usage before aggregation.
+func ValidateCompletedPanelUsage(results []PanelSeatResult) error {
 	var totals [4]int64
 	for _, result := range results {
 		u := result.Usage

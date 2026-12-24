@@ -1,0 +1,224 @@
+{
+  "date": "2026-12-15",
+  "source": "a1bf80cf8f37037ac2a71b181fddf82020ce59e8",
+  "scope": "A06 Stage and Task verification halt recovery on Darwin amd64, Go 1.26.3 and Kubernetes 1.36.2 envtest. No shipping-image qualification, production changes or provider spend.",
+  "inputComparison": "All 1501 source inputs in the private copy matched the checkout. Compared Go files, Makefile, go.mod, go.sum, config, charts, hack, envtest and docs/cli.md.",
+  "observations": {
+    "stage": "Terminal synthetic Git verdict BLOCKED. One 13-cent charge. No Stage or Project acceptance. Sibling work acquisition refused until exact resolution. Legacy Project, milestone, phase and plan regressions passed.",
+    "interruptions": [
+      "Project verification hold",
+      "Project time and execution fence",
+      "Stage local resolution",
+      "Project release"
+    ],
+    "controls": "Each write interrupted before persistence and after persistence with a lost response. Duplicate resume retained the original time fence, charge and execution.",
+    "cli": "Real CLI with injected execution status on a sealed Stage. Read the command from tide watch. Bare Project resume with --retry-failed and altered Project UID, owner UID, Stage UID, revision, digest and execution ID were refused. Exact resume and replay succeeded. The independent sibling recorded its first planner intent only after resume.",
+    "task": "Terminal fixture Job and native BLOCKED output, with lost responses after check output, pending usage, settlement and Project clear. One 13-cent verifier debit. Task remained unaccepted and BillingHalt remained in force after resume."
+  },
+  "open": [
+    "Live manager restart and failed-child case",
+    "Actual sibling planner, executor and verifier Jobs",
+    "Read-only browser recovery and shipping-image qualification"
+  ],
+  "diagnosticHistory": [
+    {
+      "log": "halt-red.log",
+      "sha256": "d6761674c559d9a9769a941229e13b48e898e7f04a800578ca412500731fc6ce",
+      "bytes": 306,
+      "result": "FAIL",
+      "observation": "Original regression settled the charge and failed to retain a local halt"
+    },
+    {
+      "log": "halt-api1.log",
+      "sha256": "aef9bbe20d21c47e8aa942a7de7a31e7c8463d6205ff396de8f16f6f21d6ff05",
+      "bytes": 33465,
+      "result": "FAIL",
+      "observation": "Initial fixture skipped the required Requested state and the API rejected it"
+    },
+    {
+      "log": "halt-cuts2.log",
+      "sha256": "7584ddf020e9402f2878f2e0477c9e3a90bd3453bf1ee8e7b0364e07c98b7a04",
+      "bytes": 3477,
+      "result": "FAIL",
+      "observation": "Intermediate source copy retained redundant completion calls and lint reported eleven issues"
+    },
+    {
+      "log": "halt-lint2.log",
+      "sha256": "b1dc5e0e88655b4c34b5205a991a6526f3cf4c2013146e2cc5c8a2dd7ec6e3fb",
+      "bytes": 384,
+      "result": "FAIL",
+      "observation": "Matched copy had one remaining error capitalization finding"
+    }
+  ],
+  "checks": [
+    {
+      "log": "halt-focused3.log",
+      "sha256": "04ed0cb6bd7f7332ca27754a5098dbe51baf22d97497205ecb159d9eb377a1ad",
+      "bytes": 1214,
+      "command": "go test -count=1 -timeout=20m ./internal/controller -run '^(TestStageBlockedOutcome|TestVerifyHaltInterruptedProjectWrite)' -v",
+      "result": "PASS",
+      "summary": [
+        "--- PASS: TestVerifyHaltInterruptedProjectWrite (0.45s)",
+        "--- PASS: TestStageBlockedOutcomeRetainsHaltAfterSettlement (16.52s)",
+        "--- PASS: TestStageBlockedOutcomeProjectWriteInterruption (9.39s)",
+        "PASS",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t32.765s"
+      ]
+    },
+    {
+      "log": "halt-cli3.log",
+      "sha256": "c22eca5d6df2add4819981b1ed7c80f52d0ee77f93e56811270cbabc66e7277e",
+      "bytes": 48,
+      "command": "go test -count=1 ./cmd/tide -run 'Test(WatchStage|Resume|ClearVerify)'",
+      "result": "PASS",
+      "summary": [
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/tide\t5.375s"
+      ]
+    },
+    {
+      "log": "halt-api3.log",
+      "sha256": "ed565bfc86685c7901f5ea9b8486274b5e54623127ea579a35e3967e4b8e92d9",
+      "bytes": 30496,
+      "command": "go test ./test/integration/envtest/... -count=1 -v -timeout=10m -ginkgo.v --ginkgo.label-filter='stage-halt'",
+      "result": "PASS",
+      "summary": [
+        "Ran 1 of 72 Specs in 64.109 seconds",
+        "SUCCESS! -- 1 Passed | 0 Failed | 0 Pending | 71 Skipped",
+        "--- PASS: TestIntegrationEnvtest (64.11s)",
+        "PASS",
+        "ok  \tgithub.com/jsquirrelz/tide/test/integration/envtest\t67.348s"
+      ]
+    },
+    {
+      "log": "halt-task3.log",
+      "sha256": "f4e22b2eefd82871728290e692b0662632eb158ff9998a30814d030a7e7c83f1",
+      "bytes": 160314,
+      "command": "go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestControllers$' -ginkgo.v -ginkgo.focus='handles Task verifier blocked'",
+      "result": "PASS",
+      "summary": [
+        "Ran 1 of 467 Specs in 80.689 seconds",
+        "SUCCESS! -- 1 Passed | 0 Failed | 0 Pending | 466 Skipped",
+        "--- PASS: TestControllers (80.71s)",
+        "PASS",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t83.839s"
+      ]
+    },
+    {
+      "log": "halt-lint-fix3.log",
+      "sha256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+      "bytes": 130,
+      "command": "make lint-fix",
+      "result": "PASS",
+      "summary": [
+        "0 issues."
+      ]
+    },
+    {
+      "log": "halt-lint3.log",
+      "sha256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+      "bytes": 349,
+      "command": "make lint",
+      "result": "PASS",
+      "summary": [
+        "0 issues."
+      ]
+    },
+    {
+      "log": "halt-tiers3.log",
+      "sha256": "c0b110ae7bfa0cd14ccec281190d61c8258f15f1c6aec0f0d773deef5b2da0af",
+      "bytes": 404,
+      "command": "make verify-test-tiers",
+      "result": "PASS",
+      "summary": {
+        "total": 2758,
+        "counts": {
+          "test-controller-api": 1,
+          "test-controller-outcome-completion": 27,
+          "test-controller-outcome-protocol": 30,
+          "test-controller-stage-protocol": 74,
+          "test-controller-task-protocol": 72,
+          "test-envtest": 1,
+          "test-financial-protocol": 9,
+          "test-native-git-protocol": 76,
+          "test-stage-protocol": 319,
+          "unit": 2149
+        },
+        "completeAndDisjoint": true
+      }
+    },
+    {
+      "log": "halt-unit3.log",
+      "sha256": "37ae3dd9291cc4f7f0a0b119e65ab91ff7d50c57ebd8a48af58cb77adfdc2a78",
+      "bytes": 7589,
+      "command": "make test",
+      "result": "PASS",
+      "summary": [
+        "47 packages passed with no cached package results."
+      ],
+      "packages": 47,
+      "cached": 0
+    },
+    {
+      "command": "GORACE=history_size=4 make test-stage-race",
+      "result": "PASS",
+      "log": "halt-stage-race.log",
+      "sha256": "fdda3ba3df67340c183fce701e9c028ab67c89a2c279cdd3c61e72da1b68e233",
+      "summary": [
+        "stage: GOMAXPROCS=4 GOFLAGS=-p=2 /usr/local/bin/timeout 1500s go test -race -count=1 -v -json -timeout=20m ./internal/stage/...",
+        "stage: PASS exit=0 top-level passes=317 failures=0 skipped tests/subtests=2",
+        "  skipped: TestOutcomeOutputWorkerWireRoundTrip, TestExportStageCPUFullFixture",
+        "  elapsed: 499.4s",
+        "controller: GOMAXPROCS=4 GOFLAGS=-p=2 GOGC=250 /usr/local/bin/timeout 1500s go test -parallel=3 -race -count=1 -v -json -timeout=20m ./internal/controller/... -run '^Test(Stage|Native)'",
+        "controller: PASS exit=0 top-level passes=200 failures=0 skipped tests/subtests=3",
+        "  skipped: TestStageOutcomeAdmissionProfile, TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection, TestStageTaskExecutorAdmissionCapturedDiagnostic",
+        "  elapsed: 1014.8s"
+      ],
+      "groups": {
+        "stage": {
+          "passed": 317,
+          "skipped": [
+            "TestOutcomeOutputWorkerWireRoundTrip",
+            "TestExportStageCPUFullFixture"
+          ],
+          "sha256": "336db0fa1957a3b22a79c64a65d589b0a7f47e8c96caf5896a531624a7d03000",
+          "recovery": []
+        },
+        "controller": {
+          "passed": 200,
+          "skipped": [
+            "TestStageOutcomeAdmissionProfile",
+            "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+            "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+          ],
+          "sha256": "14a481c0d4321c489c89fd7b7a01256b18bd9d0ced8a91f633d36e48ce48e2f5",
+          "recovery": [
+            "TestStageBlockedOutcomeRetainsHaltAfterSettlement",
+            "TestStageBlockedOutcomeProjectWriteInterruption"
+          ]
+        }
+      }
+    },
+    {
+      "command": "make test-int-fast",
+      "result": "PASS",
+      "log": "halt-test-int-fast.log",
+      "bytes": 4621531,
+      "sha256": "e65c3baa70ca5e6911db505fa6bb322ec9b3d9f804223e7d6e614178a409bafd",
+      "summary": [
+        "Ran 72 of 72 Specs in 139.401 seconds",
+        "SUCCESS! -- 72 Passed | 0 Failed | 0 Pending | 0 Skipped",
+        "ok  \tgithub.com/jsquirrelz/tide/test/integration/envtest\t140.569s",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/stage\t130.118s",
+        "ok  \tgithub.com/jsquirrelz/tide/pkg/git\t64.233s",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/budget\t13.463s",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t25.582s",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t90.271s",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t48.390s",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t29.826s",
+        "Ran 467 of 467 Specs in 591.837 seconds",
+        "SUCCESS! -- 467 Passed | 0 Failed | 0 Pending | 0 Skipped",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t593.218s"
+      ]
+    }
+  ]
+}

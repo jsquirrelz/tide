@@ -1,0 +1,70 @@
+[
+  {
+    "case": "integrated",
+    "tip": "replacement",
+    "refs": [],
+    "accepted": true
+  },
+  {
+    "case": "retained",
+    "tip": "base",
+    "refs": [
+      {
+        "project": "current",
+        "target": "replacement"
+      }
+    ],
+    "accepted": true
+  },
+  {
+    "case": "integrated and retained",
+    "tip": "replacement",
+    "refs": [
+      {
+        "project": "current",
+        "target": "replacement"
+      }
+    ],
+    "accepted": true
+  },
+  {
+    "case": "unreviewed",
+    "tip": "base",
+    "refs": [],
+    "accepted": false
+  },
+  {
+    "case": "retained elsewhere",
+    "tip": "base",
+    "refs": [
+      {
+        "project": "current",
+        "target": "base"
+      }
+    ],
+    "accepted": false
+  },
+  {
+    "case": "retained for another Project",
+    "tip": "base",
+    "refs": [
+      {
+        "project": "other",
+        "target": "replacement"
+      }
+    ],
+    "accepted": false
+  },
+  {
+    "case": "indirect retained",
+    "tip": "base",
+    "refs": [
+      {
+        "project": "current",
+        "target": "replacement",
+        "symbolic": true
+      }
+    ],
+    "accepted": false
+  }
+]

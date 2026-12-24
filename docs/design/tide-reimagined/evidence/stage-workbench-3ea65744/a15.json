@@ -1,0 +1,237 @@
+{
+ "project": {
+  "name": "stage-imported",
+  "namespace": "tide-rb-3ea65744",
+  "uid": "34726ffd-8a96-44ee-90c4-2159b7184be4"
+ },
+ "a15": {
+  "pollCycles": 4,
+  "streamTimeoutMs": 30000,
+  "requiredRoles": [
+   "executor",
+   "planner",
+   "verifier"
+  ],
+  "dispatches": [
+   {
+    "jobName": "tide-stage-check-ef0808f3bd0b6b5bc872e0903de8fe152ee85cfc",
+    "jobUid": "8bf0000b-e43f-4c8c-9981-abae38f833fc",
+    "owner": {
+     "kind": "Task",
+     "name": "task-27973b784d429464870cb031225574cad4f1899e034c43a027aa",
+     "uid": "a82a7570-46dd-4b37-9be2-c12e721539f1"
+    },
+    "role": "verifier",
+    "archived": false,
+    "pods": [
+     {
+      "name": "tide-stage-check-ef0808f3bd0b6b5bc872e0903de8fe152ee85cfc-7kgrl",
+      "uid": "de1ef0ed-bd30-4b2b-838a-1ccd37870b9c",
+      "phase": "Succeeded",
+      "containers": [
+       "tide-credproxy",
+       "worktree-checkout",
+       "subagent"
+      ]
+     }
+    ],
+    "attempt": 1,
+    "settledCents": 1,
+    "log": {
+     "container": "subagent",
+     "pod": "tide-stage-check-ef0808f3bd0b6b5bc872e0903de8fe152ee85cfc-7kgrl",
+     "terminal": true,
+     "lines": 4,
+     "lineDigests": [
+      "7270f970f1676f168846878ae197d696d79ee64f5d50dde38e862144aa022df5",
+      "12ff2b2e43a36167ae0dd5019f0dd5b84de55635b7701ce72d70801c184db6c1",
+      "44854cfe576c0066bda298181ddd7a3e5e07585f13a761d1b8bb4b2c12e5a572",
+      "5134981b22e566f8f3560c81419f457a48727e36c27419371b204f29b00c8727"
+     ]
+    }
+   },
+   {
+    "jobName": "tide-stage-outcome-71a9031db4878b225a12237c84116e28e0c02803",
+    "jobUid": "c8aa20bf-28ca-4f6c-a15e-0a17dc8e618f",
+    "owner": {
+     "kind": "Stage",
+     "name": "stage-bd5da501356a2e767d82a1f0a9a783ecf5de72466a80b18f1916",
+     "uid": "86363909-f113-467d-9f3f-ac457cd1e084"
+    },
+    "role": "verifier",
+    "archived": false,
+    "pods": [
+     {
+      "name": "tide-stage-outcome-71a9031db4878b225a12237c84116e28e0c0280fbdr6",
+      "uid": "5aeda533-b4b1-4945-9cdc-6326f208ffbc",
+      "phase": "Succeeded",
+      "containers": [
+       "tide-credproxy",
+       "worktree-checkout",
+       "subagent"
+      ]
+     }
+    ],
+    "attempt": 1,
+    "settledCents": 1,
+    "log": {
+     "container": "subagent",
+     "pod": "tide-stage-outcome-71a9031db4878b225a12237c84116e28e0c0280fbdr6",
+     "terminal": true,
+     "lines": 4,
+     "lineDigests": [
+      "eb03c24109441a555e4d2c3e00efb6f6b791dcfccd11767b55941ba21d88ce51",
+      "81bbe145392d49d836b97808761359ebd7e1ba8bda981bde13ae4b38782d5ce5",
+      "bf59f9e6e658c920f3de3e885d67718a6fe6f6dc45bcc903b5bd2637597b01a3",
+      "d151bf3dd47de71bfb13093b3d77f4fa9b097d0a320e38d30f2b2c6e7e0224e1"
+     ]
+    }
+   },
+   {
+    "jobName": "tide-stage-plan-f342637a820c42da3777882a7497c13fc0cc394c",
+    "jobUid": "388c7777-84c8-4693-bdef-7bae308c021b",
+    "owner": {
+     "kind": "Stage",
+     "name": "stage-bd5da501356a2e767d82a1f0a9a783ecf5de72466a80b18f1916",
+     "uid": "86363909-f113-467d-9f3f-ac457cd1e084"
+    },
+    "role": "planner",
+    "archived": false,
+    "pods": [
+     {
+      "name": "tide-stage-plan-f342637a820c42da3777882a7497c13fc0cc394c-rt7qd",
+      "uid": "38595411-74b2-4e08-964e-e67453abbe08",
+      "phase": "Succeeded",
+      "containers": [
+       "tide-credproxy",
+       "worktree-checkout",
+       "subagent"
+      ]
+     }
+    ],
+    "attempt": 1,
+    "settledCents": 1,
+    "log": {
+     "container": "subagent",
+     "pod": "tide-stage-plan-f342637a820c42da3777882a7497c13fc0cc394c-rt7qd",
+     "terminal": true,
+     "lines": 4,
+     "lineDigests": [
+      "b201df6ec4ccb014e710876b10a457a38610ce946ab9c35dcdbba62ec04bbdda",
+      "463e575f46a1dfc664506bc6dcd0d73b046260c171039f0e440bb0702b3b5e62",
+      "e4efce44aa2c3dc2c52e9f3b492adfbb5d6704cebe3f0b0454abd7bd7cbc52e1",
+      "6f6c3cae0e3500352f3b7174ad0ddea47fe83fbe07e74170702cb28c4b177ed3"
+     ]
+    }
+   },
+   {
+    "jobName": "tide-stage-task-0898b38c5a859368602f7e53fc79a5c1158d1fe4",
+    "jobUid": "d2ec5052-5765-446d-804a-44df6d478c2c",
+    "owner": {
+     "kind": "Task",
+     "name": "task-27973b784d429464870cb031225574cad4f1899e034c43a027aa",
+     "uid": "a82a7570-46dd-4b37-9be2-c12e721539f1"
+    },
+    "role": "executor",
+    "archived": false,
+    "pods": [
+     {
+      "name": "tide-stage-task-0898b38c5a859368602f7e53fc79a5c1158d1fe4-dsfzb",
+      "uid": "d4ed19d6-628c-4da1-adfc-c03cc00371c1",
+      "phase": "Succeeded",
+      "containers": [
+       "tide-credproxy",
+       "worktree-checkout",
+       "subagent"
+      ]
+     }
+    ],
+    "attempt": 1,
+    "settledCents": 1,
+    "log": {
+     "container": "subagent",
+     "pod": "tide-stage-task-0898b38c5a859368602f7e53fc79a5c1158d1fe4-dsfzb",
+     "terminal": true,
+     "lines": 16,
+     "lineDigests": [
+      "5e14fbd8b9f7ab1861f5a5ec407eeeed4d99dc00be471513fdf64423ad7bbca8",
+      "054ba2c7aa0b24e0d4c270260bc06ed083258e324f748e8a60294b84b61e6b13",
+      "8583ae6ec67b0bb0f5622a6eb1e45bbf6839602f6a4c5230aa006631d59431ed",
+      "ef5918447f8b9a8de4695f06934c3504bd6f0304f4b1be82045d667c96066e45",
+      "422c580105bf32e248b5baf0cf718c5114e8dfb916a90a01152a4da5611d9539",
+      "4539f70e4069c8db29638e2da63b189cbbeb5f7d60588fdf6f613e52764730cd",
+      "aa8b14d999dda846d0116e7db15dcd7ccab04b835a3b57b56f1799269663885a",
+      "0e13dbabe2f8ca0d7c6291ad83b955ac93da30a5062f811b4201a5b6e9ac50af",
+      "029024081593c3f00df2e3e0a585ed62f1a36b02c6b13299900fbcfb93e10cd9",
+      "4f18a36900af73360dc8eb144a8d08d912bfa46b46f9cc71c9e219048c2b016f",
+      "4ec9bf46e4ff3f0962820b4000fb46d1307808270dd440e42b99c145e9980c6c",
+      "e5234da88e77fcaf2f8e5873e517db7e926c0a1c7db1601306aa237d8f284cb7",
+      "58e810fb75e5b886ec8c470833191c0c18a767c0a335c9d9060ec0a443affd0d",
+      "de8acb327a10af317ae91d84d67da56c270a2091a829fb247af082b3f2090d47",
+      "4130b291e30f9545319a039492fa3b03a51ff5aec7d677e44cbe63de3138de79",
+      "75a0921c7013302976ba66baf884f92d530978c06896eda33853db5c55d6910b"
+     ]
+    }
+   }
+  ],
+  "eventUids": [
+   "f1a81916-a88e-4d21-bc11-97ab6533e25b",
+   "a2b2e902-3426-485e-9d74-59285eb3c67f",
+   "33283eb2-ffc9-4ce2-b262-f0b235a58f68",
+   "9b82fa17-2996-4ff0-b0c7-dd91f491e74d",
+   "ff32a920-7218-4560-a8fe-8d7352206b43",
+   "0a221987-08c1-41ff-b73b-7a953bf6fdfe",
+   "71346f0b-0eee-4352-b7bb-e216f5a9310a",
+   "841df467-63e0-427a-b431-8aaeb0509161",
+   "8b9f1796-12a6-4484-ab92-6179e3ae582d",
+   "868e3088-987f-40e1-947a-72aab75dd218",
+   "5d2d118d-0571-40a3-a4ce-718ec900b5e2",
+   "f31ef05e-4e16-4a2b-9637-f9d302dd66a1",
+   "99a11955-b340-4f5a-9e14-3ae8d133c028",
+   "cfe83f2f-2d1d-4736-b849-3d81f39bbfcd",
+   "ef19027e-184b-4a2e-8747-7dba31dcb645",
+   "1b864c5d-3fbc-4d37-9178-947db41d329f",
+   "b4175f64-986e-40cf-8d12-fa63527d7fcc",
+   "add070e0-57a5-4d9a-9147-63e8425e4ff7",
+   "d2d80f22-8010-473e-9191-2d1c5cf76a7a",
+   "1ae9865b-9189-40c0-b960-b7d6df37911c",
+   "3622bf61-20ab-46ef-a3c4-7715c17af3bb",
+   "778fcf3f-a8c3-4f2a-b237-2aaee91d4ada",
+   "87fd2fc1-7f85-4d3a-a0fe-890ae90a0c5f",
+   "b62082ec-4b38-4afd-b3b4-ed5165363b22",
+   "b63d1d8e-973c-479a-aa1c-00e5d6a82d08",
+   "d79518ad-7bff-4a6e-a9d9-3fa82925d014",
+   "bfdc8a8d-df29-4e3b-b5b7-ae1fb001fa42",
+   "344411b9-0b5b-4b2d-92f1-71ed601a43a7",
+   "af5fa4c6-52ec-4a70-9e03-3a1d276536e5",
+   "9e53231e-a170-421b-b9ad-dc0f2570ea46",
+   "0966393f-558f-4f73-978b-df3904bbd717",
+   "f42c9739-bd68-4504-9c7f-aac9a994ffaa",
+   "ab1fc348-ed03-432f-8dcf-7c7d9c3aac7a",
+   "167c2548-5712-4849-97a3-3d54561f4e1f",
+   "c11580a9-df38-4016-9306-aec0f439054a",
+   "2a4d8e71-5ece-4cc6-af0b-2926a85e9f77",
+   "5ef4f368-6aac-4d36-82f6-5b2416ecbbb1",
+   "e493b1ce-0073-48e0-9a2e-f5e136738345",
+   "f973b127-c75b-46a7-89e2-1ca4370aa748",
+   "fb66540b-321e-4429-9b33-3e3759a4d214",
+   "1c3b6cee-d783-4dad-9f15-0a58cde7515d",
+   "0e485944-69c7-4cac-be23-9b0cd13bd271",
+   "b695ed58-2807-4a18-9baf-1029b9e5e08f",
+   "e04a185d-d19d-43ab-abb5-b16cec60d82b",
+   "0384ea1e-b726-474e-9e27-56c21f4ace29",
+   "56d50191-32ce-4290-9fe2-4f6fb2059e5e",
+   "f143004a-f2e9-406a-bd24-8229421c683f",
+   "37dffd81-cbd9-4ff4-9486-0aa4823a6cd2",
+   "f0eb65bf-6a91-4aeb-9279-ee6f927c3df5",
+   "f7001263-9174-40ca-83bb-b8d60524c7f7"
+  ]
+ },
+ "capture": {
+  "procedure": "A15",
+  "at": "2026-12-23T04:06:15Z",
+  "namespace": "tide-rb-3ea65744",
+  "context": "kind-tide-isolated-uix-20261215-a02",
+  "stableUntil": null
+ }
+}

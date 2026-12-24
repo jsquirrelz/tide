@@ -20,9 +20,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"os"
@@ -251,6 +253,22 @@ func (p *Proxy) Handler() (http.Handler, error) {
 		routeKey := realKey
 		classifier := route.IsBillingExhaustion
 		routePrefix := route.Prefix
+		// ModifyResponse never fails, so this sees only a failed upstream round
+		// trip. The worker may retry inference only after a typed transport
+		// failure (stage-schema inference_transport), which a synthesized 502
+		// would hide. A typed network error or truncated exchange aborts the
+		// downstream connection so the interruption reaches the worker as one.
+		// Anything else, such as a refused egress CONNECT, is a deterministic
+		// refusal and stays a 502 that never earns a retry.
+		rp.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+			// stdlib log — credproxy must NOT import controller-runtime (providerfirewall boundary).
+			log.Printf("upstream round trip failed: %s %s: %v", routePrefix, r.URL.Path, err)
+			var network net.Error
+			if errors.As(err, &network) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+				panic(http.ErrAbortHandler)
+			}
+			w.WriteHeader(http.StatusBadGateway)
+		}
 
 		//nolint:staticcheck // SA1019: rp.Director is load-bearing credproxy security semantics (header rewrite firewall);
 		// migrating to Rewrite is out of scope for lint hygiene and would alter the security-critical request path.
@@ -306,6 +324,9 @@ func (p *Proxy) Handler() (http.Handler, error) {
 			}
 			resp.Body = io.NopCloser(bytes.NewReader(body))
 			if classifier(resp.StatusCode, body) {
+				// The worker classifies its failed model call by this header,
+				// so the first exhaustion needs it as much as the latched ones.
+				resp.Header.Set(pkgdispatch.BillingHaltHeader, "true")
 				p.billingHalted.Store(true)
 				// stdlib log — credproxy must NOT import controller-runtime (providerfirewall boundary).
 				log.Printf("billing-halt: %s billing/quota exhaustion detected at credproxy (status=%d)", routePrefix, resp.StatusCode)
@@ -379,25 +400,19 @@ func (p *Proxy) Handler() (http.Handler, error) {
 		// every subsequent request from THIS pod — to ANY route — locally
 		// without contacting the upstream. The latch is per-credproxy-process
 		// (one sidecar per Task pod): D-11's contract here is cross-ROUTE,
-		// not cross-pod — the project-wide stop-and-look for the one operator
-		// paying both bills is the BillingHalt Project condition the
-		// CONTROLLER stamps after reading the halt evidence (billing_halt.go),
-		// never this latch propagating between pods.
+		// not cross-pod — the project-wide hold is the controller's
+		// BillingHalt Project condition (billing_halt.go), never this latch
+		// propagating between pods.
 		//
-		// WR-03 (Plan 13-05): the body is DELIBERATELY non-matching for
-		// isBillingFailureReason (no "credit balance" substring). The reconciler
-		// backstop's billing evidence is the REAL first 400/429 (which set this
-		// latch and whose message leads the subagent's stderr — EnvelopeOut.Reason
-		// is built from the head of stderr, so the real message survives).
-		// Post-resume staleness is fenced by AnnotationBillingResumedAt
-		// (billing_halt.go). A subagent container that restarts inside an
-		// already-latched pod sees this synthetic body as its first stderr
-		// error; without the body rewording its Reason would also carry the
-		// classifier substring, enabling WR-03 re-stamp even for a container
-		// that never touched the real upstream API.
+		// The worker classifies by the BillingHaltHeader on this response and
+		// on the real classified one, never by body text, so the synthetic body
+		// carries no provider wording. A latched response is real evidence: an
+		// earlier response in this same pod was classified. The controller
+		// ignores evidence from a dispatch that started before the operator's
+		// last billing resume.
 		if p.billingHalted.Load() {
 			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("X-Tide-Billing-Halt", "true")
+			w.Header().Set(pkgdispatch.BillingHaltHeader, "true")
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = fmt.Fprint(w, `{"type":"error","error":{"type":"invalid_request_error",`+
 				`"message":"TIDE billing halt is active (cached at credproxy); upstream not contacted. `+

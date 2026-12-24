@@ -22,9 +22,9 @@ limitations under the License.
 // Per POOL-02: PreCharge from live Job count via client.List.
 //
 // Pitfall 6 prevention (unified worker pool) is enforced separately by the
-// crosspool analyzer in tools/analyzers/crosspool/. Phase 1 constructs both
-// pools and calls PreCharge at Manager startup; Phase 2 is the first to call
-// Acquire/Release from within the WaveReconciler dispatch path.
+// crosspool analyzer in tools/analyzers/crosspool/. The manager constructs the
+// executor pool and calls PreCharge at startup; no Stage dispatch path calls
+// Acquire/Release.
 package pool
 
 import (

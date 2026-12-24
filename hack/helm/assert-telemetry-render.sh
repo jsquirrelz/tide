@@ -13,14 +13,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# hack/helm/assert-telemetry-render.sh — Helm render gate for milestone
-# exit-criterion #7 (EC-7 telemetry integration).
+# hack/helm/assert-telemetry-render.sh — Helm render gate for the chart's
+# telemetry surface.
 #
-# Proves EC-7 end-to-end: the charts/tide chart correctly implements
-# prometheus.endpoint (PROM_ENDPOINT env injection on the dashboard container)
-# and prometheus.retentionTime (documentation-only operator flag) as added by
-# phase-04. Distinct from hack/helm/assert-prometheus-env.py (phase-04's own
-# render gate); this script covers the four permutations required by EC-7.
+# Proves the charts/tide chart implements prometheus.endpoint (PROM_ENDPOINT
+# env injection on the dashboard container), prometheus.retentionTime
+# (documentation-only operator flag), the prometheus.enabled umbrella key, the
+# NOTES.txt warnings and the tracing sampler default. Distinct from
+# hack/helm/assert-prometheus-env.py, which gates the Prometheus env wiring
+# alone; this script covers the nine permutations below.
 #
 # Permutations:
 #   A — Default/disabled posture: default render must NOT contain PROM_ENDPOINT.
@@ -32,6 +33,8 @@
 #   F — prometheus.enabled=true: PROMETHEUS_ENABLED value is "true".
 #   G — NOTES.txt conditional (Phase 38 TELEM-02/D-12): warning present by
 #       default, absent with prometheus.enabled=true.
+#   H — OTEL_TRACES_SAMPLER_ARG renders its default 1.0.
+#   I — NOTES.txt tracing-dark warning conditional.
 #
 # Usage: ./hack/helm/assert-telemetry-render.sh
 # Requires: helm, grep (standard coreutils). No cluster connection needed.

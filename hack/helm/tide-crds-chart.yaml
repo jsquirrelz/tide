@@ -1,7 +1,8 @@
 apiVersion: v2
 name: tide-crds
 description: |
-  TIDE CustomResourceDefinitions (Project, Milestone, Phase, Plan, Task, Wave)
+  TIDE CustomResourceDefinitions (Project, Stage, Task, McpGrant, SystemCandidate,
+  SystemExperiment)
   as a dedicated Helm subchart per D-E1 / REQ-DIST-01. Splitting the CRDs into
   their own chart lets `helm upgrade tide ...` roll the controller without
   reinstalling or annotating CRDs (the standard Helm anti-pattern around CRD

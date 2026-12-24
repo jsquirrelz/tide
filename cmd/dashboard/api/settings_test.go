@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -56,6 +57,7 @@ func fullSettingsProject() *tidev1alpha3.Project {
 		Spec: tidev1alpha3.ProjectSpec{
 			SchemaRevision: "v1alpha3",
 			TargetRepo:     "https://example.com/repo.git",
+			TopologyMode:   tidev1alpha3.TopologyModeStages,
 			OutcomePrompt:  "Build the thing end to end",
 			Git: &tidev1alpha3.GitConfig{
 				RepoURL:        "https://example.com/repo.git",
@@ -64,16 +66,11 @@ func fullSettingsProject() *tidev1alpha3.Project {
 			},
 			Subagent: tidev1alpha3.SubagentConfig{
 				Levels: tidev1alpha3.LevelOverrides{
-					Milestone: &tidev1alpha3.LevelConfig{Model: "claude-opus"},
-					Phase:     &tidev1alpha3.LevelConfig{Model: "claude-sonnet"},
-					Plan:      &tidev1alpha3.LevelConfig{Model: "claude-sonnet"},
-					Task:      &tidev1alpha3.LevelConfig{Model: "claude-haiku"},
+					Stage: &tidev1alpha3.LevelConfig{Model: "claude-opus"},
+					Task:  &tidev1alpha3.LevelConfig{Model: "claude-haiku"},
 				},
 			},
 			Budget: tidev1alpha3.BudgetConfig{AbsoluteCapCents: 10000, RollingWindowCapCents: 5000},
-			Gates: tidev1alpha3.Gates{
-				Milestone: "approve", Phase: "auto", Plan: "auto", Task: "auto", PauseBetweenWaves: true,
-			},
 			SecretRefs: tidev1alpha3.SecretRefs{
 				AnthropicAPIKey: "anthropic-key", GitCredentials: "git-cred-secret",
 			},
@@ -110,14 +107,11 @@ func TestSettingsFullyPopulated(t *testing.T) {
 	if ps.Repo.RepoURL != "https://example.com/repo.git" || ps.Repo.BranchName != "tide/run-prj-1-1" || ps.Repo.BaseRef != "release/v2" {
 		t.Errorf("repo=%+v", ps.Repo)
 	}
-	if ps.Models.Milestone != "claude-opus" || ps.Models.Task != "claude-haiku" {
+	if ps.Models.Stage != "claude-opus" || ps.Models.Task != "claude-haiku" {
 		t.Errorf("models=%+v", ps.Models)
 	}
 	if ps.Budget.AbsoluteCapCents != 10000 || ps.Budget.RollingWindowCapCents != 5000 || ps.Budget.CostSpentCents != 250 {
 		t.Errorf("budget=%+v", ps.Budget)
-	}
-	if ps.Gates.Milestone != "approve" || ps.Gates.Task != "auto" || !ps.Gates.PauseBetweenWaves {
-		t.Errorf("gates=%+v", ps.Gates)
 	}
 	wantSecrets := map[string]string{
 		"anthropic-api-key": "anthropic-key",
@@ -185,7 +179,7 @@ func TestSettingsRedaction(t *testing.T) {
 func TestSettingsHonestDefaults(t *testing.T) {
 	minimal := &tidev1alpha3.Project{
 		ObjectMeta: metav1.ObjectMeta{Name: "bare", Namespace: "default"},
-		Spec:       tidev1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://example.com/r.git"},
+		Spec:       tidev1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TargetRepo: "https://example.com/r.git", TopologyMode: tidev1alpha3.TopologyModeStages},
 	}
 	router := newSettingsHandler(t, minimal)
 	srv := httptest.NewServer(router)
@@ -209,8 +203,8 @@ func TestSettingsHonestDefaults(t *testing.T) {
 	if ps.Repo.RepoURL != "" || ps.Repo.BranchName != "" {
 		t.Errorf("git-less repo settings should be empty, got %+v", ps.Repo)
 	}
-	if ps.Models.Milestone != "" || ps.Gates.Task != "" {
-		t.Errorf("unset models/gates should be empty strings, got models=%+v gates=%+v", ps.Models, ps.Gates)
+	if ps.Models.Stage != "" || ps.Models.Task != "" {
+		t.Errorf("unset models should be empty strings, got models=%+v", ps.Models)
 	}
 	if len(ps.Secrets) != 0 {
 		t.Errorf("no secret refs → empty slice, got %+v", ps.Secrets)
@@ -223,5 +217,29 @@ func TestSettingsHonestDefaults(t *testing.T) {
 	defer resp2.Body.Close()
 	if resp2.StatusCode != http.StatusNotFound {
 		t.Errorf("unknown project status=%d want 404", resp2.StatusCode)
+	}
+}
+
+func TestSettingsRejectsReplacementProjectUID(t *testing.T) {
+	project := fullSettingsProject()
+	project.UID = "current-run"
+	router := newSettingsHandler(t, project)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest("GET", "/api/v1/projects/prj-1/settings?namespace=default&projectUid=old-run", nil))
+	if response.Code != http.StatusConflict {
+		t.Fatalf("replacement settings returned %d; want 409", response.Code)
+	}
+}
+
+func TestSettingsRefuseLegacyTopology(t *testing.T) {
+	project := fullSettingsProject()
+	project.Spec.TopologyMode = ""
+	router := newSettingsHandler(t, project)
+	for _, path := range []string{"/api/v1/projects/prj-1/settings?namespace=default", "/api/v1/projects/prj-1/settings"} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest("GET", path, nil))
+		if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "legacy topology is unsupported") {
+			t.Fatalf("GET %s = %d %s, want 422 legacy refusal", path, response.Code, response.Body.String())
+		}
 	}
 }

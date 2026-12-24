@@ -8,7 +8,7 @@ Before committing, the executor checks its complete Git delta (committed changes
 since the checkout base plus uncommitted changes) against declared output paths.
 An undeclared write fails even if it was committed during the agent loop. The
 controller honors that runtime failure; it does not attribute recent writes
-elsewhere on the shared Project PVC to the Task. Reporter artifacts, sibling
+elsewhere on the shared Project PVC to the Task. Planning artifacts, sibling
 worktrees and Git transport metadata are separate from the Task's output delta.
 Custom runtimes must enforce the same declared-output contract.
 
@@ -18,6 +18,8 @@ The image includes Bubblewrap. Linux and the container runtime must permit unpri
 
 Docker's default seccomp policy blocks namespace creation in the tested environment. The local proof below relaxes seccomp for that disposable container only. Production needs a reviewed runtime/seccomp policy permitting the required namespace operations; do not copy `seccomp=unconfined` into a deployment as an installation default. TIDE does not modify node policy or chart security defaults. Prove startup and command isolation on the intended worker nodes before upgrading the runtime image.
 
+Nodes with AppArmor add two conditions. Ubuntu 24.04 denies unprivileged user namespaces while `kernel.apparmor_restrict_unprivileged_userns` is 1, and a container runtime's default AppArmor profile can deny the sandbox's mounts. The startup probe fails closed in both cases; the node administrator decides whether to permit them.
+
 `/proc` is hidden because mounting a new proc filesystem beneath a container runtime's masked proc paths can fail. Programs requiring proc introspection are currently unsupported. Git and a standard-library Go test pass the container probe; this is not a compatibility claim for every build system. Go gets an explicit GOROOT. Temporary directories and build caches are private to each command and disappear afterward; account for repeated builds in workload measurements.
 
 The PID namespace is torn down when the command ends or times out, including background children. Filesystem isolation does not authenticate model claims: verify outputs independently, and keep accepted memory and trusted receipts outside agent-controlled storage. Custom runtime images require their own equivalent isolation proof.
@@ -25,6 +27,12 @@ The PID namespace is torn down when the command ends or times out, including bac
 ## Command output limits
 
 Git reads, model commands and staged gates share a 1 MiB combined stdout/stderr capture limit. Pipes are read concurrently in bounded binary chunks. Exceeding the limit terminates the sandbox, returns exit code 125 and marks the retained output incomplete; a gate cannot pass on overflow. Invalid UTF-8 is replaced during decoding after the byte limit is enforced. A monotonic deadline also covers commands that close their pipes before exiting. Timeout returns 124, and termination reaps the supervisor and closes pipes without an unbounded cleanup read.
+
+## Command time limits
+
+Acceptance commands share the verification Job's wall clock, less 180 seconds kept for the model, and each gets at least 60 seconds. A verification Job has 900 seconds, or less when the Stage's `verification.maxDuration` leaves less, so the commands together have up to 12 minutes. A command that runs out returns 124 and the work is not accepted.
+
+The verifier model is shown the recorded result of those commands. It does not run them again: its worktree is read-only, so a second run could only repeat the result or time out and contradict it.
 
 ## Local proof
 

@@ -44,6 +44,7 @@ import (
 func newVendorCELProject(name, subagentVendor, taskLevelVendor string) *tideprojectv1alpha3.Project {
 	spec := tideprojectv1alpha3.ProjectSpec{
 		SchemaRevision: "v1alpha3",
+		TopologyMode:   tideprojectv1alpha3.TopologyModeStages,
 		TargetRepo:     "https://github.com/example/tide.git",
 		Subagent: tideprojectv1alpha3.SubagentConfig{
 			Vendor: subagentVendor,
@@ -53,7 +54,7 @@ func newVendorCELProject(name, subagentVendor, taskLevelVendor string) *tideproj
 		spec.Subagent.Levels.Task = &tideprojectv1alpha3.LevelConfig{Vendor: taskLevelVendor}
 	}
 	return &tideprojectv1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}},
 		Spec:       spec,
 	}
 }

@@ -1,0 +1,47 @@
+{
+  "source": "bd0fb9b3c0235d3a569008f64352910507eceb51",
+  "test": "test/integration/envtest/stage_import_test.go",
+  "sha256": "34d326b456ce8a1ac2aaded792daff105a28f39b8bcbcde5c22635725f8ca4a5",
+  "scope": "Real CLI, Git, local Kubernetes API and installed webhooks. Separate in-process reconcilers. No Pod execution, release installation, browser or provider call.",
+  "command": "go test -count=1 ./test/integration/envtest -timeout=10m -run '^TestIntegrationEnvtest$' -v -ginkgo.v -ginkgo.no-color --ginkgo.label-filter=stage-import",
+  "result": {
+    "file": "rescope-legacy-coexist.log",
+    "sha256": "745f9889addbc0fee72e59e81dba3d8f0ac3e282bad1273d641faf97e9f747e8",
+    "observation": "PASS 1 of 83 specs selected in 145.340 seconds"
+  },
+  "created": {
+    "source": "f5fc7a1f-97ee-4414-b104-6f7754c1d41f",
+    "project": "4bcaae29-6c0c-4902-a4a6-7809355c2f6b",
+    "stage": "f850c5ed-83e0-4a8f-b415-58ab850379f3",
+    "execution": "tide-stage-plan-230a1e353320bdc342d5af1c7846f1190989591a",
+    "job": "38ef71bb-9cf3-4257-9669-36ad561ca2fb"
+  },
+  "simultaneousJobs": {
+    "source": "f5fc7a1f-97ee-4414-b104-6f7754c1d41f",
+    "legacyJob": "426861f2-8657-4775-b14d-4869f277ce7a",
+    "stageJob": "38ef71bb-9cf3-4257-9669-36ad561ca2fb"
+  },
+  "legacy": {
+    "level": "project",
+    "model": "legacy-planner",
+    "switches": [
+      "admission off",
+      "dispatch off",
+      "both off"
+    ],
+    "sameJobUID": true,
+    "sameJobSpec": true,
+    "sameProjectSpec": true,
+    "sameBaseCommit": true,
+    "recordedCentsBefore": 39,
+    "recordedCentsAfter": 39
+  },
+  "imported": {
+    "inheritedCents": 0,
+    "reservedCentsBeforeDeletion": 250,
+    "recordedCentsAfterDeletion": 250,
+    "unknownCostDispatches": 1,
+    "pendingUsage": false,
+    "reservationsAfterRestart": 0
+  }
+}

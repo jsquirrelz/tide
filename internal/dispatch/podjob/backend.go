@@ -158,6 +158,15 @@ type PodStatusEnvelopeReader struct {
 // absent or malformed receipt. Callers must retry without settling usage.
 var ErrEnvelopeReadUnavailable = errors.New("termination envelope API unavailable")
 
+// ErrCompletionJobGone marks AUTHORITATIVE absence of the original completion
+// Job: the caller never observed one (TTL-GC'd before completion handling,
+// stub hierarchy, adopted/imported level) or the uncached completion reader
+// answered NotFound. Unlike ErrEnvelopeReadUnavailable, retrying can never
+// re-bind the receipt — callers must fall through to their designed
+// no-receipt path (children-based succession at planner levels, synthesized
+// missing-usage settlement at task/verifier) instead of requeueing forever.
+var ErrCompletionJobGone = errors.New("original completion Job gone")
+
 func (r *PodStatusEnvelopeReader) ReadOut(ctx context.Context, projectUID, taskUID string) (pkgdispatch.EnvelopeOut, error) {
 	var pods corev1.PodList
 	if r.Client != nil {
@@ -391,7 +400,7 @@ type PanelSeatResult struct {
 }
 
 // ReadVerifierPanelOut is the legacy label-selected reader retained for
-// tournament and compatibility callers. Task production uses
+// compatibility callers. Task and reduce production use
 // ReadCompletedVerifierPanelOut with the current completed Job cohort instead:
 // highest-available-attempt selection can mix old and current seat evidence.
 // This method reads K parallel verdicts from termination messages. It
@@ -559,6 +568,9 @@ func (r *PodStatusEnvelopeReader) ReadVerifierPanelOut(ctx context.Context, proj
 // Calling Run from inside Reconcile() is forbidden (Pitfall 1 — blocks the
 // reconciler goroutine on long-running I/O).
 type PodJobBackend struct {
+	// CompletionReader is uncached in the manager so a stale Job snapshot
+	// cannot authorize collection from a replaced dispatch.
+	CompletionReader  client.Reader
 	EndpointAdmission *EndpointAdmission
 
 	Client         client.Client
@@ -730,12 +742,28 @@ func (b *PodJobBackend) Run(ctx context.Context, in pkgdispatch.EnvelopeIn) (pkg
 		return pkgdispatch.EnvelopeOut{}, fmt.Errorf("wait for job terminal state: %w", pollErr)
 	}
 
-	// 9. Read EnvelopeOut from PVC via the injected reader.
-	out, err := b.EnvReader.ReadOut(ctx, string(project.UID), in.TaskUID)
-	if err != nil {
-		return pkgdispatch.EnvelopeOut{}, err
+	// 9. Bind production receipts to the original dispatched Job.
+	return b.readRunReceipt(ctx, project, task, job, attempt)
+}
+
+func (b *PodJobBackend) readRunReceipt(ctx context.Context, project *tidev1alpha3.Project, task *tidev1alpha3.Task, job *batchv1.Job, attempt int) (pkgdispatch.EnvelopeOut, error) {
+	if bound, ok := b.EnvReader.(CompletedEnvelopeReader); ok {
+		reader := b.CompletionReader
+		if reader == nil {
+			reader = b.Client
+		}
+		current := &batchv1.Job{}
+		if err := reader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: JobName(task.UID, attempt)}, current); err != nil {
+			return pkgdispatch.EnvelopeOut{}, err
+		}
+		ref := metav1.GetControllerOf(current)
+		if (job.UID != "" && current.UID != job.UID) || ref == nil || ref.UID != task.UID || ref.Name != task.Name || ref.Kind != "Task" || ref.APIVersion != tidev1alpha3.GroupVersion.String() ||
+			current.Labels["tideproject.k8s/project-uid"] != string(project.UID) || current.Labels["tideproject.k8s/task-uid"] != string(task.UID) || current.Labels[owner.LabelAttempt] != strconv.Itoa(attempt) {
+			return pkgdispatch.EnvelopeOut{}, fmt.Errorf("original dispatch Job identity changed")
+		}
+		return bound.ReadCompletedOut(ctx, current)
 	}
-	return out, nil
+	return b.EnvReader.ReadOut(ctx, string(project.UID), string(task.UID))
 }
 
 // isJobTerminal returns true if the Job has a Complete or Failed condition with Status=True.
@@ -752,7 +780,7 @@ func isJobTerminal(job *batchv1.Job) bool {
 
 // resolveProject locates the owning Project for a Task via:
 //  1. label fast-path (tideproject.k8s/project)
-//  2. owner-ref chain walk (Task→Plan→Phase→Milestone→Project, bounded depth 5)
+//  2. owner-ref chain walk (Task→…→Project, bounded depth 5)
 //  3. ErrParentUnresolved on miss
 //
 // Phase 04.1 P1.4 — replaces the prior projectList.Items[0] fallback.
@@ -801,30 +829,6 @@ func (b *PodJobBackend) walkOwnerChain(ctx context.Context, obj client.Object, d
 func (b *PodJobBackend) fetchBackendOwnerParent(ctx context.Context, ns string, ref metav1.OwnerReference) (client.Object, error) {
 	key := client.ObjectKey{Namespace: ns, Name: ref.Name}
 	switch ref.Kind {
-	case "Plan":
-		var p tidev1alpha3.Plan
-		if err := b.Client.Get(ctx, key, &p); err != nil {
-			return nil, err
-		}
-		return &p, nil
-	case "Phase":
-		var p tidev1alpha3.Phase
-		if err := b.Client.Get(ctx, key, &p); err != nil {
-			return nil, err
-		}
-		return &p, nil
-	case "Milestone":
-		var p tidev1alpha3.Milestone
-		if err := b.Client.Get(ctx, key, &p); err != nil {
-			return nil, err
-		}
-		return &p, nil
-	case "Wave":
-		var p tidev1alpha3.Wave
-		if err := b.Client.Get(ctx, key, &p); err != nil {
-			return nil, err
-		}
-		return &p, nil
 	case "Task":
 		var p tidev1alpha3.Task
 		if err := b.Client.Get(ctx, key, &p); err != nil {

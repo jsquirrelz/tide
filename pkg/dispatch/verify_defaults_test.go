@@ -52,13 +52,13 @@ func TestParseVerifyLevelDefaults(t *testing.T) {
 	})
 
 	t.Run("valid_full_config", func(t *testing.T) {
-		s := `{"task":{"enabled":true,"maxIterations":3,"onExhaustion":"requireApproval"},"plan":{"enabled":false,"maxIterations":1,"onExhaustion":"requireApproval"},"phase":{"enabled":false},"milestone":{"enabled":true,"onExhaustion":"requireApproval"},"project":{"enabled":true,"onExhaustion":"requireApproval"}}`
+		s := `{"task":{"enabled":true,"maxIterations":3,"onExhaustion":"requireApproval"}}`
 		got, err := ParseVerifyLevelDefaults(s)
 		if err != nil {
 			t.Fatalf("valid config: want nil error, got %v", err)
 		}
-		if len(got) != 5 {
-			t.Fatalf("valid config: want 5 entries, got %d", len(got))
+		if len(got) != 1 {
+			t.Fatalf("valid config: want 1 entry, got %d", len(got))
 		}
 
 		task, ok := got["task"]
@@ -69,37 +69,6 @@ func TestParseVerifyLevelDefaults(t *testing.T) {
 			t.Errorf("task = %+v; want {Enabled:true MaxIterations:3 OnExhaustion:requireApproval}", task)
 		}
 
-		plan, ok := got["plan"]
-		if !ok {
-			t.Fatal("valid config: expected plan key in result")
-		}
-		if plan.Enabled || plan.MaxIterations != 1 || plan.OnExhaustion != "requireApproval" {
-			t.Errorf("plan = %+v; want {Enabled:false MaxIterations:1 OnExhaustion:requireApproval}", plan)
-		}
-
-		phase, ok := got["phase"]
-		if !ok {
-			t.Fatal("valid config: expected phase key in result")
-		}
-		if phase.Enabled || phase.MaxIterations != 0 || phase.OnExhaustion != "" {
-			t.Errorf("phase = %+v; want {Enabled:false MaxIterations:0 OnExhaustion:\"\"}", phase)
-		}
-
-		milestone, ok := got["milestone"]
-		if !ok {
-			t.Fatal("valid config: expected milestone key in result")
-		}
-		if !milestone.Enabled || milestone.MaxIterations != 0 || milestone.OnExhaustion != "requireApproval" {
-			t.Errorf("milestone = %+v; want {Enabled:true MaxIterations:0 OnExhaustion:requireApproval}", milestone)
-		}
-
-		project, ok := got["project"]
-		if !ok {
-			t.Fatal("valid config: expected project key in result")
-		}
-		if !project.Enabled || project.MaxIterations != 0 || project.OnExhaustion != "requireApproval" {
-			t.Errorf("project = %+v; want {Enabled:true MaxIterations:0 OnExhaustion:requireApproval}", project)
-		}
 	})
 
 	t.Run("malformed_json_rejected", func(t *testing.T) {
@@ -119,6 +88,18 @@ func TestParseVerifyLevelDefaults(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), "milestne") {
 			t.Errorf("error should name the offending key 'milestne', got: %v", err)
+		}
+	})
+
+	t.Run("non_task_level_keys_rejected", func(t *testing.T) {
+		for _, level := range []string{"plan", "phase", "milestone", "project", "stage"} {
+			_, err := ParseVerifyLevelDefaults(`{"task":{"enabled":true},"` + level + `":{"enabled":false}}`)
+			if err == nil {
+				t.Fatalf("level %q: want error, got nil", level)
+			}
+			if !strings.Contains(err.Error(), level) || !strings.Contains(err.Error(), "must be task") {
+				t.Errorf("level %q: error should name the key and the allowed set, got: %v", level, err)
+			}
 		}
 	})
 

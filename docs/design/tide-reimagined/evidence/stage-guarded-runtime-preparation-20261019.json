@@ -1,0 +1,783 @@
+{
+  "approvalProposal": {
+    "approved": false,
+    "auditSHA256": "e55eb66ff3aa916fa52ef0fd045bc52f6dab8d1d101408eab0d0532e893fbc4d",
+    "containerID": "22c589d35a039a6ff26fb71e63da4362a10711b2df3d1834aae1eeffeaacfca4",
+    "cpu": [
+      2,
+      4,
+      2
+    ],
+    "memoryBytes": 3221225472,
+    "namespaces": [
+      "stage-cpu-baseline-7q1-20261019",
+      "stage-cpu-comparison-7q1-20261019"
+    ],
+    "nodeUID": "f0dd12c1-4bfb-4e5a-b1d2-044371ca72fa",
+    "packageHashes": {
+      "phase_evidence.py": "b3fc9d4f6163a250560a49397fdea94ffcf3d7847a9c1741a563d2327219a83f",
+      "run.py": "0c377bff5db99985ae7b32d43f1fee1a5c4e24e1619fc531d066f4ca2017fae1",
+      "test_phase_evidence.py": "b7b5d1078c904d3f08678ee2b638d66cd7f19b82370e79b18b23c10c11d1b002",
+      "test_runtime.py": "968b084bd48ede293ad897a603c21acd6737f0bba33371a496f5441811864ab0",
+      "testdata/causal-source-binding.json": "9b8e57dc9c171080e47fa3c52a49bc361d2b1ff7453a7971f283f7b9257e7d5a",
+      "testdata/current-manager-config-safe.json": "beeafc2969c02809d4edf94836ed69444f780f5170dd7cdaa881b95ff727ad44",
+      "testdata/current-project-spec.json": "89fc6d977eb4d17fd9996a462549836d420ee31f083915aadf7e95c9b06e6499",
+      "testdata/parent-reviewed-auth-launcher.py": "a9ef9c9d6a8a9873f1939b91b5c51917d638cba8bae00627e213e5a997f17bf8",
+      "testdata/parent-reviewed-server.py": "da7a30a108a4a6287d6bb1452f0f1e978dcb272c98386860823b7d702b8f816b"
+    },
+    "sharedNodeAllWorkloads": true,
+    "windowsSeconds": [
+      2400,
+      2400
+    ]
+  },
+  "audit": {
+    "canonicalReaders": [
+      "ObserveAcceptedProject",
+      "ObserveAcceptedTask",
+      "VerifyAcceptedStage",
+      "ReadProjectObligations"
+    ],
+    "capture": "Exact Project collection RV followed by Exact Stage/Task/Job/Pod collection RV; bounded allowlisted metadata",
+    "finance": "Exact cents/tokens; zero obligations/pending/unacknowledged/Unknown required",
+    "fullHistory": "Complete role catalogs/archives and acknowledged native settlements, original financial Jobs including deleted-owner history, explicit six numeric usage fields",
+    "minimumRoles": {
+      "executor": 3,
+      "outcome": 4,
+      "planner": 4,
+      "taskcheck": 3
+    },
+    "nativeWriterPermissionAdapter": "Test-only host mode adapter; ordinary exported repo audited by ordinary built CLI; no Linux shared-permission claim",
+    "roleMaximum": null,
+    "syntheticOnly": true
+  },
+  "checks": {
+    "archiveProofs": [
+      {
+        "archiveBytes": 402432,
+        "archiveSHA256": "fad3628f061ffe6fbfcc2373d6806ad07b12c2df7e8ece34c9dad5ae689e410c",
+        "manifestPath": "/tmp/tide-guarded-runtime-preparation-20261019/finance-backend-retained-m5iezydq/receiving/archive-window-0/manifests/c6801645a02a555f3f4fbbeb6e1578f9bab4882ffa77e386f721b3be53a2012f.json",
+        "manifestSHA256": "903afcd7ad7663f9f3a29d7a986353ac0b7fe5007786c91b91ef0e7529c220b2",
+        "members": 467,
+        "phaseID": "c6801645a02a555f3f4fbbeb6e1578f9bab4882ffa77e386f721b3be53a2012f",
+        "reconstructedByteEquality": true
+      },
+      {
+        "archiveBytes": 402432,
+        "archiveSHA256": "fad3628f061ffe6fbfcc2373d6806ad07b12c2df7e8ece34c9dad5ae689e410c",
+        "manifestPath": "/tmp/tide-guarded-runtime-preparation-20261019/finance-backend-retained-m5iezydq/receiving/archive-window-0/manifests/d804decd3884c428e72183dd83e8768fba07986a3a543b699ab9c0c55ecdbc61.json",
+        "manifestSHA256": "5074cad5597f629d9554f1082733d47bad84698efc83285892895b67b408f629",
+        "members": 467,
+        "phaseID": "d804decd3884c428e72183dd83e8768fba07986a3a543b699ab9c0c55ecdbc61",
+        "reconstructedByteEquality": true
+      },
+      {
+        "archiveBytes": 402432,
+        "archiveSHA256": "fad3628f061ffe6fbfcc2373d6806ad07b12c2df7e8ece34c9dad5ae689e410c",
+        "manifestPath": "/tmp/tide-guarded-runtime-preparation-20261019/finance-backend-retained-m5iezydq/receiving/archive-quiet-0/manifests/f8dbc666508aa2389da57840dc336b56427f4923eb3e37cbcc7b0a517e92a0b9.json",
+        "manifestSHA256": "b15b84b47b371b9de472ead57a44d4da0e5402b5c2c53f6d8a2eb92a9d3a8d7f",
+        "members": 467,
+        "phaseID": "f8dbc666508aa2389da57840dc336b56427f4923eb3e37cbcc7b0a517e92a0b9",
+        "reconstructedByteEquality": true
+      }
+    ],
+    "financeNegatives": 11,
+    "fullNativePositive": true,
+    "goFailureEvents": 0,
+    "goPackagesPassed": 2,
+    "goPassEvents": 54,
+    "goSeconds": 235.42154662602115,
+    "goSkipEvents": 1,
+    "goTopLevelTests": 16,
+    "normalLocal": {
+      "actualWaitExit": -15,
+      "args": [
+        "make",
+        "-o",
+        "/tmp/tide-guarded-runtime-preparation-20261019/tools",
+        "-o",
+        "/tmp/tide-guarded-runtime-preparation-20261019/tools/controller-gen",
+        "-o",
+        "/tmp/tide-guarded-runtime-preparation-20261019/tools/setup-envtest",
+        "-o",
+        "/tmp/tide-guarded-runtime-preparation-20261019/tools/golangci-lint-qualified-copy",
+        "test",
+        "LOCALBIN=/tmp/tide-guarded-runtime-preparation-20261019/tools",
+        "CONTROLLER_GEN=/tmp/tide-guarded-runtime-preparation-20261019/tools/controller-gen",
+        "ENVTEST=/tmp/tide-guarded-runtime-preparation-20261019/tools/setup-envtest",
+        "ENVTEST_K8S_VERSION=1.34.1",
+        "GOLANGCI_LINT=/tmp/tide-guarded-runtime-preparation-20261019/tools/golangci-lint-qualified-copy"
+      ],
+      "buildAllowanceBytes": 4294967296,
+      "descendantExitStatus": "UNKNOWN; owned process group bounded termination on failure, direct parent actually waited",
+      "environmentOverrides": {
+        "ENVTEST_INSTALLED_ONLY": "1",
+        "ENVTEST_USE_ENV": "1",
+        "GOCACHE": "/tmp/tide-guarded-runtime-preparation-20261019/review-go-cache",
+        "GOFLAGS": "-p=1 -buildvcs=false",
+        "GOLANGCI_LINT_CACHE": "/tmp/tide-guarded-runtime-preparation-20261019/finance-lint-cache",
+        "GOMAXPROCS": "2",
+        "GOPROXY": "off",
+        "GOSUMDB": "off",
+        "GOTMPDIR": "/tmp/tide-guarded-runtime-preparation-20261019/review-go-tmp",
+        "GOTOOLCHAIN": "local",
+        "KUBEBUILDER_ASSETS": "/tmp/tide-guarded-runtime-preparation-20261019/tools/k8s/1.34.1-darwin-amd64"
+      },
+      "launchHelperPath": "/tmp/tide-guarded-runtime-preparation-20261019/finance_final_check.py",
+      "launchHelperSHA256": "65253f754309655cdcf625bd6f8e8876ac016938402cf4cfd80c53d3c4874fbb",
+      "launchSourceSHA256": {
+        "cmd/tide-stage-audit/main.go": "3f40f404e48f8c0c2e64355ed2069eceffa178662b459194bd00ec50e71a0602",
+        "cmd/tide-stage-audit/main_test.go": "33917f17de0a80f93e16b39e2e323039d3d9f963913fbefc7900f2e44bb3911a",
+        "scripts/stage-cpu-comparison/phase_evidence.py": "b3fc9d4f6163a250560a49397fdea94ffcf3d7847a9c1741a563d2327219a83f",
+        "scripts/stage-cpu-comparison/run.py": "0dbd801915ef5a2903581980e5a511128707807f869235f653fd42aa160e636c",
+        "scripts/stage-cpu-comparison/test_phase_evidence.py": "b7b5d1078c904d3f08678ee2b638d66cd7f19b82370e79b18b23c10c11d1b002",
+        "scripts/stage-cpu-comparison/test_runtime.py": "a153823427387a4954847411d3407eec458b1a715bb10a30190b4805d82928f3",
+        "test/qualification/stagecpu/nativeaudit/audit.go": "274a08303d5ed3c986ae4aa9d687d3b2728b35d285f8526b7c3e550a20a45fc9",
+        "test/qualification/stagecpu/nativeaudit/audit_test.go": "564ba8f1bde14241626f87ebe00dea1d823e2a97b13a43a0fc8298756db01f5a",
+        "test/qualification/stagecpu/nativeaudit/disposition.go": "39c2e864d60e653f0173c7fe4470f1b64d5f848734985e8e4ca1a191b79805bf"
+      },
+      "peakObservedAllocatedBytes": 3764584448,
+      "pid": 53091,
+      "runtimeArtifactAllowanceBytes": 2147483648,
+      "seconds": 642.3152440360282,
+      "stopReason": "4GiB allowance closure reserve",
+      "workingDirectory": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-7q1-executor"
+    },
+    "ordinaryCliFinancialRegressions": 2,
+    "originalNativeMaterialNegatives": 18,
+    "phaseTimings": [
+      {
+        "phase": "positive",
+        "seconds": 9.727383538964204
+      },
+      {
+        "phase": "stale-negative",
+        "seconds": 12.248086462030187
+      },
+      {
+        "phase": "post-window-quiet",
+        "seconds": 19.9873955930816
+      }
+    ],
+    "protocolBoundsFocusedTests": 18,
+    "pythonFailures": 0,
+    "pythonSeconds": 56.225,
+    "pythonTests": 75,
+    "receiverExtractionFocusedTests": 42,
+    "scopedLintActualExit": 0,
+    "scopedLintIssues": 0,
+    "scopedLintSeconds": 21.444785222993232,
+    "syntheticCents": 152,
+    "syntheticTokens": 28
+  },
+  "contracts": {
+    "activationSeconds": 180,
+    "attempts": "All actual attempts required; fourteen is minimum, not maximum",
+    "endpointMaxConcurrent": 3,
+    "nominalCheckPolicySeconds": 720,
+    "nominalWorkerSeconds": 480,
+    "originalObserverSeconds": [
+      2400,
+      2400
+    ],
+    "otherSleepSeconds": 2,
+    "poolExecutor": 2,
+    "poolPlanner": 1,
+    "projectCents": 200,
+    "quietSeconds": 60,
+    "reducedRequestedWindow": "Actual source tests preserve original requested/deadline and smaller remaining caps; no renewal",
+    "reserveCents": 10,
+    "rollbackSeconds": 60,
+    "setupSeconds": 300,
+    "stopGraceSeconds": 60,
+    "verificationCents": 20,
+    "verificationMinutes": 12,
+    "workerSleepSeconds": 12
+  },
+  "currentImagesAndAdmission": {
+    "allDirectExit0": true,
+    "descendantExits": "UNKNOWN",
+    "directWaits": 66,
+    "imageBuildImportFetch": "NOT RUN",
+    "images": {
+      "credproxy": {
+        "config": "sha256:4d902e7bb217a72880bfc21024a6436c455cb3e5fdc0c98652d4660dd3294faf",
+        "criMatch": true,
+        "manifest": "sha256:20468c7be588561366bca7added7fb98e367608a2194987ede08e006f99ed404"
+      },
+      "dashboard": {
+        "config": "sha256:57a20e07cb51d7e0a9a12bc054f17f77470b2b78ed959af98e62289848209de3",
+        "criMatch": true,
+        "manifest": "sha256:6f6e62cac610f49cb849ab0765bfd528c05af0da62b8eb35e87faafd3ec89d8e"
+      },
+      "git-http": {
+        "config": "sha256:989ac64eba1ff4e6558480c8590d31f65b6c92ebb112680766696550170aeb79",
+        "criMatch": true,
+        "manifest": "sha256:c5acdc66e776381ee47a7fde7c92e14a1a6db86c597d841768db6dd66fecad22"
+      },
+      "manager": {
+        "config": "sha256:ee06f1b8ce8016e53b907b1f7ba4c9873aaefca1991d8fcbc6fc364c0c8d332d",
+        "criMatch": true,
+        "manifest": "sha256:8b2a46ccb019cccb7521cfd367c2be26582c99987f9ad2761055d6955ba72a09"
+      },
+      "push": {
+        "config": "sha256:20c6141dc135da24ecfd63a35585fbe10e742ae8e100a7d2b9418ca283a5209f",
+        "criMatch": true,
+        "manifest": "sha256:b77b811a61144db216cf32ae2ff17ab26f1e35552b1f38ba15a9dba737d643dc"
+      },
+      "reporter": {
+        "config": "sha256:a0817585f7b200be2a5814068e7ab2f352d37a9e052ee5446e56fbab2125b959",
+        "criMatch": true,
+        "manifest": "sha256:ad4f4dd493baace87ac0096c25329c261c1771bdaa33436f5d217e761fb1eebd"
+      },
+      "worker": {
+        "config": "sha256:9ccf1a7630b5d1e16c4073c149b6f7cc2a2cc410fa9bb6e1055c959ac9eda60b",
+        "criMatch": true,
+        "manifest": "sha256:91dae2f6488428bc0261a792620637e75026bd7922d4c725fa8d5cb6918ea481"
+      }
+    },
+    "residentManifestConfigCompressedBlobsHashed": 56,
+    "retainedRelevantWebhooks": 25,
+    "retainedWebhooksMatchingFreshNamespace": 0
+  },
+  "date": "2026-10-19",
+  "deliveryRecordChecks": {
+    "parent-plan-frontmatter.json": {
+      "bytes": 201,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/parent-plan-frontmatter.json",
+      "result": {
+        "missing": [],
+        "present": [
+          "phase",
+          "plan",
+          "type",
+          "wave",
+          "depends_on",
+          "files_modified",
+          "autonomous",
+          "must_haves"
+        ],
+        "schema": "plan",
+        "valid": true
+      },
+      "sha256": "f7aa98682282d57d746023a9aaee4be5afa1138e60f50fd50a77bfb18ff2d8d3"
+    },
+    "parent-plan-structure.json": {
+      "bytes": 996,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/parent-plan-structure.json",
+      "result": {
+        "errors": [],
+        "frontmatter_fields": [
+          "phase",
+          "plan",
+          "type",
+          "wave",
+          "depends_on",
+          "files_modified",
+          "autonomous",
+          "requirements",
+          "requirements_scope",
+          "user_setup",
+          "must_haves"
+        ],
+        "task_count": 3,
+        "tasks": [
+          {
+            "hasAction": true,
+            "hasDone": true,
+            "hasFiles": true,
+            "hasVerify": true,
+            "name": "Task 1: Build faithful read-only native qualification and pin actual original runtime policy"
+          },
+          {
+            "hasAction": true,
+            "hasDone": true,
+            "hasFiles": true,
+            "hasVerify": true,
+            "name": "Task 2: Deliver runnable default-inert fresh setup, guarded observer and verified rollback package"
+          },
+          {
+            "hasAction": true,
+            "hasDone": true,
+            "hasFiles": true,
+            "hasVerify": true,
+            "name": "Task 3: Independently review executable delivery, integrate exact ownership and request concrete approval when ready"
+          }
+        ],
+        "valid": true,
+        "warnings": []
+      },
+      "sha256": "02f32456140bf2d3380af4f77d701de0ac37e171c1e9d2534bc247dff07826ae"
+    },
+    "parent-summary-frontmatter.json": {
+      "bytes": 166,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/parent-summary-frontmatter.json",
+      "result": {
+        "missing": [],
+        "present": [
+          "phase",
+          "plan",
+          "subsystem",
+          "tags",
+          "duration",
+          "completed"
+        ],
+        "schema": "summary",
+        "valid": true
+      },
+      "sha256": "f104a6168939ad6aa9da33aa10d1f9429c71fc2ae03c85a9610c64a98bd206fa"
+    },
+    "parent-summary-verification.json": {
+      "bytes": 226,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/parent-summary-verification.json",
+      "result": {
+        "checks": {
+          "commits_exist": true,
+          "files_created": {
+            "checked": 2,
+            "found": 2,
+            "missing": []
+          },
+          "self_check": "passed",
+          "summary_exists": true
+        },
+        "errors": [],
+        "passed": true
+      },
+      "sha256": "f936ead796fb724354715af3d68d4586023d858f38b1d39df347e32ae5f3c0e0"
+    }
+  },
+  "duration": {
+    "original45MinuteTargetExceeded": true,
+    "reviewedUTC": "2026-10-19T12:42:32.224355+00:00",
+    "secondsAtParentReview": 11334,
+    "startedUTC": "2026-10-19T09:33:38.716000+00:00"
+  },
+  "executionApproved": false,
+  "full_goal_complete": false,
+  "historicalEvidence": "Original old private auditors/raw snapshots/archives missing; tracked public historical receipts retained, no historical SHA reverification invented",
+  "integration": {
+    "originalManifestSHA256": "2f0833c82491616d333f9960039f4e7bda887de5563a1adce2e3cf32fee48f5e",
+    "sdkResult": {
+      "ok": true,
+      "plan": {
+        "action": "cleanup_wave",
+        "discovery": "manifest",
+        "entries": 1,
+        "reason": "manifest_entries_present"
+      },
+      "result": {
+        "action": "cleanup_wave",
+        "entries": [
+          {
+            "agent_id": "/root/gsd_3cm_executor",
+            "branch": "worktree-agent-261019-7q1-executor",
+            "expected_base": "431cb436ee1df2136511a43bbcc5ade0b022f148",
+            "reason": "ok",
+            "status": "merged_removed",
+            "stderr": "",
+            "worktree_path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-7q1-executor"
+          }
+        ],
+        "ok": true,
+        "pending": [],
+        "reason": "ok"
+      }
+    },
+    "summaryExactRescue": {
+      "bytes": 8855,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/executor-summary-exact-rescue.md",
+      "sha256": "748593421bf631fa9860bc29ae22639c1401c4bca0fbb3b3f4fa58643efbd0bb"
+    }
+  },
+  "liveSetupDeployAdmission": "NOT RUN",
+  "normalCheckDisposition": {
+    "currentHostPermissionControl": "Escalated chmod02775 succeeds but stat0775; current original Go assertion/source match base; Linux permission coverage not claimed",
+    "descendantExits": "UNKNOWN unless explicitly directly observed",
+    "fullUnfilteredLint": "NOT PASSED; actual -15 after603.42s",
+    "installedOnlyLocalMakeTest": "actual -15 after642.315s at4GiB closure reserve; partial results include dashboard artifact shared-permission and tide-import setgid failures",
+    "normalFilteredLintFix": "exit2 after355.89s;41 owned findings subsequently fixed; final scoped lint0issues",
+    "original2GiBBuildAllowance": "Exceeded; original failures retained; parent explicitly amended isolated preparation cache/tmp/tools to4GiB without runtime/disk/settings changes",
+    "requiredHistoricalRaces": "o6q StageOutcome/full Stage assertion FAILs remain unwaived; no broad retry or waiver",
+    "sandboxMakeTest": "actual -15 after902.29s; listener denials/partial results"
+  },
+  "operatingEnvelope": {
+    "archiveLimitBytes": 2147483648,
+    "buildAllowanceBytes": 4294967296,
+    "captureLimitPerObserverWindow": 128,
+    "expandedLimitBytes": 2147483648,
+    "extraction": "Validated member census bounds rounded file allocation/all ancestor directories/metadata; allowance decremented before creation/growth, short-write/cancellation/deadline/free-floor checks and final actual inventory",
+    "freeChecksAtomicReservation": false,
+    "futureGrowthGuaranteed": false,
+    "guardRefusal": "FAIL with retained partial original evidence, never new workload clocks/caps or promoted acceptance",
+    "guestFloorBytes": 625229824,
+    "hostFloorBytes": 7516192768,
+    "marginBytes": 625229824,
+    "memberLimit": 100000,
+    "quietCaptureScope": "Separate bounded scope; all scopes share execution-root2GiB budget",
+    "runtimeArtifactBudgetBytes": 2147483648,
+    "vmNodeSurfaces": "VM / overlay separately guarded from node /var PVC/log loop0; minima checked independently, free bytes never added"
+  },
+  "parentReview": {
+    "allCurrentReferencesMatchedBeforeCleanup": 137,
+    "allQualifiedGitBlobsMatched": true,
+    "applicationFilesComparedToOriginalBase": 568,
+    "causalOrdering": "Canonical source-bound exact immutable prerequisite acceptance/integrated-commit causal evidence; independent publication wall-clock unavailable; FinishedAt only a lower bound",
+    "inertPlanAndValidate": "PASS; import/default no process or live action",
+    "nativeArchivesIndependentlyReconstructed": [
+      {
+        "allHashesMatch": true,
+        "archiveBytes": 402432,
+        "members": 467,
+        "phaseID": "c6801645a02a555f3f4fbbeb6e1578f9bab4882ffa77e386f721b3be53a2012f"
+      },
+      {
+        "allHashesMatch": true,
+        "archiveBytes": 402432,
+        "members": 467,
+        "phaseID": "d804decd3884c428e72183dd83e8768fba07986a3a543b699ab9c0c55ecdbc61"
+      },
+      {
+        "allHashesMatch": true,
+        "archiveBytes": 402432,
+        "members": 467,
+        "phaseID": "f8dbc666508aa2389da57840dc336b56427f4923eb3e37cbcc7b0a517e92a0b9"
+      }
+    ],
+    "readiness": "Ready for bounded diagnostic only; broad normal gates remain unqualified"
+  },
+  "preservation": {
+    "functionalRepair": {
+      "action": "functional replacement from existing qualified custom binary; original not recovered",
+      "bytes": 46735568,
+      "directoryPrerequisiteOlderThanTool": true,
+      "functionalReplacement": true,
+      "mode": "0o700",
+      "mtimeNS": 1792413608346449000,
+      "noInstall": true,
+      "noOverwrite": true,
+      "originalPreserved": false,
+      "originalSHA256": "aa7038e757fcf44d92c9292989f2b648990593227c989a380e20bf6742563ddc",
+      "path": "/Users/justinsearles/Projects/tide/bin/golangci-lint",
+      "sha256": "cf399063e5ecd0e0b7177037fe2f8a156d960ed2a9522d7e9bd9efd69838a89f"
+    },
+    "linterIncident": "Executor Make target used root GOLANGCI_LINT with newer owned LOCALBIN directory prerequisite, reinstall recipe removed original before offline install failed",
+    "originalBinaryRecovered": false,
+    "originalCustomLinterPreserved": false,
+    "originalProtectedMatches": 8,
+    "originalProtectedTotal": 9,
+    "otherProtectedBytesModesSymlinksAndToolMtimesMatch": true,
+    "ownedCleanup": {
+      "ownedBranchAbsent": true,
+      "ownedPathAbsent": true,
+      "ownedRegistrationAbsent": true,
+      "parentAmendmentAncestor": true
+    },
+    "unrelatedHeads": {
+      ".claude/worktrees/agent-ad4d8739e7daff291": "2b718f1f2a34c650c8dc437015db159519e8b629",
+      ".claude/worktrees/phase-43-discuss": "f6fbda6de178a5932144541698ccf6b2bf029dc7",
+      ".worktrees/pr3-debug": "03568938b0de8876b1e750fee520c4cb704b398e"
+    }
+  },
+  "priorApproval": "Previous Docker disk+4GiB/restart approval consumed; this CPU scope needs fresh concrete approval",
+  "privateReceipts": {
+    "authorization-proposal-NOT-APPROVED.json": {
+      "bytes": 1448,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/authorization-proposal-NOT-APPROVED.json",
+      "sha256": "5ded54ed85e3a731af9b021f731f9e497e9c62fd30bf7701d608d4caec35035e"
+    },
+    "finance-artifact-manifest.json": {
+      "bytes": 27846,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/finance-artifact-manifest.json",
+      "sha256": "a6b4a8c439a781293194cf673d8828afcb25c99b6dee9fd46355763b28b94cad"
+    },
+    "finance-handoff.json": {
+      "bytes": 3176,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/finance-handoff.json",
+      "sha256": "380c965ca7e138710ecd089565997978176fb3d58ff56eb34e5769158f50b14f"
+    },
+    "finance-input-manifest.json": {
+      "bytes": 5293,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/finance-input-manifest.json",
+      "sha256": "cf0189b4914c230cd4a5f218812a66fe571af0d413c470524a43a661993c3126"
+    },
+    "finance-process-manifest.json": {
+      "bytes": 67817,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/finance-process-manifest.json",
+      "sha256": "8becfac1663ed00c2c386df5f33371e7eb34d291939aa6009197549205e59fde"
+    },
+    "finance-proof-manifest.json": {
+      "bytes": 33547,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/finance-proof-manifest.json",
+      "sha256": "c85cb1ee3db077a97413cca5c9639d5e2929eab5650cd160a4465c68cd4e374b"
+    },
+    "finance-protected-after.json": {
+      "bytes": 6494,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/finance-protected-after.json",
+      "sha256": "d1e96b04b9165f5937c317bd3491405b09905c0df44ba38bed8a1b35e0660d44"
+    },
+    "finance-source-manifest.json": {
+      "bytes": 56305,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/finance-source-manifest.json",
+      "sha256": "936b47354b69151c6fc4b0e3d1637f6630b67d5397f4ccfebb55734240416dba"
+    },
+    "parent-archive-authentication.json": {
+      "bytes": 504,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/parent-archive-authentication.json",
+      "sha256": "a0bfed28a2799b4fccd3c27af3a73d32c07d4c4d33b0c8e4088db94485d413cd"
+    },
+    "parent-current-image-admission.json": {
+      "bytes": 35296,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/parent-current-image-admission.json",
+      "sha256": "78bf13103c5fe535103ed3cb4485a62fe4951f848f5cc0c06dcf806bca2e345a"
+    },
+    "parent-final-authentication.json": {
+      "bytes": 51865,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/parent-final-authentication.json",
+      "sha256": "4b0cb185aa07476742647588fad5eb30c0919114837550a4a8d4d7d5de53220b"
+    },
+    "parent-final-inert-validation.json": {
+      "bytes": 16602,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/parent-final-inert-validation.json",
+      "sha256": "e22d5011f06b931796175086dd2bb8aeb58a9975953d28d9b1456bd239b09275"
+    },
+    "parent-integrated-authentication.json": {
+      "bytes": 7051,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/parent-integrated-authentication.json",
+      "sha256": "b2fd11f34fc69bc767b8709a794cbdd13bb84f22a563b6e1d2a267d3c389c720"
+    },
+    "parent-linter-functional-repair.json": {
+      "bytes": 564,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/parent-linter-functional-repair.json",
+      "sha256": "387beda2a04f6220601b80c95e4384121066aad46a4b77541db294d549ff9a33"
+    },
+    "parent-sdk-cleanup.json": {
+      "bytes": 647,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/parent-sdk-cleanup.json",
+      "sha256": "0b8cebb4ef0c13151a33eece235070000bb7db1fb26678aef7e136e76447bc49"
+    },
+    "qualification-reviewed.json": {
+      "bytes": 1330,
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/qualification-reviewed.json",
+      "sha256": "527786b18106d9c9b1625efcd66572fe745c17240bb3ce013781fd635a811479"
+    }
+  },
+  "protocol": {
+    "containerID": "22c589d35a039a6ff26fb71e63da4362a10711b2df3d1834aae1eeffeaacfca4",
+    "cpuSequence": [
+      2,
+      4,
+      2
+    ],
+    "credentials": "New keys/certs generated only during separately approved execution; no old auth reuse",
+    "default": "INERT",
+    "failedBaseline": "Early negative keeps observing; complete exhausted baseline can proceed after quiet; its result remains FAIL and overall FAIL if either window fails",
+    "freshNamespaces": [
+      "stage-cpu-baseline-7q1-20261019",
+      "stage-cpu-comparison-7q1-20261019"
+    ],
+    "freshProjects": [
+      "repository-a02-cpu-baseline-7q1-20261019",
+      "repository-a02-cpu-comparison-7q1-20261019"
+    ],
+    "memoryBytes": 3221225472,
+    "nodeName": "tide-host-backed-20261007-control-plane",
+    "nodeUID": "f0dd12c1-4bfb-4e5a-b1d2-044371ca72fa",
+    "oldWorkloadReadmission": "NONE",
+    "oneAdmissionPerWindow": true,
+    "quotaChangeAffects": "ALL retained node workloads",
+    "rollback": "Verify node/container/memory/StartedAt and restore2CPU on every terminal path; actual rollback failure reported",
+    "startedAt": "2026-10-12T12:32:37.953619338Z",
+    "unsafeOrIncompleteBaseline": "Abort before4CPU",
+    "windows": "Exactly two fresh serial original windows; comparison only after full original baseline disposition and independently authenticated terminal quiet"
+  },
+  "qualification": {
+    "auditSHA256": "e55eb66ff3aa916fa52ef0fd045bc52f6dab8d1d101408eab0d0532e893fbc4d",
+    "fullNativePositive": true,
+    "integrationHead": "8a2f33997b97c2b3c06ffac5fa192bd442b7d8ed",
+    "materialNegatives": true,
+    "packageHashes": {
+      "phase_evidence.py": "b3fc9d4f6163a250560a49397fdea94ffcf3d7847a9c1741a563d2327219a83f",
+      "run.py": "0c377bff5db99985ae7b32d43f1fee1a5c4e24e1619fc531d066f4ca2017fae1",
+      "test_phase_evidence.py": "b7b5d1078c904d3f08678ee2b638d66cd7f19b82370e79b18b23c10c11d1b002",
+      "test_runtime.py": "968b084bd48ede293ad897a603c21acd6737f0bba33371a496f5441811864ab0",
+      "testdata/causal-source-binding.json": "9b8e57dc9c171080e47fa3c52a49bc361d2b1ff7453a7971f283f7b9257e7d5a",
+      "testdata/current-manager-config-safe.json": "beeafc2969c02809d4edf94836ed69444f780f5170dd7cdaa881b95ff727ad44",
+      "testdata/current-project-spec.json": "89fc6d977eb4d17fd9996a462549836d420ee31f083915aadf7e95c9b06e6499",
+      "testdata/parent-reviewed-auth-launcher.py": "a9ef9c9d6a8a9873f1939b91b5c51917d638cba8bae00627e213e5a997f17bf8",
+      "testdata/parent-reviewed-server.py": "da7a30a108a4a6287d6bb1452f0f1e978dcb272c98386860823b7d702b8f816b"
+    },
+    "runtimeBackendOffline": true,
+    "scope": "bounded diagnostic experiment; full adoption unqualified",
+    "sourceHead": "3b8a58acb4c2a6b27f5783a01ff72cce66553d51"
+  },
+  "quick": "261019-7q1",
+  "quota": "NOT RUN",
+  "remaining": [
+    "fresh CPU approval and exact two-window run",
+    "original A01\u2013A19 full acceptance",
+    "genuine different-depth concurrency/join/root/Project acceptance",
+    "accepted browser/session/accessibility/growing-stream procedures",
+    "representative coding",
+    "required source/race/normal gates; no historical failure waived"
+  ],
+  "requirements_completed": [],
+  "runtime": "NOT RUN",
+  "schema": "tide.stage-guarded-runtime-preparation.v1",
+  "scope": "Original same-depth three-Task/four-Stage CPU diagnosis; independent different-depth/full adoption acceptance remains required",
+  "source": {
+    "apiChartGeneratedChanged": false,
+    "binary": {
+      "bytes": 43264248,
+      "mode": "0o700",
+      "path": "/tmp/tide-guarded-runtime-preparation-20261019/tide-stage-audit-finance",
+      "sha256": "e55eb66ff3aa916fa52ef0fd045bc52f6dab8d1d101408eab0d0532e893fbc4d"
+    },
+    "binaryVCSStamp": "omitted explicitly with -buildvcs=false; exact source/commit hashes supplied separately",
+    "canonicalApplicationSource": "5b972c981429de8b5cb904f9347d212550d7b624",
+    "commits": [
+      "d3b208fc52f09e4bd8ecfe3950311eafd8080d99",
+      "2e6c75a780b20e792f37bd7843b788be9fe61e80",
+      "ae1a575570c471fb283cb98aee79c49e58b37f5d",
+      "1c11432fa6ddd7c63a6926364e83082312a0b581",
+      "9a446efc8e3284fa5143167c0184f93cc89d84d4",
+      "3b8a58acb4c2a6b27f5783a01ff72cce66553d51"
+    ],
+    "existingApplicationGoFiles": 568,
+    "existingApplicationGoFilesUnchanged": true,
+    "files": [
+      {
+        "bytes": 3131,
+        "mode": "0o644",
+        "path": "cmd/tide-stage-audit/main.go",
+        "sha256": "3f40f404e48f8c0c2e64355ed2069eceffa178662b459194bd00ec50e71a0602"
+      },
+      {
+        "bytes": 189,
+        "mode": "0o644",
+        "path": "cmd/tide-stage-audit/main_test.go",
+        "sha256": "33917f17de0a80f93e16b39e2e323039d3d9f963913fbefc7900f2e44bb3911a"
+      },
+      {
+        "bytes": 18890,
+        "mode": "0o644",
+        "path": "internal/controller/stage_outcome_preparation_test.go",
+        "sha256": "9306524a8d57ef84a7b8a51ec1a56ef1a3e49f98f82971a1ad532b66eb95992c"
+      },
+      {
+        "bytes": 3666,
+        "mode": "0o644",
+        "path": "internal/controller/stage_task_check_window_test.go",
+        "sha256": "4eca9e901ab9d2e2ac17b5a7a6ddb6fda2394c1b8c468e0a0ec0ba6450cc0844"
+      },
+      {
+        "bytes": 29947,
+        "mode": "0o644",
+        "path": "internal/stage/verification_loop_fixture_export_test.go",
+        "sha256": "c91de67c9f65a75ea195288c8aabc2f142832db1753ec5d903499a865c5b5318"
+      },
+      {
+        "bytes": 14486,
+        "mode": "0o644",
+        "path": "scripts/stage-cpu-comparison/phase_evidence.py",
+        "sha256": "b3fc9d4f6163a250560a49397fdea94ffcf3d7847a9c1741a563d2327219a83f"
+      },
+      {
+        "bytes": 46936,
+        "mode": "0o644",
+        "path": "scripts/stage-cpu-comparison/run.py",
+        "sha256": "0c377bff5db99985ae7b32d43f1fee1a5c4e24e1619fc531d066f4ca2017fae1"
+      },
+      {
+        "bytes": 14113,
+        "mode": "0o644",
+        "path": "scripts/stage-cpu-comparison/test_phase_evidence.py",
+        "sha256": "b7b5d1078c904d3f08678ee2b638d66cd7f19b82370e79b18b23c10c11d1b002"
+      },
+      {
+        "bytes": 31707,
+        "mode": "0o644",
+        "path": "scripts/stage-cpu-comparison/test_runtime.py",
+        "sha256": "968b084bd48ede293ad897a603c21acd6737f0bba33371a496f5441811864ab0"
+      },
+      {
+        "bytes": 955,
+        "mode": "0o644",
+        "path": "scripts/stage-cpu-comparison/testdata/causal-source-binding.json",
+        "sha256": "9b8e57dc9c171080e47fa3c52a49bc361d2b1ff7453a7971f283f7b9257e7d5a"
+      },
+      {
+        "bytes": 366,
+        "mode": "0o644",
+        "path": "scripts/stage-cpu-comparison/testdata/current-manager-config-safe.json",
+        "sha256": "beeafc2969c02809d4edf94836ed69444f780f5170dd7cdaa881b95ff727ad44"
+      },
+      {
+        "bytes": 1145,
+        "mode": "0o644",
+        "path": "scripts/stage-cpu-comparison/testdata/current-project-spec.json",
+        "sha256": "89fc6d977eb4d17fd9996a462549836d420ee31f083915aadf7e95c9b06e6499"
+      },
+      {
+        "bytes": 381,
+        "mode": "0o644",
+        "path": "scripts/stage-cpu-comparison/testdata/parent-reviewed-auth-launcher.py",
+        "sha256": "a9ef9c9d6a8a9873f1939b91b5c51917d638cba8bae00627e213e5a997f17bf8"
+      },
+      {
+        "bytes": 11722,
+        "mode": "0o644",
+        "path": "scripts/stage-cpu-comparison/testdata/parent-reviewed-server.py",
+        "sha256": "da7a30a108a4a6287d6bb1452f0f1e978dcb272c98386860823b7d702b8f816b"
+      },
+      {
+        "bytes": 38893,
+        "mode": "0o644",
+        "path": "test/qualification/stagecpu/nativeaudit/audit.go",
+        "sha256": "274a08303d5ed3c986ae4aa9d687d3b2728b35d285f8526b7c3e550a20a45fc9"
+      },
+      {
+        "bytes": 26803,
+        "mode": "0o644",
+        "path": "test/qualification/stagecpu/nativeaudit/audit_test.go",
+        "sha256": "564ba8f1bde14241626f87ebe00dea1d823e2a97b13a43a0fc8298756db01f5a"
+      },
+      {
+        "bytes": 3444,
+        "mode": "0o644",
+        "path": "test/qualification/stagecpu/nativeaudit/disposition.go",
+        "sha256": "39c2e864d60e653f0173c7fe4470f1b64d5f848734985e8e4ca1a191b79805bf"
+      },
+      {
+        "bytes": 52613,
+        "mode": "0o644",
+        "path": "test/qualification/stagecpu/testdata/causal-source-witnesses.json",
+        "sha256": "cea024e281e76dd1cadf0408e4bcc489f8d82ba4fbcb4e1bc2b4a8523d3be56f"
+      },
+      {
+        "bytes": 1838,
+        "mode": "0o644",
+        "path": "test/qualification/stagecpu/testdata/full-positive/provenance.json",
+        "sha256": "752cd9dbcadd29b8cbd7bbf142bbd3e9522fa22e29c72ccfb5259b37c4405841"
+      },
+      {
+        "bytes": 86829,
+        "mode": "0o644",
+        "path": "test/qualification/stagecpu/testdata/full-positive/repo.tar.gz",
+        "sha256": "06547cbc55e6262d3a105a2da1a195c093a108ef87d447092dd1758bb1638606"
+      },
+      {
+        "bytes": 75202,
+        "mode": "0o600",
+        "path": "test/qualification/stagecpu/testdata/full-positive/snapshot.json",
+        "sha256": "19c702722e0a010882ec6ec1ddd758d350b0e086dc0fbf0ec2bcd9a60760e359"
+      }
+    ],
+    "integrationHead": "8a2f33997b97c2b3c06ffac5fa192bd442b7d8ed",
+    "integrationTree": "8d34eb37d46377dc683753358bb1d60c8c5f5b81",
+    "originalBase": "431cb436ee1df2136511a43bbcc5ade0b022f148",
+    "qualifiedHead": "3b8a58acb4c2a6b27f5783a01ff72cce66553d51",
+    "qualifiedTree": "d8846e14f8bf0e6aa2c1b4788ddb2d9910f6f830"
+  },
+  "status": "PREPARATION DELIVERED; bounded diagnostic launch-ready pending fresh CPU approval"
+}

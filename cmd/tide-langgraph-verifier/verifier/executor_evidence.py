@@ -2,18 +2,15 @@
 (Phase 60 MIG-05, plan 05, D-07).
 
 This module is NOT a LangChain tool (no `tool` decorator from
-langchain_core.tools) and MUST NEVER become one — mirrors shadow_evidence.py
-and commit.py's discipline exactly. The model never triggers this step and
-never influences its output; __main__.main() calls
-`substitute_executor_evidence` deterministically, once, immediately after
-prompt resolution and BEFORE the agent loop starts (the SAME point
-shadow_evidence.substitute_shadow_evidence and
-filter_evidence.substitute_filter_evidence are called).
+langchain_core.tools) and MUST NEVER become one — mirrors commit.py's
+discipline exactly. The model never triggers this step and never influences
+its output; __main__.main() calls `substitute_executor_evidence`
+deterministically, once, immediately after prompt resolution and BEFORE the
+agent loop starts.
 
-The planner floor's zero-evidence posture does NOT transfer to the executor
-floor (D-07): diff correctness needs the diff, tool-loop behavior needs the
-trace. Unlike shadow_evidence.py — which reads a sibling's out.json ONLY —
-this module ALSO reads each sibling's REAL git worktree
+Diff correctness needs the diff, tool-loop behavior needs the trace (D-07):
+besides each sibling's out.json, this module reads each sibling's REAL git
+worktree
 (/workspace/worktrees/<sibling-uid>/), a genuinely new evidence source with
 no prior analog in this codebase (60-PATTERNS.md's own "No Analog Found"
 table). Both siblings' worktrees are already materialized on the SAME
@@ -31,8 +28,7 @@ needs SUFFICIENT evidence per sibling, not SYMMETRIC evidence across both:
   - The CLI reference sibling's trace is reconstructed from its
     events.jsonl audit log (the anthropic-CLI runtime's own trace format,
     internal/subagent/anthropic/subagent.go), read at the SAME
-    /workspace/envelopes/<uid>/ mount shadow_evidence.py already reads
-    out.json from.
+    /workspace/envelopes/<uid>/ mount the sibling's out.json lives on.
   - The LangGraph candidate sibling has no events.jsonl equivalent (its
     only instrumentation today is live OTel span export, Phase 54 OBS-05,
     not a local pod-readable artifact) — its trace is built from
@@ -51,7 +47,7 @@ staging implementation this call site's own Phase 60 WR-01 fix originated,
 now also used by tools.run_gate_command and
 __main__._run_commands_out_of_band; this module cannot import from
 __main__, which imports this module) — bounded by
-tools.GATE_COMMAND_TIMEOUT_SECONDS, exit 0 = PASS, non-zero or a timeout
+tools.gate_command_timeout(), exit 0 = PASS, non-zero or a timeout
 (124) = FAIL, a missing command, unreachable worktree, or failed staging
 copy = a VISIBLE "unavailable" placeholder. Fail-closed throughout: a red
 or unreachable gate NEVER renders as PASS.
@@ -66,15 +62,13 @@ import subprocess
 
 from verifier import redact, tools
 
-# Byte-match Task 1's Go literals (internal/dispatch/podjob/jobspec.go /
-# internal/systemloop/experiment_controller.go) — the SAME
-# TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID env vars
-# shadow_evidence.py already consumes. A task-rung dispatch and a
-# planner-rung shadow-pair dispatch both carry these two env vars
-# (deriveShadowFloorContext threads them for every rung); the TOKEN-PRESENCE
-# check in substitute_executor_evidence below, not a separate env var, is
-# what distinguishes "this is a task-rung dispatch" from "this is a
-# planner-rung dispatch that happens to share the same transport env vars".
+# Byte-match the Go literals (internal/dispatch/podjob/jobspec.go /
+# internal/systemloop/experiment_controller.go) — the
+# TIDE_SHADOW_CANDIDATE_UID/TIDE_SHADOW_REFERENCE_UID env vars a shadow-pair
+# evaluator dispatch carries. The TOKEN-PRESENCE check in
+# substitute_executor_evidence below, not a separate env var, is what makes
+# this step a no-op for a prompt that renders none of the executor-floor
+# tokens.
 ENV_CANDIDATE_UID = "TIDE_SHADOW_CANDIDATE_UID"
 ENV_REFERENCE_UID = "TIDE_SHADOW_REFERENCE_UID"
 
@@ -114,8 +108,7 @@ EVIDENCE_GIT_TIMEOUT_SECONDS = 30
 # Bounds the raw events.jsonl tool-result snippet embedded per trace step —
 # independent of the overall block's redact.MAX_MESSAGE_CONTENT_BYTES bound,
 # so one outsized tool result cannot crowd out every other step's line
-# before the overall bound ever kicks in (mirrors shadow_evidence.py's
-# _SPEC_SNIPPET_MAX_CHARS precedent).
+# before the overall bound ever kicks in.
 _TOOL_RESULT_SNIPPET_MAX_CHARS = 200
 
 
@@ -134,7 +127,7 @@ class ExecutorFloorGateEvidence:
     ran with one leg missing" — __main__.py's
     `_apply_executor_floor_gate_dominance` depends on exactly this
     distinction to leave every non-executor-floor `level=='system'`
-    dispatch (plain SYS-01, planner-rung shadow-pair) byte-unchanged.
+    dispatch (plain SYS-01) byte-unchanged.
 
     Deliberately its OWN small frozen dataclass instead of a bare tuple:
     the two fields are semantically distinct (candidate vs reference), and
@@ -154,12 +147,10 @@ def substitute_executor_evidence(prompt: str, workspace_root: str) -> tuple[str,
       1. Neither TIDE_SHADOW_CANDIDATE_UID nor TIDE_SHADOW_REFERENCE_UID is
          set — every non-shadow-pair dispatch (plain SYS-01, ordinary
          task/plan verify, etc.).
-      2. Both env vars ARE set (an ordinary planner-rung shadow-pair
-         dispatch, which threads the SAME two env vars) but `prompt` carries
-         NONE of the 8 executor-floor tokens — the planner floor template
-         never renders them, so there is nothing to substitute; skipped
-         BEFORE any subprocess runs (git diff/log, the fixture gate command)
-         so a planner-rung floor evaluation never pays this module's cost.
+      2. Either env var IS set but `prompt` carries NONE of the 8
+         executor-floor tokens, so there is nothing to substitute; skipped
+         BEFORE any subprocess runs (git diff/log, the fixture gate
+         command).
 
     Otherwise `gate_evidence` is an `ExecutorFloorGateEvidence` carrying the
     RAW (pre-redaction) candidate/reference gate-command result string(s) —
@@ -253,8 +244,7 @@ def _read_sibling_diff(workspace_root: str, sibling_uid: str) -> str:
     matches the branch head").
 
     Never raises: a missing/unreadable worktree, a timed-out or failing git
-    invocation all degrade to a VISIBLE placeholder string, matching
-    shadow_evidence.py's _read_child_evidence discipline exactly.
+    invocation all degrade to a VISIBLE placeholder string.
     """
     worktree_dir = _confined_sibling_worktree_dir(workspace_root, sibling_uid)
     if worktree_dir is None:
@@ -318,13 +308,12 @@ def _run_gate_command_against_sibling(workspace_root: str, sibling_uid: str, gat
     if not os.path.isdir(worktree_dir):
         return f"unavailable — no worktree materialized at {worktree_dir!r} for this sibling"
 
-    exit_code, output = tools.run_command_in_staged_copy(
-        gate_command, worktree_dir, tools.GATE_COMMAND_TIMEOUT_SECONDS
-    )
+    timeout = tools.gate_command_timeout()
+    exit_code, output = tools.run_command_in_staged_copy(gate_command, worktree_dir, timeout)
     if exit_code == tools.STAGING_FAILED_EXIT_CODE:
         return f"unavailable — could not run gate command against a writable copy of {worktree_dir!r}: {output}"
     if exit_code == 124:
-        return f"FAIL (exit_code=124, timed out after {tools.GATE_COMMAND_TIMEOUT_SECONDS}s)"
+        return f"FAIL (exit_code=124, timed out after {timeout}s)"
     if exit_code == 0:
         return "PASS"
     return f"FAIL (exit_code={exit_code})"
@@ -338,11 +327,7 @@ def _read_sibling_run_evidence(workspace_root: str, sibling_uid: str) -> str:
     narrative)".
 
     Never raises: a missing/unreadable/malformed out.json degrades to a
-    VISIBLE "unreadable" placeholder, matching shadow_evidence.py's
-    _read_child_evidence discipline (this part explicitly CAN reuse that
-    module's out.json-read shape, per 60-PATTERNS.md's own framing — this is
-    a fresh, narrower implementation reading different keys from the SAME
-    file, not an import of shadow_evidence's child-CRD-specific helper).
+    VISIBLE "unreadable" placeholder.
     """
     doc = _read_out_json(workspace_root, sibling_uid)
     if doc is None:
@@ -385,8 +370,7 @@ def _read_reference_tool_loop_trace(workspace_root: str, sibling_uid: str) -> st
     """Build a bounded tool-loop trace summary for the CLI reference sibling
     from its events.jsonl audit log (D-14/Open Question 1's DELIBERATE
     per-runtime asymmetry — see this module's own doc comment), read at the
-    SAME /workspace/envelopes/<uid>/ mount shadow_evidence.py reads out.json
-    from.
+    SAME /workspace/envelopes/<uid>/ mount the sibling's out.json lives on.
 
     Never raises: a missing/unreadable/malformed events.jsonl degrades to a
     VISIBLE placeholder; each line is parsed independently, so one malformed
@@ -427,9 +411,7 @@ def _read_reference_tool_loop_trace(workspace_root: str, sibling_uid: str) -> st
 def _tool_result_snippet(content: object) -> str:
     """Compact, single-line rendering of a tool_result content block —
     events.jsonl sends it as either a plain string or a list of
-    {type,text} blocks (mirrors internal/reporter/tracesynth.go's
-    stringifyToolResultContent, re-implemented here rather than imported —
-    this Python image cannot import the Go package). Never raises — an
+    {type,text} blocks. Never raises — an
     unrecognized shape stringifies via str() rather than crashing
     reconstruction.
 

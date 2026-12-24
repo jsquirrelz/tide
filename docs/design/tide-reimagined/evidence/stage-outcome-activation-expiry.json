@@ -1,0 +1,381 @@
+{
+  "schemaVersion": 1,
+  "result": "PASS scoped source qualification, clean repository build and original live expiry recovery; complete A02/A07 unqualified",
+  "recordedAt": "2026-10-05T04:03:06.457344+00:00",
+  "sourceBaseCommit": "cd96149487d168b104c402ef3fd6ee8927769bc2",
+  "sourceCheckpoint": "afc2fdfbd6ed241c90b7640645f8b58b51bb9014",
+  "sourceManifestSHA256": "8c82fc77842fc52037bf30ac8925a82b762e79901c2503fcacdf5c61d33856bf",
+  "qualifiedSourceFileCount": 1652,
+  "changedSourceFiles": {
+    "internal/controller/stage_outcome_activation_expiry.go": "3aa709202f226b7427b2481b8abf60ce373b4e5fa9718819279a1cd77579c8ba",
+    "internal/controller/stage_outcome_activation_expiry_test.go": "84ccc5a4afafbe05c5071819e71a8819c52cdef796e7af50ff223b62585763f5",
+    "internal/controller/stage_outcome_completion_authority.go": "9fa3c7a2bfd929910e1812b4156b3dd95e77743d298645bde56f534fb9f8935e"
+  },
+  "observedFailure": {
+    "projectUID": "60a5734a-9a38-40dc-80f2-e3a9312eb1e4",
+    "stageUID": "5a522358-27d8-4f4f-9267-f11c36aeb52d",
+    "jobUID": "2c877df1-36ae-4638-9057-7ddf8bb4d34f",
+    "activationDeadline": "2026-10-05T02:34:05Z",
+    "verificationDeadline": "2026-10-05T02:39:10Z",
+    "stillSuspendedAt": "2026-10-05T02:46:46Z",
+    "reservationCents": 10
+  },
+  "behavior": [
+    "Authenticate original immutable input and loop; use the earlier original activation/verification deadline without renewal",
+    "Under original cleanup Project Lease, retain Unknown for missing usable output, stop exact original Job, and conservatively settle/archive original reservation once",
+    "Usable runtime or native output preserves exact reported usage through ordinary completion after original transport stops",
+    "Hold on ownership, UID, cost, inventory and genuine read conflicts; preserve current activation and completed-work recovery",
+    "New admission gates, endpoint availability and billing halt do not authorize stranding original cleanup"
+  ],
+  "diagnosticChecks": {
+    "red.jsonl": {
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelFailures": 1,
+      "subtestFailures": 0,
+      "packageResult": "fail",
+      "packageElapsedSeconds": 5.952,
+      "logSHA256": "c6192fe80964f292601d8fe79c42b6409602790d1533b2d6f805e338cbbb3854"
+    },
+    "red-authorized.jsonl": {
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelFailures": 1,
+      "subtestFailures": 0,
+      "packageResult": "fail",
+      "packageElapsedSeconds": 20.215,
+      "logSHA256": "ff77abea3c658600bd288b8447b47367f9ac51de6957458a11ef94702a7cf242"
+    },
+    "green-initial.jsonl": {
+      "topLevelPasses": 3,
+      "subtestPasses": 2,
+      "topLevelFailures": 0,
+      "subtestFailures": 0,
+      "packageResult": "pass",
+      "packageElapsedSeconds": 78.68,
+      "logSHA256": "888c8adc268b01e3ffd2412dbf0c9aa6afc3c270c81d924f03147018313fd5bb"
+    },
+    "green-boundaries.jsonl": {
+      "topLevelPasses": 4,
+      "subtestPasses": 11,
+      "topLevelFailures": 0,
+      "subtestFailures": 0,
+      "packageResult": "pass",
+      "packageElapsedSeconds": 222.837,
+      "logSHA256": "d5f9b626004146a5cfb9b33eaf08c3b1e5c388121b1c61404807493e68a6f016"
+    },
+    "red-original-output.jsonl": {
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelFailures": 1,
+      "subtestFailures": 2,
+      "packageResult": "fail",
+      "packageElapsedSeconds": 39.83,
+      "logSHA256": "bfc312bda896bc86756d4c57e074e0e9c58de17144f46ef3fe15a2f54eebe1d1"
+    },
+    "green-original-output.jsonl": {
+      "topLevelPasses": 2,
+      "subtestPasses": 2,
+      "topLevelFailures": 0,
+      "subtestFailures": 0,
+      "packageResult": "pass",
+      "packageElapsedSeconds": 64.087,
+      "logSHA256": "caabe7d59ee6b0c62cfa83544a1ce459f62c576be29f96d1038044e4973847b1"
+    }
+  },
+  "qualification": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 261.76949227787554,
+      "finishedAt": "2026-10-05T03:13:15.358152+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 225.9519213847816,
+      "finishedAt": "2026-10-05T03:17:04.876404+00:00",
+      "topLevelPasses": 2117,
+      "subtestPasses": 2358,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 13.417 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 8.208 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "c8ab158207758adf57f15ebddeaa7768a07e241d1af3916ae5f63b414af31b05",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 204.102777720429,
+      "ci300sWallPassed": true,
+      "allNestedSubtestPasses": 2373,
+      "subtestCountDefinition": "subtestPasses counts immediate subtests; allNestedSubtestPasses includes 15 deeper subtests"
+    },
+    "test-controller-outcome-completion": {
+      "exit": 0,
+      "elapsedSeconds": 1020.978150469251,
+      "finishedAt": "2026-10-05T03:34:10.142156+00:00",
+      "topLevelPasses": 21,
+      "subtestPasses": 57,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "00e482dc7758bdb678fe93b0acf0e300ee4cf1aae5bb491ff1e8414f52e79a9c",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "verify-test-tiers": {
+      "exit": 0,
+      "elapsedSeconds": 122.19622724037617,
+      "finishedAt": "2026-10-05T03:36:14.995596+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "6566a02529926023f133c3695f7ea0c97ff970c10ada9d5d02f38c2fba72e462",
+      "ownedServers": 0,
+      "ownedServersAbsent": true,
+      "inventory": {
+        "total": 2644,
+        "outcomeCompletionTests": 21,
+        "completeAndDisjoint": true
+      }
+    }
+  },
+  "interruptedQualification": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 276.10811336617917,
+      "finishedAt": "2026-10-05T03:02:19.472906+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test": {
+      "exit": -15,
+      "elapsedSeconds": 74.93096501938999,
+      "finishedAt": "2026-10-05T03:03:37.780857+00:00",
+      "topLevelPasses": 37,
+      "subtestPasses": 15,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 3,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "a2d957f44f09a16866d669524bcd28521ec143c3fa33657c8290814799d273b8",
+      "ownedServers": 0,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 50.48246887978166,
+      "ci300sWallPassed": true
+    }
+  },
+  "limits": [
+    "All expiry regression fixtures use synthetic API/Job identities and worker output with real local immutable Git proofs; they are not live Kubernetes/model/browser acceptance",
+    "All final required targets pass on the recorded manifest; intermediate diagnostic sources and interrupted results remain separately retained",
+    "Initial sandbox filesystem restriction is not the functional RED result",
+    "Initial unit target intentionally stopped after lint for output-cost review; partial passes are not a gate",
+    "Positive overlap, stable Ready publication, parent/join/Project acceptance and complete A02 remain FAIL/unqualified",
+    "No deadline extension, cap increase, fixture delay change, original receipt mutation or financial edit",
+    "Representative actual coding workflow and complete provider/human/infrastructure cost measurement remain NOT RUN",
+    "afc2fdfb recovery of the same failed attempt passes after rollout; 20 fixture cents / 200 tokens include one conservative Unknown charge, not accepted output or measured provider cost"
+  ],
+  "privatePacket": "/tmp/tide-stage-outcome-expiry-20261005",
+  "checkpointLimits": "Local checkpoint afc2fdfb now has scoped source/build/live-expiry evidence; no remote publication, positive overlap, complete A02/A07, browser or production qualification",
+  "repositoryBuildEvidence": "stage-outcome-expiry-repository-build.json",
+  "liveExpiryRecovery": {
+    "result": "PASS scoped original attempt; no acceptance claim",
+    "sourceCommit": "afc2fdfbd6ed241c90b7640645f8b58b51bb9014",
+    "projectUID": "60a5734a-9a38-40dc-80f2-e3a9312eb1e4",
+    "stageUID": "5a522358-27d8-4f4f-9267-f11c36aeb52d",
+    "executionID": "tide-stage-outcome-e02031efe744fd4f7c046a29382f06909157bf4c",
+    "originalJobUID": "2c877df1-36ae-4638-9057-7ddf8bb4d34f",
+    "manager": {
+      "sourceCommit": "afc2fdfbd6ed241c90b7640645f8b58b51bb9014",
+      "deploymentUID": "06067e0c-8e39-4351-aeff-ac3cdd84fbef",
+      "podName": "stage-manager-c77d99cb4-cm45r",
+      "podUID": "26026df4-8b48-4aca-a8e4-7dc70ce92b8f",
+      "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:a309ade4187e709839f8cc3115bd7a8b733a985ca56ff7b7b09c3d730763d01f",
+      "restartCount": 0,
+      "ready": true,
+      "argsEnvResourcesVolumesServiceAccountAndCapacityUnchanged": true,
+      "changeScope": "namespaced manager image and source annotation only",
+      "dashboardBuiltLoadedNotDeployed": true
+    },
+    "observer": {
+      "exit": 0,
+      "result": "PASS scoped original expiry cleanup",
+      "elapsedSeconds": 224.274977250956,
+      "observationCount": 38,
+      "last": {
+        "index": 37,
+        "observedAt": "2026-10-05T03:57:59.485467+00:00",
+        "elapsedSeconds": 224.1920528933406,
+        "exit": 0,
+        "captureSHA256": "1edbe808e9fc087dd263521d2b01c33220defab0fffae14679f0859b3f9e73ba",
+        "originalIdentityAndClocksPreserved": true,
+        "replacementJobPresent": false,
+        "state": "Unknown",
+        "settled": true,
+        "settledCostCents": 10,
+        "originalJobPresent": false,
+        "activeProjectPods": 0,
+        "projectSpentCents": 20,
+        "projectTokens": 200,
+        "projectPendingUsage": false,
+        "stableQualifyingSeconds": 65.87270424887538
+      },
+      "clockReset": false,
+      "capOrReservationEdit": false,
+      "fixtureRestart": false,
+      "manualJobOrStatusMutation": false,
+      "acceptanceClaim": false
+    },
+    "firstUnknownObservedAt": "2026-10-05T03:56:23.362848+00:00",
+    "firstSettledObservedAt": "2026-10-05T03:56:53.611606+00:00",
+    "paidArchive": {
+      "family": "stage-outcome-settlements",
+      "reference": "refs/tide/stage-outcome-settlements/27ca62954038ff5b806928ea374945e003c27510c97a22c969f99478a2b32a85/f0a8c3c7c3a3dd01a25ba2738860ced9b511264720d42db628cbb8c55cd24405",
+      "commit": "c5b3e244df2aab5d2d8641886f497f25482c25b6",
+      "executionID": "tide-stage-outcome-e02031efe744fd4f7c046a29382f06909157bf4c",
+      "state": "Unknown",
+      "settledCostCents": 10,
+      "SHA256": "fbea52146cda2b95d5cdd59d0575f30f1b8ca5ded15e68d7ea1e566e031dd8f0"
+    },
+    "paidArchiveCount": 11,
+    "knownPaidArchives": 10,
+    "unknownPaidArchives": 1,
+    "archiveChargeSumFixtureCents": 20,
+    "projectBudget": {
+      "costSpentCents": 20,
+      "tokensSpent": 200,
+      "unknownCostDispatches": 1,
+      "windowStart": "2026-10-05T02:08:33Z"
+    },
+    "noPendingUsageOrActiveProjectPods": true,
+    "originalIdentityClocksInputLoopAndReservationPreserved": true,
+    "allExistingNativeReferencesPreserved": 107,
+    "allRetainedProjectStageTaskSpecsExact": true,
+    "configCapacityInferenceRBACPVCsAndNonManagerPodsPreserved": true,
+    "nativeArchiveMatchesCurrentExecution": true,
+    "originalLoopReference": "refs/tide/stage-verification-loops/f99293e6800b74c182aafa6ff33937fb5f8f3220e5a901cd0ffd20596f7b5308/6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+    "originalLoopSHA256": "a86cc1cbf032b51f7c71838e086d3ae5829ab2cc679454e53f8844e5bfa2b3b4",
+    "nativeVerificationSHA256": "70225d2ae2feb79ed7c6212c8d269fa65f30ea8c11a8ded30b37ccb8603a1e76",
+    "observationLogSHA256": "42dfb89ceb5e2979261e78bee44909d3368de0d83c468cdb4966210199e28af9",
+    "finalScopeConditions": [
+      {
+        "lastTransitionTime": "2026-10-05T02:08:48Z",
+        "message": "Current containing revisions match their committed manifests and complete child UID seals",
+        "observedGeneration": 1,
+        "reason": "ContainingAdmissionVerified",
+        "status": "True",
+        "type": "ContainingAdmissionReady"
+      },
+      {
+        "lastTransitionTime": "2026-10-05T02:08:48Z",
+        "message": "Terminal outcome evidence does not independently establish Stage acceptance",
+        "observedGeneration": 2,
+        "reason": "StageOutcomeUnknown",
+        "status": "False",
+        "type": "Ready"
+      },
+      {
+        "lastTransitionTime": "2026-10-05T02:09:26Z",
+        "message": "Immutable planning inputs and durable attempt are recorded; planner dispatch is pending",
+        "observedGeneration": 1,
+        "reason": "PlannerIntentRecorded",
+        "status": "True",
+        "type": "PlannerIntentReady"
+      },
+      {
+        "lastTransitionTime": "2026-10-05T03:44:48Z",
+        "message": "Original independent outcome input and attempt are retained",
+        "observedGeneration": 2,
+        "reason": "OutcomeIntentRecorded",
+        "status": "True",
+        "type": "OutcomeIntentReady"
+      },
+      {
+        "lastTransitionTime": "2026-10-05T02:10:33Z",
+        "message": "Original outcome attempt is terminal; its exact charge is archived and its work has stopped",
+        "observedGeneration": 2,
+        "reason": "OutcomeAttemptUnknown",
+        "status": "False",
+        "type": "OutcomeDispatchReady"
+      },
+      {
+        "lastTransitionTime": "2026-10-05T03:56:58Z",
+        "message": "Native charge matches the settled receipt and the Project has no pending usage",
+        "observedGeneration": 2,
+        "reason": "OutcomeChargeArchived",
+        "status": "True",
+        "type": "OutcomeSettlementReady"
+      }
+    ],
+    "finalProjectConditions": [
+      {
+        "lastTransitionTime": "2026-10-05T02:07:11Z",
+        "message": "Root Stage independent acceptance is pending",
+        "observedGeneration": 1,
+        "reason": "RootStagesPending",
+        "status": "False",
+        "type": "StageReady"
+      },
+      {
+        "lastTransitionTime": "2026-10-05T02:07:21Z",
+        "message": "Repository workspace is ready for Stage root admission",
+        "observedGeneration": 1,
+        "reason": "WorkspaceInitialized",
+        "status": "True",
+        "type": "WorkspaceReady"
+      },
+      {
+        "lastTransitionTime": "2026-10-05T02:07:21Z",
+        "message": "Clone Job succeeded; run branch provisioned.",
+        "observedGeneration": 1,
+        "reason": "CloneSucceeded",
+        "status": "False",
+        "type": "CloneFailed"
+      }
+    ],
+    "outstandingReservationCount": 0,
+    "dependentTaskNoExecutorCheckIntentOrReservation": true,
+    "acceptedStageArchiveCount": 1,
+    "rootStageAcceptanceAbsent": true
+  }
+}

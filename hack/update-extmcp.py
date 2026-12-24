@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Refresh exact published ExtMCP stubs after verifying every pinned file."""
+import argparse
 import hashlib
 from pathlib import Path
 import urllib.request
@@ -12,6 +13,17 @@ FILES = {
 }
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="Verify the installed wire contract and license offline")
+    target = Path(__file__).resolve().parents[1] / "internal/mcp/extmcp"
+    if parser.parse_args().check:
+        expected_files = {Path(name).name: digest for name, digest in FILES.items()}
+        expected_files["LICENSE"] = "3b1ee5b1e14fda40515c18ec2f0796d632e65a20b2aca8f017c654bc26ca77bd"
+        for name, digest in expected_files.items():
+            path = target / name
+            if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                raise RuntimeError(f"installed ExtMCP file differs from upstream pin: {name}")
+        return
     received = {}
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     for source, expected in FILES.items():
@@ -20,7 +32,6 @@ def main():
             if len(data) > 262144 or hashlib.sha256(data).hexdigest() != expected:
                 raise RuntimeError("upstream ExtMCP hash mismatch")
             received[Path(source).name] = data
-    target = Path(__file__).resolve().parents[1] / "internal/mcp/extmcp"
     for name, data in received.items():
         (target / name).write_bytes(data)
 

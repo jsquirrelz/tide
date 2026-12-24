@@ -18,6 +18,7 @@ package credproxy
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,6 +26,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 // buildTestProxy constructs a Proxy wired to a fake upstream that captures
@@ -407,6 +410,77 @@ func TestModifyResponse_BillingBodyPassesThroughUnchanged(t *testing.T) {
 	}
 }
 
+// TestProxyHandler_UpstreamTransportFailureAbortsDownstream pins the relay half
+// of the inference_transport contract: a worker may retry only after a typed
+// transport failure, so an upstream connection failure must reach it as an
+// interrupted connection. A synthesized 502 would be indistinguishable from a
+// provider verdict. An upstream that answers 502 still passes through as 502.
+func TestProxyHandler_UpstreamTransportFailureAbortsDownstream(t *testing.T) {
+	key := []byte("12345678901234567890123456789012")
+	const taskUID = "task-uid-transport"
+	for _, tc := range []struct {
+		name     string
+		upstream http.HandlerFunc
+		aborted  bool
+	}{
+		{"connection reset", func(w http.ResponseWriter, _ *http.Request) {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Errorf("hijack: %v", err)
+				return
+			}
+			_ = conn.(*net.TCPConn).SetLinger(0)
+			_ = conn.Close()
+		}, true},
+		{"connection refused", nil, true},
+		{"provider 502", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadGateway)
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upstream := httptest.NewServer(tc.upstream)
+			defer upstream.Close()
+			if tc.upstream == nil {
+				upstream.Close()
+			}
+			p := &Proxy{
+				SigningKey:        key,
+				ExpectedTaskUID:   taskUID,
+				ProviderKeys:      map[string]string{"/anthropic": "sk-real-key"},
+				UpstreamOverrides: map[string]string{"/anthropic": upstream.URL},
+				ListenAddr:        "127.0.0.1:0",
+			}
+			h, err := p.Handler()
+			if err != nil {
+				t.Fatalf("Handler: %v", err)
+			}
+			srv := httptest.NewServer(h)
+			defer srv.Close()
+			token, err := Sign(key, taskUID, 10*time.Minute)
+			if err != nil {
+				t.Fatalf("Sign: %v", err)
+			}
+			req, _ := http.NewRequest(http.MethodPost, srv.URL+"/v1/messages", strings.NewReader("{}"))
+			req.Header.Set("Authorization", "Bearer "+token)
+			resp, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true}}).Do(req)
+			if tc.aborted {
+				if err == nil {
+					_ = resp.Body.Close()
+					t.Fatalf("upstream transport failure reached the worker as HTTP %d, want an interrupted connection", resp.StatusCode)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("request failed: %v", err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusBadGateway {
+				t.Fatalf("provider 502 became %d", resp.StatusCode)
+			}
+		})
+	}
+}
+
 // TestBillingLatch_ShortCircuitsAfterFirst400 verifies that after the first
 // credit-exhaustion 400, subsequent valid signed requests are short-circuited
 // at the proxy (no upstream contact).
@@ -452,11 +526,16 @@ func TestBillingLatch_ShortCircuitsAfterFirst400(t *testing.T) {
 		return resp
 	}
 
-	// First request: hits upstream, gets billing 400, latch trips.
+	// First request: hits upstream, gets billing 400, latch trips. The real
+	// provider response carries the marker too, so the worker can classify
+	// the very first exhaustion without reading provider text.
 	resp1 := sendRequest()
 	resp1.Body.Close()
 	if resp1.StatusCode != http.StatusBadRequest {
 		t.Fatalf("first request: expected 400; got %d", resp1.StatusCode)
+	}
+	if resp1.Header.Get(dispatch.BillingHaltHeader) != "true" {
+		t.Errorf("expected %s: true on the classified upstream response; got %q", dispatch.BillingHaltHeader, resp1.Header.Get(dispatch.BillingHaltHeader))
 	}
 
 	// Second request: must NOT hit upstream (latch short-circuits).
@@ -776,6 +855,9 @@ func TestNonBilling400_DoesNotLatch(t *testing.T) {
 
 	r1 := sendRequest()
 	r1.Body.Close()
+	if r1.Header.Get(dispatch.BillingHaltHeader) != "" {
+		t.Errorf("a non-billing 400 carried %s=%q", dispatch.BillingHaltHeader, r1.Header.Get(dispatch.BillingHaltHeader))
+	}
 	r2 := sendRequest()
 	r2.Body.Close()
 

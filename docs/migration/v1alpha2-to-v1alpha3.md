@@ -1,5 +1,12 @@
 # v1alpha2 → v1alpha3 Migration Guide
 
+> Note 2026-12-23: this guide is historical. The Milestone, Phase, Plan and Wave
+> kinds and the `milestone`, `phase` and `plan` level slots it describes were
+> later removed ([legacy-hierarchy-removal.md](../design/tide-reimagined/legacy-hierarchy-removal.md)).
+> A Project now needs `topologyMode: stages`; planner models go under
+> `subagent.levels.stage` and execution under `subagent.levels.task`.
+> The level re-authoring steps below no longer produce a valid Project.
+
 **Breaking change** — Phase 40 introduces v1alpha3 as the sole served and storage version for
 all six TIDE CRDs, and removes v1alpha1 and v1alpha2 entirely (Go packages, CRD version blocks,
 chart copies, scheme registrations). v1alpha2 objects already in etcd are **not auto-migrated**;

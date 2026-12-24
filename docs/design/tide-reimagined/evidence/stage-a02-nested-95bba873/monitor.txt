@@ -1,0 +1,10 @@
+Wed Dec 23 06:25:14 2026 ('cut', 2, {}, None)
+Wed Dec 23 06:26:36 2026 two executor Pods simultaneously running subagent
+Wed Dec 23 06:26:59 2026 ('cut', 6, {'second': None, 'first': 'Running', 'third': 'Running'}, 4)
+Wed Dec 23 06:27:20 2026 ('cut', 7, {'second': None, 'first': 'Running', 'third': 'Running'}, 4)
+Wed Dec 23 06:27:44 2026 ('cut', 8, {'second': None, 'first': 'Running', 'third': 'Running'}, 4)
+Wed Dec 23 06:28:08 2026 ('cut', 9, {'second': None, 'first': 'Running', 'third': 'Running'}, 4)
+Wed Dec 23 06:28:29 2026 ('cut', 10, {'second': None, 'first': 'Running', 'third': 'Running'}, 4)
+Wed Dec 23 06:28:50 2026 ('cut', 11, {'second': None, 'first': 'Running', 'third': 'Running'}, 4)
+Wed Dec 23 06:29:15 2026 ('cut', 12, {'second': None, 'first': 'Completed', 'third': 'Completed'}, 6)
+Wed Dec 23 06:29:15 2026 ('nested live overlap', 6, 12)

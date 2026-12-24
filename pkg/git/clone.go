@@ -22,7 +22,6 @@ import (
 	"fmt"
 
 	gogit "github.com/go-git/go-git/v5"
-	gitclient "github.com/go-git/go-git/v5/plumbing/transport/http"
 )
 
 // Clone performs a bare HTTPS+PAT clone of repoURL into destDir.
@@ -43,29 +42,20 @@ import (
 // activeDeadlineSeconds is the outer wall-clock cap.
 func Clone(ctx context.Context, repoURL, destDir, pat string) (*gogit.Repository, error) {
 	repo, err := gogit.PlainCloneContext(ctx, destDir, true /* bare */, &gogit.CloneOptions{
-		URL: repoURL,
-		Auth: &gitclient.BasicAuth{
-			Username: "x-access-token",
-			Password: pat,
-		},
+		URL:  repoURL,
+		Auth: basicAuth(pat),
 	})
 	if err == nil {
 		return repo, nil
 	}
 
-	// Idempotent path: a prior clone attempt (Job retry, second reconcile)
-	// already wrote the bare repo at destDir. Open it and optionally fetch so
-	// the caller always gets a usable, up-to-date repository.
+	// Idempotent path: a prior clone attempt (Job retry, second reconcile, or
+	// a retry after spec.git.baseRef was corrected) already wrote the bare repo
+	// at destDir. Open it and fetch so the caller sees commits published since.
 	if errors.Is(err, gogit.ErrRepositoryAlreadyExists) {
 		existing, openErr := gogit.PlainOpen(destDir)
 		if openErr != nil {
 			return nil, fmt.Errorf("git open existing %s: %w", destDir, openErr)
-		}
-		// Anonymous in-cluster http:// remotes may reject BasicAuth with an
-		// empty password (RESEARCH Pitfall 1). Skip Fetch when pat == "" to
-		// avoid accidental auth-header emission to public servers.
-		if pat == "" {
-			return existing, nil
 		}
 		if fetchErr := Fetch(ctx, existing, pat); fetchErr != nil {
 			return nil, fmt.Errorf("git fetch existing %s: %w", destDir, fetchErr)

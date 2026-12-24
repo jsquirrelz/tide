@@ -1,0 +1,397 @@
+{
+  "schema": "tide.outcome-profile.parent-review.v1",
+  "date": "2026-10-20",
+  "source": "199bb40e046d176769317eea6f66ebc1d470a319",
+  "actualCWD": "/Users/justinsearles/Projects/tide",
+  "oneSelectedAttempt": true,
+  "actualWaitExit": 0,
+  "testSeconds": 42.27,
+  "sourceInputProof": {
+    "allTrackedMatching": 4203,
+    "localDependencyVariants": 27,
+    "embeddedFiles": 16,
+    "unexpectedGoInputs": [],
+    "allModuleReplacements": []
+  },
+  "profilesUsable": true,
+  "requestedAtBoundary": "UNRESOLVED: no explicit trace event; full test duration is not admission wall",
+  "meaning": "Selected test PASS does not supersede incomplete full-race groups or attribute their failure to one phase",
+  "handoffSHA256": "0bbbad83bb5d16f592c9b7b277e21762511024c8c141dd0f4cccd95322729403",
+  "summaryRescueSHA256": "06e75c7d7a3182a95a2556ef118544a083bbcc70d3700f4b58a0e6a2f7f1171a",
+  "authenticatedArtifactCount": 58,
+  "protectedFiles": 9,
+  "unrelatedHeads": 3,
+  "noProductionEdits": true,
+  "remainingFullGoal": "OPEN",
+  "privatePacket": "/tmp/tide-outcome-profile-20261020-ls3",
+  "wholeTestProfile": {
+    "cpuDurationSeconds": 42.41,
+    "cpuSamplesSeconds": 41.74,
+    "rawsyscallnFlatCPUSeconds": 11.5,
+    "raceExternalFlatCPUSeconds": 10.43,
+    "cumulativeCPUSeconds": {
+      "dispatchStageOutcomeWithLease": 14.01,
+      "verifyStageOutcomeDispatchInput": 9.97,
+      "ReadOutcomeCheckInputArtifact": 9.4,
+      "ReadTaskAcceptance": 8.33,
+      "nativeObservationReferences": 5.63,
+      "nativeObservation.check": 5.31
+    },
+    "cumulativeValuesOverlap": true,
+    "traceSyscallAggregateSeconds": 2.74,
+    "referenceScanSyscallAggregateSeconds": 1.35,
+    "schedulerAggregateSeconds": 1.051,
+    "blockSyncAggregateSecondsAbout": 164,
+    "blockSyncIsCriticalPath": false
+  },
+  "evidence": {
+    "/tmp/tide-outcome-profile-20261020-ls3/__pycache__/check-profile.cpython-314.pyc": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/__pycache__/check-profile.cpython-314.pyc",
+      "sha256": "8b436bf25945514ac7941902564441112fb728d0b7e2c37feb54cc2097fb61bf",
+      "bytes": 32200,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/block-cumulative-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/block-cumulative-launch.json",
+      "sha256": "0ec1d96088a49e9a339be6778ef678ff9c273fafcb321794fa9fc9868129c17f",
+      "bytes": 1065,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/block-cumulative-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/block-cumulative-process.json",
+      "sha256": "285e6529334cf492c08b0415d2d40f77798832316a45e6eac6f32bff9b2dbbb2",
+      "bytes": 6172,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/block-cumulative.txt": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/block-cumulative.txt",
+      "sha256": "409ed05e71d87023aec71bcd605abbffb99a6d46fa046194337118a60127e9ae",
+      "bytes": 1106,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/block-top-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/block-top-launch.json",
+      "sha256": "70d03bb5c3124a6f5b4d14876c33faca40ca6fc9383b4df408c35dd93726406a",
+      "bytes": 1053,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/block-top-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/block-top-process.json",
+      "sha256": "152424f4ca3f6c0bd8e5fd87f85309616ee3b0e5f7ec809f4bcf127ae72d2be2",
+      "bytes": 6153,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/block-top.txt": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/block-top.txt",
+      "sha256": "c8881d2ceecc9075e24b78e394d4239e9d38004f8388808f7a2b301e479f3fb6",
+      "bytes": 1106,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/block.pprof": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/block.pprof",
+      "sha256": "af11baaea87b56470b48e20b0e8df18d69e6408e5cdfab9660585f9ffa945b45",
+      "bytes": 3343,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/check-profile.py": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/check-profile.py",
+      "sha256": "cc74f7402d3ffb103fabcc8b7edb85fba6371f104afedfec8f273da809f8f2ac",
+      "bytes": 14781,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/closure-verification.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/closure-verification.json",
+      "sha256": "ecce017b425df667f68f88d3c842b36dd2004ed23c3f5ee6339b5d4c712af3f0",
+      "bytes": 4215,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/controller.test": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/controller.test",
+      "sha256": "2d0bed2d7b0d2bff535dd1749030ea63f417767d6e0881fde5e4008792a26d41",
+      "bytes": 130348544,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/cpu-cumulative-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/cpu-cumulative-launch.json",
+      "sha256": "51a2395cdaf970fc5a0f1e532a16707d9d8d03b252d3c386772e40bf7ae3e303",
+      "bytes": 1063,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/cpu-cumulative-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/cpu-cumulative-process.json",
+      "sha256": "8c47c37b7f02c7d09f1194b9dcd7edb06812750891276f3a8bb6c17987812d33",
+      "bytes": 6179,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/cpu-cumulative.txt": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/cpu-cumulative.txt",
+      "sha256": "a0e56f99f6c967b50a6ff2b3f526a14f16996f237822c8bc9c07953106ff6fdc",
+      "bytes": 43693,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/cpu-top-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/cpu-top-launch.json",
+      "sha256": "434c06a38a5f14d930ceb03442ddb557c90afd24a53197ba904279f177c0013d",
+      "bytes": 1051,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/cpu-top-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/cpu-top-process.json",
+      "sha256": "b16ec760794afe96c6589048c079d449447e00473f6211a18373c612327f3a26",
+      "bytes": 6393,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/cpu-top.txt": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/cpu-top.txt",
+      "sha256": "9ca3917a17523e8e0834bb0f260f5821404a1ca0b25e5cf7db8db2e789cf44e8",
+      "bytes": 43693,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/cpu.pprof": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/cpu.pprof",
+      "sha256": "d88d5e4369c093172df504c888ba490e27e42c039db4278fc46a1fef534a4c8a",
+      "bytes": 130302,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/diagnosis.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/diagnosis.json",
+      "sha256": "c7c77df3be5665b0c688fb6ef3488a44a9692a488fcf49b83700fed761d36ea3",
+      "bytes": 6110,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/execution-finished.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/execution-finished.json",
+      "sha256": "f3f3826165ca2f3b92b6d788f72e5729906dab56ffed7b307724584152dff792",
+      "bytes": 4205,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/finalize.py": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/finalize.py",
+      "sha256": "0b890b67ed6b2501177339a294e6c1bcf9e4c3346d7e300df18d73421bf79fbe",
+      "bytes": 10518,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/input-inventory-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/input-inventory-launch.json",
+      "sha256": "f28fef274f9671802e7644b58ea71b51f847305c926bcbf9f849ae9871a9b97c",
+      "bytes": 976,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/input-inventory-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/input-inventory-process.json",
+      "sha256": "bb7b334a483e71aa3cb52de113452f1dabc1247d7efe5fa96c1f65936cbe1ce1",
+      "bytes": 6276,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/input-inventory.log": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/input-inventory.log",
+      "sha256": "daad53e226aa9119599f756086515c6f971427c78799d8e7b733b59cd2c3f4a9",
+      "bytes": 9035508,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/preflight.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/preflight.json",
+      "sha256": "e0d034dc80ad79f29a6037953125c74d489cfa727ca5091e76eeb0489d574ded",
+      "bytes": 8201,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/private-mode-closure.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/private-mode-closure.json",
+      "sha256": "9a5b6e616189a20a7a7b39bf56520b9047daec2448b812d2393231c198715eba",
+      "bytes": 469,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/profile-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/profile-launch.json",
+      "sha256": "23e167f4d5b58fbc93ef2e216028564ab10400f8150f59c74182219aa6aa023f",
+      "bytes": 1365,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/profile-outcome.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/profile-outcome.json",
+      "sha256": "291f0ad431cfcf2d06700f345707e3c155d082451b60ea0af77ed60ae126e738",
+      "bytes": 1237,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/profile-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/profile-process.json",
+      "sha256": "68a60bc43daece3407627933d12907f7f06491bbdf5cc44d2519651ffb479050",
+      "bytes": 12089,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/profile-test.jsonl": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/profile-test.jsonl",
+      "sha256": "1fb915227c4f5af3203b1c98d679dc5c25d69bcd526ed1dddcdc1e844f2551a3",
+      "bytes": 1513,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/runtime.trace": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/runtime.trace",
+      "sha256": "0a4f12ef9d107a70db591d50d4a3f4b4bfab982126ea8a9470045aaf248d8653",
+      "bytes": 34546285,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/source-inputs.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/source-inputs.json",
+      "sha256": "15c22f5ac76124055d166009ae71602f9ec61ce95cfbdc1ed2cbd9252417563d",
+      "bytes": 1062154,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/summary-validation.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/summary-validation.json",
+      "sha256": "59cee35f4fd61b6c929b80171e3e4182bc1543ee8b62686d5336b8c21ddffdc1",
+      "bytes": 178,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/tempdir-control-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/tempdir-control-launch.json",
+      "sha256": "42f5d698f3def8419560ea52889965b84250b4201e1592aba82066aef2fe710f",
+      "bytes": 1003,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/tempdir-control-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/tempdir-control-process.json",
+      "sha256": "2f9e4d553b042e3866b990b76219d021c90d826bb995dedd633f3b1a2efc5059",
+      "bytes": 6119,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/tempdir-control.log": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/tempdir-control.log",
+      "sha256": "86b915055d20ebd66e7077fd6e295cc574004f9a8711b286672dd27de406dc94",
+      "bytes": 352,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/tempdir-control_test.go": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/tempdir-control_test.go",
+      "sha256": "00b95a6840c13870bd26e402a1de46e9c57ddf8a132a4d486eddd127df73008b",
+      "bytes": 979,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/temporary-retirement.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/temporary-retirement.json",
+      "sha256": "aad8ef7c3421564a70a1fd93a05284c0175e15eb09fb2d4d3da980a3b630c781",
+      "bytes": 650,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/test-census.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/test-census.json",
+      "sha256": "972e3535eb9f39e666fad2768eb3628c7f55114093fc721aba19755927a23a1f",
+      "bytes": 924,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sched-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sched-launch.json",
+      "sha256": "7ed5d2f59768707c7ac08256f52342d740624ba5d5e5d17356e47b89f4ee6cf8",
+      "bytes": 1001,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sched-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sched-process.json",
+      "sha256": "f5336a12436386e730cf178afc7ce2c82d195f9c3cac02cf7d3897cc8b83f197",
+      "bytes": 6116,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sched-top-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sched-top-launch.json",
+      "sha256": "9e22dc4cec7e38814f18d90b5af64eb7b94fc99213c4b82e0d98520b0554270f",
+      "bytes": 1059,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sched-top-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sched-top-process.json",
+      "sha256": "b4086e65ab4331bb62b79556e3d11b2e8533cc8eb4a2af68c43adcefa8a15a5e",
+      "bytes": 6575,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sched-top.txt": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sched-top.txt",
+      "sha256": "0dc5ccec06727de5c79e7a42f44aad1519465f9f91d96293eff1b2d633698511",
+      "bytes": 35510,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sched.pprof": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sched.pprof",
+      "sha256": "5689836bd06d05f4d52dff966a49d51280d3b3a909f13320a863bf4112c23b02",
+      "bytes": 115028,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sync-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sync-launch.json",
+      "sha256": "792f01c20359876b3394cbfdf28e604f01896056e848889916152c171943ba6c",
+      "bytes": 1000,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sync-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sync-process.json",
+      "sha256": "26edd119d77a95ef67b6a90ba7f598bc6f437a08b583a023d25cde61ea2660ef",
+      "bytes": 6114,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sync-top-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sync-top-launch.json",
+      "sha256": "55036b7e60ec8894df788c40d43de847b8f5228527488d428e33ff4341d3a020",
+      "bytes": 1058,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sync-top-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sync-top-process.json",
+      "sha256": "8db7efbae853b9d861cff72d757fb27d3cde1124f6056ad8d593f56a42ca3e9a",
+      "bytes": 6175,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sync-top.txt": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sync-top.txt",
+      "sha256": "055c5b47e25e1a1bd3509bf5f5e6d3730422b090efcbb0c76c65159de60f3449",
+      "bytes": 1020,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-sync.pprof": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-sync.pprof",
+      "sha256": "fdb7b9cf0473d79c8d860f8a5d92a8615ce1b8a107e310d620a8dbb73d122558",
+      "bytes": 5131,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall-launch.json",
+      "sha256": "2d40b7781aef42276f775eb80ad8bf0ca10359f77ac3c138d9995a5ee44124ae",
+      "bytes": 1003,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall-process.json",
+      "sha256": "753e055953d88ac0c86bc567d9023fc63e95e67e6ae60fdb47431ddd31957e36",
+      "bytes": 6326,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall-top-launch.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall-top-launch.json",
+      "sha256": "8480e556a6d207b6f89071afe969a1f3a9af144e5d76159a5cf1d2b5be790fb6",
+      "bytes": 1061,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall-top-process.json": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall-top-process.json",
+      "sha256": "3ac14e18e18f643dfb05d5baa5563b78e0cde4d69f3db1f649e58b8fccd53dcd",
+      "bytes": 6378,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall-top.txt": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall-top.txt",
+      "sha256": "599dd33d44220793739a4f5ef4e53c55f905c9b7f99f5dbca82bc1b781f72196",
+      "bytes": 33274,
+      "mode": "0o600"
+    },
+    "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall.pprof": {
+      "path": "/tmp/tide-outcome-profile-20261020-ls3/trace-syscall.pprof",
+      "sha256": "68b6b53e47cb2ccd22013ece0e4616a5dbd715d07f1f911cf9e4c077b050c256",
+      "bytes": 617417,
+      "mode": "0o600"
+    }
+  },
+  "limits": [
+    "One selected test passed; full-suite failure is not reproduced in this capture",
+    "No explicit RequestedAt trace boundary; whole-test CPU/wall cannot be assigned to post-request admission",
+    "Profiler overhead, syscall durations and concurrent-goroutine totals are not additive critical-path wall",
+    "No production/test/clock/cap/fence changes; prior full-race assertions and missing coverage remain unwaived"
+  ]
+}

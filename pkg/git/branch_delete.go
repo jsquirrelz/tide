@@ -24,7 +24,6 @@ import (
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
-	gitclient "github.com/go-git/go-git/v5/plumbing/transport/http"
 )
 
 // DeleteBranch deletes refs/heads/<branch> on the origin remote using the
@@ -77,10 +76,7 @@ func DeleteBranch(ctx context.Context, repo *gogit.Repository, branch, pat strin
 	opts := &gogit.PushOptions{
 		RemoteName: "origin",
 		RefSpecs:   []config.RefSpec{refSpec},
-		Auth: &gitclient.BasicAuth{
-			Username: "x-access-token",
-			Password: pat,
-		},
+		Auth:       basicAuth(pat),
 	}
 	if err := repo.PushContext(ctx, opts); err != nil {
 		if errors.Is(err, gogit.NoErrAlreadyUpToDate) {

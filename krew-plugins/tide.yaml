@@ -38,7 +38,6 @@ spec:
       kubectl tide watch <project>             # live status (1s poll)
       kubectl tide tail <task>                 # stream pod logs
       kubectl tide approve <project>           # advance an awaiting-approval level
-      kubectl tide inspect-wave <project>      # tabular wave view
       kubectl tide describe-budget <project>   # budget status
 
     See https://github.com/jsquirrelz/tide/blob/main/docs/cli.md for the

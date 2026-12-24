@@ -1,0 +1,39 @@
+{
+  "case": "stage-coding-20261214.json",
+  "caseSHA256": "9b45783244191aac4ad706771193f432e3dacd0fa7e79654bea5bd4a0121bb56",
+  "authorizedTotalCents": 2000,
+  "currency": "USD",
+  "scope": "One representative coding workflow, including all roles, attempts, retries and providers combined.",
+  "models": [
+    {
+      "vendor": "openai",
+      "model": "gpt-5.4-mini",
+      "modelMetadataHTTP": 200
+    },
+    {
+      "vendor": "anthropic",
+      "model": "claude-haiku-4-5",
+      "modelMetadataHTTP": 200
+    }
+  ],
+  "observation": "On 2026-12-16 both authenticated model lookups succeeded. Neither lookup tested generation or available credit.",
+  "inferenceCallsAtPreflight": 0,
+  "acceptedCommitAtPreflight": null,
+  "selection": "Use OpenAI first. Any fallback must share the same ceiling. Hold unknown usage against that ceiling.",
+  "localControl": {
+    "check": "A synthetic loopback round trip and isolated ledger tests passed. Twenty missing responses fully consumed a test budget. Releasing one hold for a positive charge still left insufficient headroom for another request.",
+    "limitations": "No external generation, live usage or invoice verification. No provider credential was passed into the test relay.",
+    "pricingReference": "https://developers.openai.com/api/docs/models/gpt-5.4-mini",
+    "requestReserveCents": 100,
+    "maxInputTokens": 400000,
+    "maxOutputTokens": 128000,
+    "maxStandardTextChargeNanoUSD": 876000000,
+    "checksums": {
+      "meter.py": "12343d8ad02c5b0fa8dcc70467c4b2987e2f56dc43f3dd0587b5310914f6a60b",
+      "test_meter.py": "ae93ff90941a8da41a1a7d3b337e2efaebd7d1f510c861460240ee86fd67d325",
+      "dry.py": "316263aebf23ef0dfdb0bc3d4e2234483967c7706aeeb6c67b0a66a5e5d23a45",
+      "relay.py": "9b30e12c43ccc58ef2140873925dfc4e3d9c7a5ca660c539cc548118af374991",
+      "bridge.py": "af79786b7c79b48e1d4d7c28f4d5929427fdc0e3cdc8229de9b3c5801bcb39f8"
+    }
+  }
+}

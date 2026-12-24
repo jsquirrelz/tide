@@ -1,0 +1,45 @@
+{
+ "project": {
+  "name": "wb-replaced",
+  "namespace": "tide-rb-d01db1c5",
+  "uid": "b41a1c01-5c76-4839-8b0b-cd3aa270717a"
+ },
+ "a14": {
+  "otherProject": {
+   "name": "stage-imported",
+   "namespace": "tide-rb-d01db1c5",
+   "uid": "a7206d17-6f07-4735-9ef5-e94b6fc92468"
+  },
+  "liveDispatch": {
+   "owner": {
+    "kind": "Task",
+    "name": "task-5f1a00c9670bd850f6d4df77b18d229c7ff0f2480159c1ecc435",
+    "uid": "33801707-3c82-4e80-a586-d83b24dd870b"
+   },
+   "job": "tide-stage-task-0c1a166be56e28ce7ea1cb0162d41f50ac32090c",
+   "jobUid": "a5cf8dbe-d156-41a0-b0dc-7d1aff625cbc",
+   "pod": "tide-stage-task-0c1a166be56e28ce7ea1cb0162d41f50ac32090c-9qg7p",
+   "podUid": "2fd0fa3f-901d-46b7-a5cc-c709247e5e18",
+   "container": "subagent"
+  },
+  "missingPod": {
+   "owner": {
+    "kind": "Stage",
+    "name": "stage-06b78a5fbce581ef340905408e4689e4303a6eb1651381f51c49",
+    "uid": "6e572c67-7f2d-48db-aae6-80599e500e94"
+   },
+   "job": "tide-stage-plan-feb002be714dcfabb7dbe1f2122f51ad320cc55d",
+   "jobUid": "1fe7c56e-bd5c-47ac-a955-ece2fe981149",
+   "pod": "tide-stage-plan-feb002be714dcfabb7dbe1f2122f51ad320cc55d-k69x2",
+   "podUid": "1b08808c-4019-407d-bce9-3636b9f9c926",
+   "container": "subagent"
+  }
+ },
+ "capture": {
+  "procedure": "A14",
+  "at": "2026-12-24T20:53:25Z",
+  "namespace": "tide-rb-d01db1c5",
+  "context": "kind-tide-isolated-uix-20261215-a02",
+  "missingPodSource": "replaced Project, first instance"
+ }
+}

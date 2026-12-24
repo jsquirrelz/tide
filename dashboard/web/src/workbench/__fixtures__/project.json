@@ -1,0 +1,12 @@
+{
+  "topologyMode": "stages",
+  "name": "payments-reliability",
+  "namespace": "platform",
+  "uid": "project-payments-1",
+  "phase": "Running",
+  "budget": {
+    "capCents": 50000,
+    "currentSpend": 8462,
+    "withinBudget": true
+  }
+}

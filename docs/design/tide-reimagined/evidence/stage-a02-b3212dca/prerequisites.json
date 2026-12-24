@@ -1,0 +1,72 @@
+{
+  "task": {
+    "kind": "Task",
+    "name": "task-3dc30b7059bc742280ee915d774e75f99ce1575a097838b4b085",
+    "uid": "7389749a-7f82-434c-b1b5-4b9523c04424"
+  },
+  "source": {
+    "commit": "a3632a0c274cd67b8e30f4618436c32d80aaa71b",
+    "path": "task-input.json",
+    "sha256": "cf3c4bb21ee0d0127f18b97099ef6d5a7361e2ddfe76221b2c9e80eca9992e36",
+    "sourceUID": "7389749a-7f82-434c-b1b5-4b9523c04424"
+  },
+  "prerequisites": [
+    {
+      "acceptance": {
+        "commit": "d75c3bcd06df2fd991e7dc0350d136f502eb16aa",
+        "executionID": "tide-stage-outcome-c49ab096107b11072ffc5e44f0b1242f119a8c95",
+        "path": "stage-acceptance.json",
+        "sha256": "749ed7d4e36c4f1e7687f75655832fb1e9ff87b171cafa33e289b814ec925573",
+        "sourceUID": "0b03fd37-4d3d-4283-9ee7-10c975497473"
+      },
+      "integratedCommit": "e0355dce071503190769d3c635b7c7b3dced47e8",
+      "prerequisite": {
+        "evidence": "accepted",
+        "revision": 1,
+        "target": {
+          "kind": "Stage",
+          "name": "stage-20232e49e4f8b49cd47ddf922951301bf6ec968ed5d87a5ff280",
+          "uid": "0b03fd37-4d3d-4283-9ee7-10c975497473"
+        }
+      },
+      "scope": {
+        "kind": "Stage",
+        "name": "stage-70b455e633e00efdade058ee539d87d44a986953dc351920b155",
+        "uid": "893ec9e9-772b-45e2-873a-cfe8ceb8acb0"
+      }
+    },
+    {
+      "acceptance": {
+        "commit": "5ca1845d5d70ac5fc9770d625fe14735ab558d6c",
+        "executionID": "tide-stage-outcome-c2b6806454f7c9304c13b1b00bfdee999d9a8e92",
+        "path": "stage-acceptance.json",
+        "sha256": "593eeb4cc154da604890c08573621aff4212caa1494858adb63fed544831a4c8",
+        "sourceUID": "857332cb-98c1-435e-94c9-6b72e9795e11"
+      },
+      "integratedCommit": "e0355dce071503190769d3c635b7c7b3dced47e8",
+      "prerequisite": {
+        "evidence": "accepted",
+        "revision": 1,
+        "target": {
+          "kind": "Stage",
+          "name": "stage-d5b461c5532969fe6e8a6cff18e3354a908cbde57f64d3b4d591",
+          "uid": "857332cb-98c1-435e-94c9-6b72e9795e11"
+        }
+      },
+      "scope": {
+        "kind": "Stage",
+        "name": "stage-70b455e633e00efdade058ee539d87d44a986953dc351920b155",
+        "uid": "893ec9e9-772b-45e2-873a-cfe8ceb8acb0"
+      }
+    }
+  ],
+  "baseCommit": "e0355dce071503190769d3c635b7c7b3dced47e8",
+  "baseContents": {
+    "first.txt": "fixture first",
+    "third.txt": "fixture third"
+  },
+  "verification": [
+    "test \"$(cat first.txt)\" = \"fixture first\"",
+    "test \"$(cat third.txt)\" = \"fixture third\""
+  ]
+}

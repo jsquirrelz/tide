@@ -1,0 +1,866 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-19",
+  "quickTask": "261019-754",
+  "status": "CURRENT_READ_ONLY_EVIDENCE_DELIVERED_OPERATIONAL_INTEGRATION_PENDING",
+  "full_goal_complete": false,
+  "requirements_completed": [],
+  "runtime_quota_build_deploy_admit_browser": "NOT_RUN",
+  "cpu_approval_ready": false,
+  "source": {
+    "head": "6e7698a8bdc6fe3575a2fdbfa38873b99b104a14",
+    "sourceCommit": null,
+    "productionChanged": false,
+    "sourceMergeCommit": null
+  },
+  "currentRecovery": {
+    "status": "CURRENT_IDENTITY_AND_SAFE_FIXTURE_RECOVERY_FINISHED",
+    "historicalRawInputsStillMissing": true,
+    "nodeNamespaceProjectPVCUIDsAuthenticated": true,
+    "privateKubeconfigGeneratedOnlyAtNewPath": true,
+    "optionalArchive": "NOT_RUN: guarded receiver currently bound to582packet; no new export adapter or extra archive required for fixed metadata recovery",
+    "cacheFreeBytes": null,
+    "cacheReason": "No existing exposed cache path verified; paused builder not executed",
+    "noMutationRuntimeQuota": true,
+    "elapsedActiveSeconds": 9.295923581,
+    "actualImageMetadata": {
+      "manager": {
+        "expectedManifest": "sha256:8b2a46ccb019cccb7521cfd367c2be26582c99987f9ad2761055d6955ba72a09",
+        "currentRepoDigests": [
+          "docker.io/library/tide-candidate-manager@sha256:8b2a46ccb019cccb7521cfd367c2be26582c99987f9ad2761055d6955ba72a09"
+        ],
+        "expectedConfig": "sha256:ee06f1b8ce8016e53b907b1f7ba4c9873aaefca1991d8fcbc6fc364c0c8d332d",
+        "currentConfigID": "sha256:ee06f1b8ce8016e53b907b1f7ba4c9873aaefca1991d8fcbc6fc364c0c8d332d",
+        "match": true,
+        "platform": {
+          "architecture": "amd64",
+          "os": "linux",
+          "rootfs": {
+            "diff_ids": [
+              "sha256:7211d01aba8fa2e9eb71ad34395cd313df5fc51a6b69b92d2dfad32cc37759cb",
+              "sha256:40997920e2657cd411aaa46b2d17e14b9e7e20f4dccdbda1038a8351de8f9c5e",
+              "sha256:152a15ad29f7bed9f90d99077d254dff731c303d0d4ab4d7400fdec1626de08c"
+            ],
+            "type": "layers"
+          }
+        },
+        "limits": "CRI metadata only; compressed blobs, archives, loaded binaries/compiler and seven-image closure not rehashed"
+      },
+      "dashboard": {
+        "expectedManifest": "sha256:6f6e62cac610f49cb849ab0765bfd528c05af0da62b8eb35e87faafd3ec89d8e",
+        "currentRepoDigests": [
+          "docker.io/library/tide-candidate-dashboard@sha256:6f6e62cac610f49cb849ab0765bfd528c05af0da62b8eb35e87faafd3ec89d8e"
+        ],
+        "expectedConfig": "sha256:57a20e07cb51d7e0a9a12bc054f17f77470b2b78ed959af98e62289848209de3",
+        "currentConfigID": "sha256:57a20e07cb51d7e0a9a12bc054f17f77470b2b78ed959af98e62289848209de3",
+        "match": true,
+        "platform": {
+          "architecture": "amd64",
+          "os": "linux",
+          "rootfs": {
+            "diff_ids": [
+              "sha256:92cb9c37b7d3957ac56645a979418f65e6c5bdba00eb99622affae5fc124ac07",
+              "sha256:621c35e751a51a9a9dc3e80aa0b7fe8be2a93402ea6ccd307d30852cd7776cda",
+              "sha256:c8b007d0206e4b10ed4d3b3d99dfeab47c2648e82011989fd78a5731baf33fc3",
+              "sha256:bec7e6bb35e05d1284f28b10d2150c259717d91c658c4c10c08424bb9466caba",
+              "sha256:275a30dd8ce958b21daa9ad962c6fbc09f98306ee2f486b65c9075dc257b1412",
+              "sha256:4d049f83d9cf21d1f5cc0e11deaf36df02790d0e60c1a3829538fb4b61685368",
+              "sha256:af5aa97ebe6ce1604747ec1e21af7136ded391bcabe4acef882e718a87c86bcc",
+              "sha256:6f1cdceb6a3146f0ccb986521156bef8a422cdbb0863396f7f751f575ba308f4",
+              "sha256:bd3cdfae1d3fdd83a2231d608969b38b82349777c2fff9a7c12d54f8ac5c9b38",
+              "sha256:4cde6b0bb6f50a5f255eef7b2a42162c661cf776b803225dcac9a659e396bb6b",
+              "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
+              "sha256:187cfc6d1e3e8a40a5e64653bcd3239c140807dcf1c09e48021178705a5a6139",
+              "sha256:5fd2536c39c0700be8b7b4344e375196da2f126842fd8ede66996a18860a3890",
+              "sha256:5d1f6bdf8e11437fa936e4186cba08ad4987e0decc88568f5e6ceae7e45d35b9"
+            ],
+            "type": "layers"
+          }
+        },
+        "limits": "CRI metadata only; compressed blobs, archives, loaded binaries/compiler and seven-image closure not rehashed"
+      }
+    },
+    "ProjectSpecCurrentSHA256": "4ae1184f53c03db8583c0c8ea73ada1f01dab7d9a7b09fe970adbc2884906d6d",
+    "currentProjectSpecMatchesPublicPreparedSpec": true,
+    "currentProjectSpecMatchesUnadaptedSource": false,
+    "currentInferenceSHA256": "f8714592871e1fa85f5211c613a3ee1e4950a7547001856e2381d0fbeef6fbe4",
+    "currentInferenceMatchesPublicExpected": true,
+    "inferenceRawCodePersisted": false,
+    "inferenceCodeScreening": "Credential-pattern literals detected; values excluded, syntax valid in hostPython3.9, only hash/line-number witnesses retained",
+    "safePublicEmbeddingCandidates": [
+      "recovered/current-project-spec.json",
+      "recovered/current-manager-config-safe.json",
+      "recovered/redacted-auth-launcher.py",
+      "recovered/redacted-server.py",
+      "redacted-inference-review.json"
+    ],
+    "privateNeverEmbed": [
+      "retained-cluster-kubeconfig"
+    ],
+    "historicalPayloadsReconstructed": false,
+    "capacity": "executor-capacity.json",
+    "sourceDefinitionsNotActiveProcessProof": true,
+    "remainingInputs": [
+      "Credential-safe parameterized inference/auth-launcher template; full raw current code not retained because credential-pattern literals exist",
+      "Explicit fresh worker caps/window/token policy with original semantics; do not silently use source defaults instead of historical required values",
+      "Guarded current native/observer integration:582 receiver is scoped to its packet; no export adapter or archive made here",
+      "Complete future footprint and actual cache receiving gate",
+      "Full resident/support/compiler closure as needed before fresh runtime, without treating present two-image metadata as full byte proof",
+      "Genuine different-depth fixture/observer, acceptance/history/finance/browser/coding and required race failures remain open"
+    ],
+    "redactedReviewTemplates": {
+      "ConfigMapUID": "9ebadfaf-a8d2-43be-a1e9-ad0e809e77a8",
+      "resourceVersion": "1274101",
+      "reviewTemplates": [
+        {
+          "key": "auth-launcher.py",
+          "currentRawSHA256InMemory": "64f8a433befa9920e595ee1a40f4cc544d82bc20151d7b84046269300fde935e",
+          "redactedPath": "/tmp/tide-current-cluster-recovery-20261019/recovered/redacted-auth-launcher.py",
+          "redactedSHA256": "1ea77c42d005cfbc48cb5636639d4404d41805588e2758bd6368817cb466021e",
+          "redactions": [
+            {
+              "ASTPath": "module.body[2].test.left.args[0].value",
+              "line": 3,
+              "type": "stringConstant",
+              "originalLiteralSHA256": "de1cba859477165f0b2b88c91e2ea9c2fdc2913f8400640ae36157aaff4e61f3",
+              "reason": "credential-pattern literal or direct credential-named assignment/dict value",
+              "replacement": "__FRESH_RUNTIME_CREDENTIAL_PLACEHOLDER_1__"
+            },
+            {
+              "ASTPath": "module.body[3].value.args[0].args[0].args[0].value",
+              "line": 4,
+              "type": "stringConstant",
+              "originalLiteralSHA256": "de1cba859477165f0b2b88c91e2ea9c2fdc2913f8400640ae36157aaff4e61f3",
+              "reason": "credential-pattern literal or direct credential-named assignment/dict value",
+              "replacement": "__FRESH_RUNTIME_CREDENTIAL_PLACEHOLDER_2__"
+            }
+          ],
+          "ASTChangesExactlyListedLiteralValues": true,
+          "commentsAndFormattingNotPreserved": true,
+          "credentialPatternAndDirectCredentialAssignmentLiteralsExcluded": true,
+          "exhaustiveUnknownCredentialDetectionClaim": false,
+          "reviewOnlyNotExecutionEquivalent": true,
+          "futureFreshCredentialBindingRequired": true
+        },
+        {
+          "key": "server.py",
+          "currentRawSHA256InMemory": "f8714592871e1fa85f5211c613a3ee1e4950a7547001856e2381d0fbeef6fbe4",
+          "redactedPath": "/tmp/tide-current-cluster-recovery-20261019/recovered/redacted-server.py",
+          "redactedSHA256": "1ec8e108c0ebe46796d8d0fd22285a9df4d6d44cf7f78944c38839bd69c419e1",
+          "redactions": [
+            {
+              "ASTPath": "module.body[5].body[1].body[2].body[0].value.elts[0].values[0].value",
+              "line": 15,
+              "type": "stringConstant",
+              "originalLiteralSHA256": "a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e",
+              "reason": "credential-pattern literal or direct credential-named assignment/dict value",
+              "replacement": "__FRESH_RUNTIME_CREDENTIAL_PLACEHOLDER_1__"
+            },
+            {
+              "ASTPath": "module.body[7].body[2].body[2].value.elts[0].values[0].value",
+              "line": 41,
+              "type": "stringConstant",
+              "originalLiteralSHA256": "a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e",
+              "reason": "credential-pattern literal or direct credential-named assignment/dict value",
+              "replacement": "__FRESH_RUNTIME_CREDENTIAL_PLACEHOLDER_2__"
+            },
+            {
+              "ASTPath": "module.body[8].body[2].body[2].value.elts[0].values[0].value",
+              "line": 70,
+              "type": "stringConstant",
+              "originalLiteralSHA256": "a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e",
+              "reason": "credential-pattern literal or direct credential-named assignment/dict value",
+              "replacement": "__FRESH_RUNTIME_CREDENTIAL_PLACEHOLDER_3__"
+            },
+            {
+              "ASTPath": "module.body[9].body[1].body[0].test.values[1].comparators[0].value",
+              "line": 98,
+              "type": "stringConstant",
+              "originalLiteralSHA256": "de1cba859477165f0b2b88c91e2ea9c2fdc2913f8400640ae36157aaff4e61f3",
+              "reason": "credential-pattern literal or direct credential-named assignment/dict value",
+              "replacement": "__FRESH_RUNTIME_CREDENTIAL_PLACEHOLDER_4__"
+            },
+            {
+              "ASTPath": "module.body[9].body[1].body[10].orelse[0].orelse[0].orelse[0].orelse[0].body[0].value.elts[1].values[2].values[2].elts[0].values[0].value",
+              "line": 131,
+              "type": "stringConstant",
+              "originalLiteralSHA256": "f6a214f7a5fcda0c2cee9660b7fc29f5649e3c68aad48e20e950137c98913a68",
+              "reason": "credential-pattern literal or direct credential-named assignment/dict value",
+              "replacement": "__FRESH_RUNTIME_CREDENTIAL_PLACEHOLDER_5__"
+            }
+          ],
+          "ASTChangesExactlyListedLiteralValues": true,
+          "commentsAndFormattingNotPreserved": true,
+          "credentialPatternAndDirectCredentialAssignmentLiteralsExcluded": true,
+          "exhaustiveUnknownCredentialDetectionClaim": false,
+          "reviewOnlyNotExecutionEquivalent": true,
+          "futureFreshCredentialBindingRequired": true
+        }
+      ],
+      "rawCredentialValuesPersisted": false
+    },
+    "redactedTemplatesNotOperationallyEquivalent": true
+  },
+  "effectiveInvariants": {
+    "status": "CURRENT_CONFIG_AND_SOURCE_DEFAULT_WITNESSES_RECOVERED",
+    "deployedDefinition": {
+      "plannerConcurrency": {
+        "value": 1,
+        "source": "ConfigMap/config.yaml allowlisted numeric projection; /etc/tide mount matches source default config path"
+      },
+      "executorConcurrency": {
+        "value": 2,
+        "source": "same ConfigMap"
+      },
+      "reservePerDispatchCents": {
+        "value": 10,
+        "source": "Deployment allowed budget-reserve-per-dispatch-cents flag"
+      },
+      "endpointMaxConcurrent": {
+        "value": 3,
+        "source": "TIDE_INFERENCE_ENDPOINTS fixture-parallel numeric projection; credential/destination fields discarded"
+      },
+      "endpointReserveCents": {
+        "value": 10,
+        "source": "same endpoint projection"
+      },
+      "ProjectCapCents": {
+        "value": 200,
+        "source": "current Project.spec.budget.absoluteCapCents"
+      },
+      "verificationBudgetCents": {
+        "value": 20,
+        "source": "current Project.spec.stageDefaults.verification.budgetCents"
+      },
+      "verificationDuration": {
+        "value": "12m",
+        "seconds": 720,
+        "source": "current Project.spec.stageDefaults.verification.maxDuration"
+      },
+      "maxRepairAttempts": {
+        "value": 0,
+        "source": "current Project.spec.stageDefaults.verification.maxRepairAttempts"
+      }
+    },
+    "sourceOnly": {
+      "tokenValidationNumericMinima": {
+        "inputTokens": 1,
+        "outputTokens": 1,
+        "source": "internal/stage/planner_input.go and task_input.go: each requires finite positive caps; not a replacement for authored token caps"
+      },
+      "StageTaskUnsetCapsFallback": {
+        "wallClockSeconds": 1200,
+        "iterations": 20,
+        "inputTokens": 1000000,
+        "outputTokens": 131072,
+        "source": "stage_task_runtime.go and podjob.DefaultCaps; positive authored overrides honored, these are defaults not mandatory minima"
+      },
+      "StagePlannerConstructedCaps": {
+        "wallClockSeconds": 1800,
+        "inputTokens": 1000000,
+        "outputTokens": 131072,
+        "source": "stage_planning.go NewPlannerInput and podjob planner default"
+      },
+      "StageTaskAndStageCheckUnsetCapsFallback": {
+        "wallClockSeconds": 900,
+        "iterations": 20,
+        "inputTokens": 1000000,
+        "outputTokens": 131072,
+        "source": "stage_task_check_runtime.go resolveStageVerifierRuntime and shared caps defaults; original remaining-window gates may reduce actual worker cap"
+      },
+      "JobGraceSeconds": {
+        "value": 60,
+        "source": "podjob/jobspec.go DefaultWallClockGraceSeconds"
+      },
+      "unconfiguredPoolDefaults": {
+        "plannerConcurrency": 4,
+        "executorConcurrency": 4,
+        "source": "internal/config/config.go; deployed ConfigMap overrides1/2"
+      },
+      "reserveFlagDefault": {
+        "value": 100,
+        "source": "main.go; deployed flag overrides10"
+      }
+    },
+    "expectedOriginalComparisons": {
+      "planner1_executor2_maxConcurrent3_Project200_reserve10_verification20_12m": "MATCH_DEPLOYED_DEFINITION",
+      "worker480Plus60": "NOT_INDEPENDENTLY_RECOVERED_EFFECTIVE_ORIGINAL_CAP; source verifier fallback900plus60 is not evidence that original480changed",
+      "executor1200Plus60": "SOURCE_FALLBACK_MATCH; original active Job caps not reauthenticated",
+      "StageWindow720": "PROJECT12m_DECLARATION_MATCH; original per-execution clock not recovered",
+      "originalNumericTokenCaps": "Positive1/1 validation and source fallback1,000,000/131,072 recovered; actual original per-execution signed/authenticated cap payloads not read"
+    },
+    "activeProcessArgumentsEnvironmentRead": false,
+    "activeEffectiveDefaultApplicationProven": false,
+    "sourceWitnesses": [
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor/cmd/manager/main.go",
+        "sha256": "f77e2a26970e14821ce2a0da6bbca50c07945e818a0b8e4cd621bc4643fd24e3"
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor/internal/config/config.go",
+        "sha256": "17276fd859dcd40dae9d65275ce718943e14b713a6103ccfb473e995a01cd9b5"
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor/internal/dispatch/podjob/caps.go",
+        "sha256": "c028d1aa54331af33df8ba9cf033b66ecc694d35aa3561c2bab8a005e1a37feb"
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor/internal/dispatch/podjob/jobspec.go",
+        "sha256": "eb49bfd400d7a272c4144fb61076ef57c02e9df0273068b7deb4b36fbdd69161"
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor/internal/controller/stage_task_runtime.go",
+        "sha256": "00551718156d414b38ccc31bd4140e3100329171b0bd780b22cb88d32bd881b1"
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor/internal/controller/stage_task_check_runtime.go",
+        "sha256": "ce754171c8909cd5e152b2cd872612fb30f5aff0661afcd4ad362c0e9d83fc10"
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor/internal/controller/stage_planning.go",
+        "sha256": "7270bada03bbbdce019d1f097492965c2b50bf6c1d245b537f1ae95b5a3250f7"
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor/internal/stage/planner_input.go",
+        "sha256": "4b0362d9c567911a1265ed0d105d457918b440b23485ae938552dc96f7c015b7"
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor/internal/stage/task_input.go",
+        "sha256": "0e30bc637c3ed6a473979eb507c069d6f7fdbef1de641dd857354dee4ceee1f5"
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor/pkg/dispatch/endpoint.go",
+        "sha256": "1af67545b8208b563846db0521f887da5a451b3aafb8ea1cac688a81ce75fd0a"
+      }
+    ],
+    "historicalAuthenticationTokenPayloadsRead": false,
+    "remainingGaps": [
+      "Active process configuration is not established solely by Deployment/default source",
+      "Original worker480 cap/grace/window composition and every admitted token cap remain unverified",
+      "Fresh operational setup must explicitly bind required policy/caps and preserve original assertion boundaries"
+    ]
+  },
+  "capacity": {
+    "availableBytes": {
+      "host": 28932530176,
+      "sharedVM": 4505042944,
+      "nodeLoop0": 7616057344
+    },
+    "floorBytes": {
+      "host": 7516192768,
+      "sharedVM": 625229824,
+      "nodeLoop0": 625229824
+    },
+    "explicitMarginBytes": 625229824,
+    "headroomAfterBareFloorAndMargin": {
+      "host": 20791107584,
+      "sharedVM": 3254583296,
+      "nodeLoop0": 6365597696
+    },
+    "bareFloorPlusMarginSatisfied": true,
+    "nodeAndNativePVCShareSame1792DeviceCountedOnce": true,
+    "cacheAvailableBytes": null,
+    "receivingFootprintForNewRuntimeBytes": null,
+    "runtimeReceivingGateQualified": false,
+    "privateAdditionalLimitBytes": 67108864,
+    "nativeArchiveReceived": false
+  },
+  "parentReview": {
+    "date": "2026-10-19",
+    "counts": {
+      "handoff": 6,
+      "proof": 73,
+      "inputs": 19,
+      "tools": 6,
+      "extraInputs": 4,
+      "directActualWaits": 30,
+      "sourceDefaultWitnesses": 10,
+      "reviewedTemplates": 2
+    },
+    "currentFourUIDsExact": true,
+    "currentTwoCPUsThreeGiBExact": true,
+    "capacityArithmeticExact": true,
+    "currentPreparedSpecAndInferenceHashMatchPriorPublicWitnesses": true,
+    "twoImageCRIMetadataMatch": true,
+    "activeProcessConfigProven": false,
+    "redactionReviewedNonsecretChildKeysRestoredAndAuthGroupingPreserved": true,
+    "privateKubeconfigExcludedFromPublicPayload": true,
+    "currentProtectionExact": true,
+    "logicalBytesObserved": 191705,
+    "allocatedBytesObserved": 397312,
+    "summaryRescuedSHA256": "b54fb08c5768f1f589626da2e64eb19f8a32e67b91e73c97bec20439ddadb605",
+    "historicalPrivateRawProof": "MISSING; current evidence only",
+    "runtimeReceivingGateQualified": false,
+    "fullGoalComplete": false,
+    "requirementsCompleted": []
+  },
+  "parentTemplateReview": {
+    "nonsecretChildIdentifiersRestoredByExactHash": 4,
+    "authorizationLiteralOccurrencesReplacedByOneSharedPlaceholder": 3,
+    "originalAuthorizationValueRetained": false,
+    "changes": [
+      {
+        "source": "/tmp/tide-current-cluster-recovery-20261019/recovered/redacted-auth-launcher.py",
+        "sourceSHA256": "1ea77c42d005cfbc48cb5636639d4404d41805588e2758bd6368817cb466021e",
+        "output": "/tmp/tide-current-cluster-recovery-20261019/recovered/parent-reviewed-auth-launcher.py",
+        "witnesses": [
+          {
+            "path": "module.body[2].test.left.args[0].value",
+            "classification": "unbound authorization literal; actual value not recovered",
+            "originalSHA256": "de1cba859477165f0b2b88c91e2ea9c2fdc2913f8400640ae36157aaff4e61f3",
+            "sameHashSamePlaceholder": true
+          },
+          {
+            "path": "module.body[3].value.args[0].args[0].args[0].value",
+            "classification": "unbound authorization literal; actual value not recovered",
+            "originalSHA256": "de1cba859477165f0b2b88c91e2ea9c2fdc2913f8400640ae36157aaff4e61f3",
+            "sameHashSamePlaceholder": true
+          }
+        ],
+        "originalRawCodeNotRecovered": true
+      },
+      {
+        "source": "/tmp/tide-current-cluster-recovery-20261019/recovered/redacted-server.py",
+        "sourceSHA256": "1ec8e108c0ebe46796d8d0fd22285a9df4d6d44cf7f78944c38839bd69c419e1",
+        "output": "/tmp/tide-current-cluster-recovery-20261019/recovered/parent-reviewed-server.py",
+        "witnesses": [
+          {
+            "path": "module.body[5].body[1].body[2].body[0].value.elts[0].values[0].value",
+            "classification": "nonsecret authoring-child-first",
+            "originalSHA256": "a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e",
+            "candidateHashExact": true
+          },
+          {
+            "path": "module.body[7].body[2].body[2].value.elts[0].values[0].value",
+            "classification": "nonsecret authoring-child-first",
+            "originalSHA256": "a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e",
+            "candidateHashExact": true
+          },
+          {
+            "path": "module.body[8].body[2].body[2].value.elts[0].values[0].value",
+            "classification": "nonsecret authoring-child-first",
+            "originalSHA256": "a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e",
+            "candidateHashExact": true
+          },
+          {
+            "path": "module.body[9].body[1].body[0].test.values[1].comparators[0].value",
+            "classification": "unbound authorization literal; actual value not recovered",
+            "originalSHA256": "de1cba859477165f0b2b88c91e2ea9c2fdc2913f8400640ae36157aaff4e61f3",
+            "sameHashSamePlaceholder": true
+          },
+          {
+            "path": "module.body[9].body[1].body[10].orelse[0].orelse[0].orelse[0].orelse[0].body[0].value.elts[1].values[2].values[2].elts[0].values[0].value",
+            "classification": "nonsecret authoring-child-result",
+            "originalSHA256": "f6a214f7a5fcda0c2cee9660b7fc29f5649e3c68aad48e20e950137c98913a68",
+            "candidateHashExact": true
+          }
+        ],
+        "originalRawCodeNotRecovered": true
+      }
+    ],
+    "outputs": [
+      {
+        "path": "/tmp/tide-current-cluster-recovery-20261019/recovered/parent-reviewed-auth-launcher.py",
+        "sha256": "a9ef9c9d6a8a9873f1939b91b5c51917d638cba8bae00627e213e5a997f17bf8",
+        "bytes": 381,
+        "classification": "credential-free normalized review template; unexecuted"
+      },
+      {
+        "path": "/tmp/tide-current-cluster-recovery-20261019/recovered/parent-reviewed-server.py",
+        "sha256": "da7a30a108a4a6287d6bb1452f0f1e978dcb272c98386860823b7d702b8f816b",
+        "bytes": 11722,
+        "classification": "credential-free normalized review template; unexecuted"
+      }
+    ],
+    "execution": "NOT_RUN",
+    "astSyntaxValid": true,
+    "fullOperationalEquivalenceQualified": false
+  },
+  "ownedCleanup": {
+    "actualExit": 0,
+    "seconds": 2.939152082,
+    "payload": {
+      "ok": true,
+      "plan": {
+        "action": "cleanup_wave",
+        "discovery": "manifest",
+        "reason": "manifest_entries_present",
+        "entries": 1
+      },
+      "result": {
+        "ok": true,
+        "action": "cleanup_wave",
+        "reason": "ok",
+        "entries": [
+          {
+            "agent_id": "/root/gsd_3cm_executor",
+            "worktree_path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor",
+            "branch": "worktree-agent-261019-754-executor",
+            "expected_base": "6e7698a8bdc6fe3575a2fdbfa38873b99b104a14",
+            "status": "merged_removed",
+            "reason": "ok",
+            "stderr": ""
+          }
+        ],
+        "pending": []
+      }
+    },
+    "headBefore": "6e7698a8bdc6fe3575a2fdbfa38873b99b104a14",
+    "headAfter": "6e7698a8bdc6fe3575a2fdbfa38873b99b104a14",
+    "newCommit": false,
+    "sourceMergeCommit": null,
+    "manifestSHA256": "4a883b3af4ef46b0eb983dc81dcf75d0f00ca1e1460ff1661d7ded99390b551f",
+    "manifestOriginalBytes": true,
+    "manifestProvenance": "Original four-field manifest; current path/branch/base/clean ownership verified",
+    "ownedPathBranchRegistrationAbsent": true,
+    "threeUnrelatedHeadsExact": true,
+    "rescuedSummarySHA256": "b54fb08c5768f1f589626da2e64eb19f8a32e67b91e73c97bec20439ddadb605"
+  },
+  "executorArtifactHashes": [
+    {
+      "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261019-754-executor/.planning/quick/261019-754-revalidate-retained-local-tide-cluster-r/261019-754-SUMMARY.md",
+      "sha256": "b54fb08c5768f1f589626da2e64eb19f8a32e67b91e73c97bec20439ddadb605",
+      "bytes": 7859
+    },
+    {
+      "path": "/tmp/tide-current-cluster-recovery-20261019/executor-proof-manifest.json",
+      "sha256": "aae941a55096a2d19286c7d05083565aabafa8381ea230b996d1ca26049e1e2a",
+      "bytes": 17850
+    },
+    {
+      "path": "/tmp/tide-current-cluster-recovery-20261019/executor-input-manifest.json",
+      "sha256": "4109f5d0fe1fb6abb26785b8a7442f186734df41012521d2ac8e54eab2f1a44f",
+      "bytes": 6699
+    },
+    {
+      "path": "/tmp/tide-current-cluster-recovery-20261019/executor-process-manifest.json",
+      "sha256": "e18400d5a9339e17c06696b3f9b473fef57a79aedfeb5bd6da6551965c93fbc7",
+      "bytes": 5989
+    },
+    {
+      "path": "/tmp/tide-current-cluster-recovery-20261019/executor-current-recovery.json",
+      "sha256": "b648e10b481afd98088ccfacd639e1f65536806884cf5f6885c025d473c6dfbc",
+      "bytes": 10429
+    },
+    {
+      "path": "/tmp/tide-current-cluster-recovery-20261019/executor-effective-invariants.json",
+      "sha256": "bab4cd922124ac815be7011e7f90fecc88d4eb694468d40ed5e65bec3b7ca2c6",
+      "bytes": 6208
+    }
+  ],
+  "proofSHA256": "aae941a55096a2d19286c7d05083565aabafa8381ea230b996d1ca26049e1e2a",
+  "inputSHA256": "4109f5d0fe1fb6abb26785b8a7442f186734df41012521d2ac8e54eab2f1a44f",
+  "processes": {
+    "recordedDirectChildren": [
+      {
+        "name": "docker-context",
+        "pid": 3137,
+        "actualWaitExit": 0,
+        "seconds": 0.069858229,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "deployed-numeric-endpoints",
+        "pid": 3695,
+        "actualWaitExit": 0,
+        "seconds": 0.7237205,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "cri-dashboard",
+        "pid": 3199,
+        "actualWaitExit": 0,
+        "seconds": 0.37490091999999997,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "deployment-names",
+        "pid": 3188,
+        "actualWaitExit": 0,
+        "seconds": 0.17045875899999974,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "node-uid",
+        "pid": 3176,
+        "actualWaitExit": 0,
+        "seconds": 0.706099697,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "pod-image-identities",
+        "pid": 3191,
+        "actualWaitExit": 0,
+        "seconds": 0.2549042840000002,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "summary-schema",
+        "pid": 4512,
+        "actualWaitExit": 0,
+        "seconds": 1.031915763,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "private-kubeconfig",
+        "pid": 3163,
+        "actualWaitExit": 0,
+        "seconds": 1.370546412,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "project-current",
+        "pid": 3178,
+        "actualWaitExit": 0,
+        "seconds": 0.23690016400000058,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "namespace-uid",
+        "pid": 3177,
+        "actualWaitExit": 0,
+        "seconds": 0.18092577899999984,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "unrelated-head-1",
+        "pid": 4081,
+        "actualWaitExit": 0,
+        "seconds": 0.028414463000000056,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "configmap-stage-qualification-manager-config",
+        "pid": 3187,
+        "actualWaitExit": 0,
+        "seconds": 0.20062889799999972,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "current-native-fixed",
+        "pid": 3204,
+        "actualWaitExit": 0,
+        "seconds": 0.21263032199999898,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "node-container",
+        "pid": 3161,
+        "actualWaitExit": 0,
+        "seconds": 0.09206757599999982,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "pvc-current",
+        "pid": 3179,
+        "actualWaitExit": 0,
+        "seconds": 0.17155529400000002,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "current-capacity",
+        "pid": 3200,
+        "actualWaitExit": 0,
+        "seconds": 0.3954945510000005,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "unrelated-head-0",
+        "pid": 4080,
+        "actualWaitExit": 0,
+        "seconds": 0.05304268700000003,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "cri-manager",
+        "pid": 3194,
+        "actualWaitExit": 0,
+        "seconds": 1.1773859140000003,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "deployment-stage-dashboard-qualification",
+        "pid": 3190,
+        "actualWaitExit": 0,
+        "seconds": 0.1886100949999996,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "deployment-stage-manager",
+        "pid": 3189,
+        "actualWaitExit": 0,
+        "seconds": 0.2040634240000001,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "kind-clusters",
+        "pid": 3158,
+        "actualWaitExit": 0,
+        "seconds": 0.2039177600000004,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "current-source-head",
+        "pid": 4084,
+        "actualWaitExit": 0,
+        "seconds": 0.05538575099999998,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "redacted-inference-witness",
+        "pid": 4281,
+        "actualWaitExit": 0,
+        "seconds": 0.4847923700000001,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "current-tracked-diff",
+        "pid": 4086,
+        "actualWaitExit": 0,
+        "seconds": 0.2709157110000002,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "inference-code-screening",
+        "pid": 3696,
+        "actualWaitExit": 0,
+        "seconds": 0.21581037399999992,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "unrelated-head-2",
+        "pid": 4083,
+        "actualWaitExit": 0,
+        "seconds": 0.026015598999999945,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "builder-container",
+        "pid": 3162,
+        "actualWaitExit": 0,
+        "seconds": 0.0900655269999997,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "configmap-names",
+        "pid": 3180,
+        "actualWaitExit": 0,
+        "seconds": 0.18757001699999964,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "configmap-stage-inference-fixture",
+        "pid": 3186,
+        "actualWaitExit": 0,
+        "seconds": 0.2126083320000003,
+        "projectionError": null,
+        "timeout": false
+      },
+      {
+        "name": "docker-daemon",
+        "pid": 3138,
+        "actualWaitExit": 0,
+        "seconds": 2.474909634,
+        "projectionError": null,
+        "timeout": false
+      }
+    ],
+    "allActuallyWaited": true,
+    "knownLiveRecordedDirectChildren": 0,
+    "rootToolSessionActualWaits": [
+      {
+        "session": 81674,
+        "exit": 0
+      },
+      {
+        "session": 45707,
+        "exit": 0
+      },
+      {
+        "session": 36370,
+        "exit": 0
+      }
+    ],
+    "nonwaitableChildren": "UNKNOWN; no descendant census",
+    "browserRuntimeForwardOrProfileChildren": false
+  },
+  "durableCredentialFreeRecoveryInputs": [
+    {
+      "path": "recovered/current-project-spec.json",
+      "sha256": "89fc6d977eb4d17fd9996a462549836d420ee31f083915aadf7e95c9b06e6499",
+      "bytes": 1145,
+      "content": "{\"budget\": {\"absoluteCapCents\": 200}, \"failureProfile\": \"strict\", \"git\": {\"baseRef\": \"main\", \"credsSecretRef\": \"git-fixture\", \"repoURL\": \"http://repo.stage-condition-candidate-s7o-20261013.svc:8080/repo.git\"}, \"outcomePrompt\": \"PARALLEL_ROOT\", \"schemaRevision\": \"v1alpha3\", \"stageDefaults\": {\"approval\": {\"mode\": \"automatic\"}, \"integration\": {\"enabled\": true, \"gateCommand\": \"test -f README.md\"}, \"planning\": {\"enabled\": true, \"strategy\": \"single\"}, \"verification\": {\"budgetCents\": 20, \"commands\": [\"test \\\"$(cat first.txt)\\\" = \\\"fixture first\\\"\", \"test \\\"$(cat third.txt)\\\" = \\\"fixture third\\\"\", \"test \\\"$(cat second.txt)\\\" = \\\"fixture second\\\"\"], \"enabled\": true, \"maxDuration\": \"12m\", \"maxRepairAttempts\": 0, \"requiredArtifacts\": [\"first.txt\", \"third.txt\", \"second.txt\"]}}, \"subagent\": {\"endpoint\": \"fixture-parallel\", \"image\": \"docker.io/library/tide-candidate-worker@sha256:91dae2f6488428bc0261a792620637e75026bd7922d4c725fa8d5cb6918ea481\", \"model\": \"fixture-coder\", \"vendor\": \"openai\", \"verifierEndpoint\": \"fixture-parallel\"}, \"targetRepo\": \"http://repo.stage-condition-candidate-s7o-20261013.svc:8080/repo.git\", \"topologyMode\": \"stages\"}\n"
+    },
+    {
+      "path": "recovered/current-manager-config-safe.json",
+      "sha256": "beeafc2969c02809d4edf94836ed69444f780f5170dd7cdaa881b95ff727ad44",
+      "bytes": 366,
+      "content": "{\n  \"configMapUID\": \"5d3b18f0-994d-4d4d-afbd-4134a4a43d2f\",\n  \"resourceVersion\": \"1274104\",\n  \"observedRawFieldSHA256\": \"dffcf42d926c1025431eac0b2c97fdbfef37e5e1c283d0b087eff023e4f04095\",\n  \"safeNumericValues\": {\n    \"plannerConcurrency\": 1,\n    \"executorConcurrency\": 2\n  },\n  \"representation\": \"Allowlisted numeric YAML projection, not original full YAML bytes\"\n}\n"
+    },
+    {
+      "path": "recovered/parent-reviewed-auth-launcher.py",
+      "sha256": "a9ef9c9d6a8a9873f1939b91b5c51917d638cba8bae00627e213e5a997f17bf8",
+      "bytes": 381,
+      "content": "# REVIEWED TEMPLATE ONLY: bind a fresh credential at execution; no original authorization value retained.\nimport os, pathlib\nsource = pathlib.Path('/script/server.py').read_text()\nassert source.count('__FRESH_INFERENCE_AUTHORIZATION__') == 1\nexec(compile(source.replace('__FRESH_INFERENCE_AUTHORIZATION__', 'Bearer ' + os.environ['FIXTURE_API_KEY']), '/script/server.py', 'exec'))\n"
+    },
+    {
+      "path": "recovered/parent-reviewed-server.py",
+      "sha256": "da7a30a108a4a6287d6bb1452f0f1e978dcb272c98386860823b7d702b8f816b",
+      "bytes": 11722,
+      "content": "# REVIEWED TEMPLATE ONLY: bind a fresh credential at execution; no original authorization value retained.\n\"\"\"Deterministic OpenAI chat fixture; never forwards requests or calls a model.\"\"\"\nimport json\nimport ssl\nimport time\nfrom http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\n\ndef two_task_emission():\n    (children, prompts) = ([], {})\n    for (key, path, content) in [('first', 'result.txt', 'fixture result'), ('second', 'second.txt', 'fixture second')]:\n        spec = {'promptPath': f'tasks/{key}.md', 'declaredOutputPaths': [path], 'filesTouched': [path], 'verification': {'phase': 'Locked', 'version': 1, 'gateCommand': f'test \"$(cat {path})\" = \"{content}\"', 'requiredArtifacts': [path]}}\n        prompt = f'Write {path} containing exactly {content}, with no other file changes.'\n        if key == 'second':\n            spec['executionDependencies'] = [{'childKey': 'first', 'evidence': 'accepted'}]\n            spec['verification']['commands'] = ['test \"$(cat result.txt)\" = \"fixture result\"']\n            prompt += ' SECOND_TASK_SENTINEL: result.txt from the accepted prerequisite must already be present.'\n        children.append({'childKey': key, 'spec': spec})\n        prompts[spec['promptPath']] = prompt\n    return {'version': 1, 'planningMarkdown': '# Two Task fixture\\nAccept first before admitting second.\\n', 'manifest': {'manifestVersion': 1, 'childMode': 'tasks', 'children': children}, 'acceptance': [{'id': 'both', 'description': 'Both files pass independent checks, and second starts from accepted first.'}], 'taskPrompts': prompts}\n\ndef pinned_input(messages, marker):\n    for message in messages:\n        content = message.get('content', '')\n        if message.get('role') == 'user' and isinstance(content, str) and (marker in content):\n            return json.loads(content.split(marker, 1)[1])\n    raise ValueError('nested fixture requires the pinned input')\n\ndef parallel_emission(goal):\n\n    def child(key, goal, paths):\n        return {'childKey': key, 'spec': {'title': key, 'goal': goal, 'policy': {'verification': {'commands': [f'test \"$(cat {path})\" = \"fixture {path[:-4]}\"' for path in paths], 'requiredArtifacts': paths}}}}\n    prompts = {}\n    if goal == 'PARALLEL_ROOT':\n        mode = 'stages'\n        children = [child('first', 'PARALLEL_BRANCH', ['first.txt', 'third.txt']), child('second', 'PARALLEL_DEPENDENT', ['second.txt'])]\n        children[1]['spec']['executionDependencies'] = [{'childKey': 'first', 'evidence': 'accepted'}]\n    elif goal == 'PARALLEL_BRANCH':\n        (mode, children) = ('stages', [child('grandchild', 'PARALLEL_LEAF', ['first.txt', 'third.txt'])])\n    elif goal in ('PARALLEL_LEAF', 'PARALLEL_DEPENDENT'):\n        (mode, children) = ('tasks', [])\n        for key in ['first', 'third'] if goal == 'PARALLEL_LEAF' else ['second']:\n            (path, content) = (f'{key}.txt', f'fixture {key}')\n            spec = {'promptPath': f'tasks/{key}.md', 'declaredOutputPaths': [path], 'filesTouched': [path], 'verification': {'phase': 'Locked', 'version': 1, 'gateCommand': f'test \"$(cat {path})\" = \"{content}\"', 'requiredArtifacts': [path]}}\n            if key == 'second':\n                spec['verification']['commands'] = ['test \"$(cat first.txt)\" = \"fixture first\"', 'test \"$(cat third.txt)\" = \"fixture third\"']\n            children.append({'childKey': key, 'spec': spec})\n            prompts[spec['promptPath']] = f'PARALLEL_{key.upper()}_TASK: Write {path} containing exactly {content}, with no other file changes.'\n    else:\n        raise ValueError('unknown parallel fixture goal')\n    return {'version': 1, 'planningMarkdown': f'# Concurrent nested Stage fixture\\nAssigned goal: {goal}.\\n', 'manifest': {'manifestVersion': 1, 'childMode': mode, 'children': children}, 'acceptance': [{'id': 'parallel-' + goal.removeprefix('PARALLEL_').lower(), 'description': 'All assigned files pass independent checks and all children have original native acceptance.'}], 'taskPrompts': prompts}\n\ndef nested_emission(goal):\n    if goal.startswith('PARALLEL_'):\n        return parallel_emission(goal)\n\n    def stage_child(key, goal, paths):\n        commands = [f'test \"$(cat {path})\" = \"fixture {path[:-4]}\"' for path in paths]\n        return {'childKey': key, 'spec': {'title': key, 'goal': goal, 'policy': {'verification': {'commands': commands, 'requiredArtifacts': paths}}}}\n    if goal == 'NESTED_ROOT':\n        mode = 'stages'\n        children = [stage_child('first', 'NESTED_BRANCH', ['first.txt']), stage_child('second', 'NESTED_DEPENDENT', ['second.txt'])]\n        children[1]['spec']['executionDependencies'] = [{'childKey': 'first', 'evidence': 'accepted'}]\n        prompts = {}\n    elif goal == 'NESTED_BRANCH':\n        (mode, children, prompts) = ('stages', [stage_child('grandchild', 'NESTED_LEAF', ['first.txt'])], {})\n    elif goal in ('NESTED_LEAF', 'NESTED_DEPENDENT'):\n        mode = 'tasks'\n        key = 'first' if goal == 'NESTED_LEAF' else 'second'\n        (path, content) = (f'{key}.txt', f'fixture {key}')\n        spec = {'promptPath': f'tasks/{key}.md', 'declaredOutputPaths': [path], 'filesTouched': [path], 'verification': {'phase': 'Locked', 'version': 1, 'gateCommand': f'test \"$(cat {path})\" = \"{content}\"', 'requiredArtifacts': [path]}}\n        if key == 'second':\n            spec['verification']['commands'] = ['test \"$(cat first.txt)\" = \"fixture first\"']\n        children = [{'childKey': key, 'spec': spec}]\n        prompts = {spec['promptPath']: f'NESTED_{key.upper()}_TASK: Write {path} containing exactly {content}, with no other file changes.'}\n    else:\n        raise ValueError('unknown nested fixture goal')\n    return {'version': 1, 'planningMarkdown': f'# Nested Stage fixture\\nAssigned goal: {goal}.\\n', 'manifest': {'manifestVersion': 1, 'childMode': mode, 'children': children}, 'acceptance': [{'id': 'nested-' + goal.removeprefix('NESTED_').lower(), 'description': 'Assigned files pass independent checks and every child has native acceptance.'}], 'taskPrompts': prompts}\n\nclass Handler(BaseHTTPRequestHandler):\n\n    def log_message(self, *args):\n        pass\n\n    def do_POST(self):\n        if self.path not in ('/api/v1/chat/completions', '/api/two/v1/chat/completions', '/api/nested/v1/chat/completions', '/api/parallel/v1/chat/completions') or self.headers.get('Authorization') != '__FRESH_INFERENCE_AUTHORIZATION__':\n            self.send_error(403)\n            return\n        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))\n        if body.get('model') != 'fixture-coder':\n            self.send_error(403)\n            return\n        two_tasks = self.path == '/api/two/v1/chat/completions'\n        parallel = self.path == '/api/parallel/v1/chat/completions'\n        nested = self.path in ('/api/nested/v1/chat/completions', '/api/parallel/v1/chat/completions')\n        if two_tasks or nested:\n            time.sleep(12 if parallel and (not {'StagePlannerEmission', 'StageOutcomeDecision', 'GateDecision', 'ChildCRDEmission'} & {t['function']['name'] for t in body.get('tools', [])}) else 2)\n        tools = {t['function']['name'] for t in body.get('tools', [])}\n        completed_tool = any((m.get('role') == 'tool' for m in body['messages']))\n        call = None\n        if not completed_tool:\n            call = ('git_read', {'git_args': 'show HEAD:README.md'})\n            if not {'GateDecision', 'StageOutcomeDecision', 'ChildCRDEmission', 'StagePlannerEmission'} & tools:\n                second = two_tasks and 'SECOND_TASK_SENTINEL' in json.dumps(body['messages'])\n                call = ('write_file', {'path': 'second.txt' if second else 'result.txt', 'content': 'fixture second' if second else 'fixture result'})\n        elif 'StageOutcomeDecision' in tools:\n            call = ('StageOutcomeDecision', {'verdict': 'APPROVED', 'summary': 'deterministic Stage outcome fixture', 'findings': [], 'criteria': [{'id': 'both' if two_tasks else 'result', 'verdict': 'APPROVED', 'reason': 'fixture criterion; worker independently checks committed command and artifact evidence'}]})\n        elif 'GateDecision' in tools:\n            call = ('GateDecision', {'verdict': 'APPROVED', 'summary': 'deterministic fixture', 'findings': []})\n        elif 'ChildCRDEmission' in tools:\n            call = ('ChildCRDEmission', {'planning_markdown': '# Fixture plan\\n', 'children': [{'kind': 'Task', 'name': 'fixture-task', 'prompt': 'write result', 'spec': {'planRef': 'fixture-plan', 'promptPath': 'children/task.json', 'declaredOutputPaths': ['result.txt'], 'filesTouched': ['result.txt']}}]})\n        elif 'StagePlannerEmission' in tools:\n            call = ('StagePlannerEmission', {'version': 1, 'planningMarkdown': '# Stage fixture plan\\nCreate and independently check result.txt.\\n', 'manifest': {'manifestVersion': 1, 'childMode': 'tasks', 'children': [{'childKey': 'result', 'spec': {'promptPath': 'tasks/result.md', 'declaredOutputPaths': ['result.txt'], 'filesTouched': ['result.txt']}}]}, 'acceptance': [{'id': 'result', 'description': 'result.txt contains fixture result and passes independent command/artifact checks'}], 'taskPrompts': {'tasks/result.md': 'Write result.txt containing exactly fixture result, with no other file changes.'}})\n        if two_tasks and completed_tool and ('StagePlannerEmission' in tools):\n            call = ('StagePlannerEmission', two_task_emission())\n        if nested:\n            if not completed_tool and 'write_file' in tools:\n                first = 'NESTED_FIRST_TASK' in json.dumps(body['messages']) or 'PARALLEL_FIRST_TASK' in json.dumps(body['messages'])\n                third = parallel and 'PARALLEL_THIRD_TASK' in json.dumps(body['messages'])\n                key = 'first' if first else 'third' if third else 'second'\n                call = ('write_file', {'path': key + '.txt', 'content': 'fixture ' + key})\n            elif completed_tool and 'StagePlannerEmission' in tools:\n                pinned = pinned_input(body['messages'], 'Author the Stage proposal from this immutable planning input:\\n')\n                call = ('StagePlannerEmission', nested_emission(pinned['scope']['goal']))\n            elif completed_tool and 'StageOutcomeDecision' in tools:\n                pinned = pinned_input(body['messages'], 'Pinned Stage outcome subject:\\n')\n                call[1]['criteria'] = [{'id': item['id'], 'verdict': 'APPROVED', 'reason': 'worker independently checks committed commands, artifacts and native child evidence'} for item in pinned['subject']['scope']['priorPlan']['acceptance']]\n        message = {'role': 'assistant', 'content': 'completed'}\n        if call:\n            (name, args) = call\n            message = {'role': 'assistant', 'content': None, 'tool_calls': [{'id': 'fixture_call', 'type': 'function', 'function': {'name': name, 'arguments': json.dumps(args)}}]}\n        response = {'id': 'fixture', 'object': 'chat.completion', 'created': 1, 'model': 'fixture-coder', 'choices': [{'index': 0, 'message': message, 'finish_reason': 'tool_calls' if call else 'stop'}], 'usage': {'prompt_tokens': 8, 'completion_tokens': 2, 'total_tokens': 10}}\n        self.send_response(200)\n        self.send_header('Content-Type', 'application/json')\n        self.end_headers()\n        self.wfile.write(json.dumps(response).encode())\n        print(json.dumps({'event': 'fixture-request', 'tool': call[0] if call else 'final', 'tokens': 10, 'scenario': 'parallel' if parallel else 'nested' if nested else 'two-task' if two_tasks else 'single-task'}), flush=True)\nserver = ThreadingHTTPServer(('0.0.0.0', 9443), Handler)\ncontext = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)\ncontext.load_cert_chain('/tls/tls.crt', '/tls/tls.key')\nserver.socket = context.wrap_socket(server.socket, server_side=True)\nserver.serve_forever()\n"
+    }
+  ],
+  "credentialExclusion": {
+    "kubeconfigPayloadEmbedded": false,
+    "unfilteredDeploymentEnvironmentArgumentsEmbedded": false,
+    "rawAuthorizationLiteralsEmbedded": false,
+    "historicalSecretTokenPayloadsRead": false
+  },
+  "scopeLimits": [
+    "Current Project prepared-spec hash4ae1184f matches prior prepared witness; original unadapted source hashb15174d9 is a different representation/identity fixture",
+    "Current inference hashf8714592 matches in-memory bytes; raw authorization-bearing source not persisted",
+    "Current two-image CRI manifest/config/rootfs metadata match; no current compressed-content/compiler/seven-image byte reauthentication",
+    "Deployment/config/source defaults do not prove active process flags or original admitted cap payloads",
+    "Worker480 historical cap, actual authored token caps and operational clock composition remain unresolved",
+    "Current fixed native HEAD/main hashes do not reconstruct missing phase archives or semantic authority/history/finance",
+    "No current archive received; cache free and full future receiving footprint unqualified",
+    "No descendant census; nonwaitable guest/transient children remain UNKNOWN",
+    "Current preservation baseline only; historical private baseline and raw runtime results remain missing"
+  ],
+  "nextAuthorizedAction": "Prepare one concrete fresh guarded observer/setup package from recovered credential-free current spec and reviewed inference templates, preserving original caps/clocks/authority; bind fresh credentials privately only at execution. Resolve nonsecret role-cap provenance and storage/producer lifecycle through focused source/offline controls before any separate shared-quota approval.",
+  "remainingFullObjective": [
+    "A01\u2013A19 and accepted different-depth overlap/join/root/Project",
+    "Exact complete native history/finance",
+    "Accepted browser/session/growing streams",
+    "Representative coding",
+    "Required StageOutcome3top5sub and Stage8top8sub race failures"
+  ]
+}

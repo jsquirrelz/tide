@@ -1,0 +1,796 @@
+{
+  "schema_version": 1,
+  "quick_task": "261012-l54",
+  "recorded_at_utc": "2026-10-12T21:16:54.848541+00:00",
+  "scope": "Source recovery and bounded diagnostic delivery only",
+  "status": "SOURCE_RECOVERY_DELIVERY_COMPLETE_RUNTIME_ADOPTION_UNQUALIFIED",
+  "full_goal_complete": false,
+  "acceptance_requirements_completed": [],
+  "acceptance_contributions": [
+    "A02",
+    "A07",
+    "A09",
+    "A10"
+  ],
+  "source": {
+    "expected_base": "214356f4083f32f34d1c4f26703f8b06935f46b7",
+    "red_commit": "4bdbe7ebacfac841662065ff8c6fd417e075b8ee",
+    "green_commit": "1379b674b9f9dcb8eb23821275a4832d3bfdc2bd",
+    "changed_files": {
+      "internal/controller/stage_task_activation_expiry.go": "bc92b8821adfac4b231071659aea4c17606f7fe88f86a09ca255997f72958d82",
+      "internal/controller/stage_task_activation_expiry_api_test.go": "c9547e7ad2d67af3c8e6da22336a0760abfa0e0784bebb1f38ce08b74856afa3",
+      "internal/controller/stage_task_activation_expiry_test.go": "4272a011da70ca3743e00a819ae6c48af3731bd2909da6e00d86a74f023dfa5d",
+      "internal/controller/stage_task_completion.go": "d2c433263bb6e917122959c94e14411dd4355acc069902c56d2477b527f1d48c",
+      "internal/controller/stage_task_dispatch_reconcile.go": "e126a931275fdd45d6d89ab09c98f54f1dc96c029d8508d7073b04464861712d",
+      "internal/controller/stage_task_executor_admission_measurement_test.go": "efe202dd4b9779eb1bdb80a26aa71aee2373a3d833199f017c9854f6285c65ab",
+      "internal/controller/stage_task_job_start.go": "3c490d7f586cfb58a9d0ddd5e3b92e77ae378788cda386cfbce7a96b3784af1d",
+      "internal/controller/stage_task_job_start_test.go": "385266c8d43058e4d01673b702a599809c9d9c9669435a38e6b2f6cc81b0ea9d",
+      "internal/controller/stage_task_read_probe_test.go": "b26255655b68c667c0d72cfb42173e505c27b0a73f39c1121f1d9b3139c95777"
+    },
+    "final_tracked_input_file_count": 4138,
+    "final_invocation_manifests": 17
+  },
+  "behavior": {
+    "activation_window_seconds": 300,
+    "original_clock": "StageTaskExecution.DispatchStartedAt",
+    "guards": "Before costly admission and again after Check/fence immediately before activation",
+    "cleanup": "Routes original expiry before new admission; AcquireForCleanup Lease, retained native input/output absence, original accounting obligation, exact Job UID/resourceVersion and bounded unambiguous Pod absence",
+    "unknown_before_stop": true,
+    "settlement": "Existing stopped-work proof, conservative original reservation charge, unique acknowledgement/archive; late work and lost responses remain recoverable",
+    "token_renewed": false,
+    "job_replaced": false,
+    "limits_extended": false
+  },
+  "proof": {
+    "manifest_sha256": "3695a5c0f57920cf98feb007aa9edc707c2343d70f26e17ecd3f245e5a33043c",
+    "private_artifacts_authenticated": 358,
+    "executor_summary_original_sha256": "f0db45ba104bc9d59c2c27c115170f79a4dee3c4d2d584599925f41cfc3fde4a",
+    "supported_api_red": {
+      "executed": 2,
+      "passed": 0,
+      "failed": 2
+    },
+    "final_mutation": {
+      "scope": "Read-only overlay of original starter, completion and dispatch wiring; unused new helper and final tests retained; not wholly original source",
+      "unit_failed": 6,
+      "unit_control_passed": 5,
+      "api_passed": 0,
+      "api_failed": 2
+    },
+    "invalid_attempts": "Missing fake Lease UID invalidates initial completion RED failures; compilation/schema/status-order/stale-pointer failures retained and excluded from assertion proof",
+    "joined_error_regression": "Initial Task gate exposes hidden combined LeaseBusy cleanup error; original wiring focused control passes; exact-sentinel correction passes focus and full Task gate",
+    "aborted_gates": "Scheduler exit143 and interrupted Stage/controller logs retained without PASS"
+  },
+  "final_gates": {
+    "lint-fix-qualified": {
+      "name": "lint-fix-qualified",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "make",
+        "-o",
+        "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor/bin/golangci-lint",
+        "lint-fix",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor/bin"
+      ],
+      "exit": 0,
+      "seconds": 154.33724188804626,
+      "top_level_go_passes": 0,
+      "top_level_go_failures": [],
+      "subtest_passes": 0,
+      "ginkgo_summaries": [],
+      "skips": [],
+      "log_sha256": "53936bb713d204ce6481d35c91f6c147d03ab33e8b36422839ceb25ef982e0d8",
+      "successful_package_results": 0,
+      "cached_successful_package_results": 0
+    },
+    "make-test-qualified": {
+      "name": "make-test-qualified",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "make",
+        "-o",
+        "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor/bin/controller-gen",
+        "-o",
+        "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor/bin/setup-envtest",
+        "test",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor/bin"
+      ],
+      "exit": 0,
+      "seconds": 116.15209293365479,
+      "top_level_go_passes": 0,
+      "top_level_go_failures": [],
+      "subtest_passes": 0,
+      "ginkgo_summaries": [],
+      "skips": [],
+      "log_sha256": "f0505b6dda93d4d769708cdacbd090e56bd2b20220e88c39e18a42ce08bcdc95",
+      "successful_package_results": 45,
+      "cached_successful_package_results": 42
+    },
+    "task-protocol": {
+      "name": "task-protocol",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "make",
+        "test-controller-task-protocol",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor/bin"
+      ],
+      "exit": 0,
+      "seconds": 74.03544974327087,
+      "top_level_go_passes": 64,
+      "top_level_go_failures": [],
+      "subtest_passes": 281,
+      "ginkgo_summaries": [],
+      "skips": [
+        "--- SKIP: TestStageTaskExecutorAdmissionCapturedDiagnostic (0.00s)"
+      ],
+      "log_sha256": "dc3fdea3b105cd6bb6bdf4bd252a8aa8cdad8005f34f2a7049f81c17c31d717e",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    },
+    "controller-stage-protocol": {
+      "name": "controller-stage-protocol",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "make",
+        "test-controller-stage-protocol",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor/bin"
+      ],
+      "exit": 0,
+      "seconds": 266.16343092918396,
+      "top_level_go_passes": 61,
+      "top_level_go_failures": [],
+      "subtest_passes": 176,
+      "ginkgo_summaries": [],
+      "skips": [],
+      "log_sha256": "9626820675182c902a61e0afe9711b03d8d5af5dc20e29c0fcfa32d3a3ea4815",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    },
+    "stage-protocol": {
+      "name": "stage-protocol",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "make",
+        "test-stage-protocol",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor/bin"
+      ],
+      "exit": 0,
+      "seconds": 787.9257919788361,
+      "top_level_go_passes": 299,
+      "top_level_go_failures": [],
+      "subtest_passes": 1453,
+      "ginkgo_summaries": [],
+      "skips": [
+        "--- SKIP: TestOutcomeOutputWorkerWireRoundTrip (0.93s)"
+      ],
+      "log_sha256": "5b1a2b61de8fa65c3bf4d9affe978319cc3894632dff5a6ead21a797accdb741",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    },
+    "native-git-protocol": {
+      "name": "native-git-protocol",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "make",
+        "test-native-git-protocol",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor/bin"
+      ],
+      "exit": 0,
+      "seconds": 131.61304998397827,
+      "top_level_go_passes": 76,
+      "top_level_go_failures": [],
+      "subtest_passes": 97,
+      "ginkgo_summaries": [],
+      "skips": [],
+      "log_sha256": "e80f5add39ed97943fde020eb04acd7ffc5e8a6e283b1251d72b4de9ae454981",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    },
+    "financial-protocol": {
+      "name": "financial-protocol",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "make",
+        "test-financial-protocol",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor/bin"
+      ],
+      "exit": 0,
+      "seconds": 40.42061185836792,
+      "top_level_go_passes": 9,
+      "top_level_go_failures": [],
+      "subtest_passes": 33,
+      "ginkgo_summaries": [],
+      "skips": [],
+      "log_sha256": "bbc7f5a774f7d9effce8072b9cd5fed5c5a15aa975b8be4acec68d9badb1559c",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    },
+    "no-aggregates": {
+      "name": "no-aggregates",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "make",
+        "verify-no-aggregates"
+      ],
+      "exit": 0,
+      "seconds": 0.7258541584014893,
+      "top_level_go_passes": 0,
+      "top_level_go_failures": [],
+      "subtest_passes": 0,
+      "ginkgo_summaries": [],
+      "skips": [],
+      "log_sha256": "fedc4750cb5a4dc465d61e802af1b707ed669a77ca76144854c04aa7c557a4a2",
+      "successful_package_results": 0,
+      "cached_successful_package_results": 0
+    },
+    "authority": {
+      "name": "authority",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "go",
+        "test",
+        "./internal/budget/...",
+        "./internal/credproxy/...",
+        "./internal/dispatch/podjob/...",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "exit": 0,
+      "seconds": 62.576228857040405,
+      "top_level_go_passes": 381,
+      "top_level_go_failures": [],
+      "subtest_passes": 1034,
+      "ginkgo_summaries": [],
+      "skips": [],
+      "log_sha256": "2e2d92192eea32c37f74f30397029fd4ff265fbac9e6a602d1525c0774335821",
+      "successful_package_results": 3,
+      "cached_successful_package_results": 0
+    },
+    "full-api": {
+      "name": "full-api",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "make",
+        "test-controller-api",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor/bin"
+      ],
+      "exit": 0,
+      "seconds": 981.9839820861816,
+      "top_level_go_passes": 1,
+      "top_level_go_failures": [],
+      "subtest_passes": 0,
+      "ginkgo_summaries": [
+        "Ran 460 of 460 Specs in 966.861 seconds",
+        "SUCCESS! -- 460 Passed | 0 Failed | 0 Pending | 0 Skipped"
+      ],
+      "skips": [],
+      "log_sha256": "b8cfc1c70385ce1f1dc213ee2b9d89e0ae611aac948381649369c04a281d1778",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    },
+    "race-task": {
+      "name": "race-task",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./internal/controller/...",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "-run",
+        "^TestStageTask"
+      ],
+      "exit": 0,
+      "seconds": 391.88115787506104,
+      "top_level_go_passes": 64,
+      "top_level_go_failures": [],
+      "subtest_passes": 281,
+      "ginkgo_summaries": [],
+      "skips": [
+        "--- SKIP: TestStageTaskExecutorAdmissionCapturedDiagnostic (0.00s)"
+      ],
+      "log_sha256": "488739cfbaf42ce9f61e0da60169856dac3c329c62a777c6799c63625363f682",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    },
+    "race-api": {
+      "name": "race-api",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./internal/controller/...",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "-run",
+        "^TestControllers$",
+        "-ginkgo.v",
+        "-ginkgo.focus=Stage Task executor activation expiry|Stage Task Job binding through the API|handles Task dispatch through Project reconciliation"
+      ],
+      "exit": 0,
+      "seconds": 161.19107484817505,
+      "top_level_go_passes": 1,
+      "top_level_go_failures": [],
+      "subtest_passes": 0,
+      "ginkgo_summaries": [
+        "Ran 5 of 460 Specs in 136.611 seconds",
+        "SUCCESS! -- 5 Passed | 0 Failed | 0 Pending | 455 Skipped"
+      ],
+      "skips": [],
+      "log_sha256": "ca9a776c8be3ae2d11d53ee5169a3a78d40ac81da3dd6fd9418a83ece6755385",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    },
+    "race-native-lease": {
+      "name": "race-native-lease",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./internal/stage/...",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "-run",
+        "^Test(Native|Task|AdmissionLease|CleanupLease)"
+      ],
+      "exit": 0,
+      "seconds": 598.0062961578369,
+      "top_level_go_passes": 62,
+      "top_level_go_failures": [],
+      "subtest_passes": 592,
+      "ginkgo_summaries": [],
+      "skips": [],
+      "log_sha256": "a3107fbb458f258275150ecab8a04d6801de69e91650dcf7e9da0be10e3f681f",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    },
+    "race-authority": {
+      "name": "race-authority",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./internal/budget/...",
+        "./internal/credproxy/...",
+        "./internal/dispatch/podjob/...",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "exit": 0,
+      "seconds": 287.37082695961,
+      "top_level_go_passes": 381,
+      "top_level_go_failures": [],
+      "subtest_passes": 1034,
+      "ginkgo_summaries": [],
+      "skips": [],
+      "log_sha256": "0be28c16977b9a7972a9f61e8bdf6799df2c4dd2830b95cc69038aa75bdbb492",
+      "successful_package_results": 3,
+      "cached_successful_package_results": 0
+    },
+    "admission-after-wrapped-1": {
+      "name": "admission-after-wrapped-1",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "go",
+        "test",
+        "./internal/controller/...",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "-run",
+        "^TestControllers$",
+        "-ginkgo.v",
+        "-ginkgo.focus=handles Task dispatch through Project reconciliation",
+        "-o",
+        "/tmp/tide-task-executor-activation-20261012/admission-after-wrapped-1.test",
+        "-cpuprofile",
+        "/tmp/tide-task-executor-activation-20261012/admission-after-wrapped-1.cpu",
+        "-covermode=count",
+        "-coverpkg=./internal/controller,./internal/stage,./internal/budget,./internal/dispatch/podjob",
+        "-coverprofile",
+        "/tmp/tide-task-executor-activation-20261012/admission-after-wrapped-1.cover"
+      ],
+      "exit": 0,
+      "seconds": 131.7487280368805,
+      "top_level_go_passes": 1,
+      "top_level_go_failures": [],
+      "subtest_passes": 0,
+      "ginkgo_summaries": [
+        "Ran 1 of 460 Specs in 58.078 seconds",
+        "SUCCESS! -- 1 Passed | 0 Failed | 0 Pending | 459 Skipped"
+      ],
+      "skips": [],
+      "log_sha256": "58d2e9e4b6aadf440f57cacd70863dbfeeb8530ed945f9d7164394d952398128",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    },
+    "admission-after-unwrapped-1": {
+      "name": "admission-after-unwrapped-1",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "go",
+        "test",
+        "./internal/controller/...",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "-run",
+        "^TestControllers$",
+        "-ginkgo.v",
+        "-ginkgo.focus=handles Task dispatch through Project reconciliation",
+        "-o",
+        "/tmp/tide-task-executor-activation-20261012/admission-after-unwrapped-1.test",
+        "-cpuprofile",
+        "/tmp/tide-task-executor-activation-20261012/admission-after-unwrapped-1.cpu"
+      ],
+      "exit": 0,
+      "seconds": 113.23846197128296,
+      "top_level_go_passes": 1,
+      "top_level_go_failures": [],
+      "subtest_passes": 0,
+      "ginkgo_summaries": [
+        "Ran 1 of 460 Specs in 58.320 seconds",
+        "SUCCESS! -- 1 Passed | 0 Failed | 0 Pending | 459 Skipped"
+      ],
+      "skips": [],
+      "log_sha256": "e94f462400ed0852445a95ff7335c6e49e69e3544266dd9fce6d7c5d94fe141d",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    },
+    "capture-after": {
+      "name": "capture-after",
+      "cwd": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "command": [
+        "go",
+        "test",
+        "./internal/controller/...",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "-run",
+        "^TestStageTaskExecutorAdmissionCapturedDiagnostic$"
+      ],
+      "exit": 0,
+      "seconds": 27.245773792266846,
+      "top_level_go_passes": 1,
+      "top_level_go_failures": [],
+      "subtest_passes": 0,
+      "ginkgo_summaries": [],
+      "skips": [],
+      "log_sha256": "a1fcebe2c8662156f2d5567e72f17e2c09cb2b25260bcc0b631de02140c97d6e",
+      "successful_package_results": 1,
+      "cached_successful_package_results": 0
+    }
+  },
+  "diagnostics": {
+    "samples": {
+      "admission-after-unwrapped-1": {
+        "api_event_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "elapsed_seconds": [
+          0.227413821,
+          0.021798267,
+          0.176127766,
+          1.701491886,
+          0.97747874,
+          1.449277213,
+          1.42119904,
+          3.462759109,
+          1.736733804,
+          1.783943549,
+          0.077905614,
+          0.773087673,
+          0.20992637
+        ],
+        "failed": [
+          false,
+          true,
+          false,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false
+        ],
+        "native_exact_per_callback_timing_available": false,
+        "samples": 13,
+        "sha256": "45f0c349bb587e9620537b958ece94c3699f4300273e90d9af1de0dd9c9e9ffe"
+      },
+      "admission-after-wrapped-1": {
+        "api_event_counts": [
+          45,
+          4,
+          41,
+          380,
+          233,
+          370,
+          365,
+          864,
+          455,
+          460,
+          20,
+          131,
+          43
+        ],
+        "elapsed_seconds": [
+          0.238714886,
+          0.021715834,
+          0.168643,
+          1.718001962,
+          0.950026663,
+          1.5363582550000001,
+          1.4979876810000001,
+          3.65162416,
+          1.846526743,
+          1.870764437,
+          0.078279291,
+          0.588381225,
+          0.220807681
+        ],
+        "failed": [
+          false,
+          true,
+          false,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false
+        ],
+        "native_exact_per_callback_timing_available": false,
+        "samples": 13,
+        "sha256": "57fa991607ec52bdd5b685656f76ca738d560ca81ad5acfa39f4063fb9bff9e1"
+      },
+      "admission-before-unwrapped-1": {
+        "api_event_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "elapsed_seconds": [
+          0.241101793,
+          0.021385022,
+          0.165993751,
+          1.679497203,
+          0.922582659,
+          1.694531938,
+          1.702727814,
+          3.710632126,
+          1.8813727070000001,
+          1.9211231949999998,
+          0.085813246,
+          0.688136791,
+          0.209047707
+        ],
+        "failed": [
+          false,
+          true,
+          false,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false
+        ],
+        "native_exact_per_callback_timing_available": false,
+        "samples": 13,
+        "sha256": "49fb14c1e499b5d6402dd73defc06957ca12444b1c49bd30ed6d1b9917a67717"
+      },
+      "admission-before-wrapped-1": {
+        "api_event_counts": [
+          45,
+          4,
+          41,
+          380,
+          233,
+          370,
+          365,
+          864,
+          455,
+          460,
+          20,
+          131,
+          43
+        ],
+        "elapsed_seconds": [
+          0.250417572,
+          0.021572135,
+          0.181842536,
+          1.821241776,
+          1.163017429,
+          1.6737634890000002,
+          1.5415966559999998,
+          3.817419418,
+          1.954524253,
+          1.8715774170000001,
+          0.082308932,
+          0.646181679,
+          0.248569185
+        ],
+        "failed": [
+          false,
+          true,
+          false,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false
+        ],
+        "native_exact_per_callback_timing_available": false,
+        "samples": 13,
+        "sha256": "6cddea8d19952b4f885a3605ac602e105efb44bc6a747ed8a67aecdec7eca061"
+      }
+    },
+    "fixture_provenance": {
+      "api_expiry_fixture": {
+        "changes": "10-minute-old original attempt fixture clocks published through ordered CEL-supported status updates, actual API Job UID; removed parent; missing new-worker configuration; test lost-status response",
+        "fixture": "schema-only envtest protected Task/Project; native cleanup-input fixture"
+      },
+      "genuine_capture": {
+        "adapter": "fake typed API snapshot reads; no original key or Secret accessed",
+        "changes": "none to original capture identities, clocks, credentials or native catalog",
+        "token_expiry": "real now; expiry-before-MAC diagnostic only"
+      },
+      "synthetic_full_admission": {
+        "changes": "envtest API-assigned identities, current requested/reserved/dispatch clocks, generated retained Git fixture, fake Job executor/no Pod, test-only signing key and minted test token, fixture Secret/PVC metadata, fixture worker readiness/bypass controls and lost-response faults",
+        "fixture": "existing handles Task dispatch through Project reconciliation Ginkgo composition",
+        "measurement": "ordered synchronous Client/readers/status stack witnesses; unwrapped control retains concrete filesystem storer",
+        "native_exact_per_callback_times": "unavailable; CPU profile and aggregate count coverage; fixture setup included"
+      },
+      "unit_expiry_fixture": {
+        "changes": "historical requested/reserved/dispatch clocks; fake API object and Lease identity interceptor; synthetic Job/PVC-free transport and reservation250; no live credentials or parent",
+        "fixture": "retained Task cleanup-input fixture"
+      }
+    },
+    "native_timing_per_independent_callback_available": false,
+    "complete_per_callback_measurement_requirement_fulfilled": false,
+    "measurement_limits": [
+      "13 synthetic reconciliation episodes per wrapped/unwrapped before/after scenario; current fixtures and expected rejection/error paths",
+      "Before/after modes paired under uncontrolled concurrent local load; no statistical latency or deployed speed claim",
+      "Synchronous Client/CompletionReader/EndpointReader/status events and stack witnesses; overlapping stack counts are not independent callback counts",
+      "Whole-scenario CPU/count coverage includes fixture setup, check lane and completion; background Lease/manager work not separated",
+      "Native subset wrappers change concrete storer type and may add catalog checks",
+      "Ginkgo rejects count3 before execution; supported samples use count1",
+      "Genuine expired token replay uses separate test key; expiry checked before MAC, so original signature remains unauthenticated",
+      "Original Starter rejecting diagnostics exist only after; not a paired before/after original Starter comparison"
+    ],
+    "performance_changes": "Deferred"
+  },
+  "original_runtime": {
+    "result_sha256": "bffb6ee01b2b80e88553ad68ecde819c38660bd6768a28304109c1606fe7c0ae",
+    "snapshot_sha256": "04a901842fc20c5d6ef14f6231490ce50c19fe79f835f06dd70187c37e9bfa58",
+    "native_archive_sha256": "34597798209ced6f7a889f45fb00ad2b0f7c76f99530164d6e8b5570e5347657",
+    "status": "FAIL unchanged",
+    "A02": "FAIL",
+    "root_project_accepted": false,
+    "fresh_runtime_started": false,
+    "native_export_limits": "Stable refs do not prove orphan-object stability or API-instant equality"
+  },
+  "environment_deviation": {
+    "shared_linter_reinstalled": true,
+    "paths": [
+      "/Users/justinsearles/Projects/tide/bin/golangci-lint",
+      "/Users/justinsearles/Projects/tide/bin/golangci-lint-v2.11.4"
+    ],
+    "original_bytes_authenticated": false,
+    "original_backup_available": false,
+    "original_tool_preservation_claimed": false,
+    "after_hashes": {
+      "golangci-lint": "aa7038e757fcf44d92c9292989f2b648990593227c989a380e20bf6742563ddc",
+      "golangci-lint-v2.11.4": "46b5036696375421bb45c5c05d89d19479ad8f253e6243e21cdcb281e90fd1d6"
+    },
+    "remaining_make_calls": "Owned copied tools and read-only installed envtest assets",
+    "ignored_embed_fixture": "Existing copy-only make demo-fixture target used; private hashes retained"
+  },
+  "open_qualification": [
+    "Full A01\u2013A19",
+    "Original A02 runtime FAIL",
+    "Different-depth independent concurrency",
+    "Native root/Project acceptance with exact financial/history authority",
+    "Accepted browser/session reliability and growing live streams",
+    "Representative coding",
+    "Optional Python worker wire skipped",
+    "Six historical Outcome race failures remain unverified; focused race selection does not qualify full Outcome race",
+    "Exact native per-callback measurements unavailable"
+  ],
+  "follow_up_hypothesis": "Verify actual retained-manager watch namespaces versus leader-election namespaces; unverified and no causal claim",
+  "runtime_mutations_in_this_task": false,
+  "parent_integration": {
+    "pass": true,
+    "commit": "3046d614f654a7bdad4da888c1c61b090c86ca5a",
+    "parents": [
+      "214356f4083f32f34d1c4f26703f8b06935f46b7",
+      "1379b674b9f9dcb8eb23821275a4832d3bfdc2bd"
+    ],
+    "all_4138_committed_files_equal_final_tested_inputs": true,
+    "all_nine_changed_working_files_equal_tested_inputs": true,
+    "normal_merge_exit": 0,
+    "merge_hook_output": "No hook execution output reported; hooks not bypassed",
+    "protected_dirty_files": "Independently verified separately",
+    "focused_rerun_needed": false,
+    "reason": "No integrated source inputs changed; completed source gates authenticated"
+  },
+  "preservation": {
+    "original_result_and_capture_unchanged": true,
+    "protected_dirty_files": "Parent authenticated exact three original hashes",
+    "tool_preservation": "Cannot authenticate pre-deviation lint bytes",
+    "live_runtime_preservation": "No build/import/deploy/admission/observer/old workload/storage/settings operations; no independent all-live-spec resnapshot in this source-only task",
+    "ignored_embed_inputs_equal": true
+  },
+  "parent_review": {
+    "pass": true,
+    "receipt_sha256": "1d887a74e633e6afdb0f7fe95c3bd502eeedb54efdd20926a30c5adbd385fe8e",
+    "manifest_artifacts": 358,
+    "17_final_input_manifests_independently_equal": true
+  },
+  "owned_cleanup": {
+    "ok": true,
+    "method": "Manifest-scoped direct Git cleanup after authenticated prior merge",
+    "sdk_attempt": "Retained ok:false/base_mismatch: SDK requires merge-base HEAD/worker == original base and cannot handle an already-merged branch",
+    "original_manifest_unchanged": true,
+    "identity": {
+      "agent_id": "/root/gsd_l54_executor",
+      "worktree_path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-l54-executor",
+      "branch": "worktree-agent-261012-l54-executor",
+      "expected_base": "214356f4083f32f34d1c4f26703f8b06935f46b7"
+    },
+    "guarded_original_base_ancestor": true,
+    "guarded_worker_tip_ancestor_and_identical_parent_tree": true,
+    "no_dirty_or_untracked_files": true,
+    "summary_rescued": true,
+    "worktree_and_branch_absent": true
+  }
+}

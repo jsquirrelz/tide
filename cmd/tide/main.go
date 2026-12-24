@@ -21,17 +21,19 @@ limitations under the License.
 // ~/.kube/config -> in-cluster ServiceAccount). There is no local cache, no
 // `tide login`, and no `kubectl tide`-only configuration file.
 //
-// Verbs (D-C3, final v1.0 set):
+// Verbs:
 //
 //	tide apply           — server-side apply wrapper around kubectl apply
-//	tide watch           — long-running list+watch printing live status
-//	tide tail            — pod-log stream (stub here; plan 04-08)
-//	tide approve         — clear level- or wave-pause annotation (stub here; plan 04-08)
-//	tide reject          — halt a Project (stub here; plan 04-08)
-//	tide cancel          — destructive cascade (stub here; plan 04-08)
-//	tide resume          — clear reject annotation (stub here; plan 04-08)
-//	tide inspect-wave    — tabular Task render
-//	tide artifact-get    — fetch PVC artifact via apiserver pod-exec proxy
+//	tide stage-import    — review or create a committed Stage import
+//	tide watch           — long-running poll printing live Stage status
+//	tide tail            — pod-log stream for a Task
+//	tide approve         — approve an exact Stage revision or SystemExperiment
+//	tide reject          — halt a Project
+//	tide cancel          — destructive cascade
+//	tide resume          — release an exact Stage verification hold
+//	tide cull            — end a Stage revision or hold a Stage Task
+//	tide rescope         — replace a Stage revision
+//	tide artifact-get    — fetch PVC artifact via an inspector pod
 //	tide describe-budget — render Project budget status
 //
 // Pitfall 25 mitigation: rootCmd.ExecuteContext receives a signal.NotifyContext
@@ -72,7 +74,7 @@ func newRootCmd() *cobra.Command {
 		Use:   filepath.Base(os.Args[0]),
 		Short: "Manage TIDE Projects on Kubernetes",
 		Long: "tide is the operator CLI for TIDE — Topologically-Indexed Dependency Execution. " +
-			"Apply Projects, watch progress, inspect waves, fetch artifacts, and govern gates without leaving the terminal.",
+			"Apply Projects, watch progress, fetch artifacts, and govern Stage revisions without leaving the terminal.",
 		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: false,

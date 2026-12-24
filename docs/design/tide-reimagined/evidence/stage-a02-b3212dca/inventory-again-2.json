@@ -1,0 +1,17 @@
+{
+  "steps": [],
+  "errors": [
+    "AssertionError roster.mjs:95"
+  ],
+  "visible": [
+    "explorer",
+    "workflow",
+    "agents",
+    "logs",
+    "activity",
+    "budget"
+  ],
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}

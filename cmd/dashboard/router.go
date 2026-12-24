@@ -35,8 +35,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dashboardapi "github.com/jsquirrelz/tide/cmd/dashboard/api"
-	"github.com/jsquirrelz/tide/cmd/dashboard/gitfetch"
 	"github.com/jsquirrelz/tide/cmd/dashboard/hub"
+	"github.com/jsquirrelz/tide/internal/budget"
 )
 
 // Dependencies is the injection surface for RegisterRoutes. cmd/dashboard
@@ -44,13 +44,16 @@ import (
 // the embedded SPA filesystem; tests build one with a fake client + nil
 // hub to assert route-table shape (zero-mutation guard).
 type Dependencies struct {
+	StageWorkspaceRoot string
+	// BudgetDefaults mirrors the manager installation flags; nil means unknown.
+	BudgetDefaults *budget.Defaults
 	// Client is the controller-runtime client backed by the informer cache.
 	// Per D-D2 the dashboard SA has read-only RBAC; this client is the
 	// dashboard's source of truth for all reads.
 	Client client.Client
 
-	// JobsReader is the DIRECT (non-cached) reader the ProjectsHandler's
-	// spend-index build Lists Jobs through (Phase 62 WR-01). main.go passes
+	// JobsReader is the DIRECT (non-cached) reader the dispatch, activity,
+	// budget and artifact reads List Jobs through (Phase 62 WR-01). main.go passes
 	// mgr.GetAPIReader(); a cache-backed Jobs List would lazily start a Jobs
 	// informer that can never sync under an RBAC regression, wedging the
 	// cache-sync-gated probes on :8081. Nil (tests) falls back to Client.
@@ -87,12 +90,6 @@ type Dependencies struct {
 	// views without Prometheus. Graceful degradation is first-class.
 	PrometheusEndpoint string
 
-	// Store is the gitfetch artifact cache (plan 37-03) backing the node
-	// artifacts endpoint (DASH-01). The ArtifactsHandler is registered only
-	// when Client, Clientset, AND Store are all non-nil; tests pass nil to
-	// skip the /nodes/{kind}/{name}/artifacts route.
-	Store *gitfetch.Store
-
 	// TelemetryEnabled mirrors the chart's prometheus.enabled toggle (Phase
 	// 38 TELEM-03 / D-14). main.go resolves it from the PROMETHEUS_ENABLED
 	// env (falling back to PROM_ENDPOINT presence for legacy charts) and the
@@ -113,19 +110,24 @@ type Dependencies struct {
 // the resulting route tree at test time and fails the build on any
 // non-GET method.
 //
-// Route table (Wave 5 + phase-02 PromQL proxy inventory + plan 26-04):
+// Route table. Every Project-scoped read serves only Stage Projects
+// (spec.topologyMode: stages); a legacy-topology Project is refused with 422.
 //
 //	GET /healthz                              — process liveness
 //	GET /readyz                               — process readiness
 //	GET /api/v1/projects                      — list
 //	GET /api/v1/projects/{name}               — single
 //	GET /api/v1/projects/{name}/events        — SSE project events (plan 04-11)
-//	GET /api/v1/projects/{name}/execution-dag — global execution DAG (plan 26-04, D-07)
+//	GET /api/v1/projects/{name}/dispatches    — Stage dispatch inventory
+//	GET /api/v1/projects/{name}/scopes        — Stage scope membership
+//	GET /api/v1/projects/{name}/activity      — retained domain Events
+//	GET /api/v1/projects/{name}/budget        — Stage accounting snapshot
+//	GET /api/v1/projects/{name}/workflow      — Stage Task execution topology
+//	GET /api/v1/projects/{name}/inspector     — Stage scope inspection
 //	GET /api/v1/projects/{name}/settings      — redacted project settings (plan 37-07, DASH-03)
-//	GET /api/v1/plans/{name}                  — single plan + task cards (plan 04-17)
-//	GET /api/v1/tasks/{name}                  — rich task detail (plan 04-17)
+//	GET /api/v1/projects/{name}/dispatch-log  — SSE exact-dispatch pod-log
 //	GET /api/v1/tasks/{name}/log              — SSE pod-log (plan 04-11)
-//	GET /api/v1/nodes/{kind}/{name}/artifacts — node planning artifacts (plan 37-07, DASH-01)
+//	GET /api/v1/nodes/{kind}/{name}/artifacts — pinned Stage artifacts (plan 37-07, DASH-01)
 //	GET /api/v1/query                         — PromQL instant query proxy (Q1, plan-02)
 //	GET /api/v1/query_range                   — PromQL range query proxy (Q1, plan-02)
 //	GET /api/v1/config                        — telemetry-enabled flag (Phase 38 TELEM-03)
@@ -156,37 +158,22 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 	r.Get("/readyz", processReadyzHandler)
 
 	// API surface — DASH-05: GET-only. Plan 04-11 added the project-scoped
-	// SSE events endpoint and the per-task pod-log SSE endpoint. Plan
-	// 04-17 added /api/v1/plans/{name} + /api/v1/tasks/{name} (the
-	// rich-detail GETs the SSE projection cannot carry).
+	// SSE events endpoint and the per-task pod-log SSE endpoint.
 	ph := &dashboardapi.ProjectsHandler{
-		Client:     deps.Client,
-		JobsReader: deps.JobsReader,
-		Log:        deps.Log,
-	}
-	plansHandler := &dashboardapi.PlansHandler{
 		Client: deps.Client,
 		Log:    deps.Log,
 	}
-	execDagHandler := &dashboardapi.ExecutionDAGHandler{
-		Client: deps.Client,
-		Log:    deps.Log,
-	}
-	tasksHandler := &dashboardapi.TasksHandler{
-		Client:    deps.Client,
-		Clientset: deps.Clientset, // MAY be nil — TasksHandler tolerates.
-		Log:       deps.Log,
+	dispatchesHandler := &dashboardapi.DispatchesHandler{
+		Client: deps.Client, JobsReader: deps.JobsReader, BudgetDefaults: deps.BudgetDefaults,
+		StageWorkspaceRoot: deps.StageWorkspaceRoot,
 	}
 	var eh *dashboardapi.EventsHandler
 	if deps.Hub != nil {
 		// WR-01 fix: pass the read-only client so the handler can do a
 		// project-existence pre-check before promoting the response to
 		// SSE framing.
-		// 15-06: pass the same client as a cache-backed reader so the handler
-		// emits an initial waves.snapshot frame on subscribe (UI-SPEC C3).
 		eh = dashboardapi.NewEventsHandler(deps.Hub, deps.Log,
-			dashboardapi.WithClient(deps.Client),
-			dashboardapi.WithCacheReader(deps.Client))
+			dashboardapi.WithClient(deps.Client))
 	}
 	var lh *dashboardapi.LogsHandler
 	if deps.Clientset != nil {
@@ -201,16 +188,15 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 			Log:    deps.Log,
 		}
 	}
-	// ArtifactsHandler (plan 37-07, DASH-01) — needs the CR client, a typed
-	// clientset (fetch-time git creds Secret read), AND the gitfetch Store.
-	// Registered only when all three are present (mirrors the lh/eh pattern).
+	// ArtifactsHandler (plan 37-07, DASH-01) — reads pinned Stage artifacts
+	// from the retained workspace mount; needs only the CR client.
 	var ah *dashboardapi.ArtifactsHandler
-	if deps.Client != nil && deps.Clientset != nil && deps.Store != nil {
+	if deps.Client != nil {
 		ah = &dashboardapi.ArtifactsHandler{
-			Client:    deps.Client,
-			Clientset: deps.Clientset,
-			Store:     deps.Store,
-			Log:       deps.Log,
+			StageWorkspaceRoot: deps.StageWorkspaceRoot,
+			JobsReader:         deps.JobsReader,
+			Client:             deps.Client,
+			Log:                deps.Log,
 		}
 	}
 	// PromQL proxy handler (Q1: proxy, not a second browser datasource).
@@ -232,9 +218,12 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/projects", ph.List)
 		r.Get("/projects/{name}", ph.Get)
-		r.Get("/projects/{name}/execution-dag", execDagHandler.Get)
-		r.Get("/plans/{name}", plansHandler.Get)
-		r.Get("/tasks/{name}", tasksHandler.Get)
+		r.Get("/projects/{name}/dispatches", dispatchesHandler.Get)
+		r.Get("/projects/{name}/scopes", dispatchesHandler.GetScopes)
+		r.Get("/projects/{name}/activity", dispatchesHandler.GetActivity)
+		r.Get("/projects/{name}/budget", dispatchesHandler.GetBudget)
+		r.Get("/projects/{name}/workflow", dispatchesHandler.GetWorkflow)
+		r.Get("/projects/{name}/inspector", dispatchesHandler.GetInspector)
 		if sh != nil {
 			r.Get("/projects/{name}/settings", sh.Get)
 		}
@@ -246,6 +235,8 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 		}
 		if lh != nil {
 			r.Get("/tasks/{name}/log", lh.ServeHTTP)
+			dispatchLogs := &dashboardapi.DispatchLogsHandler{Inventory: dispatchesHandler, Logs: lh}
+			r.Get("/projects/{name}/dispatch-log", dispatchLogs.ServeHTTP)
 		}
 		// PromQL proxy routes — always registered per DASH-05 (GET-only).
 		// Handler self-degrades to {status:unavailable} when endpoint is empty.

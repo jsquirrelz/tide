@@ -35,7 +35,8 @@ ARG TARGETARCH
 WORKDIR /workspace
 COPY go.mod go.mod
 COPY go.sum go.sum
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
+# One download at a time fills the shared module cache; concurrent builds wait for it.
+RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked go mod download
 
 COPY . .
 

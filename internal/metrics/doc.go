@@ -57,7 +57,6 @@ limitations under the License.
 //
 // # Counter / histogram inventory (v1.0)
 //
-//	tide_waves_dispatched_total{project, phase, plan}              counter
 //	tide_tasks_completed_total{project, phase, plan}               counter
 //	tide_tasks_failed_total{project, phase, plan, reason}          counter
 //	tide_dispatch_latency_seconds{level}                           histogram
@@ -79,8 +78,8 @@ limitations under the License.
 // `outcome` for tide_push_jobs_total: {success, leak, lease, auth, internal}
 // — 5 values, bounded.
 //
-// `level` for tide_dispatch_latency_seconds: {milestone, phase, plan, task}
-// — 4 values, bounded (the level dimension is intentional — distinguishing
+// `level` for tide_dispatch_latency_seconds: {stage, task, system}
+// — 3 values, bounded (the level dimension is intentional — distinguishing
 // planner vs. executor latency profiles in Grafana is core to the spec's
 // "planner fans out wide, executor fans out narrow" claim).
 package metrics

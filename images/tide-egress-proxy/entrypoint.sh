@@ -81,4 +81,13 @@ if [ "$#" -gt 0 ]; then
   exec squid "$@"
 fi
 
+# Squid sizes its descriptor table from the open-file limit, about 0.6 KB per
+# descriptor. Container runtimes that leave the limit near 2^30 would have it
+# reserve hundreds of gigabytes and die before listening.
+MAX_OPEN_FILES=65536
+open_files="$(ulimit -n)"
+if [ "${open_files}" = "unlimited" ] || [ "${open_files}" -gt "${MAX_OPEN_FILES}" ]; then
+  ulimit -n "${MAX_OPEN_FILES}"
+fi
+
 exec squid -N -f "${RENDERED}"

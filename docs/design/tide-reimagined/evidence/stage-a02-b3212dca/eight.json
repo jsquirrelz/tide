@@ -1,0 +1,108 @@
+{
+  "scope": "Deterministic legacy and eight-dispatch reads intercepted in Chrome against the shipping SPA. No live API evidence claimed.",
+  "image": "docker.io/library/tide-candidate-dashboard@sha256:c8b40b4b8d613e1ddc3e776e133c8c04de80cd74ae1f2a8be3a2b77694bde0d1",
+  "results": [
+    {
+      "width": 1440,
+      "height": 960,
+      "scroll": 1440,
+      "identity": "project-payments-1",
+      "panes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "sources": [
+        "pod-0",
+        "pod-1",
+        "pod-2",
+        "pod-3",
+        "pod-4",
+        "pod-5",
+        "pod-6",
+        "pod-7"
+      ]
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "scroll": 1280,
+      "identity": "project-payments-1",
+      "panes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "sources": [
+        "pod-0",
+        "pod-1",
+        "pod-2",
+        "pod-3",
+        "pod-4",
+        "pod-5",
+        "pod-6",
+        "pod-7"
+      ]
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scroll": 390,
+      "identity": "project-payments-1",
+      "panes": [
+        "agents"
+      ],
+      "sources": [
+        "pod-0",
+        "pod-1",
+        "pod-2",
+        "pod-3",
+        "pod-4",
+        "pod-5",
+        "pod-6",
+        "pod-7"
+      ]
+    }
+  ],
+  "errors": [],
+  "reads": {
+    "projects": 1,
+    "payments-reliability": 1,
+    "scopes": 1,
+    "dispatches": 1,
+    "activity": 1,
+    "budget": 1
+  },
+  "reachable": [
+    "1440:pod-0",
+    "1440:pod-1",
+    "1440:pod-2",
+    "1440:pod-3",
+    "1440:pod-4",
+    "1440:pod-5",
+    "1440:pod-6",
+    "1440:pod-7",
+    "1280:pod-0",
+    "1280:pod-1",
+    "1280:pod-2",
+    "1280:pod-3",
+    "1280:pod-4",
+    "1280:pod-5",
+    "1280:pod-6",
+    "1280:pod-7",
+    "390:pod-0",
+    "390:pod-1",
+    "390:pod-2",
+    "390:pod-3",
+    "390:pod-4",
+    "390:pod-5",
+    "390:pod-6",
+    "390:pod-7"
+  ]
+}

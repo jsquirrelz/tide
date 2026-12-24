@@ -40,11 +40,8 @@ import (
 //   - handleJobCompletion: reacts to Owns-watch events when the Job reaches terminal
 //     state; reads EnvelopeOut from the PVC.
 //
-// Run is exposed for:
-//  1. Test fixtures that need a single call to drive a Job end-to-end.
-//  2. Phase 3+ planner-dispatch callers that run in a goroutine spawned outside
-//     Reconcile (e.g., the PlanReconciler spawning a planner subagent for the
-//     planning-DAG wave).
+// Run is exposed for test fixtures that need a single call to drive a Job
+// end-to-end; no Stage reconciler calls it.
 type Dispatcher interface {
 	// Run creates the Task's Job (idempotent — AlreadyExists is success), watches it
 	// to terminal state, reads the EnvelopeOut from the per-Project PVC, and returns

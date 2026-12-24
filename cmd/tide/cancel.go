@@ -15,9 +15,9 @@ limitations under the License.
 */
 
 // cancel.go — `tide cancel <project> --force` cobra command + testable seam.
-// Foreground cascade-deletes the Project CRD; K8s GC cascades to children
-// (Milestone/Phase/Plan/Task) via owner refs. PVC cleanup runs via the
-// existing finalizer (CTRL-05, Phase 1).
+// Foreground cascade-deletes the Project CRD; K8s GC cascades to its Stages
+// and Tasks via owner refs. A Project of the removed fixed hierarchy is
+// deleted the same way — deletion is the one action it still supports.
 //
 // Destructive surface — requires explicit --force to avoid accidental
 // invocation. --dry-run prints the deletion scope (project + owner-ref'd
@@ -62,7 +62,7 @@ func cancelRun(
 	}
 
 	if dryRun {
-		return cancelDryRun(ctx, c, ns, projectName, out, errOut)
+		return cancelDryRun(ctx, c, &proj, out, errOut)
 	}
 
 	fmt.Fprintf(errOut, "Deleting project %s (foreground cascade)…\n", projectName)
@@ -81,73 +81,45 @@ func cancelRun(
 	return nil
 }
 
-// cancelDryRun lists owner-ref'd / project-labelled children and prints the
-// deletion scope without performing the Delete. Useful when an operator
-// wants to verify the cascade target before committing.
+// cancelDryRun lists the Project's Stages and Tasks and prints the deletion
+// scope without performing the Delete. Useful when an operator wants to
+// verify the cascade target before committing. Stages and Tasks match on
+// their immutable Project UID; a Task without one (removed fixed hierarchy)
+// matches on the canonical project label.
 //
 // WR-06 fix: errors from c.List MUST be surfaced — silently swallowing
 // (RBAC denial, apiserver timeout) made the operator see zero children
 // for a kind without knowing the listing failed.
-func cancelDryRun(
-	ctx context.Context, c client.Client, ns, projectName string, out, errOut io.Writer,
-) error {
+func cancelDryRun(ctx context.Context, c client.Client, proj *tidev1alpha3.Project, out, errOut io.Writer) error {
 	fmt.Fprintf(out, "tide cancel --dry-run\n")
-	fmt.Fprintf(out, "  namespace: %s\n", ns)
-	fmt.Fprintf(out, "  project: %s\n", projectName)
+	fmt.Fprintf(out, "  namespace: %s\n", proj.Namespace)
+	fmt.Fprintf(out, "  project: %s\n", proj.Name)
 	fmt.Fprintf(out, "  would delete:\n")
-	fmt.Fprintf(out, "    Project/%s\n", projectName)
+	fmt.Fprintf(out, "    Project/%s\n", proj.Name)
 
-	// Enumerate child kinds. Filter by the canonical project label, which is
-	// the universal label-vocabulary stamped by reconcilers (per plan
-	// 04-04/04-07 decisions). Owner-ref filtering would also work but the
-	// label form is consistent with the rest of the CLI.
 	{
-		var list tidev1alpha3.MilestoneList
-		if err := c.List(ctx, &list, client.InNamespace(ns)); err != nil {
-			fmt.Fprintf(errOut, "warning: list Milestones failed (cannot enumerate scope): %v\n", err)
+		var list tidev1alpha3.StageList
+		if err := c.List(ctx, &list, client.InNamespace(proj.Namespace)); err != nil {
+			fmt.Fprintf(errOut, "warning: list Stages failed (cannot enumerate scope): %v\n", err)
 		} else {
 			for i := range list.Items {
-				m := &list.Items[i]
-				if m.Labels[owner.LabelProject] == projectName {
-					fmt.Fprintf(out, "    Milestone/%s\n", m.Name)
-				}
-			}
-		}
-	}
-	{
-		var list tidev1alpha3.PhaseList
-		if err := c.List(ctx, &list, client.InNamespace(ns)); err != nil {
-			fmt.Fprintf(errOut, "warning: list Phases failed (cannot enumerate scope): %v\n", err)
-		} else {
-			for i := range list.Items {
-				p := &list.Items[i]
-				if p.Labels[owner.LabelProject] == projectName {
-					fmt.Fprintf(out, "    Phase/%s\n", p.Name)
-				}
-			}
-		}
-	}
-	{
-		var list tidev1alpha3.PlanList
-		if err := c.List(ctx, &list, client.InNamespace(ns)); err != nil {
-			fmt.Fprintf(errOut, "warning: list Plans failed (cannot enumerate scope): %v\n", err)
-		} else {
-			for i := range list.Items {
-				p := &list.Items[i]
-				if p.Labels[owner.LabelProject] == projectName {
-					fmt.Fprintf(out, "    Plan/%s\n", p.Name)
+				st := &list.Items[i]
+				if st.Spec.ProjectRef.UID == string(proj.UID) {
+					fmt.Fprintf(out, "    Stage/%s\n", st.Name)
 				}
 			}
 		}
 	}
 	{
 		var list tidev1alpha3.TaskList
-		if err := c.List(ctx, &list, client.InNamespace(ns)); err != nil {
+		if err := c.List(ctx, &list, client.InNamespace(proj.Namespace)); err != nil {
 			fmt.Fprintf(errOut, "warning: list Tasks failed (cannot enumerate scope): %v\n", err)
 		} else {
 			for i := range list.Items {
 				tk := &list.Items[i]
-				if tk.Labels[owner.LabelProject] == projectName {
+				ref := tk.Spec.ProjectRef
+				if (ref != nil && ref.UID == string(proj.UID)) ||
+					(ref == nil && tk.Labels[owner.LabelProject] == proj.Name) {
 					fmt.Fprintf(out, "    Task/%s\n", tk.Name)
 				}
 			}
@@ -167,7 +139,7 @@ func newCancelCmd() *cobra.Command {
 		Use:   "cancel <project>",
 		Short: "Destructively cancel a Project (cascade delete)",
 		Long: "tide cancel deletes the Project CRD with foreground propagation; " +
-			"K8s GC cascades to Milestone/Phase/Plan/Task children via owner refs. " +
+			"K8s GC cascades to its Stages and Tasks via owner refs. " +
 			"Requires --force to confirm. Use --dry-run to preview the deletion scope.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

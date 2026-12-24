@@ -18,10 +18,9 @@ limitations under the License.
 // deterministic TraceID derivation from a Project UID, W3C traceparent
 // formatting, and remote-parent extraction. This is the Phase 43 propagation
 // seam (PROP-01/02) — Phase 42 defines and unit-proves these; Phase 43 wires
-// them into Job/reporter env. Imports are LIMITED to stdlib plus
+// them into dispatch Job env. Imports are LIMITED to stdlib plus
 // go.opentelemetry.io/otel/{trace,propagation} — never a Kubernetes API
-// package, never controller-runtime, and never a UUID-parsing dependency
-// (keeps go.mod untouched; wave-1 sibling plan 42-01 owns go.mod).
+// package, never controller-runtime, and never a UUID-parsing dependency.
 package otelai
 
 import (

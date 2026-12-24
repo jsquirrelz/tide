@@ -197,32 +197,17 @@ type TidepoolSpec struct {
 	// +optional
 	Reduce *ReduceSpec `json:"reduce,omitempty"`
 
-	// Rung makes EVERY sibling in this group dispatch at the named rung
-	// (Phase 57 D-01 operator-approved extension, widened by Phase 60
-	// D-02) — but the resulting Role is rung-TYPED, not uniformly
-	// planner: the four planner rungs (project/milestone/phase/plan)
-	// dispatch Role="planner", Level=<rung>, planner caps, so a
-	// shadow-pair sibling exercises the SHIPPED planner path rather than
-	// an executor look-alike; the "task" rung dispatches Role="executor",
-	// Level="task" instead, so a task-rung shadow-pair sibling exercises
-	// the SHIPPED executor path (the "wired but never ran the shipped
-	// path" defect class this milestone exists to stop repeating).
+	// Rung makes EVERY sibling in this group dispatch at the named rung.
+	// Only the "task" rung remains: siblings dispatch Role="executor",
+	// Level="task" and resolve through Levels.Task, so a shadow-pair
+	// sibling exercises the shipped executor path.
 	//
 	// This field sits on the GROUP, deliberately, never on
 	// DispatchOverride: a shadow pair compares two runtimes at ONE rung, so
 	// a cross-rung pair is structurally unrepresentable here rather than
-	// expressible-then-rejected — which is why there is deliberately NO CEL
-	// uniformity rule, and adding one later would be a regression in the
-	// wrong direction.
-	//
-	// Rung names the DISPATCH level, not the config key: a "plan" rung
-	// resolves through Levels.Plan, and a "project" rung through
-	// Levels.Milestone, per levelOverrideKey (internal/controller/
-	// dispatch_helpers.go) — adding a Levels.Project key is the tell that
-	// this convention was misread. The "task" rung resolves through
-	// Levels.Task like an ordinary executor dispatch — no new config key.
+	// expressible-then-rejected.
 	// +optional
-	// +kubebuilder:validation:Enum=project;milestone;phase;plan;task
+	// +kubebuilder:validation:Enum=task
 	Rung string `json:"rung,omitempty"`
 
 	// SiblingOverrides is an optional, index-aligned per-sibling dispatch
@@ -366,17 +351,59 @@ type TournamentRequest struct {
 	Prompt string `json:"prompt,omitempty"`
 }
 
+// TaskStageRef identifies immutable parent revision membership in Stage mode.
+type TaskStageRef struct {
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern="^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+	Name string `json:"name"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	UID string `json:"uid"`
+	// +kubebuilder:validation:Minimum=1
+	Revision int64 `json:"revision"`
+	// +kubebuilder:validation:Pattern="^[a-f0-9]{64}$"
+	PlanDigest string `json:"planDigest"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=64
+	ChildKey string `json:"childKey"`
+}
+
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.culled) || (has(self.culled) && self.culled == oldSelf.culled)",message="cull marker is immutable once set (D-06: culled is terminal; rescope the parent to recover)"
 
 // TaskSpec carries the executor envelope per D-F1 (retired), D-F2.
 // In v1alpha3 the plan-local D-F1 restriction on DependsOn stays retired
 // (retired in the prior schema revision); Tasks may declare dependencies on
 // any node (Task/Plan/Phase/Milestone) in the Project.
+// +kubebuilder:validation:XValidation:rule="has(self.planRef) != has(self.stageRef)",message="exactly one of planRef or stageRef is required"
+// +kubebuilder:validation:XValidation:rule="has(self.stageRef) == has(self.projectRef)",message="projectRef is required only for Stage-owned Tasks"
+// +kubebuilder:validation:XValidation:rule="has(self.stageRef) == has(oldSelf.stageRef)",message="Task ownership mode is immutable"
+// +kubebuilder:validation:XValidation:rule="!has(self.stageRef) || !has(self.dependsOn) || size(self.dependsOn) == 0",message="Stage Tasks use typed executionDependencies"
+// +kubebuilder:validation:XValidation:rule="has(self.stageRef) || !has(self.executionDependencies) || size(self.executionDependencies) == 0",message="typed executionDependencies require Stage ownership"
 type TaskSpec struct {
 	// PlanRef is the name of the owning Plan (same namespace). Used for
 	// ownership and Task listing; NOT a dep constraint.
 	// +kubebuilder:validation:MinLength=1
-	PlanRef string `json:"planRef"`
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="parent Plan reference is immutable"
+	// +optional
+	PlanRef string `json:"planRef,omitempty"`
+
+	// StageRef binds this Task to one immutable Stage revision and child key.
+	// +optional
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="parent Stage revision membership is immutable"
+	StageRef *TaskStageRef `json:"stageRef,omitempty"`
+
+	// ProjectRef pins the Project incarnation for a Stage-owned Task.
+	// +optional
+	// +kubebuilder:validation:XValidation:rule="self.kind == 'Project'",message="Task projectRef must identify a Project"
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="Task Project reference is immutable"
+	ProjectRef *ScopeRef `json:"projectRef,omitempty"`
+
+	// ExecutionDependencies pin accepted outcomes in the Stage topology.
+	// +optional
+	// +kubebuilder:validation:MaxItems=32
+	// +kubebuilder:validation:XValidation:rule="self.all(d, d.evidence == 'accepted')",message="execution dependencies require accepted evidence"
+	ExecutionDependencies []StagePrerequisite `json:"executionDependencies,omitempty"`
 
 	// DependsOn lists the names of Tasks (or Plan/Phase/Milestone scope nodes)
 	// in any Plan/Phase/Milestone of this Project that must complete before this
@@ -483,7 +510,7 @@ type TaskSpec struct {
 	// "tidy" it into the override struct and silently make cross-rung pairs
 	// expressible again.
 	// +optional
-	// +kubebuilder:validation:Enum=project;milestone;phase;plan;task
+	// +kubebuilder:validation:Enum=task
 	Rung string `json:"rung,omitempty"`
 
 	// --- Oversight command surface (Phase 62 OVR-01) ---
@@ -633,9 +660,193 @@ type TournamentPanelUsage struct {
 	PricingFallbackModel string `json:"pricingFallbackModel,omitempty"`
 }
 
+// StageTaskExecution is one durable Stage-owned Task executor attempt.
+// Input binds the retained Task snapshot; Parent pins its admitted membership.
+// +kubebuilder:validation:XValidation:rule="self.input.sourceUID == self.ownerUID",message="input must belong to the execution owner"
+// +kubebuilder:validation:XValidation:rule="!has(self.output) || (self.output.sourceUID == self.ownerUID && has(self.output.executionID) && self.output.executionID == self.id)",message="output must bind this execution"
+// +kubebuilder:validation:XValidation:rule="(self.state in ['Completed', 'Failed', 'Unknown']) == has(self.finishedAt)",message="terminal state requires finishedAt and active state forbids it"
+// +kubebuilder:validation:XValidation:rule="self.state != 'Completed' || has(self.output)",message="completed execution requires output evidence"
+// +kubebuilder:validation:XValidation:rule="!has(self.output) || self.state in ['Completed', 'Failed', 'Unknown']",message="only terminal executions carry output"
+// +kubebuilder:validation:XValidation:rule="!has(self.settled) || !self.settled || self.state in ['Completed', 'Failed', 'Unknown']",message="active execution cannot be settled"
+// +kubebuilder:validation:XValidation:rule="self.state != 'Running' || has(self.jobUID)",message="running execution requires an observed Job UID"
+// +kubebuilder:validation:XValidation:rule="self.state != 'Requested' || !has(self.jobUID)",message="requested execution cannot have an observed Job UID"
+// +kubebuilder:validation:XValidation:rule="!has(self.finishedAt) || self.finishedAt >= self.requestedAt",message="completion cannot precede request"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || (self.ownerUID == oldSelf.ownerUID && self.input == oldSelf.input && self.parent.revision == oldSelf.parent.revision && self.attempt == oldSelf.attempt && self.jobName == oldSelf.jobName && self.requestedAt == oldSelf.requestedAt)",message="execution inputs are immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.jobUID) || (has(self.jobUID) && self.jobUID == oldSelf.jobUID)",message="observed Job identity is immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !(oldSelf.state in ['Completed', 'Failed', 'Unknown']) || (self.state == oldSelf.state && self.finishedAt == oldSelf.finishedAt && has(self.output) == has(oldSelf.output) && (!has(oldSelf.output) || self.output == oldSelf.output))",message="terminal receipt is immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || oldSelf.state != 'Running' || self.state != 'Requested'",message="running execution cannot rewind"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.settled) || !oldSelf.settled || (has(self.settled) && self.settled)",message="settlement acknowledgement cannot rewind"
+// +kubebuilder:validation:XValidation:rule="self.id == oldSelf.id || (oldSelf.state in ['Completed', 'Failed', 'Unknown'] && has(oldSelf.settled) && oldSelf.settled && self.state == 'Requested' && !has(self.dispatchStartedAt) && self.attempt == oldSelf.attempt + 1 && self.parent.revision >= oldSelf.parent.revision && self.ownerUID == oldSelf.ownerUID)",message="replacement requires a settled terminal attempt and next counter"
+// +kubebuilder:validation:XValidation:rule="!has(self.reservation) || self.reservation.reservedAt >= self.requestedAt",message="reservation cannot precede request"
+// +kubebuilder:validation:XValidation:rule="!has(self.dispatchStartedAt) || (has(self.reservation) && self.dispatchStartedAt >= self.reservation.reservedAt)",message="dispatch requires a prior reservation"
+// +kubebuilder:validation:XValidation:rule="!has(self.finishedAt) || !has(self.reservation) || self.finishedAt >= self.reservation.reservedAt",message="completion cannot precede reservation"
+// +kubebuilder:validation:XValidation:rule="!has(self.finishedAt) || !has(self.dispatchStartedAt) || self.finishedAt >= self.dispatchStartedAt",message="completion cannot precede dispatch"
+// +kubebuilder:validation:XValidation:rule="!has(self.reservation) || self.state != 'Running' || has(self.dispatchStartedAt)",message="reserved running execution requires dispatch receipt"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.reservation) || (has(self.reservation) && self.reservation == oldSelf.reservation)",message="reservation receipt is immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || has(oldSelf.reservation) || !has(self.reservation) || (oldSelf.state == 'Requested' && self.state == 'Requested')",message="reservation must be recorded before execution"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.dispatchStartedAt) || (has(self.dispatchStartedAt) && self.dispatchStartedAt == oldSelf.dispatchStartedAt)",message="dispatch receipt is immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || has(oldSelf.dispatchStartedAt) || !has(self.dispatchStartedAt) || (oldSelf.state == 'Requested' && self.state == 'Requested' && has(oldSelf.reservation))",message="dispatch must be recorded after durable reservation and before execution"
+// +kubebuilder:validation:XValidation:rule="self.parent == oldSelf.parent",message="Task execution membership is immutable"
+// +kubebuilder:validation:XValidation:rule="self.state != 'Running' || (has(self.reservation) && has(self.dispatchStartedAt))",message="running Task execution requires reservation and dispatch receipts"
+// +kubebuilder:validation:XValidation:rule="self.input.path == 'task-input.json' && !has(self.input.executionID)",message="executor input must be a retained Task snapshot"
+// +kubebuilder:validation:XValidation:rule="self.id == self.jobName && self.id.matches('^tide-stage-task-[a-f0-9]{40}$')",message="invalid Stage Task execution identity"
+// +kubebuilder:validation:XValidation:rule="!has(self.settledCostCents) || (has(self.settled) && self.settled)",message="charged cost requires settlement acknowledgement"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.settledCostCents) || (has(self.settledCostCents) && self.settledCostCents == oldSelf.settledCostCents)",message="settled attempt cost is immutable"
+type StageTaskExecution struct {
+	// Reservation is absent for an unreserved prepared intent.
+	// +optional
+	Reservation *StagePlannerReservation `json:"reservation,omitempty"`
+	// DispatchStartedAt means Job creation may have been attempted. Missing Job
+	// evidence after this point must be recovered conservatively, never recreated.
+	// +optional
+	DispatchStartedAt *metav1.Time `json:"dispatchStartedAt,omitempty"`
+
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	ID string `json:"id"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	OwnerUID string           `json:"ownerUID"`
+	Parent   TaskStageRef     `json:"parent"`
+	Input    StageArtifactRef `json:"input"`
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=2147483647
+	Attempt int32 `json:"attempt"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern="^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+	JobName string `json:"jobName"`
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	JobUID string `json:"jobUID,omitempty"`
+	// +kubebuilder:validation:Enum=Requested;Running;Completed;Failed;Unknown
+	State       string      `json:"state"`
+	RequestedAt metav1.Time `json:"requestedAt"`
+	// +optional
+	FinishedAt *metav1.Time `json:"finishedAt,omitempty"`
+	// Output is the terminal envelope artifact, not an admitted plan or usage acknowledgement.
+	// +optional
+	Output *StageArtifactRef `json:"output,omitempty"`
+	// Settled is written only after durable Project accounting acknowledges this attempt.
+	// +optional
+	Settled bool `json:"settled,omitempty"`
+	// SettledCostCents is this attempt's exact Project charge, copied from the
+	// pending settlement in the same acknowledgement patch as Settled. It is
+	// not an additional tally. Nil means a historical receipt lacks attribution.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	SettledCostCents *int64 `json:"settledCostCents,omitempty"`
+}
+
+// StageTaskCheckExecution retains one independent integration/verification attempt.
+// It never replaces the executor receipt or establishes Task/Stage acceptance.
+// Input binds the independent check snapshot; Parent pins admitted membership.
+// +kubebuilder:validation:XValidation:rule="self.input.sourceUID == self.ownerUID",message="input must belong to the execution owner"
+// +kubebuilder:validation:XValidation:rule="!has(self.output) || (self.output.sourceUID == self.ownerUID && has(self.output.executionID) && self.output.executionID == self.id)",message="output must bind this execution"
+// +kubebuilder:validation:XValidation:rule="(self.state in ['Completed', 'Failed', 'Unknown']) == has(self.finishedAt)",message="terminal state requires finishedAt and active state forbids it"
+// +kubebuilder:validation:XValidation:rule="self.state != 'Completed' || has(self.output)",message="completed execution requires output evidence"
+// +kubebuilder:validation:XValidation:rule="!has(self.output) || self.state in ['Completed', 'Failed', 'Unknown']",message="only terminal executions carry output"
+// +kubebuilder:validation:XValidation:rule="!has(self.settled) || !self.settled || self.state in ['Completed', 'Failed', 'Unknown']",message="active execution cannot be settled"
+// +kubebuilder:validation:XValidation:rule="self.state != 'Running' || has(self.jobUID)",message="running execution requires an observed Job UID"
+// +kubebuilder:validation:XValidation:rule="self.state != 'Requested' || !has(self.jobUID)",message="requested execution cannot have an observed Job UID"
+// +kubebuilder:validation:XValidation:rule="!has(self.finishedAt) || self.finishedAt >= self.requestedAt",message="completion cannot precede request"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || (self.ownerUID == oldSelf.ownerUID && self.input == oldSelf.input && self.parent.revision == oldSelf.parent.revision && self.attempt == oldSelf.attempt && self.jobName == oldSelf.jobName && self.requestedAt == oldSelf.requestedAt)",message="execution inputs are immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.jobUID) || (has(self.jobUID) && self.jobUID == oldSelf.jobUID)",message="observed Job identity is immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !(oldSelf.state in ['Completed', 'Failed', 'Unknown']) || (self.state == oldSelf.state && self.finishedAt == oldSelf.finishedAt && has(self.output) == has(oldSelf.output) && (!has(oldSelf.output) || self.output == oldSelf.output))",message="terminal receipt is immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || oldSelf.state != 'Running' || self.state != 'Requested'",message="running execution cannot rewind"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.settled) || !oldSelf.settled || (has(self.settled) && self.settled)",message="settlement acknowledgement cannot rewind"
+// +kubebuilder:validation:XValidation:rule="self.id == oldSelf.id || (oldSelf.state in ['Completed', 'Failed', 'Unknown'] && has(oldSelf.settled) && oldSelf.settled && self.state == 'Requested' && !has(self.dispatchStartedAt) && self.attempt == oldSelf.attempt + 1 && self.parent.revision >= oldSelf.parent.revision && self.ownerUID == oldSelf.ownerUID)",message="replacement requires a settled terminal attempt and next counter"
+// +kubebuilder:validation:XValidation:rule="!has(self.reservation) || self.reservation.reservedAt >= self.requestedAt",message="reservation cannot precede request"
+// +kubebuilder:validation:XValidation:rule="!has(self.dispatchStartedAt) || (has(self.reservation) && self.dispatchStartedAt >= self.reservation.reservedAt)",message="dispatch requires a prior reservation"
+// +kubebuilder:validation:XValidation:rule="!has(self.finishedAt) || !has(self.reservation) || self.finishedAt >= self.reservation.reservedAt",message="completion cannot precede reservation"
+// +kubebuilder:validation:XValidation:rule="!has(self.finishedAt) || !has(self.dispatchStartedAt) || self.finishedAt >= self.dispatchStartedAt",message="completion cannot precede dispatch"
+// +kubebuilder:validation:XValidation:rule="!has(self.reservation) || self.state != 'Running' || has(self.dispatchStartedAt)",message="reserved running execution requires dispatch receipt"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.reservation) || (has(self.reservation) && self.reservation == oldSelf.reservation)",message="reservation receipt is immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || has(oldSelf.reservation) || !has(self.reservation) || (oldSelf.state == 'Requested' && self.state == 'Requested')",message="reservation must be recorded before execution"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.dispatchStartedAt) || (has(self.dispatchStartedAt) && self.dispatchStartedAt == oldSelf.dispatchStartedAt)",message="dispatch receipt is immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || has(oldSelf.dispatchStartedAt) || !has(self.dispatchStartedAt) || (oldSelf.state == 'Requested' && self.state == 'Requested' && has(oldSelf.reservation))",message="dispatch must be recorded after durable reservation and before execution"
+// +kubebuilder:validation:XValidation:rule="self.parent == oldSelf.parent",message="Task execution membership is immutable"
+// +kubebuilder:validation:XValidation:rule="self.state != 'Running' || (has(self.reservation) && has(self.dispatchStartedAt))",message="running Task execution requires reservation and dispatch receipts"
+// +kubebuilder:validation:XValidation:rule="self.input.path == 'task-check-input.json' && !has(self.input.executionID)",message="check input must be a retained independent snapshot"
+// +kubebuilder:validation:XValidation:rule="self.id == self.jobName && self.id.matches('^tide-stage-check-[a-f0-9]{40}$')",message="invalid Stage Task check execution identity"
+// +kubebuilder:validation:XValidation:rule="!has(self.settledCostCents) || (has(self.settled) && self.settled)",message="charged cost requires settlement acknowledgement"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.settledCostCents) || (has(self.settledCostCents) && self.settledCostCents == oldSelf.settledCostCents)",message="settled attempt cost is immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || self.executorID == oldSelf.executorID",message="check executor identity is immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || self.executorJobUID == oldSelf.executorJobUID",message="check executor Job identity is immutable"
+// +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || self.executorInput == oldSelf.executorInput",message="check executor input is immutable"
+// +kubebuilder:validation:XValidation:rule="self.executorInput.sourceUID == self.ownerUID && self.executorInput.path == 'task-input.json' && !has(self.executorInput.executionID)",message="check must pin its owner's retained executor input"
+// +kubebuilder:validation:XValidation:rule="!has(self.jobUID) || self.jobUID != self.executorJobUID",message="check requires an independent Job UID"
+// +kubebuilder:validation:XValidation:rule="!has(self.settled) || !self.settled || has(self.settledCostCents)",message="check acknowledgement requires exact charged cost"
+type StageTaskCheckExecution struct {
+	// ExecutorID, Job UID and input identify the settled original executor.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern="^tide-stage-task-[a-f0-9]{40}$"
+	ExecutorID string `json:"executorID"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	ExecutorJobUID string           `json:"executorJobUID"`
+	ExecutorInput  StageArtifactRef `json:"executorInput"`
+
+	// Reservation is absent for an unreserved prepared intent.
+	// +optional
+	Reservation *StagePlannerReservation `json:"reservation,omitempty"`
+	// DispatchStartedAt means Job creation may have been attempted. Missing Job
+	// evidence after this point must be recovered conservatively, never recreated.
+	// +optional
+	DispatchStartedAt *metav1.Time `json:"dispatchStartedAt,omitempty"`
+
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	ID string `json:"id"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	OwnerUID string           `json:"ownerUID"`
+	Parent   TaskStageRef     `json:"parent"`
+	Input    StageArtifactRef `json:"input"`
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=2147483647
+	Attempt int32 `json:"attempt"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:Pattern="^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+	JobName string `json:"jobName"`
+	// +optional
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=128
+	JobUID string `json:"jobUID,omitempty"`
+	// +kubebuilder:validation:Enum=Requested;Running;Completed;Failed;Unknown
+	State       string      `json:"state"`
+	RequestedAt metav1.Time `json:"requestedAt"`
+	// +optional
+	FinishedAt *metav1.Time `json:"finishedAt,omitempty"`
+	// Output is the terminal envelope artifact, not an admitted plan or usage acknowledgement.
+	// +optional
+	Output *StageArtifactRef `json:"output,omitempty"`
+	// Settled is written only after durable Project accounting acknowledges this attempt.
+	// +optional
+	Settled bool `json:"settled,omitempty"`
+	// SettledCostCents is this attempt's exact Project charge, copied from the
+	// pending settlement in the same acknowledgement patch as Settled. It is
+	// not an additional tally. Nil means a historical receipt lacks attribution.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	SettledCostCents *int64 `json:"settledCostCents,omitempty"`
+}
+
 // TaskStatus defines the observed state of Task.
 // Stays small per PERSIST-02 / Pitfall 4.
 type TaskStatus struct {
+	// StageCheckExecution is independent from StageExecution. Retain its exact
+	// charge and archive before replacing it, including after Unknown settlement.
+	// +optional
+	StageCheckExecution *StageTaskCheckExecution `json:"stageCheckExecution,omitempty"`
+
+	// StageExecution is the bounded current executor attempt for Stage-owned Tasks.
+	// +optional
+	StageExecution *StageTaskExecution `json:"stageExecution,omitempty"`
+
 	// ExecutorRolledUpUID is the deterministic executor Job name whose usage
 	// was acknowledged with this Task's cumulative cost. One marker per lane
 	// keeps executor and independent verifier retries separate and bounded.
@@ -702,6 +913,15 @@ type TaskStatus struct {
 	// name-fallback branch here (unlike the four planner-level markers).
 	// +optional
 	TaskTraceReporterSpawnedUID string `json:"taskTraceReporterSpawnedUID,omitempty"`
+
+	// MemoryHandoffSpawnedUID records the attempt key whose deterministic
+	// memory handoff ingest Job has been spawned, closing the same re-spawn
+	// window the trace-reporter marker closes: the bounded ingest Job is
+	// TTL-collected, so a name-only gate would re-open on a later reconcile.
+	// Ingest is server-side idempotent, so a duplicate would be harmless but
+	// wasteful; the marker keeps spawn exactly-once per verified attempt.
+	// +optional
+	MemoryHandoffSpawnedUID string `json:"memoryHandoffSpawnedUID,omitempty"`
 
 	// RoundPromptStagedUID (Plan 61-19, 61-VERIFICATION.md gap 3) records
 	// that THIS Task's Spec.PromptPath has already been staged to the
@@ -856,6 +1076,14 @@ type TaskStatus struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.spec.dependsOn) || !(self.metadata.name in self.spec.dependsOn)",message="a task cannot depend on itself"
 
 // Task is the Schema for the tasks API
+// +kubebuilder:validation:XValidation:rule="!has(self.status) || !has(self.status.stageExecution) || (has(self.spec.stageRef) && self.status.stageExecution.parent.name == self.spec.stageRef.name && self.status.stageExecution.parent.uid == self.spec.stageRef.uid && self.status.stageExecution.parent.revision == self.spec.stageRef.revision && self.status.stageExecution.parent.planDigest == self.spec.stageRef.planDigest && self.status.stageExecution.parent.childKey == self.spec.stageRef.childKey)",message="Stage executor must bind Task membership"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.stageExecution) || (has(self.status) && has(self.status.stageExecution))",message="durable Stage executor cannot be erased"
+// +kubebuilder:validation:XValidation:rule="(has(oldSelf.status) && has(oldSelf.status.stageExecution)) || !has(self.status) || !has(self.status.stageExecution) || (self.status.stageExecution.attempt == 1 && self.status.stageExecution.state == 'Requested' && !has(self.status.stageExecution.dispatchStartedAt))",message="first Stage executor must be requested attempt one"
+// +kubebuilder:validation:XValidation:rule="!has(self.status) || !has(self.status.stageCheckExecution) || (has(self.spec.stageRef) && self.status.stageCheckExecution.parent.name == self.spec.stageRef.name && self.status.stageCheckExecution.parent.uid == self.spec.stageRef.uid && self.status.stageCheckExecution.parent.revision == self.spec.stageRef.revision && self.status.stageCheckExecution.parent.planDigest == self.spec.stageRef.planDigest && self.status.stageCheckExecution.parent.childKey == self.spec.stageRef.childKey)",message="Stage check must bind Task membership"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.stageCheckExecution) || (has(self.status) && has(self.status.stageCheckExecution))",message="durable Stage check cannot be erased"
+// +kubebuilder:validation:XValidation:rule="(has(oldSelf.status) && has(oldSelf.status.stageCheckExecution)) || !has(self.status) || !has(self.status.stageCheckExecution) || (self.status.stageCheckExecution.attempt == 1 && self.status.stageCheckExecution.state == 'Requested' && !has(self.status.stageCheckExecution.dispatchStartedAt))",message="first Stage check must be requested attempt one"
+// +kubebuilder:validation:XValidation:rule="!has(self.status) || !has(self.status.stageCheckExecution) || (has(oldSelf.status) && has(oldSelf.status.stageCheckExecution) && self.status.stageCheckExecution.id == oldSelf.status.stageCheckExecution.id) || (has(self.status.stageExecution) && self.status.stageExecution.state == 'Completed' && has(self.status.stageExecution.settled) && self.status.stageExecution.settled && has(self.status.stageExecution.settledCostCents) && has(self.status.stageExecution.jobUID) && has(self.status.stageExecution.finishedAt) && self.status.stageCheckExecution.executorID == self.status.stageExecution.id && self.status.stageCheckExecution.executorJobUID == self.status.stageExecution.jobUID && self.status.stageCheckExecution.executorInput.path == self.status.stageExecution.input.path && self.status.stageCheckExecution.executorInput.commit == self.status.stageExecution.input.commit && self.status.stageCheckExecution.executorInput.sha256 == self.status.stageExecution.input.sha256 && self.status.stageCheckExecution.executorInput.sourceUID == self.status.stageExecution.input.sourceUID && self.status.stageCheckExecution.requestedAt >= self.status.stageExecution.finishedAt)",message="new Stage check must bind the exact settled successful executor"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.stageExecution) || !has(self.status) || !has(self.status.stageExecution) || self.status.stageExecution.id == oldSelf.status.stageExecution.id || !has(self.status.stageCheckExecution) || (has(self.status.stageCheckExecution.settled) && self.status.stageCheckExecution.settled)",message="executor replacement requires independent check settlement"
 type Task struct {
 	metav1.TypeMeta `json:",inline"`
 

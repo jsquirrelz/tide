@@ -128,9 +128,6 @@ spec:
                     description: Level names which Levels.<level> tier a promoted candidate
                       patches.
                     enum:
-                    - milestone
-                    - phase
-                    - plan
                     - task
                     type: string
                   value:

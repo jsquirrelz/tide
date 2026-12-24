@@ -1,0 +1,737 @@
+{
+  "schemaVersion": 1,
+  "recordedUTC": "2026-10-08T03:41:19.278448+00:00",
+  "quickTask": "261007-syg",
+  "status": "affected-source-qualified; broader-race-failed; runtime-unqualified",
+  "scope": "Existing retained Stage outcome preparation only; no activation routing correction or deployed speedup claimed",
+  "source": {
+    "baselineProductionCommit": "890cc0615c45bcf99b01f0d7c6f24b8cf8a717dd",
+    "planBase": "a8457faf0d5575bef49d12852fb1085af47a8b12",
+    "redTestCommit": "0c8163cfdd1bf4592bde78173d54de84602401de",
+    "candidateCommit": "4e5185dddd6ba7b079d7dc6844fa4df11dcb16e1",
+    "integrationCommit": "483b92b36654e89d00806707511c695d6c6d8820",
+    "aggregateSHA256": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+    "aggregateInputCount": 1174,
+    "aggregateDefinition": "Ordered Git-tracked Go files, go.mod, go.sum and Makefile: JSON array of path/SHA-256 pairs",
+    "changedFiles": [
+      {
+        "path": "internal/controller/stage_outcome_dispatch_observation_test.go",
+        "SHA256": "3c2cd00508232c1b8bdb4a57e2ae153411debd1cf8bfdb8d8939b6d4ad278e7f"
+      },
+      {
+        "path": "internal/controller/stage_outcome_preparation.go",
+        "SHA256": "829a7580ac49c68f89fc971abd04d7b05373e1ce6bbf7d7fc1110ac49e6beb85"
+      },
+      {
+        "path": "internal/controller/stage_outcome_preparation_test.go",
+        "SHA256": "25baf7bd7aff10c3ca7529ec4b1c8f3f538eed5ed7aef83479fad0b792cb613c"
+      }
+    ],
+    "sharedUnchangedFilesAuthenticated": 408,
+    "normalHooks": true,
+    "generatedTrackedChanges": 0,
+    "privateAdapterCommitted": false
+  },
+  "diagnosis": {
+    "phaseTable": [
+      {
+        "call": "prepareStageOutcomeWithLease -> stageOutcomePreparationInput",
+        "role": "initial full current accepted-child/runtime/API proof",
+        "passes": 1,
+        "workspaceGets": 2,
+        "writeBoundary": false
+      },
+      {
+        "call": "OutcomeIntentWriter.Ensure -> artifacts.check -> writer.Check -> stageOutcomePreparationInput",
+        "role": "before and after unchanged retained input/intent comparison",
+        "passes": 2,
+        "workspaceGets": 4,
+        "writeBoundary": "writer supports writes for new or replacement intents; retained exact replay does not write"
+      },
+      {
+        "call": "VerificationLoopWriter.Append -> Check -> writer.Check -> stageOutcomePreparationInput",
+        "role": "current proof before membership comparison; existing exact member does not append",
+        "passes": 1,
+        "workspaceGets": 2,
+        "writeBoundary": "new or recovered missing membership still requires original writer checks"
+      }
+    ],
+    "retainedCorpus": {
+      "scopeCardinality": {
+        "Project": 1,
+        "Stage": 4,
+        "Task": 3
+      },
+      "nativeReferenceCount": 72,
+      "nativeFileCount": 361,
+      "nativeManifestSHA256": "cb05805c6322e7254c7dcc7151a503dbcaec8e1718938d22020763a31f71e479",
+      "snapshotSHA256": "c1f8c1e7c57cad6f35ab0d4ba6b2c453c543d2336a3b134c84547d0189242755",
+      "inputSHA256": "5b87be3c6720b2477b399b3a0ff9bb403bfa5c2041196e0ccdbbc7fe4c8d82c0"
+    },
+    "profileScope": "The retained CPU profile concerns later outcome preparation; it does not prove earlier executor-gap causality",
+    "activationBaseline": "existing original suspended activation passes; no demonstrated routing bug",
+    "correction": "existing intent and existing initial loop only; one synchronous read-only explicit native observation; original missing-loop checked writer fallback; no common observation/lease/financial implementation changes",
+    "obligatoryIndependentChecks": [
+      "ReadOutcomeExecutionInput after preparation",
+      "fresh financial Reserve and Claim checks",
+      "Job authority Build/create/bind checks",
+      "starter current input/spec/token/credential/PVC/lease/capacity and original full-worker admission window",
+      "native object/catalog final uncached rereads at every independent observation"
+    ]
+  },
+  "readWork": {
+    "publicFixture": {
+      "baseline": {
+        "apiGets": 466,
+        "workspaceGets": 8,
+        "initialNativeTraversals": 341,
+        "uniqueNativeObjects": 49
+      },
+      "candidate": {
+        "apiGets": 89,
+        "workspaceGets": 2,
+        "initialNativeTraversals": 49,
+        "uniqueNativeObjects": 49
+      }
+    },
+    "retainedRoot": {
+      "baseline": {
+        "apiGets": 1436,
+        "workspaceGets": 8,
+        "initialNativeTraversals": 937,
+        "uniqueNativeObjects": 124
+      },
+      "candidate": {
+        "apiGets": 254,
+        "workspaceGets": 2,
+        "initialNativeTraversals": 124,
+        "uniqueNativeObjects": 124
+      }
+    },
+    "counterLimits": "Native counters cover initial traversals; API counters exclude List and background lease reads. They are not total filesystem I/O",
+    "independentUncachedFinalReads": {
+      "publicLooseObjects": 48,
+      "publicPackedObjects": 1,
+      "rootLooseObjects": 123,
+      "rootPackedObjects": 1,
+      "freshPackOpensObserved": true,
+      "freshReferenceCatalogReadsObserved": true
+    }
+  },
+  "safety": {
+    "passed": [
+      "Exact retained input/intent/loop replay",
+      "API unavailable and lost lease",
+      "Child, owner and input changes",
+      "Corrupt loop rejection without repair",
+      "Native catalog mutation during observation",
+      "Removed branch rejection",
+      "Actual missing-loop checked writer recovery with original receipt and zero reservation",
+      "Separate independent native observations and final uncached object/reference rereads",
+      "Original cutoff phases and enabled/disabled activation without race",
+      "Conservative original Unknown charge and exactly-once interruption recovery"
+    ],
+    "runtimeLimitsPreserved": {
+      "workerSeconds": 480,
+      "jobGraceSeconds": 60,
+      "originalLoopSeconds": 720,
+      "projectFixtureCents": 200,
+      "verificationFixtureCents": 20,
+      "observerSeconds": 2400,
+      "executorSleepSeconds": 12
+    },
+    "nodeCPU": 2,
+    "nodeMemoryGiB": 3,
+    "concurrencyCaps": {
+      "planner": 1,
+      "executor": 2,
+      "overall": 3
+    },
+    "reserveCents": 10,
+    "crossObservationCacheAdded": false,
+    "mutationBoundaryChecksChanged": false,
+    "runtimeClockOrCapChanged": false,
+    "loadBearingLogStringsChanged": false
+  },
+  "freshAffectedGates": [
+    {
+      "label": "make-controller-api",
+      "command": [
+        "make",
+        "LOCALBIN=/tmp/tide-stage-admission-20261008/bin",
+        "test-controller-api"
+      ],
+      "state": "terminal",
+      "exit": 0,
+      "elapsedSeconds": 937.2225737571716,
+      "sourceSHA256Before": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "sourceSHA256After": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "logSHA256": "b33eb08bf9eb69d603a8025c21a1fb628a98c88d4043f9978ec8a4021f381504",
+      "goTopLevelPassed": 1,
+      "goSubcasesPassed": 0,
+      "goSkipped": [],
+      "goFailedTests": [],
+      "plainGoPackagePasses": 1,
+      "raceDiagnostics": 0,
+      "ginkgo": {
+        "selected": 458,
+        "executed": 458,
+        "passed": 458,
+        "failed": 0,
+        "pending": 0,
+        "skipped": 0,
+        "afterSuiteCleanup": "PASS",
+        "plainGoExit": 0
+      }
+    },
+    {
+      "label": "make-controller-stage",
+      "command": [
+        "make",
+        "LOCALBIN=/tmp/tide-stage-admission-20261008/bin",
+        "test-controller-stage-protocol"
+      ],
+      "state": "terminal",
+      "exit": 0,
+      "elapsedSeconds": 263.54593205451965,
+      "sourceSHA256Before": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "sourceSHA256After": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "logSHA256": "ccb718ae41a6b84aa859b9247813428e5f0cc2d14bad684abfa00c0102899f9a",
+      "goTopLevelPassed": 61,
+      "goSubcasesPassed": 152,
+      "goSkipped": [],
+      "goFailedTests": [],
+      "plainGoPackagePasses": 1,
+      "raceDiagnostics": 0
+    },
+    {
+      "label": "make-lint-fix",
+      "command": [
+        "make",
+        "LOCALBIN=/tmp/tide-stage-admission-20261008/bin",
+        "demo-fixture",
+        "lint-fix"
+      ],
+      "state": "terminal",
+      "exit": 0,
+      "elapsedSeconds": 597.5911192893982,
+      "sourceSHA256Before": "3510583b62fe6efac33b41d1faee73a23b96112e265eab097e554484afde2e62",
+      "sourceSHA256After": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "logSHA256": "593e36b0db916c201f344cbabc41b980d1e39dbe20f1a07296637dc245391dbd",
+      "goTopLevelPassed": 0,
+      "goSubcasesPassed": 0,
+      "goSkipped": [],
+      "goFailedTests": [],
+      "plainGoPackagePasses": 0,
+      "raceDiagnostics": 0
+    },
+    {
+      "label": "make-native-stage",
+      "command": [
+        "make",
+        "LOCALBIN=/tmp/tide-stage-admission-20261008/bin",
+        "test-stage-protocol"
+      ],
+      "state": "terminal",
+      "exit": 0,
+      "elapsedSeconds": 765.249080657959,
+      "sourceSHA256Before": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "sourceSHA256After": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "logSHA256": "452b0e197a2c8312d9ce0149f2c93278165057ab5cf8b550e8c9b97c28fbc696",
+      "goTopLevelPassed": 293,
+      "goSubcasesPassed": 1081,
+      "goSkipped": [
+        "TestOutcomeOutputWorkerWireRoundTrip (0.77s)"
+      ],
+      "goFailedTests": [],
+      "plainGoPackagePasses": 1,
+      "raceDiagnostics": 0
+    },
+    {
+      "label": "make-outcome-completion",
+      "command": [
+        "make",
+        "LOCALBIN=/tmp/tide-stage-admission-20261008/bin",
+        "test-controller-outcome-completion"
+      ],
+      "state": "terminal",
+      "exit": 0,
+      "elapsedSeconds": 1047.977126121521,
+      "sourceSHA256Before": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "sourceSHA256After": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "logSHA256": "484abe5883b91884e8391898547f993e26e0690a9ca9fe7d380a87de80d14936",
+      "goTopLevelPassed": 27,
+      "goSubcasesPassed": 92,
+      "goSkipped": [],
+      "goFailedTests": [],
+      "plainGoPackagePasses": 1,
+      "raceDiagnostics": 0
+    },
+    {
+      "label": "make-outcome-protocol",
+      "command": [
+        "make",
+        "LOCALBIN=/tmp/tide-stage-admission-20261008/bin",
+        "test-controller-outcome-protocol"
+      ],
+      "state": "terminal",
+      "exit": 0,
+      "elapsedSeconds": 478.29039192199707,
+      "sourceSHA256Before": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "sourceSHA256After": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "logSHA256": "eb1e96253fd7e3d4a51a8ba617e77f4dd541a7890f97a6d388a07b8057ce9a44",
+      "goTopLevelPassed": 27,
+      "goSubcasesPassed": 90,
+      "goSkipped": [],
+      "goFailedTests": [],
+      "plainGoPackagePasses": 1,
+      "raceDiagnostics": 0
+    },
+    {
+      "label": "make-test",
+      "command": [
+        "make",
+        "LOCALBIN=/tmp/tide-stage-admission-20261008/bin",
+        "test"
+      ],
+      "state": "terminal",
+      "exit": 0,
+      "elapsedSeconds": 244.01162600517273,
+      "sourceSHA256Before": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "sourceSHA256After": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "logSHA256": "5228b3447b10feb7abc6ab7378c3f5635d2cd4de7b42487ad44397de1827a6a8",
+      "goTopLevelPassed": 0,
+      "goSubcasesPassed": 0,
+      "goSkipped": [],
+      "goFailedTests": [],
+      "plainGoPackagePasses": 45,
+      "raceDiagnostics": 0
+    },
+    {
+      "label": "race-changed-preparation",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcome(ExistingIntent.*|DispatchObservationFencesGitChanges)$",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "state": "terminal",
+      "exit": 0,
+      "elapsedSeconds": 275.14121198654175,
+      "sourceSHA256Before": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "sourceSHA256After": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "logSHA256": "82c443b79d0b92c35f0fe1ad998d98a78d8c37069c0f366e27b3b10d94b94cf2",
+      "goTopLevelPassed": 4,
+      "goSubcasesPassed": 10,
+      "goSkipped": [],
+      "goFailedTests": [],
+      "plainGoPackagePasses": 1,
+      "raceDiagnostics": 0
+    },
+    {
+      "label": "race-native-lease",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./internal/stage",
+        "-run",
+        "^Test(NativeObservation|AdmissionLease|CleanupLease).*",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "state": "terminal",
+      "exit": 0,
+      "elapsedSeconds": 279.1528232097626,
+      "sourceSHA256Before": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "sourceSHA256After": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "logSHA256": "33390af887d848bfa2aab89acc7fccd684b23a52126add19bda765aa865386d0",
+      "goTopLevelPassed": 24,
+      "goSubcasesPassed": 33,
+      "goSkipped": [],
+      "goFailedTests": [],
+      "plainGoPackagePasses": 1,
+      "raceDiagnostics": 0
+    }
+  ],
+  "coverageDisposition": {
+    "controllerTaskAndFinancialSeparateTiers": "Not rerun; 408 common/Task/financial/dispatch/completion inputs authenticate unchanged. Fresh unit, outcome, API and native Stage gates ran as listed",
+    "optionalWorkerWire": "Native Stage tier skips TestOutcomeOutputWorkerWireRoundTrip (optional actual Python worker output); 293 top-level tests passed, one skipped, 1416 subcases passed",
+    "broaderRace": {
+      "label": "race-controller-preparation",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcome(ExistingIntent.*|DispatchObservationFencesGitChanges|DispatchHoldsOriginalLoopDeadline|CompletionPreservesPendingActivation|CompletionExpiredSuspendedAttemptRecoversOriginalCharge)$",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "state": "terminal",
+      "exit": 1,
+      "elapsedSeconds": 683.3670997619629,
+      "sourceSHA256Before": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "sourceSHA256After": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "logSHA256": "f1a1c74ac47fbe8c8dbc1d74433148c83b44bc2893eac0b4bf6fa4c15f17f016",
+      "goTopLevelPassed": 4,
+      "goSubcasesPassed": 12,
+      "goSkipped": [],
+      "goFailedTests": [
+        "TestStageOutcomeCompletionExpiredSuspendedAttemptRecoversOriginalCharge (33.14s)",
+        "TestStageOutcomeCompletionPreservesPendingActivation (65.98s)",
+        "TestStageOutcomeCompletionPreservesPendingActivation/enabled (33.50s)",
+        "TestStageOutcomeCompletionPreservesPendingActivation/disabled (32.48s)",
+        "TestStageOutcomeDispatchHoldsOriginalLoopDeadline (118.45s)",
+        "TestStageOutcomeDispatchHoldsOriginalLoopDeadline/after_creation_intent (30.86s)",
+        "TestStageOutcomeDispatchHoldsOriginalLoopDeadline/after_binding (33.95s)"
+      ],
+      "plainGoPackagePasses": 0,
+      "raceDiagnostics": 0
+    },
+    "exactBaselineRaceComparison": {
+      "label": "baseline-race-expiry",
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./internal/controller",
+        "-run",
+        "^TestStageOutcomeCompletionExpiredSuspendedAttemptRecoversOriginalCharge$",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "state": "terminal",
+      "exit": 1,
+      "elapsedSeconds": 115.87156200408936,
+      "sourceSHA256Before": null,
+      "sourceSHA256After": null,
+      "logSHA256": "437c14a44f8b732aece12448279e52b6003afcd5f73a9bd004fbeda4cb035f56",
+      "goTopLevelPassed": 0,
+      "goSubcasesPassed": 0,
+      "goSkipped": [],
+      "goFailedTests": [
+        "TestStageOutcomeCompletionExpiredSuspendedAttemptRecoversOriginalCharge (36.71s)"
+      ],
+      "plainGoPackagePasses": 0,
+      "raceDiagnostics": 0
+    },
+    "baselineConclusion": "Only the expiry setup reproduced the same full-worker-window failure on exact baseline. Other activation and later-cutoff failures remain unqualified broader race coverage",
+    "syntheticRaceWindow": {
+      "loopSeconds": 120,
+      "workerSeconds": 30,
+      "graceSeconds": 60,
+      "realClockSetupSlackSeconds": 30,
+      "helperClockChanged": false
+    }
+  },
+  "benchmarks": {
+    "baseline": {
+      "label": "baseline-benchmark",
+      "command": [
+        "go",
+        "test",
+        "./internal/controller",
+        "-run",
+        "^$",
+        "-bench",
+        "^(BenchmarkStageOutcomeExistingIntentPreparation|BenchmarkSygRetainedRootPreparation)$",
+        "-benchmem",
+        "-benchtime=1x",
+        "-count=3",
+        "-timeout=20m"
+      ],
+      "state": "terminal",
+      "exit": 0,
+      "elapsedSeconds": 50.326712131500244,
+      "sourceSHA256Before": "98ca3c27bbe8f7618c520da998144d033a9d4cc0b2a58117018bd228d6083c81",
+      "sourceSHA256After": "98ca3c27bbe8f7618c520da998144d033a9d4cc0b2a58117018bd228d6083c81",
+      "logSHA256": "a93b148818484094b3c3a8c64391fd41a415daa5253a8ccb616ab8a5e348a34a",
+      "goTopLevelPassed": 0,
+      "goSubcasesPassed": 0,
+      "goSkipped": [],
+      "goFailedTests": [],
+      "plainGoPackagePasses": 1,
+      "raceDiagnostics": 0,
+      "samples": [
+        {
+          "benchmark": "BenchmarkStageOutcomeExistingIntentPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 1092106801.0,
+            "api-reads/op": 466.0,
+            "input-reads/op": 2.0,
+            "native-objects": 49.0,
+            "native-reads/op": 341.0,
+            "workspace-reads/op": 8.0,
+            "B/op": 95139448.0,
+            "allocs/op": 1690109.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkStageOutcomeExistingIntentPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 1058736075.0,
+            "api-reads/op": 466.0,
+            "input-reads/op": 2.0,
+            "native-objects": 49.0,
+            "native-reads/op": 341.0,
+            "workspace-reads/op": 8.0,
+            "B/op": 95125008.0,
+            "allocs/op": 1689962.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkStageOutcomeExistingIntentPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 1037635729.0,
+            "api-reads/op": 466.0,
+            "input-reads/op": 2.0,
+            "native-objects": 49.0,
+            "native-reads/op": 341.0,
+            "workspace-reads/op": 8.0,
+            "B/op": 95357416.0,
+            "allocs/op": 1690188.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkSygRetainedRootPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 7552596345.0,
+            "api-reads/op": 1436.0,
+            "native-objects": 124.0,
+            "native-reads/op": 937.0,
+            "workspace-reads/op": 8.0,
+            "B/op": 687101136.0,
+            "allocs/op": 14511265.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkSygRetainedRootPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 7593499361.0,
+            "api-reads/op": 1436.0,
+            "native-objects": 124.0,
+            "native-reads/op": 937.0,
+            "workspace-reads/op": 8.0,
+            "B/op": 687506400.0,
+            "allocs/op": 14511214.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkSygRetainedRootPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 7587581910.0,
+            "api-reads/op": 1436.0,
+            "native-objects": 124.0,
+            "native-reads/op": 937.0,
+            "workspace-reads/op": 8.0,
+            "B/op": 686553784.0,
+            "allocs/op": 14510897.0
+          }
+        }
+      ],
+      "scope": "Host source replay; elapsed time and allocation do not establish deployed performance"
+    },
+    "finalCandidate": {
+      "label": "candidate-final-benchmark",
+      "command": [
+        "go",
+        "test",
+        "./internal/controller",
+        "-run",
+        "^$",
+        "-bench",
+        "^(BenchmarkStageOutcomeExistingIntentPreparation|BenchmarkSygRetainedRootPreparation)$",
+        "-benchmem",
+        "-benchtime=1x",
+        "-count=3",
+        "-timeout=20m"
+      ],
+      "state": "terminal",
+      "exit": 0,
+      "elapsedSeconds": 57.24353098869324,
+      "sourceSHA256Before": "63b45d9362fa80c98bef25a51d47b08eb46f5165fb4816ff4eadb9b86650d76f",
+      "sourceSHA256After": "63b45d9362fa80c98bef25a51d47b08eb46f5165fb4816ff4eadb9b86650d76f",
+      "logSHA256": "03fa690a2647e716b0e4ee337187b2d6b1eae3b6f31a13da48a846851775972d",
+      "goTopLevelPassed": 0,
+      "goSubcasesPassed": 0,
+      "goSkipped": [],
+      "goFailedTests": [],
+      "plainGoPackagePasses": 1,
+      "raceDiagnostics": 0,
+      "samples": [
+        {
+          "benchmark": "BenchmarkStageOutcomeExistingIntentPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 285149977.0,
+            "api-reads/op": 89.0,
+            "input-reads/op": 1.0,
+            "native-objects": 49.0,
+            "native-reads/op": 49.0,
+            "workspace-reads/op": 2.0,
+            "B/op": 22345456.0,
+            "allocs/op": 442153.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkStageOutcomeExistingIntentPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 224393114.0,
+            "api-reads/op": 89.0,
+            "input-reads/op": 1.0,
+            "native-objects": 49.0,
+            "native-reads/op": 49.0,
+            "workspace-reads/op": 2.0,
+            "B/op": 22082504.0,
+            "allocs/op": 442018.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkStageOutcomeExistingIntentPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 229129610.0,
+            "api-reads/op": 89.0,
+            "input-reads/op": 1.0,
+            "native-objects": 49.0,
+            "native-reads/op": 49.0,
+            "workspace-reads/op": 2.0,
+            "B/op": 22074920.0,
+            "allocs/op": 442044.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkSygRetainedRootPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 1965548352.0,
+            "api-reads/op": 254.0,
+            "native-objects": 124.0,
+            "native-reads/op": 124.0,
+            "workspace-reads/op": 2.0,
+            "B/op": 187052136.0,
+            "allocs/op": 4117017.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkSygRetainedRootPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 2039696481.0,
+            "api-reads/op": 254.0,
+            "native-objects": 124.0,
+            "native-reads/op": 124.0,
+            "workspace-reads/op": 2.0,
+            "B/op": 186677672.0,
+            "allocs/op": 4116637.0
+          }
+        },
+        {
+          "benchmark": "BenchmarkSygRetainedRootPreparation-12",
+          "iterations": 1,
+          "metrics": {
+            "ns/op": 2077218958.0,
+            "api-reads/op": 254.0,
+            "native-objects": 124.0,
+            "native-reads/op": 124.0,
+            "workspace-reads/op": 2.0,
+            "B/op": 186481768.0,
+            "allocs/op": 4116631.0
+          }
+        }
+      ],
+      "scope": "Host source replay; elapsed time and allocation do not establish deployed performance"
+    },
+    "privateAdapterSHA256": "89bfeece7dd3f907fc052ff0e30545637c1a3540a13dea6c1d0072ed37e9ec47",
+    "adapterRetired": true
+  },
+  "retainedFailures": [
+    "first commit-read-only probe passed and did not discriminate full preparation",
+    "baseline safety test compilation errors",
+    "guessed API trigger changed catalog before subject observation: incorrect expected rejection",
+    "private replay test UID type compilation error"
+  ],
+  "preservation": {
+    "sourceAndWorktrees": {
+      "dirtyFilesExact": true,
+      "otherWorktreesExact": true,
+      "parentHead": "a8457faf0d5575bef49d12852fb1085af47a8b12",
+      "returnedManifestExact": true,
+      "sourceSHA256": "7f618e853ad781269d80b5acd4437704d55a86b7588189bef00a27cae5f15cf8",
+      "sourceInputCount": 1174,
+      "unchangedBoundaryCount": 408,
+      "activeTaskProcesses": [],
+      "runtimeMutationsPerformed": false
+    },
+    "configuration": {
+      "dockerSettingsExact": true,
+      "dockerSettingsSHA256": "0e0449b67ebef889ffdea1e41e622c654f11a5e378a021246540165f69d48abb",
+      "defaultKubeconfigBytesExact": true,
+      "defaultContextExact": true
+    },
+    "native": {
+      "scopeCount": 94,
+      "allSpecsAndNonConditionStatusesExact": true,
+      "acceptedConditionsCount": 39,
+      "acceptedConditionsExact": true,
+      "readOnly": true
+    },
+    "worktreeCleanup": {
+      "discovery": "one exact returned manifest entry",
+      "status": "merged_removed",
+      "otherWorktreesTouched": false,
+      "executorSummaryPreserved": true
+    },
+    "runtimeWrites": 0,
+    "dockerActions": 0,
+    "paidCalls": 0,
+    "all27GateHandlesTerminal": true,
+    "all32ToolSessionsTerminal": true,
+    "additionalAssetProbe": {
+      "session": 39126,
+      "exit": 1,
+      "state": "terminal"
+    },
+    "activeTaskProcesses": [],
+    "knownSeedRetries": "Historical ongoing seed-init CrashLoop remains; no reset/deletion or strict zero-restart claim"
+  },
+  "privateEvidenceSHA256": {
+    "gates-private.json": "57324276c6f08e700f9b026014dd10281a8a25cdf3ea564313758a0160629c36",
+    "diagnosis-private.json": "fb9239d9869d3e28d6c7c914f968209ccbad72a2df410fb48cc50dfd862e9856",
+    "final-source-provenance-private.json": "39a1359bb1ff067a2115ed112770e0b7cc7a0aeac1934944733c3d3e23184266",
+    "unchanged-boundary-provenance-private.json": "3263cff8e2994647e9f7833885afa9591375da9c010022381b3106284765ffc8",
+    "terminal-processes-private.json": "c80dc8198dea04f1aedafe47ff001ed21d630ce9ab27b274af44c4633c55ee06",
+    "executor-summary-original.md": "fd24e3c51d35ce480e66b0556f2f7f16ef6d6047b15be29f13989380e082d546"
+  },
+  "runtimeAcceptance": {
+    "A02": "FAIL unchanged",
+    "priorReceipt": "stage-host-backed-candidate-runtime-20261007.json",
+    "executorGapSeconds": 13,
+    "rootOutcome": "Unknown with no worker activated",
+    "rootAndProjectAccepted": false,
+    "fixtureCents": 24,
+    "tokens": 280,
+    "UnknownCount": 1,
+    "differentDepthConcurrency": "unproven",
+    "sourceFixDeployed": false,
+    "fullAdoption": "unqualified"
+  },
+  "nextDelivery": "Build the canonical changed manager from an exact clean committed archive under original build/storage bounds; guarded import into the qualified host-backed node; fresh unchanged 2400-second A02 fixture under original caps/windows; actual overlap, all Tasks/Stages/root/Project accepted, every role settled without Unknown/pending/reservations/duplicates and deployed Workbench correlation"
+}

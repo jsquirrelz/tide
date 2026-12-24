@@ -1,0 +1,225 @@
+{
+  "base": "a3b7e0a614172bd951c12c19e5b61f5b050845c6",
+  "budget": {
+    "tokensSpent": 616929,
+    "windowStart": "2026-12-23T11:09:31Z"
+  },
+  "candidateDiffSHA256": "e5e5c7a3950853864b886f7a544b165bc767ec1e7a7b884b38144595e06a3af5",
+  "combined": {
+    "calls": 47,
+    "caseDebitedCents": 0,
+    "combinedDebitedCents": 62,
+    "limitCents": 2000,
+    "priorDebitedCents": 62,
+    "remainingCents": 1938
+  },
+  "conditions": [
+    {
+      "lastTransitionTime": "2026-12-23T11:12:37Z",
+      "message": "Every authored root Stage has current sealed membership, accepted children, independent outcome and original archived charge",
+      "observedGeneration": 2,
+      "reason": "StageProjectAccepted",
+      "status": "True",
+      "type": "StageReady"
+    },
+    {
+      "lastTransitionTime": "2026-12-23T11:12:36Z",
+      "message": "Current sealed revision, accepted children, integration, independent outcome and exact charge are accepted",
+      "observedGeneration": 1,
+      "reason": "StageAccepted",
+      "status": "True",
+      "type": "Ready"
+    },
+    {
+      "lastTransitionTime": "2026-12-23T11:10:48Z",
+      "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+      "observedGeneration": 1,
+      "reason": "TaskAccepted",
+      "status": "True",
+      "type": "StageReady"
+    }
+  ],
+  "executions": [
+    {
+      "commands": [
+        {
+          "command": "echo \"d775394ca446884bae71894f46ab522b4549fe7410d6fe0ea2e85eb13fdb36d3  pkg/dag/duplicate_declaration_test.go\" | sha256sum -c - && GOPROXY=off GOSUMDB=off GOMAXPROCS=2 go test -count=1 ./pkg/dag",
+          "exitCode": 0
+        }
+      ],
+      "cost": 0,
+      "exitCode": 0,
+      "field": "verificationExecution",
+      "finishedAt": "2026-12-23T11:12:30Z",
+      "identity": "tide-stage-outcome-0cb4956bfab5aa5cbf5df705a65613d286312dc3",
+      "jobUID": "537c8d5b-f2d1-4201-b140-9788f521b13a",
+      "ownerUID": "acd2702f-8f91-4cfd-8e0f-166d16f44120",
+      "ref": {
+        "commit": "2dc7d0fe6ad3a1357ff62a9d63b06394f1c5e504",
+        "executionID": "tide-stage-outcome-0cb4956bfab5aa5cbf5df705a65613d286312dc3",
+        "path": "out.json",
+        "sha256": "3db1a2f78e167906645832a4c2b4eb7e2e0a4daddea858f222ebc518890064d5",
+        "sourceUID": "acd2702f-8f91-4cfd-8e0f-166d16f44120"
+      },
+      "settled": true,
+      "state": "Completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 19111,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "212dd466a7d440ee1887e41e35e5f7af3b78339bdd4677baa6294314e0ecefa8",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 0,
+        "inputTokens": 38270,
+        "iterations": 2,
+        "outputTokens": 242
+      },
+      "verdict": "APPROVED"
+    },
+    {
+      "commands": [],
+      "cost": 0,
+      "exitCode": 0,
+      "field": "stageExecution",
+      "finishedAt": "2026-12-23T11:09:26Z",
+      "identity": "tide-stage-task-292d1beeff95a674df98da4211fddae7f2b055df",
+      "jobUID": "13a7a0cc-9c45-41a4-8200-5b7c44dc56c1",
+      "ownerUID": "d8f49892-6127-4e43-a958-d14890e3decc",
+      "ref": {
+        "commit": "a59d39a4dbbaa30954c98cc83920e985563a0d39",
+        "executionID": "tide-stage-task-292d1beeff95a674df98da4211fddae7f2b055df",
+        "path": "out.json",
+        "sha256": "6ad83193255d5beb875927bdb229a4d528421383d161693fbc3c47fabba4abf9",
+        "sourceUID": "d8f49892-6127-4e43-a958-d14890e3decc"
+      },
+      "settled": true,
+      "state": "Completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 542060,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "212dd466a7d440ee1887e41e35e5f7af3b78339bdd4677baa6294314e0ecefa8",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 0,
+        "inputTokens": 563389,
+        "iterations": 39,
+        "outputTokens": 5097
+      },
+      "verdict": null
+    },
+    {
+      "commands": [
+        {
+          "command": "echo \"d775394ca446884bae71894f46ab522b4549fe7410d6fe0ea2e85eb13fdb36d3  pkg/dag/duplicate_declaration_test.go\" | sha256sum -c - && GOPROXY=off GOSUMDB=off GOMAXPROCS=2 go test -count=1 ./pkg/dag",
+          "exitCode": 0
+        }
+      ],
+      "cost": 0,
+      "exitCode": 0,
+      "field": "stageCheckExecution",
+      "finishedAt": "2026-12-23T11:10:42Z",
+      "identity": "tide-stage-check-c586592ef4704e0eb4c15311cc99ef4554101d8e",
+      "jobUID": "a46524f9-a855-472a-8267-1c373ea6e0aa",
+      "ownerUID": "d8f49892-6127-4e43-a958-d14890e3decc",
+      "ref": {
+        "commit": "1e2f9cdf17764775f0b8e8bd5135317355c04c3f",
+        "executionID": "tide-stage-check-c586592ef4704e0eb4c15311cc99ef4554101d8e",
+        "path": "out.json",
+        "sha256": "3e253d2f43740779c11344e67a9cfc440096ca543a04e4a64672a114c3779e1f",
+        "sourceUID": "d8f49892-6127-4e43-a958-d14890e3decc"
+      },
+      "settled": true,
+      "state": "Completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 7724,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "212dd466a7d440ee1887e41e35e5f7af3b78339bdd4677baa6294314e0ecefa8",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 0,
+        "inputTokens": 9696,
+        "iterations": 6,
+        "outputTokens": 235
+      },
+      "verdict": "APPROVED"
+    }
+  ],
+  "independent": {
+    "candidate": "dc1641357cb64b0194736924fd42809a7dbc691b",
+    "diffSHA256": "e5e5c7a3950853864b886f7a544b165bc767ec1e7a7b884b38144595e06a3af5",
+    "regression": "d775394ca446884bae71894f46ab522b4549fe7410d6fe0ea2e85eb13fdb36d3",
+    "results": {
+      "firewall": "verifying pkg/dag has no forbidden imports (DAG-05)...\nOK: pkg/dag imports are clean\n",
+      "imports": "internal/goarch\nunsafe\ninternal/abi\ninternal/unsafeheader\ninternal/cpu\ninternal/bytealg\ninternal/byteorder\ninternal/chacha8rand\ninternal/coverage/rtcov\ninternal/godebugs\ninternal/goexperiment\ninternal/goos\ninternal/profilerecord\ninternal/runtime/atomic\ninternal/runtime/exithook\ninternal/runtime/gc\ninternal/runtime/sys\ninternal/runtime/gc/scan\ninternal/asan\ninternal/msan\ninternal/race\ninternal/runtime/math\ninternal/runtime/maps\ninternal/runtime/pprof/label\nmath/bits\ninternal/strconv\ninternal/stringslite\ninternal/trace/tracev2\nruntime\ninternal/reflectlite\nerrors\ncmp\niter\nmath\nunicode/utf8\nstrconv\nsync/atomic\ninternal/sync\ninternal/synctest\nsync\nunicode\nreflect\nslices\ninternal/fmtsort\nio\ninternal/oserror\npath\ninternal/bisect\ninternal/godebug\nsyscall\ntime\nio/fs\ninternal/filepathlite\ninternal/syscall/unix\ninternal/poll\ninternal/syscall/execenv\ninternal/testlog\nos\nfmt\nsort\ngithub.com/jsquirrelz/tide/pkg/dag\n",
+      "package": "ok  \tgithub.com/jsquirrelz/tide/pkg/dag\t0.630s\n",
+      "regression": "ok  \tgithub.com/jsquirrelz/tide/pkg/dag\t0.708s\n"
+    }
+  },
+  "model": "local-coding-model",
+  "namespace": "tide-coding-95bba873",
+  "project": "6331b08f-b0e5-402f-a7fa-069875fa778c",
+  "provider": {
+    "calls": 47,
+    "combinedLimitCents": 2000,
+    "debitedLimitCents": 0,
+    "executions": [
+      {
+        "cachedSavingsNanoUSD": 0,
+        "execution": "tide-stage-task-292d1beeff95a674df98da4211fddae7f2b055df",
+        "firstCall": 1,
+        "fixedRateCents": 0,
+        "lastCall": 39,
+        "providerNanoUSD": 0,
+        "roundingNanoUSD": 0
+      },
+      {
+        "cachedSavingsNanoUSD": 0,
+        "execution": "tide-stage-check-c586592ef4704e0eb4c15311cc99ef4554101d8e",
+        "firstCall": 40,
+        "fixedRateCents": 0,
+        "lastCall": 45,
+        "providerNanoUSD": 0,
+        "roundingNanoUSD": 0
+      },
+      {
+        "cachedSavingsNanoUSD": 0,
+        "execution": "tide-stage-outcome-0cb4956bfab5aa5cbf5df705a65613d286312dc3",
+        "firstCall": 46,
+        "fixedRateCents": 0,
+        "lastCall": 47,
+        "providerNanoUSD": 0,
+        "roundingNanoUSD": 0
+      }
+    ],
+    "priorDebitedCents": 62,
+    "providerLogSHA256": "e543132cc2acbfb309a4568ae7b75e1578de00d3dd2e7a3f3e797d175eaa8c8f",
+    "providerNanoUSD": 0
+  },
+  "receipt": {
+    "candidate": "dc1641357cb64b0194736924fd42809a7dbc691b",
+    "integrated": "7d1870863b1c28c6d9e6d2be51972e08299396c6",
+    "pack": "98b1b957653b4fe06eeb725f1bdf281dc983be1bc488a5d196bdfdb7cd569537",
+    "receipt": "37dd66c826cc7366535ad79aecc71ccb409dfc3bb253b3e5a349ab2d71ec9e8a",
+    "ref": "refs/tide/task-acceptances/5aff2e4737f36b4d38d2725a480ee4641c7ae3e3d3a8df44239ab2f26f575847/7dc3aecc062d6bd88df23615a35a762e8c3f59fc75723f7e3431b7152bf7d4fd"
+  },
+  "retired": {
+    "activePods": 0,
+    "deployments": {
+      "dashboard": "29e1a6a3-892d-4344-8e21-26a8793b4723",
+      "inference": "4d1055a4-7591-4bd8-9a0e-9ca912bb331c",
+      "manager": "adc91efe-aff0-4713-934c-755714952e87",
+      "repo": "82822d98-f62c-4eac-a63e-49464daf232e"
+    },
+    "namespace": "tide-coding-95bba873",
+    "project": "6331b08f-b0e5-402f-a7fa-069875fa778c"
+  },
+  "runtimeAccepted": true,
+  "seconds": 1034.1029260158539,
+  "shippingSource": "95bba873",
+  "stage": [
+    "acd2702f-8f91-4cfd-8e0f-166d16f44120"
+  ],
+  "task": [
+    "d8f49892-6127-4e43-a958-d14890e3decc"
+  ]
+}

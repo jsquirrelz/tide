@@ -16,16 +16,14 @@ limitations under the License.
 
 // kindname.go — the shared kind/name CLI addressing parser (D-09: every
 // Oversight verb targets `<kind>/<name>`, no bare-name kind inference,
-// ever). `tide cull` (this plan), `tide rescope`, and `tide budget` (62-09)
-// all call ParseKindName with their own per-verb allow-list rather than
-// re-deriving a second parser.
+// ever). Verbs call ParseKindName with their own per-verb allow-list rather
+// than re-deriving a second parser.
 //
-// WR-07 precedent (approve.go's approveWaveRE): a loose character class let
-// malformed names reach the apiserver as a confusing 422. The fix here is
-// the same two-step approve.go's --wave path already uses — an anchored
-// regex first, then a local DNS-1123 validation pass — because the regex's
-// permissive name segment alone still accepts strings the apiserver would
-// reject (uppercase, leading/trailing hyphen, over-length).
+// WR-07: a loose character class let malformed names reach the apiserver as
+// a confusing 422. The fix is two-step — an anchored regex first, then a
+// local DNS-1123 validation pass — because the regex's permissive name
+// segment alone still accepts strings the apiserver would reject (uppercase,
+// leading/trailing hyphen, over-length).
 package main
 
 import (
@@ -43,17 +41,17 @@ import (
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
 
-// kindNameRE anchors the <kind>/<name> grammar to the five TIDE CRD kinds,
+// kindNameRE anchors the <kind>/<name> grammar to the addressable TIDE kinds,
 // lowercase only — no case folding, because an unambiguous grammar has one
 // spelling. The name segment's [^/]+ rejects a bare kind, a trailing slash,
-// and an extra path segment (e.g. "phase/a/b"); full name legality is a
+// and an extra path segment (e.g. "task/a/b"); full name legality is a
 // separate DNS-1123 pass below, which catches what this character class
 // alone would still let through.
-var kindNameRE = regexp.MustCompile(`^(milestone|phase|plan|task|project)/[^/]+$`)
+var kindNameRE = regexp.MustCompile(`^(stage|task)/[^/]+$`)
 
 // allKinds is the full TIDE addressing vocabulary — the default allow-list
 // (and the vocabulary named in error messages) when a caller passes none.
-var allKinds = []string{"milestone", "phase", "plan", "task", "project"}
+var allKinds = []string{"stage", "task"}
 
 // KindName is a parsed <kind>/<name> CLI target.
 type KindName struct {
@@ -63,11 +61,8 @@ type KindName struct {
 
 // ParseKindName parses arg as "<kind>/<name>" and validates both segments
 // locally before any apiserver call sees them (WR-07). allowed, when
-// non-empty, restricts which kinds this call site accepts — cull allows
-// four (Project excluded: project-level cull stays `tide cancel`, D-07),
-// rescope allows four including project (D-05), budget allows two
-// (Milestone/Phase, the only levels BudgetEnvelope is defined on). An empty
-// allowed accepts all five and is named in full in rejection messages.
+// non-empty, restricts which kinds this call site accepts. An empty allowed
+// accepts every kind in allKinds and names them in rejection messages.
 func ParseKindName(arg string, allowed ...string) (KindName, error) {
 	vocabulary := allowed
 	if len(vocabulary) == 0 {
@@ -90,7 +85,7 @@ func ParseKindName(arg string, allowed ...string) (KindName, error) {
 	//
 	// IN-07: DNS-1123 SUBDOMAIN, not label. K8s object names are subdomains
 	// (dots allowed, 253-char bound); the label check rejected legal CR names
-	// like "phase/v1.2-cleanup" client-side even though the apiserver would
+	// like "task/v1.2-cleanup" client-side even though the apiserver would
 	// accept them, making a real object unaddressable by every verb sharing
 	// this helper. Client-side validation must never be STRICTER than the
 	// server it is anticipating.
@@ -119,16 +114,10 @@ func kindAllowed(vocabulary []string, kind string) bool {
 func GetNode(ctx context.Context, c client.Client, ns string, kn KindName) (client.Object, error) {
 	var obj client.Object
 	switch kn.Kind {
-	case "milestone":
-		obj = &tidev1alpha3.Milestone{}
-	case "phase":
-		obj = &tidev1alpha3.Phase{}
-	case "plan":
-		obj = &tidev1alpha3.Plan{}
+	case "stage":
+		obj = &tidev1alpha3.Stage{}
 	case "task":
 		obj = &tidev1alpha3.Task{}
-	case "project":
-		obj = &tidev1alpha3.Project{}
 	default:
 		// Unreachable via ParseKindName's own allow-list check, but guarded
 		// so a hand-built KindName (e.g. from a future call site) fails

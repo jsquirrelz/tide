@@ -1,13 +1,44 @@
 # `tide` CLI
 
 The `tide` CLI is the operator-facing entry point to a TIDE control plane.
-It manages `Project` CRDs, streams Task pod logs, advances human-gated
-checkpoints, and inspects budget + wave state — without ever requiring a
+It manages `Project` CRDs, streams Task pod logs, approves and replaces Stage
+revisions, and inspects budget state — without ever requiring a
 separate auth flow (it reuses the same kubeconfig as `kubectl`).
 
-Phase 4 ships ten read/write verbs + `completion`. Plan 04-09 (this plan)
-lands the release pipeline; the first tagged release (`v0.1.0`) is cut by
-Phase 5 work.
+## Stage imports
+
+Use `tide stage-import` to review a new run from retained Project work.
+The source must be readable through the selected Kubernetes context.
+Its recorded base or last pushed commit must match the review. The review,
+root proposals and source history must be present in the local Git repository
+and available from the destination Git base.
+
+1. Commit a Stage child manifest for each proposed group of roots. Give each
+   child a unique key. Use fresh planning and refer only to sibling keys.
+2. Commit a [review document](design/tide-reimagined/stage-schema.md#rescope-cull-resume-and-import)
+   with `apiVersion: tide.stage-import/v1`, the source Project and commit,
+   artifacts, target, root proposals and mapping. Use the original Project UID
+   as the source UID. Each mapping names one declared artifact and a target
+   child key. Both `context` and `candidateOutput` supply historical inputs
+   for new work and retain their declared use in the review.
+3. Prepare a destination Project file with only name and namespace under
+   metadata. Supply a matching goal in `spec.outcomePrompt`, the destination
+   Git and provider credential references, and a budget. Pin the review as
+   `spec.stageRootManifest` using its Git path, commit, SHA-256 and source UID.
+   Omit status. The CLI sets Stage mode and pins the clone to that commit.
+4. Run the review command. Inspect the resulting Project, provenance and
+   expanded roots. Pass the exact `reviewSHA256` in a second invocation to
+   create the reviewed Project.
+
+```sh
+tide stage-import --namespace team -f new-project.yaml --repository ./checkout
+tide stage-import --namespace team -f new-project.yaml --repository ./checkout \
+  --create "$REVIEW_SHA256"
+```
+
+Creation fails on changed inputs or an existing destination. No source
+approval, status, spend or execution identity is copied. Candidate outputs
+still need independent verification in the new run.
 
 ---
 
@@ -115,39 +146,30 @@ tide watch my-project
 tide watch my-project -n tide-system
 ```
 
-Polls `Project.Status.Phase` + active-Milestone count every second, printing
-a one-line update when state changes:
+The CLI polls every second and prints a line when status changes. For Stage
+Projects it reports the Project UID and the manager's last observed readiness,
+admission and dispatch conditions. Missing or older-generation observations
+show `Unknown`. A switch can be disabled while completed work stays accepted.
 
 ```
-default/my-project phase=Running active_milestones=2
-default/my-project phase=Running active_milestones=1
-default/my-project phase=Complete active_milestones=0
+default/my-project uid=7e6c54ec-cc15-4e10-b372-e379da7d2640 topology=stages ready=True(StageProjectAccepted) admission=False(DisabledByManager) dispatch=True(EnabledByManager)
 ```
+
+A Project without `spec.topologyMode: stages` belongs to the removed
+Milestone/Phase/Plan/Wave hierarchy. The controller never reconciles it, and
+`watch` reports it as unsupported:
+
+```
+default/my-project uid=7e6c54ec-cc15-4e10-b372-e379da7d2640 topology=legacy unsupported(LegacyTopologyUnsupported) — recreate with spec.topologyMode: stages
+```
+
+Every mutating verb refuses such a Project by name; `tide cancel` still
+deletes it.
 
 Ctrl-C terminates within `pollInterval` (1s) via `signal.NotifyContext`
 propagation into `cmd.Context()`.
 
-### 3.3 `inspect-wave` — tabular wave view
-
-```bash
-tide inspect-wave my-project --wave 0
-tide inspect-wave my-project --wave 0 -o json
-```
-
-Lists Tasks in the resolved namespace filtered by the canonical label
-vocabulary (`tideproject.k8s/project` + `tideproject.k8s/wave-index`) and
-sorts by `(wave, name)`.
-
-Human form: 5-column `text/tabwriter` block (`NAME`, `STATUS`, `AGE`,
-`ATTEMPT`, `SCHEDULED-IN-WAVE`).
-
-JSON form: array of `{name, status, age, attempt, wave}` records.
-
-Empty waves print `No tasks in wave N for project P.` to **stderr** and
-exit 0 (informational, not an error — the wave might not yet be stamped by
-PlanReconciler).
-
-### 3.4 `describe-budget` — budget status (dashboard grammar)
+### 3.3 `describe-budget` — budget status (dashboard grammar)
 
 ```bash
 tide describe-budget my-project
@@ -169,10 +191,11 @@ Status:          within budget
 
 When `CostSpentCents > AbsoluteCapCents`, the status line reads
 `OVER BUDGET` (uppercase). T-04-C3 mitigation by construction — the
-renderer reads ONLY `Status.Budget` + `Spec.Budget.AbsoluteCapCents`; it
-never touches `Spec.SecretRefs` or `ProviderSecretRef`.
+Project summary reads `Status.Budget` + `Spec.Budget.AbsoluteCapCents`; it
+never reads secret values. This summary uses the explicit Project cap, not
+installation defaults.
 
-### 3.5 `artifact-get` — read a TIDE artifact (dry-run in v1.0)
+### 3.4 `artifact-get` — read a TIDE artifact (dry-run in v1.0)
 
 ```bash
 tide artifact-get default/my-project/envelopes/abc/out.json
@@ -202,7 +225,7 @@ tide artifact-get (dry-run; real apiserver pod-exec proxy lands in plan 04-14)
 
 Real implementation lands with the kind harness in plan 04-14.
 
-### 3.6 `tail` — stream Task pod logs (plan 04-08)
+### 3.5 `tail` — stream Task pod logs (plan 04-08)
 
 ```bash
 tide tail my-task
@@ -213,46 +236,184 @@ Streams the Task's executor pod logs to stdout. Honours `ctx.Done()` so
 Ctrl-C terminates the stream cleanly. v1.0 implementation lands in plan
 04-08.
 
-### 3.7 `approve` — advance a human-gated checkpoint (plan 04-08)
+### 3.6 `approve` — signal approval of a human-gated checkpoint
+
+For an inspected Stage revision:
 
 ```bash
-tide approve my-project --level milestone
-tide approve my-project --wave 3
+tide approve stage/my-stage --namespace my-namespace \
+  --revision 2 --digest '<plan-digest>' --actor '<operator-label>' \
+  --expected-uid '<stage-uid>' --project-uid '<project-uid>' \
+  --generation '<observed-metadata-generation>'
 ```
 
-Writes the `tideproject.k8s/approve-wave-N` (or level-specific) annotation
-that the gates reconciler watches for. v1.0 implementation lands in plan
-04-08.
+All six flags are required. The command fences what was reviewed: the Stage
+and Project UIDs, the Stage's `metadata.generation`, immutable ancestor
+references and the matching pending revision and artifact. It then writes
+`status.approval` with an optimistic lock on a fresh read. The record binds the
+Stage and Project UIDs, revision, plan digest, reviewed artifact hash and pending
+effective-policy digest. `--actor` is operator-supplied provenance; Kubernetes
+RBAC authorizes the write. The caller needs read access to the ancestry and patch
+access to `stages/status`.
 
-### 3.8 `reject` — halt a Project at the next reconcile (plan 04-08)
+A running Stage's controller rewrites its status every few seconds, so its
+resourceVersion never fences an approval. When a status write races the
+approval, the command rereads and retries up to five times while the fence
+holds; the first fenced read also pins the pending effective-policy digest.
+A changed generation or identity refuses with `Stage snapshot or Project
+identity changed; inspect again`; a revision that is no longer pending, or
+whose plan digest or artifact changed, refuses with `Stage has no matching
+pending revision and reviewed artifact; inspect again`; a policy digest that
+changes during the command refuses too. Fencing the whole resourceVersion was
+rejected: it refused a running Stage on status churn the operator never
+reviewed, and every reviewed fact it would catch is already carried by the
+generation, the pending revision key and artifact, or the pinned policy
+digest. Retrying any conflict without rechecking the fence was rejected too:
+it could record approval of a revision that replaced the reviewed one.
+`--resource-version` stays accepted for existing scripts; with `stage/name`
+it is ignored with a warning. The workbench inspector's copyable command
+carries `--generation`.
+
+Matching existing approval preserves its timestamp, so replaying the command
+after an uncertain write is idempotent. Approval never discovers its
+target. `tide approve PROJECT` lists
+up to 16 matching unapproved Stage revision snapshots, each with its UID and
+generation, and returns an error without approving any of them. Listings scan
+at most 32 pages of 128 namespace records and fence the Project's UID and
+generation; larger inventories or pagination failures require inspecting an
+explicit Stage target. Truncation is reported, and listed snapshots may change
+before an approval command runs.
+
+This records review only. Stage runtime qualification is still pending; approval
+does not enable dispatch, prove acceptance, or bypass fresh controller validation
+of content, effective policy, admission and holds.
+
+For a parked SystemExperiment promotion, name the experiment explicitly:
+
+```bash
+tide approve my-project --system my-experiment
+```
+
+This writes the one-shot `tideproject.k8s/approve-system=true` annotation. The
+experiment must belong to the Project and be awaiting approval.
+
+### 3.7 `reject` — halt a Project at the next reconcile (plan 04-08)
 
 ```bash
 tide reject my-project --reason "scope changed"
 ```
 
-Writes the `tideproject.k8s/reject` annotation; reconcilers honour it by
-refusing to dispatch new Tasks. Halts gracefully; does not delete Pods. v1.0
-implementation lands in plan 04-08.
+Writes the `tideproject.k8s/reject` annotation. Only the System-loop
+experiment controller reads it today; no Project or Stage reconciler halts on
+it, so it does not stop Stage dispatch.
 
-### 3.9 `cancel` — destructively cancel a Project (plan 04-08)
+### 3.8 `cancel` — destructively cancel a Project (plan 04-08)
 
 ```bash
 tide cancel my-project --force
 ```
 
-Cascade-deletes the Project and reclaims its PVC. Requires `--force` to
-prevent accidental destruction. v1.0 implementation lands in plan 04-08.
+Foreground-deletes the Project; its Stages and Tasks cascade via owner refs.
+Requires `--force` to prevent accidental destruction. `--dry-run` lists the
+Project, Stages and Tasks that would be deleted. The per-Project subPath on the
+shared `tide-projects` PVC is not removed. This is the one verb that still
+acts on a Project of the removed fixed hierarchy.
 
-### 3.10 `resume` — clear a reject annotation (plan 04-08)
+### 3.9 `resume` — release a verification hold
+
+For a Stage Project, run `tide watch my-project --namespace team`. A
+`StageVerificationBlocked` condition identifies the original Stage or Task
+and prints a recovery command. Inspect the retained verdict and confirm
+settlement before running that command in the same Kubernetes context.
 
 ```bash
-tide resume my-project
+tide resume stage/"$STAGE_NAME" --namespace team --project-uid "$PROJECT_UID" \
+  --expected-uid "$STAGE_UID" --stage-uid "$STAGE_UID" --revision "$REVISION" \
+  --digest "$PLAN_DIGEST" --execution-id "$VERIFIER_ID"
 ```
 
-Removes the `tideproject.k8s/reject` annotation; reconciliation resumes on
-the next reconcile loop. v1.0 implementation lands in plan 04-08.
+For a Task check, the target is `task/<name>` and `--expected-uid` is
+the Task UID. The Stage UID, revision and digest belong to its parent.
+If a response is lost, repeat the same command. Check `tide watch` again
+for other holds. Releasing a hold allows eligible siblings to continue.
+The blocked result remains unaccepted and retains its original charge.
 
-### 3.11 `completion` — generate shell completion scripts
+A bare Project name resumes nothing — Stage recovery is always target-exact.
+`--system <experiment>` releases a SystemExperiment's sticky eval-budget halt
+instead.
+
+A `BillingHalt=True` condition on the Project means a provider reported
+exhausted credit or quota; new dispatch is held project-wide while running
+work settles. Refill the provider account, then run the command its message
+prints:
+
+```bash
+tide resume my-project --namespace team --billing --project-uid "$PROJECT_UID"
+```
+
+The command refuses a replaced Project (different UID) and a Project that is
+not halted. It stamps `tideproject.k8s/billing-resumed-at` before setting the
+condition False, so billing evidence from dispatches that started earlier
+cannot halt the Project again. Nothing probes the provider: the next exhausted
+dispatch halts it again.
+
+### 3.10 `rescope` — replace a Stage revision
+
+Push the complete replacement Stage proposal to a branch of the Project
+remote, then review and apply it against the inspected revision:
+
+```bash
+tide rescope stage/"$STAGE_NAME" --namespace team --project-uid "$PROJECT_UID" \
+  --expected-uid "$STAGE_UID" --generation "$GENERATION" --revision 1 \
+  --digest "$PLAN_DIGEST" --to-revision 2 --request-id replace-left \
+  --mode drain --reason "replace left" \
+  --replacement "$REPLACEMENT_ARTIFACT_REF_JSON" \
+  --replacement-ref refs/heads/operator/replace-left --dry-run
+```
+
+`--replacement-ref` sets the Project's `tideproject.k8s/stage-rescope-proposal`
+annotation and waits for `StageProposalRetained` to name the replacement
+commit. A manager Job fetches only that branch and retains the commit
+without moving the integration branch; the branch must contain the commit,
+the commit must descend from the Project base, and it may add at most 256
+commits above it. A `False` condition fails the command with its reason
+(for example `HistoryTooWide`); fix the branch, or delete the named failed
+Job to retry a transient fetch failure. Repeat with `--force` in place of
+`--dry-run` to record the rescope. Replaying the same command is
+idempotent. `--mode cull` cancels admitted Jobs instead of draining them.
+
+The command fences what was inspected: the Stage UID, its Project UID,
+`metadata.generation` and the admitted revision and digest
+(`status.admittedRevision.key`). A running Stage's controller rewrites its
+status every few seconds, so its resourceVersion never fences an operator
+write. The spec patch carries an optimistic lock on a fresh read; when a
+status write races it, the command rereads and retries up to five times
+while the fence still holds. A changed generation, identity or admitted
+revision refuses with `inspect again`. `tide cull stage/<name>` takes the
+same `--expected-uid`, `--project-uid`, `--generation`, `--revision` and
+`--digest` fence. Both commands still accept `--resource-version` but
+ignore it and print a deprecation warning; `--generation` is required.
+
+Only `stage/<name>` targets are accepted.
+
+### 3.11 `cull` — end a Stage revision or hold a Stage Task
+
+```bash
+tide cull stage/"$STAGE_NAME" --namespace team --project-uid "$PROJECT_UID" \
+  --expected-uid "$STAGE_UID" --generation "$GENERATION" --revision 1 \
+  --digest "$PLAN_DIGEST" --reason "withdrawn" --dry-run
+```
+
+A Stage target ends the selected admitted revision and its descendants.
+Dependent branches keep their evidence and require rescope. The preview counts
+the affected Stages and Tasks; repeat with `--force` in place of `--dry-run` to
+record the cull.
+
+A `task/<name>` target sets that Stage Task's cull marker: the Task never
+dispatches again and work depending on its evidence waits. It takes `--reason`,
+`--dry-run` and `--force`. A Task without `spec.stageRef` is refused.
+
+### 3.12 `completion` — generate shell completion scripts
 
 ```bash
 tide completion bash > /etc/bash_completion.d/tide
@@ -263,42 +424,6 @@ tide completion powershell > $PROFILE/tide-completion.ps1
 
 Provided by cobra's built-in `completion` subcommand. See
 §4 below for the Krew-renamed-binary form.
-
-### 3.12 `export-envelopes` — export a Project's planner envelopes to a portable bundle
-
-```bash
-# Write a self-contained bundle (project.yaml + per-level CR lists +
-# seed-manifest.json + pvc-envelopes.tgz) for the named Project.
-tide export-envelopes <namespace>/<project> --output run-bundle.tgz
-
-# Or emit an unpacked directory instead of a tgz.
-tide export-envelopes <namespace>/<project> --dir ./run-bundle
-```
-
-Runs a short-lived read-only inspector pod that tars the project's envelope
-subtree off the per-namespace PVC, then assembles a bundle from the live
-Milestone/Phase/Plan CRs. Only Milestone/Phase/Plan envelopes are exported
-(never Wave or Task). The emitted `project.yaml` is namespace-portable and
-carries `spec.importSource` so it can be re-applied into any namespace.
-
-### 3.13 `import-envelopes` — stage a bundle into a new run (resumption)
-
-```bash
-# Offline preview — no cluster writes, no pods. Reports which envelopes would
-# be adopted (complete) vs re-planned (incomplete), and rejects cyclic DAGs.
-tide import-envelopes run-bundle.tgz --dry-run
-
-# Live stage — unpacks the bundle onto the destination namespace's PVC, creates
-# the seed ConfigMap, and writes project.yaml to CWD. Does NOT apply the Project.
-tide import-envelopes run-bundle.tgz --namespace tide-resumed
-kubectl apply -f project.yaml -n tide-resumed
-```
-
-Live mode stages only; applying the surfaced `project.yaml` triggers the
-in-cluster import controller, which materializes the CR tree from the seed and
-adopts the completed planning levels (skipping their planners) so planning cost
-is not re-paid. Incomplete (failed/budget-halted) plan envelopes legitimately
-re-run.
 
 ---
 
@@ -369,7 +494,7 @@ under the form you use (`kubectl tide ...`, not `tide ...`).
 TIDE never invents its own auth — it reuses `kubectl`'s persistent flags.
 Confirm you're pointed where you think:
 ```bash
-tide --context my-cluster --namespace tide-system inspect-wave my-project
+tide --context my-cluster --namespace tide-system watch my-project
 ```
 or `kubectl config current-context && kubectl config view --minify`.
 

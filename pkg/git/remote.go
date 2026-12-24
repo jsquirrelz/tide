@@ -22,7 +22,6 @@ import (
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
-	gitclient "github.com/go-git/go-git/v5/plumbing/transport/http"
 )
 
 // RemoteBranchTip resolves the origin remote and lists its refs via an
@@ -53,10 +52,7 @@ func RemoteBranchTip(ctx context.Context, repo *gogit.Repository, branch, pat st
 	}
 
 	refs, err := remote.ListContext(ctx, &gogit.ListOptions{
-		Auth: &gitclient.BasicAuth{
-			Username: "x-access-token",
-			Password: pat,
-		},
+		Auth: basicAuth(pat),
 	})
 	if err != nil {
 		return plumbing.ZeroHash, false, fmt.Errorf("git remote branch tip: list %s: %w", branch, err)

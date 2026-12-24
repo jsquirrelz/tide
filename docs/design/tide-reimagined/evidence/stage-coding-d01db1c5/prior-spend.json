@@ -1,0 +1,66 @@
+[
+ {
+  "path": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding-20261216/meter.jsonl",
+  "sha256": "5fba789bbab9d7a9cf15c114c8dcd97f84919077d60fdeb76eb6eff746f1e113",
+  "evidence": "docs/design/tide-reimagined/evidence/stage-coding-blocked-b3212dca/record.json",
+  "debitedCents": 10
+ },
+ {
+  "path": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding2-20261216/meter.jsonl",
+  "sha256": "bd9ba7ee4d8ad01d273d52106d227ce3f22ecbd2c09d04f06e00fe52de6dafce",
+  "evidence": "docs/design/tide-reimagined/evidence/stage-coding-recheck-b3212dca/record.json",
+  "debitedCents": 17
+ },
+ {
+  "path": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding-30796346/meter.jsonl",
+  "sha256": "71ddd4932847cae8d10137fe7c75dea6433816b366ed997ded8e89b8c6999c66",
+  "debitedCents": 35
+ },
+ {
+  "path": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding-b8f91126/meter.jsonl",
+  "sha256": "a7cc561031b25f9d9472e0ba9c84735a24bc6638704b766ff658b23ab3a6d7fc",
+  "debitedCents": 0
+ },
+ {
+  "path": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding-c937770f/meter.jsonl",
+  "sha256": "0967d235db684b6cddd7897ef344451e4b5a5ef7d70e68d2f2ef3b03e9cc879c",
+  "evidence": "docs/design/tide-reimagined/evidence/stage-coding-c937770f/record.json",
+  "debitedCents": 0
+ },
+ {
+  "path": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding-3ea65744/meter.jsonl",
+  "sha256": "578a8cd5027e381ac3579504c4c9e42a065d34037b77fa40a21fb485157e8c48",
+  "evidence": "docs/design/tide-reimagined/evidence/stage-coding-3ea65744/record.json",
+  "debitedCents": 0
+ },
+ {
+  "path": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding-88faf355/meter.jsonl",
+  "sha256": "02ca3fac5da4f486206b09cac2edaef1c766270b063d9cbeefc60f3187d9fc0f",
+  "evidence": "docs/design/tide-reimagined/evidence/stage-coding-88faf355/record.json",
+  "debitedCents": 0
+ },
+ {
+  "path": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding-95bba873/meter.jsonl",
+  "sha256": "e543132cc2acbfb309a4568ae7b75e1578de00d3dd2e7a3f3e797d175eaa8c8f",
+  "evidence": "docs/design/tide-reimagined/evidence/stage-coding-95bba873/record.json",
+  "debitedCents": 0
+ },
+ {
+  "path": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding-b33d01ed-run1-labelcheck/meter.jsonl",
+  "sha256": "510fa8b1f96e774cd6d1858b9e196f27d3963832b1344644f8cdfc754a23d98a",
+  "evidence": "docs/design/tide-reimagined/evidence/stage-coding-b33d01ed/record.json",
+  "debitedCents": 0
+ },
+ {
+  "path": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding-b33d01ed/meter.jsonl",
+  "sha256": "c204b5cf432f6701128ab52d88c70b46bf6d0ff707d832473f30cec71ebe0147",
+  "evidence": "docs/design/tide-reimagined/evidence/stage-coding-b33d01ed/record.json",
+  "debitedCents": 0
+ },
+ {
+  "path": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding-137b6841/meter.jsonl",
+  "sha256": "193cac4f91a5c1ae28dd9231cba3eb9f858dbe947e27929a0f424f13f6f00683",
+  "evidence": "docs/design/tide-reimagined/evidence/stage-coding-137b6841/record.json",
+  "debitedCents": 0
+ }
+]

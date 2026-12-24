@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-05T05:19:56.840789+00:00",
+  "result": "PASS scoped offline evidence transfer and before/after state preservation",
+  "reason": "Reclaim dedicated development VM space for clean repository builds while retaining prior WAL recovery evidence",
+  "sourceDirectory": "/var/lib/tide-etcd-recovery-20261004",
+  "offlineCanonicalPathVerified": true,
+  "liveEtcdDataDirectory": "/var/lib/etcd",
+  "canonicalPathsDisjoint": true,
+  "nestedMounts": [],
+  "archiveBytes": 90546712,
+  "archiveSHA256": "b1de024fddfabc5c80a9dc716f9d7fda2fa0f6782ddcc459e3f8bcff1e98ce5f",
+  "privateArchiveMode": "0600",
+  "privatePacket": "/Users/justinsearles/Projects/tide/.acceptance-runs/stage-capacity-20261005",
+  "durablePrivateCopyFiles": 26,
+  "allCopiedBytesVerified": true,
+  "initialCompare": {
+    "exit": 2,
+    "cause": "Docker exec omitted -i; archive stdin was not forwarded",
+    "diagnosticRetained": true
+  },
+  "correctedArchiveCompareExit": 0,
+  "finalArchiveCompareExit": 0,
+  "duplicateOfflineRemovalExit": 0,
+  "metadataPreserved": [
+    "file bytes",
+    "types",
+    "owners",
+    "groups",
+    "modes",
+    "mtime",
+    "links",
+    "ACLs",
+    "xattrs",
+    "SELinux attributes where present"
+  ],
+  "preservation": {
+    "docker": {
+      "images": {
+        "count": 165,
+        "identitiesPreserved": true
+      },
+      "containers": {
+        "count": 3,
+        "identitiesPreserved": true
+      },
+      "volumes": {
+        "count": 13,
+        "identitiesPreserved": true
+      }
+    },
+    "clusters": {
+      "tide-stage-check-20261001": {
+        "identitiesPreserved": true,
+        "objects": 119,
+        "changedObjects": [],
+        "jobUIDsPreserved": true,
+        "jobCount": 146,
+        "activeJobCount": 0
+      },
+      "tide-workbench-read": {
+        "identitiesPreserved": true,
+        "objects": 3,
+        "changedObjects": [],
+        "jobUIDsPreserved": true,
+        "jobCount": 5,
+        "activeJobCount": 0
+      }
+    },
+    "disk": {
+      "exit": 0,
+      "observation": "Filesystem       1B-blocks        Used  Available Use% Mounted on\noverlay        71126290432 65971142656 1508937728  98% /\n"
+    },
+    "configuredDiskMiB": 69227,
+    "allPreservationChecksPassed": true
+  },
+  "logicalSnapshots": [
+    {
+      "node": "tide-workbench-read-control-plane",
+      "etcdVersion": "etcdctl version: 3.6.6\nAPI version: 3.6",
+      "saveExit": 0,
+      "snapshotBytes": 3891232,
+      "snapshotSHA256": "8b3989a7290327ed38626c8e137487a00cdd38fab545b5089bc7886bdc9a378c",
+      "statusExit": 0,
+      "snapshotStatus": {
+        "hash": 2263993693,
+        "revision": 1002191832,
+        "totalKey": 326,
+        "totalSize": 3891200,
+        "version": "3.6.0"
+      },
+      "statusStderr": "",
+      "localSnapshotMode": "0o600",
+      "logSHA256": "1f049578997e5639303ff6cfcd95cb9283ee0dc12df4bee6a569edda069877a7",
+      "recordedAt": "2026-10-05T04:56:35.893316+00:00"
+    },
+    {
+      "node": "tide-stage-check-20261001-control-plane",
+      "etcdVersion": "etcdctl version: 3.5.24\nAPI version: 3.5",
+      "saveExit": 0,
+      "snapshotBytes": 25489440,
+      "snapshotSHA256": "3f8b0c0de5f6775b977a742e360d0082cb7f782ca819a212e4e51bf9ecc81b96",
+      "statusExit": 0,
+      "snapshotStatus": {
+        "hash": 3503811244,
+        "revision": 1364281,
+        "totalKey": 9333,
+        "totalSize": 25489408
+      },
+      "statusStderr": "",
+      "localSnapshotMode": "0o600",
+      "logSHA256": "cd0d17f6420ed9589a767fcfb8247ff3e32680b33ed710fcb1f4872b96c0e205",
+      "recordedAt": "2026-10-05T05:05:48.659648+00:00"
+    }
+  ],
+  "dockerPrune": false,
+  "dockerRestart": false,
+  "dockerSettingsChange": false,
+  "activeWorkloadMutation": false,
+  "qualificationLimits": [
+    "Private archive and snapshots may contain sensitive cluster data and remain ignored; bounded receipt alone is committed",
+    "Before/after object inventory compares UIDs, specs and recorded financial fields; status.nativeRefs hashes are not a filesystem Git catalog audit",
+    "Native Git PVC paths were not moved or edited",
+    "Preservation of retained offline evidence does not establish unapplied WAL completeness, resolve the prior WAL fault, F-93, or default-parallel etcd qualification",
+    "No concurrency, acceptance, performance or production pass follows from capacity maintenance"
+  ]
+}

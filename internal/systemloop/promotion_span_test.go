@@ -281,7 +281,7 @@ func TestSynthesizePromotionSpanLevelsPatchNamesTarget(t *testing.T) {
 	}
 	c := fakeExperimentClient(t, project)
 	systemExp := promotionSpanTestExperiment("exp-1", "proj-1")
-	record := &tideprojectv1alpha3.PromotionRecord{Mechanism: promotionMechanismLevelsPatch, Level: "milestone", Field: "model"}
+	record := &tideprojectv1alpha3.PromotionRecord{Mechanism: promotionMechanismLevelsPatch, Level: "task", Field: "model"}
 
 	got := synthesizePromotionSpan(context.Background(), c, systemExp, "promote", record)
 	if !got {
@@ -295,7 +295,7 @@ func TestSynthesizePromotionSpanLevelsPatchNamesTarget(t *testing.T) {
 	span := spans[0]
 
 	wantAttrs := map[string]string{
-		"tide.oversight.node": "milestone/model",
+		"tide.oversight.node": "task/model",
 		"tide.oversight.verb": "promote",
 		"session.id":          promotionSpanTestProjectUID,
 	}
@@ -344,7 +344,7 @@ func TestSynthesizePromotionSpanRollbackVerb(t *testing.T) {
 	}
 	c := fakeExperimentClient(t, project)
 	systemExp := promotionSpanTestExperiment("exp-1", "proj-1")
-	record := &tideprojectv1alpha3.PromotionRecord{Mechanism: promotionMechanismLevelsPatch, Level: "phase", Field: "vendor"}
+	record := &tideprojectv1alpha3.PromotionRecord{Mechanism: promotionMechanismLevelsPatch, Level: "task", Field: "vendor"}
 
 	got := synthesizePromotionSpan(context.Background(), c, systemExp, "rollback", record)
 	if !got {

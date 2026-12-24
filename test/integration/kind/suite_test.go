@@ -526,14 +526,6 @@ func helmControllerArgs(chartDir string, rolloutNonce string) []string {
 		"--set", "subagent.defaults.image=ghcr.io/jsquirrelz/tide-stub-subagent:test",
 		"--set", "images.credProxy.tag=test",
 		"--set", "images.credProxy.pullPolicy=IfNotPresent",
-		"--set", "images.tideReporter.tag=test",
-		"--set", "images.tideReporter.pullPolicy=IfNotPresent",
-		// Phase 28/29: point the manager's TIDE_IMPORT_IMAGE at the kind-loaded
-		// tide-import:test so the ImportController's import Job pod runs (the chart
-		// default tag is Chart.AppVersion, which is never built/loaded in kind ->
-		// ImagePullBackoff -> imported envelopes never staged at new-UID paths).
-		"--set", "images.tideImport.tag=test",
-		"--set", "images.tideImport.pullPolicy=IfNotPresent",
 		// Phase 53 (CFG-01): point TIDE_VERIFIER_IMAGE at the kind-loaded
 		// tide-langgraph-verifier:test so dispatchVerifier's Job Create resolves
 		// a schedulable image instead of the unbuilt v0.1.0-dev binary default.
@@ -855,27 +847,6 @@ func ensureSigningKeySecret(ns string) {
 	_ = applyYAML(signingKeySecretYAML(ns, keyData))
 }
 
-// ensureProviderSecret creates the dummy tide-provider-secret in the given
-// namespace. The credproxy sidecar injected into every planner/executor Job
-// mounts providerSecretRef ("tide-provider-secret") as env; without it the pod
-// is stuck at Init:CreateContainerConfigError ("secret tide-provider-secret not
-// found") and never runs. applyHierarchy inlines this secret for the
-// hierarchy-fixture tests, but import-resume specs build their namespace via the
-// bare createNamespace path, so they need the explicit equivalent (29-05 / GAP-8;
-// the fixture's project.yaml header documents the test as the secret's creator).
-// The key value is a dummy — the stub subagent never makes a real provider call.
-func ensureProviderSecret(ns string) {
-	_ = applyYAML(fmt.Sprintf(`apiVersion: v1
-kind: Secret
-metadata:
-  name: tide-provider-secret
-  namespace: %s
-type: Opaque
-data:
-  ANTHROPIC_API_KEY: dGVzdC1hcGkta2V5LXN0dWItc3ViYWdlbnQtZG9lcy1ub3QtdXNlLWl0
-`, ns))
-}
-
 func controllerSigningKeyData() (string, error) {
 	cmd := exec.CommandContext(ctx, "kubectl", "--kubeconfig", kubeconfigPath,
 		"get", "secret", "tide-signing-key",
@@ -904,135 +875,6 @@ data:
 `, ns, keyData)
 }
 
-// applyHierarchy creates the full Namespace+Secret+Project+Milestone+Phase+Plan+Task
-// hierarchy required by the task controller's resolveProject dispatch path.
-//
-// Purpose: the cascade-5 debug investigation (.planning/debug/credproxy-dispatch-guard.md
-// §Reasoning Checkpoint) established that task_controller.go:217 (Step 3 of
-// reconcileDispatch) calls resolveProject(ctx, task), which returns "no project found
-// in namespace <ns>" when only a Plan+Task pair exists — exactly what the original
-// credproxy_test.go inline fixture provided. This helper creates the FULL hierarchy
-// mirroring test/integration/kind/testdata/three-task-wave.yaml field-for-field, closing
-// the cascade-5 harness-bug (T-02.2-17 mitigation).
-//
-// The helper parameterizes: ns (Namespace + resource namespace), planName, taskName.
-// It does NOT parameterize:
-//   - Project name: derived deterministically as ns+"-project" (e.g., "credproxy-test-project")
-//   - Milestone name: derived as ns+"-milestone"
-//   - Phase name: derived as ns+"-phase"
-//   - Budget: fixed at 100000 absoluteCapCents ($1000 — no budget cap during tests)
-//   - Secret name: fixed at "tide-provider-secret" (matching three-task-wave.yaml)
-//
-// Signature is exactly 4-arg per T-02.2-20 acceptance (no struct-options, no builder
-// pattern in v1). Future tests requiring richer parameterization extend the signature
-// in a follow-up plan rather than copy-paste-mutating the helper.
-//
-// The helper calls createNamespace(ns) (which also creates namespace-local
-// tide-subagent and tide-projects resources) as its first step; callers must
-// NOT call createNamespace themselves before calling applyHierarchy to avoid
-// double-create noise.
-//
-// API group: tideproject.k8s/v1alpha3 (per CLAUDE.md TIDE domain rule — never tide.io).
-func applyHierarchy(ctx context.Context, ns, planName, taskName string) error {
-	// Step 1: Create Namespace + namespace-local Task Job dependencies.
-	createNamespace(ns)
-
-	// Step 2: Derive deterministic names for the hierarchy parents.
-	projectName := ns + "-project"
-	milestoneName := ns + "-milestone"
-	phaseName := ns + "-phase"
-
-	// Step 3: Provider Secret + the full Project→Milestone→Phase→Plan→Task
-	// hierarchy, built via the shared typed fixtures (fixtures_test.go) so
-	// required fields (schemaRevision, the project/wave labels) can't be omitted.
-	// This replaces the prior inline multi-doc YAML that had to be hand-kept
-	// "field-for-field" in sync with testdata/three-task-wave.yaml.
-	ensureProviderSecret(ns)
-	objs := []client.Object{
-		newStubProject(ns, projectName,
-			withTargetRepo("https://github.com/example/"+ns+".git"),
-			withProviderSecret("tide-provider-secret"),
-			withBudget(100000)),
-		newStubMilestone(ns, milestoneName, projectName),
-		newStubPhase(ns, phaseName, milestoneName),
-		newStubPlan(ns, planName, phaseName, withPlanProjectLabel(projectName)),
-		newStubTask(ns, taskName, planName, withTaskProjectLabel(projectName)),
-	}
-	for _, obj := range objs {
-		if err := createFixture(ctx, obj); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// createProjectHierarchy creates the Namespace+Secret+Project+Milestone+Phase
-// hierarchy required by the task controller's resolveProject dispatch path,
-// WITHOUT a Plan or Task. The calling test supplies its own Plan and Task
-// via a follow-up applyYAML call.
-//
-// Purpose: Plan 02.2-07's applyHierarchy authored the full
-// Namespace+Secret+Project+Milestone+Phase+Plan+Task hierarchy and refactored
-// credproxy_test.go to call it. Three other Layer B fixture files
-// (caps_test.go, output_test.go, failure_test.go) have their OWN inline
-// Plan+Task YAML and only need the parent-Project hierarchy — they cannot
-// reuse applyHierarchy because applyHierarchy's Plan+Task would collide
-// with their own. This helper provides the parent-only variant
-// (T-02.2-24 mitigation: byte-identical Secret+Project+Milestone+Phase
-// fields to applyHierarchy; only the Plan+Task documents are omitted).
-//
-// Signature: (ctx context.Context, ns string) error — mirrors applyHierarchy's
-// signature shape but with only the namespace parameter (no planName/taskName
-// because the caller supplies those).
-//
-// Like applyHierarchy, this helper calls createNamespace(ns) (which also
-// creates namespace-local tide-subagent and tide-projects resources) as its
-// first step; callers must NOT call createNamespace themselves before calling
-// createProjectHierarchy to avoid double-create noise.
-//
-// API group: tideproject.k8s/v1alpha3 (per CLAUDE.md TIDE domain rule —
-// never tide.io).
-func createProjectHierarchy(ctx context.Context, ns string) error {
-	// Step 1: Create Namespace + namespace-local Task Job dependencies.
-	createNamespace(ns)
-
-	// Step 2: Derive deterministic names for the hierarchy parents
-	// (same shape as applyHierarchy).
-	projectName := ns + "-project"
-	milestoneName := ns + "-milestone"
-	phaseName := ns + "-phase"
-
-	// Step 3: Provider Secret + the parent Project→Milestone→Phase, built via the
-	// shared typed fixtures (fixtures_test.go). Plan and Task are intentionally
-	// omitted — the caller supplies those (via newStubPlan/newStubTask).
-	ensureProviderSecret(ns)
-	objs := []client.Object{
-		newStubProject(ns, projectName,
-			withTargetRepo("https://github.com/example/"+ns+".git"),
-			withProviderSecret("tide-provider-secret"),
-			withBudget(100000)),
-		newStubMilestone(ns, milestoneName, projectName),
-		newStubPhase(ns, phaseName, milestoneName),
-	}
-	for _, obj := range objs {
-		if err := createFixture(ctx, obj); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// applyFile applies a YAML file to the kind cluster.
-func applyFile(path string) error {
-	cmd := exec.CommandContext(ctx, "kubectl", "--kubeconfig", kubeconfigPath,
-		"apply", "-f", path, "--timeout=30s")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("kubectl apply -f %s failed: %w\n%s", path, err, out)
-	}
-	return nil
-}
-
 // deleteNamespace deletes a namespace from the kind cluster (fire-and-forget:
 // kubectl delete --timeout=30s returns after 30s even if the namespace is still
 // Terminating). Callers that need full teardown before the next spec starts
@@ -1045,52 +887,6 @@ func deleteNamespace(ns string) {
 	cmd := exec.CommandContext(context.Background(), "kubectl", "--kubeconfig", kubeconfigPath,
 		"delete", "namespace", ns, "--ignore-not-found=true", "--timeout=30s")
 	_, _ = cmd.CombinedOutput()
-}
-
-// deleteNamespaceAndWait deletes a namespace and BLOCKS until the namespace is
-// fully gone (NotFound). This prevents cross-tier contention when terminating
-// pods from one tier load the cluster during the next tier's BeforeEach/import.
-//
-// Use this instead of deleteNamespace in AfterEach blocks for long-running specs
-// (e.g. the import-resume tiers) that start heavy workloads. The existing
-// deleteNamespace fire-and-forget behaviour is preserved for specs that don't
-// need strict teardown ordering.
-//
-// KEEP_KIND_NAMESPACES=true skips both the delete and the wait, consistent with
-// deleteNamespace's debug-escape behaviour.
-func deleteNamespaceAndWait(ns string) {
-	if os.Getenv("KEEP_KIND_NAMESPACES") == "true" {
-		GinkgoWriter.Printf("KEEP_KIND_NAMESPACES=true; keeping namespace %s for debug inspection\n", ns)
-		return
-	}
-	// Issue the delete (fire the termination sequence, ignore if already gone).
-	cmd := exec.CommandContext(context.Background(), "kubectl", "--kubeconfig", kubeconfigPath,
-		"delete", "namespace", ns, "--ignore-not-found=true", "--timeout=30s")
-	_, _ = cmd.CombinedOutput()
-
-	// Poll until the namespace is NotFound. We use the k8sClient (controller-
-	// runtime client) that is already set up by BeforeSuite. The poll budget is
-	// generous (3 min) to accommodate slow finalizer chains on low-resource CI
-	// nodes; on a healthy cluster the namespace typically disappears in < 30s.
-	GinkgoHelper()
-	Eventually(func() bool {
-		var ns_ corev1.Namespace
-		err := k8sClient.Get(context.Background(), client.ObjectKey{Name: ns}, &ns_)
-		return err != nil // NotFound → true → Eventually exits
-	}, 3*time.Minute, 5*time.Second).Should(BeTrue(),
-		"namespace %s must be fully deleted (NotFound) before next spec", ns)
-	GinkgoWriter.Printf("namespace %s fully deleted\n", ns)
-}
-
-// kubectlLogs returns the logs of a container in a pod.
-func kubectlLogs(ns, podName, container string) string {
-	cmd := exec.CommandContext(context.Background(), "kubectl", "--kubeconfig", kubeconfigPath,
-		"logs", podName, "-n", ns, "-c", container, "--tail=50")
-	out, err := cmd.Output()
-	if err != nil {
-		return fmt.Sprintf("(failed to get logs: %v)", err)
-	}
-	return string(out)
 }
 
 // exportKindLogs dumps kind cluster logs for CI debugging on failure.
@@ -1125,3 +921,39 @@ func exportKindLogs() {
 
 // Compile-time check that ctrl import is used (manager scheme access).
 var _ = ctrl.Log
+
+// skipIfCRDsOnlyMode skips the test if the controller Deployment is not present.
+func skipIfCRDsOnlyMode() {
+	// Check if the controller is ready by listing Projects.
+	// If the Project CRD is not installed (CRDs-only mode), we skip.
+	pl := &tideprojectv1alpha3.ProjectList{}
+	if err := k8sClient.List(ctx, pl); err != nil {
+		// Suite-ctx expiry is NOT CRDs-only mode: once kindTestTimeout
+		// elapses every List fails, and converting that into per-spec
+		// Skips turned exhausted-budget runs into silent greens (PR #3
+		// run 6: 12 specs — including one that had just spent 10 minutes
+		// failing — recorded Skipped, suite SUCCESS). A blown budget must
+		// be a red build, never a quiet one.
+		if ctx.Err() != nil {
+			Fail(fmt.Sprintf(
+				"suite context expired (kindTestTimeout %s) — failing instead of skipping so an exhausted budget cannot masquerade as green: %v",
+				kindTestTimeout, err))
+		}
+		Skip("CRDs not installed or controller not ready; skipping kind test")
+	}
+}
+
+func createNamespace(ns string) {
+	nsYAML := fmt.Sprintf(`
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: %s
+`, ns)
+	_ = applyYAML(nsYAML)
+	ensureSubagentSA(ns)
+	ensureProjectsPVC(ns)
+	ensureSigningKeySecret(ns)
+	// Cascade-11: pre-bind WaitForFirstConsumer PVC for Pod-less fixtures (push-lease).
+	pvcPrewarmPod(ns)
+}

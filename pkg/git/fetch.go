@@ -22,6 +22,7 @@ import (
 	"fmt"
 
 	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing/transport"
 	gitclient "github.com/go-git/go-git/v5/plumbing/transport/http"
 )
 
@@ -39,14 +40,19 @@ import (
 // go-git's NoErrAlreadyUpToDate sentinel is treated as success (no remote
 // changes is the normal lease-refresh outcome).
 func Fetch(ctx context.Context, repo *gogit.Repository, pat string) error {
-	err := repo.FetchContext(ctx, &gogit.FetchOptions{
-		Auth: &gitclient.BasicAuth{
-			Username: "x-access-token",
-			Password: pat,
-		},
-	})
+	err := repo.FetchContext(ctx, &gogit.FetchOptions{Auth: basicAuth(pat)})
 	if err != nil && !errors.Is(err, gogit.NoErrAlreadyUpToDate) {
 		return fmt.Errorf("git fetch: %w", err)
 	}
 	return nil
+}
+
+// basicAuth returns token credentials, or none for an anonymous remote: an
+// in-cluster http:// remote may reject BasicAuth with an empty password, and a
+// public server must not receive an empty credential header.
+func basicAuth(pat string) transport.AuthMethod {
+	if pat == "" {
+		return nil
+	}
+	return &gitclient.BasicAuth{Username: "x-access-token", Password: pat}
 }

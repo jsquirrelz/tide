@@ -330,7 +330,7 @@ def test_entrypoint_threads_grant_and_writes_only_metadata(monkeypatch, tmp_path
     from verifier import __main__ as entrypoint, envelope
     snapshot = grant()
     snapshot["role"] = role
-    payload = envelope_in_dict(role=role, mcp=snapshot)
+    payload = envelope_in_dict(role=role, mcp=snapshot, level="stage" if role == "planner" else "task")
     path = tmp_path / "in.json"
     path.write_text(json.dumps(payload))
     monkeypatch.setattr(entrypoint.commit, "ensure_worktree", lambda *args: None)

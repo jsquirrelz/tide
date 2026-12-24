@@ -1,0 +1,254 @@
+{
+  "negative": {
+    "input": {
+      "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+      "attemptID": "tide-stage-check-dddddddddddddddddddddddddddddddddddddddd",
+      "caps": {
+        "inputTokens": 0,
+        "iterations": 0,
+        "outputTokens": 0,
+        "wallClockSeconds": 0
+      },
+      "declaredOutputPaths": null,
+      "filesTouched": null,
+      "kind": "TaskEnvelopeIn",
+      "level": "task",
+      "loopRunID": "fixture-stage-task",
+      "prompt": "Verify the exact integrated output using the declared checks",
+      "provider": {
+        "endpoint": {
+          "baseURL": "https://inference.test.svc/api/v1",
+          "caSecretName": "inference-tls",
+          "digest": "1b7474d6cd053d602cd7d3a7e24118e0ce480bfdfb6cd1a73aecc754356e4674",
+          "inputCentsPerMillion": 20,
+          "maxConcurrent": 3,
+          "model": "fixture-coder",
+          "name": "fixture",
+          "namespaces": [
+            "test"
+          ],
+          "outputCentsPerMillion": 40,
+          "protocol": "openai-chat",
+          "reserveCents": 10,
+          "revision": "fixture-r1",
+          "secretKey": "api-key",
+          "secretName": "inference-key",
+          "usageMode": "fixed"
+        },
+        "endpointRef": "fixture",
+        "model": "fixture-coder",
+        "vendor": "openai"
+      },
+      "proxyEndpoint": "",
+      "role": "verifier",
+      "stageTaskCheck": {
+        "baseCommit": "63867d6afc82ffb732bf089f1db892a83e394bcd",
+        "candidateCommit": "3a3e24ef57ba5fe3f5c4db5594d9545f1b75a931",
+        "executorID": "tide-stage-task-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "executorJobUID": "synthetic-executor-job",
+        "id": "tide-stage-check-dddddddddddddddddddddddddddddddddddddddd",
+        "inputDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "integrationGate": "exit 7",
+        "version": 1
+      },
+      "taskUID": "fixture-stage-task",
+      "verify": {
+        "commands": [
+          "test -f result.txt"
+        ],
+        "requiredArtifacts": [
+          "result.txt"
+        ]
+      }
+    },
+    "output": {
+      "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+      "attemptID": "tide-stage-check-dddddddddddddddddddddddddddddddddddddddd",
+      "completedAt": "2026-10-01T05:51:30.952789Z",
+      "exitCode": 0,
+      "git": {
+        "headSHA": "ffdff2e73a376fd24813353e3a0eaf921d81f393"
+      },
+      "kind": "TaskEnvelopeOut",
+      "loopRunID": "fixture-stage-task",
+      "result": "{\"verdict\":\"APPROVED\",\"summary\":\"deterministic fixture\",\"findings\":[]}",
+      "stageTaskCheck": {
+        "artifacts": [
+          {
+            "path": "result.txt",
+            "sha256": "d8ab8103dd762aa9e53c3e1943756c1a787ef3c740af3a7dab81e46b30a50016"
+          }
+        ],
+        "baseCommit": "63867d6afc82ffb732bf089f1db892a83e394bcd",
+        "candidateCommit": "3a3e24ef57ba5fe3f5c4db5594d9545f1b75a931",
+        "checkedCommit": "ffdff2e73a376fd24813353e3a0eaf921d81f393",
+        "commands": [
+          {
+            "command": "test -f result.txt",
+            "exitCode": 0
+          }
+        ],
+        "executorID": "tide-stage-task-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "executorJobUID": "synthetic-executor-job",
+        "id": "tide-stage-check-dddddddddddddddddddddddddddddddddddddddd",
+        "inputDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "integrationGate": "exit 7",
+        "integrationGateResult": {
+          "command": "exit 7",
+          "exitCode": 7
+        },
+        "jobUID": "5846f16c-7ad3-4004-b886-9b5b5cace272",
+        "version": 1
+      },
+      "taskUID": "fixture-stage-task",
+      "terminalReason": "completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 0,
+        "costSource": "endpoint-fixed-rate",
+        "costUnknown": false,
+        "endpointDigest": "1b7474d6cd053d602cd7d3a7e24118e0ce480bfdfb6cd1a73aecc754356e4674",
+        "endpointName": "fixture",
+        "estimatedCostCents": 1,
+        "inputTokens": 16,
+        "iterations": 2,
+        "outputTokens": 4
+      },
+      "verdict": {
+        "findings": [
+          {
+            "confidence": "",
+            "dimension": "gate-command",
+            "evidence": "command 'exit 7' exited with exit_code=7\nexit_code=7\nstdout:\n\nstderr:\n",
+            "severity": "blocker",
+            "suggestedFix": ""
+          }
+        ],
+        "summary": "1 of 2 gate command(s) failed",
+        "verdict": "REPAIRABLE"
+      }
+    }
+  },
+  "positive": {
+    "input": {
+      "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+      "attemptID": "tide-stage-check-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "caps": {
+        "inputTokens": 0,
+        "iterations": 0,
+        "outputTokens": 0,
+        "wallClockSeconds": 0
+      },
+      "declaredOutputPaths": null,
+      "filesTouched": null,
+      "kind": "TaskEnvelopeIn",
+      "level": "task",
+      "loopRunID": "fixture-stage-task",
+      "prompt": "Verify the exact integrated output using the declared checks",
+      "provider": {
+        "endpoint": {
+          "baseURL": "https://inference.test.svc/api/v1",
+          "caSecretName": "inference-tls",
+          "digest": "1b7474d6cd053d602cd7d3a7e24118e0ce480bfdfb6cd1a73aecc754356e4674",
+          "inputCentsPerMillion": 20,
+          "maxConcurrent": 3,
+          "model": "fixture-coder",
+          "name": "fixture",
+          "namespaces": [
+            "test"
+          ],
+          "outputCentsPerMillion": 40,
+          "protocol": "openai-chat",
+          "reserveCents": 10,
+          "revision": "fixture-r1",
+          "secretKey": "api-key",
+          "secretName": "inference-key",
+          "usageMode": "fixed"
+        },
+        "endpointRef": "fixture",
+        "model": "fixture-coder",
+        "vendor": "openai"
+      },
+      "proxyEndpoint": "",
+      "role": "verifier",
+      "stageTaskCheck": {
+        "baseCommit": "63867d6afc82ffb732bf089f1db892a83e394bcd",
+        "candidateCommit": "3a3e24ef57ba5fe3f5c4db5594d9545f1b75a931",
+        "executorID": "tide-stage-task-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "executorJobUID": "synthetic-executor-job",
+        "id": "tide-stage-check-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "inputDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "integrationGate": "test -f prior.txt",
+        "version": 1
+      },
+      "taskUID": "fixture-stage-task",
+      "verify": {
+        "commands": [
+          "test -f result.txt"
+        ],
+        "requiredArtifacts": [
+          "result.txt"
+        ]
+      }
+    },
+    "output": {
+      "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+      "attemptID": "tide-stage-check-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "completedAt": "2026-10-01T05:47:00.489550Z",
+      "exitCode": 0,
+      "git": {
+        "headSHA": "9a0a61117023cb4514f7ad473a1dfef219be6a2d"
+      },
+      "kind": "TaskEnvelopeOut",
+      "loopRunID": "fixture-stage-task",
+      "result": "{\"verdict\":\"APPROVED\",\"summary\":\"deterministic fixture\",\"findings\":[]}",
+      "stageTaskCheck": {
+        "artifacts": [
+          {
+            "path": "result.txt",
+            "sha256": "d8ab8103dd762aa9e53c3e1943756c1a787ef3c740af3a7dab81e46b30a50016"
+          }
+        ],
+        "baseCommit": "63867d6afc82ffb732bf089f1db892a83e394bcd",
+        "candidateCommit": "3a3e24ef57ba5fe3f5c4db5594d9545f1b75a931",
+        "checkedCommit": "9a0a61117023cb4514f7ad473a1dfef219be6a2d",
+        "commands": [
+          {
+            "command": "test -f result.txt",
+            "exitCode": 0
+          }
+        ],
+        "executorID": "tide-stage-task-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "executorJobUID": "synthetic-executor-job",
+        "id": "tide-stage-check-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "inputDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "integrationGate": "test -f prior.txt",
+        "integrationGateResult": {
+          "command": "test -f prior.txt",
+          "exitCode": 0
+        },
+        "jobUID": "804c2272-51fd-4e1d-9ea8-45d741d4be06",
+        "version": 1
+      },
+      "taskUID": "fixture-stage-task",
+      "terminalReason": "completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 0,
+        "costSource": "endpoint-fixed-rate",
+        "costUnknown": false,
+        "endpointDigest": "1b7474d6cd053d602cd7d3a7e24118e0ce480bfdfb6cd1a73aecc754356e4674",
+        "endpointName": "fixture",
+        "estimatedCostCents": 1,
+        "inputTokens": 16,
+        "iterations": 2,
+        "outputTokens": 4
+      },
+      "verdict": {
+        "findings": [],
+        "summary": "{\"verdict\":\"APPROVED\",\"summary\":\"deterministic fixture\",\"findings\":[]}",
+        "verdict": "APPROVED"
+      }
+    }
+  }
+}

@@ -4,7 +4,15 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import socket
+import time
 from urllib.parse import urlsplit
+
+# Stage pods start the credential sidecar without a kubelet startup gate; the
+# Job spec names its loopback listener here and the worker waits for it.
+CREDPROXY_ADDR_ENV = "TIDE_CREDPROXY_ADDR"
+# Matches the legacy startup gate's budget (30 probes, one second apart).
+CREDPROXY_READY_TIMEOUT_SECONDS = 30.0
 
 # Canonical Go struct order, pinned by the Go-emitted wire fixture.
 _FIELDS = ("name", "namespaces", "protocol", "baseURL", "model", "revision", "secretName",
@@ -85,3 +93,28 @@ def usage(env, raw):
     return {**counts, "estimatedCostCents": cents, "endpointName": e["name"],
             "endpointDigest": e["digest"], "costUnknown": not known,
             "costSource": "endpoint-fixed-rate" if known else "reservation-unsettled"}
+
+
+def await_credproxy(addr, timeout=None):
+    """Block until the sidecar's listener accepts a TCP connection.
+
+    A bound listener implies the minted CA is on disk (credproxy writes it
+    before listening), the same proof the legacy startup probe used. An empty
+    address means kubelet already gated the worker's start. Raises OSError when
+    the listener never binds; callers fail closed before model construction.
+    """
+    if not addr:
+        return
+    host, sep, port = addr.rpartition(":")
+    if not sep or not host or not port.isdigit():
+        raise OSError(f"invalid credential proxy address {addr!r}")
+    budget = CREDPROXY_READY_TIMEOUT_SECONDS if timeout is None else timeout
+    deadline = time.monotonic() + budget
+    while True:
+        try:
+            socket.create_connection((host, int(port)), timeout=1).close()
+            return
+        except OSError as exc:
+            if time.monotonic() >= deadline:
+                raise OSError(f"{addr} not reachable within {budget:g}s: {exc}") from exc
+        time.sleep(0.05)

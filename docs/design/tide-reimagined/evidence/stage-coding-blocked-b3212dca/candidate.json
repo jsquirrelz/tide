@@ -1,0 +1,4 @@
+{
+  "sha256": "441f5a2ed6ccc9847cbbcaaebf4a2ce14fb26facfe20b16ae01356652435f61a",
+  "unifiedDiff": "diff --git a/pkg/dag/kahn.go b/pkg/dag/kahn.go\nindex 8535eee..a55267d 100644\n--- a/pkg/dag/kahn.go\n+++ b/pkg/dag/kahn.go\n@@ -47,8 +47,11 @@ func ComputeWaves(nodes []NodeID, edges []Edge) ([][]NodeID, error) {\n \tindegree := make(map[NodeID]int, len(nodes))\n \tnodeSet := make(map[NodeID]struct{}, len(nodes))\n \tfor _, n := range nodes {\n-\t\tindegree[n] = 0\n+\t\tif _, exists := nodeSet[n]; exists {\n+\t\t\treturn nil, fmt.Errorf(\"duplicate node declaration: %s\", n)\n+\t\t}\n \t\tnodeSet[n] = struct{}{}\n+\t\tindegree[n] = 0\n \t}\n \n \tsucc := make(map[NodeID][]NodeID)\n"
+}

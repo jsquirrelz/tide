@@ -1,3 +1,19 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
 package podjob
 
 import (
@@ -86,6 +102,9 @@ func LoadMCPAdmission(catalogPath, keyPath, issuer, keyID, ledgerNamespace strin
 
 // BuildJobSpecChecked guards both endpoint and MCP inputs for every role.
 func BuildJobSpecChecked(opts BuildOptions) (*batchv1.Job, error) {
+	if err := validateStageTaskTransport(opts); err != nil {
+		return nil, err
+	}
 	var raw map[string]json.RawMessage
 	if len(opts.EnvelopeInJSON) > 0 && (dispatch.RejectDuplicateJSONKeys(opts.EnvelopeInJSON) != nil || json.Unmarshal(opts.EnvelopeInJSON, &raw) != nil) {
 		return nil, errors.New("invalid dispatch envelope")
@@ -93,9 +112,15 @@ func BuildJobSpecChecked(opts BuildOptions) (*batchv1.Job, error) {
 	if _, exists := raw["mcp"]; exists {
 		return nil, errors.New("MCP grant must be resolved by Job admission")
 	}
+	if _, exists := raw["stageOutcomeCheck"]; exists && opts.StageOutcomeCheck == nil {
+		return nil, errors.New("native Stage outcome requires explicit transport")
+	}
 	job, err := buildInferenceJobSpecChecked(opts)
 	if err != nil {
 		return nil, err
+	}
+	if stageTaskTransportID(opts) != "" {
+		job.Spec.Suspend = new(true)
 	}
 	if opts.Project != nil && opts.Project.Spec.MCP != nil {
 		request, marshalErr := json.Marshal(opts.Project.Spec.MCP)
@@ -166,6 +191,15 @@ func (a *EndpointAdmission) bindMCP(ctx context.Context, job *batchv1.Job, p *ti
 	if err != nil {
 		return nil, err
 	}
+	var in dispatch.EnvelopeIn
+	encodedInput, _ := json.Marshal(raw)
+	if json.Unmarshal(encodedInput, &in) != nil {
+		return nil, errors.New("invalid MCP dispatch envelope")
+	}
+	role, err := a.mcpRuntimeRole(job, in)
+	if err != nil {
+		return nil, err
+	}
 	catalog, err := ReadMCPCatalog(a.MCP.CatalogPath)
 	if err != nil {
 		return nil, err
@@ -174,16 +208,14 @@ func (a *EndpointAdmission) bindMCP(ctx context.Context, job *batchv1.Job, p *ti
 	if _, err = rand.Read(nonce); err != nil {
 		return nil, errors.New("MCP dispatch identity unavailable")
 	}
-	grant, err := catalog.Resolve(p.Spec.MCP, job.Namespace, string(p.UID), job.Labels["tideproject.k8s/role"], hex.EncodeToString(nonce), runtime.Image)
+	grant, err := catalog.Resolve(p.Spec.MCP, job.Namespace, string(p.UID), role, hex.EncodeToString(nonce), runtime.Image)
 	if err != nil {
 		return nil, err
 	}
 	if grant == nil {
 		return prepared, nil
 	}
-	var in dispatch.EnvelopeIn
-	encodedInput, _ := json.Marshal(raw)
-	if json.Unmarshal(encodedInput, &in) != nil || in.Reduce != nil {
+	if in.Reduce != nil {
 		return nil, errors.New("MCP tools are disabled for reducer dispatches")
 	}
 	if job.Spec.ActiveDeadlineSeconds == nil || *job.Spec.ActiveDeadlineSeconds < 1 || *job.Spec.ActiveDeadlineSeconds > mcpauth.MaxTokenSeconds {
@@ -213,7 +245,7 @@ func (a *EndpointAdmission) bindMCP(ctx context.Context, job *batchv1.Job, p *ti
 		return nil, errors.New("invalid MCP dispatch encoding")
 	}
 	for i := range writer.Env {
-		if writer.Env[i].Name == "ENVELOPE_IN_B64" {
+		if writer.Env[i].Name == envelopeInBase64Env {
 			writer.Env[i].Value = base64.StdEncoding.EncodeToString(encoded)
 		}
 	}
@@ -228,11 +260,10 @@ func (a *EndpointAdmission) bindMCP(ctx context.Context, job *batchv1.Job, p *ti
 }
 
 func mcpEnvelope(job *batchv1.Job) (*corev1.Container, *corev1.Container, map[string]json.RawMessage, error) {
-	var writer, runtime *corev1.Container
-	for i := range job.Spec.Template.Spec.InitContainers {
-		if job.Spec.Template.Spec.InitContainers[i].Name == ContainerNameEnvelopeWriter {
-			writer = &job.Spec.Template.Spec.InitContainers[i]
-		}
+	var runtime *corev1.Container
+	writer, err := EnvelopeCarrier(&job.Spec.Template.Spec)
+	if err != nil {
+		return nil, nil, nil, errors.New("MCP requires the standard dispatch containers")
 	}
 	for i := range job.Spec.Template.Spec.Containers {
 		if job.Spec.Template.Spec.Containers[i].Name == ContainerNameSubagent {
@@ -250,7 +281,7 @@ func mcpEnvelope(job *batchv1.Job) (*corev1.Container, *corev1.Container, map[st
 	var raw map[string]json.RawMessage
 	count := 0
 	for _, e := range writer.Env {
-		if e.Name != "ENVELOPE_IN_B64" {
+		if e.Name != envelopeInBase64Env {
 			continue
 		}
 		count++
@@ -268,8 +299,18 @@ func mcpEnvelope(job *batchv1.Job) (*corev1.Container, *corev1.Container, map[st
 	var in dispatch.EnvelopeIn
 	encoded, _ := json.Marshal(raw)
 	if json.Unmarshal(encoded, &in) != nil || in.APIVersion != dispatch.APIVersionV1Alpha1 || in.Kind != dispatch.KindTaskEnvelopeIn ||
-		in.Role != job.Labels["tideproject.k8s/role"] || in.TaskUID == "" || in.TaskUID != job.Labels["tideproject.k8s/task-uid"] {
+		in.TaskUID == "" || in.TaskUID != job.Labels["tideproject.k8s/task-uid"] {
 		return nil, nil, nil, errors.New("MCP envelope identity mismatch")
 	}
 	return writer, runtime, raw, nil
+}
+
+// mcpRuntimeRole grants MCP authority only for the exact runtime role the Job
+// was labeled with; an executor Job grants tools only to the task rung.
+func (a *EndpointAdmission) mcpRuntimeRole(job *batchv1.Job, in dispatch.EnvelopeIn) (string, error) {
+	jobRole := job.Labels["tideproject.k8s/role"]
+	if jobRole == in.Role && (jobRole != "executor" || in.Rung == "" || in.Rung == "task") {
+		return in.Role, nil
+	}
+	return "", errors.New("MCP envelope identity mismatch")
 }

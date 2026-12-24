@@ -74,14 +74,6 @@ func ReduceDispatchID(task *tidev1alpha3.Task) string {
 	return fmt.Sprintf("tide-reduce-%s-%d", task.UID, task.Status.Attempt)
 }
 
-// RollUpReduceUsage settles aggregate filter/tournament usage before routing.
-func RollUpReduceUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, task *tidev1alpha3.Task, usage pkgdispatch.Usage) error {
-	if task == nil {
-		return fmt.Errorf("budget: reduce settlement requires a Task")
-	}
-	return rollUpSourceUsage(ctx, c, project, task, usage, ReduceDispatchID(task), "reduce")
-}
-
 func legacyReduceOutcome(source client.Object, lane, marker, dispatchID string) bool {
 	if marker == dispatchID {
 		return false
@@ -90,7 +82,7 @@ func legacyReduceOutcome(source client.Object, lane, marker, dispatchID string) 
 	if !ok || task.Status.TidepoolWinnerSettledUID != fmt.Sprintf("%s-%d", task.UID, task.Status.Attempt) {
 		return false
 	}
-	if lane == "reduce" {
+	if lane == reduceLane {
 		return true
 	}
 	return lane == "executor" && task.Spec.Tidepool != nil && task.Spec.Tidepool.Reduce != nil && task.Spec.Tidepool.Reduce.Strategy == "judge"
@@ -157,6 +149,10 @@ func rollUpSourceUsage(ctx context.Context, c client.Client, project *tidev1alph
 	if err != nil {
 		return err
 	}
+	usage, err = stageSettlementUsage(source, usage, lane)
+	if err != nil {
+		return err
+	}
 	err = retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		// Bound helping work under contention. A reconcile retry resumes safely.
 		for range 4 {
@@ -183,25 +179,15 @@ func rollUpSourceUsage(ctx context.Context, c client.Client, project *tidev1alph
 			if current.GetUID() != source.GetUID() {
 				return fmt.Errorf("source identity changed")
 			}
-			_, marker, expected, err := settlementSource(current, lane)
-			if err != nil {
+			if err := validateSettlementSource(current, source, latest, lane, dispatchID); err != nil {
 				return err
-			}
-			if dispatchID != expected {
-				return fmt.Errorf("source dispatch changed; retry current completion")
-			}
-			if *marker != dispatchID && !apiequality.Semantic.DeepEqual(settlementSpec(current), settlementSpec(source)) {
-				return fmt.Errorf("source spec changed; retry current completion")
-			}
-			if legacyReduceOutcome(current, lane, *marker, dispatchID) {
-				return ErrLegacyReduceSettlement
 			}
 			// Even an apparent no-op must validate the cached marker/attempt.
 			fence := client.MergeFromWithOptions(current.DeepCopyObject().(client.Object), client.MergeFromWithOptimisticLock{})
 			if err := c.Status().Patch(ctx, current, fence); err != nil {
 				return err
 			}
-			_, marker, _, _ = settlementSource(current, lane)
+			_, marker, _, _ := settlementSource(current, lane)
 			if *marker == dispatchID {
 				// The source marker can be newer than our cached Project read.
 				// Validate that read too before returning its tally to cap checks.
@@ -213,6 +199,9 @@ func rollUpSourceUsage(ctx context.Context, c client.Client, project *tidev1alph
 				copySettlementSource(current, source)
 				return nil
 			}
+			if err := validateStageSettlementTotals(current, latest, usage, lane); err != nil {
+				return err
+			}
 			patch := client.MergeFromWithOptions(latest.DeepCopy(), client.MergeFromWithOptimisticLock{})
 			latest.Status.Budget.PendingUsage = &tidev1alpha3.PendingUsageSettlement{
 				SourceKind: kind, SourceName: source.GetName(), SourceUID: string(source.GetUID()),
@@ -220,6 +209,10 @@ func rollUpSourceUsage(ctx context.Context, c client.Client, project *tidev1alph
 			}
 			if _, ok := source.(*tidev1alpha3.Task); ok {
 				latest.Status.Budget.PendingUsage.SourceCostCents = usage.EstimatedCostCents
+			}
+			if _, ok := source.(*tidev1alpha3.Stage); ok {
+				latest.Status.Budget.PendingUsage.SourceCostCents = usage.EstimatedCostCents
+				latest.Status.Budget.PendingUsage.SourceCostRecorded = true
 			}
 			if usage.CostUnknown {
 				latest.Status.Budget.UnknownCostDispatches++
@@ -290,22 +283,49 @@ func finishPendingUsage(ctx context.Context, c client.Client, reader client.Read
 	// A deleted/recreated source cannot acknowledge its predecessor. Retain
 	// the already committed charge and clear only this Project transaction.
 	if err == nil && string(source.GetUID()) == pending.SourceUID {
+		if err := validateStageSettlementProject(source, project); err != nil {
+			return err
+		}
+		if err := validatePendingStageExecution(source, pending.DispatchID, pending.Lane); err != nil {
+			return err
+		}
 		_, marker, _, err := settlementSource(source, pending.Lane)
 		if err != nil {
+			return err
+		}
+		if err := validatePendingNativeCharge(source, pending); err != nil {
 			return err
 		}
 		if *marker != pending.DispatchID {
 			if *marker != pending.PreviousDispatchID {
 				return fmt.Errorf("budget: source settlement marker changed")
 			}
+			if err := retainJobAcknowledgements(ctx, c, reader, project, source, pending.Lane, *marker); err != nil {
+				return err
+			}
 			patch := client.MergeFromWithOptions(source.DeepCopyObject().(client.Object), client.MergeFromWithOptimisticLock{})
-			*marker = pending.DispatchID
+			acknowledgeSettlementSource(source, marker, pending.DispatchID, pending.Lane)
+			if scope, ok := source.(*tidev1alpha3.Stage); ok {
+				stageLaneExecution(scope, pending.Lane).SettledCostCents = new(pending.SourceCostCents)
+				if loop := scope.Status.LoopStatus; loop != nil && loop.ParentRunID == pending.DispatchID {
+					loop.CostCents = pending.SourceCostCents
+				}
+			}
 			if task, ok := source.(*tidev1alpha3.Task); ok {
+				if err := validateStageTaskCost(task, pending.SourceCostCents); err != nil {
+					return err
+				}
 				task.Status.LoopStatus.CostCents += pending.SourceCostCents
+				if isStageTaskSettlement(task) {
+					acknowledgeStageTaskCharge(task, pending.Lane, pending.SourceCostCents)
+				}
 			}
 			if err := c.Status().Patch(ctx, source, patch); err != nil {
 				return err
 			}
+		}
+		if err := retainJobAcknowledgements(ctx, c, reader, project, source, pending.Lane, pending.DispatchID); err != nil {
+			return err
 		}
 	}
 	next := project.DeepCopy()
@@ -320,79 +340,86 @@ func finishPendingUsage(ctx context.Context, c client.Client, reader client.Read
 
 func newSettlementSource(kind string) (client.Object, error) {
 	switch kind {
+	case stageSourceKind:
+		return &tidev1alpha3.Stage{}, nil
 	case "Task":
 		return &tidev1alpha3.Task{}, nil
-	case "Milestone":
-		return &tidev1alpha3.Milestone{}, nil
-	case "Phase":
-		return &tidev1alpha3.Phase{}, nil
-	case "Plan":
-		return &tidev1alpha3.Plan{}, nil
 	default:
 		return nil, fmt.Errorf("budget: unsupported settlement source kind %q", kind)
 	}
 }
 
 func settlementSource(source client.Object, lane string) (kind string, marker *string, dispatchID string, err error) {
-	if lane == "verifier" {
-		switch v := source.(type) {
-		case *tidev1alpha3.Plan:
-			return "Plan", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-plan-%s-%d", v.UID, int64(v.Status.LoopStatus.Iteration)+1), nil
-		case *tidev1alpha3.Phase:
-			return "Phase", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-phase-%s-1", v.UID), nil
-		case *tidev1alpha3.Milestone:
-			return "Milestone", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-milestone-%s-1", v.UID), nil
-		}
+	if scope, ok := source.(*tidev1alpha3.Stage); ok {
+		return stageSettlementSource(scope, lane)
 	}
 	if v, ok := source.(*tidev1alpha3.Task); ok {
+		if isStageTaskSettlement(v) {
+			return stageTaskSettlementSource(v, lane)
+		}
 		switch lane {
 		case "executor":
 			return "Task", &v.Status.ExecutorRolledUpUID, fmt.Sprintf("tide-task-%s-%d", v.UID, v.Status.Attempt), nil
 		case "verifier":
 			return "Task", &v.Status.VerifierRolledUpUID, fmt.Sprintf("tide-verifier-task-%s-%d", v.UID, v.Status.Attempt), nil
-		case "reduce":
+		case reduceLane:
 			return "Task", &v.Status.ReduceRolledUpUID, ReduceDispatchID(v), nil
 		}
 	}
 	if lane != "" {
 		return "", nil, "", fmt.Errorf("budget: unsupported settlement lane %q for %T", lane, source)
 	}
-	switch v := source.(type) {
-	case *tidev1alpha3.Milestone:
-		return "Milestone", &v.Status.MilestoneRolledUpUID, fmt.Sprintf("tide-milestone-%s-1", v.UID), nil
-	case *tidev1alpha3.Phase:
-		return "Phase", &v.Status.PhaseRolledUpUID, fmt.Sprintf("tide-phase-%s-1", v.UID), nil
-	case *tidev1alpha3.Plan:
-		return "Plan", &v.Status.PlanRolledUpUID, fmt.Sprintf("tide-plan-%s-%d", v.UID, int64(v.Status.LoopStatus.Iteration)+1), nil
-	default:
-		return "", nil, "", fmt.Errorf("budget: unsupported settlement source %T", source)
-	}
+	return "", nil, "", fmt.Errorf("budget: unsupported settlement source %T", source)
 }
 
 func copySettlementSource(from, to client.Object) {
 	switch v := from.(type) {
+	case *tidev1alpha3.Stage:
+		v.DeepCopyInto(to.(*tidev1alpha3.Stage))
 	case *tidev1alpha3.Task:
 		v.DeepCopyInto(to.(*tidev1alpha3.Task))
-	case *tidev1alpha3.Milestone:
-		v.DeepCopyInto(to.(*tidev1alpha3.Milestone))
-	case *tidev1alpha3.Phase:
-		v.DeepCopyInto(to.(*tidev1alpha3.Phase))
-	case *tidev1alpha3.Plan:
-		v.DeepCopyInto(to.(*tidev1alpha3.Plan))
 	}
 }
 
 func settlementSpec(source client.Object) any {
 	switch v := source.(type) {
+	case *tidev1alpha3.Stage:
+		return struct {
+			Spec      tidev1alpha3.StageSpec
+			Execution *tidev1alpha3.StagePlannerExecution
+			Outcome   *tidev1alpha3.StageOutcomeExecution
+		}{v.Spec, v.Status.PlannerExecution, v.Status.VerificationExecution}
 	case *tidev1alpha3.Task:
-		return v.Spec
-	case *tidev1alpha3.Milestone:
-		return v.Spec
-	case *tidev1alpha3.Phase:
-		return v.Spec
-	case *tidev1alpha3.Plan:
+		if isStageTaskSettlement(v) {
+			return struct {
+				Spec           tidev1alpha3.TaskSpec
+				Execution      *tidev1alpha3.StageTaskExecution
+				CheckExecution *tidev1alpha3.StageTaskCheckExecution
+			}{v.Spec, v.Status.StageExecution, v.Status.StageCheckExecution}
+		}
 		return v.Spec
 	default:
 		return nil
 	}
+}
+
+func validateSettlementSource(current, source client.Object, project *tidev1alpha3.Project, lane, dispatchID string) error {
+	_, marker, expected, err := settlementSource(current, lane)
+	if err != nil {
+		return err
+	}
+	if err := validateStageSettlementProject(current, project); err != nil {
+		return err
+	}
+	if dispatchID != expected {
+		return fmt.Errorf("source dispatch changed; retry current completion")
+	}
+	if *marker != dispatchID && !apiequality.Semantic.DeepEqual(settlementSpec(current), settlementSpec(source)) {
+		return fmt.Errorf("source spec changed; retry current completion")
+	}
+	if legacyReduceOutcome(current, lane, *marker, dispatchID) {
+		return ErrLegacyReduceSettlement
+	}
+
+	return nil
 }

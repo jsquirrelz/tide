@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import httpx
@@ -9,6 +10,27 @@ import pytest
 
 from verifier import __main__ as entrypoint, envelope, inference
 from .conftest import _repo_root, FIXTURE_BASE_BRANCH
+
+STAGE_PROPOSAL = {
+    "version": 1,
+    "planningMarkdown": "# Fixture plan",
+    "acceptance": [{"id": "done", "description": "result.txt exists"}],
+    "manifest": {
+        "manifestVersion": 1,
+        "childMode": "tasks",
+        "children": [
+            {
+                "childKey": "write-result",
+                "spec": {
+                    "promptPath": "prompts/write-result.md",
+                    "filesTouched": ["result.txt"],
+                    "declaredOutputPaths": ["result.txt"],
+                },
+            }
+        ],
+    },
+    "taskPrompts": {"prompts/write-result.md": "Write result.txt"},
+}
 
 
 def provider_fixture():
@@ -85,7 +107,7 @@ def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in
             name, args = ("write_file", {"path": "result.txt", "content": "fixture result"}) if role == "executor" else ("git_read", {"git_args": "show HEAD:README.md"})
             tool_call = (name, args)
         elif role == "planner":
-            tool_call = ("ChildCRDEmission", {"planning_markdown": "# Fixture plan\n", "children": [{"kind": "Task", "name": "fixture-task", "prompt": "write result", "spec": {"planRef": "fixture-plan", "promptPath": "children/task.json", "declaredOutputPaths": ["result.txt"], "filesTouched": ["result.txt"]}}]})
+            tool_call = ("StagePlannerEmission", STAGE_PROPOSAL)
         elif role == "verifier":
             tool_call = ("GateDecision", {"verdict": "APPROVED", "summary": "fixture passed", "findings": []})
         if tool_call:
@@ -105,7 +127,7 @@ def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in
         def construct(*args, **kwargs):
             return real_init(*args, **kwargs, http_client=client)
         monkeypatch.setattr(langchain.chat_models, "init_chat_model", construct)
-        source, _ = load_env(tmp_path, envelope_in_dict, role=role, level="plan" if role == "planner" else "task", branch=FIXTURE_BASE_BRANCH, declaredOutputPaths=["result.txt"], **({"verify": {"commands": ["test -f README.md"], "gateCommand": "test -f README.md"}} if role == "verifier" else {}))
+        source, _ = load_env(tmp_path, envelope_in_dict, role=role, level="stage" if role == "planner" else "task", branch=FIXTURE_BASE_BRANCH, declaredOutputPaths=["result.txt"], **({"verify": {"commands": ["test -f README.md"], "gateCommand": "test -f README.md"}} if role == "verifier" else {}))
         status = entrypoint.main(in_path=str(source), termination_message_path=str(tmp_path / "stub"))
     out = json.loads((tmp_path / "out.json").read_text())
     assert status == 0, json.dumps(out)
@@ -117,7 +139,7 @@ def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in
         assert (fixture_worktree / "result.txt").read_text() == "fixture result"
         assert out["git"]["headSHA"]
     elif role == "planner":
-        assert len(out["childCRDs"]) == 1
+        assert out["stageProposal"] == STAGE_PROPOSAL
     else:
         assert out["verdict"]["verdict"] == "APPROVED"
 
@@ -137,3 +159,303 @@ def test_sdk_errors_no_retry_and_no_fallback(tmp_path, envelope_in_dict, monkeyp
         with pytest.raises(Exception):
             model.invoke("fixture")
     assert calls == ["https://127.0.0.1:8443/openai/v1/chat/completions"]
+
+
+def _free_port():
+    import socket
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    return port
+
+
+def test_credproxy_wait_tolerates_late_listener_bind():
+    """Stage pods start the sidecar ungated; the worker owns the startup race."""
+    import socket
+    import threading
+    import time
+    port = _free_port()
+    listener = socket.socket()
+    def bind_late():
+        time.sleep(0.3)
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", port))
+        listener.listen()
+    thread = threading.Thread(target=bind_late)
+    thread.start()
+    try:
+        inference.await_credproxy(f"127.0.0.1:{port}", timeout=5)
+    finally:
+        thread.join()
+        listener.close()
+    inference.await_credproxy("")  # legacy pods: kubelet already gated start
+
+
+def test_credproxy_unavailable_fails_closed_before_model(tmp_path, envelope_in_dict, monkeypatch):
+    source = tmp_path / "in.json"
+    source.write_text(json.dumps(envelope_in_dict(provider=provider_fixture())))
+    monkeypatch.setenv(inference.CREDPROXY_ADDR_ENV, f"127.0.0.1:{_free_port()}")
+    monkeypatch.setattr(inference, "CREDPROXY_READY_TIMEOUT_SECONDS", 0.3)
+    def forbidden(_):
+        pytest.fail("model constructed before the credential sidecar was reachable")
+    stub = tmp_path / "stub"
+    assert entrypoint.main(in_path=str(source), termination_message_path=str(stub), build_model=forbidden) == 1
+    assert "credproxy-unavailable" in stub.read_text()
+    with pytest.raises(OSError):
+        inference.await_credproxy("127.0.0.1:notaport", timeout=0.1)
+
+
+def test_provider_prewarm_imports_vendor_package_and_isolates_failures(monkeypatch):
+    imported = []
+    def record(name):
+        imported.append(name)
+        raise ImportError("surfaced later by model construction")
+    monkeypatch.setattr(entrypoint.importlib, "import_module", record)
+    entrypoint._prewarm_provider("openai").join(timeout=5)
+    assert imported == ["langchain_openai"]
+    assert entrypoint._prewarm_provider("unsupported") is None
+
+
+_OPTIONAL_INTEGRATIONS = ("verifier.mcp_client", "mcp", "verifier.tracing", "openinference.instrumentation.langchain",
+                          "opentelemetry.exporter.otlp.proto.grpc.trace_exporter")
+
+
+def _fresh_interpreter(script, tmp_path, **env):
+    import os
+    import subprocess
+    import sys
+    return subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=300,
+                          cwd=str(tmp_path), env={**os.environ, "PYTHONPATH": str(Path(entrypoint.__file__).parents[1]), **env})
+
+
+def test_dispatch_without_grant_or_collector_loads_no_optional_integration(tmp_path):
+    """MCP and OTLP export cost seconds of CPU to import; a dispatch carrying
+    neither an MCP grant nor a collector endpoint must not pay for them."""
+    script = """
+import gc, json, sys
+import verifier.__main__
+from verifier import agent
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+class Fake(GenericFakeChatModel):
+    def bind_tools(self, tools, **kwargs):
+        return self
+agent.run_agent(Fake(messages=iter(["done"])), "work", role="executor")
+print(json.dumps({"loaded": sorted(set(sys.modules) & set(%r)), "gc": gc.isenabled()}))
+""" % (list(_OPTIONAL_INTEGRATIONS),)
+    result = _fresh_interpreter(script, tmp_path)
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    assert report == {"loaded": [], "gc": True}
+
+
+# The anthropic package imports its resources itself (lib.vertex), so only the
+# OpenAI SDK's resource imports are deferred.
+_UNUSED_SDK_MODULES = {
+    "openai": ("openai.resources.admin", "openai.resources.beta", "openai.resources.evals", "openai.resources.models",
+               "openai.types.batch", "openai.types.beta.assistant", "langchain_openai.llms", "langchain_openai.embeddings"),
+    "anthropic": (),
+}
+
+
+@pytest.mark.parametrize("vendor", ["openai", "anthropic"])
+def test_model_request_loads_only_the_resources_it_uses(tmp_path, envelope_in_dict, vendor):
+    """The OpenAI SDK's resources package imports every API (admin, beta,
+    evals, ...) and langgraph_sdk its remote clients; under pod CPU
+    contention that costs seconds. A dispatch's first model request loads
+    only the chat resource, while the rest stays reachable on first use."""
+    model = "gpt-4.1" if vendor == "openai" else "claude-sonnet-4-6"
+    source = tmp_path / "in.json"
+    source.write_text(json.dumps(envelope_in_dict(provider={"vendor": vendor, "model": model})))
+    script = """
+import json, os, sys, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import verifier.__main__ as entry
+from verifier import envelope
+vendor = %r
+reply = json.dumps({
+    "openai": {"id": "r", "object": "chat.completion", "created": 1, "model": "m",
+               "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "pong"}}]},
+    "anthropic": {"id": "r", "type": "message", "role": "assistant", "model": "m", "stop_reason": "end_turn",
+                  "stop_sequence": None, "content": [{"type": "text", "text": "pong"}],
+                  "usage": {"input_tokens": 1, "output_tokens": 1}},
+}[vendor]).encode()
+class Stub(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(reply)))
+        self.end_headers()
+        self.wfile.write(reply)
+    def log_message(self, *args):
+        pass
+server = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+base = "http://127.0.0.1:%%d" %% server.server_address[1]
+os.environ.update(OPENAI_BASE_URL=base + "/v1", ANTHROPIC_BASE_URL=base)
+content = entry._build_default_model(envelope.read_envelope_in(%r)).invoke("ping").content
+loaded = sorted(set(sys.modules) & set(%r))
+from pydantic.plugin import _loader
+scanned = _loader._plugins is not None
+lazy = None
+if vendor == "openai":
+    import importlib
+    resources = importlib.import_module("openai.resources")
+    lazy = [getattr(resources, "Models").__name__, getattr(resources, "NoSuchResource", None), "openai.resources.models" in sys.modules]
+print(json.dumps({"content": content, "loaded": loaded, "scanned": scanned, "lazy": lazy}))
+""" % (vendor, str(source), [*_UNUSED_SDK_MODULES[vendor], "langgraph_sdk.client", "langsmith._openapi_client.types.issue"])
+    result = _fresh_interpreter(script, tmp_path, **{f"{vendor.upper()}_API_KEY": "fixture"})
+    assert result.returncode == 0, result.stderr
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    assert report == {"content": "pong", "loaded": [], "scanned": False,
+                      "lazy": ["Models", None, True] if vendor == "openai" else None}
+
+
+_ROLE_TOOL_SCHEMAS = """
+import json, os
+if os.environ["SCHEMA_MODE"] == "entrypoint":
+    import verifier.__main__
+from langchain_core.utils.function_calling import convert_to_openai_tool
+from verifier import agent
+schemas = {}
+for role, (tools, response_format) in sorted(agent.ROLE_REGISTRY.items()):
+    offered = list(tools) + ([response_format.schema] if response_format is not None else [])
+    schemas[role] = {convert_to_openai_tool(t)["function"]["name"]: convert_to_openai_tool(t)["function"]["parameters"]
+                     for t in offered}
+print(json.dumps(schemas, sort_keys=True))
+"""
+
+
+def test_entrypoint_import_keeps_every_tool_schema_the_model_is_offered(tmp_path):
+    """Incident (Stage coding runs on b8f91126 and 30796346): a deferred
+    pydantic build left langchain's tool-call schemas without fields, so
+    the model was offered read_file with no parameters, called it with {}
+    and got "path: Field required" back until the recursion limit. Every
+    role's tool and structured-output schemas must be identical with and
+    without the production entrypoint loaded."""
+    def schemas(mode):
+        result = _fresh_interpreter(_ROLE_TOOL_SCHEMAS, tmp_path, SCHEMA_MODE=mode)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout.strip().splitlines()[-1])
+
+    plain, dispatched = schemas("plain"), schemas("entrypoint")
+    assert plain["executor"]["read_file"]["required"] == ["path"]
+    assert dispatched == plain
+
+
+def test_deferred_package_init_runs_once_on_first_attribute(tmp_path, monkeypatch):
+    package = tmp_path / "deferred_fixture_pkg"
+    package.mkdir()
+    runs = tmp_path / "runs"
+    (package / "__init__.py").write_text(
+        "import time\nwith open(%r, 'a') as f:\n    f.write('x')\ntime.sleep(0.2)\nVALUE = 1\n" % str(runs))
+    (package / "sub.py").write_text("SUB = 2\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(entrypoint, "_DEFERRED_PACKAGE_INITS", frozenset({"deferred_fixture_pkg"}))
+    for name in ("deferred_fixture_pkg", "deferred_fixture_pkg.sub"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+
+    import importlib
+    import threading
+    assert importlib.import_module("deferred_fixture_pkg.sub").SUB == 2
+    assert not runs.exists()  # a submodule import leaves the package __init__ unrun
+
+    pkg = sys.modules["deferred_fixture_pkg"]
+    values = []
+    readers = [threading.Thread(target=lambda: values.append(pkg.VALUE)) for _ in range(8)]
+    for reader in readers:
+        reader.start()
+    for reader in readers:
+        reader.join()
+    assert values == [1] * 8 and runs.read_text() == "x"
+    with pytest.raises(AttributeError):
+        pkg.MISSING
+    assert pkg.sub.SUB == 2 and runs.read_text() == "x"
+
+
+def test_lazy_export_package_binds_each_name_on_first_read(tmp_path, monkeypatch):
+    """Re-export-only package inits import a submodule when one of its names
+    is first read; any other init, or one that binds a submodule's own name
+    to something else, still runs eagerly."""
+    def package(name, init, **modules):
+        root = tmp_path / name
+        root.mkdir(parents=True)
+        (root / "__init__.py").write_text(init)
+        for module, text in modules.items():
+            (root / (module + ".py")).write_text(text)
+
+    package("lazy_fixture_pkg", '"""Doc."""\nfrom __future__ import annotations\nfrom .a import A as A\nfrom . import b\n'
+            'from lazy_fixture_pkg.sub import S\n__all__ = ["A", "S"]\n', a="A = 'a'\n", b="B = 'b'\n")
+    package("lazy_fixture_pkg/sub", "from .c import S\n", c="S = 's'\n")
+    package("eager_fixture_pkg", "import os\nfrom .a import A\n", a="A = 1\n")
+    package("collide_fixture_pkg", "from .a import a\n", a="a = 'value'\n")
+    package("foreign_fixture_pkg", "from json import dumps\n")
+    names = ("lazy_fixture_pkg", "eager_fixture_pkg", "collide_fixture_pkg", "foreign_fixture_pkg")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(entrypoint, "_LAZY_EXPORT_PACKAGES", names)
+
+    import importlib
+    pkg = importlib.import_module("lazy_fixture_pkg")
+    assert not {"lazy_fixture_pkg.a", "lazy_fixture_pkg.b", "lazy_fixture_pkg.sub"} & set(sys.modules)
+    assert pkg.__all__ == ["A", "S"] and {"A", "a", "b", "S", "sub"} <= set(dir(pkg))
+    assert pkg.sub.c.S == "s"  # a submodule the eager init imported stays an attribute
+    assert (pkg.A, pkg.a.A, pkg.b.B, pkg.S) == ("a", "a", "b", "s")
+    assert "lazy_fixture_pkg.sub.c" in sys.modules
+    with pytest.raises(AttributeError):
+        pkg.MISSING
+
+    assert importlib.import_module("eager_fixture_pkg").A == 1 and "eager_fixture_pkg.a" in sys.modules
+    assert importlib.import_module("collide_fixture_pkg").a == "value" and "collide_fixture_pkg.a" in sys.modules
+    assert importlib.import_module("foreign_fixture_pkg").dumps.__module__ == "json"
+
+
+def test_collector_endpoint_still_registers_tracing(tmp_path, envelope_in_dict, monkeypatch):
+    from verifier import tracing
+    calls = []
+    monkeypatch.setattr(tracing, "setup", calls.append)
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "collector.tide-system.svc:4317")
+    source = tmp_path / "in.json"
+    source.write_text(json.dumps(envelope_in_dict(provider={"vendor": "unsupported", "model": "m"})))
+    assert entrypoint.main(in_path=str(source), termination_message_path=str(tmp_path / "stub")) == 1
+    assert calls == ["collector.tide-system.svc:4317"]
+
+
+def test_exit_flushes_output_and_keeps_the_status(tmp_path):
+    """The entrypoint skips interpreter teardown (seconds of CPU for the SDK
+    object graph) but never the buffered output or the exit status."""
+    result = _fresh_interpreter('import verifier.__main__ as m; print("buffered", end=""); m._exit(3)', tmp_path)
+    assert (result.returncode, result.stdout) == (3, "buffered")
+
+
+def test_exit_flushes_registered_tracing_before_leaving(monkeypatch):
+    from verifier import tracing
+    events = []
+    monkeypatch.setattr(tracing, "shutdown", lambda: events.append("flushed"))
+    monkeypatch.setattr(entrypoint.os, "_exit", events.append)
+    entrypoint._exit(1)
+    assert events == ["flushed", 1]
+
+    def broken():
+        raise RuntimeError("collector unreachable")
+    monkeypatch.setattr(tracing, "shutdown", broken)
+    events.clear()
+    with pytest.raises(RuntimeError):
+        entrypoint._exit(0)
+    assert events == [0]  # the status still reaches the kernel
+
+
+def test_module_entrypoint_fails_closed_through_fast_exit(tmp_path):
+    stub = tmp_path / "stub"
+    result = subprocess_module_run(tmp_path, TIDE_ENVELOPE_PATH=str(tmp_path / "missing" / "in.json"),
+                                   TIDE_TERMINATION_MESSAGE_PATH=str(stub))
+    assert result.returncode == 1, result.stderr
+    assert "envelope-missing" in stub.read_text()
+
+
+def subprocess_module_run(tmp_path, **env):
+    import os
+    import subprocess
+    import sys
+    return subprocess.run([sys.executable, "-m", "verifier"], capture_output=True, text=True, timeout=300, cwd=str(tmp_path),
+                          env={**os.environ, "PYTHONPATH": str(Path(entrypoint.__file__).parents[1]), **env})

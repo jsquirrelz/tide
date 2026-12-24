@@ -1,0 +1,441 @@
+{
+  "procedure": "A16",
+  "verdict": "PASS",
+  "passed": 49,
+  "failed": 0,
+  "startedFrom": {
+    "origin": "http://127.0.0.1:18080",
+    "project": {
+      "name": "stage-imported",
+      "namespace": "tide-rb-95bba873",
+      "uid": "4d44ba19-440a-4dcc-a2fd-e23d59487a87"
+    }
+  },
+  "checks": [
+    {
+      "id": "layout:review",
+      "verdict": "PASS",
+      "observed": {
+        "review": true,
+        "panes": [
+          "explorer",
+          "workflow",
+          "evidence",
+          "budget",
+          "deliverables",
+          "activity"
+        ]
+      },
+      "expected": {
+        "review": true,
+        "panes": [
+          "explorer",
+          "workflow",
+          "evidence",
+          "budget",
+          "deliverables",
+          "activity"
+        ]
+      }
+    },
+    {
+      "id": "accounting:dom:recordedCents",
+      "verdict": "PASS",
+      "observed": 4,
+      "expected": 4
+    },
+    {
+      "id": "accounting:dom:unknownCostDispatches",
+      "verdict": "PASS",
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "id": "accounting:dom:tokensSpent",
+      "verdict": "PASS",
+      "observed": 140,
+      "expected": 140
+    },
+    {
+      "id": "accounting:dom:reservedCents",
+      "verdict": "PASS",
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "id": "accounting:dom:explicitCapCents",
+      "verdict": "PASS",
+      "observed": 200,
+      "expected": 200
+    },
+    {
+      "id": "accounting:api:recordedCents",
+      "verdict": "PASS",
+      "observed": 4,
+      "expected": 4
+    },
+    {
+      "id": "accounting:api:unknownCostDispatches",
+      "verdict": "PASS",
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "id": "accounting:api:tokensSpent",
+      "verdict": "PASS",
+      "observed": 140,
+      "expected": 140
+    },
+    {
+      "id": "accounting:api:reservedCents",
+      "verdict": "PASS",
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "id": "accounting:api:explicitCapCents",
+      "verdict": "PASS",
+      "observed": 200,
+      "expected": 200
+    },
+    {
+      "id": "attribution:role:executor",
+      "verdict": "PASS",
+      "observed": 1,
+      "expected": 1
+    },
+    {
+      "id": "attribution:role:outcome",
+      "verdict": "PASS",
+      "observed": 1,
+      "expected": 1
+    },
+    {
+      "id": "attribution:role:planner",
+      "verdict": "PASS",
+      "observed": 1,
+      "expected": 1
+    },
+    {
+      "id": "attribution:role:taskCheck",
+      "verdict": "PASS",
+      "observed": 1,
+      "expected": 1
+    },
+    {
+      "id": "attribution:unattributed",
+      "verdict": "PASS",
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "id": "attribution:every-charge-once",
+      "verdict": "PASS",
+      "observed": 4,
+      "expected": 4,
+      "note": "role totals plus Unattributed equal Project recorded charges"
+    },
+    {
+      "id": "envelope:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:count",
+      "verdict": "PASS",
+      "observed": 0,
+      "expected": 0,
+      "note": "overlapping ancestor envelopes listed once each"
+    },
+    {
+      "id": "artifacts:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:evidence:state",
+      "verdict": "PASS",
+      "observed": "artifact-state-available",
+      "expected": "artifact-state-available"
+    },
+    {
+      "id": "artifacts:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:evidence:manifest.json",
+      "verdict": "PASS",
+      "observed": {
+        "path": "manifest.json",
+        "commit": "6f01da93f01c9653178ccb0871f00c6ffdbccc75",
+        "sha256": "e9cc11671354d2722a1855fadac6aef9f4ffc6b4c4230ab43b506e01d20348c1",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      },
+      "expected": {
+        "path": "manifest.json",
+        "commit": "6f01da93f01c9653178ccb0871f00c6ffdbccc75",
+        "sha256": "e9cc11671354d2722a1855fadac6aef9f4ffc6b4c4230ab43b506e01d20348c1",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      }
+    },
+    {
+      "id": "artifacts:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:evidence:plan.md",
+      "verdict": "PASS",
+      "observed": {
+        "path": "plan.md",
+        "commit": "6f01da93f01c9653178ccb0871f00c6ffdbccc75",
+        "sha256": "a72d6b59ccaf3ba72e4d0de0cdec4e06e17513586796809ff1e3a08596c613cf",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      },
+      "expected": {
+        "path": "plan.md",
+        "commit": "6f01da93f01c9653178ccb0871f00c6ffdbccc75",
+        "sha256": "a72d6b59ccaf3ba72e4d0de0cdec4e06e17513586796809ff1e3a08596c613cf",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      }
+    },
+    {
+      "id": "artifacts:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:evidence:stage-outcome-input.json",
+      "verdict": "PASS",
+      "observed": {
+        "path": "stage-outcome-input.json",
+        "commit": "de798c393e8e5f47f1418744248dd4782cf45f9e",
+        "sha256": "b5a5998e65e2f6bd57d568382b9cfc0f08bc701c2cd3d380c50d75400a28c3a9",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      },
+      "expected": {
+        "path": "stage-outcome-input.json",
+        "commit": "de798c393e8e5f47f1418744248dd4782cf45f9e",
+        "sha256": "b5a5998e65e2f6bd57d568382b9cfc0f08bc701c2cd3d380c50d75400a28c3a9",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      }
+    },
+    {
+      "id": "artifacts:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:evidence:http",
+      "verdict": "PASS",
+      "observed": [
+        200
+      ],
+      "expected": "every artifact read HTTP 200"
+    },
+    {
+      "id": "artifacts:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:deliverables:state",
+      "verdict": "PASS",
+      "observed": "artifact-state-available",
+      "expected": "artifact-state-available"
+    },
+    {
+      "id": "artifacts:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:deliverables:manifest.json",
+      "verdict": "PASS",
+      "observed": {
+        "path": "manifest.json",
+        "commit": "6f01da93f01c9653178ccb0871f00c6ffdbccc75",
+        "sha256": "e9cc11671354d2722a1855fadac6aef9f4ffc6b4c4230ab43b506e01d20348c1",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      },
+      "expected": {
+        "path": "manifest.json",
+        "commit": "6f01da93f01c9653178ccb0871f00c6ffdbccc75",
+        "sha256": "e9cc11671354d2722a1855fadac6aef9f4ffc6b4c4230ab43b506e01d20348c1",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      }
+    },
+    {
+      "id": "artifacts:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:deliverables:plan.md",
+      "verdict": "PASS",
+      "observed": {
+        "path": "plan.md",
+        "commit": "6f01da93f01c9653178ccb0871f00c6ffdbccc75",
+        "sha256": "a72d6b59ccaf3ba72e4d0de0cdec4e06e17513586796809ff1e3a08596c613cf",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      },
+      "expected": {
+        "path": "plan.md",
+        "commit": "6f01da93f01c9653178ccb0871f00c6ffdbccc75",
+        "sha256": "a72d6b59ccaf3ba72e4d0de0cdec4e06e17513586796809ff1e3a08596c613cf",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      }
+    },
+    {
+      "id": "artifacts:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:deliverables:stage-outcome-input.json",
+      "verdict": "PASS",
+      "observed": {
+        "path": "stage-outcome-input.json",
+        "commit": "de798c393e8e5f47f1418744248dd4782cf45f9e",
+        "sha256": "b5a5998e65e2f6bd57d568382b9cfc0f08bc701c2cd3d380c50d75400a28c3a9",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      },
+      "expected": {
+        "path": "stage-outcome-input.json",
+        "commit": "de798c393e8e5f47f1418744248dd4782cf45f9e",
+        "sha256": "b5a5998e65e2f6bd57d568382b9cfc0f08bc701c2cd3d380c50d75400a28c3a9",
+        "sourceUID": "cddd144f-5d35-41d3-8923-91a960c3594e"
+      }
+    },
+    {
+      "id": "artifacts:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:deliverables:http",
+      "verdict": "PASS",
+      "observed": [
+        200
+      ],
+      "expected": "every artifact read HTTP 200"
+    },
+    {
+      "id": "handoff:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:unavailable",
+      "verdict": "PASS",
+      "observed": {
+        "command": null,
+        "reason": "This revision is already admitted; approval does not retry or accept work."
+      },
+      "expected": {
+        "command": null,
+        "reason": "This revision is already admitted; approval does not retry or accept work."
+      }
+    },
+    {
+      "id": "handoff:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898:revision-approval",
+      "verdict": "PASS",
+      "observed": "not recorded",
+      "expected": "not recorded"
+    },
+    {
+      "id": "envelope:Task/task-9c8fad023c48785555da91b1bab11e4b16c798b74e7327424b02:count",
+      "verdict": "PASS",
+      "observed": 0,
+      "expected": 0,
+      "note": "overlapping ancestor envelopes listed once each"
+    },
+    {
+      "id": "handoff:Task/task-9c8fad023c48785555da91b1bab11e4b16c798b74e7327424b02:unavailable",
+      "verdict": "PASS",
+      "observed": {
+        "command": null,
+        "reason": "Stage revision approval applies to a Stage, not a Project or Task."
+      },
+      "expected": {
+        "command": null,
+        "reason": "Stage revision approval applies to a Stage, not a Project or Task."
+      }
+    },
+    {
+      "id": "handoff:Task/task-9c8fad023c48785555da91b1bab11e4b16c798b74e7327424b02:revision-approval",
+      "verdict": "PASS",
+      "observed": "not recorded",
+      "expected": "not recorded"
+    },
+    {
+      "id": "width:1440",
+      "verdict": "PASS",
+      "observed": {
+        "recorded": 4,
+        "width": 1440,
+        "scrollWidth": 1440
+      },
+      "expected": {
+        "recorded": 4,
+        "scrollWidth": 1440
+      }
+    },
+    {
+      "id": "width:1280",
+      "verdict": "PASS",
+      "observed": {
+        "recorded": 4,
+        "width": 1280,
+        "scrollWidth": 1280
+      },
+      "expected": {
+        "recorded": 4,
+        "scrollWidth": 1280
+      }
+    },
+    {
+      "id": "width:390",
+      "verdict": "PASS",
+      "observed": {
+        "recorded": 4,
+        "width": 390,
+        "scrollWidth": 390
+      },
+      "expected": {
+        "recorded": 4,
+        "scrollWidth": 390
+      }
+    },
+    {
+      "id": "read-only:setup",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:setup",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:accounting",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:accounting",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:attribution",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:attribution",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:scope:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:scope:Stage/stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:scope:Task/task-9c8fad023c48785555da91b1bab11e4b16c798b74e7327424b02",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:scope:Task/task-9c8fad023c48785555da91b1bab11e4b16c798b74e7327424b02",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:widths",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:widths",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "exceptions",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    }
+  ],
+  "screenshots": [
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a16/accounting-1440.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a16/scope-Stage-stage-727149fa630bf651edcd0e45f856c1539ae43811ce9e992f7898.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a16/scope-Task-task-9c8fad023c48785555da91b1bab11e4b16c798b74e7327424b02.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a16/budget-1440.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a16/budget-1280.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-95bba873/out/a16/budget-390.png"
+  ],
+  "mutations": [],
+  "httpErrors": [],
+  "exceptions": 0
+}

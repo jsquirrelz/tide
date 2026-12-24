@@ -38,7 +38,7 @@ const (
 	// VerdictBlocked is the escalation terminal and the fail-closed default.
 	// Every empty, missing-verdict-field, or malformed gate_decision
 	// classifies here — never to VerdictApproved (D-04 / the 2026-07-03
-	// silent-Complete incident this milestone exists to prevent).
+	// silent-Complete incident this verdict class exists to prevent).
 	VerdictBlocked Verdict = "BLOCKED"
 )
 

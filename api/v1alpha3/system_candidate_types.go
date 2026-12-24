@@ -47,10 +47,10 @@ type CandidateIdentity struct {
 // ResolveProvider/resolveVendor/ResolveLoopPolicy already resolve through.
 // Field/Level enums are deliberately restricted (T-55-01): a candidate
 // cannot name an arbitrary Project.Spec path to patch, only the three
-// LevelConfig fields already exposed at the four Levels keys.
+// LevelConfig fields exposed at Levels.Task.
 type PromotionTarget struct {
 	// Level names which Levels.<level> tier a promoted candidate patches.
-	// +kubebuilder:validation:Enum=milestone;phase;plan;task
+	// +kubebuilder:validation:Enum=task
 	Level string `json:"level"`
 
 	// Field names which LevelConfig field a promoted candidate patches.

@@ -16,6 +16,10 @@ endif
 # tools. (i.e. podman)
 CONTAINER_TOOL ?= docker
 
+# Unit package timeout; serial qualification may override this without changing
+# the default package deadline or CI wall-time gate.
+UNIT_GO_TEST_TIMEOUT ?= 360s
+
 # Integration test budget knobs. The outer timeout protects the shell command;
 # KIND_GO_TEST_TIMEOUT must exceed the kind suite's helm --wait window.
 #
@@ -96,20 +100,42 @@ vet: demo-fixture ## Run go vet against code.
 	go vet ./...
 
 .PHONY: test
-test: manifests generate fmt vet setup-envtest ## Run the UNIT tier (TEST-01: -short skips the slow leader-election envtest; excludes the test/integration tier — that runs via test-int-fast/test-int).
-	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -short -timeout 360s $$(go list ./... | grep -v /e2e | grep -v /test/integration) -coverprofile cover.out
+test: manifests generate fmt vet setup-envtest ## Run TEST-01 after preparation; Git protocols and the full controller API suite run in TEST-02.
+	$(MAKE) test-only
 
 .PHONY: test-only
-test-only: ## Run the UNIT tier without re-running manifests/generate/fmt/vet/setup-envtest (assumes prep already done). Used by CI's TEST-01 timing assertion. Integration tier excluded (runs via test-int-fast).
-	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -short -timeout 360s $$(go list ./... | grep -v /e2e | grep -v /test/integration) -coverprofile cover.out
+test-only: ## Run TEST-01 with its existing watchdog; preserve controller helper tests and combine their coverage.
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -short -timeout $(UNIT_GO_TEST_TIMEOUT) $$(go list ./... | grep -v /e2e | grep -v /test/integration | grep -Ev '/internal/(controller|stage)(/|$$)|/pkg/git(/|$$)') -skip '^TestVerificationLoopAccounting' -coverprofile cover.out
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -short -timeout $(UNIT_GO_TEST_TIMEOUT) ./internal/controller/... -skip '^(TestControllers$$|TestStage|TestNative)' -coverprofile cover-controller-unit.out
+	tail -n +2 cover-controller-unit.out >> cover.out
+
+.PHONY: verify-test-tiers
+verify-test-tiers: ## Verify complete, disjoint TEST-01/TEST-02 routing from Go's test inventory and the actual Makefile selectors.
+	python3 hack/scripts/check_test_tiers.py
+
+.PHONY: test-stage-race
+test-stage-race: ## Run uncached Stage and Stage/Native controller race tests at once (STAGE_RACE_SERIAL=1 for serial) and save both logs.
+	@python3 hack/scripts/run_stage_race.py
+
+.PHONY: test-prelive
+test-prelive: setup-envtest ## Run the pre-live gate over the product paths live qualification exercises (PRELIVE_GROUPS="controller envtest" narrows it); see hack/scripts/run_prelive.py.
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" python3 hack/scripts/run_prelive.py $(PRELIVE_GROUPS)
+
+.PHONY: test-drivers
+test-drivers: ## Run every qualification driver's offline tests in shards, apart from test-fast; see hack/scripts/run_driver_tests.py.
+	python3 -B hack/scripts/run_driver_tests.py
+
+.PHONY: test-fast
+test-fast: manifests generate fmt demo-fixture setup-envtest ## Default developer loop: every per-push group concurrently within the CPU budget (TEST_FAST_CPUS), without race, kind, heavy, leader-election or full-gate-only tests; see hack/scripts/run_test_fast.py.
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" python3 hack/scripts/run_test_fast.py $(TEST_FAST_GROUPS)
 
 .PHONY: test-leader-election
 test-leader-election: manifests generate fmt vet setup-envtest ## Run the slow CTRL-03 leader-election envtest (~60s; excluded from `make test`).
-	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -timeout 180s -v -ginkgo.focus="Leader Election"
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -run '^TestControllers$$' -timeout 180s -v -ginkgo.focus="Leader Election"
 
 .PHONY: test-heavy
 test-heavy: manifests generate fmt vet setup-envtest ## Run the heavy controller envtests extracted from the unit tier (Phase 38 DEBT-03; selects Ginkgo Label("heavy")).
-	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -timeout 20m -v -ginkgo.v -ginkgo.label-filter='heavy'
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -run '^TestControllers$$' -timeout 20m -v -ginkgo.v -ginkgo.label-filter='heavy'
 
 ##@ Phase 4 kind-harness E2E (plan 04-14)
 
@@ -153,10 +179,7 @@ test-int: manifests generate fmt vet setup-envtest test-int-kind-prep ## Run ful
 	@set -e; \
 	export KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)"; \
 	export TIDE_BINARY="$$(pwd)/bin/tide"; \
-	echo "=== Layer A (envtest, Ginkgo-only, no retries) ==="; \
-	go test ./test/integration/envtest/... -v -timeout=10m -ginkgo.v --ginkgo.label-filter='envtest'; \
-	echo "=== Layer A2 (heavy controller envtests, Phase 38 DEBT-03, no retries) ==="; \
-	go test ./internal/controller/... -timeout 20m -ginkgo.v -ginkgo.label-filter='heavy'; \
+	python3 hack/scripts/run_int_fast.py; \
 	echo "=== Layer B (kind: Ginkgo specs + plain go-test contract tests, no retries) ==="; \
 	timeout $(INTEGRATION_TIMEOUT) go test ./test/integration/kind/... -v -timeout=$(KIND_GO_TEST_TIMEOUT) -ginkgo.v
 
@@ -173,14 +196,50 @@ test-int-kind: manifests generate fmt vet setup-envtest test-int-kind-prep ## Ru
 	echo "=== Layer B (kind: Ginkgo specs + plain go-test contract tests, no retries) ==="; \
 	timeout $(INTEGRATION_TIMEOUT) go test ./test/integration/kind/... -v -timeout=$(KIND_GO_TEST_TIMEOUT) -ginkgo.v
 
-test-int-fast: manifests generate fmt vet setup-envtest ## Run Layer A integration tests only (envtest; no Docker/kind needed). ~90s clean locally; -timeout=10m gives headroom on slow/contended CI runners. NO flake-attempts — a non-deterministic envtest spec is a bug to fix, not retry.
-	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" \
-		go test ./test/integration/envtest/... -v -timeout=10m -ginkgo.v --ginkgo.label-filter='envtest'
-	@echo "=== Layer A2 (heavy controller envtests, Phase 38 DEBT-03, no retries) ==="
-	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" \
-		go test ./internal/controller/... -timeout 20m -ginkgo.v -ginkgo.label-filter='heavy'
+# TEST-02 owns native Git/financial protocols and the complete controller API
+# suite. These are separate, non-overlapping invocations so the original 20m
+# protocol watchdog applies to each semantic group. No retries or omitted tail.
+# The two Ginkgo suites run under the ginkgo CLI in parallel processes, each
+# with its own envtest API server and manager. On a 6-core, 12-thread Mac the
+# controller suite took 625 s in one process, 413 s in four and 278 s in six.
+# GINKGO_PROCS defaults to half the logical CPUs, at least two.
+GINKGO ?= go run github.com/onsi/ginkgo/v2/ginkgo
+GINKGO_PROCS ?= $(shell n=$$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4); echo $$(( n > 3 ? n / 2 : 2 )))
+.PHONY: test-envtest test-stage-protocol test-controller-stage-protocol test-controller-outcome-protocol test-controller-task-protocol test-controller-api
 
-test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + tide-reporter + tide-import Docker images and load them into the tide-test kind cluster. Also builds bin/tide for the kind E2E (D-10, 29-04).
+test-int-fast: manifests generate fmt vet setup-envtest ## Run all TEST-02 groups, three at a time (INT_FAST_LANES), without Docker/kind or flake retries; see hack/scripts/run_int_fast.py.
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" python3 hack/scripts/run_int_fast.py $(INT_FAST_GROUPS)
+
+test-envtest: ## Run the existing Layer A integration package with its original 10m watchdog in GINKGO_PROCS processes (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" $(GINKGO) --procs=$(GINKGO_PROCS) --timeout=10m -v --label-filter='envtest' ./test/integration/envtest/...
+
+test-stage-protocol: ## Run every Stage contract/Git protocol test with the existing TEST-02 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/stage/... -count=1 -v -timeout=20m
+
+.PHONY: test-native-git-protocol test-financial-protocol
+test-native-git-protocol: ## Run native Git worktree/reference protocols with the existing TEST-02 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./pkg/git/... -count=1 -v -timeout=20m
+
+test-financial-protocol: ## Run native verification-loop accounting protocols with the existing TEST-02 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/budget/... -count=1 -v -timeout=20m -run '^TestVerificationLoopAccounting'
+
+test-controller-stage-protocol: ## Run Stage lifecycle/controller protocols; Task, outcome and Ginkgo API groups run separately (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^Test(Stage|Native)' -skip '^TestStage(Outcome|Task)'
+
+test-controller-outcome-protocol: ## Run native Stage outcome admission/activation protocols with the existing 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestStageOutcome' -skip '^TestStageOutcome(Completion|Settled|Terminal|Unstarted)'
+
+.PHONY: test-controller-outcome-completion
+test-controller-outcome-completion: ## Run all outcome completion/settlement/deletion protocols with the existing 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestStageOutcome(Completion|Settled|Terminal|Unstarted)'
+
+test-controller-task-protocol: ## Run all native Stage Task controller protocols with the existing 20m watchdog (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestStageTask'
+
+test-controller-api: ## Run the complete controller Ginkgo suite, including heavy and leader-election specs, in GINKGO_PROCS processes (prepare first).
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" $(GINKGO) --procs=$(GINKGO_PROCS) --timeout=20m -v ./internal/controller/... -- -test.run '^TestControllers$$'
+
+test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push Docker images and load them into the tide-test kind cluster. Also builds bin/tide for the kind E2E (D-10, 29-04).
 	# Phase 29 plan 29-04 (D-10): build the tide CLI binary so the kind E2E can
 	# exec it via TIDE_BINARY or PATH. The binary is a stateless host binary;
 	# no image loading is needed.
@@ -188,12 +247,6 @@ test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + t
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-stub-subagent:test -f images/stub-subagent/Dockerfile .
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-credproxy:test -f images/credproxy/Dockerfile .
 	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-push:test -f images/tide-push/Dockerfile .
-	# Phase 9 plan 09-05: build tide-reporter (Option-C in-namespace reader Job image).
-	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-reporter:test -f images/tide-reporter/Dockerfile .
-	# Phase 28 (IMPORT-01) / Phase 29 (29-05 Tier a): build tide-import — the in-namespace
-	# UID-rewrite import Job image the ImportController dispatches. Without this the import
-	# Job pod ImagePullBackoffs and the imported run never stages envelopes at new-UID paths.
-	$(CONTAINER_TOOL) build -t ghcr.io/jsquirrelz/tide-import:test -f images/tide-import/Dockerfile .
 	$(CONTAINER_TOOL) build -t controller:test -f Dockerfile .
 	# Phase 51 (ESC-04/TASK-04): build the read-only tide-langgraph-verifier image
 	# the TaskReconciler's dispatchVerifier creates the gate-command evaluator Job
@@ -223,11 +276,6 @@ test-int-kind-prep: ## Build manager + stub-subagent + credproxy + tide-push + t
 	# still reference the image; preload avoids ImagePullBackoff stalls).
 	# Equivalent literal command at make-time: kind load docker-image ghcr.io/jsquirrelz/tide-push:test --name tide-test
 	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-push:test --name tide-test
-	# Phase 9 plan 09-05: preload tide-reporter so reporter Job specs resolve without ImagePullBackoff.
-	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-reporter:test --name tide-test
-	# Phase 28/29: preload tide-import so the ImportController's import Job pod runs
-	# (helm sets TIDE_IMPORT_IMAGE=...tide-import:test via images.tideImport.tag override).
-	$(KIND) load docker-image ghcr.io/jsquirrelz/tide-import:test --name tide-test
 	$(KIND) load docker-image controller:test --name tide-test
 	# Phase 51: preload the verifier image so dispatchVerifier's Jobs run (paired
 	# with the harness post-install TIDE_VERIFIER_IMAGE=...:test env patch).
@@ -295,19 +343,25 @@ spike-openai-tls: ## Phase 63 plan 63-10 — live credproxy-TLS spike for OpenAI
 	@bash hack/scripts/spike-openai-tls.sh
 
 .PHONY: conformance-provider
-conformance-provider: ## Phase 63 PROV-03 — live three-leg conformance suite (verifier golden verdict, planner child-CRD round-trip, executor smoke) against a named PROVIDER+MODEL, through the real credproxy path. REQUIRES an already-running kind cluster with the chart installed from :test images (see test/integration/kind/testdata/conformance-fixture/README.md) and a real ~/.tide/<PROVIDER>.key. LIVE-COST WARNING: dispatches real billable Jobs against PROVIDER's API — developer-invoked only, never wired into CI/lint/test targets. Usage: make conformance-provider PROVIDER=anthropic MODEL=claude-haiku-4-5 [RECORD_OUT=test/conformance/records/anthropic.md]
+conformance-provider: ## Live three-leg provider conformance (verifier golden verdict, planner child round-trip, executor smoke) for a named PROVIDER+MODEL: one Stage Project through the real credproxy path and the unified LangGraph worker. REQUIRES a cluster with the chart installed into the fixture namespace (see test/integration/kind/testdata/conformance-fixture/README.md) and a real ~/.tide/<PROVIDER>.key. LIVE-COST WARNING: dispatches real billable Jobs against PROVIDER's API — developer-invoked only, never wired into CI/lint/test targets. Usage: make conformance-provider PROVIDER=anthropic MODEL=claude-haiku-4-5 [RECORD_OUT=test/conformance/records/anthropic.md]
 	@if [ -z "$(PROVIDER)" ] || [ -z "$(MODEL)" ]; then \
 		echo "ERROR: PROVIDER and MODEL are both required, e.g. make conformance-provider PROVIDER=anthropic MODEL=claude-haiku-4-5" >&2; \
 		exit 1; \
 	fi
-	@PROVIDER="$(PROVIDER)" MODEL="$(MODEL)" bash hack/scripts/conformance-provider.sh $(if $(RECORD_OUT),--record=$(RECORD_OUT),)
+	@PROVIDER="$(PROVIDER)" MODEL="$(MODEL)" python3 hack/scripts/conformance_provider.py $(if $(RECORD_OUT),--record=$(RECORD_OUT),)
 
 .PHONY: lint
 lint: demo-fixture golangci-lint verify-dag-imports verify-dispatch-imports verify-import-firewall ## Run golangci-lint linter + import firewalls
 	"$(GOLANGCI_LINT)" run
+	@# A non-Linux host never type-checks the _linux.go files, which CI does lint.
+	@if [ "$$(go env GOOS)" != linux ]; then \
+		dirs="$$(git ls-files '*_linux.go' | xargs -n1 dirname | sort -u | sed 's|^|./|')"; \
+		echo "GOOS=linux golangci-lint run $$dirs"; \
+		GOOS=linux "$(GOLANGCI_LINT)" run $$dirs; \
+	fi
 
 .PHONY: lint-fix
-lint-fix: golangci-lint ## Run golangci-lint linter and perform fixes
+lint-fix: demo-fixture golangci-lint ## Run golangci-lint linter and perform fixes
 	"$(GOLANGCI_LINT)" run --fix
 
 .PHONY: lint-config
@@ -354,7 +408,7 @@ verify-dashboard-freshness: ## Gate: rebuild the SPA into dashboard/web/dist and
 		exit 1; \
 	fi
 	@echo "PASS: cmd/dashboard/embed/dist/ matches a fresh SPA build (added/removed/changed files all checked)"
-	@MARKER="panel-cache-efficiency"; \
+	@MARKER="Telemetry configuration unavailable"; \
 	if grep -qr "$$MARKER" cmd/dashboard/embed/dist/assets/*.js 2>/dev/null; then \
 		echo "PASS: embedded bundle contains telemetry marker ($$MARKER)"; \
 	else \
@@ -394,8 +448,8 @@ docker-buildx: ## Build and push docker image for the manager for cross-platform
 	rm Dockerfile.cross
 
 .PHONY: docker-buildx-snapshot
-docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of all 8 component images (no push; IMAGE_TAG=$(IMAGE_TAG)).
-	@echo "Building all 8 component images for linux/amd64,linux/arm64 (no push; tag=$(IMAGE_TAG))..."
+docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of all 7 component images (no push; IMAGE_TAG=$(IMAGE_TAG)).
+	@echo "Building all 7 component images for linux/amd64,linux/arm64 (no push; tag=$(IMAGE_TAG))..."
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-controller:$(IMAGE_TAG) -f ./Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
@@ -406,8 +460,6 @@ docker-buildx-snapshot: ## Phase 6 IMG-01 — local multi-arch snapshot build of
 		-t ghcr.io/jsquirrelz/tide-credproxy:$(IMAGE_TAG) -f images/credproxy/Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-push:$(IMAGE_TAG) -f images/tide-push/Dockerfile .
-	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
-		-t ghcr.io/jsquirrelz/tide-reporter:$(IMAGE_TAG) -f images/tide-reporter/Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
 		-t ghcr.io/jsquirrelz/tide-langgraph-verifier:$(IMAGE_TAG) -f cmd/tide-langgraph-verifier/Dockerfile .
 	$(CONTAINER_TOOL) buildx build --platform linux/amd64,linux/arm64 \
@@ -753,25 +805,25 @@ helm-rbac-assert: ## Assert dashboard ClusterRole verbs are read-only {get, list
 	@# resourceNames-scoped rules cannot credit list/watch).
 	@# Implementation uses python3 + PyYAML (already required by hack/helm/
 	@# augment-tide-chart.sh) so this target has zero new tool dependencies.
-	@helm template charts/tide --set dashboard.enabled=true > /tmp/tide-helm-render.yaml
-	@python3 hack/helm/assert-dashboard-rbac.py /tmp/tide-helm-render.yaml
+	@helm template charts/tide --set dashboard.enabled=true | python3 hack/helm/assert-dashboard-rbac.py /dev/stdin
 
 .PHONY: helm-telemetry-assert
 helm-telemetry-assert: ## Assert PROM_ENDPOINT/PHOENIX_BASE_URL/OTEL_EXPORTER_OTLP_HEADERS env injection and telemetry render gates (Phase 16 TELEM-05 D-13 / Phase 46 OBS-01/OBS-04 / Phase 47 PHX-02/D-08).
-	@helm template charts/tide --set dashboard.enabled=true > /tmp/tide-helm-render.yaml
-	@python3 hack/helm/assert-prometheus-env.py /tmp/tide-helm-render.yaml --expect-absent
-	@helm template charts/tide --set dashboard.enabled=true --set prometheus.endpoint=http://prom:9090 > /tmp/tide-helm-render-prom.yaml
-	@python3 hack/helm/assert-prometheus-env.py /tmp/tide-helm-render-prom.yaml --expect-endpoint http://prom:9090
-	@python3 hack/helm/assert-phoenix-env.py /tmp/tide-helm-render.yaml --expect-absent
-	@helm template charts/tide --set dashboard.enabled=true --set phoenix.baseURL=http://phoenix:6006 > /tmp/tide-helm-render-phoenix.yaml
-	@python3 hack/helm/assert-phoenix-env.py /tmp/tide-helm-render-phoenix.yaml --expect-value http://phoenix:6006
-	@python3 hack/helm/assert-otlp-headers-env.py /tmp/tide-helm-render.yaml --expect-absent
-	@helm template charts/tide --set dashboard.enabled=true --set otel.exporter.headersSecretRef.name=tide-otlp-headers > /tmp/tide-helm-render-otlpheaders.yaml
-	@python3 hack/helm/assert-otlp-headers-env.py /tmp/tide-helm-render-otlpheaders.yaml --expect-secretref tide-otlp-headers OTEL_EXPORTER_OTLP_HEADERS
+	@defaults="$$(helm template charts/tide --set dashboard.enabled=true)"; \
+		python3 hack/helm/assert-prometheus-env.py /dev/stdin --expect-absent <<<"$$defaults"; \
+		python3 hack/helm/assert-phoenix-env.py /dev/stdin --expect-absent <<<"$$defaults"; \
+		python3 hack/helm/assert-otlp-headers-env.py /dev/stdin --expect-absent <<<"$$defaults"
+	@helm template charts/tide --set dashboard.enabled=true --set prometheus.endpoint=http://prom:9090 | python3 hack/helm/assert-prometheus-env.py /dev/stdin --expect-endpoint http://prom:9090
+	@helm template charts/tide --set dashboard.enabled=true --set phoenix.baseURL=http://phoenix:6006 | python3 hack/helm/assert-phoenix-env.py /dev/stdin --expect-value http://phoenix:6006
+	@helm template charts/tide --set dashboard.enabled=true --set otel.exporter.headersSecretRef.name=tide-otlp-headers | python3 hack/helm/assert-otlp-headers-env.py /dev/stdin --expect-secretref tide-otlp-headers OTEL_EXPORTER_OTLP_HEADERS
 	@bash hack/helm/assert-telemetry-render.sh
 
+.PHONY: helm-stage-assert
+helm-stage-assert: ## Verify explicit Stage runtime switches and manager permissions during rollback.
+	@python3 hack/helm/assert-stage-runtime.py
+
 .PHONY: helm-assert
-helm-assert: helm-rbac-assert helm-telemetry-assert ## Run all Helm render gate assertions (Phase 16 TELEM-05 D-13).
+helm-assert: helm-rbac-assert helm-telemetry-assert helm-stage-assert ## Run all Helm render gate assertions.
 
 ##@ Legal compliance gates (Phase 5 DIST-03 — Plan 05-01)
 
@@ -791,7 +843,7 @@ verify-docs: ## Phase 5 DIST-04 — verify docs/README.md index + all referenced
 test-per-ns-rb: ## Phase 5 DIST-01 / AUTH-02 — verify per-namespace-rolebinding.yaml renders correctly.
 	@bash hack/scripts/test-per-ns-rb.sh
 
-##@ Phase 5 v1.0 ship gates (DIST-05 dry-run + BOOT-02/BOOT-04 acceptance — Plan 05-15)
+##@ Phase 5 v1.0 ship gates (DIST-05 dry-run — Plan 05-15)
 
 # dry-run-v1 (D-D1..D-D4): scripted Docker-in-Docker exercise of the README
 # Quickstart against a clean ubuntu:24.04 image, timed end-to-end. Small-sample
@@ -804,23 +856,6 @@ DRY_RUN_TIMEOUT_SECONDS ?= 1800
 .PHONY: dry-run-v1
 dry-run-v1: ## Phase 5 D-D1 — Docker-in-Docker external-operator dry-run (≤ 30 min, $0 LLM cost).
 	@hack/scripts/dry-run-v1.sh
-
-# acceptance-v1 (D-A1..D-A4): maintainer-only ritual on the dev laptop. Fresh
-# kind cluster + helm install + applies examples/projects/large/project.yaml +
-# watches Project to Complete + captures evidence under .acceptance-runs/<ts>/.
-# Hard $25 cap, no bypass. NOT wired into CI — maintainer-driven only.
-.PHONY: acceptance-v1
-acceptance-v1: ## Phase 5 D-A4 — maintainer ritual ($25 hard cap; requires ANTHROPIC_API_KEY).
-	@if [ -z "$$ANTHROPIC_API_KEY" ]; then \
-	  echo "ERROR: ANTHROPIC_API_KEY env not set — refusing to run acceptance-v1"; \
-	  echo "       See docs/INSTALL.md for Secret setup."; \
-	  exit 1; \
-	fi
-	@hack/scripts/acceptance-v1.sh
-
-.PHONY: acceptance-v1-smoke
-acceptance-v1-smoke: ## Phase 6 ACC-01 — $0 BOOT-04 revalidation (stub-subagent, no API key required).
-	@ACCEPTANCE_SAMPLE=small hack/scripts/acceptance-v1.sh
 
 ##@ Helm Chart Generation (D-E1, D-E2 — Plan 11)
 
@@ -929,14 +964,15 @@ gen-langgraph-models: ## Regenerate cmd/tide-langgraph-verifier/verifier/models/
 		.venv/bin/python scripts/gen_models.py
 
 .PHONY: verify-langgraph-schema
-verify-langgraph-schema: ## Gate: regenerate the Pydantic child-spec models into a temp dir and diff -rq against the committed verifier/models/ tree (D-12; a CRD change that is not regenerated must fail this target, not a live run).
+verify-langgraph-schema: ## Gate: regenerate the Pydantic Stage planner emission model into a temp dir and diff -rq against the committed verifier/models/ tree (D-12; a CRD change that is not regenerated must fail this target, not a live run).
 	@echo "verifying cmd/tide-langgraph-verifier/verifier/models/ matches a fresh regeneration from config/crd/bases/*.yaml..."
-	@rm -rf /tmp/langgraph-models-check
-	@cd cmd/tide-langgraph-verifier && \
-		uv venv --python 3.13 .venv --allow-existing && \
-		uv pip install --python .venv/bin/python --require-hashes -r requirements.txt -r requirements-dev.txt >/dev/null && \
-		.venv/bin/python scripts/gen_models.py --output /tmp/langgraph-models-check
-	@if ! diff -rq -x __pycache__ /tmp/langgraph-models-check cmd/tide-langgraph-verifier/verifier/models/; then \
+	@cd cmd/tide-langgraph-verifier; \
+	work=$$(mktemp -d "$${TMPDIR:-/tmp}/tide-schema.XXXXXXXX"); \
+	trap 'rm -rf -- "$$work"' EXIT; \
+	uv venv --python 3.13 "$$work/venv"; \
+	uv pip install --python "$$work/venv/bin/python" --require-hashes -r requirements.txt -r requirements-dev.txt >/dev/null; \
+	"$$work/venv/bin/python" scripts/gen_models.py --output "$$work/models"; \
+	if ! diff -rq -x __pycache__ "$$work/models" verifier/models/; then \
 		echo "cmd/tide-langgraph-verifier/verifier/models/ drifted from config/crd/bases/*.yaml — regenerate with make gen-langgraph-models and commit the result"; \
 		exit 1; \
 	fi

@@ -38,6 +38,7 @@ import (
 // asserts the branch reference is gone from the bare remote while an
 // untouched sibling branch survives.
 func TestDeleteBranchSpikeConfirmsEmptySourceRefspec(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -101,6 +102,7 @@ func TestDeleteBranchSpikeConfirmsEmptySourceRefspec(t *testing.T) {
 // primitive itself (the spike-confirmed refspec, wired behind Push's own
 // auth/error-wrap shape), asserting it is gone from the remote.
 func TestDeleteBranch(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -146,6 +148,7 @@ func TestDeleteBranch(t *testing.T) {
 // shape go-git v5.19.0 actually returns, so 59-10's caller can rely on the
 // asserted contract rather than a guess.
 func TestDeleteBranchAlreadyAbsent(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -173,6 +176,7 @@ func TestDeleteBranchAlreadyAbsent(t *testing.T) {
 // happens BEFORE any git operation; the live-remote case additionally
 // proves the protected ref survives.
 func TestDeleteBranchRefusesNonTaskBranches(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 	cloneDir := filepath.Join(t.TempDir(), "clone-refuse")
@@ -217,6 +221,7 @@ func TestDeleteBranchRefusesNonTaskBranches(t *testing.T) {
 // or an empty branch name is rejected by DeleteBranch's defensive guard
 // before any git operation.
 func TestDeleteBranchValidatesArgs(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 

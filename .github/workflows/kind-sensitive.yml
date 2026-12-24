@@ -36,10 +36,6 @@ on:
       - 'hack/helm/*rbac*.yaml'
       - 'hack/helm/*serviceaccount*.yaml'
       - 'charts/**/templates/**'
-      # --- PVC / uid-keyed import-export loader paths ---
-      - 'cmd/tide-import/**'
-      - 'cmd/tide/*envelopes*.go'
-      - 'pkg/bundle/**'
       # --- Boundary/artifact push binary the kind suite exercises via real push pods ---
       - 'cmd/tide-push/**'
       # --- Images the kind suite builds + the kind test code itself ---
@@ -59,9 +55,6 @@ on:
       - 'hack/helm/*rbac*.yaml'
       - 'hack/helm/*serviceaccount*.yaml'
       - 'charts/**/templates/**'
-      - 'cmd/tide-import/**'
-      - 'cmd/tide/*envelopes*.go'
-      - 'pkg/bundle/**'
       - 'cmd/tide-push/**'
       - 'images/**'
       - 'test/integration/kind/**'

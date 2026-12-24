@@ -1,0 +1,2935 @@
+{
+  "date": "2026-10-07T22:16:41.282Z",
+  "acceptance": "A17",
+  "result": "Scoped retained-run browser PASS; complete coverage remains unqualified",
+  "sourceCommits": [
+    "435b88991f80a0e4522c8f080d82f3ff13854127",
+    "f65f1f9b0914afdd74d79412ad7733fece43013f"
+  ],
+  "integrationCommit": "568145a2d41001b6873569bcbf6a4882c6e25b6b",
+  "browser": "Chrome/154.0.8037.98",
+  "tools": {
+    "node": "22.22.1",
+    "npm": "10.9.4",
+    "vite": "6.4.2",
+    "make": "3.81"
+  },
+  "backend": [
+    {
+      "name": "stage-dashboard-qualification-765f459c4b-j5qwl",
+      "uid": "ca201494-4765-4617-a8fe-52210712fbb0",
+      "containers": [
+        {
+          "name": "dashboard",
+          "imageID": "docker.io/library/tide-stage-workbench-dashboard@sha256:e17bc1cf1fc8cdd441f9bde4421ca4ed50acfb61be12772b6366348f4cac7d90",
+          "ready": true,
+          "restarts": 2
+        }
+      ]
+    },
+    {
+      "name": "stage-manager-5c8fc8d899-zm6m8",
+      "uid": "c395014b-d678-48bc-a3cd-fab307acf0b1",
+      "containers": [
+        {
+          "name": "manager",
+          "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:6245aaed0fb1e434d1bd1680dc33f0a42f3c3688b03cf5ce2eb466525abf9044",
+          "ready": true,
+          "restarts": 4
+        }
+      ]
+    }
+  ],
+  "selection": {
+    "project": "repository-a01-two-1791152957",
+    "namespace": "stage-qualified-014c27b3",
+    "projectUid": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+    "kind": "Task",
+    "resource": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb",
+    "uid": "b0d051ff-7d3b-4681-9131-37ae42395194",
+    "job": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7",
+    "jobUid": "f389daf3-5a66-4688-8310-75172c13f1a5",
+    "pod": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc",
+    "podUid": "374219df-5d19-4521-bd94-93c1229cfb01",
+    "container": "worktree-checkout"
+  },
+  "serving": "Verified tracked production embed served by repository Vite preview at 127.0.0.1:5174; real installed fd50bfe2 APIs forwarded at 127.0.0.1:8080; no response interception or substitution",
+  "productionAssets": {
+    "index.html": {
+      "bytes": 399,
+      "sha256": "6dc093b24353e67629a089df3803a6a5fbc55e1a204832d3d53970022be579ff"
+    },
+    "assets/index-Rm4C0WBx.js": {
+      "bytes": 1119100,
+      "sha256": "ffb67c9c29f21b7244ff96f5d950ae5040973c1270f594b662b4af6b68eeee82"
+    },
+    "assets/index-DHoebbFA.css": {
+      "bytes": 41830,
+      "sha256": "35bfc91786661160b0f49579ea6cf5b2027f4d80655dd42764c695c291062e1b"
+    }
+  },
+  "before": {
+    "observed": "Native Home/Down/Left collapses selected Task parent to two rows; real poll reopens four",
+    "collapsedStageReopened": true,
+    "logAndActivityStatusRoles": false,
+    "packet": "/tmp/tide-a17-20261007/before-private.json"
+  },
+  "fixes": [
+    "Stable immutable selected ancestry trigger respects same-UID explicit collapse and keyboard focus",
+    "Independent polite/off selection, log state and activity state controls; hidden UID identity distinguishes same-name replacements",
+    "Raw log lines, event payloads, retention counts and polling times stay outside live status content; source-error detail bounded and typed",
+    "Generated Go-embedded frontend regenerated and freshness verified using supported targets"
+  ],
+  "commands": {
+    "focused": {
+      "exit": 0,
+      "tests": 37,
+      "files": 4
+    },
+    "lint": {
+      "exit": 0
+    },
+    "dashboardFrontend": {
+      "exit": 0,
+      "tests": 519,
+      "files": 54
+    },
+    "executorFreshness": {
+      "exit": 0,
+      "tests": 519,
+      "files": 54
+    },
+    "integratedFreshness": {
+      "command": "PATH=/Users/justinsearles/.asdf/installs/nodejs/22.22.1/bin:$PATH make verify-dashboard-freshness",
+      "exit": 0,
+      "tests": 519,
+      "files": 54,
+      "embedDiff": "PASS",
+      "telemetryMarker": "PASS"
+    },
+    "browserGroups": [
+      {
+        "phase": "interactions",
+        "command": "TIDE_BROWSER_PHASE=interactions node docs/design/tide-reimagined/evidence/workbench-accessibility-browser-20261007.mjs",
+        "exit": 0,
+        "steps": 24,
+        "date": "2026-10-07T22:16:41.282Z",
+        "exceptions": 0,
+        "consoleErrors": 0,
+        "apiHTTPErrors": [],
+        "otherHTTPErrors": []
+      },
+      {
+        "phase": "remaining",
+        "command": "TIDE_BROWSER_PHASE=remaining node docs/design/tide-reimagined/evidence/workbench-accessibility-browser-20261007.mjs",
+        "exit": 0,
+        "steps": 28,
+        "date": "2026-10-07T22:14:25.233Z",
+        "exceptions": 0,
+        "consoleErrors": 0,
+        "apiHTTPErrors": [],
+        "otherHTTPErrors": [
+          {
+            "url": "http://127.0.0.1:5174/favicon.ico",
+            "status": 404
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "group": "interactions",
+      "label": "initial named atomic states",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BODY",
+        "text": "Skip to panes\nTIDE\nProject\nSelect a run\nstage-qualified-014c27b3/repository-a02-parallel-1791155808\nstage-qualified-014c27b3/repository-a02-stage-observation-1791215569\nstage-qualified-014c27b3/repository-a02-stage-observation-1791237413\nstage-qualified-014c27b3/repository-a01-two-1791150954\nstage-qualified-014c27b3/repository-a01-two-1791152957\nstage-qualified-014c27b3/repository-a02-bounded-1791166030\nstage-qualified-014c27b3/repository-a02-holds-1791200303\nstage-qualified-014c27b3/repository-a02-observation-1791210201\nstage-qualified-014c27b3/repository-a02-pod-fence-1791274198-bec7602b\nstage-qualified-014c27b3/repository-a02-single-lease-1791290141-2c377941\nstage-qualified-014c27b3/repository-a02-admission-1791182425\nstage-qualified-014c27b3/repository-a02-check-input-1791250834\nstage-qualified-014c27b3/repository-a02-native-retry-1791261279-6e0cb117\nRefresh\nSnapshot 6:16:42 PM \u00b7 updates every 5s\nstage-qualified-014c27b3/repository-a01-two-1791152957\n3 Stage/Task scopes\n2 Tasks \u00b7 2 Accepted\nRead-only snapshot\nAnnounce scope selection\nstage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Pod tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01\nLayout\nExplorer\nWorkflow\nAgents\nLogs\nActivity\nBudget\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\n\nStage project: Project \u2192 Stage \u2192 optional nested Stages \u2192 Tasks\n\nActive scopes \u00b7 flat view\n\u25be repository-a01-two-1791152957\nProject \u00b7 Accepted \u00b7 3 descendants\n\u25be Project outcome\nStage \u00b7 Accepted \u00b7 2 descendants\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask \u00b7 Accepted\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\nContainmentPlanningExecution\n\nNative ownership \u00b7 does not imply dispatch order\n\nrepository-a01-two-1791152957\nProject \u00b7 Accepted\nProject outcome\nStage \u00b7 Accepted\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask \u00b7 Accepted\nrepository-a01-two-1791152957 \u2192 Project outcome\nStage \u00b7 Accepted\nProject outcome \u2192 task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted\nProject outcome \u2192 task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask \u00b7 Accepted\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\n\nLoading dispatch inventory\u2026\n\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\nAnnounce log state\n\nstage-qualified-014c27b3/tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7\ntide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 374219df-5d19-4521-bd94-93c1229cfb01\n\nContainer\nBind\nPause display\nFollow\nReconnect\n\ntide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01\n\n1 retained lines\n\n2026-10-04T22:33:53.086905221Z tide-push: task-attempt-checkout: provisioned tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7 @ c61b0c75c92a05b4baeadc196b79b3a2af4ac8b5 -> /workspace/worktrees/tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7\nSession buffer: up to 1,000 lines / 524,288 characters. Long lines are marked truncated. Reconnect starts a new tail.\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\nPause activitySelected scopeAnnounce activity state\n\nFollowing \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362\n\nRefreshes every 5 seconds \u00b7 up to 500 retained events\n\nRetained Kubernetes Events for current scope UIDs; repeated occurrences aggregate. Event TTL and dashboard downtime limit history.\n\nNo retained events match this view.\n\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\nLoading Project accounting\u2026\n\nProject charges include all roles and may retain conservative charges for unknown costs. Reservations include retained dispatches awaiting settlement. Headroom is not permission to dispatch: ancestor limits and other holds may be stricter. Installation limits reflect dashboard configuration, supplied from the same Helm values as the manager.\n\nEnvelopes cover leaf-executor settled costs and reservations. Planner, verifier, reducer and auxiliary planning costs remain in Project accounting. Ancestor and descendant totals overlap. Ancestor envelopes follow native spec references, including for auxiliary scopes whose Explorer parent differs. Role attribution is not yet connected here.",
+        "label": null,
+        "outline": "none"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Pod tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "keyboard collapse",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "\u25b8 Project outcome\nStage \u00b7 Accepted \u00b7 2 descendants",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Pod tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "real poll preserves collapse and focus",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "\u25b8 Project outcome\nStage \u00b7 Accepted \u00b7 2 descendants",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Pod tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "right expands then focuses child",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Pod tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "End reaches final Task",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask \u00b7 Accepted",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Pod tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "left reaches parent",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "\u25be Project outcome\nStage \u00b7 Accepted \u00b7 2 descendants",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Pod tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "keyboard selects exact Task",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "Announce scope selection off",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "INPUT",
+        "text": "",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "off",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "Announce scope selection polite",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "INPUT",
+        "text": "",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "Announce log state off",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "INPUT",
+        "text": "",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "off",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "Announce log state polite",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "INPUT",
+        "text": "",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "Announce activity state off",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "INPUT",
+        "text": "",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "off",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "Announce activity state polite",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "INPUT",
+        "text": "",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "display pause announces state",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Resume display",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 display paused; bounded buffer continues \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "independent activity pause",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Follow activity",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 display paused; bounded buffer continues \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Paused snapshot \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "display resumes independently",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Pause display",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Paused snapshot \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "activity resumes",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Pause activity",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "payloads outside live regions",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Pause activity",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "keyboard search reveals ancestry",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "INPUT",
+        "text": "",
+        "label": "Search scopes",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "active-only view empty for accepted scopes",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "INPUT",
+        "text": "",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "containment list selects Stage",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Project outcome\nStage \u00b7 Accepted",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Stage/stage-89754242def1e2ad470e3a8db43f0f2abb95435af601a7b5c871 \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 29353d62-8ceb-42b0-b49a-a2b2ec60c9ad"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "containment list selects Task",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask \u00b7 Accepted",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "containment list selects Task",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "interactions",
+      "label": "real empty planning dependencies matches inventory",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Planning",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "initial named atomic states",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BODY",
+        "text": "Skip to panes\nTIDE\nProject\nSelect a run\nstage-qualified-014c27b3/repository-a02-observation-1791210201\nstage-qualified-014c27b3/repository-a02-pod-fence-1791274198-bec7602b\nstage-qualified-014c27b3/repository-a02-single-lease-1791290141-2c377941\nstage-qualified-014c27b3/repository-a02-admission-1791182425\nstage-qualified-014c27b3/repository-a02-check-input-1791250834\nstage-qualified-014c27b3/repository-a02-native-retry-1791261279-6e0cb117\nstage-qualified-014c27b3/repository-a02-parallel-1791155808\nstage-qualified-014c27b3/repository-a02-stage-observation-1791215569\nstage-qualified-014c27b3/repository-a02-stage-observation-1791237413\nstage-qualified-014c27b3/repository-a01-two-1791150954\nstage-qualified-014c27b3/repository-a01-two-1791152957\nstage-qualified-014c27b3/repository-a02-bounded-1791166030\nstage-qualified-014c27b3/repository-a02-holds-1791200303\nRefresh\nSnapshot 6:14:26 PM \u00b7 updates every 5s\nstage-qualified-014c27b3/repository-a01-two-1791152957\n3 Stage/Task scopes\n2 Tasks \u00b7 2 Accepted\nRead-only snapshot\nAnnounce scope selection\nstage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Pod tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01\nLayout\nExplorer\nWorkflow\nAgents\nLogs\nActivity\nBudget\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\n\nStage project: Project \u2192 Stage \u2192 optional nested Stages \u2192 Tasks\n\nActive scopes \u00b7 flat view\n\u25be repository-a01-two-1791152957\nProject \u00b7 Accepted \u00b7 3 descendants\n\u25be Project outcome\nStage \u00b7 Accepted \u00b7 2 descendants\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask \u00b7 Accepted\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\nContainmentPlanningExecution\n\nNative ownership \u00b7 does not imply dispatch order\n\nrepository-a01-two-1791152957\nProject \u00b7 Accepted\nProject outcome\nStage \u00b7 Accepted\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask \u00b7 Accepted\nrepository-a01-two-1791152957 \u2192 Project outcome\nStage \u00b7 Accepted\nProject outcome \u2192 task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted\nProject outcome \u2192 task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask \u00b7 Accepted\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\n\nLoading dispatch inventory\u2026\n\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\nAnnounce log state\n\nstage-qualified-014c27b3/tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7\ntide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 374219df-5d19-4521-bd94-93c1229cfb01\n\nContainer\nBind\nPause display\nFollow\nReconnect\n\ntide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01\n\n1 retained lines\n\n2026-10-04T22:33:53.086905221Z tide-push: task-attempt-checkout: provisioned tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7 @ c61b0c75c92a05b4baeadc196b79b3a2af4ac8b5 -> /workspace/worktrees/tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7\nSession buffer: up to 1,000 lines / 524,288 characters. Long lines are marked truncated. Reconnect starts a new tail.\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\nPause activitySelected scopeAnnounce activity state\n\nFollowing \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362\n\nRefreshes every 5 seconds \u00b7 up to 500 retained events\n\nRetained Kubernetes Events for current scope UIDs; repeated occurrences aggregate. Event TTL and dashboard downtime limit history.\n\nNo retained events match this view.\n\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\nLoading Project accounting\u2026\n\nProject charges include all roles and may retain conservative charges for unknown costs. Reservations include retained dispatches awaiting settlement. Headroom is not permission to dispatch: ancestor limits and other holds may be stricter. Installation limits reflect dashboard configuration, supplied from the same Helm values as the manager.\n\nEnvelopes cover leaf-executor settled costs and reservations. Planner, verifier, reducer and auxiliary planning costs remain in Project accounting. Ancestor and descendant totals overlap. Ancestor envelopes follow native spec references, including for auxiliary scopes whose Explorer parent differs. Role attribution is not yet connected here.",
+        "label": null,
+        "outline": "none"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Pod tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "execution wave selects b0d051ff-7d3b-4681-9131-37ae42395194",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nAccepted \u00b7 attempt 1",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "execution wave selects 905163c2-a37b-47bb-b6b6-2ba7a96cdebe",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nAccepted \u00b7 attempt 1",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "dependency alternative selects b0d051ff-7d3b-4681-9131-37ae42395194",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nAccepted \u00b7 attempt 1",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "dependency alternative selects 905163c2-a37b-47bb-b6b6-2ba7a96cdebe",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nAccepted \u00b7 attempt 1",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "keyboard Column 1 width Shift resize",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "DIV",
+        "text": "",
+        "label": "Column 1 width",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "keyboard Column 2 width Shift resize",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "DIV",
+        "text": "",
+        "label": "Column 2 width",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "keyboard Top pane height Shift resize",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "DIV",
+        "text": "",
+        "label": "Top pane height",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "keyboard Column 1 width clamps",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "DIV",
+        "text": "",
+        "label": "Column 1 width",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        50,
+        18,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "keyboard Column 2 width clamps",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "DIV",
+        "text": "",
+        "label": "Column 2 width",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        50,
+        32,
+        18
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "keyboard Top pane height clamps",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "DIV",
+        "text": "",
+        "label": "Top pane height",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        50,
+        32,
+        18
+      ],
+      "topHeight": 75
+    },
+    {
+      "group": "remaining",
+      "label": "keyboard focus logs",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "logs"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "\u2922",
+        "label": "Focus logs",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        50,
+        32,
+        18
+      ],
+      "topHeight": 75
+    },
+    {
+      "group": "remaining",
+      "label": "Escape restores six panes",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "\u2922",
+        "label": "Focus logs",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        50,
+        32,
+        18
+      ],
+      "topHeight": 75
+    },
+    {
+      "group": "remaining",
+      "label": "keyboard hides log pane",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BODY",
+        "text": "Skip to panes\nTIDE\nProject\nSelect a run\nstage-qualified-014c27b3/repository-a02-observation-1791210201\nstage-qualified-014c27b3/repository-a02-pod-fence-1791274198-bec7602b\nstage-qualified-014c27b3/repository-a02-single-lease-1791290141-2c377941\nstage-qualified-014c27b3/repository-a02-admission-1791182425\nstage-qualified-014c27b3/repository-a02-check-input-1791250834\nstage-qualified-014c27b3/repository-a02-native-retry-1791261279-6e0cb117\nstage-qualified-014c27b3/repository-a02-parallel-1791155808\nstage-qualified-014c27b3/repository-a02-stage-observation-1791215569\nstage-qualified-014c27b3/repository-a02-stage-observation-1791237413\nstage-qualified-014c27b3/repository-a01-two-1791150954\nstage-qualified-014c27b3/repository-a01-two-1791152957\nstage-qualified-014c27b3/repository-a02-bounded-1791166030\nstage-qualified-014c27b3/repository-a02-holds-1791200303\nRefresh\nSnapshot 6:14:36 PM \u00b7 updates every 5s\nstage-qualified-014c27b3/repository-a01-two-1791152957\n3 Stage/Task scopes\n2 Tasks \u00b7 2 Accepted\nRead-only snapshot\nAnnounce scope selection\nstage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe\nLayout\nExplorer\nWorkflow\nAgents\nActivity\nBudget\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\n\nStage project: Project \u2192 Stage \u2192 optional nested Stages \u2192 Tasks\n\nActive scopes \u00b7 flat view\n\u25be repository-a01-two-1791152957\nProject \u00b7 Accepted \u00b7 3 descendants\n\u25be Project outcome\nStage \u00b7 Accepted \u00b7 2 descendants\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask \u00b7 Accepted\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\nContainmentPlanningExecution\n\nDerived from current Stage and Task accepted execution prerequisites \u00b7 refreshed 6:14:35 PM. Waves show dependency layers; holds and limits still govern dispatch.\n\nWave 1\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nAccepted \u00b7 attempt 1\nWave 0\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nAccepted \u00b7 attempt 1\n\nDrag to pan; use zoom and fit controls. Task selection is also available in the lists below.\n\nWave 0 \u00b7 1 Task\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nAccepted \u00b7 attempt 1\nWave 1 \u00b7 1 Task\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nAccepted \u00b7 attempt 1\n1 expanded dependency edges\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nAccepted \u00b7 attempt 1\n requires task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nAccepted \u00b7 attempt 1\n\nDeclared execution prerequisites; scope references apply to their Tasks\n\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask\n requires task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask\nRevision 1 \u00b7 accepted evidence required\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\n\n2 dispatches \u00b7 6:14:37 PM\n\ncurrent retained Jobs and Pods; TTL-deleted history is not included\n\nActivity / owner\tState / attempt\tSource\nverifier\nTask/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nRole: verifier\n\tSucceeded\nAttempt 1\n6:32:37 PM\tSucceeded Pod\ntide-stage-check-9116d87090084fd8a30f1899d799371d8e3ce658-lsck4\n\nexecutor\nTask/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nRole: executor\n\tSucceeded\nAttempt 1\n6:31:38 PM\tSucceeded Pod\ntide-stage-task-4669dc9b132d41bcb18b3cf6b6b1eabad6e67b80-jdc8j\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\nPause activitySelected scopeAnnounce activity state\n\nFollowing \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362\n\nRefreshes every 5 seconds \u00b7 up to 500 retained events\n\nRetained Kubernetes Events for current scope UIDs; repeated occurrences aggregate. Event TTL and dashboard downtime limit history.\n\nNo retained events match this view.\n\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nProject recorded charges\n$0.06\nProject reserved\n$0.00\nExplicit Project cap\n$2.00\nHeadroom against explicit cap\n$1.94\nUnknown-cost dispatches\n0\nTokens charged\n120\n\n0 outstanding reservations \u00b7 updated 6:14:38 PM \u00b7 charge window from 10/4/2026, 6:31:03 PM\n\nProject limits\nAbsolute cap \u00b7 Project\n$2.00 \u00b7 $1.94 headroom\nRolling cap \u00b7 unavailable\nUnknown\nScope and ancestor envelopes\n\nNo envelope in this scope\u2019s native ancestor chain.\n\nProject charges include all roles and may retain conservative charges for unknown costs. Reservations include retained dispatches awaiting settlement. Headroom is not permission to dispatch: ancestor limits and other holds may be stricter. Installation limits reflect dashboard configuration, supplied from the same Helm values as the manager.\n\nEnvelopes cover leaf-executor settled costs and reservations. Planner, verifier, reducer and auxiliary planning costs remain in Project accounting. Ancestor and descendant totals overlap. Ancestor envelopes follow native spec references, including for auxiliary scopes whose Explorer parent differs. Role attribution is not yet connected here.",
+        "label": null,
+        "outline": "none"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        50,
+        32,
+        18
+      ],
+      "topHeight": 75
+    },
+    {
+      "group": "remaining",
+      "label": "keyboard restores log pane",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "INPUT",
+        "text": "",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        50,
+        32,
+        18
+      ],
+      "topHeight": 75
+    },
+    {
+      "group": "remaining",
+      "label": "effective reduced motion",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "BODY",
+        "text": "Skip to panes\nTIDE\nProject\nSelect a run\nstage-qualified-014c27b3/repository-a02-observation-1791210201\nstage-qualified-014c27b3/repository-a02-pod-fence-1791274198-bec7602b\nstage-qualified-014c27b3/repository-a02-single-lease-1791290141-2c377941\nstage-qualified-014c27b3/repository-a02-admission-1791182425\nstage-qualified-014c27b3/repository-a02-check-input-1791250834\nstage-qualified-014c27b3/repository-a02-native-retry-1791261279-6e0cb117\nstage-qualified-014c27b3/repository-a02-parallel-1791155808\nstage-qualified-014c27b3/repository-a02-stage-observation-1791215569\nstage-qualified-014c27b3/repository-a02-stage-observation-1791237413\nstage-qualified-014c27b3/repository-a01-two-1791150954\nstage-qualified-014c27b3/repository-a01-two-1791152957\nstage-qualified-014c27b3/repository-a02-bounded-1791166030\nstage-qualified-014c27b3/repository-a02-holds-1791200303\nRefresh\nSnapshot 6:14:42 PM \u00b7 updates every 5s\nstage-qualified-014c27b3/repository-a01-two-1791152957\n3 Stage/Task scopes\n2 Tasks \u00b7 2 Accepted\nRead-only snapshot\nAnnounce scope selection\nstage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe\nLayout\nExplorer\nWorkflow\nAgents\nLogs\nActivity\nBudget\nDefault layout restored\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\n\nStage project: Project \u2192 Stage \u2192 optional nested Stages \u2192 Tasks\n\nActive scopes \u00b7 flat view\n\u25be repository-a01-two-1791152957\nProject \u00b7 Accepted \u00b7 3 descendants\n\u25be Project outcome\nStage \u00b7 Accepted \u00b7 2 descendants\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask \u00b7 Accepted\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\nContainmentPlanningExecution\n\nDerived from current Stage and Task accepted execution prerequisites \u00b7 refreshed 6:14:40 PM. Waves show dependency layers; holds and limits still govern dispatch.\n\nWave 1\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nAccepted \u00b7 attempt 1\nWave 0\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nAccepted \u00b7 attempt 1\n\nDrag to pan; use zoom and fit controls. Task selection is also available in the lists below.\n\nWave 0 \u00b7 1 Task\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nAccepted \u00b7 attempt 1\nWave 1 \u00b7 1 Task\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nAccepted \u00b7 attempt 1\n1 expanded dependency edges\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nAccepted \u00b7 attempt 1\n requires task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nAccepted \u00b7 attempt 1\n\nDeclared execution prerequisites; scope references apply to their Tasks\n\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask\n requires task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask\nRevision 1 \u00b7 accepted evidence required\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\n\n2 dispatches \u00b7 6:14:37 PM\n\ncurrent retained Jobs and Pods; TTL-deleted history is not included\n\nActivity / owner\tState / attempt\tSource\nverifier\nTask/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nRole: verifier\n\tSucceeded\nAttempt 1\n6:32:37 PM\tSucceeded Pod\ntide-stage-check-9116d87090084fd8a30f1899d799371d8e3ce658-lsck4\n\nexecutor\nTask/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nRole: executor\n\tSucceeded\nAttempt 1\n6:31:38 PM\tSucceeded Pod\ntide-stage-task-4669dc9b132d41bcb18b3cf6b6b1eabad6e67b80-jdc8j\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\nPinned \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\nAnnounce log state\n\nstage-qualified-014c27b3/tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7\ntide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 374219df-5d19-4521-bd94-93c1229cfb01\n\nContainer\nBind\nPause display\nFollow\nReconnect\n\ntide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01\n\n1 retained lines\n\n2026-10-04T22:33:53.086905221Z tide-push: task-attempt-checkout: provisioned tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7 @ c61b0c75c92a05b4baeadc196b79b3a2af4ac8b5 -> /workspace/worktrees/tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7\nSession buffer: up to 1,000 lines / 524,288 characters. Long lines are marked truncated. Reconnect starts a new tail.\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\nPause activitySelected scopeAnnounce activity state\n\nFollowing \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362\n\nRefreshes every 5 seconds \u00b7 up to 500 retained events\n\nRetained Kubernetes Events for current scope UIDs; repeated occurrences aggregate. Event TTL and dashboard downtime limit history.\n\nNo retained events match this view.\n\nexplorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nProject recorded charges\n$0.06\nProject reserved\n$0.00\nExplicit Project cap\n$2.00\nHeadroom against explicit cap\n$1.94\nUnknown-cost dispatches\n0\nTokens charged\n120\n\n0 outstanding reservations \u00b7 updated 6:14:38 PM \u00b7 charge window from 10/4/2026, 6:31:03 PM\n\nProject limits\nAbsolute cap \u00b7 Project\n$2.00 \u00b7 $1.94 headroom\nRolling cap \u00b7 unavailable\nUnknown\nScope and ancestor envelopes\n\nNo envelope in this scope\u2019s native ancestor chain.\n\nProject charges include all roles and may retain conservative charges for unknown costs. Reservations include retained dispatches awaiting settlement. Headroom is not permission to dispatch: ancestor limits and other holds may be stricter. Installation limits reflect dashboard configuration, supplied from the same Helm values as the manager.\n\nEnvelopes cover leaf-executor settled costs and reservations. Planner, verifier, reducer and auxiliary planning costs remain in Project accounting. Ancestor and descendant totals overlap. Ancestor envelopes follow native spec references, including for auxiliary scopes whose Explorer parent differs. Role attribution is not yet connected here.",
+        "label": null,
+        "outline": "none"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 1024 keyboard access explorer",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "SECTION",
+        "text": "explorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\n\nStage project: Project \u2192 Stage \u2192 optional nested Stages \u2192 Tasks\n\nActive scopes \u00b7 flat view\n\u25be repository-a01-two-1791152957\nProject \u00b7 Accepted \u00b7 3 descendants\n\u25be Project outcome\nStage \u00b7 Accepted \u00b7 2 descendants\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask \u00b7 Accepted\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask \u00b7 Accepted",
+        "label": "explorer",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 1024 keyboard access workflow",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "SECTION",
+        "text": "explorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\nContainmentPlanningExecution\n\nDerived from current Stage and Task accepted execution prerequisites \u00b7 refreshed 6:14:45 PM. Waves show dependency layers; holds and limits still govern dispatch.\n\nWave 1\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nAccepted \u00b7 attempt 1\nWave 0\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nAccepted \u00b7 attempt 1\n\nDrag to pan; use zoom and fit controls. Task selection is also available in the lists below.\n\nWave 0 \u00b7 1 Task\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nAccepted \u00b7 attempt 1\nWave 1 \u00b7 1 Task\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nAccepted \u00b7 attempt 1\n1 expanded dependency edges\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nAccepted \u00b7 attempt 1\n requires task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nAccepted \u00b7 attempt 1\n\nDeclared execution prerequisites; scope references apply to their Tasks\n\ntask-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\nTask\n requires task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nTask\nRevision 1 \u00b7 accepted evidence required",
+        "label": "workflow",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 1024 keyboard access agents",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "SECTION",
+        "text": "explorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\n\n2 dispatches \u00b7 6:14:48 PM\n\ncurrent retained Jobs and Pods; TTL-deleted history is not included\n\nActivity / owner\tState / attempt\tSource\nverifier\nTask/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nRole: verifier\n\tSucceeded\nAttempt 1\n6:32:37 PM\tSucceeded Pod\ntide-stage-check-9116d87090084fd8a30f1899d799371d8e3ce658-lsck4\n\nexecutor\nTask/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nRole: executor\n\tSucceeded\nAttempt 1\n6:31:38 PM\tSucceeded Pod\ntide-stage-task-4669dc9b132d41bcb18b3cf6b6b1eabad6e67b80-jdc8j",
+        "label": "agents",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 1024 keyboard access logs",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "SECTION",
+        "text": "explorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\nPinned \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb\n\u2190\n\u2922\n\u00d7\nAnnounce log state\n\nstage-qualified-014c27b3/tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7\ntide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 374219df-5d19-4521-bd94-93c1229cfb01\n\nContainer\nBind\nPause display\nFollow\nReconnect\n\ntide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01\n\n1 retained lines\n\n2026-10-04T22:33:53.086905221Z tide-push: task-attempt-checkout: provisioned tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7 @ c61b0c75c92a05b4baeadc196b79b3a2af4ac8b5 -> /workspace/worktrees/tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7\nSession buffer: up to 1,000 lines / 524,288 characters. Long lines are marked truncated. Reconnect starts a new tail.",
+        "label": "logs",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 1024 keyboard access activity",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "SECTION",
+        "text": "explorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\nPause activitySelected scopeAnnounce activity state\n\nFollowing \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957\n\u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362\n\nRefreshes every 5 seconds \u00b7 up to 500 retained events\n\nRetained Kubernetes Events for current scope UIDs; repeated occurrences aggregate. Event TTL and dashboard downtime limit history.\n\nNo retained events match this view.",
+        "label": "activity",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 1024 keyboard access budget",
+      "width": 1024,
+      "scrollWidth": 1024,
+      "visiblePanes": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "focus": {
+        "tag": "SECTION",
+        "text": "explorer\nworkflow\nagents\nlogs\nactivity\nbudget\nevidence\ndeliverables\nsettings\ntelemetry\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\n\u2190\n\u2922\n\u00d7\ntask-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf\nProject recorded charges\n$0.06\nProject reserved\n$0.00\nExplicit Project cap\n$2.00\nHeadroom against explicit cap\n$1.94\nUnknown-cost dispatches\n0\nTokens charged\n120\n\n0 outstanding reservations \u00b7 updated 6:14:49 PM \u00b7 charge window from 10/4/2026, 6:31:03 PM\n\nProject limits\nAbsolute cap \u00b7 Project\n$2.00 \u00b7 $1.94 headroom\nRolling cap \u00b7 unavailable\nUnknown\nScope and ancestor envelopes\n\nNo envelope in this scope\u2019s native ancestor chain.\n\nProject charges include all roles and may retain conservative charges for unknown costs. Reservations include retained dispatches awaiting settlement. Headroom is not permission to dispatch: ancestor limits and other holds may be stricter. Installation limits reflect dashboard configuration, supplied from the same Helm values as the manager.\n\nEnvelopes cover leaf-executor settled costs and reservations. Planner, verifier, reducer and auxiliary planning costs remain in Project accounting. Ancestor and descendant totals overlap. Ancestor envelopes follow native spec references, including for auxiliary scopes whose Explorer parent differs. Role attribution is not yet connected here.",
+        "label": "budget",
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 390 keyboard access explorer",
+      "width": 390,
+      "scrollWidth": 390,
+      "visiblePanes": [
+        "explorer"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Explorer",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 390 keyboard access workflow",
+      "width": 390,
+      "scrollWidth": 390,
+      "visiblePanes": [
+        "workflow"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Workflow",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 390 keyboard access agents",
+      "width": 390,
+      "scrollWidth": 390,
+      "visiblePanes": [
+        "agents"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Agents",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 390 keyboard access logs",
+      "width": 390,
+      "scrollWidth": 390,
+      "visiblePanes": [
+        "logs"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Logs",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 390 keyboard access activity",
+      "width": 390,
+      "scrollWidth": 390,
+      "visiblePanes": [
+        "activity"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Activity",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    },
+    {
+      "group": "remaining",
+      "label": "responsive 390 keyboard access budget",
+      "width": 390,
+      "scrollWidth": 390,
+      "visiblePanes": [
+        "budget"
+      ],
+      "focus": {
+        "tag": "BUTTON",
+        "text": "Budget",
+        "label": null,
+        "outline": "solid"
+      },
+      "statuses": [
+        {
+          "name": "Scope selection",
+          "live": "polite",
+          "atomic": "true",
+          "text": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Resource UID 905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+        },
+        {
+          "name": "Log stream state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc/worktree-checkout \u00b7 Ended \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362 \u00b7 Job UID f389daf3-5a66-4688-8310-75172c13f1a5 \u00b7 Pod UID 374219df-5d19-4521-bd94-93c1229cfb01"
+        },
+        {
+          "name": "Activity state",
+          "live": "polite",
+          "atomic": "true",
+          "text": "Following \u00b7 stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Project UID 74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        }
+      ],
+      "columnWidths": [
+        23,
+        45,
+        32
+      ],
+      "topHeight": 56
+    }
+  ],
+  "accessibility": {
+    "regions": [
+      "explorer",
+      "workflow",
+      "agents",
+      "logs",
+      "activity",
+      "budget",
+      "Expanded execution graph",
+      "Resolved Project limits",
+      "Budget ancestors"
+    ],
+    "statusOn": [
+      {
+        "name": "Scope selection",
+        "properties": [
+          {
+            "name": "live",
+            "value": {
+              "type": "token",
+              "value": "polite"
+            }
+          },
+          {
+            "name": "atomic",
+            "value": {
+              "type": "boolean",
+              "value": true
+            }
+          },
+          {
+            "name": "relevant",
+            "value": {
+              "type": "tokenList",
+              "value": "additions text"
+            }
+          }
+        ],
+        "staticText": "stage-qualified-014c27b3/repository-a01-two-1791152957 \u00b7 Task/task-bf1950647a958073f6b9d02abe876d0a6c106f4d19afdd7db7cf \u00b7 Accepted \u00b7 Project UID  74d04e24-e649-4e0e-b2b2-8994cfd41362  \u00b7 Resource UID  905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+      },
+      {
+        "name": "",
+        "properties": [
+          {
+            "name": "live",
+            "value": {
+              "type": "token",
+              "value": "polite"
+            }
+          },
+          {
+            "name": "atomic",
+            "value": {
+              "type": "boolean",
+              "value": true
+            }
+          },
+          {
+            "name": "relevant",
+            "value": {
+              "type": "tokenList",
+              "value": "additions text"
+            }
+          }
+        ],
+        "staticText": "Default layout restored"
+      },
+      {
+        "name": "Activity state",
+        "properties": [
+          {
+            "name": "live",
+            "value": {
+              "type": "token",
+              "value": "polite"
+            }
+          },
+          {
+            "name": "atomic",
+            "value": {
+              "type": "boolean",
+              "value": true
+            }
+          },
+          {
+            "name": "relevant",
+            "value": {
+              "type": "tokenList",
+              "value": "additions text"
+            }
+          }
+        ],
+        "staticText": "Following  \u00b7  stage-qualified-014c27b3 / repository-a01-two-1791152957 \u00b7 Project UID  74d04e24-e649-4e0e-b2b2-8994cfd41362"
+      },
+      {
+        "name": "Log stream state",
+        "properties": [
+          {
+            "name": "live",
+            "value": {
+              "type": "token",
+              "value": "polite"
+            }
+          },
+          {
+            "name": "atomic",
+            "value": {
+              "type": "boolean",
+              "value": true
+            }
+          },
+          {
+            "name": "relevant",
+            "value": {
+              "type": "tokenList",
+              "value": "additions text"
+            }
+          }
+        ],
+        "staticText": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc / worktree-checkout  \u00b7  Ended \u00b7 Project UID  74d04e24-e649-4e0e-b2b2-8994cfd41362  \u00b7 Job UID  f389daf3-5a66-4688-8310-75172c13f1a5  \u00b7 Pod UID  374219df-5d19-4521-bd94-93c1229cfb01"
+      }
+    ],
+    "statusOff": [
+      {
+        "name": "Scope selection",
+        "properties": []
+      },
+      {
+        "name": "Log stream state",
+        "properties": []
+      },
+      {
+        "name": "Activity state",
+        "properties": []
+      }
+    ],
+    "offRepresentation": "Chrome retains named status roles but omits all active live/atomic properties when explicit DOM aria-live=off; raw DOM off values and independence also asserted",
+    "separators": [
+      {
+        "name": "Column 1 width",
+        "value": {
+          "type": "number",
+          "value": 23
+        },
+        "properties": [
+          {
+            "name": "focusable",
+            "value": {
+              "type": "booleanOrUndefined",
+              "value": true
+            }
+          },
+          {
+            "name": "settable",
+            "value": {
+              "type": "booleanOrUndefined",
+              "value": true
+            }
+          },
+          {
+            "name": "orientation",
+            "value": {
+              "type": "token",
+              "value": "vertical"
+            }
+          },
+          {
+            "name": "valuemin",
+            "value": {
+              "type": "number",
+              "value": 18
+            }
+          },
+          {
+            "name": "valuemax",
+            "value": {
+              "type": "number",
+              "value": 64
+            }
+          },
+          {
+            "name": "valuetext",
+            "value": {
+              "type": "string",
+              "value": ""
+            }
+          }
+        ]
+      },
+      {
+        "name": "Column 2 width",
+        "value": {
+          "type": "number",
+          "value": 45
+        },
+        "properties": [
+          {
+            "name": "focusable",
+            "value": {
+              "type": "booleanOrUndefined",
+              "value": true
+            }
+          },
+          {
+            "name": "settable",
+            "value": {
+              "type": "booleanOrUndefined",
+              "value": true
+            }
+          },
+          {
+            "name": "orientation",
+            "value": {
+              "type": "token",
+              "value": "vertical"
+            }
+          },
+          {
+            "name": "valuemin",
+            "value": {
+              "type": "number",
+              "value": 18
+            }
+          },
+          {
+            "name": "valuemax",
+            "value": {
+              "type": "number",
+              "value": 64
+            }
+          },
+          {
+            "name": "valuetext",
+            "value": {
+              "type": "string",
+              "value": ""
+            }
+          }
+        ]
+      },
+      {
+        "name": "Top pane height",
+        "value": {
+          "type": "number",
+          "value": 56
+        },
+        "properties": [
+          {
+            "name": "focusable",
+            "value": {
+              "type": "booleanOrUndefined",
+              "value": true
+            }
+          },
+          {
+            "name": "settable",
+            "value": {
+              "type": "booleanOrUndefined",
+              "value": true
+            }
+          },
+          {
+            "name": "orientation",
+            "value": {
+              "type": "token",
+              "value": "horizontal"
+            }
+          },
+          {
+            "name": "valuemin",
+            "value": {
+              "type": "number",
+              "value": 25
+            }
+          },
+          {
+            "name": "valuemax",
+            "value": {
+              "type": "number",
+              "value": 75
+            }
+          },
+          {
+            "name": "valuetext",
+            "value": {
+              "type": "string",
+              "value": ""
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "dependencyEquivalence": {
+    "containmentScopeCount": 3,
+    "executionTaskCount": 2,
+    "executionEdges": [
+      {
+        "fromUid": "905163c2-a37b-47bb-b6b6-2ba7a96cdebe",
+        "toUid": "b0d051ff-7d3b-4681-9131-37ae42395194"
+      }
+    ],
+    "waves": [
+      [
+        "905163c2-a37b-47bb-b6b6-2ba7a96cdebe"
+      ],
+      [
+        "b0d051ff-7d3b-4681-9131-37ae42395194"
+      ]
+    ],
+    "planningPrerequisites": 0,
+    "planningLimit": "All 13 current manager-namespace Projects have no retained planning prerequisites; nonempty planning edges not qualified"
+  },
+  "reducedMotion": {
+    "animations": [],
+    "styles": []
+  },
+  "screenshots": {
+    "390-workflow.png": {
+      "bytes": 85330,
+      "sha256": "9f794a3399cb0c363b4b8ad897578785734cca7a15e929388b05e26b8b1b5503"
+    },
+    "1024-agents.png": {
+      "bytes": 227150,
+      "sha256": "698a75f9690eb9035a678ec2bb3d4dec78c2135a20b23a1a67e78807a8ef248d"
+    },
+    "1024-explorer.png": {
+      "bytes": 227364,
+      "sha256": "272bce389719bd271400d9f3e405a83bfb9c7824b55f10dce38d96b5edba0876"
+    },
+    "desktop-final.png": {
+      "bytes": 298738,
+      "sha256": "427c8e400f9cd15811d72bbb030b44bb4b842d9d33c333566fee5b2f6cb308be"
+    },
+    "desktop-collapse-retained.png": {
+      "bytes": 279540,
+      "sha256": "d31ce47f2f83dac852ca5c4b1736a4e50e3244e506ba90387b135a2fb8bd36c5"
+    },
+    "390-activity.png": {
+      "bytes": 69817,
+      "sha256": "5318c22234c8b586b22bc42ed8a94f215aec8cbc080e006c46c5f2982ddfddd4"
+    },
+    "390-logs.png": {
+      "bytes": 91528,
+      "sha256": "c4ca02e391d49d8ba16f4f3f3dd43366c58cb4ccea26731fade75e63965a150d"
+    },
+    "desktop-initial.png": {
+      "bytes": 242889,
+      "sha256": "f34f237ae71155c2392301eeac9713043ec4225875acd96e3b6aad9e55bf9f73"
+    },
+    "390-agents.png": {
+      "bytes": 85260,
+      "sha256": "b70c174b8bf11fdc43f619fcf8914a9469e8decfb5ec74941bdb04bb251905af"
+    },
+    "1024-activity.png": {
+      "bytes": 227116,
+      "sha256": "51df3b23938bb0104ba431833ffb2c2cb79d5f90c59b3629af10365d3cc53eea"
+    },
+    "1024-logs.png": {
+      "bytes": 227285,
+      "sha256": "0f349f9fa0948186ff2e5dfc0a131716df26e3505282615fb7491e650283e5ec"
+    },
+    "1024-budget.png": {
+      "bytes": 227273,
+      "sha256": "f62c5ba5f8b82f67ee5a8c1821a48e2ed3ee4116d0d3faf835b944822134f1ce"
+    },
+    "1024-workflow.png": {
+      "bytes": 227492,
+      "sha256": "0d5f226976e0c8bdc658e72d42a00fc31c68b0241d456af89036b56d9657582e"
+    },
+    "desktop-execution.png": {
+      "bytes": 300885,
+      "sha256": "689167e75cb1a03679fa83f7cda0a5e9326cdf0cc0770e179c272f7594c49b4e"
+    },
+    "390-budget.png": {
+      "bytes": 91831,
+      "sha256": "493e0b3cbe0f6a610305ceb68471951a9b7de618f0840a4f5921089c48525df0"
+    },
+    "390-explorer.png": {
+      "bytes": 76707,
+      "sha256": "89b6beafa95e21f6e719878840d4c9a75e1f6cdd9db66f6fb2c98b06917693af"
+    }
+  },
+  "visuallyInspected": [
+    "desktop-initial.png",
+    "desktop-collapse-retained.png",
+    "desktop-final.png",
+    "390-explorer.png",
+    "390-workflow.png",
+    "390-logs.png",
+    "390-activity.png",
+    "390-budget.png"
+  ],
+  "preservation": {
+    "namespace": "stage-qualified-014c27b3",
+    "financialFields": [
+      "budget",
+      "plannerExecution",
+      "outcomeExecution",
+      "stageExecution",
+      "stageCheckExecution",
+      "admittedRevision",
+      "pendingRevision"
+    ],
+    "scopeCount": 94,
+    "financialExact": true,
+    "financialSHA256": "c230ead0e4a8faee444c2b5a1b47d720f4f07a30200240921665d0c371d8ef6c",
+    "acceptedConditionsCount": 39,
+    "acceptedConditionsExact": true,
+    "acceptedConditionsSHA256": "5e54781db1e371e229f482fbe79a1599ed5eb35de32535ba9075de0e7703765c",
+    "limits": "native field and acceptance comparison only; no repeat Git-ref audit or reset of historical restart baseline"
+  },
+  "observerRecovery": {
+    "observedFailures": [
+      "Incomplete synthetic Enter events did not activate native buttons; corrected character/virtual-key events and added actual pin assertion",
+      "Platform select-all failed; replaced with ordinary Backspace input",
+      "Escaped newline expression and rendered-label case mistakes corrected",
+      "Shared task debugger became unresponsive under concurrent observers; HTTP endpoint timed out while production frontend stayed healthy",
+      "Initial AX off expectation required a literal off property; Chrome actually omits inactive live properties, asserted no active property instead"
+    ],
+    "recovery": "Restarted only verified isolated headless Chrome PID7572; user browser and cluster untouched; final groups run sequentially in fresh private Chrome on port9445 with 15-second CDP command deadlines",
+    "cause": "Shared debugger hang cause unproven; no TIDE source or runtime change attributed to it"
+  },
+  "limits": [
+    "A17 complete coverage remains open: explicit separator percentage value text is absent, nonempty planning edges unavailable, and growing live log/event floods are unit-covered rather than observed on this completed fixture",
+    "Chrome DOM/AX inspection is not audible testing across screen readers",
+    "Live stream observed Ended and real empty retained-event coverage; connecting/reconnecting/source errors/idle timeout/malformed payloads and same-name UID changes are mounted-test coverage",
+    "No new workloads, paid inference, domain operation, image import/rollout or Docker settings change",
+    "The earlier canonical dashboard OCI image and direct Go binary contain older Project-link/A12 assets; they do not contain this new A17 bundle",
+    "94-scope financial and 39 accepted-condition preservation only; no repeated Git-ref audit or repair of historical zero-restart failure",
+    "Current concurrent milestone remains FAIL and representative coding/complete adoption remain unqualified"
+  ],
+  "privatePacket": "/tmp/tide-a17-20261007",
+  "observer": {
+    "bytes": 19785,
+    "sha256": "ed5e3c452735de179d44054068850a3cb55e3ce4e2520259a12168dc11357707"
+  }
+}

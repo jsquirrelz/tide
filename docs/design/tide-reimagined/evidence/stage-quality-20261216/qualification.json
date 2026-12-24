@@ -1,0 +1,265 @@
+{
+  "date": "2026-12-16",
+  "source": "118532f6378b86364461c49091d3041c8ec141a4",
+  "baseline": "27f70a10e48b604a4fb3ac6b59c61e39289a5e7b",
+  "criterion": "A07 partial",
+  "scope": "Controller reconciliation, API writes, Project Leases, native Git history, direct enabled admission validators, fixture Job status and synthetic worker output.",
+  "limitations": [
+    "No Pod execution, provider requests or real spend. The suite uses schema-only admission for its fixture objects. It calls the enabled validators directly for the repaired plan and Task.",
+    "In-process reconciliation after response loss and reservation-store replacement. Full manager restarts, separate integration and acceptance failures, and shipping image qualification remain open."
+  ],
+  "cases": {
+    "approval": {
+      "file": "approval.json",
+      "sha256": "2f8fc9dd63a197bb6458a49045e60236e60f5d04da6663e2ebb6963b78869c55",
+      "result": "StageRepairApprovalRequired",
+      "evaluations": 1,
+      "loopDebitsCents": [
+        13
+      ],
+      "projectCents": 50,
+      "projectTokens": 140,
+      "elapsedSeconds": 4.0
+    },
+    "exhaustion": {
+      "file": "exhaustion.json",
+      "sha256": "01498229a7b0ce087af7c92cbe136c125d8c845eba09180165ea28d0db3256b4",
+      "result": "StageRepairExhausted",
+      "evaluations": 1,
+      "loopDebitsCents": [
+        13
+      ],
+      "projectCents": 50,
+      "projectTokens": 140,
+      "elapsedSeconds": 5.0
+    },
+    "bounded": {
+      "file": "bounded.json",
+      "sha256": "d1af5fd6a0334c01266a0de8806057f489dd61fa736cce0f164145c9ce534333",
+      "result": "StageRepairExhausted",
+      "evaluations": 2,
+      "loopDebitsCents": [
+        13,
+        17,
+        19
+      ],
+      "projectCents": 86,
+      "projectTokens": 180,
+      "elapsedSeconds": 37.0
+    },
+    "repair": {
+      "file": "repair.json",
+      "sha256": "a4284e14894ea5fb0678f4b130848941a422bdbf38b09501ad8ecaf6f02e6a63",
+      "result": "StageAccepted",
+      "evaluations": 2,
+      "loopDebitsCents": [
+        13,
+        17,
+        19
+      ],
+      "projectCents": 86,
+      "projectTokens": 180,
+      "elapsedSeconds": 31.0
+    },
+    "task": {
+      "file": "task.json",
+      "sha256": "0ced2d218ed273a55d84c5f0bd9ea46e0b8176b2cfb7c1f6b472fbc6d3464454",
+      "result": "StageAccepted",
+      "evaluations": 2,
+      "loopDebitsCents": [
+        13,
+        17,
+        41,
+        13,
+        19
+      ],
+      "projectCents": 140,
+      "projectTokens": 320,
+      "elapsedSeconds": 62.0
+    }
+  },
+  "controls": [
+    "Reconstruct the original evaluator and stopped planner. Compare exact retained plan, criteria, Job UID and revision. Reject a forged artifact hash and a changed goal.",
+    "Hold admission while disabled. Recheck the original one-hour duration and 1,000-cent budget after replacing the reservation store.",
+    "Allow the launched planner to settle with admission and dispatch disabled. Recover an uncertain committed publication without a duplicate patch.",
+    "Exercise zero repairs, one allowed repair and a second rejection. Repeat terminal observation without changing the resource version or spending again."
+  ],
+  "observations": {
+    "api-red": {
+      "observation": "The first fixture omitted an explicit empty artifacts list. The worker result was classified as unknown usage.",
+      "logSha256": "a9391134c4640af942fd63e7e5e12677cd7952e9374762f4c5f4721d49f2195c"
+    },
+    "api-red2": {
+      "observation": "The repairable evaluator settled but the planner still targeted revision one.",
+      "logSha256": "d59860e4407a4bcfd86f183a9adf264a4b0ac8b7ae7fef3ed492442ea144a737"
+    },
+    "api1": {
+      "observation": "The repair planner started. The parent test found retained Jobs before cleanup ran.",
+      "logSha256": "6477aa685f8f00425b43b221499615732b50a204b728ac2f1be3bb0af61295d2"
+    },
+    "api2": {
+      "observation": "The test still imported Ginkgo after switching to synchronous cleanup.",
+      "logSha256": "280dd2dc4cd3c8dfcfc035b4b5665fd3131dbef18e864a8df5a3d554c96283f3"
+    },
+    "api3": {
+      "observation": "Three focused cases passed through dispatch, deadline and budget holds, zero repairs and approval-required exhaustion.",
+      "logSha256": "92a3747d09ab0552d0f56227185e9059b8e851dbfebfa99047895096f0f8369a"
+    },
+    "publication-red": {
+      "observation": "The planner settled at 67 fixture cents for the Project but the plan stayed at revision one.",
+      "logSha256": "41c7f26a7ea5e0d4aadb9d275b68766332f7898b27d7140d65b246a0687908aa"
+    },
+    "publication1": {
+      "observation": "The revised proposal published and sealed as revision two.",
+      "logSha256": "9da5072e3ea16778c496380b45cade8bff8f9b7f9a21fd10d7d014f7b8fe816d"
+    },
+    "evaluation-red": {
+      "observation": "The second evaluator ran. Acceptance looked for a fresh loop and failed with missing membership.",
+      "logSha256": "a584707183f3646426ccb9923e258f7020034cbfae7d696ec548fabcdcc60f68"
+    },
+    "evaluation1": {
+      "observation": "The second evaluator succeeded using the original loop.",
+      "logSha256": "fcad70d189ec6a9f795dad5010ddfc7a55e54ae89b0ab8a81c51ae6fc8dbdc03"
+    },
+    "task-red": {
+      "observation": "The test manager rejected the Task create with Stage admission disabled.",
+      "logSha256": "b6e9637c162061f3890b25ebb0fbda5cce747d0f16963367a4794713ef3791d2"
+    },
+    "task1": {
+      "observation": "The test manager still denied the create. The fixture now invokes the enabled validators directly against live API objects before schema-only writes.",
+      "logSha256": "aa3b0feb40529ef407eb45447ef8c0b49013e37f5319dbc53715e25bfcc85308"
+    },
+    "task2": {
+      "observation": "A repaired Task, its check and the final independent evaluation reached acceptance.",
+      "logSha256": "b23412b9daa8f9d54daf88e71d608fc7e24ca6fe206173983f65f2124e866a46"
+    },
+    "lint-first": {
+      "observation": "The temporary Go build exhausted host disk space. Retired private test build caches were removed.",
+      "logSha256": "df7faaa7eea27f1f5a32573950a4777319d6f59e8b5bb7b038651e7d29476f54"
+    },
+    "lint-second": {
+      "observation": "Four complexity diagnostics and one unnecessary conversion.",
+      "logSha256": "c0344ad47b55984f90d0f92105412ff53212930ae0d38a122cfb47c0a836a2fd"
+    },
+    "bounded-red": {
+      "observation": "Second rejection showed 13 rather than 49 fixture cents in the Stage projection. Project charges were correct.",
+      "logSha256": "09088e907f3a22aa48c585c0efa52f5554b824a34fb8f730fafe707569fb43af"
+    }
+  },
+  "verification": {
+    "focused": "5 passed",
+    "command": "go test ./internal/controller/... -count=1 -v -timeout=20m -run '^TestControllers$' -ginkgo.v -ginkgo.focus='handles Stage quality (bounded|task|repair|exhaustion|approval) through Project reconciliation'",
+    "lintIssues": 0,
+    "tierInventory": 2759,
+    "unitPackagesUncached": 47,
+    "fastIntegrationGroups": 9,
+    "envtest": 72,
+    "controllerAPI": 474,
+    "controllerAPISkips": 0,
+    "checkedInputs": 1569,
+    "logSha256": {
+      "generate": "68dd24a1737862d8f3d4a4f7de33957f975483766817875394f2812b966b79f2",
+      "all1": "6894ec7f74dd5c529c7be58e98593007669a7bedd19d61ab806c27ab58eb1a56",
+      "lint-fix": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+      "lint": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+      "verify-test-tiers": "cea08cdde0909ee748a2a6e58fe531112994dd47ff23a17456c14cc2259a60ea",
+      "test": "ac3f4bb8880a279ac76fd707ac62f3ce404f98e0aafba5fe1e8a5c24b924322a",
+      "test-int-fast": "121948213ab396bb3974b42660b327abf67253eaa8dfb6d08e618f2572f9abe8"
+    },
+    "chartReproducibility": "Passed in source commit hook",
+    "races": [
+      {
+        "logSha256": "fba3175a8cd7fc98c418bb17f9c2fe64bb7539c638256f692c759b82a7fc8c9c",
+        "command": "make test-stage-race",
+        "go": "go1.26.3 darwin/amd64",
+        "raceOptions": "history_size=4",
+        "timeoutSeconds": 1200,
+        "watchdogSeconds": 1500,
+        "stage": {
+          "result": "fail",
+          "passed": 316,
+          "failed": [],
+          "skipped": [
+            "TestOutcomeOutputWorkerWireRoundTrip",
+            "TestExportStageCPUFullFixture"
+          ],
+          "raceWarning": false,
+          "logSha256": "41f99c43b61f65ff8f59cb84d4105a97ca7599c50c9bfde5ea8d1e5f85f498cb",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "elapsedSeconds": 1265.6
+        },
+        "controller": {
+          "result": "fail",
+          "passed": 200,
+          "failed": [
+            "TestStageOutcomeTerminalObservationLostResponse"
+          ],
+          "skipped": [
+            "TestStageOutcomeAdmissionProfile",
+            "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+            "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+          ],
+          "raceWarning": false,
+          "logSha256": "1b2bd6b7beb9605bf4d501a703797774870496f3cbffc238ed0c4c026769142a",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "elapsedSeconds": 937.9
+        },
+        "diagnostic": {
+          "stage": "Go timed out after 20 minutes. The panic stack showed TestVerificationLoopRepairCohortHoldsEachMissingCharge in syscall.forkExec via taskCheckGit. Concurrent JSON output attributed the panic to the settlement subtest of TestNativeObservationOutcomeReadsShareReceiptInventory.",
+          "child": {
+            "binaryUUID": "A960EB18-5BC0-33FB-D62B-E7156377A63F",
+            "imageOffset": "0x1f848",
+            "samples": 127,
+            "symbol": "__tsan::TraceSwitchPartImpl",
+            "sampleSha256": "5be4ca87aee7f74eb76d906617afc4367d4b8e8e6728bdfd7fb051110ec6181a",
+            "cleanup": "After the watchdog fired and the parent exited, the spinning orphan was stopped and its absence verified."
+          },
+          "controller": {
+            "case": "TestStageOutcomeTerminalObservationLostResponse/after_write",
+            "signal": "SIGSEGV",
+            "binaryUUID": "F1BE087D-42D4-35BC-DA81-BC037650CACD",
+            "imageOffset": "0x38e92b8",
+            "symbol": "__tsan::TraceSwitchPartImpl + 440",
+            "detail": "The controller.test child crashed before exec of Git. Symbolicated from the matching executable UUID during the unchanged rerun."
+          },
+          "status": "Intermittent macOS race runtime failure remains unresolved."
+        }
+      },
+      {
+        "logSha256": "552562a096c00d076c582e36748d05b27aebbde9913a129247f96cc7f9985872",
+        "command": "make test-stage-race",
+        "go": "go1.26.3 darwin/amd64",
+        "raceOptions": "history_size=4",
+        "timeoutSeconds": 1200,
+        "watchdogSeconds": 1500,
+        "stage": {
+          "result": "pass",
+          "passed": 317,
+          "failed": [],
+          "skipped": [
+            "TestOutcomeOutputWorkerWireRoundTrip",
+            "TestExportStageCPUFullFixture"
+          ],
+          "raceWarning": false,
+          "logSha256": "10a6e626a3cfa5d8d9f544a160c4ef21eb4a75d1bd31398b6941511a991edf57",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "elapsedSeconds": 457.9
+        },
+        "controller": {
+          "result": "pass",
+          "passed": 201,
+          "failed": [],
+          "skipped": [
+            "TestStageOutcomeAdmissionProfile",
+            "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+            "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+          ],
+          "raceWarning": false,
+          "logSha256": "df26483c288d769547aa5e6d078d39ef84583c4127170960c6eced66135f1744",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "elapsedSeconds": 919.1
+        }
+      }
+    ]
+  }
+}

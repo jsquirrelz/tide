@@ -34,12 +34,10 @@ snapshot = json.loads(Path("/secrets/grant.json").read_text())
 own = snapshot["tools"][0]["server"]
 envelope_dir = root / "envelopes" / "fixture-executor"
 envelope_dir.mkdir(parents=True)
-envelope = {"apiVersion": "tideproject.k8s/v1alpha1", "kind": "TaskEnvelopeIn", "taskUID": "fixture-executor",
+from verifier.envelope import API_VERSION
+envelope = {"apiVersion": API_VERSION, "kind": "TaskEnvelopeIn", "taskUID": "fixture-executor",
             "role": "executor", "level": "task", "branch": "main", "declaredOutputPaths": ["result.txt"],
             "provider": {"vendor": "openai", "model": "fixture"}, "prompt": "Read the fixture fact and save it.", "mcp": snapshot}
-# Match the production wire version, with no private paths or configuration.
-from verifier.envelope import API_VERSION
-envelope["apiVersion"] = API_VERSION
 (envelope_dir / "in.json").write_text(json.dumps(envelope))
 
 

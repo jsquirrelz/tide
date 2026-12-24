@@ -1,0 +1,235 @@
+{
+  "checks": {
+    "Announce scope selection": 5,
+    "Announce scope selection off": true,
+    "tree": 13,
+    "Execution": 8,
+    "prerequisites": 13,
+    "Announce log state": 21,
+    "Announce log state off": true,
+    "Announce activity state": 9,
+    "Announce activity state off": true,
+    "resizer": 410
+  },
+  "errors": [],
+  "keys": 479,
+  "reduced": true,
+  "skip": "Skip to panes",
+  "stage": {
+    "kind": "Stage",
+    "uid": "d9f05701-b768-469b-b2b9-cdeb432711ea",
+    "level": "2",
+    "selected": "true"
+  },
+  "collapsed": true,
+  "task": {
+    "kind": "Task",
+    "uid": "e45293c3-d593-499f-a2a8-5ee2caf21a64",
+    "level": "4",
+    "selected": "true"
+  },
+  "dependencies": [
+    "joinStage requires shallowStageRevision 1 \u00b7 accepted evidence required",
+    "joinStage requires deepStageRevision 1 \u00b7 accepted evidence required"
+  ],
+  "dependent": {
+    "kind": "Stage",
+    "uid": "3783cf16-6515-4ae0-92ca-8ec494071059",
+    "level": null,
+    "selected": null
+  },
+  "prerequisite": {
+    "kind": "Stage",
+    "uid": "66a93b64-f582-40a1-aad2-279b857b4eb2",
+    "level": null,
+    "selected": null
+  },
+  "activityTabStops": 411,
+  "from": "23",
+  "separator": "24",
+  "regions": [
+    "explorer",
+    "workflow",
+    "agents",
+    "logs",
+    "activity",
+    "budget",
+    "Expanded execution graph",
+    "Recorded charges by role",
+    "Resolved Project limits",
+    "Budget ancestors"
+  ],
+  "treeitems": 10,
+  "namedSeparators": 3,
+  "project": "eb8de92b-b870-4407-a958-55ff2a190d97",
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0,
+  "responses": [
+    {
+      "route": "projects",
+      "status": 200,
+      "at": "2026-12-16T22:57:54.693Z"
+    },
+    {
+      "route": "repository-a02-isolated-uix-4e2be41c-g",
+      "status": 200,
+      "at": "2026-12-16T22:57:54.752Z"
+    },
+    {
+      "route": "scopes",
+      "status": 200,
+      "at": "2026-12-16T22:57:54.783Z"
+    },
+    {
+      "route": "activity",
+      "status": 200,
+      "at": "2026-12-16T22:57:55.248Z"
+    },
+    {
+      "route": "budget",
+      "status": 200,
+      "at": "2026-12-16T22:57:55.438Z"
+    },
+    {
+      "route": "dispatches",
+      "status": 200,
+      "at": "2026-12-16T22:57:55.461Z"
+    },
+    {
+      "route": "workflow",
+      "status": 200,
+      "at": "2026-12-16T22:57:59.125Z"
+    },
+    {
+      "route": "budget",
+      "status": 200,
+      "at": "2026-12-16T22:57:59.774Z"
+    },
+    {
+      "route": "repository-a02-isolated-uix-4e2be41c-g",
+      "status": 200,
+      "at": "2026-12-16T22:57:59.846Z"
+    },
+    {
+      "route": "scopes",
+      "status": 200,
+      "at": "2026-12-16T22:57:59.911Z"
+    },
+    {
+      "route": "activity",
+      "status": 200,
+      "at": "2026-12-16T22:58:00.454Z"
+    },
+    {
+      "route": "dispatches",
+      "status": 200,
+      "at": "2026-12-16T22:58:02.515Z"
+    },
+    {
+      "route": "budget",
+      "status": 200,
+      "at": "2026-12-16T22:58:02.596Z"
+    },
+    {
+      "route": "workflow",
+      "status": 200,
+      "at": "2026-12-16T22:58:04.253Z"
+    },
+    {
+      "route": "repository-a02-isolated-uix-4e2be41c-g",
+      "status": 200,
+      "at": "2026-12-16T22:58:04.933Z"
+    },
+    {
+      "route": "scopes",
+      "status": 200,
+      "at": "2026-12-16T22:58:04.973Z"
+    },
+    {
+      "route": "activity",
+      "status": 200,
+      "at": "2026-12-16T22:58:05.611Z"
+    },
+    {
+      "route": "dispatches",
+      "status": 200,
+      "at": "2026-12-16T22:58:09.155Z"
+    },
+    {
+      "route": "budget",
+      "status": 200,
+      "at": "2026-12-16T22:58:09.203Z"
+    },
+    {
+      "route": "workflow",
+      "status": 200,
+      "at": "2026-12-16T22:58:09.376Z"
+    },
+    {
+      "route": "repository-a02-isolated-uix-4e2be41c-g",
+      "status": 200,
+      "at": "2026-12-16T22:58:10.001Z"
+    },
+    {
+      "route": "scopes",
+      "status": 200,
+      "at": "2026-12-16T22:58:10.038Z"
+    },
+    {
+      "route": "activity",
+      "status": 200,
+      "at": "2026-12-16T22:58:10.776Z"
+    },
+    {
+      "route": "workflow",
+      "status": 200,
+      "at": "2026-12-16T22:58:14.607Z"
+    },
+    {
+      "route": "repository-a02-isolated-uix-4e2be41c-g",
+      "status": 200,
+      "at": "2026-12-16T22:58:15.088Z"
+    },
+    {
+      "route": "scopes",
+      "status": 200,
+      "at": "2026-12-16T22:58:15.137Z"
+    },
+    {
+      "route": "dispatches",
+      "status": 200,
+      "at": "2026-12-16T22:58:15.438Z"
+    },
+    {
+      "route": "budget",
+      "status": 200,
+      "at": "2026-12-16T22:58:15.512Z"
+    },
+    {
+      "route": "activity",
+      "status": 200,
+      "at": "2026-12-16T22:58:15.904Z"
+    },
+    {
+      "route": "workflow",
+      "status": 200,
+      "at": "2026-12-16T22:58:19.738Z"
+    },
+    {
+      "route": "repository-a02-isolated-uix-4e2be41c-g",
+      "status": 200,
+      "at": "2026-12-16T22:58:20.168Z"
+    },
+    {
+      "route": "scopes",
+      "status": 200,
+      "at": "2026-12-16T22:58:20.196Z"
+    },
+    {
+      "route": "activity",
+      "status": 200,
+      "at": "2026-12-16T22:58:21.231Z"
+    }
+  ]
+}

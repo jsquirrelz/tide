@@ -1,0 +1,55 @@
+{
+  "apiVersion": "tideproject.k8s/v1alpha3",
+  "kind": "Project",
+  "metadata": {
+    "name": "gated-repair",
+    "namespace": "tide-a05-178cd7f0"
+  },
+  "spec": {
+    "budget": {
+      "absoluteCapCents": 500
+    },
+    "failureProfile": "strict",
+    "git": {
+      "baseRef": "main",
+      "credsSecretRef": "git-fixture",
+      "repoURL": "http://repo.tide-a05-178cd7f0.svc:8080/repo.git"
+    },
+    "outcomePrompt": "PARALLEL_REPAIR: Ensure first.txt contains exactly fixture first and preserve README.md",
+    "schemaRevision": "v1alpha3",
+    "stageDefaults": {
+      "approval": {
+        "mode": "required"
+      },
+      "integration": {
+        "enabled": true,
+        "gateCommand": "test -f README.md"
+      },
+      "planning": {
+        "enabled": true,
+        "strategy": "single"
+      },
+      "verification": {
+        "budgetCents": 120,
+        "commands": [
+          "test -f README.md"
+        ],
+        "enabled": true,
+        "maxDuration": "1h",
+        "maxRepairAttempts": 1,
+        "requiredArtifacts": [
+          "README.md"
+        ]
+      }
+    },
+    "subagent": {
+      "endpoint": "fixture-parallel",
+      "image": "docker.io/library/tide-candidate-worker@sha256:5af0206151739fd76963dfef5b29f9a76d705b89b805385da5ea68e9fceecef6",
+      "model": "fixture-coder",
+      "vendor": "openai",
+      "verifierEndpoint": "fixture-parallel"
+    },
+    "targetRepo": "http://repo.tide-a05-178cd7f0.svc:8080/repo.git",
+    "topologyMode": "stages"
+  }
+}

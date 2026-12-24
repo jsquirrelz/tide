@@ -1,6 +1,6 @@
 # Third-party MCP integration and memory for TIDE
 
-Status: design and partial implementation, updated 2026-09-10 UTC against source release 0.0.11. The [MCP grant foundation](mcp-grants.md) implements Project requests, operator resolution and scoped credential issuance. The [bounded runtime client](mcp-client.md) is implemented and fixture-tested. Durable recall remains **unimplemented**; M0–M3 are open. All deployment examples and requirements are anonymous.
+Status: implemented through M2, updated 2026-09-12 UTC. The [MCP grant foundation](mcp-grants.md), the [bounded runtime client](mcp-client.md) and the independent scoped memory service (`cmd/tide-memory`, `internal/memory/`) are implemented. Combined M0–M1 evidence and the M2 gate list are qualified on owned clusters ([qualification](mcp-qualification.md), 260910-hvk and 260912-kzu records); M3 workload/live evidence and the deployment gates remain open and production remains BLOCKED. All deployment examples and requirements are anonymous.
 
 ## Recommendation
 
@@ -48,7 +48,7 @@ The gateway spike must verify both client→gateway and gateway→third-party au
 
 | Existing mechanism | Reuse / extension |
 | --- | --- |
-| `pkg/dispatch/envelope.go`: input/output envelopes and wave-scoped `SharedContext` | Add versioned context references, snapshot digests and bounded handoff/proposal references; retain `SharedContext` compatibility. Do not put a transcript in CRD status. |
+| `pkg/dispatch/envelope.go`: input/output envelopes | Add versioned context references, snapshot digests and bounded handoff/proposal references. Do not put a transcript in CRD status. |
 | `verifier/agent.py`: `ROLE_REGISTRY`, fail-closed role tool selection | Construct the base role once, then attach only the resolved intersection of approved context capabilities. Reducer stays tool-free; verifier starts without external tools. |
 | `internal/dispatch/podjob/jobspec.go`: per-dispatch Job, Project workspace mounts | Add a narrowly scoped context credential and service destination. Do not mount the memory store or MCP upstream Secrets here. |
 | `internal/systemloop/`: candidates, experiments, human promotion | Evaluate changes to retrieval policy, prompts and procedural lessons through the existing experiment contract. Memory must not self-approve policy changes. |
@@ -107,7 +107,7 @@ This resolves transient dependencies afresh and makes no model or remote MCP cal
 Use a platform-owned gateway/catalog and a namespace-local approved gateway binding, plus independent Project MCP and memory settings. The MCP request fields are now accepted; the memory fields below remain proposed and must be omitted from applied YAML:
 
 ```yaml
-# Combined design sketch: omit memory from applied YAML until M2.
+# The memory fields below are accepted as of M2 (260912-kzu).
 spec:
   mcp:
     gatewayRef: shared-tools
@@ -121,7 +121,7 @@ spec:
     maxPromptTokens: 1500
 ```
 
-The [implemented grant contract](mcp-grants.md) now accepts the `mcp` request shape above; `memory` remains illustrative and unsupported. The catalog owns canonical HTTPS origins, protocol ranges, authentication bindings, allowed tools/resources, schema digests, server concurrency and timeouts. Project authors can narrow grants, not introduce arbitrary URLs or Secrets. Resolve once into an immutable dispatch snapshot. Catalog updates apply to new dispatches; revocation overrides snapshots immediately within the documented revocation bound.
+The [implemented grant contract](mcp-grants.md) accepts the `mcp` request shape above, and `spec.memory` is accepted as of M2 (mode/recall/maxPromptTokens; executor-only recall, deterministic handoff ingest). The catalog owns canonical HTTPS origins, protocol ranges, authentication bindings, allowed tools/resources, schema digests, server concurrency and timeouts. Project authors can narrow grants, not introduce arbitrary URLs or Secrets. Resolve once into an immutable dispatch snapshot. Catalog updates apply to new dispatches; revocation overrides snapshots immediately within the documented revocation bound.
 
 Use one resolver, parallel to provider resolution, rather than adding fallback chains at each controller dispatch site. The resulting grant is the intersection of operator policy, Project permission, role permission and dispatch budget. Unknown role/server/tool, stale schema digest or missing required binding is an error. Distinguish an optional server outage from invalid authorization.
 

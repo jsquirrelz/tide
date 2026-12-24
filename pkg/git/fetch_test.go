@@ -31,6 +31,7 @@ import (
 // TestFetchAlreadyUpToDate covers the no-op path: clone from a server,
 // fetch immediately, expect nil (NoErrAlreadyUpToDate must be swallowed).
 func TestFetchAlreadyUpToDate(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -53,6 +54,7 @@ func TestFetchAlreadyUpToDate(t *testing.T) {
 // upstream gains a new commit; Fetch retrieves it and the new HEAD is
 // visible via repo.References.
 func TestFetchPullsNewCommits(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, originalHead := seedBareRepo(t, base)
 

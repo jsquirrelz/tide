@@ -42,19 +42,6 @@ type TournamentLevelDefault struct {
 	Panel   *VerifyPanel `json:"panel,omitempty"`
 }
 
-// tournamentLevelKeys is the closed set of dispatch levels a
-// tournament-levels-json key may name. Deliberately NO "task" key:
-// task-seam (executor) tournament is explicitly out of scope this phase
-// (61-CONTEXT D-09) — tournament fans out PLANNER dispatches only, mirroring
-// generateFilterLevelKeys' reject-don't-ignore doctrine for an
-// unrecognized/mistyped Helm value.
-var tournamentLevelKeys = map[string]bool{
-	"plan":      true,
-	"phase":     true,
-	"milestone": true,
-	"project":   true,
-}
-
 // tournamentMinN is the CEL-floor-equivalent minimum bracket candidate
 // count — a tournament below N=2 has nothing to bracket. Mirrors
 // generateFilterMinN's role as a named compiled constant rather than a
@@ -62,8 +49,8 @@ var tournamentLevelKeys = map[string]bool{
 const tournamentMinN = 2
 
 // ParseTournamentLevelDefaults unmarshals s (empty or "{}" -> empty map, nil
-// error) and validates: every key MUST be one of
-// plan|phase|milestone|project; N, when set, MUST be >= tournamentMinN (2)
+// error) and validates: every key MUST be stage; N, when set, MUST be >=
+// tournamentMinN (2)
 // — a disabled level's N is inert but still must be well-formed; an
 // Enabled level MUST declare a non-nil Panel (D-03 fail-closed opt-in — no
 // silent K=1 degrade); a declared Panel is validated by the existing
@@ -89,9 +76,9 @@ func ParseTournamentLevelDefaults(s string) (map[string]TournamentLevelDefault, 
 	}
 
 	for level, d := range raw {
-		if !tournamentLevelKeys[level] {
+		if !plannerLevelKeys[level] {
 			return nil, fmt.Errorf(
-				"tournament level defaults: unknown level %q (must be one of plan|phase|milestone|project)",
+				"tournament level defaults: unknown level %q (must be stage)",
 				level)
 		}
 		if d.N < tournamentMinN {

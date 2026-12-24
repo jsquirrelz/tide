@@ -1,0 +1,139 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package stage
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+)
+
+func taskCheckCapacityFixture(t *testing.T, uid string, parent *tidev1.TaskStageRef) tidev1.Task {
+	t.Helper()
+	task := tidev1.Task{ObjectMeta: metav1.ObjectMeta{Name: uid, Namespace: "test", UID: types.UID(uid)}, Spec: tidev1.TaskSpec{ProjectRef: &tidev1.ScopeRef{Kind: kindProject, Name: "project", UID: "project"}, StageRef: parent}}
+	input := tidev1.StageArtifactRef{Path: "task-input.json", Commit: strings.Repeat("b", 40), SHA256: strings.Repeat("c", 64), SourceUID: uid}
+	executor, err := NewTaskExecution(&task, input, 1, metav1.NewTime(time.Unix(1000, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	executor.Reservation = &tidev1.StagePlannerReservation{Cents: 250, ReservedAt: executor.RequestedAt}
+	executor.DispatchStartedAt = new(metav1.NewTime(time.Unix(1001, 0)))
+	executor.FinishedAt = new(metav1.NewTime(time.Unix(1002, 0)))
+	executor.JobUID, executor.State = uid+"-executor-job", plannerCompleted
+	output := input
+	output.Path, output.ExecutionID = "out.json", executor.ID
+	executor.Output, executor.Settled, executor.SettledCostCents = &output, true, new(int64(37))
+	task.Status.StageExecution = executor
+	input.Path = "task-check-input.json"
+	check, err := NewTaskCheckExecution(&task, input, 1, metav1.NewTime(time.Unix(1003, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.Status.StageCheckExecution = check
+	return task
+}
+
+func TestTaskCheckAncestorCapacity(t *testing.T) {
+	t.Parallel()
+	for _, scenario := range []string{"outer full", "local full", "Project full", "available", "existing candidate", "unknown sibling", "settled sibling", "deleting sibling", "other root", "missing historical parent", "active settled", "changed executor", "cycle"} {
+		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
+			root := tidev1.ScopeRef{Kind: kindProject, UID: "project"}
+			outer := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer", UID: "outer"}, Spec: tidev1.StageSpec{ParentRef: root, Concurrency: &tidev1.StageConcurrency{Verifier: new(int32(1))}}}
+			local := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "local", UID: "local"}, Spec: tidev1.StageSpec{ParentRef: tidev1.ScopeRef{Kind: kindStage, UID: "outer"}, Concurrency: &tidev1.StageConcurrency{Verifier: new(int32(2))}}}
+			historical := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "old", UID: "old"}, Spec: tidev1.StageSpec{ParentRef: tidev1.ScopeRef{Kind: kindStage, UID: "outer"}}}
+			parent := &tidev1.TaskStageRef{Name: "local", UID: "local", Revision: 1, PlanDigest: strings.Repeat("a", 64), ChildKey: "candidate"}
+			task := taskCheckCapacityFixture(t, "candidate", parent)
+			task.Status.StageCheckExecution = nil
+			parent = parent.DeepCopy()
+			parent.Name, parent.UID, parent.ChildKey = "old", "old", "sibling"
+			sibling := taskCheckCapacityFixture(t, "sibling", parent)
+			projectLimit, wantError := 2, true
+			switch scenario {
+			case "local full":
+				outer.Spec.Concurrency.Verifier = new(int32(5))
+				local.Spec.Concurrency.Verifier = new(int32(1))
+				historical.Spec.ParentRef.UID = "local"
+			case "Project full":
+				outer.Spec.Concurrency.Verifier = new(int32(2))
+				projectLimit = 1
+			case "available", "existing candidate":
+				outer.Spec.Concurrency.Verifier = new(int32(2))
+				if scenario == "existing candidate" {
+					task = taskCheckCapacityFixture(t, "candidate", task.Spec.StageRef)
+				}
+				wantError = false
+			case "unknown sibling", "settled sibling":
+				e := sibling.Status.StageCheckExecution
+				e.Reservation = &tidev1.StagePlannerReservation{Cents: 250, ReservedAt: e.RequestedAt}
+				e.DispatchStartedAt = new(metav1.NewTime(time.Unix(1004, 0)))
+				e.State, e.FinishedAt = plannerUnknown, new(metav1.NewTime(time.Unix(1005, 0)))
+				if scenario == "settled sibling" {
+					e.Settled, e.SettledCostCents, wantError = true, new(int64(250)), false
+				}
+			case "deleting sibling":
+				sibling.DeletionTimestamp = new(metav1.NewTime(time.Unix(1005, 0)))
+			case "other root":
+				historical.Spec.ParentRef = root
+				wantError = false
+			case "missing historical parent":
+				historical.UID = "replacement"
+			case "active settled":
+				sibling.Status.StageCheckExecution.Settled = true
+			case "changed executor":
+				sibling.Status.StageExecution.JobUID = "replacement"
+			case "cycle":
+				historical.Spec.ParentRef.UID = "old"
+			}
+			ancestry := &Ancestry{Project: &tidev1.Project{ObjectMeta: metav1.ObjectMeta{UID: "project"}}, Stages: []*tidev1.Stage{&outer, &local}}
+			inventory := &ProjectInventory{Stages: []tidev1.Stage{outer, local, historical}, Tasks: []tidev1.Task{task, sibling}}
+			err := checkTaskVerifierCapacity(&task, ancestry, inventory, projectLimit)
+			if (err != nil) != wantError {
+				t.Fatalf("capacity err=%v wantError=%v", err, wantError)
+			}
+			invalid := map[string]bool{"missing historical parent": true, "active settled": true, "changed executor": true, "cycle": true}
+			if o, ok := OutcomeOf(err); ok != (wantError && !invalid[scenario]) || ok && o.Reason != "VerifierCapacityFull" {
+				t.Fatalf("Task check capacity hold is not a typed wait: %v", err)
+			}
+		})
+	}
+}
+
+func TestTaskCheckCountsStageOutcomeOccupancy(t *testing.T) {
+	t.Parallel()
+	root := tidev1.ScopeRef{Kind: kindProject, Name: "project", UID: "project"}
+	outer := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "outer", Namespace: "test", UID: "outer"}, Spec: tidev1.StageSpec{ProjectRef: root, ParentRef: root, Concurrency: &tidev1.StageConcurrency{Verifier: new(int32(1))}}}
+	local := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "local", Namespace: "test", UID: "local"}, Spec: tidev1.StageSpec{ProjectRef: root, ParentRef: tidev1.ScopeRef{Kind: kindStage, Name: "outer", UID: "outer"}}}
+	sibling := tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "sibling", Namespace: "test", UID: "sibling"}, Spec: tidev1.StageSpec{ProjectRef: root, ParentRef: tidev1.ScopeRef{Kind: kindStage, Name: "outer", UID: "outer"}}}
+	input := tidev1.StageArtifactRef{Path: outcomeCheckInputPath, Commit: strings.Repeat("b", 40), SHA256: strings.Repeat("c", 64), SourceUID: string(sibling.UID)}
+	e, err := NewOutcomeExecution(&sibling, input, tidev1.StageRevisionKey{Revision: 1, PlanDigest: strings.Repeat("d", 64)}, 1, metav1.NewTime(time.Unix(1000, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sibling.Status.VerificationExecution = e
+	task := taskCheckCapacityFixture(t, "candidate", &tidev1.TaskStageRef{Name: "local", UID: "local", Revision: 1, PlanDigest: strings.Repeat("a", 64), ChildKey: "candidate"})
+	task.Status.StageCheckExecution = nil
+	ancestry := &Ancestry{Project: &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project"}}, Stages: []*tidev1.Stage{&outer, &local}}
+	inventory := &ProjectInventory{Stages: []tidev1.Stage{outer, local, sibling}, Tasks: []tidev1.Task{task}}
+	if err := checkTaskVerifierCapacity(&task, ancestry, inventory, 3); err == nil {
+		t.Fatal("Task check ignored sibling Stage outcome's occupied ancestor verifier slot")
+	}
+}

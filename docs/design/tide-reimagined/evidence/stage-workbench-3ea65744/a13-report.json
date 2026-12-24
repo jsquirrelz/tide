@@ -1,0 +1,1321 @@
+{
+  "procedure": "A13",
+  "verdict": "PASS",
+  "passed": 103,
+  "failed": 0,
+  "startedFrom": {
+    "origin": "http://127.0.0.1:18080",
+    "project": {
+      "name": "wb-replaced",
+      "namespace": "tide-rb-3ea65744",
+      "uid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2"
+    }
+  },
+  "checks": [
+    {
+      "id": "deep-link:Project/wb-replaced:url",
+      "verdict": "PASS",
+      "observed": {
+        "project": "wb-replaced",
+        "namespace": "tide-rb-3ea65744",
+        "projectUid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "kind": "Project",
+        "resource": "wb-replaced",
+        "uid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2"
+      },
+      "expected": {
+        "kind": "Project",
+        "resource": "wb-replaced",
+        "uid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "projectUid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2"
+      }
+    },
+    {
+      "id": "deep-link:Project/wb-replaced:status",
+      "verdict": "PASS",
+      "observed": "tide-rb-3ea65744/wb-replaced · Project/wb-replaced · RootStagesPending · Project UID d24aab42-fe88-4258-bbe3-fbb85b97e7e2 · Resource UID d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+      "expected": "contains Project/wb-replaced and Resource UID d24aab42-fe88-4258-bbe3-fbb85b97e7e2, not absent"
+    },
+    {
+      "id": "deep-link:Project/wb-replaced:tree",
+      "verdict": "PASS",
+      "observed": [
+        "wb-replaced"
+      ],
+      "expected": [
+        "wb-replaced"
+      ]
+    },
+    {
+      "id": "deep-link:Project/wb-replaced:panes-follow",
+      "verdict": "PASS",
+      "observed": [
+        "wb-replaced",
+        "wb-replaced",
+        "wb-replaced",
+        "wb-replaced",
+        "wb-replaced",
+        "wb-replaced"
+      ],
+      "expected": "every unpinned pane labelled wb-replaced"
+    },
+    {
+      "id": "deep-link:Stage/stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7:url",
+      "verdict": "PASS",
+      "observed": {
+        "project": "wb-replaced",
+        "namespace": "tide-rb-3ea65744",
+        "projectUid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "kind": "Stage",
+        "resource": "stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7",
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d"
+      },
+      "expected": {
+        "kind": "Stage",
+        "resource": "stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7",
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "projectUid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2"
+      }
+    },
+    {
+      "id": "deep-link:Stage/stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7:status",
+      "verdict": "PASS",
+      "observed": "tide-rb-3ea65744/wb-replaced · Stage/stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7 · StageAcceptancePending · Project UID d24aab42-fe88-4258-bbe3-fbb85b97e7e2 · Resource UID 71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+      "expected": "contains Stage/stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7 and Resource UID 71d3a670-a7be-4e98-ab06-b5b92e6f358d, not absent"
+    },
+    {
+      "id": "deep-link:Stage/stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7:tree",
+      "verdict": "PASS",
+      "observed": [
+        "Project outcome"
+      ],
+      "expected": [
+        "Project outcome"
+      ]
+    },
+    {
+      "id": "deep-link:Stage/stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7:panes-follow",
+      "verdict": "PASS",
+      "observed": [
+        "stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7",
+        "stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7",
+        "stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7",
+        "stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7",
+        "stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7",
+        "stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7"
+      ],
+      "expected": "every unpinned pane labelled stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7"
+    },
+    {
+      "id": "deep-link:Task/task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f:url",
+      "verdict": "PASS",
+      "observed": {
+        "project": "wb-replaced",
+        "namespace": "tide-rb-3ea65744",
+        "projectUid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "kind": "Task",
+        "resource": "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b"
+      },
+      "expected": {
+        "kind": "Task",
+        "resource": "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "projectUid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2"
+      }
+    },
+    {
+      "id": "deep-link:Task/task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f:status",
+      "verdict": "PASS",
+      "observed": "tide-rb-3ea65744/wb-replaced · Task/task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f · TaskAcceptancePending · Project UID d24aab42-fe88-4258-bbe3-fbb85b97e7e2 · Resource UID 67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+      "expected": "contains Task/task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f and Resource UID 67364a91-cffe-4a50-b1c8-8c29ddf3246b, not absent"
+    },
+    {
+      "id": "deep-link:Task/task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f:tree",
+      "verdict": "PASS",
+      "observed": [
+        "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f"
+      ],
+      "expected": [
+        "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f"
+      ]
+    },
+    {
+      "id": "deep-link:Task/task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f:panes-follow",
+      "verdict": "PASS",
+      "observed": [
+        "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+        "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+        "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+        "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+        "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+        "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f"
+      ],
+      "expected": "every unpinned pane labelled task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f"
+    },
+    {
+      "id": "titles:every-scope",
+      "verdict": "PASS",
+      "observed": [
+        "Project outcome",
+        "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+        "wb-replaced"
+      ],
+      "expected": [
+        "Project outcome",
+        "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+        "wb-replaced"
+      ],
+      "note": "tree titles come from native titles, identities from UIDs"
+    },
+    {
+      "id": "history:select:Stage/stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7",
+      "verdict": "PASS",
+      "observed": {
+        "matches": 1,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d"
+      },
+      "expected": {
+        "matches": 1,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d"
+      }
+    },
+    {
+      "id": "history:select:Task/task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+      "verdict": "PASS",
+      "observed": {
+        "matches": 1,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b"
+      },
+      "expected": {
+        "matches": 1,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b"
+      }
+    },
+    {
+      "id": "history:back-to:Stage/stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7",
+      "verdict": "PASS",
+      "observed": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "selected": [
+          "Project outcome"
+        ]
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "selected": [
+          "Project outcome"
+        ]
+      }
+    },
+    {
+      "id": "history:back-to:Project/wb-replaced",
+      "verdict": "PASS",
+      "observed": {
+        "uid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "selected": [
+          "wb-replaced"
+        ]
+      },
+      "expected": {
+        "uid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "selected": [
+          "wb-replaced"
+        ]
+      }
+    },
+    {
+      "id": "history:forward-to:Stage/stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7",
+      "verdict": "PASS",
+      "observed": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "selected": [
+          "Project outcome"
+        ]
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "selected": [
+          "Project outcome"
+        ]
+      }
+    },
+    {
+      "id": "history:forward-to:Task/task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+      "verdict": "PASS",
+      "observed": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "selected": [
+          "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f"
+        ]
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "selected": [
+          "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f"
+        ]
+      }
+    },
+    {
+      "id": "roles:rows",
+      "verdict": "PASS",
+      "observed": 2,
+      "expected": 2
+    },
+    {
+      "id": "roles:planner:tide-stage-plan-bee3393130319c43b0deb70353dd9caa14d1756d",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "owner": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "owner": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "roles:tide-stage-plan-bee3393130319c43b0deb70353dd9caa14d1756d:back",
+      "verdict": "PASS",
+      "observed": {
+        "uid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "jobUid": null
+      },
+      "expected": {
+        "uid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "jobUid": null
+      }
+    },
+    {
+      "id": "roles:executor:tide-stage-task-9ccdf12cd4415d3864f8e16bd9e3c550d609128d",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "owner": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "owner": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "roles:tide-stage-task-9ccdf12cd4415d3864f8e16bd9e3c550d609128d:back",
+      "verdict": "PASS",
+      "observed": {
+        "uid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "jobUid": null
+      },
+      "expected": {
+        "uid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "jobUid": null
+      }
+    },
+    {
+      "id": "roles:covered",
+      "verdict": "PASS",
+      "observed": [
+        "executor",
+        "planner"
+      ],
+      "expected": "every role in the inventory selected once"
+    },
+    {
+      "id": "events:snapshot",
+      "verdict": "PASS",
+      "observed": [
+        "2026-12-23T04:06:26Z",
+        "2026-12-23T04:06:26Z",
+        "2026-12-23T04:06:26Z",
+        "2026-12-23T04:06:25Z",
+        "2026-12-23T04:06:25Z",
+        "2026-12-23T04:06:25Z",
+        "2026-12-23T04:06:24Z",
+        "2026-12-23T04:06:23Z",
+        "2026-12-23T04:06:23Z",
+        "2026-12-23T04:06:23Z",
+        "2026-12-23T04:06:23Z",
+        "2026-12-23T04:06:23Z",
+        "2026-12-23T04:06:22Z",
+        "2026-12-23T04:06:17Z",
+        "2026-12-23T04:06:13Z",
+        "2026-12-23T04:06:09Z",
+        "2026-12-23T04:06:09Z",
+        "2026-12-23T04:06:08Z",
+        "2026-12-23T04:06:08Z",
+        "2026-12-23T04:06:08Z",
+        "2026-12-23T04:06:07Z",
+        "2026-12-23T04:06:07Z",
+        "2026-12-23T04:06:07Z",
+        "2026-12-23T04:06:07Z",
+        "2026-12-23T04:06:06Z",
+        "2026-12-23T04:06:06Z",
+        "2026-12-23T04:06:06Z",
+        "2026-12-23T04:06:05Z"
+      ],
+      "expected": [
+        "2026-12-23T04:06:26Z",
+        "2026-12-23T04:06:26Z",
+        "2026-12-23T04:06:26Z",
+        "2026-12-23T04:06:25Z",
+        "2026-12-23T04:06:25Z",
+        "2026-12-23T04:06:25Z",
+        "2026-12-23T04:06:24Z",
+        "2026-12-23T04:06:23Z",
+        "2026-12-23T04:06:23Z",
+        "2026-12-23T04:06:23Z",
+        "2026-12-23T04:06:23Z",
+        "2026-12-23T04:06:23Z",
+        "2026-12-23T04:06:22Z",
+        "2026-12-23T04:06:17Z",
+        "2026-12-23T04:06:13Z",
+        "2026-12-23T04:06:09Z",
+        "2026-12-23T04:06:09Z",
+        "2026-12-23T04:06:08Z",
+        "2026-12-23T04:06:08Z",
+        "2026-12-23T04:06:08Z",
+        "2026-12-23T04:06:07Z",
+        "2026-12-23T04:06:07Z",
+        "2026-12-23T04:06:07Z",
+        "2026-12-23T04:06:07Z",
+        "2026-12-23T04:06:06Z",
+        "2026-12-23T04:06:06Z",
+        "2026-12-23T04:06:06Z",
+        "2026-12-23T04:06:05Z"
+      ],
+      "note": "paused list matches the last activity response"
+    },
+    {
+      "id": "events:0:Pulled:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:0:Pulled:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "subagent"
+      },
+      "expected": {
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "subagent"
+      }
+    },
+    {
+      "id": "events:1:Started:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:1:Started:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "subagent"
+      },
+      "expected": {
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "subagent"
+      }
+    },
+    {
+      "id": "events:2:Created:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:2:Created:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "subagent"
+      },
+      "expected": {
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "subagent"
+      }
+    },
+    {
+      "id": "events:3:Started:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:3:Started:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "worktree-checkout"
+      },
+      "expected": {
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "worktree-checkout"
+      }
+    },
+    {
+      "id": "events:4:Created:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:4:Created:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "worktree-checkout"
+      },
+      "expected": {
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "worktree-checkout"
+      }
+    },
+    {
+      "id": "events:5:Pulled:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:5:Pulled:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "worktree-checkout"
+      },
+      "expected": {
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "worktree-checkout"
+      }
+    },
+    {
+      "id": "events:6:Started:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:6:Started:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "tide-credproxy"
+      },
+      "expected": {
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "tide-credproxy"
+      }
+    },
+    {
+      "id": "events:7:Scheduled:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:8:SuccessfulCreate:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:9:Pulled:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:9:Pulled:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "tide-credproxy"
+      },
+      "expected": {
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "tide-credproxy"
+      }
+    },
+    {
+      "id": "events:10:Resumed:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:11:Created:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:11:Created:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "tide-credproxy"
+      },
+      "expected": {
+        "jobUid": "aed93078-6d82-49fd-9463-bc6775ba09ba",
+        "podUid": "387504de-2ef6-40c2-9337-9b5c8425cb68",
+        "container": "tide-credproxy"
+      }
+    },
+    {
+      "id": "events:12:Suspended:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      },
+      "expected": {
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "kind": "Task"
+      }
+    },
+    {
+      "id": "events:13:Completed:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:14:Killing:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:14:Killing:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "tide-credproxy"
+      },
+      "expected": {
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "tide-credproxy"
+      }
+    },
+    {
+      "id": "events:15:Started:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:15:Started:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "subagent"
+      },
+      "expected": {
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "subagent"
+      }
+    },
+    {
+      "id": "events:16:Created:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:16:Created:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "subagent"
+      },
+      "expected": {
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "subagent"
+      }
+    },
+    {
+      "id": "events:17:Created:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:17:Created:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "worktree-checkout"
+      },
+      "expected": {
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "worktree-checkout"
+      }
+    },
+    {
+      "id": "events:18:Started:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:18:Started:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "worktree-checkout"
+      },
+      "expected": {
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "worktree-checkout"
+      }
+    },
+    {
+      "id": "events:19:Pulled:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:19:Pulled:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "subagent"
+      },
+      "expected": {
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "subagent"
+      }
+    },
+    {
+      "id": "events:20:Created:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:20:Created:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "tide-credproxy"
+      },
+      "expected": {
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "tide-credproxy"
+      }
+    },
+    {
+      "id": "events:21:Pulled:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:21:Pulled:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "worktree-checkout"
+      },
+      "expected": {
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "worktree-checkout"
+      }
+    },
+    {
+      "id": "events:22:Started:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:22:Started:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "tide-credproxy"
+      },
+      "expected": {
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "tide-credproxy"
+      }
+    },
+    {
+      "id": "events:23:Pulled:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:23:Pulled:source",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "tide-credproxy"
+      },
+      "expected": {
+        "jobUid": "77d22a1d-68da-40f0-97c5-b65485fc0ae7",
+        "podUid": "cdb8bb96-9de8-40e1-a78c-57239ba75161",
+        "container": "tide-credproxy"
+      }
+    },
+    {
+      "id": "events:24:Scheduled:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:25:Resumed:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:26:SuccessfulCreate:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "events:27:Suspended:scope",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": true,
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      },
+      "expected": {
+        "uid": "71d3a670-a7be-4e98-ab06-b5b92e6f358d",
+        "kind": "Stage"
+      }
+    },
+    {
+      "id": "refresh:selection",
+      "verdict": "PASS",
+      "observed": {
+        "clicked": 1,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "selected": [
+          "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f"
+        ],
+        "status": "tide-rb-3ea65744/wb-replaced · Task/task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f · TaskAcceptancePending · Project UID d24aab42-fe88-4258-bbe3-fbb85b97e7e2 · Resource UID 67364a91-cffe-4a50-b1c8-8c29ddf3246b"
+      },
+      "expected": {
+        "clicked": 1,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "selected": [
+          "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f"
+        ]
+      }
+    },
+    {
+      "id": "refresh:pin",
+      "verdict": "PASS",
+      "observed": {
+        "pinned": true,
+        "label": "Pinned · tide-rb-3ea65744/wb-replaced · stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7"
+      },
+      "expected": "Pinned · tide-rb-3ea65744/wb-replaced · stage-1307af9dbfe73889dffbc3c55d64c6ba07ab75323b67184580f7"
+    },
+    {
+      "id": "collision:synthetic:Task/task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f",
+      "verdict": "PASS",
+      "observed": {
+        "status": "tide-rb-3ea65744/wb-replaced · Task/task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f · Resource absent from this snapshot · Project UID d24aab42-fe88-4258-bbe3-fbb85b97e7e2 · Resource UID 3528c84c-b352-460b-8b37-b3afdd25e03a",
+        "selected": [],
+        "uid": "3528c84c-b352-460b-8b37-b3afdd25e03a"
+      },
+      "expected": {
+        "status": "Resource absent from this snapshot",
+        "selected": [],
+        "uid": "3528c84c-b352-460b-8b37-b3afdd25e03a"
+      }
+    },
+    {
+      "id": "collision:replaced-old:Project/wb-replaced",
+      "verdict": "PASS",
+      "observed": {
+        "alert": "Project identity changed; select the current run from the Project browser",
+        "selected": []
+      },
+      "expected": "Project identity changed"
+    },
+    {
+      "id": "collision:replaced-old-link:Project/wb-replaced",
+      "verdict": "PASS",
+      "observed": {
+        "alert": "Project UID does not match the run in inventory; its identity has not been reassigned",
+        "url": {
+          "project": "wb-replaced",
+          "namespace": "tide-rb-3ea65744",
+          "projectUid": "b2774bc4-0c22-4942-923c-f2730dbf302a"
+        }
+      },
+      "expected": "Project UID does not match the run in inventory"
+    },
+    {
+      "id": "collision:replaced-new:Project/wb-replaced",
+      "verdict": "PASS",
+      "observed": {
+        "uid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "status": "tide-rb-3ea65744/wb-replaced · Project/wb-replaced · RootStagesPending · Project UID d24aab42-fe88-4258-bbe3-fbb85b97e7e2 · Resource UID d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "selected": [
+          "wb-replaced"
+        ]
+      },
+      "expected": {
+        "uid": "d24aab42-fe88-4258-bbe3-fbb85b97e7e2",
+        "selected": 1
+      }
+    },
+    {
+      "id": "collision:project-link-stale-uid",
+      "verdict": "PASS",
+      "observed": {
+        "alert": "Project UID does not match the run in inventory; its identity has not been reassigned",
+        "url": {
+          "project": "wb-replaced",
+          "namespace": "tide-rb-3ea65744",
+          "projectUid": "0eea8cce-6d86-4fb7-88fd-fa604ea197de"
+        }
+      },
+      "expected": "Project UID does not match the run in inventory"
+    },
+    {
+      "id": "collision:project-exact-stale-uid",
+      "verdict": "PASS",
+      "observed": {
+        "alert": "Project identity changed; select the current run from the Project browser",
+        "selected": []
+      },
+      "expected": "Project identity changed"
+    },
+    {
+      "id": "width:1440",
+      "verdict": "PASS",
+      "observed": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "selected": [
+          "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f"
+        ]
+      },
+      "expected": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b"
+      }
+    },
+    {
+      "id": "width:1280",
+      "verdict": "PASS",
+      "observed": {
+        "width": 1280,
+        "scrollWidth": 1280,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "selected": [
+          "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f"
+        ]
+      },
+      "expected": {
+        "width": 1280,
+        "scrollWidth": 1280,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b"
+      }
+    },
+    {
+      "id": "width:390",
+      "verdict": "PASS",
+      "observed": {
+        "width": 390,
+        "scrollWidth": 390,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b",
+        "selected": [
+          "task-e1e27941b0a601612e1fb18776b804327aa20d679282b836318f"
+        ]
+      },
+      "expected": {
+        "width": 390,
+        "scrollWidth": 390,
+        "uid": "67364a91-cffe-4a50-b1c8-8c29ddf3246b"
+      }
+    },
+    {
+      "id": "read-only:setup",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:setup",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:deep-links",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:deep-links",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:titles",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:titles",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:history",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:history",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:roles",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:roles",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:events",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:events",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:refresh",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:refresh",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:identity-collision",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:identity-collision",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "only 409"
+    },
+    {
+      "id": "read-only:widths",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:widths",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "exceptions",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    }
+  ],
+  "screenshots": [
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-3ea65744/out/a13/refresh-1440.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-3ea65744/out/a13/collision-synthetic.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-3ea65744/out/a13/collision-replaced-old.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-3ea65744/out/a13/collision-project.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-3ea65744/out/a13/task-1440.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-3ea65744/out/a13/task-1280.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-3ea65744/out/a13/task-390.png"
+  ],
+  "mutations": [],
+  "httpErrors": [],
+  "exceptions": 0
+}

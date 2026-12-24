@@ -1,0 +1,1201 @@
+{
+  "fixtureVersion": 1,
+  "name": "boundary-stages",
+  "nodes": [
+    {
+      "id": "project",
+      "uid": "fixture-project",
+      "kind": "Project",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "topologyMode": "stages",
+      "policy": {
+        "verification": true,
+        "executorConcurrency": 8
+      }
+    },
+    {
+      "id": "s0",
+      "uid": "fixture-s0",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "stages"
+    },
+    {
+      "id": "s1",
+      "uid": "fixture-s1",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "stages"
+    },
+    {
+      "id": "s2",
+      "uid": "fixture-s2",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "stages"
+    },
+    {
+      "id": "s3",
+      "uid": "fixture-s3",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "stages"
+    },
+    {
+      "id": "s4",
+      "uid": "fixture-s4",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t4",
+      "uid": "fixture-t4",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s4",
+      "parentUID": "fixture-s4"
+    },
+    {
+      "id": "s5",
+      "uid": "fixture-s5",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t5",
+      "uid": "fixture-t5",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s5",
+      "parentUID": "fixture-s5"
+    },
+    {
+      "id": "s6",
+      "uid": "fixture-s6",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t6",
+      "uid": "fixture-t6",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s6",
+      "parentUID": "fixture-s6"
+    },
+    {
+      "id": "s7",
+      "uid": "fixture-s7",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t7",
+      "uid": "fixture-t7",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s7",
+      "parentUID": "fixture-s7"
+    },
+    {
+      "id": "s8",
+      "uid": "fixture-s8",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t8",
+      "uid": "fixture-t8",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s8",
+      "parentUID": "fixture-s8"
+    },
+    {
+      "id": "s9",
+      "uid": "fixture-s9",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t9",
+      "uid": "fixture-t9",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s9",
+      "parentUID": "fixture-s9"
+    },
+    {
+      "id": "s10",
+      "uid": "fixture-s10",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t10",
+      "uid": "fixture-t10",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s10",
+      "parentUID": "fixture-s10"
+    },
+    {
+      "id": "s11",
+      "uid": "fixture-s11",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t11",
+      "uid": "fixture-t11",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s11",
+      "parentUID": "fixture-s11"
+    },
+    {
+      "id": "s12",
+      "uid": "fixture-s12",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t12",
+      "uid": "fixture-t12",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s12",
+      "parentUID": "fixture-s12"
+    },
+    {
+      "id": "s13",
+      "uid": "fixture-s13",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t13",
+      "uid": "fixture-t13",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s13",
+      "parentUID": "fixture-s13"
+    },
+    {
+      "id": "s14",
+      "uid": "fixture-s14",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t14",
+      "uid": "fixture-t14",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s14",
+      "parentUID": "fixture-s14"
+    },
+    {
+      "id": "s15",
+      "uid": "fixture-s15",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t15",
+      "uid": "fixture-t15",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s15",
+      "parentUID": "fixture-s15"
+    },
+    {
+      "id": "s16",
+      "uid": "fixture-s16",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s0",
+      "parentUID": "fixture-s0",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t16",
+      "uid": "fixture-t16",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s16",
+      "parentUID": "fixture-s16"
+    },
+    {
+      "id": "s17",
+      "uid": "fixture-s17",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t17",
+      "uid": "fixture-t17",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s17",
+      "parentUID": "fixture-s17"
+    },
+    {
+      "id": "s18",
+      "uid": "fixture-s18",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t18",
+      "uid": "fixture-t18",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s18",
+      "parentUID": "fixture-s18"
+    },
+    {
+      "id": "s19",
+      "uid": "fixture-s19",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t19",
+      "uid": "fixture-t19",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s19",
+      "parentUID": "fixture-s19"
+    },
+    {
+      "id": "s20",
+      "uid": "fixture-s20",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t20",
+      "uid": "fixture-t20",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s20",
+      "parentUID": "fixture-s20"
+    },
+    {
+      "id": "s21",
+      "uid": "fixture-s21",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t21",
+      "uid": "fixture-t21",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s21",
+      "parentUID": "fixture-s21"
+    },
+    {
+      "id": "s22",
+      "uid": "fixture-s22",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t22",
+      "uid": "fixture-t22",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s22",
+      "parentUID": "fixture-s22"
+    },
+    {
+      "id": "s23",
+      "uid": "fixture-s23",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t23",
+      "uid": "fixture-t23",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s23",
+      "parentUID": "fixture-s23"
+    },
+    {
+      "id": "s24",
+      "uid": "fixture-s24",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t24",
+      "uid": "fixture-t24",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s24",
+      "parentUID": "fixture-s24"
+    },
+    {
+      "id": "s25",
+      "uid": "fixture-s25",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t25",
+      "uid": "fixture-t25",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s25",
+      "parentUID": "fixture-s25"
+    },
+    {
+      "id": "s26",
+      "uid": "fixture-s26",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t26",
+      "uid": "fixture-t26",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s26",
+      "parentUID": "fixture-s26"
+    },
+    {
+      "id": "s27",
+      "uid": "fixture-s27",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t27",
+      "uid": "fixture-t27",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s27",
+      "parentUID": "fixture-s27"
+    },
+    {
+      "id": "s28",
+      "uid": "fixture-s28",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t28",
+      "uid": "fixture-t28",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s28",
+      "parentUID": "fixture-s28"
+    },
+    {
+      "id": "s29",
+      "uid": "fixture-s29",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t29",
+      "uid": "fixture-t29",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s29",
+      "parentUID": "fixture-s29"
+    },
+    {
+      "id": "s30",
+      "uid": "fixture-s30",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t30",
+      "uid": "fixture-t30",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s30",
+      "parentUID": "fixture-s30"
+    },
+    {
+      "id": "s31",
+      "uid": "fixture-s31",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t31",
+      "uid": "fixture-t31",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s31",
+      "parentUID": "fixture-s31"
+    },
+    {
+      "id": "s32",
+      "uid": "fixture-s32",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s1",
+      "parentUID": "fixture-s1",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t32",
+      "uid": "fixture-t32",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s32",
+      "parentUID": "fixture-s32"
+    },
+    {
+      "id": "s33",
+      "uid": "fixture-s33",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t33",
+      "uid": "fixture-t33",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s33",
+      "parentUID": "fixture-s33"
+    },
+    {
+      "id": "s34",
+      "uid": "fixture-s34",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t34",
+      "uid": "fixture-t34",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s34",
+      "parentUID": "fixture-s34"
+    },
+    {
+      "id": "s35",
+      "uid": "fixture-s35",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t35",
+      "uid": "fixture-t35",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s35",
+      "parentUID": "fixture-s35"
+    },
+    {
+      "id": "s36",
+      "uid": "fixture-s36",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t36",
+      "uid": "fixture-t36",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s36",
+      "parentUID": "fixture-s36"
+    },
+    {
+      "id": "s37",
+      "uid": "fixture-s37",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t37",
+      "uid": "fixture-t37",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s37",
+      "parentUID": "fixture-s37"
+    },
+    {
+      "id": "s38",
+      "uid": "fixture-s38",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t38",
+      "uid": "fixture-t38",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s38",
+      "parentUID": "fixture-s38"
+    },
+    {
+      "id": "s39",
+      "uid": "fixture-s39",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t39",
+      "uid": "fixture-t39",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s39",
+      "parentUID": "fixture-s39"
+    },
+    {
+      "id": "s40",
+      "uid": "fixture-s40",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t40",
+      "uid": "fixture-t40",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s40",
+      "parentUID": "fixture-s40"
+    },
+    {
+      "id": "s41",
+      "uid": "fixture-s41",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t41",
+      "uid": "fixture-t41",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s41",
+      "parentUID": "fixture-s41"
+    },
+    {
+      "id": "s42",
+      "uid": "fixture-s42",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t42",
+      "uid": "fixture-t42",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s42",
+      "parentUID": "fixture-s42"
+    },
+    {
+      "id": "s43",
+      "uid": "fixture-s43",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t43",
+      "uid": "fixture-t43",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s43",
+      "parentUID": "fixture-s43"
+    },
+    {
+      "id": "s44",
+      "uid": "fixture-s44",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t44",
+      "uid": "fixture-t44",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s44",
+      "parentUID": "fixture-s44"
+    },
+    {
+      "id": "s45",
+      "uid": "fixture-s45",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t45",
+      "uid": "fixture-t45",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s45",
+      "parentUID": "fixture-s45"
+    },
+    {
+      "id": "s46",
+      "uid": "fixture-s46",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t46",
+      "uid": "fixture-t46",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s46",
+      "parentUID": "fixture-s46"
+    },
+    {
+      "id": "s47",
+      "uid": "fixture-s47",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t47",
+      "uid": "fixture-t47",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s47",
+      "parentUID": "fixture-s47"
+    },
+    {
+      "id": "s48",
+      "uid": "fixture-s48",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s2",
+      "parentUID": "fixture-s2",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t48",
+      "uid": "fixture-t48",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s48",
+      "parentUID": "fixture-s48"
+    },
+    {
+      "id": "s49",
+      "uid": "fixture-s49",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t49",
+      "uid": "fixture-t49",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s49",
+      "parentUID": "fixture-s49"
+    },
+    {
+      "id": "s50",
+      "uid": "fixture-s50",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t50",
+      "uid": "fixture-t50",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s50",
+      "parentUID": "fixture-s50"
+    },
+    {
+      "id": "s51",
+      "uid": "fixture-s51",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t51",
+      "uid": "fixture-t51",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s51",
+      "parentUID": "fixture-s51"
+    },
+    {
+      "id": "s52",
+      "uid": "fixture-s52",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t52",
+      "uid": "fixture-t52",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s52",
+      "parentUID": "fixture-s52"
+    },
+    {
+      "id": "s53",
+      "uid": "fixture-s53",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t53",
+      "uid": "fixture-t53",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s53",
+      "parentUID": "fixture-s53"
+    },
+    {
+      "id": "s54",
+      "uid": "fixture-s54",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t54",
+      "uid": "fixture-t54",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s54",
+      "parentUID": "fixture-s54"
+    },
+    {
+      "id": "s55",
+      "uid": "fixture-s55",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t55",
+      "uid": "fixture-t55",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s55",
+      "parentUID": "fixture-s55"
+    },
+    {
+      "id": "s56",
+      "uid": "fixture-s56",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t56",
+      "uid": "fixture-t56",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s56",
+      "parentUID": "fixture-s56"
+    },
+    {
+      "id": "s57",
+      "uid": "fixture-s57",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t57",
+      "uid": "fixture-t57",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s57",
+      "parentUID": "fixture-s57"
+    },
+    {
+      "id": "s58",
+      "uid": "fixture-s58",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t58",
+      "uid": "fixture-t58",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s58",
+      "parentUID": "fixture-s58"
+    },
+    {
+      "id": "s59",
+      "uid": "fixture-s59",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t59",
+      "uid": "fixture-t59",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s59",
+      "parentUID": "fixture-s59"
+    },
+    {
+      "id": "s60",
+      "uid": "fixture-s60",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t60",
+      "uid": "fixture-t60",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s60",
+      "parentUID": "fixture-s60"
+    },
+    {
+      "id": "s61",
+      "uid": "fixture-s61",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t61",
+      "uid": "fixture-t61",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s61",
+      "parentUID": "fixture-s61"
+    },
+    {
+      "id": "s62",
+      "uid": "fixture-s62",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t62",
+      "uid": "fixture-t62",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s62",
+      "parentUID": "fixture-s62"
+    },
+    {
+      "id": "s63",
+      "uid": "fixture-s63",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s3",
+      "parentUID": "fixture-s3",
+      "childMode": "tasks"
+    },
+    {
+      "id": "t63",
+      "uid": "fixture-t63",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "s63",
+      "parentUID": "fixture-s63"
+    }
+  ],
+  "expected": {
+    "valid": true
+  }
+}

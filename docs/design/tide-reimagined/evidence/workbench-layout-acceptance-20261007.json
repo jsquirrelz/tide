@@ -1,0 +1,1565 @@
+{
+  "date": "2026-10-07T21:00:58.793Z",
+  "acceptance": "A12",
+  "result": "PASS on checked production frontend and retained real Project",
+  "frontendCommit": "2ff3fa1276fd3af8006cd2eb4a3b38bfcd5eccbf",
+  "currentHead": "7536b27b",
+  "backend": "installed fd50bfe2 in dedicated tide-stage-check-20261001 Kind; namespace stage-qualified-014c27b3",
+  "browser": "Chrome/154.0.8037.98",
+  "project": {
+    "name": "repository-a01-two-1791152957",
+    "namespace": "stage-qualified-014c27b3",
+    "uid": "74d04e24-e649-4e0e-b2b2-8994cfd41362"
+  },
+  "exactSelection": {
+    "project": "repository-a01-two-1791152957",
+    "namespace": "stage-qualified-014c27b3",
+    "projectUid": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+    "kind": "Task",
+    "resource": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb",
+    "uid": "b0d051ff-7d3b-4681-9131-37ae42395194",
+    "job": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7",
+    "jobUid": "f389daf3-5a66-4688-8310-75172c13f1a5",
+    "pod": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc",
+    "podUid": "374219df-5d19-4521-bd94-93c1229cfb01",
+    "container": "worktree-checkout"
+  },
+  "serving": "production dist at loopback 5173 through repository Vite preview; actual API proxy to installed Service at loopback 8080",
+  "productionBundle": {
+    "index.html": {
+      "sha256": "d94916db9280196fef1196e02f4a237b9cba71b7089538657f27e8edb3898365",
+      "bytes": 399
+    },
+    "index-BlUI-Rgw.js": {
+      "sha256": "edb58dcc7dfd9eae5832d4e9b958078d292ab29fdcb1111b13c891b4c62f7154",
+      "bytes": 1116860
+    },
+    "index-B67T-2eA.css": {
+      "sha256": "dc15734ebaae69936226cf5c5a6c2084b2cb83ea0e03030b301960788d977075",
+      "bytes": 41689
+    }
+  },
+  "commands": {
+    "observer": "node docs/design/tide-reimagined/evidence/workbench-layout-browser-20261007.mjs",
+    "exit": 0,
+    "steps": 37,
+    "protocol": "native Chrome DevTools mouse/keyboard events; no API response substitution"
+  },
+  "steps": [
+    {
+      "label": "initial",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "pin exact checkout source",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "pointer width resize",
+      "version": 1,
+      "columns": [
+        29.25,
+        38.75,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "pointer column lower clamp",
+      "version": 1,
+      "columns": [
+        18,
+        50,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "pointer adjacent minimum",
+      "version": 1,
+      "columns": [
+        50,
+        18,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "second divider adjacent minimum",
+      "version": 1,
+      "columns": [
+        50,
+        32,
+        18
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "first column upper limit",
+      "version": 1,
+      "columns": [
+        64,
+        18,
+        18
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "middle column upper limit",
+      "version": 1,
+      "columns": [
+        18,
+        64,
+        18
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "third column upper limit",
+      "version": 1,
+      "columns": [
+        18,
+        18,
+        64
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "pointer row upper clamp",
+      "version": 1,
+      "columns": [
+        18,
+        18,
+        64
+      ],
+      "top": 75,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "pointer row lower clamp",
+      "version": 1,
+      "columns": [
+        18,
+        18,
+        64
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "second keyboard divider lower clamp",
+      "version": 1,
+      "columns": [
+        18,
+        18,
+        64
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "second keyboard divider resize",
+      "version": 1,
+      "columns": [
+        18,
+        23,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "keyboard Shift width resize",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "keyboard adjacent minimum",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "keyboard row resize",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 26,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "keyboard row lower clamp",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "move pinned pane earlier",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "logs",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-3",
+        "pane-2",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "change pinned pane type",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-3",
+        "pane-2",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "focus pinned evidence",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-3"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "Escape restores panes",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-3",
+        "pane-2",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "hide pinned evidence",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "restore hidden pane",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-3",
+        "pane-2",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "one visible pane minimum",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-3"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "last visible pane cannot hide",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-3"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "restore all hidden panes",
+      "version": 1,
+      "columns": [
+        23,
+        18,
+        59
+      ],
+      "top": 25,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "agents",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-3",
+        "pane-2",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "Monitor preset",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "agents",
+        "budget",
+        "workflow",
+        "logs",
+        "activity"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "Debug preset",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "agents",
+        "logs",
+        "activity"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "Review preset",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "budget",
+        "deliverables",
+        "activity"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "save named layout",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "budget",
+        "deliverables",
+        "activity"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "reset with exact pin",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "restore named layout",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "budget",
+        "deliverables",
+        "activity"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "reload named layout",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "budget",
+        "deliverables",
+        "activity"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "malformed JSON defaults",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "old schema defaults",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "all hidden defaults",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [],
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "label": "named layout survives invalid current storage",
+      "version": 1,
+      "columns": [
+        23,
+        45,
+        32
+      ],
+      "top": 56,
+      "types": [
+        "explorer",
+        "workflow",
+        "evidence",
+        "budget",
+        "deliverables",
+        "activity"
+      ],
+      "visible": [
+        "pane-0",
+        "pane-1",
+        "pane-2",
+        "pane-3",
+        "pane-4",
+        "pane-5"
+      ],
+      "pinUIDs": [
+        {
+          "pane": "pane-3",
+          "project": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "resource": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        }
+      ],
+      "width": 1440,
+      "scrollWidth": 1440
+    }
+  ],
+  "preserved": {
+    "exactProjectTaskJobPodContainerURLAtEveryStep": true,
+    "pinThroughMoveTypePresetsNamedSaveRestoreReloadReset": true,
+    "namedSavedLayoutEqualsReloadedSchema": true,
+    "malformedJSONOldVersionAllHiddenRecoverToDefault": true,
+    "namedSavedLayoutSurvivesInvalidCurrentStorage": true
+  },
+  "bounds": {
+    "columnsMin": 18,
+    "columnsMax": 64,
+    "columnTotal": 100,
+    "topMin": 25,
+    "topMax": 75,
+    "visiblePaneMinimum": 1,
+    "bothDividerKeyboardAndPointer": true,
+    "lastPaneHideAndCheckboxDisabled": true
+  },
+  "events": {
+    "runtimeExceptions": 0,
+    "runtimeConsoleErrors": 0,
+    "httpErrors": []
+  },
+  "savedLayout": {
+    "version": 1,
+    "panes": [
+      {
+        "id": "pane-0",
+        "type": "explorer",
+        "hidden": false
+      },
+      {
+        "id": "pane-1",
+        "type": "workflow",
+        "hidden": false
+      },
+      {
+        "id": "pane-2",
+        "type": "evidence",
+        "hidden": false
+      },
+      {
+        "id": "pane-3",
+        "type": "budget",
+        "hidden": false,
+        "pin": {
+          "resource": {
+            "project": {
+              "name": "repository-a01-two-1791152957",
+              "namespace": "stage-qualified-014c27b3",
+              "uid": "74d04e24-e649-4e0e-b2b2-8994cfd41362"
+            },
+            "kind": "Task",
+            "name": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb",
+            "uid": "b0d051ff-7d3b-4681-9131-37ae42395194"
+          },
+          "dispatch": {
+            "owner": {
+              "project": {
+                "name": "repository-a01-two-1791152957",
+                "namespace": "stage-qualified-014c27b3",
+                "uid": "74d04e24-e649-4e0e-b2b2-8994cfd41362"
+              },
+              "kind": "Task",
+              "name": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb",
+              "uid": "b0d051ff-7d3b-4681-9131-37ae42395194"
+            },
+            "jobName": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7",
+            "jobUid": "f389daf3-5a66-4688-8310-75172c13f1a5",
+            "podName": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc",
+            "podUid": "374219df-5d19-4521-bd94-93c1229cfb01",
+            "container": "worktree-checkout"
+          }
+        }
+      },
+      {
+        "id": "pane-4",
+        "type": "deliverables",
+        "hidden": false
+      },
+      {
+        "id": "pane-5",
+        "type": "activity",
+        "hidden": false
+      }
+    ],
+    "columns": [
+      23,
+      45,
+      32
+    ],
+    "top": 56
+  },
+  "reviewLoadingFollowup": {
+    "settledSeconds": 2.011623986,
+    "scopeUID": "b0d051ff-7d3b-4681-9131-37ae42395194",
+    "artifactSHA256": "658ee6303498f2f234c4eaf68691d6a1fadf5360def0e6fade283fd51ab267bc",
+    "observedInspectorState": "Accepted",
+    "observedArtifactBytes": "fixture second",
+    "responses": [
+      {
+        "url": "http://127.0.0.1:5173/api/v1/projects/repository-a01-two-1791152957/inspector?namespace=stage-qualified-014c27b3&projectUid=74d04e24-e649-4e0e-b2b2-8994cfd41362&scopeUid=b0d051ff-7d3b-4681-9131-37ae42395194",
+        "method": "GET",
+        "status": 200,
+        "seconds": 0.3320240000002741
+      },
+      {
+        "url": "http://127.0.0.1:5173/api/v1/nodes/task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb/artifacts?project=repository-a01-two-1791152957&namespace=stage-qualified-014c27b3&projectUid=74d04e24-e649-4e0e-b2b2-8994cfd41362&scopeUid=b0d051ff-7d3b-4681-9131-37ae42395194",
+        "method": "GET",
+        "status": 200,
+        "seconds": 1.0344629999999597
+      },
+      {
+        "url": "http://127.0.0.1:5173/api/v1/nodes/task/task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb/artifacts?project=repository-a01-two-1791152957&namespace=stage-qualified-014c27b3&projectUid=74d04e24-e649-4e0e-b2b2-8994cfd41362&scopeUid=b0d051ff-7d3b-4681-9131-37ae42395194",
+        "method": "GET",
+        "status": 200,
+        "seconds": 1.8908650000003036
+      }
+    ],
+    "rawResultSHA256": "57b11750ff593a306ba67e6f510cff7e31fb4c59089fd1b5d345a7b2bb7c04b8",
+    "screenshotSHA256": "9bbd2524d64596c0794520b6064297f884722ce0470332e97a256be2a8d58e30"
+  },
+  "screenshots": {
+    "all-hidden-recovered.png": {
+      "sha256": "3cf16e7cbaaa1fe4a35fe1401cc0acff368bec015f354b638e5d3f0e0025831a",
+      "bytes": 273380
+    },
+    "malformed-JSON-recovered.png": {
+      "sha256": "1de64a771cdea72e86dd289f205d7e57505ba0df04cd584ace44814b584062ae",
+      "bytes": 273682
+    },
+    "review-observation.png": {
+      "sha256": "9bbd2524d64596c0794520b6064297f884722ce0470332e97a256be2a8d58e30",
+      "bytes": 307155
+    },
+    "named-saved.png": {
+      "sha256": "ed03c2d918111917ff70b079f0ff54abdb83afee7c1aeb5f8795a09eb49691de",
+      "bytes": 235091
+    },
+    "reloaded-layout.png": {
+      "sha256": "9d6d7c8e8110813636fe682705eb0065909e3d96f127466dfaea573ac56e484b",
+      "bytes": 224591
+    },
+    "before-layout.png": {
+      "sha256": "b728081a8f76c182ed2bc0717230ed59a8be0d3b5d796af91b092d9f9b6b2010",
+      "bytes": 274053
+    },
+    "old-schema-recovered.png": {
+      "sha256": "f07d226b825166a7df3aafd9f2aa5d15a636735e6dd3494ef826b7d0ba698d0e",
+      "bytes": 273854
+    }
+  },
+  "observerSHA256": "063cf91c711f5af5373321050fafcd61434b99b0ea98a75de4cf59bd4610f25c",
+  "limits": [
+    "A12 desktop procedure at 1440x960; responsive eight-agent A11 and broader A13-A19 are separate",
+    "one boundary observer expected a resize while adjacent column was already at its minimum; real clamp was correct; prior failed assertion retained privately",
+    "only local isolated browser-context storage changed; no new runtime objects, fixture clock/cap changes or model spend",
+    "new frontend canonical container build/import/rollout not run; actual built production bundle verified through Vite preview",
+    "missing API requests were not replaced; loading scope-inspector/artifact panels seen in Review preset are not complete A16 evidence"
+  ],
+  "privatePacket": "/tmp/tide-layout-20261007",
+  "rawResultSHA256": "d176c47cc09e6be1352d3dad8943f2bdd0dd1414abd0a3ba56f78edf940bd476"
+}

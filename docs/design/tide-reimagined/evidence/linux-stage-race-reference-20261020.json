@@ -1,0 +1,759 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-20",
+  "qualification": "Linux focused Stage outcome admission reference; complete groups not run",
+  "testedSource": "8288821f9b32391ef4acfe9cc4ec0e2389790f90",
+  "applicationSource": "fc6f4f2acb49b59b3ff2cafbee27ed640a758f34",
+  "noApplicationOrTestSourceEdits": true,
+  "handoff": {
+    "path": "/tmp/tide-linux-race-20261020-m9s/handoff.json",
+    "sha256": "6d0046a640615e22eb82fe4c41e45c80c311609f5aa1e7fee388be8e4f22d91c",
+    "bytes": 25851
+  },
+  "summary": {
+    "path": "/Users/justinsearles/Projects/tide/.claude/worktrees/agent-gsd-m9s/.planning/quick/261020-m9s-qualify-the-complete-stage-race-groups-o/261020-m9s-SUMMARY.md",
+    "sha256": "847cb7d372915a925c2242101be2d33b1981a8359f8f950cdc8c71e78cbc0e8e",
+    "bytes": 11234,
+    "allocatedBytes": 12288,
+    "mode": "0o644",
+    "mtimeNS": 1792528644491073121
+  },
+  "dispositions": {
+    "initialControl": "INCOMPLETE: detached Docker wait/inside exit141",
+    "correctedWaitControl": "FAIL: helper expected TMPDIR instead of actual GOTMPDIR",
+    "correctedProbeControl": "PASS: actual client0/Go0 and all assertions",
+    "focusedReference": "FAIL: actual client1/Go1, original admission-headroom assertion",
+    "stageFullRace": "NOT RUN: prerequisite failed",
+    "controllerFullRace": "NOT RUN: prerequisite failed",
+    "platformRuntimeInventory": "NOT MEASURED"
+  },
+  "parentVerification": {
+    "handoffSHA256": "6d0046a640615e22eb82fe4c41e45c80c311609f5aa1e7fee388be8e4f22d91c",
+    "artifactsAuthenticated": 71,
+    "summarySHA256": "847cb7d372915a925c2242101be2d33b1981a8359f8f950cdc8c71e78cbc0e8e",
+    "summaryRescued": "/tmp/tide-linux-race-20261020-m9s/executor-SUMMARY-original.md",
+    "protectedRehashed": 9,
+    "unrelatedHeadsVerified": 3,
+    "rawReferenceTerminal": "FAIL",
+    "source": "8288821f9b32391ef4acfe9cc4ec0e2389790f90",
+    "stageFullRace": "NOT RUN",
+    "controllerFullRace": "NOT RUN"
+  },
+  "result": {
+    "focused-reference": {
+      "group": "focused-reference",
+      "source": "8288821f9b32391ef4acfe9cc4ec0e2389790f90",
+      "disposition": "FAIL",
+      "actualDockerClientWaitExit": 1,
+      "insideGoWaitExit": 1,
+      "seconds": 536.5445408909582,
+      "stopReason": null,
+      "counts": {
+        "top-level": {
+          "run": 1,
+          "pass": 0,
+          "fail": 1,
+          "skip": 0
+        },
+        "subtest": {
+          "run": 0,
+          "pass": 0,
+          "fail": 0,
+          "skip": 0
+        }
+      },
+      "inventoryTopLevelCount": 1,
+      "runtimeTopLevelCount": 1,
+      "inventoryMissing": [],
+      "inventoryUnexpected": [],
+      "unterminatedTests": [],
+      "packageActions": {
+        "github.com/jsquirrelz/tide/internal/controller": [
+          {
+            "action": "start",
+            "elapsed": null,
+            "time": "2026-10-20T20:33:41.083206761Z",
+            "line": 1
+          },
+          {
+            "action": "fail",
+            "elapsed": 31.23,
+            "time": "2026-10-20T20:34:12.313794981Z",
+            "line": 9
+          }
+        ]
+      },
+      "passedPackages": [],
+      "incompletePackages": [],
+      "dataRaceReports": [],
+      "eventCount": 9,
+      "peakCumulativeNewAllocatedBytes": 2789122048,
+      "failingTestNames": [
+        "TestStageAcceptanceObservationDoesNotAcquireWriterLease"
+      ],
+      "skipReasons": [],
+      "nonJSONLineCount": 0
+    },
+    "stage": {
+      "disposition": "NOT RUN",
+      "reason": "No completed process receipt"
+    },
+    "controller": {
+      "disposition": "NOT RUN",
+      "reason": "No completed process receipt"
+    }
+  },
+  "diagnosis": {
+    "observedFailure": {
+      "test": "TestStageAcceptanceObservationDoesNotAcquireWriterLease",
+      "topLevelSite": "internal/controller/stage_acceptance_test.go:22",
+      "assertion": "verification loop remaining duration cannot contain original worker and Job grace",
+      "testSeconds": 31.09,
+      "packageSeconds": 31.23,
+      "launcherSeconds": 536.5445408909582,
+      "insideGoWaitExit": 1,
+      "dockerClientWaitExit": 1,
+      "dataRaceReports": 0
+    },
+    "sourceRead": {
+      "helperChain": [
+        "approvedSyntheticStageOutcome",
+        "terminalSyntheticOutcome",
+        "configuredSyntheticOutcomeDispatch",
+        "configuredOutcomePreparation"
+      ],
+      "predicate": "internal/budget/stage_verification_loop.go:355-357 compares original worker+Job grace against view.Remaining",
+      "requestedAt": "internal/controller/stage_outcome_preparation.go:51 captures stageOutcomeNow at OutcomeIntentWriter.Ensure after fixture restoration"
+    },
+    "conclusion": "Same original admission-headroom rejection reproduced on Linux/ext4 after actual TempDir/setgid control passed",
+    "limits": [
+      "No per-phase RequestedAt event, post-request interval or direct CPU attribution measured",
+      "Darwin/setgid alone cannot explain all observed failures; environment difference is not a controlled causal intervention",
+      "Reference compilation and cgroup reclaim are separate observed environment costs; no causal assignment from elapsed coincidence",
+      "No whole group, runtime inventory or platform ignored-file list was executed because prerequisite failed",
+      "Preflight read-only go version metadata ran as bootstrap root; all compiler and test commands were nonroot UID501/GID20/cap0"
+    ],
+    "sourceEdits": false,
+    "clocksCapsAssertionsChanged": false,
+    "wholeGoal": "OPEN"
+  },
+  "environment": {
+    "platform": "linux/amd64",
+    "go": "1.26.3",
+    "image": "sha256:dce756aef3eacf18000abe0a7317dbd3d7a598b1670aaa17fe85cf46c66e11b9",
+    "cpu": 2,
+    "memoryBytes": 3221225472,
+    "compilerTestUID": 501,
+    "compilerTestGID": 20,
+    "effectiveCapabilities": 0,
+    "noNewPrivs": true,
+    "network": "none",
+    "rootSourceAndModules": "read-only",
+    "filesystem": "ext4",
+    "UUID": "3bc7a939-d6c4-4b31-9de4-3d961d1ba9e0",
+    "GOMAXPROCS": 2,
+    "GOFLAGS": "-p=1",
+    "CGO_ENABLED": "1",
+    "metadataException": "Read-only go version was invoked by bootstrap root; compilation and tests were nonroot"
+  },
+  "resources": {
+    "referencePeakNewAllocatedBytes": 2789122048,
+    "postFlushWholePacketAllocatedBytes": 2790285312,
+    "continuousReferenceSamples": 103,
+    "guardStop": false,
+    "OOMKilled": false,
+    "coldCompilationIncludedInLauncherSeconds": true,
+    "initialDetachedCaptureCoverage": "INCOMPLETE; retained without retroactive peak claim"
+  },
+  "closure": {
+    "ownedWorkersStopped": true,
+    "ownedFilesystemFlushedUnmounted": true,
+    "ownedLoopDetached": true,
+    "backingFileCachesContainersAndLogsRetained": true,
+    "acceptedNodeStartedAt": "2026-10-20T03:13:45.986818695Z",
+    "acceptedNodeCPUs": 4,
+    "acceptedNodeMemoryBytes": 6442450944,
+    "protectedFilesRehashed": 9,
+    "unrelatedHeadsVerified": 3,
+    "trackedSourceInputsRehashed": 4209,
+    "manifestCleanup": "merged_removed; no pending entries",
+    "summaryExactBytesRescuedBeforeCleanup": true
+  },
+  "artifacts": {
+    "bootstrap-attempt1.sh": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/bootstrap-attempt1.sh",
+      "sha256": "83efd12426fe727f0351803a9a08819b27616570a508b05ffcf1c17092074ea1",
+      "bytes": 800,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527112546759965
+    },
+    "bootstrap-ready.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/bootstrap-ready.log",
+      "sha256": "ee6acf4310bf1b6c6c4ff2ba029a5c3e8eb6dfc10f838c524a7d20c6c71a15ee",
+      "bytes": 108,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527255872811771
+    },
+    "bootstrap.sh": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/bootstrap.sh",
+      "sha256": "6bef41b58db74be629eef8a3acf33c6dc135176446c076815fe22755243e2ba7",
+      "bytes": 871,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527164041471034
+    },
+    "check-linux.py": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/check-linux.py",
+      "sha256": "1b83b0cd25962b05e7d7bcc1a7c70607a21f7aadf0ec551122d53ec9b00565f7",
+      "bytes": 10147,
+      "allocatedBytes": 12288,
+      "mode": "0o600",
+      "mtimeNS": 1792527246198767272
+    },
+    "close-evidence.py": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/close-evidence.py",
+      "sha256": "6f35f16a4c30744f6fe0c68ba9efc884f4620dad4e36e44dff94ab4ae13a05ac",
+      "bytes": 6873,
+      "allocatedBytes": 8192,
+      "mode": "0o600",
+      "mtimeNS": 1792527346017493978
+    },
+    "closure-resources.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/closure-resources.log",
+      "sha256": "bf521d539944d2a90eede5127f86170bbd865937002b3ff7dab003f2053cdc69",
+      "bytes": 422,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527347576783850
+    },
+    "closure-verification.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/closure-verification.json",
+      "sha256": "9f8d7b8e1858a8f20ac32a70c145501e0d2cae9116a33d52e3e0a73601149b46",
+      "bytes": 7682,
+      "allocatedBytes": 8192,
+      "mode": "0o600",
+      "mtimeNS": 1792527354685514678
+    },
+    "corrected-probe/bootstrap-ready.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/bootstrap-ready.log",
+      "sha256": "ee6acf4310bf1b6c6c4ff2ba029a5c3e8eb6dfc10f838c524a7d20c6c71a15ee",
+      "bytes": 108,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527913116949521
+    },
+    "corrected-probe/census-linux.py": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/census-linux.py",
+      "sha256": "8eb2f4160ac569db0eb84b2ff27e703c9635ec000451f343dbcdb493f4713d19",
+      "bytes": 5207,
+      "allocatedBytes": 8192,
+      "mode": "0o600",
+      "mtimeNS": 1792527965617472425
+    },
+    "corrected-probe/check-linux-probe.py": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/check-linux-probe.py",
+      "sha256": "39af2f2dc0ae080b20e336993747e0c5543c2c1c60bec08d1ffc94e6c5b21829",
+      "bytes": 10261,
+      "allocatedBytes": 12288,
+      "mode": "0o600",
+      "mtimeNS": 1792527902669869262
+    },
+    "corrected-probe/close-linux.py": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/close-linux.py",
+      "sha256": "d36237e3ef52d4808d10dd0b04f9f5ea437ed70b31c6a800d16099f2fe909c60",
+      "bytes": 7450,
+      "allocatedBytes": 8192,
+      "mode": "0o600",
+      "mtimeNS": 1792528542715115700
+    },
+    "corrected-probe/closure-resources.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/closure-resources.log",
+      "sha256": "f34006033005d33a123f0ba36ef8cbe0d4a209c3d5a0fc2bcd942c76ab7db9c8",
+      "bytes": 431,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528543466121728
+    },
+    "corrected-probe/closure-verification.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/closure-verification.json",
+      "sha256": "c3d51eef4cc372269b5e4ff9408f2008c1f9651d4cb514e71e6d3b96043185a5",
+      "bytes": 9391,
+      "allocatedBytes": 12288,
+      "mode": "0o600",
+      "mtimeNS": 1792528552107435554
+    },
+    "corrected-probe/diagnosis.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/diagnosis.json",
+      "sha256": "b2b61fbdf8d793cfb284533c661d5fcef6b5ce1ef5b6d831b2eb995857464f93",
+      "bytes": 1781,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528552108048353
+    },
+    "corrected-probe/execution.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/execution.log",
+      "sha256": "62a1a46fb82b5fd1161486455a755d7377cd3706c859d8b2ae9eb2ca8d12c414",
+      "bytes": 933,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528457574523219
+    },
+    "corrected-probe/focused-reference-census.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/focused-reference-census.json",
+      "sha256": "01dbf80339accfe5ee1459cb51f653964254a976ab4a6fd8fd3ec88e08ea42d4",
+      "bytes": 2805,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528493428916421
+    },
+    "corrected-probe/focused-reference-inside.exit": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/focused-reference-inside.exit",
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "bytes": 2,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528455934974422
+    },
+    "corrected-probe/focused-reference-inside.identity": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/focused-reference-inside.identity",
+      "sha256": "58a1de9c3fad12d75c0d55ccfdf51a97a16de7213ca3844f0b51561b15609e8e",
+      "bytes": 1124,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528455744334257
+    },
+    "corrected-probe/focused-reference-inside.pid": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/focused-reference-inside.pid",
+      "sha256": "fe104ef5b40ac5b1e9289404a366cbd505cb6d17e5161fb26105d55bfc5c1110",
+      "bytes": 4,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528455613856560
+    },
+    "corrected-probe/focused-reference-launch.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/focused-reference-launch.json",
+      "sha256": "c58701420df3ed7fe59550c25b2ad1c1bee8bd032a2e30c32fd5953ec28ba16c",
+      "bytes": 1940,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527920984056246
+    },
+    "corrected-probe/focused-reference-process.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/focused-reference-process.json",
+      "sha256": "19a1a646a7bfc78193a922cd63dd777150bbfcbfb83891c30d4d0f6226167fd6",
+      "bytes": 83420,
+      "allocatedBytes": 86016,
+      "mode": "0o600",
+      "mtimeNS": 1792528457538126399
+    },
+    "corrected-probe/focused-reference.jsonl": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/focused-reference.jsonl",
+      "sha256": "439c23437d52ad082edc5332c9e1798a828d974a2375d0ebbc81c6f4171f5df6",
+      "bytes": 1808,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528452698418752
+    },
+    "corrected-probe/format.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/format.log",
+      "sha256": "98f2299f327288f59b86926604be992ea9a8413f79de9f75aacb6cf7b84450b5",
+      "bytes": 602,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527913155066567
+    },
+    "corrected-probe/handoff-linux.py": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/handoff-linux.py",
+      "sha256": "8837c7b562a5a96867971de6900b01d792826ec754d55b9038b3509811110005",
+      "bytes": 2943,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528671839226309
+    },
+    "corrected-probe/platform-inventory-differences.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/platform-inventory-differences.json",
+      "sha256": "5dbc9cd50c8b3296732ee6042ed2a36639a75ed67553aada5251ebe30674acd7",
+      "bytes": 28478,
+      "allocatedBytes": 28672,
+      "mode": "0o600",
+      "mtimeNS": 1792528493430793124
+    },
+    "corrected-probe/platform-inventory-disposition.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/platform-inventory-disposition.json",
+      "sha256": "a4c9856b2a1928bb55d4b38d8eb6af7d11db5935d7da07fd91aa9d27acccacb9",
+      "bytes": 519,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528552107719618
+    },
+    "corrected-probe/preflight.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/preflight.json",
+      "sha256": "c5f2af8955cd4b2ab887fbafac0c4c7a695a88daea1c9f71f8f927209113068b",
+      "bytes": 6692,
+      "allocatedBytes": 8192,
+      "mode": "0o600",
+      "mtimeNS": 1792527913580803417
+    },
+    "corrected-probe/result-summary.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/result-summary.json",
+      "sha256": "75f893e8b5ebfc1cdf8706a961f17bf8d0f4cf640f9323552b93f3cc10c3c5d7",
+      "bytes": 1540,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528493431137319
+    },
+    "corrected-probe/reviewed-plan.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/reviewed-plan.json",
+      "sha256": "347e8b8a93483204ec39af313a7b7c95e818b0122e57d8f59674237102f8ba2b",
+      "bytes": 313,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527902668913458
+    },
+    "corrected-probe/runtime-metadata.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/runtime-metadata.json",
+      "sha256": "6c555e96e85ba544f361d232cd0a68e5cd4a666addea37dc696b060434767a5b",
+      "bytes": 9834,
+      "allocatedBytes": 12288,
+      "mode": "0o600",
+      "mtimeNS": 1792528118909085465
+    },
+    "corrected-probe/source-inputs.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/source-inputs.json",
+      "sha256": "d547c822b595f02f8a8ea2913c4ff6ae7f618cfd6bc52d40d2fe28f15a9dedce",
+      "bytes": 874071,
+      "allocatedBytes": 876544,
+      "mode": "0o600",
+      "mtimeNS": 1792527965595201219
+    },
+    "corrected-probe/summary-frontmatter-validation.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/summary-frontmatter-validation.json",
+      "sha256": "f104a6168939ad6aa9da33aa10d1f9429c71fc2ae03c85a9610c64a98bd206fa",
+      "bytes": 166,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528645301157782
+    },
+    "corrected-probe/summary-structure-validation.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/summary-structure-validation.json",
+      "sha256": "09675f99922264df10af6bae0d1e3ec466622d875509bcc2482b39cde267fbd2",
+      "bytes": 226,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792528645897887851
+    },
+    "corrected-probe/tempdir-control-inside.exit": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/tempdir-control-inside.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "bytes": 2,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527919693210084
+    },
+    "corrected-probe/tempdir-control-inside.identity": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/tempdir-control-inside.identity",
+      "sha256": "098adddb92e44169e055a9d3ce457bf6a6b682e70068e8c7686e47174c1578ac",
+      "bytes": 1124,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527919572832914
+    },
+    "corrected-probe/tempdir-control-inside.pid": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/tempdir-control-inside.pid",
+      "sha256": "c11e3f4837efde2441e23a7b9da02131f53bf59fddeb7147c4ab81afe400460f",
+      "bytes": 4,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527919445220146
+    },
+    "corrected-probe/tempdir-control-launch.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/tempdir-control-launch.json",
+      "sha256": "1d6cfca28e276eb23af45c8a29e8e5804efc39a47bbd9d191bc244820d130d62",
+      "bytes": 1839,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527914177411403
+    },
+    "corrected-probe/tempdir-control-process.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/tempdir-control-process.json",
+      "sha256": "45f13f4bdff4201870f79f98549fca21dd7b84aee72172df795490180d386ede",
+      "bytes": 9231,
+      "allocatedBytes": 12288,
+      "mode": "0o600",
+      "mtimeNS": 1792527920403303629
+    },
+    "corrected-probe/tempdir-control.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/tempdir-control.log",
+      "sha256": "e2ef8ca356f3700f8c28c6e3c292d8f4c26741074a3dc26f0815a1adc5900a5d",
+      "bytes": 308,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527914605346848
+    },
+    "corrected-probe/tempdir-control_test.go": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-probe/tempdir-control_test.go",
+      "sha256": "2eb836a9fe9d97533cd8b758992c694946faf80f5ba42a6907cb584eab34b71a",
+      "bytes": 1341,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527902669290504
+    },
+    "corrected-wait/bootstrap-ready.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/bootstrap-ready.log",
+      "sha256": "ee6acf4310bf1b6c6c4ff2ba029a5c3e8eb6dfc10f838c524a7d20c6c71a15ee",
+      "bytes": 108,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527583414378361
+    },
+    "corrected-wait/bootstrap-resume.sh": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/bootstrap-resume.sh",
+      "sha256": "bd42e1269832cf1916cadbda839ee35a06ff1408cc867785b84d052363b9526d",
+      "bytes": 874,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527560711208953
+    },
+    "corrected-wait/check-linux-waited.py": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/check-linux-waited.py",
+      "sha256": "211aaba3e13a4063e2a5d62e678624d294ba9404f317f389239f37fcb4560c24",
+      "bytes": 10247,
+      "allocatedBytes": 12288,
+      "mode": "0o600",
+      "mtimeNS": 1792527560711883193
+    },
+    "corrected-wait/execution.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/execution.log",
+      "sha256": "cd0628963969c278f8ed7d170fb132849914513d93e3feb3f8220e277793741e",
+      "bytes": 642,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527591486523298
+    },
+    "corrected-wait/format.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/format.log",
+      "sha256": "98f2299f327288f59b86926604be992ea9a8413f79de9f75aacb6cf7b84450b5",
+      "bytes": 602,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527583460131213
+    },
+    "corrected-wait/preflight.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/preflight.json",
+      "sha256": "6b1f1aaa4b8ddd4c263bc8aa0d46b79a7080280a9a28f116595a8b8cbec24076",
+      "bytes": 6687,
+      "allocatedBytes": 8192,
+      "mode": "0o600",
+      "mtimeNS": 1792527584630630644
+    },
+    "corrected-wait/reviewed-plan.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/reviewed-plan.json",
+      "sha256": "17a444e07fb2eafaed64d43d1633eb2639162564355d8d843fb321a258a81a4e",
+      "bytes": 319,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527560710880786
+    },
+    "corrected-wait/run-go-waited.sh": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/run-go-waited.sh",
+      "sha256": "4d368a145ece75142d8c0073451f4d092ba8bfc519ee82bfc7ae5367c166c5c4",
+      "bytes": 293,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527560711406628
+    },
+    "corrected-wait/tempdir-control-inside.exit": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/tempdir-control-inside.exit",
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "bytes": 2,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527590798061726
+    },
+    "corrected-wait/tempdir-control-inside.identity": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/tempdir-control-inside.identity",
+      "sha256": "25be30138232749e56a3c93ec49e647a2bfe6b6cc01b0add55d3f1a263337d5e",
+      "bytes": 1117,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527590692854281
+    },
+    "corrected-wait/tempdir-control-inside.pid": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/tempdir-control-inside.pid",
+      "sha256": "89e56b272669de11431602f3c77e560ecf6c61512fa8db5ac0006606e88d5282",
+      "bytes": 3,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527590580121592
+    },
+    "corrected-wait/tempdir-control-launch.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/tempdir-control-launch.json",
+      "sha256": "ff7bc5a0e06c58bb1d9f709a6db3c6ba1084032f0545fb1412af2f3f06489a31",
+      "bytes": 1823,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527585268018568
+    },
+    "corrected-wait/tempdir-control-process.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/tempdir-control-process.json",
+      "sha256": "da86babef2ebd66ec45aae18e3d6dcef30ba8d1156dd726127c5d83d7b0f0ae7",
+      "bytes": 9185,
+      "allocatedBytes": 12288,
+      "mode": "0o600",
+      "mtimeNS": 1792527591463839370
+    },
+    "corrected-wait/tempdir-control.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/corrected-wait/tempdir-control.log",
+      "sha256": "ff030182632e49f0955bc90b8fa806ef4270681a0c3d98b1f88ff52126f868df",
+      "bytes": 258,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527586672282520
+    },
+    "diagnosis.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/diagnosis.json",
+      "sha256": "82b693254f9aaed05087e586c3063801fefeae34c0d3febbe56c2b2f2c493d3d",
+      "bytes": 946,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527354686216101
+    },
+    "execution.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/execution.log",
+      "sha256": "2a2f76cae54d92383bd885390a1ff0849e5366cfa62a89081110de66c6b9df64",
+      "bytes": 1813,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527266518030787
+    },
+    "format.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/format.log",
+      "sha256": "98f2299f327288f59b86926604be992ea9a8413f79de9f75aacb6cf7b84450b5",
+      "bytes": 602,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527255974296144
+    },
+    "node.ext4": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/node.ext4",
+      "sha256": "7837a32b8eead134a9cbfa8a27dcb7b601008677f24e4b664b17fef7c2d81770",
+      "bytes": 6442450944,
+      "allocatedBytes": 2788970496,
+      "mode": "0o600",
+      "mtimeNS": 1792528543825036861
+    },
+    "preflight-source.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/preflight-source.json",
+      "sha256": "0a4bf71c3a5be33e7ab5a2043de5591d8173560724e54426f22502191522ef50",
+      "bytes": 4383,
+      "allocatedBytes": 8192,
+      "mode": "0o600",
+      "mtimeNS": 1792527113441846065
+    },
+    "preflight.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/preflight.json",
+      "sha256": "232500b66d1364d26ab48d5a04ee02de6b716bf3170c57bcadb73a15c710c84d",
+      "bytes": 6664,
+      "allocatedBytes": 8192,
+      "mode": "0o600",
+      "mtimeNS": 1792527256702057654
+    },
+    "restricted-bootstrap.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/restricted-bootstrap.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "allocatedBytes": 0,
+      "mode": "0o600",
+      "mtimeNS": 1792527143765571156
+    },
+    "restricted-state.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/restricted-state.json",
+      "sha256": "a02f7d793702a208d7ca991243df8861f15aa7fc50129acb7072a86e2e4a47b1",
+      "bytes": 225,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527143805180283
+    },
+    "result-summary.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/result-summary.json",
+      "sha256": "f8b3d2d8122da9248c392df70ed925c9a9720c6b5bdeabf53dce645f929fa647",
+      "bytes": 618,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527354685852943
+    },
+    "run-go.sh": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/run-go.sh",
+      "sha256": "d9536e22344734936500f98f198c523a85c2aa3b262743a45fe31cff2958bad5",
+      "bytes": 220,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527112551783123
+    },
+    "tempdir-control-inside.exit": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/tempdir-control-inside.exit",
+      "sha256": "85a0e6eb5530a682fa88345a5e7a144248f49e5b71b3eb587a9db5cd2957495a",
+      "bytes": 4,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527346989212056
+    },
+    "tempdir-control-inside.identity": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/tempdir-control-inside.identity",
+      "sha256": "c3bbc100cf8bfa9dd902cdf73fbef32b1e40ba37c45304d73c907d85b3b2b1fb",
+      "bytes": 1117,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527346988950792
+    },
+    "tempdir-control-inside.pid": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/tempdir-control-inside.pid",
+      "sha256": "913f5d1da2feaf4deeccc9e55cbb350a20f12b3f507e87be85dbb77fdd3cb9bc",
+      "bytes": 3,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527346988733312
+    },
+    "tempdir-control-launch.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/tempdir-control-launch.json",
+      "sha256": "ec00f4b532153dbc766d73231165914c96373052c81ea4516de12d0a5c6a79ea",
+      "bytes": 1781,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527257956943070
+    },
+    "tempdir-control-process.json": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/tempdir-control-process.json",
+      "sha256": "b831f29ec05f5fc007bbde2ef75eb68b3461b7d49d721e22593a8f0c60681e9b",
+      "bytes": 1668,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527347577912968
+    },
+    "tempdir-control.log": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/tempdir-control.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "allocatedBytes": 0,
+      "mode": "0o600",
+      "mtimeNS": 1792527257957126502
+    },
+    "tempdir-control_test.go": {
+      "path": "/tmp/tide-linux-race-20261020-m9s/tempdir-control_test.go",
+      "sha256": "2473bf562223ee02162aaa85963336c7bc25e3d373c1ee9b4fcf154448102025",
+      "bytes": 1110,
+      "allocatedBytes": 4096,
+      "mode": "0o600",
+      "mtimeNS": 1792527246194226671
+    }
+  },
+  "limits": [
+    "Linux full inventories and both complete race groups NOT RUN after prerequisite failure",
+    "No RequestedAt phase boundary was measured; whole-test31.09s is not post-request interval",
+    "Darwin full-group failures/timeouts and isolated profiled PASS remain preserved",
+    "No data-race report in one failing test does not establish full race cleanliness",
+    "A01-A19, different-depth concurrency, browser/session/growing streams/accessibility and representative coding remain open"
+  ]
+}

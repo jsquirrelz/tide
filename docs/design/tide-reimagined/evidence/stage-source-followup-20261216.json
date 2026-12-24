@@ -1,0 +1,46 @@
+{
+  "source": "b9618d94",
+  "scope": "Isolated envtest API server. The other 73 specs were filtered out.",
+  "labels": "stage-topology || stage-approval || stage-import",
+  "elapsedSeconds": 128.805,
+  "cases": [
+    "Stage import reviews before create and retains the legacy source and financial history [envtest, stage-import]",
+    "Stage dependency admission prepares an independent check for supplied no-work with pinned Project evidence [envtest, stage-topology]",
+    "Stage dependency admission requires the current child seal for a sibling plan before recording a planner attempt [envtest, stage-topology]",
+    "Stage dependency admission refuses an actual replaced UID while allowing the new target at the same name [envtest, stage-topology]",
+    "Stage dependency admission does not adopt or overwrite another Project's same-name child on replay [envtest, stage-topology]",
+    "Stage dependency admission rejects an expanded cycle in a pending explicit root batch and seals the original edges on restart [envtest, stage-topology]",
+    "Concurrent Stage admission one remaining Stage slot [envtest, stage-topology]",
+    "Concurrent Stage admission two remaining Task slots [envtest, stage-topology]",
+    "Concurrent Stage admission one expanded execution edge [envtest, stage-topology]",
+    "Stage approval lists ambiguous candidates and authorizes only the reviewed Stage snapshot [envtest, stage-approval]"
+  ],
+  "exit": 0,
+  "logSHA256": "cf918a5e7be2f0d6666ff3f56bf7bf5964165296670bb3cfd8050bd0115c5304",
+  "dashboard": "2d8d0440",
+  "checks": {
+    "test": {
+      "exit": 0,
+      "logSHA256": "8a466dfaef24975ea182ca2752ae55db015b4497f77ffe6246f89995d8972f1d"
+    },
+    "verify-test-tiers": {
+      "exit": 0,
+      "logSHA256": "d72ff0cd7fe4744787948a8c8b1fb8fc5922dd309d8cf539994bd443f63adefe"
+    },
+    "lint": {
+      "exit": 0,
+      "logSHA256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4"
+    },
+    "lint-fix": {
+      "exit": 0,
+      "logSHA256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea"
+    }
+  },
+  "outcomeVerifier": {
+    "source": "0388eef0",
+    "red": "Both prompt checks failed on the earlier verifier.",
+    "redLogSHA256": "efbf5d4129c3ca071a1516f353e23f0c7728d10931706eb515c3ae006d19a95f",
+    "greenLogSHA256": "bb452229393cfe2aff44eecce4854683075efe5830d32dafe343dc59c11e9669",
+    "result": "76 passed in 30.05s"
+  }
+}

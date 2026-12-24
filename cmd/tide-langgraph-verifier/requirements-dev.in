@@ -6,7 +6,7 @@
 pytest==9.1.1
 
 # datamodel-code-generator==0.71.0 drives scripts/gen_models.py, which
-# generates the Milestone/Phase/Plan/Task/Wave Pydantic spec models from
+# generates the Stage planner's StagePlannerEmission Pydantic model from
 # config/crd/bases/*.yaml (Phase 57 D-12 — zero hand-mirror drift). Dev-only:
 # never in requirements.in, never in the shipped image. Slopchecked before
 # adding (2026-07-24, 57-RESEARCH.md Package Legitimacy Audit):

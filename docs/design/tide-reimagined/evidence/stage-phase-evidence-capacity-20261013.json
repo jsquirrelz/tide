@@ -1,0 +1,972 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-19",
+  "plannedArtifactDate": "2026-10-13",
+  "quickTask": "261013-582",
+  "status": "OFFLINE_RECEIVER_DELIVERED_HISTORICAL_PROOF_PARTIAL",
+  "full_goal_complete": false,
+  "requirements_completed": [],
+  "task1": "PARTIAL_HISTORICAL_ARCHIVE_PREDICATE_PROOF_MISSING",
+  "task2": "INDEPENDENT_SCOPED_DELIVERY",
+  "runtime_quota_cluster_actions": "NOT_RUN",
+  "cpu_approval_ready": false,
+  "source": {
+    "head": "1d845900b87b72bd68fcb1dc6a0c0b87348a53c9",
+    "sourceCommit": null,
+    "productionChanged": false,
+    "sourceMergeCommit": null
+  },
+  "qualification": {
+    "date": "2026-10-19",
+    "status": "OFFLINE_RECEIVER_QUALIFIED_HISTORICAL_REHYDRATION_MISSING",
+    "fullGoalComplete": false,
+    "requirementsCompleted": [],
+    "initialActualRedBeforeImplementation": {
+      "actualExit": 1,
+      "testsRan": 1,
+      "unsafeBytesWritten": 2048,
+      "offlineAllowanceBytes": 1024,
+      "rawSource": "Exposed tool result transcribed; raw equivalent replay retained separately"
+    },
+    "rawUnsafeReplay": {
+      "name": "lock-fixed-unsafe-red-raw-replay",
+      "argv": [
+        "/usr/bin/python3",
+        "-S",
+        "-B",
+        "-c",
+        "import sys,importlib.util,unittest; spec=importlib.util.spec_from_file_location('phase_evidence',sys.argv[1]); m=importlib.util.module_from_spec(spec);sys.modules['phase_evidence']=m;spec.loader.exec_module(m);import test_phase_evidence;unittest.main(module=test_phase_evidence,argv=['qualification','GuardDiscrimination'],verbosity=2)",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/unsafe_emulation.py"
+      ],
+      "pid": 99838,
+      "startedUTC": 1792400572.343104,
+      "wallSeconds": 0.400676395,
+      "actualExit": 1,
+      "timeout": false,
+      "testsRan": 1,
+      "inputSHA256AtLaunch": {
+        "/tmp/tide-phase-evidence-capacity-20261013/run_qualification.py": "f0927203512e290365094949354efd9961a7211ec6679e5dbb7b7eef7ffc0143",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/phase_evidence.py": "cbabab490b650b803dc449aa9b5bfa315da6ffb4763ec7a526f517a1a33e33b8",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py": "298f9d43950e7287190f24adddc1f6de88c6715b8765547f8b5d86b7b920cfbb",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/unsafe_emulation.py": "e5b2c06422e09e66a44c41c537336af33647b5d42480512325bf3e06e79b0944"
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "95686db2bc8c3583417287e1160056a11628574d84ba72b4e371c56bda64eb04",
+      "expectedExit": 1,
+      "nestedUnwaitableChildren": "UNKNOWN; no descendant census"
+    },
+    "finalGreen": {
+      "name": "lock-fixed-green-final",
+      "argv": [
+        "/usr/bin/python3",
+        "-S",
+        "-B",
+        "-m",
+        "unittest",
+        "-v",
+        "test_phase_evidence"
+      ],
+      "pid": 99840,
+      "startedUTC": 1792400572.761645,
+      "wallSeconds": 31.529823918,
+      "actualExit": 0,
+      "timeout": false,
+      "testsRan": 34,
+      "inputSHA256AtLaunch": {
+        "/tmp/tide-phase-evidence-capacity-20261013/run_qualification.py": "f0927203512e290365094949354efd9961a7211ec6679e5dbb7b7eef7ffc0143",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/phase_evidence.py": "cbabab490b650b803dc449aa9b5bfa315da6ffb4763ec7a526f517a1a33e33b8",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py": "298f9d43950e7287190f24adddc1f6de88c6715b8765547f8b5d86b7b920cfbb",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/unsafe_emulation.py": "e5b2c06422e09e66a44c41c537336af33647b5d42480512325bf3e06e79b0944"
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "af4c2363b7c624124e35136f220220fffd4028f21cb1666f3c2fb1872a233153",
+      "expectedExit": 0,
+      "nestedUnwaitableChildren": "UNKNOWN; no descendant census"
+    },
+    "restoredUnsafeRed": {
+      "name": "lock-fixed-restored-unsafe-red",
+      "argv": [
+        "/usr/bin/python3",
+        "-S",
+        "-B",
+        "-c",
+        "import sys,importlib.util,unittest; spec=importlib.util.spec_from_file_location('phase_evidence',sys.argv[1]); m=importlib.util.module_from_spec(spec);sys.modules['phase_evidence']=m;spec.loader.exec_module(m);import test_phase_evidence;unittest.main(module=test_phase_evidence,argv=['qualification','GuardDiscrimination'],verbosity=2)",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/restored_unsafe.py"
+      ],
+      "pid": 99930,
+      "startedUTC": 1792400604.3442822,
+      "wallSeconds": 0.6378796959999988,
+      "actualExit": 1,
+      "timeout": false,
+      "testsRan": 1,
+      "inputSHA256AtLaunch": {
+        "/tmp/tide-phase-evidence-capacity-20261013/run_qualification.py": "f0927203512e290365094949354efd9961a7211ec6679e5dbb7b7eef7ffc0143",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/phase_evidence.py": "cbabab490b650b803dc449aa9b5bfa315da6ffb4763ec7a526f517a1a33e33b8",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py": "298f9d43950e7287190f24adddc1f6de88c6715b8765547f8b5d86b7b920cfbb",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/unsafe_emulation.py": "e5b2c06422e09e66a44c41c537336af33647b5d42480512325bf3e06e79b0944"
+      },
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "214b7d4330d2dcbfa481783e17586d7c5334161d82d13452a424453436c115aa",
+      "expectedExit": 1,
+      "nestedUnwaitableChildren": "UNKNOWN; no descendant census"
+    },
+    "restoredUnsafeOvershootBytes": 1025,
+    "firstGreenObserved": {
+      "actualExit": 0,
+      "testsRan": 26,
+      "seconds": 3.501,
+      "rawSource": "Exposed tool output; final31-test raw run separately retained"
+    },
+    "syntheticByteProof": {
+      "sourceClass": "NEW_SYNTHETIC_NATIVE_LIKE_TAR_NOT_HISTORICAL",
+      "archiveBytes": 10240,
+      "wholeSHA256": "de4f593ea1d7ed18f5aeb1361f9679d455e3c940a53bdf4204cbdc6add2f6d2f",
+      "rehydratedSHA256": "de4f593ea1d7ed18f5aeb1361f9679d455e3c940a53bdf4204cbdc6add2f6d2f",
+      "wholeBytesEqual": true,
+      "independentMembersExact": [
+        {
+          "name": "repo.git/HEAD",
+          "type": "file",
+          "bytes": 21,
+          "sha256": "28d25bf82af4c0e2b72f50959b2beb859e3e60b9630a5e8c603dad4ddb2b6e80"
+        },
+        {
+          "name": "repo.git/refs/heads/main",
+          "type": "file",
+          "bytes": 41,
+          "sha256": "0e4f6f5ffe8ab285266465bd48989e24fae411b9a759de839aee5dcab192beb7"
+        },
+        {
+          "name": "repo.git/config",
+          "type": "file",
+          "bytes": 20,
+          "sha256": "440814daed7899832c56852a9ef9d0cbca2aa551a9a057582f8b2298acb6c3b2"
+        },
+        {
+          "name": "repo.git/objects/aa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "type": "file",
+          "bytes": 2090,
+          "sha256": "2751acccf7235b0633f69f0b1f542e0fda6a76495eb490ea14c157fdce5c3e7b"
+        }
+      ],
+      "phaseIDsDistinct": true,
+      "firstUniqueChunks": 7,
+      "secondUniqueChunks": 7,
+      "newChunksForSecondPhase": 0,
+      "twoManifestIdentities": 2,
+      "nativeAuthorityAcceptanceClaim": false,
+      "historicalOriginalArchiveAvailable": false,
+      "historicalByteRehydrationQualification": "MISSING"
+    },
+    "constants": {
+      "archiveBytes": 2147483648,
+      "captures": 128,
+      "members": 100000,
+      "expandedBytes": 2147483648,
+      "observerSeconds": 2400,
+      "fullRoleMinimum": 14,
+      "roleMaximumInvented": false
+    },
+    "originalRawResultAndPhaseArchiveAndPredicateSource": "MISSING after six-day gap; no reauthentication or historical equality claim",
+    "mutationRuntimeQuotaSourceTests": "NOT_RUN",
+    "remainingGaps": [
+      "Original existing-archive rehydration and original predicate-source equivalence MISSING",
+      "Future full generative footprint and guest/cache capacity unproven",
+      "Effective configured invariants and operational producer lifecycle/observer equivalence unqualified",
+      "Different-depth accepted concurrency/full native history/finance/browser/coding remain open"
+    ],
+    "elapsedSeconds": 33.951618909835815,
+    "prototypeLogicalBytesNow": 483249,
+    "limits": [
+      "Generic receive(stream) assumes bounded read callbacks; receive_fd adapter bounds pipe waits, caller owns producer shutdown",
+      "reconstruct(out) permits in-memory/nonfilesystem sinks; disk callers must use reconstruct_file for pre-write gates",
+      "Private single-owner directory plus cooperative flock; no hostile same-UID filesystem race or atomic reservation against unrelated writers",
+      "Atomic manifest name visibility, not a claim of power-loss durability",
+      "Published unreferenced chunks retained on refusal; no garbage collection of shared/referenced chunks",
+      "Additional duplicate-name and tar-end-padding validation is stricter; unavailable original predicate source prevents equivalence claim"
+    ]
+  },
+  "lockCorrection": {
+    "red": {
+      "name": "lock-red",
+      "argv": [
+        "/usr/bin/python3",
+        "-S",
+        "-B",
+        "-m",
+        "unittest",
+        "-v",
+        "test_phase_evidence.ReceiverTests.test_held_independent_lock_honors_receiver_deadline",
+        "test_phase_evidence.ReceiverTests.test_held_independent_lock_honors_cancellation"
+      ],
+      "pid": 99676,
+      "actualWaitExit": 1,
+      "wallSeconds": 1.352929264,
+      "outerProcessTimeout": false,
+      "launchInputSHA256": {
+        "/tmp/tide-phase-evidence-capacity-20261013/run_lock_check.py": "d819ede1e772f66ce8c3e333de6bf7a50a6eb6c8a2937944f69aa3658d091195",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/phase_evidence.py": "197f8443082de7ee760a9bf61f0f1c3b4f28cd967266f4828c48e7b0c1bf8e86",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py": "298f9d43950e7287190f24adddc1f6de88c6715b8765547f8b5d86b7b920cfbb"
+      },
+      "testsRan": 2,
+      "expectedExit": 1,
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "cef88e8fb14fd394bc7b6354013c5178832d8cb60f3b65ff426eb98f34ce2d0f"
+    },
+    "focusedGreen": {
+      "name": "lock-green",
+      "argv": [
+        "/usr/bin/python3",
+        "-S",
+        "-B",
+        "-m",
+        "unittest",
+        "-v",
+        "test_phase_evidence.ReceiverTests.test_held_independent_lock_honors_receiver_deadline",
+        "test_phase_evidence.ReceiverTests.test_held_independent_lock_honors_cancellation"
+      ],
+      "pid": 99778,
+      "actualWaitExit": 0,
+      "wallSeconds": 1.470646997,
+      "outerProcessTimeout": false,
+      "launchInputSHA256": {
+        "/tmp/tide-phase-evidence-capacity-20261013/run_lock_check.py": "d819ede1e772f66ce8c3e333de6bf7a50a6eb6c8a2937944f69aa3658d091195",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/phase_evidence.py": "cbabab490b650b803dc449aa9b5bfa315da6ffb4763ec7a526f517a1a33e33b8",
+        "/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py": "298f9d43950e7287190f24adddc1f6de88c6715b8765547f8b5d86b7b920cfbb"
+      },
+      "testsRan": 2,
+      "expectedExit": 0,
+      "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSHA256": "641945c3d7e13d42fe8ca16ea98eb92b0ee978753941ba0b26adf46c4a1ed74f"
+    },
+    "fullGreenTests": 34,
+    "restoredArchiveGuardRedStillFails": true,
+    "syntheticByteProofRerun": true,
+    "historicalMissingScopeUnchanged": true
+  },
+  "parentReview": {
+    "date": "2026-10-19",
+    "counts": {
+      "handoff": 7,
+      "proof": 140,
+      "inputs": 15,
+      "tools": 3,
+      "modules": 55,
+      "superseded": 4
+    },
+    "actualRawTestOutcomes": [
+      {
+        "surface": "rawUnsafeReplay",
+        "count": 1,
+        "actualExit": 1
+      },
+      {
+        "surface": "finalGreen",
+        "count": 34,
+        "actualExit": 0
+      },
+      {
+        "surface": "restoredUnsafeRed",
+        "count": 1,
+        "actualExit": 1
+      },
+      {
+        "surface": "lock-red",
+        "count": 2,
+        "actualExit": 1
+      },
+      {
+        "surface": "lock-focusedGreen",
+        "count": 2,
+        "actualExit": 0
+      }
+    ],
+    "syntheticArchiveBytes": 10240,
+    "fourRegularMemberHashesAndRawBytesExact": true,
+    "twoPhaseMetadataIdentitiesExact": true,
+    "currentProtectedFieldsExact": true,
+    "sourceHeadTreeExact": true,
+    "logicalBytesObserved": 508278,
+    "allocatedBytesObserved": 819200,
+    "hostAvailableBytes": 28902658048,
+    "prototypeBudgetBytes": 67108864,
+    "originalSummaryRescueSHA256": "b31c393f394c7d050e05e4c4b8f35163260b5158cb8b3d60882d64669100288c",
+    "originalManifestBytes": "MISSING; reconstructed four-field values verified against current Git",
+    "historicalRawRuntimeArchivePredicateProof": "MISSING; not reconstructed",
+    "parentCodeReviewFoundAndCorrected": "Blocking publication lock ignored deadline/cancellation; nonblocking fix has discriminating two-test RED/GREEN",
+    "limits": [
+      "Generic receive(stream) assumes bounded read callbacks; receive_fd adapter bounds pipe waits, caller owns producer shutdown",
+      "reconstruct(out) permits in-memory/nonfilesystem sinks; disk callers must use reconstruct_file for pre-write gates",
+      "Private single-owner directory plus cooperative flock; no hostile same-UID filesystem race or atomic reservation against unrelated writers",
+      "Atomic manifest name visibility, not a claim of power-loss durability",
+      "Published unreferenced chunks retained on refusal; no garbage collection of shared/referenced chunks",
+      "Additional duplicate-name and tar-end-padding validation is stricter; unavailable original predicate source prevents equivalence claim",
+      "System libraries/OS SDK not separately hashed",
+      "Per-test-process full Python stdlib closure not separately enumerated",
+      "No new whole repository/image/compiler qualification"
+    ],
+    "fullGoalComplete": false,
+    "requirementsCompleted": []
+  },
+  "ownedCleanup": {
+    "actualExit": 0,
+    "seconds": 3.3895267430000002,
+    "payload": {
+      "ok": true,
+      "plan": {
+        "action": "cleanup_wave",
+        "discovery": "manifest",
+        "reason": "manifest_entries_present",
+        "entries": 1
+      },
+      "result": {
+        "ok": true,
+        "action": "cleanup_wave",
+        "reason": "ok",
+        "entries": [
+          {
+            "agent_id": "/root/gsd_3cm_executor",
+            "worktree_path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-582-executor",
+            "branch": "worktree-agent-261013-582-executor",
+            "expected_base": "1d845900b87b72bd68fcb1dc6a0c0b87348a53c9",
+            "status": "merged_removed",
+            "reason": "ok",
+            "stderr": ""
+          }
+        ],
+        "pending": []
+      }
+    },
+    "headBefore": "1d845900b87b72bd68fcb1dc6a0c0b87348a53c9",
+    "headAfter": "1d845900b87b72bd68fcb1dc6a0c0b87348a53c9",
+    "newCommit": false,
+    "sourceMergeCommit": null,
+    "manifestSHA256": "90632167f0a7f96613f3bb2703a9d47be7620090e31fd7ae5699ebdca079c3f7",
+    "manifestOriginalBytes": false,
+    "manifestProvenance": "Reconstructed previously recorded original four fields; current path/branch/base/clean ownership verified",
+    "ownedPathBranchRegistrationAbsent": true,
+    "threeUnrelatedHeadsExact": true,
+    "rescuedSummarySHA256": "b31c393f394c7d050e05e4c4b8f35163260b5158cb8b3d60882d64669100288c"
+  },
+  "executorArtifactHashes": [
+    {
+      "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-582-executor/.planning/quick/261013-582-correct-fresh-qualification-phase-eviden/261013-582-SUMMARY.md",
+      "sha256": "b31c393f394c7d050e05e4c4b8f35163260b5158cb8b3d60882d64669100288c",
+      "bytes": 10468
+    },
+    {
+      "path": "/tmp/tide-phase-evidence-capacity-20261013/executor-proof-manifest.json",
+      "sha256": "9f6570ba8ae2689fd26454d1b285434456c85177efbddf71974f18db7ce0ec95",
+      "bytes": 33758
+    },
+    {
+      "path": "/tmp/tide-phase-evidence-capacity-20261013/executor-input-manifest.json",
+      "sha256": "e5fed75457f214033598d921415e918e14eec3b5bed1a12a930b3bb172809684",
+      "bytes": 17806
+    },
+    {
+      "path": "/tmp/tide-phase-evidence-capacity-20261013/executor-process-manifest.json",
+      "sha256": "9be679b3110c610f37f81149a5a6912e7a0482814e2a5847e5aa8c9f345e6a27",
+      "bytes": 4366
+    },
+    {
+      "path": "/tmp/tide-phase-evidence-capacity-20261013/executor-qualification.json",
+      "sha256": "100575bc5aff51192102e2ce5bf88c59e86fd2c251fc025ac06b8ca333a8417d",
+      "bytes": 8192
+    },
+    {
+      "path": "/tmp/tide-phase-evidence-capacity-20261013/prepared/phase_evidence.py",
+      "sha256": "cbabab490b650b803dc449aa9b5bfa315da6ffb4763ec7a526f517a1a33e33b8",
+      "bytes": 14226
+    },
+    {
+      "path": "/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py",
+      "sha256": "298f9d43950e7287190f24adddc1f6de88c6715b8765547f8b5d86b7b920cfbb",
+      "bytes": 13605
+    }
+  ],
+  "supersededProofs": [
+    {
+      "path": "/tmp/tide-phase-evidence-capacity-20261013/superseded-lock-fix/261013-582-SUMMARY.md.d3e3bcb9172d050069050055571e2cb0e4dde4fa7237f0a982075fe75c340b2e",
+      "sha256": "d3e3bcb9172d050069050055571e2cb0e4dde4fa7237f0a982075fe75c340b2e"
+    },
+    {
+      "path": "/tmp/tide-phase-evidence-capacity-20261013/superseded-lock-fix/executor-handoff.json.01db69b79a8d5885064dcc54ada6973a1fc6a00b0f1275d6929ebfddfc239cc0",
+      "sha256": "01db69b79a8d5885064dcc54ada6973a1fc6a00b0f1275d6929ebfddfc239cc0"
+    },
+    {
+      "path": "/tmp/tide-phase-evidence-capacity-20261013/superseded-lock-fix/executor-input-manifest.json.5f151e3730d680b92bff466388f4a45ab9c2a45d6cba617f15ca909563312644",
+      "sha256": "5f151e3730d680b92bff466388f4a45ab9c2a45d6cba617f15ca909563312644"
+    },
+    {
+      "path": "/tmp/tide-phase-evidence-capacity-20261013/superseded-lock-fix/executor-proof-manifest.json.d511e05b9bf902f4f294f1de0d3a3dbfb9dfc5a4a795c25d4ee7389040ef4979",
+      "sha256": "d511e05b9bf902f4f294f1de0d3a3dbfb9dfc5a4a795c25d4ee7389040ef4979"
+    }
+  ],
+  "inputLimits": {
+    "sourceHead": "1d845900b87b72bd68fcb1dc6a0c0b87348a53c9",
+    "sourceTree": "0887519f72a343ddd41b988c79ad20b8a0f4e24c",
+    "inputs": [
+      {
+        "path": "/tmp/tide-phase-evidence-capacity-20261013/prepared/phase_evidence.py",
+        "sha256": "cbabab490b650b803dc449aa9b5bfa315da6ffb4763ec7a526f517a1a33e33b8",
+        "bytes": 14226
+      },
+      {
+        "path": "/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py",
+        "sha256": "298f9d43950e7287190f24adddc1f6de88c6715b8765547f8b5d86b7b920cfbb",
+        "bytes": 13605
+      },
+      {
+        "path": "/tmp/tide-phase-evidence-capacity-20261013/prepared/unsafe_emulation.py",
+        "sha256": "e5b2c06422e09e66a44c41c537336af33647b5d42480512325bf3e06e79b0944",
+        "bytes": 696
+      },
+      {
+        "path": "/tmp/tide-phase-evidence-capacity-20261013/prepared/restored_unsafe.py",
+        "sha256": "1877f3c051126ee6c2f16182530bbb7b4d421b2dcb5e77eba2a915802852ecf2",
+        "bytes": 14261
+      },
+      {
+        "path": "/tmp/tide-phase-evidence-capacity-20261013/run_qualification.py",
+        "sha256": "f0927203512e290365094949354efd9961a7211ec6679e5dbb7b7eef7ffc0143",
+        "bytes": 8220
+      },
+      {
+        "path": "/tmp/tide-phase-evidence-capacity-20261013/run_lock_check.py",
+        "sha256": "d819ede1e772f66ce8c3e333de6bf7a50a6eb6c8a2937944f69aa3658d091195",
+        "bytes": 1697
+      },
+      {
+        "path": "/tmp/tide-phase-evidence-capacity-20261013/finish_handoff.py",
+        "sha256": "ecb036deebd317f9533e6221a5dce0d7a0bd501807b501a5b0e38b4be6bf57da",
+        "bytes": 11384
+      },
+      {
+        "path": "/tmp/tide-phase-evidence-capacity-20261013/parent-resume.json",
+        "sha256": "a20dd06bfc5dca9e644cfc2bd827b450629a23389e03c2b93ea7b6d7f08461f4",
+        "bytes": 808
+      },
+      {
+        "path": "/tmp/tide-phase-evidence-capacity-20261013/parent-resumed-protected-before.json",
+        "sha256": "5e90da09bbbd4ab3647f093855d7ca38c7d79dccf69dbbe7cc4fa12b18d83aa9",
+        "bytes": 2325
+      },
+      {
+        "path": "/tmp/tide-phase-evidence-capacity-20261013/owned-worktree-manifest-reconstructed.json",
+        "sha256": "90632167f0a7f96613f3bb2703a9d47be7620090e31fd7ae5699ebdca079c3f7",
+        "bytes": 299
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-582-executor/.planning/quick/261013-582-correct-fresh-qualification-phase-eviden/261013-582-PLAN.md",
+        "sha256": "56d5010ea28199627ef423ce7d3c2f05de767831462d5cc3a46ae9158ffe3656",
+        "bytes": 18288
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-582-executor/AGENTS.md",
+        "sha256": "9eaedcbf959cdd3c8552d914d55c8632769cafc24ca20d5d25129a839bcc97fc",
+        "bytes": 13076
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-582-executor/CLAUDE.md",
+        "sha256": "fb4b1c117b3287083a3d8d7a3d419aed9c8f1f471c7f9982604dc99199d06715",
+        "bytes": 28163
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-582-executor/docs/design/tide-reimagined/evidence/stage-cpu-comparison-preparation-20261013.json",
+        "sha256": "d23e8b5775c601f59aa5fc4b79e5b1c407709597f55f6447bedbdd517c0a6053",
+        "bytes": 63775
+      },
+      {
+        "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-582-executor/docs/design/tide-reimagined/evidence/stage-expiry-condition-candidate-runtime-20261013.json",
+        "sha256": "669941d02c55a8935392409da02a71843738ee4abdfec0c4d812862c895dca3c",
+        "bytes": 131085
+      }
+    ],
+    "hostTools": [
+      {
+        "path": "/usr/bin/python3",
+        "sha256": "44a68ddc1983d6cff3fd35ba3f9ba5f82004216f1dcde69892b3d1b06e408698",
+        "resolved": "/usr/bin/python3"
+      },
+      {
+        "path": "/usr/local/bin/git",
+        "sha256": "09e1782f419a8f07530544fbdaca50a8c252c595b43fec9a0669e82478a17f17",
+        "resolved": "/usr/local/Cellar/git/2.49.0/bin/git"
+      },
+      {
+        "path": "/Users/justinsearles/.local/bin/gsd-sdk",
+        "sha256": "b40d8c647fc60da395cda6c5f0a1f99dedbc92af0ee8b82c09b843b8fedd1d52",
+        "resolved": "/usr/local/lib/node_modules/get-shit-done-cc/bin/gsd-sdk.js"
+      }
+    ],
+    "closureHelperLoadedModules": [
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_bootlocale.py",
+        "sha256": "864f1172268fbc54a6e8ed66ba1158cae8c1707517ff36c1734a97bb3d0e7f21"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_collections_abc.py",
+        "sha256": "b48bf9fb41a1712a7e179c095d6dc871d84c5da2f651d35e91cc4a7c230ce60f"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_weakrefset.py",
+        "sha256": "07f242a104934c6a6269ea0db05c15ad8059600b5ddff79e92fcc0118ce37491"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/abc.py",
+        "sha256": "937d73a33adba6b015171e0e2670ec4ddfe155e36f9ab4bf711853d3b7df6419"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/codecs.py",
+        "sha256": "8c88dc3fa4a2b85759c8c5394dce9c0a5248e99ea85fc57f42d7372da0e69256"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/collections/__init__.py",
+        "sha256": "0521f8084998b03f29317872a35531adea4708b32b0ebd4cfdf8e178a93dba76"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/collections/abc.py",
+        "sha256": "48b5761c03a85a6ce56f5cdbded1c909133da568f3c61369cff128118706f35f"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/contextlib.py",
+        "sha256": "dd570a85645667f767f4733e90801e77d3f8980a71fe6341255e8336de1a583b"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/copyreg.py",
+        "sha256": "55c1fa8ee6e89eb8645441d5fc1e215c5ec95d8fce218107d3f9d9e25ca31a2d"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/encodings/__init__.py",
+        "sha256": "4776cea7e37975dbfcb71198a22e16af3ac78e6f4337b59ce0631c7e0cc1430a"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/encodings/aliases.py",
+        "sha256": "6fdcc49ba23a0203ae6cf28e608f8e6297d7c4d77d52e651db3cb49b9564c6d2"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/encodings/cp437.py",
+        "sha256": "5c2a5015cd36cf7f561269f33dec4c323093d3d88b0673969accdabdcb9ce2cb"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/encodings/latin_1.py",
+        "sha256": "b75503e532a27c636477396c855209ff5f3036536d2a4bede0a576c89382b60c"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/encodings/utf_8.py",
+        "sha256": "ba0cac060269583523ca9506473a755203037c57d466a11aa89a30a5f6756f3d"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/enum.py",
+        "sha256": "1fbc8192d68b50b55169e391ef02ade61be803e61665ca65de1c43051d6b7b10"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/fnmatch.py",
+        "sha256": "10aac42dbd125cb1bf952c9528e43511671d5756616c0f75f6a8f527ac936fc7"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/functools.py",
+        "sha256": "7bddb80d53e7e9b0bf0d0527b8957911ca9aa3fa931f75525f122b1dc09504a5"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/genericpath.py",
+        "sha256": "9d58ad64056a89f12258a62596c2073cd9e52b459dde152f710edc0cffcd865b"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/hashlib.py",
+        "sha256": "a25e6f24d6ae5b5205844e2717f3d6dbeda005c1afeaf4d450b4f2c363a3d34a"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/heapq.py",
+        "sha256": "0351667ed3afd3310ebd353526824d6f6f34d641ef0a785552c6893b7f95fdf3"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/io.py",
+        "sha256": "01907eff5e1a17d37e967b4d6d1bd2230e03d30f56cc1a1384a14dd77be5ff60"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/__init__.py",
+        "sha256": "332fabb72a4a1ed02c9207a7619ab339dac8f0b6862e16f6499147121b302a27"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/decoder.py",
+        "sha256": "079f7a25863c18fc9a9abc59735d684535b9deaafc08acda416997784b78e9c5"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/encoder.py",
+        "sha256": "cdb1eb54c453f672c56caf00c02ace80c97fb48121c4af734b7c4123ceb1fb3d"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/scanner.py",
+        "sha256": "8604d9d03786d0d509abb49e9f069337278ea988c244069ae8ca2c89acc2cb08"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/keyword.py",
+        "sha256": "22997a4c432a03c3ec9b91d0c20be3d59648fd22c6f1251c6d071fd3f32b7308"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/lib-dynload/_blake2.cpython-39-darwin.so",
+        "sha256": "7dfb02b086119205351fac2afddd3f6696817a8c92aca637a969f074a84b5ddc"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/lib-dynload/_hashlib.cpython-39-darwin.so",
+        "sha256": "879ea90204f88c169d589b9fdece5c234f72f8d8a4f70076d3ddac61d44198ed"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/lib-dynload/_heapq.cpython-39-darwin.so",
+        "sha256": "69b285874ded8ce8aec9a9573194ea984d605653cb6436bfc7ff0bb8a7daba96"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/lib-dynload/_json.cpython-39-darwin.so",
+        "sha256": "92f7ad9e3d1a002fcf5fa4f2cdca2d1c9d68de95f4ec80f52d7f31ec06125e7c"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/lib-dynload/_posixsubprocess.cpython-39-darwin.so",
+        "sha256": "98ed74f231772cdc4b30df97c7e063d7cb141bac95b9c1696fd3e1a6f07e5297"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/lib-dynload/_sha3.cpython-39-darwin.so",
+        "sha256": "1fb483ed25514ce0ebf3ed4ef7fc7124c9b776c0bfd5e5ea780e34d864efe295"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/lib-dynload/grp.cpython-39-darwin.so",
+        "sha256": "d15663ad14b0dc269f9ea42982e84cccfa8f196ffe6f7fbb4267faab08be789a"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/lib-dynload/math.cpython-39-darwin.so",
+        "sha256": "b579e66f634e6b734deaec943c052fda58d8449db6363f15693c1ff676903c05"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/lib-dynload/select.cpython-39-darwin.so",
+        "sha256": "b659312553935524ab0b18110a7bcb37cc89a76aff2eb0657a6b29265b01fc33"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/ntpath.py",
+        "sha256": "d4dad66e55873f0649884f723271da7ab3efb6b7ffc55c02f6d231d377552950"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/operator.py",
+        "sha256": "eb0193353c7be76c92fc55123129b2f4cc92ab27fbcfedb140f2404c8774b63d"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/os.py",
+        "sha256": "8dbe2d2e9f228747cacbbcc6758721e794b652e5c22b6224cb07e303ebbc620d"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/pathlib.py",
+        "sha256": "6b33d2d55c09aa9c607a528003ed8fe154894afaa977ec554e0a858240412b72"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/posixpath.py",
+        "sha256": "f1b267bec4f8d29b2aadf21d019bf6e0935ab1c2c6c9ec0981cb7c54191be986"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/re.py",
+        "sha256": "4326ef93e3cf336c06523426187dce705c12f9fdc0a562a7cd00ab1739b14c2d"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/reprlib.py",
+        "sha256": "dc786fbc528e10bc6ea3c1fa84e4178e85c4f3c9b937a4b191546aec317e9cb9"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/selectors.py",
+        "sha256": "b16e673c110fd6a362414308ef73ffc3c15125c87361333b309791735931040d"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/signal.py",
+        "sha256": "4ebf461c99cf469e2ac22f6076040c6d16eeef0130a42a13a6ff7fe6cbe4ae6a"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/sre_compile.py",
+        "sha256": "b56ae9cd5b1e4e73ca4a6a726c46f5c95e164ca89c0271cc9fcb96e22a464c12"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/sre_constants.py",
+        "sha256": "476cd69325e5ec4fd85a539e8422a1e7c7427b3a2f4803568179d774e0a23d86"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/sre_parse.py",
+        "sha256": "9aeaff031db4e88971874d8858ab0e220d6e3b2a7ffe1d10d024feb0c1cb7f80"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/stat.py",
+        "sha256": "052af0327eae6941b69b05c088b3e748f79995635f80ac4cc7125eb333eb4c77"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/subprocess.py",
+        "sha256": "d2f73c7128a3931f74411b46352146ba85322a8dc8f12a721d4801dc43d9766e"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+        "sha256": "576085b4d09b488133e900bcdc821da005d3f117dd3595cf8c392dc5285729f2"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/types.py",
+        "sha256": "77013cfc8b37c89003df8080ad3ddddae28232edd90b6434b33f3f108f0a7ada"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/__init__.py",
+        "sha256": "c8204cfd372ee45f79cb744ed0565bc8d486716115a546f48477c0719b8a6bb9"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/parse.py",
+        "sha256": "e2433f6bda355439360d95255459e23fbd338cbfe12eb14ef28794c512cf5408"
+      },
+      {
+        "path": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/warnings.py",
+        "sha256": "b8e7748e4c67eb65cea5d3b3bd888d245771c0ebe63117f747189a55a9b622db"
+      },
+      {
+        "path": "/private/tmp/tide-phase-evidence-capacity-20261013/finish_handoff.py",
+        "sha256": "ecb036deebd317f9533e6221a5dce0d7a0bd501807b501a5b0e38b4be6bf57da"
+      }
+    ],
+    "historicalRawInputs": "MISSING: not reconstructed or authenticated",
+    "manifestProvenance": "Parent reconstructed four-field manifest from Git, not original bytes",
+    "restoredVariantLaunchLimit": "Generated immediately from authenticated GREEN source by authenticated launcher, then launched; variant hash not separately captured in the per-run launch map. Current exact variant is hashed here.",
+    "limits": [
+      "System libraries/OS SDK not separately hashed",
+      "Per-test-process full Python stdlib closure not separately enumerated",
+      "No new whole repository/image/compiler qualification"
+    ]
+  },
+  "processes": {
+    "finalQualificationDirectProcesses": [
+      {
+        "name": "lock-fixed-unsafe-red-raw-replay",
+        "pid": 99838,
+        "actualWaitExit": 1,
+        "seconds": 0.400676395
+      },
+      {
+        "name": "lock-fixed-green-final",
+        "pid": 99840,
+        "actualWaitExit": 0,
+        "seconds": 31.529823918
+      },
+      {
+        "name": "lock-fixed-restored-unsafe-red",
+        "pid": 99930,
+        "actualWaitExit": 1,
+        "seconds": 0.6378796959999988
+      }
+    ],
+    "focusedLockProcesses": [
+      {
+        "name": "lock-red",
+        "argv": [
+          "/usr/bin/python3",
+          "-S",
+          "-B",
+          "-m",
+          "unittest",
+          "-v",
+          "test_phase_evidence.ReceiverTests.test_held_independent_lock_honors_receiver_deadline",
+          "test_phase_evidence.ReceiverTests.test_held_independent_lock_honors_cancellation"
+        ],
+        "pid": 99676,
+        "actualWaitExit": 1,
+        "wallSeconds": 1.352929264,
+        "outerProcessTimeout": false,
+        "launchInputSHA256": {
+          "/tmp/tide-phase-evidence-capacity-20261013/run_lock_check.py": "d819ede1e772f66ce8c3e333de6bf7a50a6eb6c8a2937944f69aa3658d091195",
+          "/tmp/tide-phase-evidence-capacity-20261013/prepared/phase_evidence.py": "197f8443082de7ee760a9bf61f0f1c3b4f28cd967266f4828c48e7b0c1bf8e86",
+          "/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py": "298f9d43950e7287190f24adddc1f6de88c6715b8765547f8b5d86b7b920cfbb"
+        },
+        "testsRan": 2,
+        "expectedExit": 1,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderrSHA256": "cef88e8fb14fd394bc7b6354013c5178832d8cb60f3b65ff426eb98f34ce2d0f"
+      },
+      {
+        "name": "lock-green",
+        "argv": [
+          "/usr/bin/python3",
+          "-S",
+          "-B",
+          "-m",
+          "unittest",
+          "-v",
+          "test_phase_evidence.ReceiverTests.test_held_independent_lock_honors_receiver_deadline",
+          "test_phase_evidence.ReceiverTests.test_held_independent_lock_honors_cancellation"
+        ],
+        "pid": 99778,
+        "actualWaitExit": 0,
+        "wallSeconds": 1.470646997,
+        "outerProcessTimeout": false,
+        "launchInputSHA256": {
+          "/tmp/tide-phase-evidence-capacity-20261013/run_lock_check.py": "d819ede1e772f66ce8c3e333de6bf7a50a6eb6c8a2937944f69aa3658d091195",
+          "/tmp/tide-phase-evidence-capacity-20261013/prepared/phase_evidence.py": "cbabab490b650b803dc449aa9b5bfa315da6ffb4763ec7a526f517a1a33e33b8",
+          "/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py": "298f9d43950e7287190f24adddc1f6de88c6715b8765547f8b5d86b7b920cfbb"
+        },
+        "testsRan": 2,
+        "expectedExit": 0,
+        "stdoutSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderrSHA256": "641945c3d7e13d42fe8ca16ea98eb92b0ee978753941ba0b26adf46c4a1ed74f"
+      }
+    ],
+    "closureDirectProcesses": [
+      {
+        "name": "owned-head",
+        "pid": 257,
+        "actualWaitExit": 0,
+        "seconds": 0.04393686200000024
+      },
+      {
+        "name": "summary-schema",
+        "pid": 270,
+        "actualWaitExit": 0,
+        "seconds": 1.0027710719999998
+      },
+      {
+        "name": "unrelated-head-1",
+        "pid": 254,
+        "actualWaitExit": 0,
+        "seconds": 0.02686203599999981
+      },
+      {
+        "name": "unrelated-head-0",
+        "pid": 253,
+        "actualWaitExit": 0,
+        "seconds": 0.042496175000000136
+      },
+      {
+        "name": "owned-tracked-diff",
+        "pid": 260,
+        "actualWaitExit": 0,
+        "seconds": 0.16278236900000032
+      },
+      {
+        "name": "unrelated-head-2",
+        "pid": 255,
+        "actualWaitExit": 0,
+        "seconds": 0.021126348000000128
+      }
+    ],
+    "earlierWaitedToolSessions": [
+      {
+        "session": 73503,
+        "actualExit": 0,
+        "tests": 26
+      },
+      {
+        "session": 12176,
+        "actualExit": 0,
+        "tests": 31
+      },
+      {
+        "session": 4534,
+        "actualExit": 0,
+        "scope": "31-test qualification"
+      },
+      {
+        "session": 73524,
+        "actualExit": 0,
+        "scope": "32-test prior fixed-read qualification"
+      },
+      {
+        "session": 9044,
+        "actualExit": 0,
+        "scope": "final32-test fixed-chunk qualification"
+      }
+    ],
+    "nonwaitableChildExits": "UNKNOWN; no descendant census",
+    "shortToolShellIdentities": "Not exposed",
+    "knownLiveRecordedDirectChildren": 0,
+    "noRuntimeOrClusterChildrenStarted": true
+  },
+  "resumption": {
+    "date": "2026-10-19",
+    "quickId": "261013-582",
+    "planSHA256": "56d5010ea28199627ef423ce7d3c2f05de767831462d5cc3a46ae9158ffe3656",
+    "originalPlanBase": "1d845900b87b72bd68fcb1dc6a0c0b87348a53c9",
+    "worktree": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-582-executor",
+    "branch": "worktree-agent-261013-582-executor",
+    "originalManifestMissing": true,
+    "manifestReconstructedFromPreviouslyRecordedFourFieldsAndCurrentGit": true,
+    "manifestIsOriginalBytesClaim": false,
+    "initRecalled": false,
+    "noLiveAgentsAtResume": true,
+    "originalRawRuntimeResultAndHelpersAndPhaseArchivesMissing": true,
+    "historicalOriginalHashesCannotBeReverified": true,
+    "currentProtectionBaseline": "parent-resumed-protected-before.json",
+    "fullGoalComplete": false,
+    "requirementsCompleted": []
+  },
+  "recoverableCredentialFreeSources": [
+    {
+      "path": "prepared/phase_evidence.py",
+      "sha256": "cbabab490b650b803dc449aa9b5bfa315da6ffb4763ec7a526f517a1a33e33b8",
+      "bytes": 14226,
+      "source": "\"\"\"Private raw-tar receiver; import starts no work. Free checks are not reservations.\n\nPrivate single-owner directory required. flock serializes cooperating publications.\nLimits below remain canonical; smaller constructor limits are offline test controls.\n\"\"\"\nimport contextlib, fcntl, hashlib, io, json, math, os, pathlib, re, select, stat, tarfile, tempfile, time\nHOST_FLOOR=7516192768; MARGIN=625229824\nMAX_ARCHIVE=2*1024**3; MAX_CAPTURES=128; MAX_MEMBERS=100000; MAX_EXPANDED=2*1024**3\nPROTOTYPE_BUDGET=64*1024**2; BLOCK=4096; METADATA=8192\nPHASE_FIELDS={'ownerKind','ownerUID','slot','phase','executionID','jobUID','snapshotSequence','apiSnapshotSHA256','referenceBeforeSHA256','referenceAfterSHA256','captureStartedUTC','captureFinishedUTC','catalogStableDuringExport'}\ndef digest(b):return hashlib.sha256(b).hexdigest()\ndef canonical(o):return json.dumps(o,sort_keys=True,separators=(',',':'),allow_nan=False).encode()\nclass Refusal(Exception):\n def __init__(self,message,receipt=None):super().__init__(message);self.receipt=receipt or {'state':'FAIL','reason':message,'acceptanceClaim':False}\ndef regular_bytes(path,expected_size=None):\n fd=os.open(str(path),os.O_RDONLY|os.O_NOFOLLOW)\n try:\n  s=os.fstat(fd)\n  if not stat.S_ISREG(s.st_mode) or (expected_size is not None and s.st_size!=expected_size):raise Refusal('nonregular or wrong-size stored file')\n  with os.fdopen(fd,'rb',closefd=False) as f:return f.read()\n finally:os.close(fd)\ndef inventory(root):\n total=0\n for base,dirs,files in os.walk(root,followlinks=False):\n  total+=BLOCK\n  for name in dirs+files:\n   s=(pathlib.Path(base)/name).lstat()\n   if not stat.S_ISDIR(s.st_mode):total+=max(BLOCK,math.ceil(s.st_size/BLOCK)*BLOCK,s.st_blocks*512)\n return total\nclass ChunkReader(io.RawIOBase):\n def __init__(self,store,chunks):self.store=store;self.chunks=iter(chunks);self.current=b'';self.position=0\n def readable(self):return True\n def read(self,n=-1):\n  if n<0:raise Refusal('unbounded archive read forbidden')\n  result=bytearray()\n  while len(result)<n:\n   if self.position==len(self.current):\n    try:c=next(self.chunks)\n    except StopIteration:break\n    self.store.check_time();self.current=self.store.chunk(c);self.position=0\n   count=min(n-len(result),len(self.current)-self.position);result+=self.current[self.position:self.position+count];self.position+=count\n  return bytes(result)\nclass Store:\n def __init__(self,root,chunk_size=262144,archive_limit=MAX_ARCHIVE,capture_limit=MAX_CAPTURES,member_limit=MAX_MEMBERS,expanded_limit=MAX_EXPANDED,budget_limit=PROTOTYPE_BUDGET,free_bytes=None,writer=os.write,deadline=None,cancelled=lambda:False,hook=lambda stage:None):\n  given=pathlib.Path(root)\n  if given.is_symlink():raise Refusal('symlink store')\n  self.root=given.resolve();self.budget_root=pathlib.Path('/tmp/tide-phase-evidence-capacity-20261013').resolve();self.bytes_written=0;self.writer=writer;self.free_bytes=None;self.deadline=deadline;self.cancelled=cancelled;self.hook=hook\n  if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode & 0o077:raise Refusal('store must be owned0700 directory')\n  if self.budget_root not in [self.root]+list(self.root.parents):raise Refusal('store outside private packet budget surface')\n  self.budget_limit=PROTOTYPE_BUDGET;self.chunks=self.root/'chunks';self.manifests=self.root/'manifests';self.temps=self.root/'partial'\n  for d in [self.chunks,self.manifests,self.temps]:\n   if not d.exists():self.guard(METADATA);d.mkdir(mode=0o700)\n   if d.is_symlink() or not d.is_dir() or d.stat().st_mode & 0o077:raise Refusal('unsafe store directory')\n  self.guard(METADATA);fd=os.open(str(self.root/'lock'),os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600);os.close(fd)\n  if not 0<chunk_size<=1048576:raise Refusal('chunk bound')\n  for value,maximum in [(archive_limit,MAX_ARCHIVE),(capture_limit,MAX_CAPTURES),(member_limit,MAX_MEMBERS),(expanded_limit,MAX_EXPANDED),(budget_limit,PROTOTYPE_BUDGET)]:\n   if not 0<value<=maximum:raise Refusal('limit may not exceed canonical bound')\n  self.chunk_size=chunk_size;self.archive_limit=archive_limit;self.capture_limit=capture_limit;self.member_limit=member_limit;self.expanded_limit=expanded_limit;self.budget_limit=budget_limit;self.free_bytes=free_bytes\n def check_time(self):\n  if self.cancelled() or (self.deadline is not None and time.monotonic()>=self.deadline):raise Refusal('cancelled or deadline expired')\n def safe_dirs(self):\n  for d in [self.root,self.chunks,self.manifests,self.temps]:\n   if d.is_symlink() or not d.is_dir():raise Refusal('store directory changed')\n def guard(self,n):\n  allocated=math.ceil(n/BLOCK)*BLOCK+METADATA;s=os.statvfs(self.root);actual=s.f_bavail*s.f_frsize;free=min(actual,self.free_bytes()) if self.free_bytes else actual\n  if free-allocated<HOST_FLOOR+MARGIN:raise Refusal('host floor plus margin refused before write')\n  if inventory(self.budget_root)+allocated>self.budget_limit:raise Refusal('prototype budget refused before write')\n @contextlib.contextmanager\n def serialized(self):\n  fd=os.open(str(self.root/'lock'),os.O_RDWR|os.O_NOFOLLOW)\n  acquired=False;limit=min(self.deadline if self.deadline is not None else math.inf,time.monotonic()+60)\n  try:\n   while not acquired:\n    self.check_time()\n    if time.monotonic()>=limit:raise Refusal('lock acquisition deadline expired')\n    try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);acquired=True\n    except (BlockingIOError,InterruptedError):time.sleep(min(.01,max(0,limit-time.monotonic())))\n   yield\n  finally:\n   if acquired:fcntl.flock(fd,fcntl.LOCK_UN)\n   os.close(fd)\n def chunk(self,c):\n  self.safe_dirs()\n  if set(c)!={'sha256','bytes'} or not re.fullmatch('[0-9a-f]{64}',c['sha256']) or not isinstance(c['bytes'],int) or not 0<c['bytes']<=self.chunk_size:raise Refusal('invalid chunk reference')\n  b=regular_bytes(self.chunks/c['sha256'],c['bytes'])\n  if len(b)!=c['bytes'] or digest(b)!=c['sha256']:raise Refusal('corrupt chunk')\n  return b\n def put(self,data,destination,stage):\n  self.safe_dirs()\n  self.guard(len(data));fd,name=tempfile.mkstemp(prefix='owned-',dir=str(self.temps));identity=os.fstat(fd);total=0\n  try:\n   os.fchmod(fd,0o600)\n   while total<len(data):\n    self.check_time();self.guard(len(data)-total);n=self.writer(fd,memoryview(data)[total:])\n    if not isinstance(n,int) or not 0<n<=len(data)-total:raise Refusal('no valid write progress')\n    total+=n;self.bytes_written+=n\n   os.fsync(fd)\n   if regular_bytes(name)!=data:raise Refusal('temporary write verification failed')\n   self.hook(stage+'-before-publish');self.check_time();self.guard(METADATA)\n   try:os.link(name,str(destination),follow_symlinks=False)\n   except FileExistsError:\n    if stage!='chunk' or regular_bytes(destination)!=data:raise Refusal('published destination exists or differs')\n   self.hook(stage+'-after-publish')\n  finally:\n   os.close(fd);s=os.lstat(name)\n   if (s.st_dev,s.st_ino)==(identity.st_dev,identity.st_ino):os.unlink(name)\n def phase(self,p):\n  if set(p)!=PHASE_FIELDS:raise Refusal('phase metadata fields incomplete')\n  if p['ownerKind'] not in ['Stage','Task'] or not all(isinstance(p[k],str) and p[k] for k in ['ownerUID','slot','phase','executionID']):raise Refusal('phase identity invalid')\n  if not isinstance(p['snapshotSequence'],int) or p['snapshotSequence']<1:raise Refusal('snapshot identity invalid')\n  if p['jobUID'] is not None and (not isinstance(p['jobUID'],str) or not p['jobUID']):raise Refusal('JobUID invalid')\n  if not all(isinstance(p[k],str) and re.fullmatch('[0-9a-f]{64}',p[k]) for k in ['apiSnapshotSHA256','referenceBeforeSHA256','referenceAfterSHA256']):raise Refusal('phase hashes invalid')\n  if type(p['catalogStableDuringExport']) is not bool or p['catalogStableDuringExport']!=(p['referenceBeforeSHA256']==p['referenceAfterSHA256']):raise Refusal('reference stability inconsistent')\n  if not all(isinstance(p[k],(float,int)) and math.isfinite(p[k]) for k in ['captureStartedUTC','captureFinishedUTC']) or p['captureFinishedUTC']<p['captureStartedUTC']:raise Refusal('phase clock invalid')\n  return digest(canonical(p))\n def members(self,chunks,archive_bytes):\n  if archive_bytes<1024 or archive_bytes%512:raise Refusal('truncated raw tar alignment')\n  rows=[];expanded=0;seen=set()\n  with tarfile.open(fileobj=ChunkReader(self,chunks),mode='r|') as t:\n   for m in t:\n    self.check_time();p=pathlib.PurePosixPath(m.name)\n    if p.is_absolute() or '..' in p.parts or not (m.name=='repo.git' or m.name.startswith('repo.git/')) or not (m.isdir() or m.isfile()) or m.name in seen:raise Refusal('unsafe or duplicate native member')\n    seen.add(m.name);expanded+=m.size\n    if len(seen)>self.member_limit or expanded>self.expanded_limit:raise Refusal('member/expanded canonical bound')\n    h=hashlib.sha256()\n    if m.isfile():\n     f=t.extractfile(m);read=0\n     while True:\n      b=f.read(65536)\n      if not b:break\n      h.update(b);read+=len(b);self.check_time()\n     if read!=m.size:raise Refusal('truncated member')\n    rows.append({'name':m.name,'type':'directory' if m.isdir() else 'file','bytes':m.size,'sha256':h.hexdigest() if m.isfile() else None})\n  tail=b''\n  for c in chunks:tail=(tail+self.chunk(c))[-1024:]\n  if tail!=bytes(1024):raise Refusal('missing raw tar end padding')\n  return rows\n def receive(self,stream,phase):\n  count=0;chunks=[];h=hashlib.sha256();before=self.bytes_written;m=None;ident=None\n  try:\n   ident=self.phase(phase)\n   with self.serialized():\n    if (self.manifests/(ident+'.json')).exists():raise Refusal('phase already recorded')\n    if len(list(self.manifests.glob('*.json')))>=self.capture_limit:raise Refusal('canonical phase capture bound')\n    while True:\n     self.check_time();want=min(self.chunk_size,self.archive_limit-count+1);pending=bytearray()\n     while len(pending)<want:\n      self.check_time();part=stream.read(want-len(pending))\n      if not isinstance(part,bytes) or len(part)>want-len(pending):raise Refusal('reader violated bounded raw read')\n      if not part:break\n      pending+=part\n     b=bytes(pending)\n     if not b:break\n     if len(b)>self.chunk_size or count+len(b)>self.archive_limit:raise Refusal('archive allowance refused before write')\n     self.guard((len(chunks)+1)*128+len(canonical(phase))+4096)\n     c={'sha256':digest(b),'bytes':len(b)};path=self.chunks/c['sha256']\n     if path.exists() or path.is_symlink():self.chunk(c)\n     else:self.put(b,path,'chunk')\n     chunks.append(c);h.update(b);count+=len(b)\n    members=self.members(chunks,count)\n    m={'version':1,'state':'complete','acceptanceClaim':False,'phaseID':ident,'phase':phase,'chunks':chunks,'archiveBytes':count,'archiveSHA256':h.hexdigest(),'members':members,'sourceCatalogInstantEquivalenceClaim':False}\n    self.hook('manifest-before-write');self.put(canonical(m),self.manifests/(ident+'.json'),'manifest');return m\n  except (Exception,KeyboardInterrupt) as e:\n   published=False\n   if m is not None:\n    try:published=regular_bytes(self.manifests/(ident+'.json'),len(canonical(m)))==canonical(m)\n    except (OSError,Refusal):pass\n   raise Refusal(str(e),{'state':'complete-but-caller-interrupted' if published else 'partial' if self.bytes_written>before else 'FAIL','reason':str(e),'archiveBytesReceived':count,'physicalWriteProgress':self.bytes_written-before,'completeManifestPublished':published,'newUnreferencedChunksRetained':True,'acceptanceClaim':False}) from e\n def receive_fd(self,fd,phase,seconds=30):\n  \"\"\"Finite POSIX pipe adapter; owns neither source fd nor producing process.\n\n  Arbitrary receive(stream) callbacks must provide bounded reads themselves. This\n  adapter polls readiness and cancellation; caller must also bound/retire producer.\n  \"\"\"\n  if not 0<seconds<=60:raise Refusal('fd read bound must be at most60s')\n  old=self.deadline;deadline=min(old,time.monotonic()+seconds) if old is not None else time.monotonic()+seconds;self.deadline=deadline\n  store=self\n  class Source:\n   def read(_,n):\n    while True:\n     store.check_time()\n     if select.select([fd],[],[],min(.05,max(0,deadline-time.monotonic())))[0]:return os.read(fd,n)\n  try:return self.receive(Source(),phase)\n  finally:self.deadline=old\n def verified(self,m):\n  if m.get('state')!='complete' or m.get('acceptanceClaim') is not False or m.get('phaseID')!=self.phase(m['phase']):raise Refusal('manifest identity invalid')\n  if not 0<m['archiveBytes']<=self.archive_limit or len(m['chunks'])>self.archive_limit+1:raise Refusal('manifest archive bound')\n  h=hashlib.sha256();count=0\n  for c in m['chunks']:b=self.chunk(c);h.update(b);count+=len(b)\n  if count!=m['archiveBytes'] or h.hexdigest()!=m['archiveSHA256']:raise Refusal('whole archive/order mismatch')\n  if self.members(m['chunks'],count)!=m['members']:raise Refusal('member census/hash mismatch')\n def reconstruct(self,m,out):\n  try:\n   if not isinstance(out,io.BytesIO) and getattr(out,'_guarded_store',None) is not self:raise Refusal('filesystem reconstruction must use reconstruct_file')\n   self.verified(m)\n   for c in m['chunks']:\n    b=self.chunk(c);offset=0\n    while offset<len(b):\n     self.check_time();n=out.write(b[offset:])\n     if not isinstance(n,int) or not 0<n<=len(b)-offset:raise Refusal('output short-write made no progress')\n     offset+=n\n  except (Exception,KeyboardInterrupt) as e:raise Refusal(str(e)) from e\n def reconstruct_file(self,m,destination):\n  self.safe_dirs()\n  destination=pathlib.Path(destination)\n  if destination.absolute().resolve().parent!=self.root or destination.exists() or destination.is_symlink():raise Refusal('unsafe/existing reconstruction destination')\n  try:self.verified(m)\n  except Exception as e:raise Refusal(str(e)) from e\n  self.guard(m['archiveBytes']);fd,name=tempfile.mkstemp(prefix='owned-',dir=str(self.temps));identity=os.fstat(fd)\n  try:\n   class Sink:\n    _guarded_store=self\n    def write(_,b):\n     self.guard(len(b));n=self.writer(fd,b)\n     if isinstance(n,int) and n>0:self.bytes_written+=n\n     return n\n   self.reconstruct(m,Sink());os.fsync(fd);self.guard(METADATA);os.link(name,str(destination),follow_symlinks=False)\n  except (Exception,KeyboardInterrupt) as e:raise Refusal(str(e)) from e\n  finally:\n   os.close(fd);s=os.lstat(name)\n   if (s.st_dev,s.st_ino)==(identity.st_dev,identity.st_ino):os.unlink(name)\n"
+    },
+    {
+      "path": "prepared/test_phase_evidence.py",
+      "sha256": "298f9d43950e7287190f24adddc1f6de88c6715b8765547f8b5d86b7b920cfbb",
+      "bytes": 13605,
+      "source": "\"\"\"Offline controls: test byte limits are smaller than unchanged canonical limits.\"\"\"\nimport contextlib, fcntl, io, json, os, pathlib, signal, tarfile, tempfile, time, unittest\nfrom phase_evidence import Store, Refusal, HOST_FLOOR, MARGIN, MAX_ARCHIVE, MAX_CAPTURES, MAX_MEMBERS, MAX_EXPANDED\n\nPACK=pathlib.Path('/tmp/tide-phase-evidence-capacity-20261013')\ndef archive(payload=b'catalog\\nrefs/heads/main\\n'+b'x'*1300, name='repo.git/objects/ab/object', kind=None):\n out=io.BytesIO()\n with tarfile.open(fileobj=out,mode='w',format=tarfile.USTAR_FORMAT) as t:\n  d=tarfile.TarInfo('repo.git');d.type=tarfile.DIRTYPE;t.addfile(d)\n  f=tarfile.TarInfo(name);f.size=len(payload)\n  if kind is not None:f.type=kind;f.linkname='elsewhere';f.size=0\n  t.addfile(f,io.BytesIO(payload))\n return out.getvalue()\ndef metadata(sequence=1):\n return dict(ownerKind='Task',ownerUID='11111111-1111-1111-1111-111111111111',slot='stageExecution',phase='suspended-Job',executionID='execution-1',jobUID='22222222-2222-2222-2222-222222222222',snapshotSequence=sequence,apiSnapshotSHA256='a'*64,referenceBeforeSHA256='b'*64,referenceAfterSHA256='b'*64,captureStartedUTC=100.,captureFinishedUTC=101.,catalogStableDuringExport=True)\nclass GuardDiscrimination(unittest.TestCase):\n def test_oversize_is_rejected_before_disallowed_chunk_write(self):\n  with tempfile.TemporaryDirectory(dir=PACK) as root:\n   s=Store(root,chunk_size=1024,archive_limit=1024)\n   with self.assertRaises(Refusal):s.receive(io.BytesIO(b'a'*2048),metadata())\n   self.assertLessEqual(s.bytes_written,1024)\n   self.assertFalse(list(s.manifests.glob('*.json')))\n\nclass ReceiverTests(unittest.TestCase):\n def setUp(self):\n  self.tmp=tempfile.TemporaryDirectory(dir=PACK);self.addCleanup(self.tmp.cleanup);self.root=pathlib.Path(self.tmp.name)\n def store(self,**kw):return Store(self.root,chunk_size=1024,**kw)\n @contextlib.contextmanager\n def outer_lock_watchdog(self):\n  def expired(*args):raise TimeoutError('outer0.4s watchdog: lock acquisition exceeded receiver bound')\n  old=signal.signal(signal.SIGALRM,expired);signal.setitimer(signal.ITIMER_REAL,.4)\n  try:yield\n  finally:signal.setitimer(signal.ITIMER_REAL,0);signal.signal(signal.SIGALRM,old)\n def held_lock_refusal(self,cancelled=False):\n  s=self.store(cancelled=lambda:cancelled);held=os.open(str(s.root/'lock'),os.O_RDWR);read,write=os.pipe()\n  try:\n   fcntl.flock(held,fcntl.LOCK_EX|fcntl.LOCK_NB);before=time.monotonic()\n   with self.outer_lock_watchdog():\n    with self.assertRaises(Refusal):s.receive_fd(read,metadata(),seconds=.04)\n   elapsed=time.monotonic()-before\n   self.assertLess(elapsed,.2,'receiver lock wait ignored deadline/cancellation')\n   self.assertEqual(s.bytes_written,0);self.assertFalse(list(s.manifests.iterdir()));self.assertFalse(list(s.chunks.iterdir()))\n   other=os.open(str(s.root/'lock'),os.O_RDWR)\n   try:\n    with self.assertRaises(BlockingIOError):fcntl.flock(other,fcntl.LOCK_EX|fcntl.LOCK_NB)\n   finally:os.close(other)\n  finally:os.close(read);os.close(write);fcntl.flock(held,fcntl.LOCK_UN);os.close(held)\n  # Once the actual owner's lock releases, subsequent publication still works.\n  s.cancelled=lambda:False;s.receive(io.BytesIO(archive()),metadata())\n def test_held_independent_lock_honors_receiver_deadline(self):self.held_lock_refusal()\n def test_held_independent_lock_honors_cancellation(self):self.held_lock_refusal(cancelled=True)\n def test_canonical_constants_unchanged(self):self.assertEqual((MAX_ARCHIVE,MAX_CAPTURES,MAX_MEMBERS,MAX_EXPANDED),(2*1024**3,128,100000,2*1024**3))\n def test_exact_archive_boundary_and_padding_roundtrip(self):\n  raw=archive();s=self.store(archive_limit=len(raw));m=s.receive(io.BytesIO(raw),metadata());out=io.BytesIO();s.reconstruct(m,out);self.assertEqual(out.getvalue(),raw);self.assertFalse(m['acceptanceClaim']);self.assertEqual(m['archiveBytes'],len(raw))\n def test_short_reads_preserve_bytes(self):\n  class Short(io.BytesIO):\n   def read(self,n=-1):return super().read(min(n,31))\n  raw=archive();s=self.store();m=s.receive(Short(raw),metadata());out=io.BytesIO();s.reconstruct(m,out);self.assertEqual(out.getvalue(),raw);normal=s.receive(io.BytesIO(raw),metadata(2));self.assertEqual(m['chunks'],normal['chunks'])\n def test_short_writes_preserve_bytes(self):\n  def short(fd,data):return os.write(fd,data[:17])\n  raw=archive();s=self.store(writer=short);m=s.receive(io.BytesIO(raw),metadata());out=io.BytesIO();s.reconstruct(m,out);self.assertEqual(out.getvalue(),raw)\n def test_zero_write_is_failure(self):\n  s=self.store(writer=lambda fd,data:0)\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),metadata())\n  self.assertFalse(list(s.manifests.glob('*.json')));self.assertFalse(list(s.temps.iterdir()))\n def test_free_drop_between_chunks(self):\n  state={'writes':0}\n  def write(fd,b):state['writes']+=1;return os.write(fd,b)\n  s=self.store(writer=write,free_bytes=lambda:10**12 if state['writes']<1 else HOST_FLOOR+MARGIN)\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),metadata())\n  self.assertEqual(s.bytes_written,1024);self.assertFalse(list(s.manifests.iterdir()))\n def test_floor_refusal_before_first_write(self):\n  s=self.store(free_bytes=lambda:HOST_FLOOR+MARGIN)\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),metadata())\n  self.assertEqual(s.bytes_written,0)\n def test_budget_refusal_before_first_write(self):\n  s=self.store(budget_limit=1)\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),metadata())\n  self.assertEqual(s.bytes_written,0)\n def test_timeout_and_cancellation(self):\n  for args in [dict(deadline=0),dict(cancelled=lambda:True)]:\n   s=self.store(**args)\n   with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),metadata())\n   self.assertFalse(list(s.manifests.iterdir()))\n def test_read_error_retains_partial_state(self):\n  class Error(io.BytesIO):\n   def read(self,n):\n    if self.tell():raise OSError('injected read error')\n    return super().read(n)\n  s=self.store()\n  with self.assertRaises(Refusal) as error:s.receive(Error(archive()),metadata())\n  self.assertEqual(error.exception.receipt['state'],'partial');self.assertEqual(s.bytes_written,1024);self.assertFalse(list(s.manifests.iterdir()))\n def test_enospc_after_partial_write_no_complete(self):\n  count=[0]\n  def fail(fd,b):\n   if count[0]:raise OSError(28,'injected ENOSPC')\n   count[0]+=1;return os.write(fd,b[:13])\n  s=self.store(writer=fail)\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),metadata())\n  self.assertEqual(s.bytes_written,13);self.assertFalse(list(s.manifests.iterdir()));self.assertFalse(list(s.temps.iterdir()))\n def test_truncated_tar_rejected(self):\n  s=self.store()\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()[:700]),metadata())\n  self.assertFalse(list(s.manifests.iterdir()))\n def test_path_and_link_members_rejected(self):\n  for name,kind in [('../escape',None),('/absolute',None),('repo.git/link',tarfile.SYMTYPE),('other/file',None)]:\n   with self.assertRaises(Refusal):self.store().receive(io.BytesIO(archive(name=name,kind=kind)),metadata())\n def test_member_and_expanded_limits(self):\n  for args in [dict(member_limit=1),dict(expanded_limit=10)]:\n   with self.assertRaises(Refusal):self.store(**args).receive(io.BytesIO(archive()),metadata())\n def test_duplicate_member_rejected(self):\n  raw=io.BytesIO()\n  with tarfile.open(fileobj=raw,mode='w') as t:\n   for x in range(2):\n    f=tarfile.TarInfo('repo.git/a');f.size=1;t.addfile(f,io.BytesIO(b'a'))\n  with self.assertRaises(Refusal):self.store().receive(io.BytesIO(raw.getvalue()),metadata())\n def test_dedup_separate_phase_identity(self):\n  raw=archive();s=self.store();first=s.receive(io.BytesIO(raw),metadata());n=len(list(s.chunks.iterdir()));second=s.receive(io.BytesIO(raw),metadata(2));self.assertEqual(len(list(s.chunks.iterdir())),n);self.assertEqual(first['chunks'],second['chunks']);self.assertNotEqual(first['phaseID'],second['phaseID']);self.assertEqual(len(list(s.manifests.iterdir())),2)\n def test_capture_limit_not_role_maximum(self):\n  s=self.store(capture_limit=1);s.receive(io.BytesIO(archive()),metadata())\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),metadata(2))\n def test_duplicate_phase_not_overwritten(self):\n  s=self.store();m=s.receive(io.BytesIO(archive()),metadata())\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),metadata())\n  self.assertEqual(json.loads((s.manifests/(m['phaseID']+'.json')).read_text()),m)\n def test_atomic_manifest_interrupt_retains_referenced_chunks(self):\n  s=self.store();m=s.receive(io.BytesIO(archive()),metadata());before={f.name:f.read_bytes() for f in s.chunks.iterdir()}\n  def fail(stage):\n   if stage=='manifest-before-publish':raise InterruptedError('injected interruption')\n  s.hook=fail\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive(b'new bytes')),metadata(2))\n  self.assertEqual(len(list(s.manifests.iterdir())),1);self.assertFalse(list(s.temps.iterdir()))\n  for name,b in before.items():self.assertEqual((s.chunks/name).read_bytes(),b)\n  out=io.BytesIO();s.reconstruct(m,out);self.assertEqual(out.getvalue(),archive())\n def test_missing_corrupt_reordered_chunks_reject(self):\n  for mutation in ['missing','corrupt','reorder']:\n   with tempfile.TemporaryDirectory(dir=PACK) as root:\n    s=Store(root,chunk_size=1024);m=s.receive(io.BytesIO(archive()),metadata())\n    if mutation=='missing':(s.chunks/m['chunks'][0]['sha256']).unlink()\n    elif mutation=='corrupt':(s.chunks/m['chunks'][0]['sha256']).write_bytes(b'bad')\n    else:m['chunks']=list(reversed(m['chunks']))\n    with self.assertRaises(Refusal):s.reconstruct(m,io.BytesIO())\n def test_symlink_chunk_and_destination_rejected(self):\n  s=self.store();m=s.receive(io.BytesIO(archive()),metadata());f=s.chunks/m['chunks'][0]['sha256'];raw=f.read_bytes();f.unlink();target=self.root/'unowned';target.write_bytes(raw);f.symlink_to(target)\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),metadata(2))\n  self.assertEqual(target.read_bytes(),raw)\n  dest=self.root/'destination';dest.symlink_to(target)\n  with self.assertRaises(Refusal):s.reconstruct_file(m,dest)\n def test_metadata_required_and_hash_identity(self):\n  s=self.store();bad=metadata();bad.pop('executionID')\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),bad)\n  self.assertEqual(s.bytes_written,0)\n def test_metadata_write_capacity_is_guarded(self):\n  s=self.store();s.hook=lambda stage:setattr(s,'free_bytes',lambda:HOST_FLOOR+MARGIN) if stage=='manifest-before-write' else None\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),metadata())\n  self.assertFalse(list(s.manifests.iterdir()));self.assertFalse(list(s.temps.iterdir()))\n def test_reconstruction_capacity_before_write(self):\n  s=self.store();m=s.receive(io.BytesIO(archive()),metadata());s.free_bytes=lambda:HOST_FLOOR+MARGIN\n  with self.assertRaises(Refusal):s.reconstruct_file(m,self.root/'rehydrated.tar')\n  self.assertFalse((self.root/'rehydrated.tar').exists())\n def test_reconstruction_file_exact_and_partial_writes(self):\n  s=self.store(writer=lambda fd,b:os.write(fd,b[:23]));raw=archive();m=s.receive(io.BytesIO(raw),metadata());out=self.root/'rehydrated.tar';s.reconstruct_file(m,out);self.assertEqual(out.read_bytes(),raw);self.assertEqual(out.stat().st_mode & 511,384)\n def test_plain_file_output_cannot_bypass_capacity_adapter(self):\n  s=self.store();m=s.receive(io.BytesIO(archive()),metadata());out=self.root/'unguarded.tar'\n  with out.open('wb') as f:\n   with self.assertRaises(Refusal):s.reconstruct(m,f)\n  self.assertEqual(out.stat().st_size,0)\n def test_real_pipe_timeout_and_eof(self):\n  s=self.store();read,write=os.pipe();start=time.monotonic()\n  try:\n   with self.assertRaises(Refusal):s.receive_fd(read,metadata(),seconds=.04)\n   self.assertLess(time.monotonic()-start,1);self.assertFalse(list(s.manifests.iterdir()));os.close(write);write=None\n   with self.assertRaises(Refusal):s.receive_fd(read,metadata(),seconds=.1)\n  finally:\n   os.close(read)\n   if write is not None:os.close(write)\n def test_after_publication_interruption_reports_actual_complete_state(self):\n  def fail(stage):\n   if stage=='manifest-after-publish':raise InterruptedError('after atomic link')\n  s=self.store(hook=fail)\n  with self.assertRaises(Refusal) as error:s.receive(io.BytesIO(archive()),metadata())\n  self.assertTrue(error.exception.receipt['completeManifestPublished']);self.assertEqual(error.exception.receipt['state'],'complete-but-caller-interrupted');self.assertFalse(error.exception.receipt['acceptanceClaim'])\n  self.assertEqual(len(list(s.manifests.iterdir())),1)\n def test_existing_wrong_size_chunk_rejects_before_unbounded_read(self):\n  s=self.store();m=s.receive(io.BytesIO(archive()),metadata());f=s.chunks/m['chunks'][0]['sha256'];f.write_bytes(b'bad')\n  with self.assertRaises(Refusal):s.reconstruct_file(m,self.root/'out.tar')\n  self.assertFalse((self.root/'out.tar').exists())\n def test_changed_chunk_directory_symlink_rejects(self):\n  s=self.store();s.chunks.rmdir();other=self.root/'other';other.mkdir();s.chunks.symlink_to(other,target_is_directory=True)\n  with self.assertRaises(Refusal):s.receive(io.BytesIO(archive()),metadata())\n  self.assertFalse(list(other.iterdir()))\n def test_member_hashes_and_manifest_tamper_rejected(self):\n  s=self.store();m=s.receive(io.BytesIO(archive()),metadata());self.assertTrue(all('sha256' in x for x in m['members'] if x['type']=='file'));m['phase']['ownerUID']='33333333-3333-3333-3333-333333333333'\n  with self.assertRaises(Refusal):s.reconstruct(m,io.BytesIO())\n\nif __name__=='__main__':unittest.main(verbosity=2)\n"
+    },
+    {
+      "path": "prepared/unsafe_emulation.py",
+      "sha256": "e5b2c06422e09e66a44c41c537336af33647b5d42480512325bf3e06e79b0944",
+      "bytes": 696,
+      "source": "\"\"\"Local unsafe emulation for the initial discriminating RED only; no imports act.\"\"\"\nimport pathlib\nHOST_FLOOR=7516192768; MARGIN=625229824; MAX_ARCHIVE=2*1024**3; MAX_CAPTURES=128; MAX_MEMBERS=100000; MAX_EXPANDED=2*1024**3\nclass Refusal(Exception):pass\nclass Store:\n def __init__(self,root,chunk_size=1024,archive_limit=MAX_ARCHIVE,**kw):\n  self.root=pathlib.Path(root);self.manifests=self.root/'manifests';self.manifests.mkdir(exist_ok=True);self.bytes_written=0;self.limit=archive_limit\n def receive(self,stream,phase):\n  data=stream.read();self.bytes_written=len(data)\n  (self.root/'unsafe-local-emulation.bin').write_bytes(data)\n  if len(data)>self.limit:raise Refusal('post-write limit')\n"
+    },
+    {
+      "path": "prepared/restored_unsafe.py",
+      "sha256": "1877f3c051126ee6c2f16182530bbb7b4d421b2dcb5e77eba2a915802852ecf2",
+      "bytes": 14261,
+      "source": "\"\"\"Private raw-tar receiver; import starts no work. Free checks are not reservations.\n\nPrivate single-owner directory required. flock serializes cooperating publications.\nLimits below remain canonical; smaller constructor limits are offline test controls.\n\"\"\"\nimport contextlib, fcntl, hashlib, io, json, math, os, pathlib, re, select, stat, tarfile, tempfile, time\nHOST_FLOOR=7516192768; MARGIN=625229824\nMAX_ARCHIVE=2*1024**3; MAX_CAPTURES=128; MAX_MEMBERS=100000; MAX_EXPANDED=2*1024**3\nPROTOTYPE_BUDGET=64*1024**2; BLOCK=4096; METADATA=8192\nPHASE_FIELDS={'ownerKind','ownerUID','slot','phase','executionID','jobUID','snapshotSequence','apiSnapshotSHA256','referenceBeforeSHA256','referenceAfterSHA256','captureStartedUTC','captureFinishedUTC','catalogStableDuringExport'}\ndef digest(b):return hashlib.sha256(b).hexdigest()\ndef canonical(o):return json.dumps(o,sort_keys=True,separators=(',',':'),allow_nan=False).encode()\nclass Refusal(Exception):\n def __init__(self,message,receipt=None):super().__init__(message);self.receipt=receipt or {'state':'FAIL','reason':message,'acceptanceClaim':False}\ndef regular_bytes(path,expected_size=None):\n fd=os.open(str(path),os.O_RDONLY|os.O_NOFOLLOW)\n try:\n  s=os.fstat(fd)\n  if not stat.S_ISREG(s.st_mode) or (expected_size is not None and s.st_size!=expected_size):raise Refusal('nonregular or wrong-size stored file')\n  with os.fdopen(fd,'rb',closefd=False) as f:return f.read()\n finally:os.close(fd)\ndef inventory(root):\n total=0\n for base,dirs,files in os.walk(root,followlinks=False):\n  total+=BLOCK\n  for name in dirs+files:\n   s=(pathlib.Path(base)/name).lstat()\n   if not stat.S_ISDIR(s.st_mode):total+=max(BLOCK,math.ceil(s.st_size/BLOCK)*BLOCK,s.st_blocks*512)\n return total\nclass ChunkReader(io.RawIOBase):\n def __init__(self,store,chunks):self.store=store;self.chunks=iter(chunks);self.current=b'';self.position=0\n def readable(self):return True\n def read(self,n=-1):\n  if n<0:raise Refusal('unbounded archive read forbidden')\n  result=bytearray()\n  while len(result)<n:\n   if self.position==len(self.current):\n    try:c=next(self.chunks)\n    except StopIteration:break\n    self.store.check_time();self.current=self.store.chunk(c);self.position=0\n   count=min(n-len(result),len(self.current)-self.position);result+=self.current[self.position:self.position+count];self.position+=count\n  return bytes(result)\nclass Store:\n def __init__(self,root,chunk_size=262144,archive_limit=MAX_ARCHIVE,capture_limit=MAX_CAPTURES,member_limit=MAX_MEMBERS,expanded_limit=MAX_EXPANDED,budget_limit=PROTOTYPE_BUDGET,free_bytes=None,writer=os.write,deadline=None,cancelled=lambda:False,hook=lambda stage:None):\n  given=pathlib.Path(root)\n  if given.is_symlink():raise Refusal('symlink store')\n  self.root=given.resolve();self.budget_root=pathlib.Path('/tmp/tide-phase-evidence-capacity-20261013').resolve();self.bytes_written=0;self.writer=writer;self.free_bytes=None;self.deadline=deadline;self.cancelled=cancelled;self.hook=hook\n  if not self.root.is_dir() or self.root.stat().st_uid!=os.getuid() or self.root.stat().st_mode & 0o077:raise Refusal('store must be owned0700 directory')\n  if self.budget_root not in [self.root]+list(self.root.parents):raise Refusal('store outside private packet budget surface')\n  self.budget_limit=PROTOTYPE_BUDGET;self.chunks=self.root/'chunks';self.manifests=self.root/'manifests';self.temps=self.root/'partial'\n  for d in [self.chunks,self.manifests,self.temps]:\n   if not d.exists():self.guard(METADATA);d.mkdir(mode=0o700)\n   if d.is_symlink() or not d.is_dir() or d.stat().st_mode & 0o077:raise Refusal('unsafe store directory')\n  self.guard(METADATA);fd=os.open(str(self.root/'lock'),os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600);os.close(fd)\n  if not 0<chunk_size<=1048576:raise Refusal('chunk bound')\n  for value,maximum in [(archive_limit,MAX_ARCHIVE),(capture_limit,MAX_CAPTURES),(member_limit,MAX_MEMBERS),(expanded_limit,MAX_EXPANDED),(budget_limit,PROTOTYPE_BUDGET)]:\n   if not 0<value<=maximum:raise Refusal('limit may not exceed canonical bound')\n  self.chunk_size=chunk_size;self.archive_limit=archive_limit;self.capture_limit=capture_limit;self.member_limit=member_limit;self.expanded_limit=expanded_limit;self.budget_limit=budget_limit;self.free_bytes=free_bytes\n def check_time(self):\n  if self.cancelled() or (self.deadline is not None and time.monotonic()>=self.deadline):raise Refusal('cancelled or deadline expired')\n def safe_dirs(self):\n  for d in [self.root,self.chunks,self.manifests,self.temps]:\n   if d.is_symlink() or not d.is_dir():raise Refusal('store directory changed')\n def guard(self,n):\n  allocated=math.ceil(n/BLOCK)*BLOCK+METADATA;s=os.statvfs(self.root);actual=s.f_bavail*s.f_frsize;free=min(actual,self.free_bytes()) if self.free_bytes else actual\n  if free-allocated<HOST_FLOOR+MARGIN:raise Refusal('host floor plus margin refused before write')\n  if inventory(self.budget_root)+allocated>self.budget_limit:raise Refusal('prototype budget refused before write')\n @contextlib.contextmanager\n def serialized(self):\n  fd=os.open(str(self.root/'lock'),os.O_RDWR|os.O_NOFOLLOW)\n  acquired=False;limit=min(self.deadline if self.deadline is not None else math.inf,time.monotonic()+60)\n  try:\n   while not acquired:\n    self.check_time()\n    if time.monotonic()>=limit:raise Refusal('lock acquisition deadline expired')\n    try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);acquired=True\n    except (BlockingIOError,InterruptedError):time.sleep(min(.01,max(0,limit-time.monotonic())))\n   yield\n  finally:\n   if acquired:fcntl.flock(fd,fcntl.LOCK_UN)\n   os.close(fd)\n def chunk(self,c):\n  self.safe_dirs()\n  if set(c)!={'sha256','bytes'} or not re.fullmatch('[0-9a-f]{64}',c['sha256']) or not isinstance(c['bytes'],int) or not 0<c['bytes']<=self.chunk_size:raise Refusal('invalid chunk reference')\n  b=regular_bytes(self.chunks/c['sha256'],c['bytes'])\n  if len(b)!=c['bytes'] or digest(b)!=c['sha256']:raise Refusal('corrupt chunk')\n  return b\n def put(self,data,destination,stage):\n  self.safe_dirs()\n  self.guard(len(data));fd,name=tempfile.mkstemp(prefix='owned-',dir=str(self.temps));identity=os.fstat(fd);total=0\n  try:\n   os.fchmod(fd,0o600)\n   while total<len(data):\n    self.check_time();self.guard(len(data)-total);n=self.writer(fd,memoryview(data)[total:])\n    if not isinstance(n,int) or not 0<n<=len(data)-total:raise Refusal('no valid write progress')\n    total+=n;self.bytes_written+=n\n   os.fsync(fd)\n   if regular_bytes(name)!=data:raise Refusal('temporary write verification failed')\n   self.hook(stage+'-before-publish');self.check_time();self.guard(METADATA)\n   try:os.link(name,str(destination),follow_symlinks=False)\n   except FileExistsError:\n    if stage!='chunk' or regular_bytes(destination)!=data:raise Refusal('published destination exists or differs')\n   self.hook(stage+'-after-publish')\n  finally:\n   os.close(fd);s=os.lstat(name)\n   if (s.st_dev,s.st_ino)==(identity.st_dev,identity.st_ino):os.unlink(name)\n def phase(self,p):\n  if set(p)!=PHASE_FIELDS:raise Refusal('phase metadata fields incomplete')\n  if p['ownerKind'] not in ['Stage','Task'] or not all(isinstance(p[k],str) and p[k] for k in ['ownerUID','slot','phase','executionID']):raise Refusal('phase identity invalid')\n  if not isinstance(p['snapshotSequence'],int) or p['snapshotSequence']<1:raise Refusal('snapshot identity invalid')\n  if p['jobUID'] is not None and (not isinstance(p['jobUID'],str) or not p['jobUID']):raise Refusal('JobUID invalid')\n  if not all(isinstance(p[k],str) and re.fullmatch('[0-9a-f]{64}',p[k]) for k in ['apiSnapshotSHA256','referenceBeforeSHA256','referenceAfterSHA256']):raise Refusal('phase hashes invalid')\n  if type(p['catalogStableDuringExport']) is not bool or p['catalogStableDuringExport']!=(p['referenceBeforeSHA256']==p['referenceAfterSHA256']):raise Refusal('reference stability inconsistent')\n  if not all(isinstance(p[k],(float,int)) and math.isfinite(p[k]) for k in ['captureStartedUTC','captureFinishedUTC']) or p['captureFinishedUTC']<p['captureStartedUTC']:raise Refusal('phase clock invalid')\n  return digest(canonical(p))\n def members(self,chunks,archive_bytes):\n  if archive_bytes<1024 or archive_bytes%512:raise Refusal('truncated raw tar alignment')\n  rows=[];expanded=0;seen=set()\n  with tarfile.open(fileobj=ChunkReader(self,chunks),mode='r|') as t:\n   for m in t:\n    self.check_time();p=pathlib.PurePosixPath(m.name)\n    if p.is_absolute() or '..' in p.parts or not (m.name=='repo.git' or m.name.startswith('repo.git/')) or not (m.isdir() or m.isfile()) or m.name in seen:raise Refusal('unsafe or duplicate native member')\n    seen.add(m.name);expanded+=m.size\n    if len(seen)>self.member_limit or expanded>self.expanded_limit:raise Refusal('member/expanded canonical bound')\n    h=hashlib.sha256()\n    if m.isfile():\n     f=t.extractfile(m);read=0\n     while True:\n      b=f.read(65536)\n      if not b:break\n      h.update(b);read+=len(b);self.check_time()\n     if read!=m.size:raise Refusal('truncated member')\n    rows.append({'name':m.name,'type':'directory' if m.isdir() else 'file','bytes':m.size,'sha256':h.hexdigest() if m.isfile() else None})\n  tail=b''\n  for c in chunks:tail=(tail+self.chunk(c))[-1024:]\n  if tail!=bytes(1024):raise Refusal('missing raw tar end padding')\n  return rows\n def receive(self,stream,phase):\n  count=0;chunks=[];h=hashlib.sha256();before=self.bytes_written;m=None;ident=None\n  try:\n   ident=self.phase(phase)\n   with self.serialized():\n    if (self.manifests/(ident+'.json')).exists():raise Refusal('phase already recorded')\n    if len(list(self.manifests.glob('*.json')))>=self.capture_limit:raise Refusal('canonical phase capture bound')\n    while True:\n     self.check_time();want=min(self.chunk_size,self.archive_limit-count+1);pending=bytearray()\n     while len(pending)<want:\n      self.check_time();part=stream.read(want-len(pending))\n      if not isinstance(part,bytes) or len(part)>want-len(pending):raise Refusal('reader violated bounded raw read')\n      if not part:break\n      pending+=part\n     b=bytes(pending)\n     if not b:break\n     if len(b)>self.chunk_size:raise Refusal('reader chunk bound')\n     self.guard((len(chunks)+1)*128+len(canonical(phase))+4096)\n     c={'sha256':digest(b),'bytes':len(b)};path=self.chunks/c['sha256']\n     if path.exists() or path.is_symlink():self.chunk(c)\n     else:self.put(b,path,'chunk')\n     if count+len(b)>self.archive_limit:raise Refusal('restored unsafe post-write limit')\n     chunks.append(c);h.update(b);count+=len(b)\n    members=self.members(chunks,count)\n    m={'version':1,'state':'complete','acceptanceClaim':False,'phaseID':ident,'phase':phase,'chunks':chunks,'archiveBytes':count,'archiveSHA256':h.hexdigest(),'members':members,'sourceCatalogInstantEquivalenceClaim':False}\n    self.hook('manifest-before-write');self.put(canonical(m),self.manifests/(ident+'.json'),'manifest');return m\n  except (Exception,KeyboardInterrupt) as e:\n   published=False\n   if m is not None:\n    try:published=regular_bytes(self.manifests/(ident+'.json'),len(canonical(m)))==canonical(m)\n    except (OSError,Refusal):pass\n   raise Refusal(str(e),{'state':'complete-but-caller-interrupted' if published else 'partial' if self.bytes_written>before else 'FAIL','reason':str(e),'archiveBytesReceived':count,'physicalWriteProgress':self.bytes_written-before,'completeManifestPublished':published,'newUnreferencedChunksRetained':True,'acceptanceClaim':False}) from e\n def receive_fd(self,fd,phase,seconds=30):\n  \"\"\"Finite POSIX pipe adapter; owns neither source fd nor producing process.\n\n  Arbitrary receive(stream) callbacks must provide bounded reads themselves. This\n  adapter polls readiness and cancellation; caller must also bound/retire producer.\n  \"\"\"\n  if not 0<seconds<=60:raise Refusal('fd read bound must be at most60s')\n  old=self.deadline;deadline=min(old,time.monotonic()+seconds) if old is not None else time.monotonic()+seconds;self.deadline=deadline\n  store=self\n  class Source:\n   def read(_,n):\n    while True:\n     store.check_time()\n     if select.select([fd],[],[],min(.05,max(0,deadline-time.monotonic())))[0]:return os.read(fd,n)\n  try:return self.receive(Source(),phase)\n  finally:self.deadline=old\n def verified(self,m):\n  if m.get('state')!='complete' or m.get('acceptanceClaim') is not False or m.get('phaseID')!=self.phase(m['phase']):raise Refusal('manifest identity invalid')\n  if not 0<m['archiveBytes']<=self.archive_limit or len(m['chunks'])>self.archive_limit+1:raise Refusal('manifest archive bound')\n  h=hashlib.sha256();count=0\n  for c in m['chunks']:b=self.chunk(c);h.update(b);count+=len(b)\n  if count!=m['archiveBytes'] or h.hexdigest()!=m['archiveSHA256']:raise Refusal('whole archive/order mismatch')\n  if self.members(m['chunks'],count)!=m['members']:raise Refusal('member census/hash mismatch')\n def reconstruct(self,m,out):\n  try:\n   if not isinstance(out,io.BytesIO) and getattr(out,'_guarded_store',None) is not self:raise Refusal('filesystem reconstruction must use reconstruct_file')\n   self.verified(m)\n   for c in m['chunks']:\n    b=self.chunk(c);offset=0\n    while offset<len(b):\n     self.check_time();n=out.write(b[offset:])\n     if not isinstance(n,int) or not 0<n<=len(b)-offset:raise Refusal('output short-write made no progress')\n     offset+=n\n  except (Exception,KeyboardInterrupt) as e:raise Refusal(str(e)) from e\n def reconstruct_file(self,m,destination):\n  self.safe_dirs()\n  destination=pathlib.Path(destination)\n  if destination.absolute().resolve().parent!=self.root or destination.exists() or destination.is_symlink():raise Refusal('unsafe/existing reconstruction destination')\n  try:self.verified(m)\n  except Exception as e:raise Refusal(str(e)) from e\n  self.guard(m['archiveBytes']);fd,name=tempfile.mkstemp(prefix='owned-',dir=str(self.temps));identity=os.fstat(fd)\n  try:\n   class Sink:\n    _guarded_store=self\n    def write(_,b):\n     self.guard(len(b));n=self.writer(fd,b)\n     if isinstance(n,int) and n>0:self.bytes_written+=n\n     return n\n   self.reconstruct(m,Sink());os.fsync(fd);self.guard(METADATA);os.link(name,str(destination),follow_symlinks=False)\n  except (Exception,KeyboardInterrupt) as e:raise Refusal(str(e)) from e\n  finally:\n   os.close(fd);s=os.lstat(name)\n   if (s.st_dev,s.st_ino)==(identity.st_dev,identity.st_ino):os.unlink(name)\n"
+    }
+  ],
+  "rawQualificationLogs": [
+    {
+      "name": "lock-fixed-unsafe-red-raw-replay",
+      "stdout": "",
+      "stderr": "test_oversize_is_rejected_before_disallowed_chunk_write (test_phase_evidence.GuardDiscrimination) ... FAIL\n\n======================================================================\nFAIL: test_oversize_is_rejected_before_disallowed_chunk_write (test_phase_evidence.GuardDiscrimination)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py\", line 21, in test_oversize_is_rejected_before_disallowed_chunk_write\n    self.assertLessEqual(s.bytes_written,1024)\nAssertionError: 2048 not less than or equal to 1024\n\n----------------------------------------------------------------------\nRan 1 test in 0.006s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "name": "lock-fixed-green-final",
+      "stdout": "",
+      "stderr": "test_oversize_is_rejected_before_disallowed_chunk_write (test_phase_evidence.GuardDiscrimination) ... ok\ntest_after_publication_interruption_reports_actual_complete_state (test_phase_evidence.ReceiverTests) ... ok\ntest_atomic_manifest_interrupt_retains_referenced_chunks (test_phase_evidence.ReceiverTests) ... ok\ntest_budget_refusal_before_first_write (test_phase_evidence.ReceiverTests) ... ok\ntest_canonical_constants_unchanged (test_phase_evidence.ReceiverTests) ... ok\ntest_capture_limit_not_role_maximum (test_phase_evidence.ReceiverTests) ... ok\ntest_changed_chunk_directory_symlink_rejects (test_phase_evidence.ReceiverTests) ... ok\ntest_dedup_separate_phase_identity (test_phase_evidence.ReceiverTests) ... ok\ntest_duplicate_member_rejected (test_phase_evidence.ReceiverTests) ... ok\ntest_duplicate_phase_not_overwritten (test_phase_evidence.ReceiverTests) ... ok\ntest_enospc_after_partial_write_no_complete (test_phase_evidence.ReceiverTests) ... ok\ntest_exact_archive_boundary_and_padding_roundtrip (test_phase_evidence.ReceiverTests) ... ok\ntest_existing_wrong_size_chunk_rejects_before_unbounded_read (test_phase_evidence.ReceiverTests) ... ok\ntest_floor_refusal_before_first_write (test_phase_evidence.ReceiverTests) ... ok\ntest_free_drop_between_chunks (test_phase_evidence.ReceiverTests) ... ok\ntest_held_independent_lock_honors_cancellation (test_phase_evidence.ReceiverTests) ... ok\ntest_held_independent_lock_honors_receiver_deadline (test_phase_evidence.ReceiverTests) ... ok\ntest_member_and_expanded_limits (test_phase_evidence.ReceiverTests) ... ok\ntest_member_hashes_and_manifest_tamper_rejected (test_phase_evidence.ReceiverTests) ... ok\ntest_metadata_required_and_hash_identity (test_phase_evidence.ReceiverTests) ... ok\ntest_metadata_write_capacity_is_guarded (test_phase_evidence.ReceiverTests) ... ok\ntest_missing_corrupt_reordered_chunks_reject (test_phase_evidence.ReceiverTests) ... ok\ntest_path_and_link_members_rejected (test_phase_evidence.ReceiverTests) ... ok\ntest_plain_file_output_cannot_bypass_capacity_adapter (test_phase_evidence.ReceiverTests) ... ok\ntest_read_error_retains_partial_state (test_phase_evidence.ReceiverTests) ... ok\ntest_real_pipe_timeout_and_eof (test_phase_evidence.ReceiverTests) ... ok\ntest_reconstruction_capacity_before_write (test_phase_evidence.ReceiverTests) ... ok\ntest_reconstruction_file_exact_and_partial_writes (test_phase_evidence.ReceiverTests) ... ok\ntest_short_reads_preserve_bytes (test_phase_evidence.ReceiverTests) ... ok\ntest_short_writes_preserve_bytes (test_phase_evidence.ReceiverTests) ... ok\ntest_symlink_chunk_and_destination_rejected (test_phase_evidence.ReceiverTests) ... ok\ntest_timeout_and_cancellation (test_phase_evidence.ReceiverTests) ... ok\ntest_truncated_tar_rejected (test_phase_evidence.ReceiverTests) ... ok\ntest_zero_write_is_failure (test_phase_evidence.ReceiverTests) ... ok\n\n----------------------------------------------------------------------\nRan 34 tests in 31.109s\n\nOK\n"
+    },
+    {
+      "name": "lock-fixed-restored-unsafe-red",
+      "stdout": "",
+      "stderr": "test_oversize_is_rejected_before_disallowed_chunk_write (test_phase_evidence.GuardDiscrimination) ... FAIL\n\n======================================================================\nFAIL: test_oversize_is_rejected_before_disallowed_chunk_write (test_phase_evidence.GuardDiscrimination)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py\", line 21, in test_oversize_is_rejected_before_disallowed_chunk_write\n    self.assertLessEqual(s.bytes_written,1024)\nAssertionError: 1025 not less than or equal to 1024\n\n----------------------------------------------------------------------\nRan 1 test in 0.194s\n\nFAILED (failures=1)\n"
+    },
+    {
+      "name": "lock-red",
+      "stdout": "",
+      "stderr": "test_held_independent_lock_honors_receiver_deadline (test_phase_evidence.ReceiverTests) ... FAIL\ntest_held_independent_lock_honors_cancellation (test_phase_evidence.ReceiverTests) ... FAIL\n\n======================================================================\nFAIL: test_held_independent_lock_honors_receiver_deadline (test_phase_evidence.ReceiverTests)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py\", line 50, in test_held_independent_lock_honors_receiver_deadline\n    def test_held_independent_lock_honors_receiver_deadline(self):self.held_lock_refusal()\n  File \"/private/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py\", line 41, in held_lock_refusal\n    self.assertLess(elapsed,.2,'receiver lock wait ignored deadline/cancellation')\nAssertionError: 0.41007832000000005 not less than 0.2 : receiver lock wait ignored deadline/cancellation\n\n======================================================================\nFAIL: test_held_independent_lock_honors_cancellation (test_phase_evidence.ReceiverTests)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/private/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py\", line 51, in test_held_independent_lock_honors_cancellation\n    def test_held_independent_lock_honors_cancellation(self):self.held_lock_refusal(cancelled=True)\n  File \"/private/tmp/tide-phase-evidence-capacity-20261013/prepared/test_phase_evidence.py\", line 41, in held_lock_refusal\n    self.assertLess(elapsed,.2,'receiver lock wait ignored deadline/cancellation')\nAssertionError: 0.408264297 not less than 0.2 : receiver lock wait ignored deadline/cancellation\n\n----------------------------------------------------------------------\nRan 2 tests in 0.932s\n\nFAILED (failures=2)\n"
+    },
+    {
+      "name": "lock-green",
+      "stdout": "",
+      "stderr": "test_held_independent_lock_honors_receiver_deadline (test_phase_evidence.ReceiverTests) ... ok\ntest_held_independent_lock_honors_cancellation (test_phase_evidence.ReceiverTests) ... ok\n\n----------------------------------------------------------------------\nRan 2 tests in 1.036s\n\nOK\n"
+    }
+  ],
+  "recoveryInstructions": "Restore the four credential-free source strings byte-for-byte under a new0700 /tmp/tide-phase-evidence-capacity-20261013/prepared directory with0600 files, verify SHA256s, then invoke /usr/bin/python3 -S -B -m unittest -v test_phase_evidence from prepared. The host prototype uses the hardcoded private packet budget root; it is not an operational observer integration. Historical payloads and proof inputs are not recovered by these source strings.",
+  "limits": [
+    "Generic receive(stream) assumes bounded read callbacks; receive_fd adapter bounds pipe waits, caller owns producer shutdown",
+    "reconstruct(out) permits in-memory/nonfilesystem sinks; disk callers must use reconstruct_file for pre-write gates",
+    "Private single-owner directory plus cooperative flock; no hostile same-UID filesystem race or atomic reservation against unrelated writers",
+    "Atomic manifest name visibility, not a claim of power-loss durability",
+    "Published unreferenced chunks retained on refusal; no garbage collection of shared/referenced chunks",
+    "Additional duplicate-name and tar-end-padding validation is stricter; unavailable original predicate source prevents equivalence claim",
+    "Historical original raw runtime result, predicate source and phase archives are MISSING; no historical hash reverification",
+    "The original manifest is missing; cleanup uses reconstructed original four-field values verified against current Git",
+    "Current nine-file baseline only; no historical byte/stat proof after six-day gap",
+    "Recorded prior runtime/race/native/browser failures remain unwaived; no full-goal claim"
+  ],
+  "nextAuthorizedAction": "Read-only revalidation of the retained local cluster and recovery of current authoritative fixture/config/native evidence into a new private packet; then bind the guarded receiver to an operational observer with effective original invariants and unchanged acceptance requirements. Do not regenerate historical files or reinterpret fresh evidence as the missing historical snapshot.",
+  "remaining": [
+    "Historical archive/predicate-source qualification remains missing",
+    "Future full generative footprint and guest/cache capacity",
+    "Effective configured invariants and operational producer/observer lifecycle equivalence",
+    "Different-depth accepted overlap/join/root/Project/exact native history/finance",
+    "Accepted browser/session/growing streams and representative coding",
+    "Required prior StageOutcome3top5sub and Stage8top8sub race failures"
+  ]
+}

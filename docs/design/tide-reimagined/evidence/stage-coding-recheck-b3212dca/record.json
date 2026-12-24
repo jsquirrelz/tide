@@ -1,0 +1,214 @@
+{
+  "shippingSource": "b3212dca",
+  "model": "gpt-5.4-mini",
+  "namespace": "tide-coding-recheck-b3212dca",
+  "base": "12bbd93634e62b6f97afe375cf5bda68acb0905e",
+  "provider": {
+    "calls": 14,
+    "debitedLimitCents": 17,
+    "executions": [
+      {
+        "cachedSavingsNanoUSD": 12700800,
+        "execution": "tide-stage-task-b9c0bf71fdcd2074edec47985234f241e0ef9f90",
+        "firstCall": 1,
+        "fixedRateCents": 3,
+        "lastCall": 6,
+        "providerNanoUSD": 8687700,
+        "roundingNanoUSD": 8611500
+      },
+      {
+        "cachedSavingsNanoUSD": 950400,
+        "execution": "tide-stage-check-09b8f41b57e9bdf6b07a0677b614033050ed966e",
+        "firstCall": 7,
+        "fixedRateCents": 1,
+        "lastCall": 11,
+        "providerNanoUSD": 5084100,
+        "roundingNanoUSD": 3965500
+      },
+      {
+        "cachedSavingsNanoUSD": 19958400,
+        "execution": "tide-stage-outcome-1f5d100400c9e9366b245cef6829913baf0d450d",
+        "firstCall": 12,
+        "fixedRateCents": 4,
+        "lastCall": 14,
+        "providerNanoUSD": 15731850,
+        "roundingNanoUSD": 4309750
+      }
+    ],
+    "providerLogSHA256": "bd9ba7ee4d8ad01d273d52106d227ce3f22ecbd2c09d04f06e00fe52de6dafce",
+    "providerNanoUSD": 29503650
+  },
+  "combined": {
+    "limitUSD": 20,
+    "calls": 23,
+    "meteredNanoUSD": 47511750,
+    "fixedRateCents": 12,
+    "conservativeDebitsCents": 27
+  },
+  "runtimeAccepted": false,
+  "independent": {
+    "candidate": "4241e542c2e84a516ab0cc109252a63312a5b59d",
+    "diffSHA256": "6133fb0f21f9a453c6dcf5395cc06cab7e5bc30a270c1281ee81125d1eb74d02",
+    "regression": "d775394ca446884bae71894f46ab522b4549fe7410d6fe0ea2e85eb13fdb36d3",
+    "results": {
+      "firewall": "verifying pkg/dag has no forbidden imports (DAG-05)...\nOK: pkg/dag imports are clean\n",
+      "package": "ok  \tgithub.com/jsquirrelz/tide/pkg/dag\t0.299s\n",
+      "regression": "ok  \tgithub.com/jsquirrelz/tide/pkg/dag\t0.401s\n",
+      "importsSHA256": "7c9a2e64dc509d732af11ef2125f0ba274fb420fe9146e297b30c40f9d2b2e57"
+    }
+  },
+  "review": "Independent inspection approved this exact diff for testing. The second remaining-map check is redundant. The first guard rejects duplicates before any edge processing.",
+  "receipt": {
+    "candidate": "4241e542c2e84a516ab0cc109252a63312a5b59d",
+    "integrated": "3bd3de1d3c6983eb0ac68d0ad4f7737e65913592",
+    "pack": "b517774b19f608d8834bfea0dee60603eb6628106f23f39cf8070b455e7f0eea",
+    "receipt": "73aa1688dd78e0cb3ca84e09f63bfd78eb6e81f3c6f8bcc379a2f6277e230fab",
+    "ref": "refs/tide/task-acceptances/5fa887f266f95f88d903842013f28817f4edfede78414aa90c83f335e3c2cb73/66a86a3bb84c6394273d17c4d9f3f4f4589d3af7e2600584c91267707b786bf1"
+  },
+  "task": "f0c9d262-f7b6-4dde-9577-057822603cc3",
+  "stage": "837d8aa0-806b-403d-902b-576c08eb04a0",
+  "project": "6b4c7d2a-b4b9-4fdc-ae65-cac76dafcad8",
+  "budget": {
+    "costSpentCents": 8,
+    "tokensSpent": 75551,
+    "windowStart": "2026-12-17T01:56:11Z"
+  },
+  "retired": {
+    "activePods": 0,
+    "deployments": {
+      "dashboard": "a05c5cac-1dcf-4258-a748-5aa0e05515a3",
+      "inference": "1bbe85da-febd-456b-8a9a-759be1bfafd5",
+      "manager": "c6407b40-ef81-47ac-93b7-5c682402b063",
+      "repo": "eafa796f-2aa6-4ccb-b189-515bf314a4eb"
+    },
+    "namespace": "tide-coding-recheck-b3212dca",
+    "project": "6b4c7d2a-b4b9-4fdc-ae65-cac76dafcad8"
+  },
+  "conditions": [
+    {
+      "lastTransitionTime": "2026-12-17T01:58:31Z",
+      "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+      "observedGeneration": 1,
+      "reason": "TaskAccepted",
+      "status": "True",
+      "type": "StageReady"
+    },
+    {
+      "lastTransitionTime": "2026-12-17T01:51:07Z",
+      "message": "Terminal outcome evidence does not independently establish Stage acceptance",
+      "observedGeneration": 1,
+      "reason": "StageOutcomeFailed",
+      "status": "False",
+      "type": "Ready"
+    },
+    {
+      "lastTransitionTime": "2026-12-17T01:50:04Z",
+      "message": "Root Stage independent acceptance is pending",
+      "observedGeneration": 2,
+      "reason": "RootStagesPending",
+      "status": "False",
+      "type": "StageReady"
+    }
+  ],
+  "rootFailure": "stage-outcome-check: Stage outcome decision lacks its exact no-work judgment",
+  "executions": [
+    {
+      "commands": [],
+      "cost": 4,
+      "exitCode": 1,
+      "field": "verificationExecution",
+      "finishedAt": "2026-12-17T02:00:11Z",
+      "identity": "tide-stage-outcome-1f5d100400c9e9366b245cef6829913baf0d450d",
+      "jobUID": "833bf64c-e122-4553-85e6-eb20f40c6e1a",
+      "ownerUID": "837d8aa0-806b-403d-902b-576c08eb04a0",
+      "ref": {
+        "commit": "2b8e04894451119a5f6b2f8315b2d47faac0c947",
+        "executionID": "tide-stage-outcome-1f5d100400c9e9366b245cef6829913baf0d450d",
+        "path": "out.json",
+        "sha256": "31c444d794d8d8542670b8e0ec49140f267db198d643adff13516dc5b869f826",
+        "sourceUID": "837d8aa0-806b-403d-902b-576c08eb04a0"
+      },
+      "settled": true,
+      "state": "Failed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 29568,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "a5db514b132938b9f74e2577a5a852399814a0d883435299a639c11276112a84",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 4,
+        "inputTokens": 45673,
+        "iterations": 3,
+        "outputTokens": 319
+      },
+      "verdict": null
+    },
+    {
+      "commands": [],
+      "cost": 3,
+      "exitCode": 0,
+      "field": "stageExecution",
+      "finishedAt": "2026-12-17T01:56:02Z",
+      "identity": "tide-stage-task-b9c0bf71fdcd2074edec47985234f241e0ef9f90",
+      "jobUID": "6dfcae59-c382-4587-9175-ef98bf971361",
+      "ownerUID": "f0c9d262-f7b6-4dde-9577-057822603cc3",
+      "ref": {
+        "commit": "7fb4d21a3992c8b9ee8c7d0dcbbba9f345c320bc",
+        "executionID": "tide-stage-task-b9c0bf71fdcd2074edec47985234f241e0ef9f90",
+        "path": "out.json",
+        "sha256": "53f2d48b9a67f28b12481b5a8ccf10368a9509eb2709cb8716bfdaf436a516b7",
+        "sourceUID": "f0c9d262-f7b6-4dde-9577-057822603cc3"
+      },
+      "settled": true,
+      "state": "Completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 18816,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "a5db514b132938b9f74e2577a5a852399814a0d883435299a639c11276112a84",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 3,
+        "inputTokens": 21432,
+        "iterations": 6,
+        "outputTokens": 1181
+      },
+      "verdict": null
+    },
+    {
+      "commands": [
+        {
+          "command": "echo \"d775394ca446884bae71894f46ab522b4549fe7410d6fe0ea2e85eb13fdb36d3  pkg/dag/duplicate_declaration_test.go\" | sha256sum -c - && GOPROXY=off GOSUMDB=off GOMAXPROCS=2 go test -count=1 ./pkg/dag",
+          "exitCode": 0
+        }
+      ],
+      "cost": 1,
+      "exitCode": 0,
+      "field": "stageCheckExecution",
+      "finishedAt": "2026-12-17T01:58:21Z",
+      "identity": "tide-stage-check-09b8f41b57e9bdf6b07a0677b614033050ed966e",
+      "jobUID": "8be00f47-6a40-4fd9-ab05-268553281cf6",
+      "ownerUID": "f0c9d262-f7b6-4dde-9577-057822603cc3",
+      "ref": {
+        "commit": "f4fadffba5a75d16e31563c06cfc0feb95aef870",
+        "executionID": "tide-stage-check-09b8f41b57e9bdf6b07a0677b614033050ed966e",
+        "path": "out.json",
+        "sha256": "671db43f6a09b45b531dbe65ef5e127535807db7cafeca557dce9effe8c133d8",
+        "sourceUID": "f0c9d262-f7b6-4dde-9577-057822603cc3"
+      },
+      "settled": true,
+      "state": "Completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 1408,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "a5db514b132938b9f74e2577a5a852399814a0d883435299a639c11276112a84",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 1,
+        "inputTokens": 6726,
+        "iterations": 5,
+        "outputTokens": 220
+      },
+      "verdict": "APPROVED"
+    }
+  ]
+}
