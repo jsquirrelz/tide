@@ -38,7 +38,6 @@ fallback after inheritance. Mandatory ancestor constraints remain independent.
 | `integration.enabled` | bool | true |
 | `integration.gateCommand` | string, 1–4096 when present | Project integration gate, if configured |
 | `integration.maxInfrastructureAttempts` | int32 1–3 | 3 |
-| `failure.profile` | `strict|conservative` | strict |
 
 These verification fields reuse the existing VerificationSpec command/artifact
 and LoopPolicy semantics, **not** the legacy per-field Locked/Superseded CEL
@@ -1011,11 +1010,11 @@ Pure tests cover nested ceilings, historical unknown work, settlement, independe
 
 ### Inherited Task execution holds (2026-09-23)
 
-See "Provider billing halt" below for what sets `BillingHalt`. VerifyTaskExecutionHolds reads the Project, all containing Stages and the authoritative Task status. BillingHalt, FailureHalt, VerifyHalt, RescopeHold and Culled conditions block when True or Unknown; an older observed generation does not implicitly resume a hold. An explicit False (or absent condition) clears that condition. Project/Task VerifyHalted phase also blocks. Successful reads fence the complete ancestry before returning.
+See "Provider billing halt" below for what sets `BillingHalt`. VerifyTaskExecutionHolds reads the Project, all containing Stages and the authoritative Task status. BillingHalt, VerifyHalt, RescopeHold and Culled conditions block when True or Unknown; an older observed generation does not implicitly resume a hold. An explicit False (or absent condition) clears that condition. Project/Task VerifyHalted phase also blocks. Successful reads fence the complete ancestry before returning.
 
 Normal Task reconciliation publishes ExecutionHoldsClear with the blocking scope and condition, separately from containing admission, approval and capacity. Task status supplied by a caller cannot hide a stored hold, even if it carries the current UID/resourceVersion. This checker does not mutate holds or implement operator resume. It does not check budget headroom, import completion, capabilities or accepted prerequisites; dispatch must recheck all gates under the Project Lease.
 
-Unit coverage checks five hold types across Project, four Stage depths and Task, with active, unknown and clear statuses, plus forged caller status and halted verification phase. The normal API fixture toggles Project billing, parent verification and Task cull holds, observes the blocker, restores source conditions and verifies a clear observation. StageReady remains false.
+Unit coverage checks four hold types across Project, four Stage depths and Task, with active, unknown and clear statuses, plus forged caller status and halted verification phase. The normal API fixture toggles Project billing, parent verification and Task cull holds, observes the blocker, restores source conditions and verifies a clear observation. StageReady remains false.
 
 ### Reserved Task Project headroom (2026-09-23)
 
@@ -2026,9 +2025,9 @@ the one before it:
 Evidence from a dispatch that started before the Project's
 `tideproject.k8s/billing-resumed-at` annotation is stale and ignored. A missing
 dispatch time or an unparseable annotation stamps the halt. `tide resume
-<project> --billing --project-uid <uid>` stamps the annotation, then sets the
-condition False (`BillingResumed`). The existing hold readers treat True or
-Unknown as held and False as cleared. The annotation uses the operator's clock;
+<project> --namespace <namespace> --billing --project-uid <uid>` stamps the
+annotation, then sets the condition False (`BillingResumed`). The existing hold
+readers treat True or Unknown as held and False as cleared. The annotation uses the operator's clock;
 a skew larger than the gap between resume and the next dispatch could hide one
 exhaustion, and the following dispatch halts again.
 
@@ -2047,10 +2046,18 @@ Alternatives considered and rejected:
 - **Auto-clear by probing the provider balance.** A probe spends or needs
   provider-specific endpoints, and a refilled account is an operator fact.
 
-`FailureHalt` still has no Stage setter. Its doc comments describe the removed
-hierarchy's trigger (first Task failure under a conservative Project
-`spec.failureProfile`), while Stage policy also carries
-`failure.profile: strict|conservative` resolved per leaf. Whether a Stage
-failure halt is Project-wide or scoped to the policy's subtree, and which
-failures count (executor, check, outcome, Unknown settlement), is unresolved, so
-no Stage path sets it.
+### A failure holds only its dependents (2026-12-23)
+
+A failed Task never satisfies a prerequisite, so work that depends on it holds
+until a rescope replaces the revision. Independent Tasks and independent Stages
+continue, and no setting changes that. `Project.spec.failureProfile`,
+`policy.failure` and the `FailureHalt` condition were removed: nothing read the
+settings and nothing set the condition.
+
+Alternatives considered and rejected:
+
+- **Hold only the failing Stage when `conservative`.** It saves the spend on
+  Tasks a rescope supersedes, but hides later failures until after the rescope.
+- **Hold the whole Project.** It stops unrelated work.
+- **Keep the field with `strict` as its only value.** A setting with one legal
+  value says nothing.

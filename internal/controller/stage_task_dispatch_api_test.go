@@ -154,16 +154,19 @@ func (c *stageTaskDispatchFault) Patch(ctx context.Context, obj client.Object, p
 func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, accept bool) {
 	var tasks tidev1.TaskList
 	Expect(k8sClient.List(ctx, &tasks, client.InNamespace(scope.Namespace))).To(Succeed())
-	var work, dependent *tidev1.Task
+	var work, dependent, apart *tidev1.Task
 	for n := range tasks.Items {
 		task := &tasks.Items[n]
 		if task.Spec.StageRef == nil || task.Spec.StageRef.UID != string(scope.UID) {
 			continue
 		}
-		if len(task.Spec.ExecutionDependencies) == 0 {
+		switch task.Spec.StageRef.ChildKey {
+		case "work":
 			work = task
-		} else {
+		case "check":
 			dependent = task
+		case "apart":
+			apart = task
 		}
 	}
 	Expect(work).NotTo(BeNil())
@@ -293,6 +296,8 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	if project.Annotations["test.tideproject.k8s/executor-failure"] == "true" {
 		assertStageTaskExecutorFailedAPI(ctx, tr, scope, project, work, dependent, &job, reconcile)
 		Expect(fault.creates).To(Equal(1), "a failed executor must not start another attempt")
+		assertUnrelatedTaskContinues(ctx, project, apart, reconcile)
+		Expect(fault.creates).To(Equal(2))
 		return
 	}
 	// Hold new admission and disable dispatch while completing this original Job.
@@ -341,10 +346,10 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 }
 
 // Executor and verifier work pass through the same Project holds as planning.
-// Neither a verification nor a failure halt may leave an attempt behind.
+// Neither a verification nor a billing halt may leave an attempt behind.
 func assertStageTaskWorkHeld(ctx context.Context, project *tidev1.Project, refused func()) {
 	GinkgoHelper()
-	for _, hold := range []string{tidev1.ConditionVerifyHalt, tidev1.ConditionFailureHalt} {
+	for _, hold := range []string{tidev1.ConditionVerifyHalt, tidev1.ConditionBillingHalt} {
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
 		meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{Type: hold, Status: metav1.ConditionTrue, Reason: "Fixture", Message: "hold new work"})
 		Expect(k8sClient.Status().Update(ctx, project)).To(Succeed())
@@ -402,6 +407,24 @@ func assertStageTaskExecutorFailedAPI(ctx context.Context, tr *TaskReconciler, s
 	Expect(tr.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
 	work.Finalizers = slices.DeleteFunc(work.Finalizers, func(value string) bool { return value == budget.StageTaskAccountingFinalizer })
 	Expect(k8sClient.Update(ctx, work)).To(Succeed())
+}
+
+// Work that does not depend on a failure continues: a sibling Task of the same
+// Stage starts its executor, and another Stage of the Project may plan.
+func assertUnrelatedTaskContinues(ctx context.Context, project *tidev1.Project, apart *tidev1.Task, reconcile func(*tidev1.Task) error) {
+	GinkgoHelper()
+	Expect(apart).NotTo(BeNil())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	project.Spec.Budget.AbsoluteCapCents = 10000
+	Expect(k8sClient.Update(ctx, project)).To(Succeed())
+	Expect(reconcile(apart)).To(Succeed())
+	Expect(apart.Status.StageExecution).NotTo(BeNil(), "an unrelated Task must start after a failure: %+v", apart.Status.Conditions)
+	var job batchv1.Job
+	Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: apart.Namespace, Name: apart.Status.StageExecution.JobName}, &job)).To(Succeed())
+	Expect(job.Annotations[stageJobActivatedAnnotation]).To(Equal(string(job.UID)))
+	Expect(k8sClient.Delete(ctx, &job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
+	apart.Finalizers = slices.DeleteFunc(apart.Finalizers, func(value string) bool { return value == budget.StageTaskAccountingFinalizer })
+	Expect(k8sClient.Update(ctx, apart)).To(Succeed())
 }
 
 func finishStageExecutorFixture(ctx context.Context, parent *StageReconciler, project *tidev1.Project, work *tidev1.Task, job *batchv1.Job) {

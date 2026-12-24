@@ -155,8 +155,6 @@ type StagePolicy struct {
 	Verification *StageVerificationPolicy `json:"verification,omitempty"`
 	// +optional
 	Integration *StageIntegrationPolicy `json:"integration,omitempty"`
-	// +optional
-	Failure *StageFailurePolicy `json:"failure,omitempty"`
 }
 
 // StagePlanningPolicy selects a capability independent of containment depth.
@@ -228,13 +226,6 @@ type StageIntegrationPolicy struct {
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=3
 	MaxInfrastructureAttempts *int32 `json:"maxInfrastructureAttempts,omitempty"`
-}
-
-// StageFailurePolicy governs failure handling, not accepted child dispositions.
-type StageFailurePolicy struct {
-	// +optional
-	// +kubebuilder:validation:Enum=strict;conservative
-	Profile *string `json:"profile,omitempty"`
 }
 
 // StageRevisionKey pins material content independently of display names.

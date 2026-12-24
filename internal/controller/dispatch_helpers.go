@@ -824,16 +824,15 @@ func resolveAgentIdentity(project *tideprojectv1alpha3.Project, helmDefaults Pro
 
 // checkDispatchHolds centralizes the project-scoped dispatch-holds gate
 // chain shared by Stage planning and the Project workspace clone. The
-// order — Billing(30s) → Failure(30s) → Verify(30s) → Budget(30s) — and the
+// order — Billing(30s) → Verify(30s) → Budget(30s) — and the
 // requeue literals are load-bearing: this is the enforcement point that
 // stops dispatch Job creation (and therefore LLM spend) on BillingHalt /
-// FailureHalt / VerifyHalt / BudgetBlocked. A swap in order or interval is a
+// VerifyHalt / BudgetBlocked. A swap in order or interval is a
 // spend-gate bypass or an over-holding regression, not a cosmetic change
 // (T-41-05a/b).
 //
 // nil-safe: a nil project is not a hold (matches checkBillingHalt /
-// checkFailureHalt / checkVerifyHalt / checkBudgetBlocked's own nil-safe
-// wrappers).
+// checkVerifyHalt / checkBudgetBlocked's own nil-safe wrappers).
 func checkDispatchHolds(ctx context.Context, project *tideprojectv1alpha3.Project, level, objName string) (held bool, result ctrl.Result) {
 	if project == nil {
 		return false, ctrl.Result{}
@@ -847,16 +846,7 @@ func checkDispatchHolds(ctx context.Context, project *tideprojectv1alpha3.Projec
 			"level", level, "name", objName, "project", project.Name)
 		return true, ctrl.Result{RequeueAfter: 30 * time.Second}
 	}
-	// Phase 25 DISP-02 / D-02b: conservative failure halt hold.
-	// Execution-only (not planner) — gates dispatch when ConditionFailureHalt=True.
-	// Park (never fail); cleared by `tide resume --retry-failed`.
-	if checkFailureHalt(project) {
-		logf.FromContext(ctx).V(1).Info("dispatch held: project failure halt (conservative profile)",
-			"level", level, "name", objName, "project", project.Name)
-		return true, ctrl.Result{RequeueAfter: 30 * time.Second}
-	}
-	// Phase 51 ESC-02 / D-09: VerifyHalt hold. Gates BOTH tiers (unlike
-	// FailureHalt, which is execution-only) — a BLOCKED verify means the
+	// Phase 51 ESC-02 / D-09: VerifyHalt hold. A BLOCKED verify means the
 	// artifact tree the next dispatch would build on is suspect, at every
 	// level. Park (never fail); cleared by `tide resume`.
 	if checkVerifyHalt(project) {

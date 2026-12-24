@@ -95,23 +95,6 @@ spec:
                 required:
                 - absoluteCapCents
                 type: object
-              failureProfile:
-                allOf:
-                - enum:
-                  - strict
-                  - conservative
-                - enum:
-                  - strict
-                  - conservative
-                default: strict
-                description: |-
-                  FailureProfile controls how a task execution failure affects non-dependent
-                  work in later waves. strict (default): non-dependents continue dispatching
-                  (enforced automatically by the indegree model — a failed task never reaches
-                  Succeeded, so only its dependents are blocked). conservative: first failure
-                  stamps ConditionFailureHalt and halts all new dispatch project-wide until
-                  `tide resume --retry-failed` is run.
-                type: string
               fanout:
                 description: |-
                   Fanout declares the cost/OOM rails for the tidepool fan-out primitive
@@ -479,16 +462,6 @@ spec:
                         enum:
                         - automatic
                         - required
-                        type: string
-                    type: object
-                  failure:
-                    description: StageFailurePolicy governs failure handling, not accepted
-                      child dispositions.
-                    properties:
-                      profile:
-                        enum:
-                        - strict
-                        - conservative
                         type: string
                     type: object
                   integration:

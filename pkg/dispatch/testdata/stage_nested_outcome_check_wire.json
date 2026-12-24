@@ -14,7 +14,7 @@
     "outputTokens": 1000
   },
   "loopRunID": "root-uid",
-  "attemptID": "tide-stage-outcome-2608e14f4f047b9882e7c757fef29b034ff80610",
+  "attemptID": "tide-stage-outcome-adbd44c3d6dadc190ba7738c93f910da01f2149d",
   "proxyEndpoint": "",
   "signedToken": "",
   "provider": {
@@ -29,8 +29,8 @@
   },
   "stageOutcomeCheck": {
     "version": 1,
-    "id": "tide-stage-outcome-2608e14f4f047b9882e7c757fef29b034ff80610",
-    "inputDigest": "175f7e3404675cd4c934d70ad26e2528cf30773d918cb60aa23543b6e161daaa",
+    "id": "tide-stage-outcome-adbd44c3d6dadc190ba7738c93f910da01f2149d",
+    "inputDigest": "b75fb7452cb9e098662111a73589339449ce2c6b0e34f2ef2740324950c5dab3",
     "subject": {
       "admission": {
         "admittedAt": "1970-01-01T00:15:00Z",
@@ -42,9 +42,9 @@
           "sourceUID": "root-uid"
         },
         "childMode": "stages",
-        "effectivePolicyDigest": "76815a3a380e3d99d70dbe3829111d9dfb969d2a2dd28a01b027bb38af7edc7d",
+        "effectivePolicyDigest": "603840c952b79ecccdf14abf3fa97a3e0702cb18faaee49c56e57b3a9dc04a99",
         "key": {
-          "planDigest": "92b6d53096dde098688aed74d1951505c41c5f07f827638cf38c4ab1c5a376f7",
+          "planDigest": "79bf178fe934f3417a0444d78dec658e0fb6968c3ce4e9a508b4f117e8e0b2c2",
           "revision": 1
         },
         "manifest": {
@@ -55,7 +55,7 @@
           "sourceUID": "root-uid"
         },
         "manifestDigest": "a0bfd40eeafb797651a58e3c2538a40d2d45326c02938a378ab77fd26291ad83",
-        "seal": "46ce37b912651c3ff29317f2b3b14f6359ce87b46fc03d52d6d761568f4e9c7a"
+        "seal": "8a17a88562768bd431efbe9b52be99dfe2531df947a65958fd23f5574b503acb"
       },
       "ancestry": [
         {
@@ -76,10 +76,10 @@
       "children": [
         {
           "acceptance": {
-            "commit": "121c5d59bf58882dc1b84cba18ef2dc6e88eafd0",
-            "executionID": "tide-stage-outcome-b3c064ef9403e6a4c3d63fd8c91ff1b9da2cdc80",
+            "commit": "ccf2ed039b4563fce3e35094c34bf3f487d3c89d",
+            "executionID": "tide-stage-outcome-c6bc9a209414d7beeedb0e0a7e5790d5e053c6ac",
             "path": "stage-acceptance.json",
-            "sha256": "32c2baec55b3ff4572b00f6d7ee2073259deb2334676d32f22002e3ca2d289d0",
+            "sha256": "13350cfa6177042a3a716f3fc10b4d25b2c5919918ff67c0e98ae2960651dab6",
             "sourceUID": "nested-first"
           },
           "binding": {
@@ -95,10 +95,10 @@
         },
         {
           "acceptance": {
-            "commit": "b399e420cd467e72212162622d087f9b099fcbb6",
-            "executionID": "tide-stage-outcome-4b179361a987533a7458af34809e75e283da284e",
+            "commit": "10b6ee7112ac99ee967206c77cc9765993379d74",
+            "executionID": "tide-stage-outcome-dda1cde7c2aed1bd6ec3da474359ad9f859e06d6",
             "path": "stage-acceptance.json",
-            "sha256": "e98605e86c485179c63412ee19e474bb3f2906f8d645396ac00bd41c7651113b",
+            "sha256": "96fcc8c0ac4acb9e172545abb8fac2917632521528782135e21acb027c492cb7",
             "sourceUID": "nested-second"
           },
           "binding": {
@@ -119,9 +119,6 @@
         "policy": {
           "approval": {
             "mode": "automatic"
-          },
-          "failure": {
-            "profile": "strict"
           },
           "integration": {
             "enabled": true,
@@ -145,9 +142,6 @@
         },
         "sources": {
           "approval.mode": {
-            "kind": "builtin"
-          },
-          "failure.profile": {
             "kind": "builtin"
           },
           "integration.enabled": {
@@ -195,7 +189,7 @@
         "goal": "Build the requested outcome.\nPreserve its acceptance criteria.",
         "parentAdmission": {
           "childKey": "root",
-          "planDigest": "72a92760e2f0cafbdb72ae09e11fef67bb9ff119bdd5b9ed0a55e557f12a03e5",
+          "planDigest": "13a2ca46855e2574469ae21e9a4895e3f3bd1ff8fac9d428652d68ad70551d6a",
           "revision": 1
         },
         "parentRef": {
@@ -225,7 +219,7 @@
             "sha256": "a0bfd40eeafb797651a58e3c2538a40d2d45326c02938a378ab77fd26291ad83",
             "sourceUID": "root-uid"
           },
-          "digest": "92b6d53096dde098688aed74d1951505c41c5f07f827638cf38c4ab1c5a376f7",
+          "digest": "79bf178fe934f3417a0444d78dec658e0fb6968c3ce4e9a508b4f117e8e0b2c2",
           "revision": 1
         },
         "projectRef": {

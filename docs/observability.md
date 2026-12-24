@@ -23,7 +23,7 @@ curl -k https://localhost:8443/metrics | grep '^tide_'
 `tide_projects_blocked{reason}` is a gauge of Projects currently holding
 dispatch, refreshed wholesale from a periodic List by a leader-elected
 manager Runnable (`internal/controller/stuck_gauges.go`). `reason` is one of
-`billing_halt`, `failure_halt`, `verify_halt` or `budget_blocked`; a Project
+`billing_halt`, `verify_halt` or `budget_blocked`; a Project
 holding for several reasons counts once under each.
 
 `internal/metrics/registry.go` also registers the task, token, cost,

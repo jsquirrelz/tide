@@ -52,7 +52,7 @@ type ProjectsHandler struct {
 // blockingConditions array. Mirrors taskCondition in tasks.go (same package)
 // with the addition of Message — the controller-stamped string surfaced
 // verbatim as the badge's native tooltip (UI-SPEC C1). The whitelist (see
-// summarize) limits entries to BudgetBlocked and BillingHalt; at most 2
+// summarize) limits entries to three types; at most 3
 // entries per project keep the response size bounded per the "stripped down"
 // doctrine in the projectSummary comment below.
 type projectCondition struct {
@@ -216,9 +216,7 @@ func (h *ProjectsHandler) writeDetail(w http.ResponseWriter, p *tidev1alpha3.Pro
 // Status == ConditionTrue. Pre-allocated to bound payload size so zero
 // matches serialize as [] not null (D-UI-SPEC empty-array contract). Age
 // uses the same formatAge helper from tasks.go (same package). Whitelist
-// limits exposure to exactly these 3 types per T-14-06-01/02/03 + T-53-09 —
-// the analogous failure-halt condition is a deliberately deferred gap (not
-// OBS-04 scope), not folded in here.
+// limits exposure to exactly these 3 types per T-14-06-01/02/03 + T-53-09.
 func summarize(p *tidev1alpha3.Project) projectSummary {
 	cap := p.Spec.Budget.AbsoluteCapCents
 	spent := p.Status.Budget.CostSpentCents

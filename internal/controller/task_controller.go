@@ -53,7 +53,7 @@ import (
 const taskFinalizer = "tideproject.k8s/task-cleanup"
 
 // Phase 56 FAN-01 tidepool-domain string literals shared across this file,
-// tidepool.go, tidepool_rails.go, git_writer.go, and failure_halt.go
+// tidepool.go, tidepool_rails.go, and git_writer.go
 // (goconst: each crossed the 3-occurrence threshold once this plan's own
 // judge-dispatch additions landed). owner.LabelTidepoolRole's VALUE space
 // ("sibling"/"reduce") and ReduceSpec.Strategy's VALUE space ("judge"/

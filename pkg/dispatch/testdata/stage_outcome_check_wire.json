@@ -14,7 +14,7 @@
     "outputTokens": 131072
   },
   "loopRunID": "f41e1efc-80b2-492a-9e0f-b2d453102719",
-  "attemptID": "tide-stage-outcome-e5ba663e5f5c79e3ac3d41900dea26a1d883439b",
+  "attemptID": "tide-stage-outcome-2db8d9d3a506b852a4fe69436976c58c523b95ff",
   "proxyEndpoint": "",
   "signedToken": "",
   "provider": {
@@ -52,33 +52,33 @@
   },
   "stageOutcomeCheck": {
     "version": 1,
-    "id": "tide-stage-outcome-e5ba663e5f5c79e3ac3d41900dea26a1d883439b",
-    "inputDigest": "0470aedc3885db770a8a10c6853f46422742867380109f7d9483d5f166dda979",
+    "id": "tide-stage-outcome-2db8d9d3a506b852a4fe69436976c58c523b95ff",
+    "inputDigest": "e56260c701e82b1740bb03ffbd57a0782907b93bbdba2903968c18d346851efc",
     "subject": {
       "admission": {
         "admittedAt": "2026-10-02T04:41:12Z",
         "artifact": {
-          "commit": "c8f188ef4b341409fc7eed2a99f10e221186a72d",
-          "executionID": "tide-stage-plan-28f6f5b7ee4f98870cbe8871a7128c67fca101a6",
+          "commit": "6486b03d3a3bd9363620cf934a6cf4126884eb71",
+          "executionID": "tide-stage-plan-cec0e6275d887e03bd19fccac24af4847a878f34",
           "path": "plan.md",
           "sha256": "eced3af8fc03caee361e978e3cf393e03f77be6d81077ec573a7b70fc4a57d8b",
           "sourceUID": "f41e1efc-80b2-492a-9e0f-b2d453102719"
         },
         "childMode": "tasks",
-        "effectivePolicyDigest": "9e10399898715d817423e73f19a67af65847377741452310c7ba303d91c610d2",
+        "effectivePolicyDigest": "f0f70ecb528cdc3e8fa7b19a563e43d003cb76c671f87678788caf71d5994b6b",
         "key": {
-          "planDigest": "ebc87356395d1a076674991b0b4d9826bad58935057921adbcf0fb0ddde08c18",
+          "planDigest": "53ae852d33e973083753e7b8d2712e72138f1c24079b0f32c26cf66353fc8479",
           "revision": 1
         },
         "manifest": {
-          "commit": "c8f188ef4b341409fc7eed2a99f10e221186a72d",
-          "executionID": "tide-stage-plan-28f6f5b7ee4f98870cbe8871a7128c67fca101a6",
+          "commit": "6486b03d3a3bd9363620cf934a6cf4126884eb71",
+          "executionID": "tide-stage-plan-cec0e6275d887e03bd19fccac24af4847a878f34",
           "path": "manifest.json",
           "sha256": "c35ee170872c3ba675f827eefd7176622298c28ec70ab5017a1da1608e623a27",
           "sourceUID": "f41e1efc-80b2-492a-9e0f-b2d453102719"
         },
         "manifestDigest": "c35ee170872c3ba675f827eefd7176622298c28ec70ab5017a1da1608e623a27",
-        "seal": "51e718f14fa31fb57997312ca227adb11772d32e5175ef0499928ee0da642f44"
+        "seal": "7363b56702e106ff01ca17cda88210d3854cd58066803783c072229fd3e2109d"
       },
       "ancestry": [
         {
@@ -94,15 +94,15 @@
           }
         }
       ],
-      "baseCommit": "6e21677fb6988efc55cec62f1a77b57ba21b5a8c",
+      "baseCommit": "03fddf4cc2d2302bf2c87a5e13ec5a3540a17cbc",
       "branch": "tide/run-stage-prerequisite-watch-1790914016-1790916035",
       "children": [
         {
           "acceptance": {
-            "commit": "8bf4e646e608a7c5732c654b341ca3d887b034b7",
-            "executionID": "tide-stage-task-e521e9759174a25e40034ddb3aa3c2ee13bb9133",
+            "commit": "479ab7a5e7ffac14d72c25b4f6577b368b16aa41",
+            "executionID": "tide-stage-task-1cd839b7d5a9e4e608419c2e5ba1d1dea0b4c08d",
             "path": "acceptance.json",
-            "sha256": "ea72186e766e8e2408982663702c8c957fe2bc45040ca4476809e5bed9a18232",
+            "sha256": "d8ea86ec85ba0ff979930314f9c5d2c6e1779bfc529719fc3547e7eed24b9b83",
             "sourceUID": "e9dc23a5-0673-4b40-9b82-c3636a0d688d"
           },
           "binding": {
@@ -114,14 +114,14 @@
               "uid": "e9dc23a5-0673-4b40-9b82-c3636a0d688d"
             }
           },
-          "integratedCommit": "adc96d7c540c29258b01cd6df8b03512894d772a"
+          "integratedCommit": "a0f983bf8564676623f79336791697a5442b6778"
         },
         {
           "acceptance": {
-            "commit": "8455b177aba1f3c0e456363d597d839b763baa7c",
-            "executionID": "tide-stage-task-704619838ce384aa769e8491e2e8849cc0d38f46",
+            "commit": "8bd15197be75c7c6d8f2f69cc59678ec41f834fe",
+            "executionID": "tide-stage-task-a57a37e93f6db14d4c16686de0194cae352312dd",
             "path": "acceptance.json",
-            "sha256": "acae5110aa43443678dd655f381acad3faac3bc18702d4e0c1ce2a255f1993b3",
+            "sha256": "59ea18cb39bf909fa2b329ed1ceba876672d47dd38caf71cf77765cd260b3a40",
             "sourceUID": "a928444b-9c46-4ff4-a316-474713c4e100"
           },
           "binding": {
@@ -133,7 +133,7 @@
               "uid": "a928444b-9c46-4ff4-a316-474713c4e100"
             }
           },
-          "integratedCommit": "6e21677fb6988efc55cec62f1a77b57ba21b5a8c"
+          "integratedCommit": "03fddf4cc2d2302bf2c87a5e13ec5a3540a17cbc"
         }
       ],
       "evidence": [],
@@ -142,9 +142,6 @@
         "policy": {
           "approval": {
             "mode": "automatic"
-          },
-          "failure": {
-            "profile": "strict"
           },
           "integration": {
             "enabled": true,
@@ -174,9 +171,6 @@
             "kind": "Project",
             "name": "stage-prerequisite-watch-1790914016",
             "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
-          },
-          "failure.profile": {
-            "kind": "builtin"
           },
           "integration.enabled": {
             "kind": "Project",
@@ -240,7 +234,7 @@
         "goal": "Create result.txt containing fixture result, then second.txt containing fixture second. The second Task must wait for accepted first and start from its integrated commit. Independently verify both Tasks.",
         "parentAdmission": {
           "childKey": "root",
-          "planDigest": "c172890e72d31d75001edd6cb27623eaa3bdd547d29da50a153e419d73bd27f6",
+          "planDigest": "af1f1b89fe7d992869f041b24139dff4550a89b6d1146e5c9499de2253103cd3",
           "revision": 1
         },
         "parentRef": {
@@ -256,21 +250,21 @@
             }
           ],
           "artifact": {
-            "commit": "c8f188ef4b341409fc7eed2a99f10e221186a72d",
-            "executionID": "tide-stage-plan-28f6f5b7ee4f98870cbe8871a7128c67fca101a6",
+            "commit": "6486b03d3a3bd9363620cf934a6cf4126884eb71",
+            "executionID": "tide-stage-plan-cec0e6275d887e03bd19fccac24af4847a878f34",
             "path": "plan.md",
             "sha256": "eced3af8fc03caee361e978e3cf393e03f77be6d81077ec573a7b70fc4a57d8b",
             "sourceUID": "f41e1efc-80b2-492a-9e0f-b2d453102719"
           },
           "childMode": "tasks",
           "childrenManifest": {
-            "commit": "c8f188ef4b341409fc7eed2a99f10e221186a72d",
-            "executionID": "tide-stage-plan-28f6f5b7ee4f98870cbe8871a7128c67fca101a6",
+            "commit": "6486b03d3a3bd9363620cf934a6cf4126884eb71",
+            "executionID": "tide-stage-plan-cec0e6275d887e03bd19fccac24af4847a878f34",
             "path": "manifest.json",
             "sha256": "c35ee170872c3ba675f827eefd7176622298c28ec70ab5017a1da1608e623a27",
             "sourceUID": "f41e1efc-80b2-492a-9e0f-b2d453102719"
           },
-          "digest": "ebc87356395d1a076674991b0b4d9826bad58935057921adbcf0fb0ddde08c18",
+          "digest": "53ae852d33e973083753e7b8d2712e72138f1c24079b0f32c26cf66353fc8479",
           "revision": 1
         },
         "projectRef": {

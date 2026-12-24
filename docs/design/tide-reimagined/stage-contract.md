@@ -173,16 +173,16 @@ dependent branch is blocked, unless an explicit broader hold applies.
 
 ## Policies and completion
 
-`StagePolicy` has optional `planning`, `approval`, `verification`, `integration`
-and `failure` objects. Planning uses `enabled` (bool) and `strategy`
+`StagePolicy` has optional `planning`, `approval`, `verification` and
+`integration` objects. Planning uses `enabled` (bool) and `strategy`
 (`single|generateAndFilter|tournament` with existing bounded strategy settings).
 Approval uses `mode: automatic|required`. Verification uses `enabled` plus the
 existing command/artifact checks and LoopPolicy concepts, with bounded attempts;
 concrete Stage fields and revision immutability are defined in stage-schema.md.
 Integration uses `enabled` and existing integration gate/strategy settings.
-Failure uses the existing strict/conservative profile. Concrete reused Go
-members keep their current validated schemas; adapters may not infer defaults
-from a Stage's depth or origin kind.
+A failure holds only the work that depends on it; no policy widens it.
+Concrete reused Go members keep their current validated schemas; adapters may
+not infer defaults from a Stage's depth or origin kind.
 
 Resolve each authored leaf from Project defaults, outer-to-inner ancestor
 Stage policies, then local policy. Missing means inherit; explicit false means
@@ -191,8 +191,8 @@ planning policy requires a supplied validated plan; it does not imply no-work
 or success. Disabled verification/integration does not waive acceptance:
 required checks must still have valid evidence. A plan requiring a disabled
 capability without a supported evidence path is rejected before dispatch.
-Default Stage planning is single, approval automatic, verification enabled,
-integration enabled and failure strict. Absence of a usable verification
+Default Stage planning is single, approval automatic, verification enabled
+and integration enabled. Absence of a usable verification
 contract blocks admission; it never turns into an implicit pass.
 
 Holds are additive; concurrency and executor budgets are independent ceilings
@@ -226,7 +226,7 @@ refs. Retain history in artifacts/native records, not growing status arrays.
 Use existing condition vocabulary for billing/verification/budget/rescope holds
 and surface exact reasons. Provider credit or quota exhaustion in any Stage
 dispatch role sets the Project's `BillingHalt`; only the operator's
-`tide resume <project> --billing --project-uid <uid>` clears it (stage-schema.md,
+`tide resume <project> --namespace <namespace> --billing --project-uid <uid>` clears it (stage-schema.md,
 "Provider billing halt"). Failed children remain visible. Culling a required
 child blocks the current acceptance until rescope explicitly changes the
 contract; it does not silently waive that child. Infrastructure retry, quality

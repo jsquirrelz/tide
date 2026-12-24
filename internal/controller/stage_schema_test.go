@@ -26,6 +26,8 @@ import (
 	. "github.com/onsi/gomega"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -82,6 +84,26 @@ var _ = Describe("Stage identity and authored policy schema", Label("envtest", "
 		}),
 		Entry("parent revision", func(s *tidev1alpha3.Stage) { s.Spec.ParentAdmission.Revision++ }),
 		Entry("child membership key", func(s *tidev1alpha3.Stage) { s.Spec.ParentAdmission.ChildKey = "different" }),
+	)
+	DescribeTable("refuses a removed failure setting by name", func(object client.Object, value any, field ...string) {
+		raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(object)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(unstructured.SetNestedField(raw, value, field...)).To(Succeed())
+		manifest := &unstructured.Unstructured{Object: raw}
+		kind := "Stage"
+		if _, ok := object.(*tidev1alpha3.Project); ok {
+			kind = "Project"
+		}
+		manifest.SetGroupVersionKind(tidev1alpha3.GroupVersion.WithKind(kind))
+		err = client.WithFieldValidation(k8sClient, metav1.FieldValidationStrict).Create(ctx, manifest)
+		if err == nil {
+			DeferCleanup(func() { Expect(k8sClient.Delete(ctx, manifest)).To(Succeed()) })
+		}
+		Expect(err).To(MatchError(ContainSubstring("unknown field \"" + strings.Join(field, ".") + "\"")))
+	},
+		Entry("Project failureProfile", newVendorCELProject("removed-failure-profile", "", ""), "conservative", "spec", "failureProfile"),
+		Entry("Project stageDefaults failure", newVendorCELProject("removed-default-failure", "", ""), map[string]any{"profile": "strict"}, "spec", "stageDefaults", "failure"),
+		Entry("Stage policy failure", newStageSchemaFixture(), map[string]any{"profile": "strict"}, "spec", "policy", "failure"),
 	)
 	DescribeTable("rejects invalid identity or bounded policy", func(change func(*tidev1alpha3.Stage)) {
 		stage := newStageSchemaFixture()

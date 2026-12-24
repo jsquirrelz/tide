@@ -832,7 +832,8 @@ class BillingHaltProcedure(unittest.TestCase):
             if 'released:alpha.executor' in q.phase:
                 value['Pod'].pop()
         for name, change in (('execution', message('exec-a', 'exec-b')), ('project UID', message(PROJECT_UID, NODE_UID)),
-                             ('project', message('resume billing-halt', 'resume other')), ('no command', message('tide resume', 'ask')),
+                             ('project', message('resume billing-halt', 'resume other')), ('namespace', message('--namespace ' + NS, '--namespace other')),
+                             ('no command', message('tide resume', 'ask')),
                              ('reason', reason), ('running', running_ended)):
             with self.subTest(changed=name):
                 self.assertStopsAt('billing-halted', self.run_billing(change))

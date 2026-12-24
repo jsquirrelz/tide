@@ -878,6 +878,15 @@ class CommandTests(unittest.TestCase):
             self.assertTrue(refused['outputTail'].endswith('token [REDACTED]\nError: webhook unreachable'))
             self.assertNotIn(secret.decode()[8:], json.dumps(refused))
 
+    def test_a_tide_command_names_exactly_one_namespace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            q = qualify.Qualification(target(), directory, qualify.Runner())
+        common = ['/fixture/tide', '--kubeconfig', '/fixture/kubeconfig', '--context', 'fixture']
+        self.assertEqual(q.tide_args('watch', 'p'), [*common, '--namespace', NS, 'watch', 'p'])
+        # A command the product printed runs as printed.
+        printed = ('resume', 'p', '--namespace', 'printed', '--billing', '--project-uid', 'u')
+        self.assertEqual(q.tide_args(*printed), [*common, *printed])
+
 
 class ConcurrencyTests(unittest.TestCase):
     """Procedures may run in threads that share one Runner and one evidence directory."""

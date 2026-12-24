@@ -1,6 +1,6 @@
 # Design: remove `failureProfile` and `FailureHalt`
 
-**Status:** awaiting approval.
+**Status:** approved 2026-12-23.
 **Size:** a small change: one deleted concept across the API, controller, worker model, tests and docs.
 
 ## Intent

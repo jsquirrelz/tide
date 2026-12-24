@@ -29,7 +29,7 @@ import (
 
 func TestTaskExecutionHoldsAcrossAncestry(t *testing.T) {
 	t.Parallel()
-	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionFailureHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionRescopeHold, tidev1.ConditionCulled} {
+	for _, hold := range []string{tidev1.ConditionBillingHalt, tidev1.ConditionVerifyHalt, tidev1.ConditionRescopeHold, tidev1.ConditionCulled} {
 		for _, level := range []int{-1, 0, 1, 2, 3, 4} {
 			t.Run(fmt.Sprintf("%s/level=%d", hold, level), func(t *testing.T) {
 				t.Parallel()

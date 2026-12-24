@@ -22,7 +22,7 @@ A TIDE run is `Project → Stage → optional nested Stages → Tasks`. You auth
 
 Each Stage has a stable identity, independent of its title, position and plan revision. References carry `{kind, name, uid}`; a same-name object with a different UID is a different scope.
 
-Behavior follows declared policies, never depth. Planning, approval, verification, integration and failure handling are Stage policy members (`planning`, `approval`, `verification`, `integration`, `failure`). A Stage inherits them from its ancestors and `stageDefaults` unless it overrides a member.
+Behavior follows declared policies, never depth. Planning, approval, verification and integration are Stage policy members (`planning`, `approval`, `verification`, `integration`). A Stage inherits them from its ancestors and `stageDefaults` unless it overrides a member.
 
 ## Dependencies decide order
 

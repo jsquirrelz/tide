@@ -17,7 +17,10 @@ limitations under the License.
 package stage
 
 import (
+	"encoding/json"
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -85,6 +88,17 @@ func TestResolvePolicyDefaultsAndReenable(t *testing.T) {
 	}
 	if _, ok := defaults.Sources["verification.budgetCents"]; ok {
 		t.Fatal("missing budget has invented provenance")
+	}
+	raw, err := json.Marshal(defaults.Policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var policy map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &policy); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := slices.Sorted(maps.Keys(policy)), []string{"approval", "integration", "planning", "verification"}; !slices.Equal(got, want) {
+		t.Fatalf("effective policy covers %v, want %v", got, want)
 	}
 	result := ResolvePolicy(
 		PolicyLayer{Policy: &tidev1alpha3.StagePolicy{Planning: &tidev1alpha3.StagePlanningPolicy{Enabled: new(false)}}},

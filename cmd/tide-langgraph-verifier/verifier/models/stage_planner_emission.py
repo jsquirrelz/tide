@@ -50,18 +50,6 @@ class Approval(BaseModel):
     mode: Mode | None = None
 
 
-class Profile(Enum):
-    strict = 'strict'
-    conservative = 'conservative'
-
-
-class Failure(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    profile: Profile | None = None
-
-
 class Integration(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -128,10 +116,6 @@ class Policy(BaseModel):
     approval: Approval | None = Field(
         None,
         description='StageApprovalPolicy requires review of the exact material revision when requested.',
-    )
-    failure: Failure | None = Field(
-        None,
-        description='StageFailurePolicy governs failure handling, not accepted child dispositions.',
     )
     integration: Integration | None = Field(
         None,

@@ -106,7 +106,7 @@ func TestReadPendingPlanChildren(t *testing.T) {
 			w.Stage.Status.PendingRevision = record
 			switch scenario {
 			case "policy changed":
-				w.Policy.Policy.Failure.Profile = new("conservative")
+				w.Policy.Policy.Integration.Enabled = new(false)
 			case "manifest hash":
 				plan.ChildrenManifest.SHA256 = plan.Artifact.SHA256
 				record.Manifest = plan.ChildrenManifest
