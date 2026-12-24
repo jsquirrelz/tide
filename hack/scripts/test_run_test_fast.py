@@ -1,6 +1,7 @@
 """Offline checks for the default test loop's groups and tiering."""
 
 import argparse
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -290,6 +291,18 @@ class Drivers(unittest.TestCase):
             (Path(root) / "scripts/stage-empty").mkdir(parents=True)
             with mock.patch.object(drivers, "ROOT", Path(root)), self.assertRaises(SystemExit):
                 drivers.python_suites()
+
+    def test_a_drivers_git_never_repacks_in_the_background(self):
+        # A fetch's detached repack wrote packs while a test removed its repository: "Directory not empty".
+        check = ("import subprocess, unittest\n\n\nclass Child(unittest.TestCase):\n    def test_config(self):\n"
+                 "        for key, want in (('maintenance.auto', 'false'), ('user.name', 'kept')):\n"
+                 "            self.assertEqual(subprocess.check_output(['git', 'config', key], text=True).strip(), want)\n")
+        inherited = dict(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="user.name", GIT_CONFIG_VALUE_0="kept")
+        with tempfile.TemporaryDirectory() as root:
+            Path(root, "test_child.py").write_text(check)
+            done = subprocess.run([sys.executable, "-B", drivers.__file__, f"--directory={root}"], env={**os.environ, **inherited},
+                                  capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_shards_deal_each_test_once_from_any_offset(self):
         items = list(range(23))

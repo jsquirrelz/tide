@@ -57,8 +57,16 @@ def flatten(suite):
             yield test
 
 
+def without_git_maintenance(env):
+    """Settings that keep Git from repacking in the background. A fetch or commit may detach a repack that
+    still writes packs while a test removes its temporary repository, and the removal then fails."""
+    n = int(env.get("GIT_CONFIG_COUNT") or 0)
+    return {"GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "maintenance.auto", f"GIT_CONFIG_VALUE_{n}": "false"}
+
+
 def run_directory(directory, shard, count, offset):
     """Discover one directory's tests in this interpreter and run its share."""
+    os.environ.update(without_git_maintenance(os.environ))
     sys.path.insert(0, str(directory))
     os.chdir(directory)
     # Interrupt tests signal themselves; a shell's background job inherits SIGINT ignored.
