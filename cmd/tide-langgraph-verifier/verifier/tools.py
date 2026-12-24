@@ -73,7 +73,13 @@ FORBIDDEN_GIT_OPTIONS = (
 )
 
 GIT_READ_TIMEOUT_SECONDS = 30
+
+# The least a gate command gets, and all it gets when the Job's wall clock is
+# unknown. gate_command_timeout() grants more from the wall clock.
 GATE_COMMAND_TIMEOUT_SECONDS = 60
+
+# Kept back from the Job's wall clock for the model calls after the gate commands.
+GATE_MODEL_RESERVE_SECONDS = 180
 
 # Phase 60 D-10: deliberately its OWN constant, never reused from
 # GATE_COMMAND_TIMEOUT_SECONDS, so the two are independently tunable — a
@@ -114,6 +120,35 @@ _FORBIDDEN_RUN_COMMAND_RE = re.compile(
 # file (or a legitimate but huge generated artifact) cannot blow the
 # agent's context window in one tool call.
 MAX_READ_FILE_BYTES = 262144
+
+
+_gate_deadline: float | None = None
+_recorded_gate_results: dict[str, str] = {}
+
+
+def begin_gate_commands(wall_clock_seconds: object) -> None:
+    """Start one dispatch's gate budget and forget the last one's results.
+
+    `wall_clock_seconds` is the envelope's caps.wallClockSeconds, from which the
+    controller also derives the Job deadline."""
+    global _gate_deadline
+    _recorded_gate_results.clear()
+    known = type(wall_clock_seconds) is int and wall_clock_seconds > 0
+    _gate_deadline = time.monotonic() + wall_clock_seconds - GATE_MODEL_RESERVE_SECONDS if known else None
+
+
+def gate_command_timeout() -> float:
+    """Seconds the next gate command may run. Commands share the budget in turn."""
+    if _gate_deadline is None:
+        return GATE_COMMAND_TIMEOUT_SECONDS
+    return max(GATE_COMMAND_TIMEOUT_SECONDS, round(_gate_deadline - time.monotonic()))
+
+
+def record_gate_result(command: str, output: str) -> None:
+    """Make run_gate_command answer `command` with this recorded result.
+
+    Only for a dispatch whose worktree cannot change after the recorded run."""
+    _recorded_gate_results[command] = output
 
 
 def _worktree_dir() -> str:
@@ -505,6 +540,10 @@ def run_gate_command(command: str | None = None) -> str:
     Fails closed: if TIDE_GATE_COMMAND is unset or empty, no subprocess is
     spawned and an exit_code=1 result is returned.
 
+    A verifier's worktree is read-only, so a command the entrypoint already ran
+    there returns that recorded result: the model judges the evidence that
+    decides the verdict, not a second run that could time out and contradict it.
+
     Phase 63 plan 63-14: runs via run_command_in_staged_copy (T-63-14 root
     cause) — the Task worktree itself is never the subprocess cwd, so a
     cwd-writing gate command (e.g. `go build ./...` against a single-main-
@@ -520,6 +559,10 @@ def run_gate_command(command: str | None = None) -> str:
             f"{GATE_COMMAND_ENV} is unset or empty; refusing to run a gate command"
         )
 
+    recorded = _recorded_gate_results.get(gate_command)
+    if recorded is not None:
+        return recorded
+
     # See git_read's identical guard above: not every dispatch provisions a
     # worktree, and an OSError from a missing cwd must stay a recoverable
     # tool result, never an uncaught crash of the whole agent loop.
@@ -527,7 +570,7 @@ def run_gate_command(command: str | None = None) -> str:
     if not os.path.isdir(worktree_dir):
         return f"exit_code=1\nstdout:\nstderr:\n{_worktree_unavailable_message()}"
 
-    _exit_code, output = run_command_in_staged_copy(gate_command, worktree_dir, GATE_COMMAND_TIMEOUT_SECONDS)
+    _exit_code, output = run_command_in_staged_copy(gate_command, worktree_dir, gate_command_timeout())
     return output
 
 

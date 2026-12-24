@@ -840,7 +840,7 @@ def _run_commands_out_of_band(commands: list[str], worktree_dir: str) -> list[tu
     """
     results: list[tuple[str, int, str]] = []
     for command in commands:
-        exit_code, output = tools.run_command_in_staged_copy(command, worktree_dir, tools.GATE_COMMAND_TIMEOUT_SECONDS)
+        exit_code, output = tools.run_command_in_staged_copy(command, worktree_dir, tools.gate_command_timeout())
         results.append((command, exit_code, redact.redact_truncate(output)))
     return results
 
@@ -1035,6 +1035,7 @@ def main(
         return _fail(resolved_in_path, stub_path, "envelope-missing")
     except envelope.EnvelopeError as exc:
         return _fail(resolved_in_path, stub_path, f"envelope-invalid: {exc}")
+    tools.begin_gate_commands((env.raw.get("caps") or {}).get("wallClockSeconds"))
 
     if "mcp" in env.raw:
         original_run_agent = run_agent_fn
@@ -1171,6 +1172,9 @@ def main(
             os.environ[tools.GATE_COMMAND_ENV] = gate_command
         commands = env.verify.get("commands") or []
         command_results = _run_commands_out_of_band(commands, tools._worktree_dir())
+        if role == "verifier":
+            for command, _exit_code, output in command_results:
+                tools.record_gate_result(command, output)
 
     # The sidecar starts ungated beside the init containers in Stage pods; by
     # now imports and the pre-model steps have usually outlasted its bind.

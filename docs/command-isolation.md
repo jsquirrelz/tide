@@ -28,6 +28,12 @@ The PID namespace is torn down when the command ends or times out, including bac
 
 Git reads, model commands and staged gates share a 1 MiB combined stdout/stderr capture limit. Pipes are read concurrently in bounded binary chunks. Exceeding the limit terminates the sandbox, returns exit code 125 and marks the retained output incomplete; a gate cannot pass on overflow. Invalid UTF-8 is replaced during decoding after the byte limit is enforced. A monotonic deadline also covers commands that close their pipes before exiting. Timeout returns 124, and termination reaps the supervisor and closes pipes without an unbounded cleanup read.
 
+## Command time limits
+
+Acceptance commands share the verification Job's wall clock, less 180 seconds kept for the model, and each gets at least 60 seconds. A verification Job has 900 seconds, or less when the Stage's `verification.maxDuration` leaves less, so the commands together have up to 12 minutes. A command that runs out returns 124 and the work is not accepted.
+
+The verifier model is shown the recorded result of those commands. It does not run them again: its worktree is read-only, so a second run could only repeat the result or time out and contradict it.
+
 ## Local proof
 
 This creates only a disposable container and tmpfs workspace; it makes no model requests:

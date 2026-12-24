@@ -26,6 +26,14 @@ def command_sandbox_unit_seam(monkeypatch, request):
     monkeypatch.setattr(sandbox, "wrap", lambda argv, cwd, **kwargs: argv)
     monkeypatch.setattr(sandbox, "check", lambda: None)
 
+
+@pytest.fixture(autouse=True)
+def fresh_gate_budget():
+    """main() leaves its gate deadline and recorded results in the process."""
+    from verifier import tools
+    tools.begin_gate_commands(0)
+
+
 # Wire-contract constants (48-RESEARCH.md <interfaces>; pkg/dispatch/envelope.go).
 # The verbatim discriminator values a TaskEnvelopeIn document must carry.
 API_VERSION = "dispatch.tideproject.k8s/v1alpha1"

@@ -47,7 +47,7 @@ staging implementation this call site's own Phase 60 WR-01 fix originated,
 now also used by tools.run_gate_command and
 __main__._run_commands_out_of_band; this module cannot import from
 __main__, which imports this module) — bounded by
-tools.GATE_COMMAND_TIMEOUT_SECONDS, exit 0 = PASS, non-zero or a timeout
+tools.gate_command_timeout(), exit 0 = PASS, non-zero or a timeout
 (124) = FAIL, a missing command, unreachable worktree, or failed staging
 copy = a VISIBLE "unavailable" placeholder. Fail-closed throughout: a red
 or unreachable gate NEVER renders as PASS.
@@ -308,13 +308,12 @@ def _run_gate_command_against_sibling(workspace_root: str, sibling_uid: str, gat
     if not os.path.isdir(worktree_dir):
         return f"unavailable — no worktree materialized at {worktree_dir!r} for this sibling"
 
-    exit_code, output = tools.run_command_in_staged_copy(
-        gate_command, worktree_dir, tools.GATE_COMMAND_TIMEOUT_SECONDS
-    )
+    timeout = tools.gate_command_timeout()
+    exit_code, output = tools.run_command_in_staged_copy(gate_command, worktree_dir, timeout)
     if exit_code == tools.STAGING_FAILED_EXIT_CODE:
         return f"unavailable — could not run gate command against a writable copy of {worktree_dir!r}: {output}"
     if exit_code == 124:
-        return f"FAIL (exit_code=124, timed out after {tools.GATE_COMMAND_TIMEOUT_SECONDS}s)"
+        return f"FAIL (exit_code=124, timed out after {timeout}s)"
     if exit_code == 0:
         return "PASS"
     return f"FAIL (exit_code={exit_code})"
