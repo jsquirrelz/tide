@@ -354,6 +354,6 @@ func (r *TaskReconciler) stageTaskHoldsCondition(ctx context.Context, task *tide
 	}
 	condition.Status = metav1.ConditionTrue
 	condition.Reason = "ExecutionHoldsObservedClear"
-	condition.Message = "No billing, failure, verification, rescope or cull hold was observed; dispatch must recheck under the Project Lease"
+	condition.Message = "No billing, verification, rescope or cull hold was observed; dispatch must recheck under the Project Lease"
 	return condition
 }
