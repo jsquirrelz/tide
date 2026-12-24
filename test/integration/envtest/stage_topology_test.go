@@ -411,8 +411,7 @@ func removeTopologyFixture(project *tidev1.Project) {
 	Expect(project.Namespace).To(Equal(stageImportNamespace))
 	Expect(project.UID).NotTo(BeEmpty())
 	project.ResourceVersion = ""
-	inventory, err := stage.ReadProjectInventory(ctx, k8sClient, project)
-	Expect(err).NotTo(HaveOccurred())
+	inventory := readInventory(project)
 	remove := func(child client.Object, accounting string) {
 		GinkgoHelper()
 		if len(child.GetFinalizers()) != 0 {
@@ -689,8 +688,7 @@ var _ = Describe("Stage approval", Label("envtest", "stage-approval"), func() {
 		Expect(selected.ResourceVersion).NotTo(Equal(version))
 		Expect(fmt.Sprint(selected.Generation)).To(Equal(generation))
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
-		held, err := stage.ReadProjectInventory(ctx, k8sClient, project)
-		Expect(err).NotTo(HaveOccurred())
+		held := readInventory(project)
 		Expect(held.Stages).To(HaveLen(2))
 		Expect(held.Tasks).To(BeEmpty())
 		output, err = approve(uid, generation, "1", plan.Digest)
@@ -745,8 +743,7 @@ var _ = Describe("Stage approval", Label("envtest", "stage-approval"), func() {
 		Expect(reconcileSuppliedAfterContention(ctx, k8sClient, selected)).To(Succeed())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(selected), selected)).To(Succeed())
 		Expect(selected.ResourceVersion).To(Equal(version), "stale decisions must leave revision two held")
-		members, err := stage.ReadProjectInventory(ctx, k8sClient, project)
-		Expect(err).NotTo(HaveOccurred())
+		members := readInventory(project)
 		Expect(members.Stages).To(HaveLen(3), "held revision two created a child")
 
 		output, err = approve(uid, generation, "2", revised.Plan.Digest)
@@ -767,12 +764,28 @@ var _ = Describe("Stage approval", Label("envtest", "stage-approval"), func() {
 	})
 })
 
+// readInventory reads again when the running manager writes the Project during
+// the read: a declared one-second hold, not a failure. Any other error fails at once.
+func readInventory(project *tidev1.Project) *stage.ProjectInventory {
+	GinkgoHelper()
+	expected := project.DeepCopy()
+	var inventory *stage.ProjectInventory
+	Eventually(func() (err error) {
+		inventory, err = stage.ReadProjectInventory(ctx, k8sClient, expected)
+		if err != nil && !errors.Is(err, stage.ErrObservationChanged) {
+			return StopTrying("read the Project inventory").Wrap(err)
+		}
+		expected.ResourceVersion = ""
+		return err
+	}, "10s").Should(Succeed())
+	return inventory
+}
+
 func verifyOnlySelectedBatch(repo *gogit.Repository, project *tidev1.Project, selected *tidev1.Stage) {
 	GinkgoHelper()
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
 	Expect(project.Status.Budget.CostSpentCents).To(BeZero())
-	inventory, err := stage.ReadProjectInventory(ctx, k8sClient, project)
-	Expect(err).NotTo(HaveOccurred())
+	inventory := readInventory(project)
 	if selected.Spec.Plan.ChildMode == "stages" {
 		Expect(inventory.Stages).To(HaveLen(3))
 		Expect(inventory.Tasks).To(BeEmpty())
