@@ -386,7 +386,7 @@ func TestStageOutcomeCompletionHaltsProjectOnBillingExhaustion(t *testing.T) {
 			if halt == nil || halt.Status != metav1.ConditionTrue || halt.Reason != tidev1.ReasonCreditBalanceTooLow {
 				t.Fatalf("billing exhaustion did not halt the Project: %+v", halt)
 			}
-			for _, want := range []string{s.Status.VerificationExecution.ID, "tide resume " + p.Name + " --billing --project-uid " + string(p.UID)} {
+			for _, want := range []string{s.Status.VerificationExecution.ID, "tide resume " + p.Name + " --namespace " + p.Namespace + " --billing --project-uid " + string(p.UID)} {
 				if !strings.Contains(halt.Message, want) {
 					t.Fatalf("halt message %q lacks %q", halt.Message, want)
 				}

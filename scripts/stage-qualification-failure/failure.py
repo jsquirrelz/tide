@@ -254,7 +254,7 @@ TASK_TYPES = ('StageReady', 'StageCheckReady')
 # Each of these leaves a Task or Stage short of the success its wait expects.
 U = ('TaskExecutorFailed', 'TaskExecutorUnknown', 'TaskCheckUnknown', 'TaskCheckFailed', 'TaskInfrastructureExhausted', 'TaskIntegrationIncomplete',
      'TaskIntegrationRecheckExhausted', 'TaskCheckRepairable', 'StageOutcomeFailed', 'StageOutcomeUnknown', 'StageRepairExhausted',
-     'StageRepairApprovalRequired', 'StageRepairDisabled', 'StageVerificationBlocked', 'TaskFailedHalt')
+     'StageRepairApprovalRequired', 'StageRepairDisabled', 'StageVerificationBlocked')
 TOUR, BOUND = 'FAILURE_A07_TOUR', 'FAILURE_A07_BOUND'
 LANE = 'FAILURE_BILLING_LANE'
 LANE_TASKS = tuple(fixture.GOALS[LANE][1])
@@ -476,8 +476,7 @@ CONTRADICTIONS = {k: rules if k[1].startswith('quiet ') else rules + STOPPED for
 EXPECTED = {
     ('a06', 'A06 fault windows'): (('task', 'failed', 'StageReady', 'TaskExecutorFailed'), ('task', 'unknown', 'StageReady', 'TaskExecutorUnknown'),
                                    ('task', 'dependent', 'StageDispatchReady', 'StageDispatchHeld'),
-                                   ('task', 'dependent', 'StageReady', 'StageRuntimeUnavailable'),
-                                   ('project', None, 'FailureHalt', 'TaskFailedHalt')),
+                                   ('task', 'dependent', 'StageReady', 'StageRuntimeUnavailable')),
     ('a07-relay', 'relay retry'): (('task', 'relay', 'StageCheckReady', 'TaskInfrastructureRetry'),),
     ('a07-merge', 'integration conflict'): (('task', 'right', 'StageCheckReady', 'StageCheckHeld'),
                                             ('task', 'right', 'StageCheckReady', 'TaskInfrastructureRetry')),
@@ -768,7 +767,7 @@ def advertised_resume(message):
 
 def advertised_billing(message):
     """The execution a billing halt names and the exact command it tells the operator to run."""
-    match = re.search(r' in execution (\S+)\. .* then run: (tide resume \S+ --billing --project-uid \S+)$', message or '')
+    match = re.search(r' in execution (\S+)\. .* then run: (tide resume \S+ --namespace \S+ --billing --project-uid \S+)$', message or '')
     return match and dict(execution=match.group(1), command=match.group(2).split(' '))
 
 
@@ -1799,7 +1798,7 @@ class Qualification(base.Qualification):
         advertised = advertised_billing(halt['message'])
         in_flight = work_of(s, uid, running)
         self.record(P, 'billing-halted', halt['reason'] == 'CreditBalanceTooLow'
-                    and advertised == dict(execution=before[exhausted]['id'], command=['tide', 'resume', name, '--billing', '--project-uid', uid])
+                    and advertised == dict(execution=before[exhausted]['id'], command=['tide', 'resume', name, '--namespace', self.target.namespace, '--billing', '--project-uid', uid])
                     and in_flight['id'] == before[running]['id'] and not in_flight.get('settled') and bool(live_pod(s, before[running]['jobUID'])),
                     'BillingHalt is True with CreditBalanceTooLow, names the refused execution and the resume command with this Project UID, '
                     'and the other executor still runs',

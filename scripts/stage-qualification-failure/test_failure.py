@@ -695,7 +695,7 @@ def go_text(path, pattern):
     return ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', found.group(1)))
 
 
-HALT_FORMAT = go_text('internal/controller/billing_halt.go', r'Message: fmt\.Sprintf\((.*?), executionID, project\.Name, project\.UID\)')
+HALT_FORMAT = go_text('internal/controller/billing_halt.go', r'Message: fmt\.Sprintf\((.*?), executionID, project\.Name, project\.Namespace, project\.UID\)')
 LANE_UID = 'uid-' + failure.LANE
 BILLING_TIDE = {LANE_UID: (1, f'Error: tide: project "billing-halt" is {PROJECT_UID}, which is not incarnation {LANE_UID}'),
                 PROJECT_UID: (0, f'tide: released the billing hold on project "billing-halt" ({PROJECT_UID}); new dispatch may resume')}
@@ -722,7 +722,7 @@ def billing_scene(change=lambda q, value: None):
         hold = f'ExecutionHeld: Project billing-halt has {failure.BILLING_HOLD}'
         halt = []
         if halted:
-            halt = [cond('BillingHalt', 'True', 'CreditBalanceTooLow', HALT_FORMAT.replace('%s', '{}').format('exec-a', 'billing-halt', PROJECT_UID))]
+            halt = [cond('BillingHalt', 'True', 'CreditBalanceTooLow', HALT_FORMAT.replace('%s', '{}').format('exec-a', 'billing-halt', NS, PROJECT_UID))]
             conditions['alpha'] = [cond('StageReady', 'False', 'TaskExecutorFailed', 'Executor exec-a failed with tool_failure.')]
         if resumed:
             halt = [cond('BillingHalt', 'False', 'BillingResumed')]
@@ -793,7 +793,7 @@ class BillingHaltProcedure(unittest.TestCase):
         self.assertEqual(q.actions, ['exhaust:alpha', 'release:alpha.executor', 'release:beta.executor', 'tide:' + LANE_UID,
                                      'refill:alpha', 'release:gamma.executor', 'tide:' + PROJECT_UID])
         # The resume is the condition message's own command, not one the driver builds.
-        self.assertEqual(q.tide_calls[-1], ('resume', 'billing-halt', '--billing', '--project-uid', PROJECT_UID))
+        self.assertEqual(q.tide_calls[-1], ('resume', 'billing-halt', '--namespace', NS, '--billing', '--project-uid', PROJECT_UID))
 
     def test_the_roles_follow_whichever_two_executors_took_the_slots(self):
         def change(q, value):
@@ -1011,8 +1011,8 @@ class BillingHaltProcedure(unittest.TestCase):
 
     def test_every_text_the_billing_checks_read_is_the_products_own(self):
         read = lambda path: (base.REPO / path).read_text()
-        self.assertEqual(failure.advertised_billing(HALT_FORMAT.replace('%s', '{}').format('e-1', 'p', PROJECT_UID)),
-                         dict(execution='e-1', command=['tide', 'resume', 'p', '--billing', '--project-uid', PROJECT_UID]))
+        self.assertEqual(failure.advertised_billing(HALT_FORMAT.replace('%s', '{}').format('e-1', 'p', 'ns', PROJECT_UID)),
+                         dict(execution='e-1', command=['tide', 'resume', 'p', '--namespace', 'ns', '--billing', '--project-uid', PROJECT_UID]))
         self.assertIsNone(failure.advertised_billing('credit is exhausted'))
         classified = go_text('internal/credproxy/server.go', r'log\.Printf\(("billing-halt: .*?"), routePrefix, resp\.StatusCode\)')
         self.assertEqual(failure.CREDPROXY_MARK, classified % ('/openai', failure.fixture.EXHAUSTED_STATUS))
