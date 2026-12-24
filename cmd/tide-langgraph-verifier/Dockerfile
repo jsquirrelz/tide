@@ -85,7 +85,9 @@ WORKDIR /app
 # silently accept a substituted wheel — a distinct failure class from the
 # grep gate, closed at build time regardless of what edited requirements.in.
 COPY cmd/tide-langgraph-verifier/requirements.txt .
-RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r requirements.txt
+# HOME is /tmp in this image; pip must cache under the mount instead, or it
+# leaves a root-owned /tmp/.cache that uid 1000 cannot write its Go cache into.
+RUN --mount=type=cache,target=/root/.cache/pip HOME=/root pip install --require-hashes -r requirements.txt
 
 # Bytecode for the standard library. The python base image ships its stdlib
 # without bytecode and uid 1000 cannot write it, so every pod recompiled the
