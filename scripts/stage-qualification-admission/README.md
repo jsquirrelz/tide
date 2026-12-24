@@ -62,7 +62,7 @@ Project `a04` has two root Stages: `replay` (automatic approval, two Tasks) and 
 | `before-seal` | `stages/status` removed from the driver-installed ClusterRole (UID-preconditioned JSON patch), quota raised to 2 | `auth can-i` says `no`, both children exist with the original first UID, no seal |
 | `restart-before-seal` | Manager Pod deleted again | The observation is unchanged for the quiet window |
 | `sealed-after-restore` | Rules restored | Rules equal the originals, the admitted key equals the pending key, the same two child UIDs |
-| `restart-after-seal` | Manager Pod deleted a third time | Seal, `admittedAt`, children and planner unchanged; one planner Job; at most one Job per child |
+| `restart-after-seal` | Manager Pod deleted a third time | Seal, `admittedAt`, children and planner unchanged; one planner Job; at most one executor Job per child; a second check Job only when a sibling's acceptance moved the base while the first check was outstanding |
 | `foreign-child-refused` | An unowned Stage-shaped Task, naming the pending revision and child key `solo`, pre-created at the name the controller derives for `foreign/solo` | The exact approval records; within 60 s the `foreign` Stage's `Waiting` condition is `True` with reason `PendingChildCollision` and a message naming the foreign Task's UID (a parked hold, never a reconciler error); the foreign Task keeps its UID, generation, spec, owners, labels, annotations and finalizers; the batch stays unsealed with no children but the foreign Task and no Jobs |
 
 ### A03 — admission negatives and limits

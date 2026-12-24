@@ -184,6 +184,33 @@ def job_roles(snapshot, uid):
     return roles
 
 
+def checks_explained(snapshot, stage):
+    """Per Task: every check Job after the first is a recheck that a sibling's acceptance forced.
+
+    Accepting a sibling moves the integration base, so a check that has not integrated yet settles and the Task is
+    checked again on the new base. Jobs of one Task that overlap, or that no such acceptance separates, are duplicates.
+    """
+    tasks = [t for t in stage_children(snapshot, stage) if t['kind'] == 'Task']
+    accepted = {t['metadata']['uid']: condition(t, 'StageReady').get('lastTransitionTime', '') for t in tasks
+                if condition(t, 'StageReady').get('reason') == 'TaskAccepted'}
+    result = {}
+    for task in tasks:
+        uid, status = task['metadata']['uid'], task.get('status', {})
+        jobs = sorted((j for j in snapshot['Job'] if j['metadata']['uid'] in job_roles(snapshot, uid)['check']),
+                      key=lambda j: j['metadata']['creationTimestamp'])
+        current = status.get('stageCheckExecution') or {}
+        explained = len(jobs) < 2 or (current.get('attempt'), current.get('jobName')) == (len(jobs), jobs[-1]['metadata']['name'])
+        # The first check pins its base once the executor has finished, before its Job exists.
+        pinned = (status.get('stageExecution') or {}).get('finishedAt', '')
+        for before, after in zip(jobs, jobs[1:]):
+            ended, created = before.get('status', {}).get('completionTime', ''), after['metadata']['creationTimestamp']
+            explained = explained and bool(pinned and ended) and ended <= created and \
+                any(pinned <= at <= created for sibling, at in accepted.items() if sibling != uid)
+            pinned = ended
+        result[task['metadata']['name']] = explained
+    return result
+
+
 def leaves(children, uid):
     out, stack = [], [uid]
     while stack:
@@ -579,11 +606,14 @@ class Admission(base.Qualification):
             view = replay()
             return {k: view[k] for k in ('admitted', 'seal', 'admittedAt', 'children', 'plannerID', 'plannerJobs')}
         final = self.quiet('replay after seal restart', final_view)
-        jobs = replay()['childJobs']
-        self.check('A04.restart-after-seal', 'one seal, the same children, one planner Job and at most one executor and one check Job '
-                   'per child after restart', dict(restart=restart, after=final, childJobs=jobs),
+        s = self.snapshot()
+        jobs = replay(s)['childJobs']
+        explained = checks_explained(s, roots_of(s, self.project('a04', s))['replay'])
+        self.check('A04.restart-after-seal', 'one seal, the same children, one planner Job and at most one executor Job per child after '
+                   'restart; a second check Job only follows a sibling acceptance that moved the base',
+                   dict(restart=restart, after=final, childJobs=jobs, checksExplained=explained),
                    final == {k: sealed_view[k] for k in final} and len(final['plannerJobs']) == 1 and len(final['children']) == 2
-                   and all(len(v['executor']) <= 1 and len(v['check']) <= 1 and not v['other'] for v in jobs.values()))
+                   and all(len(v['executor']) <= 1 and not v['other'] for v in jobs.values()) and all(explained.values()))
         return puid
 
     def rules(self, uid, rules):

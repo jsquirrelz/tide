@@ -325,6 +325,8 @@ class Cluster(base.Runner):
             elif child['kind'] == 'Task' and not [n for n in owned if n.startswith('tide-stage-check-')]:
                 # The live executor finishes and its independent check Job follows, owned by the same Task.
                 self.job('tide-stage-check-' + child['metadata']['uid'], child)
+            elif child['kind'] == 'Task' and 'duplicate-check' in self.faults and len(owned) == 2:
+                self.job('tide-stage-check-duplicate-' + child['metadata']['uid'], child)
         plan = self.plans[uid, admitted['key']['revision']]
         repairs = project['spec']['stageDefaults']['verification'].get('maxRepairAttempts', 0)
         if not plan['manifest']['children'] and admitted['key']['revision'] == 1 and repairs and not status.get('repairRevision') \
@@ -734,6 +736,60 @@ class ChildJobRoleTests(unittest.TestCase):
         self.assertEqual(admission.job_roles(snapshot, 'child'), dict(executor=['e1', 'e2'], check=['c1'], other=['p1']))
 
 
+class CheckJobTests(unittest.TestCase):
+    """Admission d01db1c5: beta was accepted at 20:23:32 while alpha's first check ran, so alpha was checked again."""
+
+    def incident(self):
+        def stamped(second):
+            return f'2026-12-24T20:23:{second:02d}Z'
+
+        def task(uid, attempt, job, reason):
+            return dict(kind='Task', metadata=dict(name=uid, uid=uid), spec=dict(stageRef=dict(uid='replay')), status=dict(
+                stageExecution=dict(finishedAt=stamped(17)), stageCheckExecution=dict(attempt=attempt, jobName='tide-stage-check-' + job),
+                conditions=[dict(type='StageReady', reason=reason, lastTransitionTime=stamped(32))]))
+
+        def job(name, owner, created, completed=None):
+            return dict(metadata=dict(name='tide-stage-check-' + name, uid=name, creationTimestamp=stamped(created),
+                                      ownerReferences=[dict(uid=owner)]),
+                        status=dict(completionTime=stamped(completed)) if completed else {})
+        return dict(Stage=[], Task=[task('alpha', 2, 'a2', 'TaskAcceptancePending'), task('beta', 1, 'b1', 'TaskAccepted')],
+                    Job=[job('a2', 'alpha', 37), job('b1', 'beta', 22, 31), job('a1', 'alpha', 26, 35)])
+
+    def explained(self, snapshot):
+        return admission.checks_explained(snapshot, dict(metadata=dict(uid='replay')))
+
+    def test_a_recheck_after_a_sibling_moved_the_base_is_explained(self):
+        self.assertEqual(self.explained(self.incident()), dict(alpha=True, beta=True))
+
+    def test_any_other_second_check_is_a_duplicate(self):
+        def sibling_pending(s):
+            s['Task'][1]['status']['conditions'][0]['reason'] = 'TaskAcceptancePending'
+
+        def sibling_accepted_before_the_executor_finished(s):
+            s['Task'][1]['status']['conditions'][0]['lastTransitionTime'] = '2026-12-24T20:23:16Z'
+
+        def sibling_accepted_after_the_second_check(s):
+            s['Task'][1]['status']['conditions'][0]['lastTransitionTime'] = '2026-12-24T20:23:38Z'
+
+        def same_attempt(s):
+            s['Task'][0]['status']['stageCheckExecution']['attempt'] = 1
+
+        def not_the_current_job(s):
+            s['Task'][0]['status']['stageCheckExecution']['jobName'] = 'tide-stage-check-a1'
+
+        def overlapping(s):
+            s['Job'][2]['status']['completionTime'] = '2026-12-24T20:23:39Z'
+
+        def first_still_running(s):
+            s['Job'][2]['status'] = {}
+        for change in (sibling_pending, sibling_accepted_before_the_executor_finished, sibling_accepted_after_the_second_check,
+                       same_attempt, not_the_current_job, overlapping, first_still_running):
+            with self.subTest(change=change.__name__):
+                snapshot = self.incident()
+                change(snapshot)
+                self.assertEqual(self.explained(snapshot), dict(alpha=False, beta=True))
+
+
 class Fixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -824,7 +880,8 @@ class ProtocolTests(Fixture):
             'replan-after-restart': 'A04.restart-after-first-child',
             'duplicate-child-after-restart': 'A04.restart-after-first-child',
             'rbac-ignored': 'A04.before-seal',
-            'reseal-after-restart': 'A04.restart-after-seal'})
+            'reseal-after-restart': 'A04.restart-after-seal',
+            'duplicate-check': 'A04.restart-after-seal'})
 
     def test_each_a04_foreign_child_defect_fails_its_check_and_later_procedures_still_run(self):
         self.assert_defects({
